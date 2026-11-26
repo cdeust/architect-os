@@ -41,6 +41,13 @@ export type ReviewVerdict = z.infer<typeof ReviewVerdictSchema>;
 export const parseReviewVerdict = (raw: unknown): ReviewVerdict => ReviewVerdictSchema.parse(raw);
 
 /**
+ * Le schéma du verdict pour `--json-schema`, tel que la session le reçoit : Claude Code 2.1.325 refuse le `$schema`
+ * 2020-12 (mesuré). Une étape et le rejeu d'un spécimen donnent le même texte ; le spécimen en garde l'empreinte.
+ */
+export const verdictJsonSchema = (): string =>
+  JSON.stringify(z.toJSONSchema(ReviewVerdictSchema, { target: 'draft-07' }));
+
+/**
  * Un verdict qui contredit ses propres constats bloque : `accept` avec un constat de correction ou de contradiction,
  * ou avec un critère d'acceptation qui n'est pas satisfait.
  */

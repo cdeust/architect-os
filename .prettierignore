@@ -22,3 +22,5 @@ docs/communication/deck
 # Captured verbatim from the prd-gen MCP producer, including end-of-file bytes.
 /features/fixtures/define-delivery-command/01-prd.md
 /features/fixtures/define-delivery-command/10-verification-report.md
+# Written by `npm run specimens -- replay`: the results of the replays stay in the form the command writes.
+/packages/sandbox/specimens/results.json

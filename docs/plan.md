@@ -48,7 +48,7 @@ The offline integration scenario reads both projections across MCP stdio from a 
 
 ## Preview an independently reviewed Spec Plan
 
-Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using the exact paired `define.json` written by the Spec planning host. Plan verifies both reviews and the bound input bytes. `plan materialize` returns `PLAN_SPECIMEN_EVIDENCE_REQUIRED` for this receipt even with a matching local approval. Production specimen evidence and the receipt issuer are pending.
+Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using the exact paired `define.json` written by the Spec planning host. Plan verifies both reviews and the bound input bytes. `plan materialize` returns `PLAN_SPECIMEN_EVIDENCE_REQUIRED` for this receipt even with a matching local approval. The launcher prompts now have committed specimens and a check bound to their hashes (`packages/sandbox/specimens/`); their first real replays and the receipt issuer are pending.
 
 ## Recorded Define-to-Plan replay
 

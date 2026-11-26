@@ -1,3 +1,6 @@
+import { mkdtempSync, realpathSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import {
   SandboxError,
@@ -6,6 +9,7 @@ import {
   type SandboxRequest,
   type SandboxRunner,
 } from './port.js';
+import type { SpecimenWorkspace } from './specimen-tool.js';
 
 /**
  * Adaptateur en mémoire du port, pour les tests des appelants : un écho de stdin vers stdout, quel que soit
@@ -44,5 +48,20 @@ export class InMemorySandboxRunner implements SandboxRunner {
         return exited;
       },
     };
+  }
+}
+
+/**
+ * Adaptateur en mémoire du worktree d'un spécimen (`specimen-tool.ts`), pour les tests de la commande : un dossier
+ * temporaire vide, retiré par `dispose`. Il n'extrait aucun commit et n'applique aucun changement ; il garde ce qu'on
+ * lui a demandé d'ouvrir.
+ */
+export class InMemorySpecimenWorkspace implements SpecimenWorkspace {
+  readonly opened: { base: string; patch: string | undefined }[] = [];
+
+  open(base: string, patch: string | undefined): { root: string; dispose(): void } {
+    this.opened.push({ base, patch });
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-')));
+    return { root, dispose: () => rmdirSync(root) };
   }
 }

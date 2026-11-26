@@ -38,7 +38,7 @@ import {
   criteriaRefusal,
   parseReviewVerdict,
   renderAcceptance,
-  ReviewVerdictSchema,
+  verdictJsonSchema,
 } from './review-verdict.js';
 import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
 import { SrtSandboxRunner } from './srt-runner.js';
@@ -104,9 +104,6 @@ export interface StepDependencies {
 class Refusal extends Error {}
 
 const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
-
-/** Le schéma du verdict pour `--json-schema` : Claude Code 2.1.325 refuse le `$schema` 2020-12 (mesuré). */
-const verdictSchema = () => JSON.stringify(z.toJSONSchema(ReviewVerdictSchema, { target: 'draft-07' }));
 
 const issues = (error: z.ZodError): string =>
   error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
@@ -233,7 +230,7 @@ async function review(
     prefix,
     'review.json',
     config,
-    ['--json-schema', verdictSchema()],
+    ['--json-schema', verdictJsonSchema()],
     brief,
   );
   const verdict = sessionSucceeded(session)
@@ -716,7 +713,7 @@ export const toolDependencies =
  */
 export const SOURCE_MAX_BYTES = 1_048_576;
 
-const sourceReader =
+export const sourceReader =
   (cwd: string) =>
   (path: string): string | undefined => {
     try {
