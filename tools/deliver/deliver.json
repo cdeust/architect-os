@@ -16,7 +16,7 @@
       "admissionStep": "Require all producers"
     }
   },
-  "appendOnly": ["docs/design/journal.md"],
+  "appendOnly": ["docs/design/journal.md", "packages/sandbox/specimens/results.jsonl"],
   "gateCommand": ["npm", "run", "gate"],
   "gateLog": "reports/deliver-gate.log",
   "log": "${state}/deliveries.jsonl",

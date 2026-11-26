@@ -8,8 +8,17 @@
 // La construction se rejoue sous le reçu étroit d'un spécimen (`requireSpecimenAdmission`).
 // `specimens.ts` (le point d'entrée) ne fait que passer le processus à `runSpecimens`.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
@@ -20,7 +29,7 @@ import { measureSession } from './measure.js';
 import { parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
-import { checkPrivateDirectory } from './state-journal.js';
+import { checkPrivateDirectory, privateStateDirectory } from './state-journal.js';
 import {
   freezeStepLauncher,
   readStepAdmission,
@@ -158,6 +167,10 @@ const recordSchema = () =>
       binding: bindingSchema(),
       state: z.literal('replayed'),
       replayedAt: z.iso.datetime(),
+      /** Le run admis du rejeu : sa preuve est sous `state/specimens/<run>/` de la racine de l'hôte. */
+      run: z.string().regex(/^r[A-Za-z0-9]{6}$/),
+      /** L'empreinte du fichier de preuve que l'hôte a gardé : le flux mesuré et ce que l'évaluation a lu. */
+      evidence_sha256: digest(),
       /** La session a fini par 0, sans limite, et sa sortie structurée a passé son schéma. */
       completed: z.boolean(),
       observed: outcomeSchema(),
@@ -167,9 +180,50 @@ const recordSchema = () =>
   ]);
 export type SpecimenRecord = z.infer<ReturnType<typeof recordSchema>>;
 
-export const resultsFileSchema = () =>
-  z.strictObject({ description: z.string().min(1), records: z.array(recordSchema()) });
-export type ResultsFile = z.infer<ReturnType<typeof resultsFileSchema>>;
+const resultsHeaderSchema = () => z.strictObject({ description: z.string().min(1) });
+export interface ResultsFile {
+  readonly description: string;
+  readonly records: readonly SpecimenRecord[];
+}
+
+/**
+ * `results.jsonl` : une ligne d'en-tête, puis un enregistrement par ligne, chaque ligne finie par un saut de ligne. Un
+ * rejeu ajoute une ligne et n'en change aucune : la livraison refuse un commit qui retire une ligne de ce fichier
+ * (`tools/deliver/deliver.json`, `appendOnly`). Lève sur un fichier refusé.
+ */
+export function parseResults(text: string): ResultsFile {
+  const lines = text.split('\n');
+  if (lines.pop() !== '') throw new Error('results.jsonl ne finit pas par un saut de ligne');
+  const [header, ...records] = lines.map((line) => JSON.parse(line) as unknown);
+  return {
+    description: resultsHeaderSchema().parse(header).description,
+    records: records.map((record) => recordSchema().parse(record)),
+  };
+}
+
+/** Le texte du fichier, en-tête puis enregistrements. */
+export const resultsText = (results: ResultsFile): string =>
+  [{ description: results.description }, ...results.records]
+    .map((line) => JSON.stringify(line) + '\n')
+    .join('');
+
+/** Le fichier de preuve d'un rejeu, gardé par l'hôte : ce dont l'enregistrement se recalcule. */
+const evidenceSchema = () =>
+  z.strictObject({
+    specimen: specimenId(),
+    model: modelName(),
+    binding: bindingSchema(),
+    replayedAt: z.iso.datetime(),
+    exitCode: z.number().int(),
+    stopped: z.boolean(),
+    /** Le flux de la session, tel que l'hôte l'a mesuré. */
+    stream: z.string(),
+    /** Chaque fichier du worktree que l'évaluation a lu, et son texte (`null` : absent ou illisible). */
+    sources: z.record(z.string(), z.string().nullable()),
+  });
+
+/** Le nom du fichier de preuve d'un rejeu, sous `state/specimens/<run>/`. */
+export const evidenceName = (specimen: string, model: string): string => `${specimen}.${model}.json`;
 
 function predicateIds(specimen: Specimen): string[] {
   if (specimen.tool === 'review.json') return specimen.expected.defects.map(({ id }) => id);
@@ -248,7 +302,8 @@ export const isHeld = (record: Replayed, expected: Outcome): boolean =>
   record.observed.verdict === expected.verdict &&
   JSON.stringify(record.observed.findings) === JSON.stringify(expected.findings);
 
-export type SpecimenState = 'held' | 'below-threshold' | 'incomplete' | 'owed' | 'stale' | 'missing';
+export type SpecimenState =
+  'held' | 'unverified' | 'below-threshold' | 'incomplete' | 'owed' | 'stale' | 'missing';
 
 export interface SpecimenStatus {
   readonly specimen: string;
@@ -267,6 +322,8 @@ export function stateOf(
   model: string,
   binding: Binding,
   records: readonly SpecimenRecord[],
+  /** La preuve de ce rejeu est sur cet hôte, et vérifiée. */
+  proven: (record: SpecimenRecord) => boolean,
 ): SpecimenStatus {
   const mine = records.filter((record) => record.specimen === specimen.id && record.model === model);
   const current = (record: SpecimenRecord) => moved(record.binding, binding).length === 0;
@@ -282,7 +339,11 @@ export function stateOf(
   if (recent.length === wanted) {
     const expected = expectedOutcome(specimen);
     const held = recent.filter((record) => isHeld(record, expected)).length;
-    return status(held >= floor ? 'held' : 'below-threshold', `${held}/${wanted}, ${floor} requis`);
+    if (held < floor) return status('below-threshold', `${held}/${wanted}, ${floor} requis`);
+    // Un seuil tenu sur des rejeux dont la preuve manque ici n'est jamais tenu en silence.
+    const absent = recent.filter((record) => !proven(record)).length;
+    if (absent > 0) return status('unverified', `${held}/${wanted}, ${absent} sans preuve sur cet hôte`);
+    return status('held', `${held}/${wanted}, ${floor} requis`);
   }
   if (recent.length > 0) return status('incomplete', `${recent.length}/${wanted} rejeux`);
   if (replays.length === 0 && mine.some(current)) return status('owed', 'aucun rejeu encore');
@@ -300,6 +361,7 @@ export function checkSpecimens(
   specimens: SpecimensFile,
   results: ResultsFile,
   bindings: (specimen: Specimen) => Binding,
+  proven: (record: SpecimenRecord) => boolean,
 ): SpecimenStatus[] {
   for (const record of results.records) {
     const named = specimens.specimens.find(({ id }) => id === record.specimen);
@@ -308,8 +370,74 @@ export function checkSpecimens(
   }
   return specimens.specimens.flatMap((specimen) => {
     const binding = bindings(specimen);
-    return specimen.models.map((model) => stateOf(specimen, model, binding, results.records));
+    return specimen.models.map((model) => stateOf(specimen, model, binding, results.records, proven));
   });
+}
+
+/**
+ * Ce que la preuve d'un rejeu donne de l'enregistrement : la mesure de son flux, et, quand le rejeu est lié aux
+ * empreintes actuelles du spécimen, l'évaluation des prédicats rejouée sur les fichiers qu'elle a lus.
+ */
+export function recordFromEvidence(
+  specimen: Specimen,
+  evidence: z.infer<ReturnType<typeof evidenceSchema>>,
+  run: string,
+  evidence_sha256: string,
+): Replayed {
+  const measure = measureSession(evidence.stream);
+  const { exitCode, stopped, sources } = evidence;
+  const outcome = observe(specimen, { exitCode, stopped, ...measure }, (path) => sources[path] ?? undefined);
+  return {
+    specimen: evidence.specimen,
+    model: evidence.model,
+    binding: evidence.binding,
+    state: 'replayed',
+    replayedAt: evidence.replayedAt,
+    run,
+    evidence_sha256,
+    ...outcome,
+    costUsd: measure.costUsd,
+    durationSeconds: measure.durationSeconds,
+  };
+}
+
+/**
+ * La vérification d'un rejeu par sa preuve : `true` si elle est sur cet hôte et redonne l'enregistrement, `false` si
+ * elle n'y est pas ; un refus nommé si elle y est et ne le redonne pas. L'évaluation n'est rejouée que pour un rejeu
+ * lié aux empreintes actuelles : un spécimen changé depuis évalue autrement le même flux.
+ */
+export function verifyEvidence(
+  record: Replayed,
+  specimen: Specimen,
+  current: Binding,
+  text: string | undefined,
+): boolean {
+  if (text === undefined) return false;
+  const refuse = () =>
+    new SpecimenRefusal(
+      `SPECIMENS_EVIDENCE_MISMATCH ${record.specimen} ${record.model} ${record.replayedAt}`,
+    );
+  if (sha256(text) !== record.evidence_sha256) throw refuse();
+  let evidence: z.infer<ReturnType<typeof evidenceSchema>>;
+  try {
+    evidence = evidenceSchema().parse(JSON.parse(text));
+  } catch {
+    throw refuse();
+  }
+  const given = recordFromEvidence(specimen, evidence, record.run, record.evidence_sha256);
+  const evaluated = moved(record.binding, current).length === 0;
+  const compared = (value: Replayed) =>
+    JSON.stringify([
+      value.specimen,
+      value.model,
+      BINDING_FIELDS.map((field) => value.binding[field]),
+      value.replayedAt,
+      value.costUsd,
+      value.durationSeconds,
+      ...(evaluated ? [value.completed, value.observed.verdict, value.observed.findings] : []),
+    ]);
+  if (compared(given) !== compared(record)) throw refuse();
+  return true;
 }
 
 /** Ce que la session a rendu, au regard des prédicats du spécimen ; `read` lit un fichier du worktree du spécimen. */
@@ -366,6 +494,10 @@ export interface SpecimenDependencies {
   readonly readSpecimens: () => string;
   readonly readResults: () => string;
   readonly writeResults: (text: string) => void;
+  /** Garde la preuve d'un rejeu sous l'état du run admis, en création seule ; rend l'identifiant du run. */
+  readonly writeEvidence: (name: string, text: string) => string;
+  /** La preuve d'un rejeu gardée sur cet hôte, `undefined` si elle n'y est pas. */
+  readonly readEvidence: (run: string, name: string) => string | undefined;
   /** Un fichier d'entrée, relatif au dossier `specimens/` ; lève s'il manque. */
   readonly readInput: (file: string) => string;
   /** Un fichier du lanceur, relatif à `packages/sandbox` ; lève s'il manque. */
@@ -402,7 +534,18 @@ function loaded(deps: SpecimenDependencies) {
     }
   };
   const specimens = parse(specimensFileSchema(), deps.readSpecimens, 'specimens.json');
-  const results = parse(resultsFileSchema(), deps.readResults, 'results.json');
+  let resultsSource: string;
+  try {
+    resultsSource = deps.readResults();
+  } catch {
+    throw new Unreadable('SPECIMENS_UNREADABLE results.jsonl');
+  }
+  let results: ResultsFile;
+  try {
+    results = parseResults(resultsSource);
+  } catch {
+    throw new SpecimenRefusal('SPECIMENS_REFUSED results.jsonl');
+  }
   const inputs = (specimen: Specimen): SpecimenInputs => {
     const read = (file: string) => {
       try {
@@ -424,7 +567,7 @@ function loaded(deps: SpecimenDependencies) {
       throw new Unreadable(`SPECIMENS_UNREADABLE ${specimen.tool}`);
     }
   };
-  return { specimens, results, inputs, binding };
+  return { specimens, results, resultsSource, inputs, binding };
 }
 
 const line = (status: SpecimenStatus) =>
@@ -432,7 +575,18 @@ const line = (status: SpecimenStatus) =>
 
 function check(deps: SpecimenDependencies): number {
   const { specimens, results, binding } = loaded(deps);
-  const statuses = checkSpecimens(specimens, results, binding);
+  const verified = new Set<SpecimenRecord>();
+  for (const record of results.records) {
+    if (record.state !== 'replayed') continue;
+    const specimen = specimens.specimens.find(({ id }) => id === record.specimen);
+    // Un enregistrement d'un spécimen inconnu est refusé par `checkSpecimens`, plus bas.
+    if (specimen === undefined) continue;
+    const name = evidenceName(record.specimen, record.model);
+    if (verifyEvidence(record, specimen, binding(specimen), deps.readEvidence(record.run, name)))
+      verified.add(record);
+    else deps.stdout.write(`evidence-absent ${record.specimen} ${record.model} (${record.run}/${name})\n`);
+  }
+  const statuses = checkSpecimens(specimens, results, binding, (record) => verified.has(record));
   for (const status of statuses) deps.stdout.write(line(status));
   return statuses.every(({ state }) => state === 'held') ? 0 : 1;
 }
@@ -448,7 +602,7 @@ export function buildLauncherFiles(readLauncher: (file: string) => string): Reco
   return files;
 }
 
-type Played = { exitCode: number; stopped: boolean; measure: ReturnType<typeof measureSession> };
+type Played = { exitCode: number; stopped: boolean; stream: string };
 
 /** La construction du spécimen, après son reçu : le port Builder, dans le worktree, sur les octets admis du lanceur. */
 async function playBuild(
@@ -461,15 +615,16 @@ async function playBuild(
 ): Promise<Played> {
   const tool = parseTool(JSON.parse(launcher['code.json']!));
   const config = { model, effort: specimen.effort, limitSeconds: specimen.limitSeconds };
+  const chunks: Buffer[] = [];
   const outcome = await deps.builder(root, launcher).build({
     config: config as Parameters<Builder['build']>[0]['config'],
     worktree: root,
     systemPrompt: launcher[tool.launcherPromptFile]!,
     brief: given.brief,
     maxBytes: tool.authProxy.policy.maxBodyBytes,
-    onOutput: () => {},
+    onOutput: (chunk) => void chunks.push(Buffer.from(chunk)),
   });
-  return { exitCode: outcome.exitCode, stopped: outcome.stopped, measure: outcome.measure };
+  return { exitCode: outcome.exitCode, stopped: outcome.stopped, stream: Buffer.concat(chunks).toString() };
 }
 
 /** Une session en lecture seule : la revue ou l'éclaireur, avec le schéma de sa sortie. */
@@ -490,7 +645,7 @@ async function playSession(
     specimen.limitSeconds,
     (chunk) => void chunks.push(Buffer.from(chunk)),
   );
-  return { exitCode, stopped, measure: measureSession(Buffer.concat(chunks).toString()) };
+  return { exitCode, stopped, stream: Buffer.concat(chunks).toString() };
 }
 
 /** Le reçu du spécimen de la construction ; un refus garde son nom. */
@@ -504,7 +659,7 @@ function admitBuild(deps: SpecimenDependencies, subject: SpecimenAdmissionSubjec
 }
 
 async function replay(deps: SpecimenDependencies, id: string, model: string): Promise<number> {
-  const { specimens, results, inputs, binding } = loaded(deps);
+  const { specimens, resultsSource, inputs, binding } = loaded(deps);
   const specimen = specimens.specimens.find((candidate) => candidate.id === id);
   if (specimen === undefined) throw new SpecimenRefusal(`SPECIMEN_UNKNOWN ${id}`);
   if (!specimen.models.includes(model)) throw new SpecimenRefusal(`SPECIMEN_MODEL_UNKNOWN ${model}`);
@@ -521,7 +676,7 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
     throw new Unreadable('SPECIMEN_WORKSPACE_FAILED');
   }
   let played: Played;
-  let outcome: ReturnType<typeof observe>;
+  const sources: Record<string, string | null> = {};
   try {
     played = await (
       launcher === undefined
@@ -530,23 +685,38 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
     ).catch(() => {
       throw new Unreadable('SPECIMEN_SESSION_FAILED');
     });
-    const { exitCode, stopped, measure } = played;
-    outcome = observe(specimen, { exitCode, stopped, ...measure }, deps.readSource(workspace.root));
+    // L'évaluation lit le worktree avant son retrait ; la preuve garde chaque lecture, pour la rejouer sans lui.
+    const read = deps.readSource(workspace.root);
+    const { exitCode, stopped, stream } = played;
+    observe(specimen, { exitCode, stopped, ...measureSession(stream) }, (path) => {
+      const text = read(path);
+      sources[path] = text ?? null;
+      return text;
+    });
   } finally {
     workspace.dispose();
   }
-  const record: SpecimenRecord = {
+  const evidence = {
     specimen: specimen.id,
     model,
     binding: bound,
-    state: 'replayed',
     replayedAt: deps.date().toISOString(),
-    ...outcome,
-    costUsd: played.measure.costUsd,
-    durationSeconds: played.measure.durationSeconds,
+    exitCode: played.exitCode,
+    stopped: played.stopped,
+    stream: played.stream,
+    sources,
   };
+  const text = JSON.stringify(evidence);
+  let run: string;
+  try {
+    run = deps.writeEvidence(evidenceName(specimen.id, model), text);
+  } catch {
+    throw new Unreadable('SPECIMEN_EVIDENCE_FAILED');
+  }
+  const record = recordFromEvidence(specimen, evidence, run, sha256(text));
   const held = isHeld(record, expectedOutcome(specimen));
-  deps.writeResults(`${JSON.stringify({ ...results, records: [...results.records, record] }, null, 2)}\n`);
+  // Une ligne de plus, aucune changée : le fichier est en ajout seul.
+  deps.writeResults(resultsSource + JSON.stringify(record) + '\n');
   deps.stdout.write(
     `${held ? 'held' : 'not-held'} ${specimen.id} ${model} (${JSON.stringify(record.observed)}, ${record.costUsd} USD, ${record.durationSeconds} s)\n`,
   );
@@ -643,13 +813,27 @@ export interface SpecimenProcess {
  */
 export function specimenDependencies(proc: SpecimenProcess, root = PKG): SpecimenDependencies {
   const folder = join(root, 'specimens');
-  const results = join(folder, 'results.json');
+  const results = join(folder, 'results.jsonl');
+  const evidenceFolder = (run: string) =>
+    join(proc.env.ARCHITECT_OS_RUNTIME_ROOT ?? '/', 'state', 'specimens', run);
   const checkout = resolve(root, '..', '..');
   return {
     arguments: proc.argv.slice(2),
     readSpecimens: () => readFileSync(join(folder, 'specimens.json'), 'utf8'),
     readResults: () => readFileSync(results, 'utf8'),
     writeResults: (text) => writeFileSync(results, text),
+    writeEvidence: (name, text) => {
+      if (!hasAdmittedRun(proc.env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
+      const run = basename(proc.env.ARCHITECT_OS_RUN_DIR!);
+      // Privé comme l'état d'une étape : 0700 jusqu'au dossier du run, le fichier en 0600, en création seule.
+      const folder = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['specimens', run]);
+      writeFileSync(join(folder, name), text, { flag: 'wx', mode: 0o600 });
+      return run;
+    },
+    readEvidence: (run, name) => {
+      const file = join(evidenceFolder(run), name);
+      return existsSync(file) && lstatSync(file).isFile() ? readFileSync(file, 'utf8') : undefined;
+    },
     readInput: (file) => readFileSync(join(folder, file), 'utf8'),
     readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
     workspace: gitSpecimenWorkspace(checkout, proc.env),

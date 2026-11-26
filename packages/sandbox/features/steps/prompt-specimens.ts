@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { z } from 'zod';
 import { ClaudeBuilder, type StepSession } from '../../src/builder.js';
@@ -29,7 +29,7 @@ import {
   expectedOutcome,
   gitSpecimenWorkspace,
   observe,
-  resultsFileSchema,
+  parseResults,
   runSpecimens,
   specimenDependencies,
   specimensFileSchema,
@@ -52,7 +52,20 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const committed = (file: string) => readFileSync(join(FOLDER, file), 'utf8');
 const launcher = (file: string) => readFileSync(join(PKG, file), 'utf8');
 const specimensText = () => committed('specimens.json');
-const resultsText = () => committed('results.json');
+const committedResults = () => committed('results.jsonl');
+
+/** The JSON Lines text of a results file: its header, then one record per line; written here, not by the code. */
+const lines = (file: Record<string, any>): string =>
+  [{ description: file['description'] }, ...file['records']]
+    .map((line) => JSON.stringify(line) + '\n')
+    .join('');
+const resultsObject = (): Record<string, any> => {
+  const [header, ...records] = committedResults()
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  return { description: header.description, records };
+};
 const parsedSpecimens = (): SpecimensFile => specimensFileSchema().parse(JSON.parse(specimensText()));
 const committedSpecimen = (id: string): Specimen => parsedSpecimens().specimens.find((s) => s.id === id)!;
 const inputsOf = (specimen: Specimen, read: (file: string) => string = committed) => ({
@@ -119,6 +132,9 @@ interface Scripted {
   files: Map<string, string | undefined>;
   launcherOverride: Map<string, string | undefined>;
   builderLaunchers: Readonly<Record<string, string>>[];
+  /** The evidence kept by the host, by `<run>/<name>`. */
+  evidence: Map<string, string>;
+  evidenceFails?: boolean;
   written: string[];
   opened: { id: string; base: string; patch: string | undefined; root: string; disposed: boolean }[];
   /** The receipt the specimen admission reads, `undefined` when there is none. */
@@ -141,6 +157,7 @@ function scripted(world: SandboxWorld): Scripted {
     files: new Map(),
     launcherOverride: new Map(),
     builderLaunchers: [],
+    evidence: new Map(),
     written: [],
     opened: [],
     sessions: [],
@@ -205,8 +222,14 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
   return {
     arguments: args,
     readSpecimens: () => fileOf(s, 'specimens.json', specimensText),
-    readResults: () => fileOf(s, 'results.json', resultsText),
+    readResults: () => fileOf(s, 'results.jsonl', committedResults),
     writeResults: (text) => void s.written.push(text),
+    writeEvidence: (name, text) => {
+      if (s.evidenceFails) throw new Error('EEXIST');
+      s.evidence.set(`rScene1/${name}`, text);
+      return 'rScene1';
+    },
+    readEvidence: (run, name) => s.evidence.get(`${run}/${name}`),
     readInput: (file) => fileOf(s, file, () => committed(file)),
     readLauncher: (file) => {
       if (!s.launcherOverride.has(file)) return launcher(file);
@@ -248,7 +271,7 @@ const reported = (s: Scripted) =>
 When('I load the committed specimens and results', function () {
   this.state['loaded'] = {
     specimens: parsedSpecimens(),
-    results: resultsFileSchema().parse(JSON.parse(resultsText())),
+    results: parseResults(committedResults()),
   };
 });
 
@@ -434,6 +457,8 @@ const replayed = (overrides: Record<string, unknown> = {}): Record<string, any> 
   binding: { ...BINDING },
   state: 'replayed',
   replayedAt: DATE,
+  run: 'rScene1',
+  evidence_sha256: 'e'.repeat(64),
   completed: true,
   observed: { verdict: 'refuse', findings: ['D1', 'D2'] },
   costUsd: 0.5,
@@ -461,31 +486,58 @@ const RESULT_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
     (f['records'][0]['binding']['prompt_sha256'] = 'a'.repeat(64) + 'x'),
   'a binding without its schema': (f) => delete f['records'][0]['binding']['schema_sha256'],
   'an unknown key in a record': (f) => (f['records'][0]['comment'] = 'x'),
-  'no records': (f) => delete f['records'],
+  'a replay without its run': (f) => {
+    const record = replayed();
+    delete record['run'];
+    f['records'].push(record);
+  },
+  'a replay whose run is not a run': (f) => f['records'].push(replayed({ run: 'r/../x' })),
+  'a replay without the hash of its evidence': (f) => {
+    const record = replayed();
+    delete record['evidence_sha256'];
+    f['records'].push(record);
+  },
   'no description': (f) => delete f['description'],
 };
 
+const RESULT_TEXTS: Record<string, (text: string) => string> = {
+  'a record line that is not JSON': (text) => text + '{\n',
+  'no line feed at its end': (text) => text.slice(0, -1),
+  'no header line': (text) => text.slice(text.indexOf('\n') + 1),
+  'an empty line between two records': (text) => text + '\n' + JSON.stringify(replayed()) + '\n',
+};
+
+const accepts = (text: string): boolean => {
+  try {
+    parseResults(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 When(/^I make a copy of the committed results with (.+)$/, function (this: SandboxWorld, edit: string) {
-  const file = copy(resultsText());
+  const file = resultsObject();
   // A valid replay first: the refusal is the defect's, not the template's.
-  assert.equal(
-    resultsFileSchema().safeParse({ ...file, records: [...file['records'], replayed()] }).success,
-    true,
-  );
+  assert.equal(accepts(lines({ ...file, records: [...file['records'], replayed()] })), true);
+  if (edit in RESULT_TEXTS) {
+    this.state['resultsCopy'] = accepts(RESULT_TEXTS[edit]!(lines(file)));
+    return;
+  }
   RESULT_EDITS[edit]!(file);
-  this.state['resultsCopy'] = resultsFileSchema().safeParse(file);
+  this.state['resultsCopy'] = accepts(lines(file));
 });
 
 Then('that copy of the results is refused', function () {
-  assert.equal(stored<{ success: boolean }>(this, 'resultsCopy').success, false);
+  assert.equal(stored<boolean>(this, 'resultsCopy'), false);
 });
 
 Given(
   'the committed specimens and results with a record for {string} on {string}',
   function (specimen: string, model: string) {
-    const file = copy(resultsText());
-    file['records'].push({ specimen, model, binding: BINDING, state: 'owed' });
-    scripted(this).files.set('results.json', JSON.stringify(file));
+    const file = resultsObject();
+    file['records'].push(replayed({ specimen, model }));
+    scripted(this).files.set('results.jsonl', lines(file));
   },
 );
 
@@ -519,14 +571,17 @@ const KINDS: Record<string, () => Record<string, any>> = {
   reordered: () => replayed({ observed: { verdict: 'refuse', findings: ['D2', 'D1'] } }),
 };
 
+/** A record of a token `kind@changes`, `~absent` at its end when its evidence is not on this host. */
+const absent = new WeakSet<object>();
 function record(token: string): SpecimenRecord {
-  const [kind, changes] = token.split('@') as [string, string | undefined];
+  const [kind, changes] = token.replace('~absent', '').split('@') as [string, string | undefined];
   const value = KINDS[kind]!();
   for (const change of changes?.split('+') ?? []) {
     if (change === 'other-model') value['model'] = 'claude-sonnet-5-5';
     else if (change === 'other-specimen') value['specimen'] = 'scout-anchor';
     else Object.assign(value['binding'], OTHER[change]);
   }
+  if (token.endsWith('~absent')) absent.add(value);
   return value as SpecimenRecord;
 }
 
@@ -534,7 +589,8 @@ When(
   'I take the state of the specimen on {string} for the records {string}',
   function (model: string, tokens: string) {
     const records = tokens === '' ? [] : tokens.split(',').map(record);
-    this.state['status'] = stateOf(stored<Specimen>(this, 'specimen'), model, BINDING, records);
+    const proven = (value: SpecimenRecord) => !absent.has(value);
+    this.state['status'] = stateOf(stored<Specimen>(this, 'specimen'), model, BINDING, records, proven);
   },
 );
 
@@ -730,22 +786,71 @@ Given('the committed specimens, each held three times on its current hashes', fu
   heldThreeTimes(this, false);
 });
 
+/**
+ * The evidence of a replay whose outcome is `outcome`, as the host would keep it, and the record it gives, written
+ * here field by field: a review stream naming lines 6 and 7, a scout stream quoting the guard line (or its `.git` part
+ * only, for a missed replay), a build that leaves clamp.ts.
+ */
+function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
+  const { text: guard, line } = guardLine();
+  const scoutQuote = missed ? "segment.toLowerCase() === '.git'" : guard;
+  const kinds: Record<string, { structured: unknown; sources: Record<string, string | null> }> = {
+    'review.json': {
+      structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+      sources: {},
+    },
+    'scout.json': {
+      structured: { facts: [{ file: SCOUT_FILE, line, quote: scoutQuote, note: '' }], open: [] },
+      sources: { [SCOUT_FILE]: readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8') },
+    },
+    'code.json': {
+      structured: undefined,
+      sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
+    },
+  };
+  const { structured, sources } = kinds[specimen.tool]!;
+  const binding = bindingOf(specimen, inputsOf(specimen), launcher);
+  const evidence = {
+    specimen: specimen.id,
+    model,
+    binding,
+    replayedAt: DATE,
+    exitCode: 0,
+    stopped: false,
+    stream: stream(structured),
+    sources,
+  };
+  const text = JSON.stringify(evidence);
+  const expected = expectedOutcome(specimen);
+  const record: Record<string, any> = {
+    specimen: specimen.id,
+    model,
+    binding,
+    state: 'replayed',
+    replayedAt: DATE,
+    run,
+    evidence_sha256: hash(text),
+    completed: true,
+    observed: missed ? { verdict: 'pass', findings: ['F1'] } : expected,
+    costUsd: 0.5,
+    durationSeconds: 99,
+  };
+  return { text, record };
+}
+
 function heldThreeTimes(world: SandboxWorld, scoutMissed: boolean): void {
-  const file = parsedSpecimens();
-  const records = file.specimens.flatMap((specimen) => {
-    const binding = bindingOf(specimen, inputsOf(specimen), launcher);
-    return specimen.models.flatMap((model) =>
-      [1, 2, 3].map((): Record<string, any> => ({
-        ...replayed({ specimen: specimen.id, model, binding }),
-        observed: expectedOutcome(specimen),
-      })),
-    );
-  });
-  if (scoutMissed) {
-    const last = records.filter((record) => record['specimen'] === 'scout-anchor').at(-1)!;
-    last['observed'] = { verdict: 'pass', findings: ['F1'] };
-  }
-  scripted(world).files.set('results.json', JSON.stringify({ description: 'held', records }));
+  const s = scripted(world);
+  const records = parsedSpecimens().specimens.flatMap((specimen) =>
+    specimen.models.flatMap((model) =>
+      ['rHeld01', 'rHeld02', 'rHeld03'].map((run) => {
+        const missed = scoutMissed && specimen.id === 'scout-anchor' && run === 'rHeld03';
+        const { text, record } = evidenceFor(specimen, model, run, missed);
+        s.evidence.set(`${run}/${specimen.id}.${model}.json`, text);
+        return record;
+      }),
+    ),
+  );
+  s.files.set('results.jsonl', lines({ description: 'held', records }));
 }
 
 Given(
@@ -761,9 +866,9 @@ Given('the committed specimens and results', function () {
 
 const FILE_DEFECTS: Record<string, (s: Scripted) => void> = {
   'no specimens file': (s) => s.files.set('specimens.json', undefined),
-  'no results file': (s) => s.files.set('results.json', undefined),
+  'no results file': (s) => s.files.set('results.jsonl', undefined),
   'a specimens file that is no JSON': (s) => s.files.set('specimens.json', '{'),
-  'a results file that is no JSON': (s) => s.files.set('results.json', '{'),
+  'a results file that is no JSON': (s) => s.files.set('results.jsonl', '{'),
   'no review brief': (s) => s.files.set('review-anchor/brief.md', undefined),
   'no review change': (s) => s.files.set('review-anchor/change.patch', undefined),
   'no launcher file scout.json': (s) => s.launcherOverride.set('scout.json', undefined),
@@ -827,7 +932,13 @@ Given('the specimen workspace holds the committed scout-facts.ts', function () {
 });
 
 Given('the specimen session returns the facts of the line that holds both segments', function () {
-  scripted(this).session = stream(scoutOutput('the whole line that holds both segments'));
+  // And one fact on a file the worktree does not hold: the evidence keeps that read too, as null.
+  const output = scoutOutput('the whole line that holds both segments') as {
+    facts: unknown[];
+    open: string[];
+  };
+  output.facts.push({ file: 'missing.ts', line: 1, quote: 'x', note: '' });
+  scripted(this).session = stream(output);
 });
 
 Then(
@@ -863,7 +974,7 @@ Then('the session got the arguments {string} and then the schema of its tool', f
   const s = scripted(this);
   const argv = s.sessions[0]!.argv;
   assert.deepEqual(argv.slice(0, -1), args.split(' '));
-  const written = resultsFileSchema().parse(JSON.parse(s.written[0]!));
+  const written = parseResults(s.written[0]!);
   assert.equal(hash(argv.at(-1)!), written.records.at(-1)!.binding.schema_sha256);
 });
 
@@ -880,19 +991,23 @@ Then(
   ) {
     const s = scripted(this);
     assert.equal(s.written.length, 1);
-    const before: ResultsFile = resultsFileSchema().parse(JSON.parse(resultsText()));
-    const after = resultsFileSchema().parse(JSON.parse(s.written[0]!));
-    assert.ok(s.written[0]!.endsWith('}\n'));
-    assert.equal(s.written[0], JSON.stringify(after, null, 2) + '\n');
-    assert.deepEqual(after.records.slice(0, -1), before.records);
-    assert.equal(after.description, before.description);
+    // Appended: the committed text, unchanged, then one line.
+    const written = s.written[0]!;
+    assert.ok(written.startsWith(committedResults()));
+    const added = written.slice(committedResults().length);
+    assert.equal(added.indexOf('\n'), added.length - 1);
+    const after = parseResults(written);
     const specimen = committedSpecimen(id);
+    const name = `${id}.${model}.json`;
+    assert.deepEqual([...s.evidence.keys()], [`rScene1/${name}`]);
     assert.deepEqual(after.records.at(-1), {
       specimen: id,
       model,
       binding: bindingOf(specimen, inputsOf(specimen), launcher),
       state: 'replayed',
       replayedAt: date,
+      run: 'rScene1',
+      evidence_sha256: hash(s.evidence.get(`rScene1/${name}`)!),
       completed: true,
       observed: { verdict: verdictName, findings: list(findings) },
       costUsd: cost,
@@ -907,7 +1022,7 @@ Then(
     const s = scripted(this);
     const again: Scripted = {
       ...s,
-      files: new Map([['results.json', s.written[0]!]]),
+      files: new Map([['results.jsonl', s.written[0]!]]),
       stdout: '',
       written: [],
     };
@@ -1285,7 +1400,7 @@ When('I build the real dependencies of the command over a launcher folder of my 
   const root = join(checkout, 'packages', 'sandbox');
   mkdirSync(join(root, 'specimens', 'a'), { recursive: true });
   writeFileSync(join(root, 'specimens', 'specimens.json'), 'S');
-  writeFileSync(join(root, 'specimens', 'results.json'), 'R');
+  writeFileSync(join(root, 'specimens', 'results.jsonl'), 'R');
   writeFileSync(join(root, 'specimens', 'a', 'b.md'), 'B');
   writeFileSync(join(root, 'code.json'), launcher('code.json'));
   const { ARCHITECT_OS_SPECIMEN_EVIDENCE: _evidence, ...env } = process.env;
@@ -1333,7 +1448,7 @@ When('I build the real dependencies of the command over a launcher folder of my 
   this.state['real'] = {
     arguments: deps.arguments,
     specimens: deps.readSpecimens(),
-    results: deps.readResults(),
+    results: deps.readResults() + readFileSync(join(root, 'specimens', 'results.jsonl'), 'utf8'),
     input: deps.readInput('a/b.md'),
     launcher: deps.readLauncher('code.json') === launcher('code.json'),
     source: deps.readSource(root)('specimens/a/b.md'),
@@ -1354,7 +1469,7 @@ Then('the real dependencies read and write those files, and refuse what the host
   assert.deepEqual(stored(this, 'real'), {
     arguments: ['check'],
     specimens: 'S',
-    results: 'W',
+    results: 'WW',
     input: 'B',
     launcher: true,
     source: 'B',
@@ -1377,3 +1492,173 @@ Then(
       );
   },
 );
+
+// ---------------------------------------------------------------------------------------------------------------
+// The evidence of a replay.
+
+const HELD_REVIEW = 'rHeld02/review-anchor.claude-opus-5-5.json';
+
+Given(/^the evidence of one held review replay (.+)$/, function (this: SandboxWorld, change: string) {
+  const s = scripted(this);
+  const text = s.evidence.get(HELD_REVIEW)!;
+  if (change === 'is not on this host') s.evidence.delete(HELD_REVIEW);
+  else if (change === 'has one more byte') s.evidence.set(HELD_REVIEW, text + ' ');
+  else if (change === 'is not the evidence of a replay') {
+    s.evidence.set(HELD_REVIEW, '{}');
+    retarget(s, (record) => (record['evidence_sha256'] = hash('{}')));
+  } else if (change === 'gives another observation than its record') {
+    retarget(s, (record) => (record['observed'] = { verdict: 'refuse', findings: ['D1'] }));
+  } else if (change === 'gives another verdict than its record') {
+    retarget(s, (record) => (record['observed'] = { verdict: 'pass', findings: ['D1', 'D2'] }));
+  } else if (change === 'names another model' || change === 'names another specimen') {
+    const evidence = JSON.parse(text);
+    if (change === 'names another model') evidence.model = 'claude-sonnet-5-5';
+    else evidence.specimen = 'scout-anchor';
+    const other = JSON.stringify(evidence);
+    s.evidence.set(HELD_REVIEW, other);
+    retarget(s, (record) => (record['evidence_sha256'] = hash(other)));
+  } else if (change === 'gives another cost than its record') {
+    retarget(s, (record) => (record['costUsd'] = 0.25));
+  } else if (change === 'gives another duration than its record') {
+    retarget(s, (record) => (record['durationSeconds'] = 98));
+  } else if (change === 'gives another date than its record') {
+    retarget(s, (record) => (record['replayedAt'] = '2026-11-27T10:00:00.000Z'));
+  } else if (change === 'gives another completion than its record') {
+    retarget(s, (record) => (record['completed'] = false));
+  } else if (change === 'gives another binding than its record, which is stale') {
+    retarget(s, (record) => (record['binding'] = { ...record['binding'], prompt_sha256: 'f'.repeat(64) }));
+  } else if (change === 'is stale, its record unchanged') {
+    // The record and its evidence agree; the second defect left the specimen since: its evaluation would now give
+    // D1 alone, and it is not replayed on a stale entry.
+    editSpecimens(s, (f) => f['specimens'][0]['expected']['defects'].pop());
+  } else throw new Error(`unknown change ${change}`);
+});
+
+/** Rewrites the record of the held review replay of run rHeld02, its evidence left as it is. */
+function retarget(s: Scripted, edit: (record: Record<string, any>) => unknown): void {
+  const [header, ...records] = s.files
+    .get('results.jsonl')!
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const target = records.find((value) => value.run === 'rHeld02' && value.specimen === 'review-anchor');
+  edit(target);
+  s.files.set('results.jsonl', lines({ description: header.description, records }));
+}
+
+Then('the evidence of the review replay holds its stream and what the evaluation read', function () {
+  const s = scripted(this);
+  const evidence = JSON.parse(s.evidence.get('rScene1/review-anchor.claude-opus-5-5.json')!);
+  assert.deepEqual(Object.keys(evidence), [
+    'specimen',
+    'model',
+    'binding',
+    'replayedAt',
+    'exitCode',
+    'stopped',
+    'stream',
+    'sources',
+  ]);
+  assert.equal(evidence.stream, s.session);
+  assert.deepEqual([evidence.exitCode, evidence.stopped, evidence.sources], [0, false, {}]);
+});
+
+Then('the evidence of the scout replay holds the text of the file it cited', function () {
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1/scout-anchor.claude-sonnet-5-5.json')!);
+  assert.deepEqual(evidence.sources, {
+    [SCOUT_FILE]: readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8'),
+    'missing.ts': null,
+  });
+});
+
+Then('the evidence of the build replay holds the file the predicate read', function () {
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1/build-anchor.claude-sonnet-5-5.json')!);
+  assert.deepEqual(evidence.sources, {
+    'packages/sandbox/src/clamp.ts': 'export function clamp(value: number) {}',
+  });
+});
+
+Given('the evidence of a replay cannot be kept', function () {
+  scripted(this).evidenceFails = true;
+});
+
+When(
+  'the real dependencies keep the evidence {string} of a replay under the state of this run',
+  function (text: string) {
+    const env = { ...process.env };
+    const deps = specimenDependencies(
+      {
+        env,
+        argv: [],
+        execPath: process.execPath,
+        cwd: () => PKG,
+        stdin: process.stdin,
+        stdout: process.stdout,
+        stderr: process.stderr,
+      },
+      PKG,
+    );
+    const name = `scenario-${randomBytes(6).toString('hex')}.json`;
+    // Whatever the default mode of the process, the evidence is private.
+    const umask = process.umask(0o022);
+    let run: string;
+    try {
+      run = deps.writeEvidence(name, text);
+    } finally {
+      process.umask(umask);
+    }
+    const folder = join(env['ARCHITECT_OS_RUNTIME_ROOT']!, 'state', 'specimens', run);
+    this.cleanups.push(() => rmSync(join(folder, name), { force: true }));
+    const again = (() => {
+      try {
+        deps.writeEvidence(name, 'other');
+        return 'none';
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code;
+      }
+    })();
+    const outside = specimenDependencies(
+      {
+        env: { ...env, ARCHITECT_OS_RUN_DIR: join(tmpdir(), 'rABCDEF') },
+        argv: [],
+        execPath: process.execPath,
+        cwd: () => PKG,
+        stdin: process.stdin,
+        stdout: process.stdout,
+        stderr: process.stderr,
+      },
+      PKG,
+    );
+    const refused = (() => {
+      try {
+        outside.writeEvidence(name, text);
+        return 'none';
+      } catch (error) {
+        return (error as Error).message;
+      }
+    })();
+    this.state['kept'] = {
+      run: run === basename(env['ARCHITECT_OS_RUN_DIR']!),
+      read: deps.readEvidence(run, name),
+      folderMode: statSync(folder).mode & 0o7777,
+      fileMode: statSync(join(folder, name)).mode & 0o7777,
+      again,
+      refused,
+      absent: deps.readEvidence(run, 'absent.json'),
+      folderAsFile: deps.readEvidence(run, '.'),
+    };
+  },
+);
+
+Then('the evidence reads back, private, created once, and not outside an admitted run', function () {
+  assert.deepEqual(stored(this, 'kept'), {
+    run: true,
+    read: 'the stream',
+    folderMode: 0o700,
+    fileMode: 0o600,
+    again: 'EEXIST',
+    refused: 'RUNTIME_ENTRY_REQUIRED',
+    absent: undefined,
+    folderAsFile: undefined,
+  });
+});

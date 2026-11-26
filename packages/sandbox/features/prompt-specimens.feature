@@ -1,7 +1,7 @@
 Feature: the prompts of the launcher, replayed on specimens
   Each prompt of a launcher tool (scout.json, code.json, review.json) has a specimen in specimens/specimens.json: a
   committed input, the expected result as predicates the host evaluates, the models it must hold on, a threshold.
-  specimens/results.json holds the replays, each bound by SHA-256 to the prompt, the tool file, the schema of the
+  specimens/results.jsonl holds the replays, one line each and append-only, each bound by SHA-256 to the prompt, the tool file, the schema of the
   structured output, the predicates the host evaluates and the case (input and expected), and to the model. `npm run specimens -- check` says whether the
   recorded replays still hold; a prompt changed without a new replay is stale, and the suite is red. The replay against
   a real model is a host command of the maintainer: here every session is scripted (docs/design/orchestration-fable-5-2.md,
@@ -143,7 +143,13 @@ Feature: the prompts of the launcher, replayed on specimens
         | a binding with a letter after it     |
         | a binding without its schema         |
         | an unknown key in a record           |
-        | no records                           |
+        | a replay without its run             |
+        | a replay whose run is not a run      |
+        | a replay without the hash of its evidence |
+        | a record line that is not JSON       |
+        | no line feed at its end              |
+        | no header line                       |
+        | an empty line between two records    |
         | no description                       |
 
     Scenario: a record that names a specimen or a model the specimens file does not hold is refused
@@ -173,6 +179,10 @@ Feature: the prompts of the launcher, replayed on specimens
         | held                                     | incomplete      | 1/3 rejeux                   |
         | owed,held,held                           | incomplete      | 2/3 rejeux                   |
         | held,held,held                           | held            | 3/3, 2 requis                |
+        | held,held,held~absent                    | unverified      | 3/3, 1 sans preuve sur cet hôte |
+        | held~absent,held~absent,held~absent      | unverified      | 3/3, 3 sans preuve sur cet hôte |
+        | held,missed,held~absent                  | unverified      | 2/3, 1 sans preuve sur cet hôte |
+        | missed,missed,held~absent                | below-threshold | 1/3, 2 requis                |
         | held,missed,held                         | held            | 2/3, 2 requis                |
         | missed,missed,held                       | below-threshold | 1/3, 2 requis                |
         | missed,missed,missed,held,held,held      | held            | 3/3, 2 requis                |
@@ -316,9 +326,9 @@ Feature: the prompts of the launcher, replayed on specimens
       Examples:
         | defect                          | code | message                                   |
         | no specimens file               | 3    | SPECIMENS_UNREADABLE specimens.json       |
-        | no results file                 | 3    | SPECIMENS_UNREADABLE results.json         |
+        | no results file                 | 3    | SPECIMENS_UNREADABLE results.jsonl        |
         | a specimens file that is no JSON | 2   | SPECIMENS_REFUSED specimens.json          |
-        | a results file that is no JSON  | 2    | SPECIMENS_REFUSED results.json            |
+        | a results file that is no JSON  | 2    | SPECIMENS_REFUSED results.jsonl           |
         | no review brief                 | 3    | SPECIMENS_UNREADABLE review-anchor/brief.md |
         | no review change                | 3    | SPECIMENS_UNREADABLE review-anchor/change.patch |
         | no launcher file scout.json     | 3    | SPECIMENS_UNREADABLE scout.json           |
@@ -346,6 +356,7 @@ Feature: the prompts of the launcher, replayed on specimens
       And the session ran "review.json" in that workspace with the brief of "review-anchor" and a limit of 900 seconds
       And the session got the arguments "-p --verbose --output-format stream-json --model claude-opus-5-5 --effort high --json-schema" and then the schema of its tool
       And the results gained one replay of "review-anchor" on "claude-opus-5-5" bound to its current hashes, observed "refuse" with "D1,D2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the evidence of the review replay holds its stream and what the evaluation read
       And checking the written results reports "incomplete" for "review-anchor" with "1/3 rejeux"
 
     Scenario: a scout replay reads the citations in its workspace
@@ -356,6 +367,8 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with 0
       And the session got the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort medium --json-schema" and then the schema of its tool
       And the results gained one replay of "scout-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "F1,F2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the evidence of the scout replay holds the text of the file it cited
+      And checking the written results reports "incomplete" for "scout-anchor" with "1/3 rejeux"
 
     Scenario: a replay that does not hold is appended too, and exits with 1
       Given the committed specimens and results
@@ -380,6 +393,57 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with 3 and says "SPECIMEN_WORKSPACE_FAILED"
       And the results were not written
 
+  Rule: a replay entry carries the hash of the evidence the host keeps, and check verifies the entry against it
+
+    Scenario: evidence that cannot be kept is no replay: nothing is written
+      Given the committed specimens and results
+      And the specimen session returns request_changes on lines 6 and 7, for 0.5 USD in 99 seconds
+      And the evidence of a replay cannot be kept
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 3 and says "SPECIMEN_EVIDENCE_FAILED"
+      And the results were not written
+
+    Scenario: a replay whose evidence is not on this host is named, and its specimen is not held
+      Given the committed specimens, each held three times on its current hashes
+      And the evidence of one held review replay is not on this host
+      When I run the specimens command "check"
+      Then the specimens command exits with 1
+      And the specimens command printed "evidence-absent review-anchor claude-opus-5-5 (rHeld02/review-anchor.claude-opus-5-5.json)"
+      And the specimens command printed "unverified review-anchor claude-opus-5-5 (3/3, 1 sans preuve sur cet hôte)"
+      And the specimens command printed "held scout-anchor claude-sonnet-5-5 (3/3, 3 requis)"
+
+    Scenario Outline: an entry that its evidence does not give is refused: the evidence <change>
+      Given the committed specimens, each held three times on its current hashes
+      And the evidence of one held review replay <change>
+      When I run the specimens command "check"
+      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z"
+
+      Examples:
+        | change                                                |
+        | has one more byte                                     |
+        | is not the evidence of a replay                       |
+        | gives another observation than its record             |
+        | gives another verdict than its record                 |
+        | names another model                                   |
+        | names another specimen                                |
+        | gives another cost than its record                    |
+        | gives another duration than its record                |
+        | gives another completion than its record              |
+        | gives another binding than its record, which is stale |
+
+    Scenario: an entry whose date is not its evidence's is refused under its own date
+      Given the committed specimens, each held three times on its current hashes
+      And the evidence of one held review replay gives another date than its record
+      When I run the specimens command "check"
+      Then the specimens command exits with 2 and says "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-27T10:00:00.000Z"
+
+    Scenario: a stale entry is checked against its evidence without replaying the evaluation
+      Given the committed specimens, each held three times on its current hashes
+      And the evidence of one held review replay is stale, its record unchanged
+      When I run the specimens command "check"
+      Then the specimens command exits with 1
+      And the specimens command printed "stale review-anchor claude-opus-5-5 (oracle_sha256,cases_sha256)"
+
   Rule: the build specimen replays under a specimen admission, a narrow kind no Step and no code session accept
 
     Scenario: the build specimen replays through the Builder port, under its srt profile, in the specimen workspace
@@ -392,6 +456,8 @@ Feature: the prompts of the launcher, replayed on specimens
       And the builder got the admitted launcher files, and the session ran "code.json" under the "builder" profile
       And the build session got exactly the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort medium"
       And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the evidence of the build replay holds the file the predicate read
+      And checking the written results reports "incomplete" for "build-anchor" with "1/3 rejeux"
 
     Scenario: a build that leaves the expected file without its text does not hold
       Given the committed specimens and results
@@ -521,3 +587,7 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: the real dependencies read and write the files of their launcher folder, and start nothing without admission
       When I build the real dependencies of the command over a launcher folder of my own
       Then the real dependencies read and write those files, and refuse what the host did not admit
+
+    Scenario: the real dependencies keep the evidence of a replay under the state of the admitted run
+      When the real dependencies keep the evidence "the stream" of a replay under the state of this run
+      Then the evidence reads back, private, created once, and not outside an admitted run

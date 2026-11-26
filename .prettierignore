@@ -23,4 +23,4 @@ docs/communication/deck
 /features/fixtures/define-delivery-command/01-prd.md
 /features/fixtures/define-delivery-command/10-verification-report.md
 # Written by `npm run specimens -- replay`: the results of the replays stay in the form the command writes.
-/packages/sandbox/specimens/results.json
+/packages/sandbox/specimens/results.jsonl
