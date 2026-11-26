@@ -155,6 +155,23 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
   world.cleanups.push(() => rmSync(parent, { recursive: true, force: true }));
   const folder = join(parent, name);
   mkdirSync(folder);
+  adoptStepFolder(world, folder, parent);
+};
+
+/** What a step left: its published files, by step name, and the folder of its retained outputs. */
+export function playedStep(world: SandboxWorld): {
+  published: ReadonlyMap<string, Record<string, string>>;
+  retained: string;
+} {
+  const s = step(world);
+  return { published: s.published, retained: s.outputs.retained };
+}
+
+/**
+ * A fresh step whose folder is `folder`, written by someone else (the next pass of a refused step); its outputs go
+ * under `parent`, which the caller cleans up.
+ */
+export function adoptStepFolder(world: SandboxWorld, folder: string, parent: string): void {
   world.state['step'] = {
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
@@ -177,7 +194,7 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
     stdout: '',
     stderr: '',
   } satisfies Step;
-};
+}
 
 Given('a step folder', function () {
   newStepFolder(this, 'demo');

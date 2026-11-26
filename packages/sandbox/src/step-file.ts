@@ -105,6 +105,15 @@ export const stepFileSchema = () =>
       .min(1)
       .refine((ids) => new Set(ids).size === ids.length, { error: 'duplicate acceptance id' })
       .optional(),
+    // La passe que `npm run step:next` a écrite après un refus (§4 : deux relances au plus, donc les passes 2 et 3),
+    // l'étape refusée qu'elle suit et l'empreinte de son `record.json`. Absente : la première passe.
+    pass: z
+      .strictObject({
+        number: z.number().int().min(2).max(3),
+        after: nameSchema(),
+        record_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      })
+      .optional(),
   });
 export type StepFile = z.infer<ReturnType<typeof stepFileSchema>>;
 
