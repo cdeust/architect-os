@@ -324,3 +324,34 @@ Feature: the next pass of a refused step is written by the host, from what it re
         | no-break space    | 00a0      |
         | e acute           | 00e9      |
         | emoji, astral     | d83d de00 |
+
+  Rule: no path of the host and no credential reaches the repository through the section
+
+    Scenario Outline: a path of the host is cited under its marker: <case>
+      Given the admitted root of the host is "<root>" and its home folder "<home>"
+      And the check "test" of the refused pass ended with the exit code 0 and printed "ok"
+      And the review "quality" of the refused pass returned a correctness finding whose reason is "<reason>"
+      When the host renders the next pass "demo-2" of the refused pass
+      Then the next brief contains the line:
+        """
+        {"level":"correctness","file":"src/a.ts","line":3,"quote":"x","reason":"<cited>"}
+        """
+
+      Examples:
+        | case                               | root         | home     | reason                                       | cited                                 |
+        | the root and the home, twice each  | /srv/aos     | /home/me | /srv/aos/run/x and /home/me/.npm, /srv/aos/y and /home/me/z | <root>/run/x and <home>/.npm, <root>/y and <home>/z |
+        | a root under the home              | /home/me/aos | /home/me | /home/me/aos/state and /home/me/src          | <root>/state and <home>/src           |
+        | a home of one character, kept      | /srv/aos     | /        | /srv/aos/x and /etc/hosts                    | <root>/x and /etc/hosts               |
+        | an empty root, kept                |              | /home/me | /tmp/a and /home/me/b                        | /tmp/a and <home>/b                   |
+
+    Scenario Outline: a section that would carry a credential is refused, and nothing is written: <case>
+      Given the check "test" of the refused pass ended with the exit code <exit> and printed "<output>"
+      And the review "quality" of the refused pass returned a correctness finding whose reason is "<reason>"
+      When the host renders the next pass "demo-2" of the refused pass
+      Then the next pass is refused with "STEP_NEXT_CREDENTIAL"
+
+      Examples:
+        | case                                    | exit | output                            | reason                          |
+        | an API key in a finding                 | 0    | ok                                | use sk-ant-api03-abcdefghijk     |
+        | a GitHub token in the output of a check | 1    | GH=ghp_abcdefghij0123456789       | wrong                           |
+        | a key cut by a zero width space         | 0    | ok                                | sk-ant-\u200babcdefghij         |

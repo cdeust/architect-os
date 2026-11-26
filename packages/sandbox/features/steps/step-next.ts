@@ -16,7 +16,7 @@ import fs, {
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { publishStepIntake } from '../../src/step-intake.js';
@@ -157,7 +157,8 @@ const RETAINED: Record<string, (n: Next, world: SandboxWorld) => void> = {
     symlinkSync(n.places.retained, link);
     n.places.retained = join(realpathSync(join(link, '..')), 'demo');
   },
-  'a run that is not admitted': (n) => (n.env = {}),
+  // The root is still named: only the binding of the run is wrong.
+  'a run that is not admitted': (n) => (n.env = { ...n.env, ARCHITECT_OS_ADMISSION_BINDING: '0:0:e30' }),
   'a verdict readable by the group': (n) =>
     chmodSync(join(n.places.retained, 'review.quality.verdict.json'), 0o640),
   'a verdict that is not JSON': (n) =>
@@ -307,5 +308,15 @@ Then(
       write.mock.restore();
       process.exitCode = before;
     }
+  },
+);
+
+When(
+  'the kept output of the check {string} names a file under the admitted root and one under the home folder',
+  function (name: string) {
+    const file = join(next(this).places.retained, `check.${name}.json`);
+    const report = JSON.parse(readFileSync(file, 'utf8')) as { output: string };
+    report.output = `${runtime(this).root}/run/a.log ${userInfo().homedir}/.npmrc`;
+    writeFileSync(file, JSON.stringify(report));
   },
 );

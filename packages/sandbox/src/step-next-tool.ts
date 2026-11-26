@@ -3,7 +3,8 @@
 // (`steps/<nom>/`), ce qu'il a gardé de ses verdicts et de ses contrôles (`state/steps/<run>/<nom>/`, sous la racine
 // admise), et écrit le dossier d'entrée de la passe suivante, hors de tout checkout, prêt pour `npm run step`.
 // `nextPass` décide de tout ; ce fichier ne fait que lire, écrire et dire. `step-next.ts` ne fait que lui passer le processus.
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, statSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Writable } from 'node:stream';
 import { nextPass, NextPassRefusal, type NextPassError } from './refusal-brief.js';
@@ -23,6 +24,8 @@ export interface StepNextDependencies {
   readonly readRetained: (folder: string, file: string) => unknown;
   /** Écrit le dossier d'entrée de la passe suivante ; lève `STEP_NEXT_DESTINATION_*` ou une erreur du système. */
   readonly publish: (folder: string, step: string, files: Readonly<Record<string, string>>) => void;
+  /** La racine admise et le dossier personnel, que la section cite sous `<root>` et `<home>`. */
+  readonly places: { readonly root: string; readonly home: string };
   readonly stdout: Writable;
   readonly stderr: Writable;
 }
@@ -55,6 +58,7 @@ export function runStepNext(deps: StepNextDependencies): number {
     files = nextPass({
       name,
       next,
+      places: deps.places,
       read: (file) => guarded('STEP_NEXT_INPUTS_MISMATCH', () => deps.readPublished(published!, file)),
       verdict: (review) =>
         guarded('STEP_NEXT_RETAINED_REFUSED', () =>
@@ -98,11 +102,8 @@ function retainedOf(env: NodeJS.ProcessEnv) {
   return (folder: string, name: string): string => {
     if (!hasAdmittedRun(env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
     const root = env.ARCHITECT_OS_RUNTIME_ROOT!;
-    if (
-      realpathSync(folder) !== folder ||
-      basename(folder) !== name ||
-      dirname(dirname(folder)) !== join(root, 'state', 'steps')
-    )
+    // Un lien, à ce chemin ou au-dessus, est refusé par `checkPrivateDirectory` (`lstat`, chemin réel).
+    if (basename(folder) !== name || dirname(dirname(folder)) !== join(root, 'state', 'steps'))
       throw new Error('not the retained folder of the step');
     checkPrivateDirectory(folder, statSync(root, { bigint: true }).dev);
     return folder;
@@ -130,6 +131,8 @@ export function stepNextDependencies(proc: {
     retained: retainedOf(proc.env),
     readRetained,
     publish: (folder, step, files) => publishStepIntake(folder, step, files, 'STEP_NEXT'),
+    // Sans run admis, `retained` refuse avant toute citation : la racine est alors toujours posée.
+    places: { root: proc.env.ARCHITECT_OS_RUNTIME_ROOT!, home: userInfo().homedir },
     stdout: proc.stdout,
     stderr: proc.stderr,
   };

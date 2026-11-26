@@ -22,6 +22,7 @@ interface Refused {
   /** By check name: the check file and the entry of the record. */
   checks: Map<string, { file: Json; entry: Json }>;
   defect?: string;
+  places?: { root: string; home: string };
   result?: Record<string, string> | NextPassRefusal;
   record?: string;
 }
@@ -252,6 +253,7 @@ function render(r: Refused, next: string) {
     return nextPass({
       name: r.name,
       next,
+      places: r.places ?? { root: '/srv/aos', home: '/home/me' },
       read: (file) => files.get(file),
       verdict: (name) => r.reviews.get(name)?.file,
       check: (name) => r.checks.get(name)?.file,
@@ -413,5 +415,19 @@ Then(
     };
     if (judgement === 'accepted') assert.deepEqual(parseStepFile(file).pass, file.pass);
     else assert.throws(() => parseStepFile(file));
+  },
+);
+
+Given(
+  'the admitted root of the host is {string} and its home folder {string}',
+  function (root: string, home: string) {
+    refused(this).places = { root, home };
+  },
+);
+
+Given(
+  'the review {string} of the refused pass returned a correctness finding whose reason is {string}',
+  function (name: string, reason: string) {
+    setVerdict(refused(this), name, finding(unescaped(reason)));
   },
 );

@@ -3,6 +3,7 @@
 // l'entrée de la passe suivante : le brief approuvé tel quel, suivi de ce qui a refusé la passe, et la même politique
 // avec le numéro de passe. Ni fichier ni processus : `read`, `verdict` et `check` donnent les textes et les valeurs.
 import { z } from 'zod';
+import { findCredential } from './credential-shapes.js';
 import { blocks, parseReviewVerdict, type ReviewVerdict } from './review-verdict.js';
 import { passed } from './step-checks.js';
 import { parseStepFile, type StepFile } from './step-file.js';
@@ -17,7 +18,8 @@ export type NextPassError =
   | 'STEP_NEXT_VERDICT_MISMATCH'
   | 'STEP_NEXT_CHECK_MISMATCH'
   | 'STEP_NEXT_TOO_LARGE'
-  | 'STEP_NEXT_RETAINED_REFUSED';
+  | 'STEP_NEXT_RETAINED_REFUSED'
+  | 'STEP_NEXT_CREDENTIAL';
 
 /** Le refus de produire la passe suivante, par un code nommé. */
 export class NextPassRefusal extends Error {
@@ -37,6 +39,11 @@ export interface RefusedPass {
   readonly verdict: (review: string) => unknown;
   /** Le contenu JSON de `check.<nom>.json` gardé par l'hôte, `undefined` s'il manque. */
   readonly check: (name: string) => unknown;
+  /**
+   * La racine admise et le dossier personnel de l'hôte : dans ce qui est cité, chacun devient `<root>` ou `<home>`.
+   * Le brief entre au dépôt, un chemin du poste n'y entre pas.
+   */
+  readonly places: { readonly root: string; readonly home: string };
 }
 
 /** §4 : l'orchestrateur s'arrête après deux relances sur la même étape ; la passe 3 est la dernière. */
@@ -61,6 +68,25 @@ export function quoted(value: unknown): string {
       .split('')
       .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
       .join(''),
+  );
+}
+
+/** Ce qui écrit une valeur citée dans la section : `quoted`, après les chemins de l'hôte et la recherche d'un secret. */
+type Quote = (value: unknown) => string;
+
+/**
+ * Chaque chaîne de `value`, la racine admise puis le dossier personnel réécrits en `<root>` et `<home>`. Un lieu d'un
+ * caractère au plus (`/`, vide) n'est pas réécrit : il est dans tout chemin, ou partout.
+ */
+export function withoutPlaces(value: unknown, places: RefusedPass['places']): unknown {
+  const marks = [
+    [places.root, '<root>'],
+    [places.home, '<home>'],
+  ].filter(([place]) => place!.length > 1);
+  return JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
+    typeof item === 'string'
+      ? marks.reduce((text, [place, mark]) => text.replaceAll(place!, mark!), item)
+      : item,
   );
 }
 
@@ -107,29 +133,29 @@ function boundVerdict(
 }
 
 /** Les lignes d'une revue qui bloque : ses constats bloquants, puis ses critères non satisfaits. */
-function reviewLines(verdict: ReviewVerdict): string[] {
+function reviewLines(verdict: ReviewVerdict, quote: Quote): string[] {
   return [
     ...verdict.findings
       .filter(({ level }) => level !== 'proposal')
-      .map(({ level, file, line, quote, reason }) => quoted({ level, file, line, quote, reason })),
+      .map(({ level, file, line, quote: text, reason }) => quote({ level, file, line, quote: text, reason })),
     ...verdict.criteria
       .filter(({ status }) => status !== 'met')
-      .map(({ id, status, evidence, reason }) => quoted({ criterion: id, status, evidence, reason })),
+      .map(({ id, status, evidence, reason }) => quote({ criterion: id, status, evidence, reason })),
   ];
 }
 
 /** La section d'une revue qui bloque. Le nom de la revue suit l'expression des noms ; le verdict est une valeur fermée. */
-function reviewSection(name: string, verdict: ReviewVerdict | { invalid: string }): string[] {
+function reviewSection(name: string, verdict: ReviewVerdict | { invalid: string }, quote: Quote): string[] {
   if ('invalid' in verdict)
     return [
       `### Review \`${name}\`: no valid verdict`,
       '',
       'The host refused what the review returned, for the reason below.',
       '',
-      ...fenced([quoted(verdict)]),
+      ...fenced([quote(verdict)]),
       '',
     ];
-  const lines = reviewLines(verdict);
+  const lines = reviewLines(verdict, quote);
   return [
     `### Review \`${name}\`: ${verdict.verdict}`,
     '',
@@ -145,12 +171,16 @@ function reviewSection(name: string, verdict: ReviewVerdict | { invalid: string 
 }
 
 /** La section d'un contrôle qui n'a pas passé : son argv, son code, son arrêt et la fin de sa sortie, en données. */
-function checkSection(name: string, report: z.infer<ReturnType<typeof checkFileSchema>>): string[] {
+function checkSection(
+  name: string,
+  report: z.infer<ReturnType<typeof checkFileSchema>>,
+  quote: Quote,
+): string[] {
   const { command, exitCode, stopped, cut, output } = report;
   return [
     `### Check \`${name}\` did not pass`,
     '',
-    ...fenced([quoted({ command, exitCode, stopped, cut, output })]),
+    ...fenced([quote({ command, exitCode, stopped, cut, output })]),
     '',
   ];
 }
@@ -223,13 +253,19 @@ export function nextPass(input: RefusedPass): Record<string, string> {
   if (pass >= LAST_PASS) refuse('STEP_NEXT_PASSES_EXHAUSTED');
   if (!isStepName(input.next) || input.next === input.name) refuse('STEP_NEXT_NAME_INVALID');
 
+  // Une valeur citée : sans chemin de l'hôte, et refusée si elle porte la forme d'un secret, lue telle qu'elle se lit.
+  const quote: Quote = (value) => {
+    const kept = withoutPlaces(value, input.places);
+    if (findCredential(JSON.stringify(kept)) !== undefined) refuse('STEP_NEXT_CREDENTIAL');
+    return quoted(kept);
+  };
   const checks = record.checks.flatMap((recorded) => {
     const report = boundCheck(recorded, step, input.check(recorded.name));
-    return recorded.passed ? [] : checkSection(recorded.name, report);
+    return recorded.passed ? [] : checkSection(recorded.name, report, quote);
   });
   const reviews = record.reviews.flatMap((review) => {
     const verdict = boundVerdict(review, input.verdict(review.name));
-    return 'invalid' in verdict || blocks(verdict) ? reviewSection(review.name, verdict) : [];
+    return 'invalid' in verdict || blocks(verdict) ? reviewSection(review.name, verdict, quote) : [];
   });
   // Un enregistrement refusé où un contrôle ou une revue a joué nomme ce qui l'a refusé ; sinon il ne vient pas de `runStep`.
   const played = record.checks.length + record.reviews.length;

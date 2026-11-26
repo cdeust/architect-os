@@ -61,6 +61,21 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
       {"command":["npm","run","lint"],"exitCode":2,"stopped":false,"cut":false,"output":"src/a.ts:3 missing semicolon"}
       """
 
+  Scenario: the admitted root and the home folder of the host are cited under their markers
+    Given a step folder
+    And the step folder holds a step.json with a build and the checks "lint"
+    And the build session writes the fixture "session.jsonl"
+    And the check 1 ends with the exit code 2
+    When I run the step with the arguments "<folder>"
+    And the host keeps what the step "demo" left, under the admitted root
+    And the kept output of the check "lint" names a file under the admitted root and one under the home folder
+    And I run step:next with "<published> <retained> <intake>/demo-2"
+    Then step:next exits with 0 and its stderr is empty
+    And the next brief in "<intake>/demo-2" holds the line:
+      """
+      {"command":["npm","run","lint"],"exitCode":2,"stopped":false,"cut":false,"output":"<root>/run/a.log <home>/.npmrc"}
+      """
+
   Scenario: the output of a check that the host did not keep private is refused
     Given a step folder
     And the step folder holds a step.json with a build and the checks "lint"
