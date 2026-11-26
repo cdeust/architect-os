@@ -1608,7 +1608,12 @@ When(
       process.umask(umask);
     }
     const folder = join(env['ARCHITECT_OS_RUNTIME_ROOT']!, 'state', 'specimens', run);
-    this.cleanups.push(() => rmSync(join(folder, name), { force: true }));
+    this.cleanups.push(() => {
+      rmSync(join(folder, name), { force: true });
+      // The folder of this run under the state holds nothing else a scenario left: it goes too.
+      if (readdirSync(folder).length === 0) rmSync(folder, { recursive: true });
+      if (readdirSync(dirname(folder)).length === 0) rmSync(dirname(folder), { recursive: true });
+    });
     const again = (() => {
       try {
         deps.writeEvidence(name, 'other');
