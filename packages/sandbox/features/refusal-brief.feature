@@ -343,6 +343,15 @@ Feature: the next pass of a refused step is written by the host, from what it re
         | a root under the home              | /home/me/aos | /home/me | /home/me/aos/state and /home/me/src          | <root>/state and <home>/src           |
         | a home of one character, kept      | /srv/aos     | /        | /srv/aos/x and /etc/hosts                    | <root>/x and /etc/hosts               |
         | an empty root, kept                |              | /home/me | /tmp/a and /home/me/b                        | /tmp/a and <home>/b                   |
+        | a longer name, kept                | /srv/aos     | /home/me | /home/mex/a and /srv/aos2 and /srv/aos-b      | /home/mex/a and /srv/aos2 and /srv/aos-b |
+        | the place alone, at the end        | /srv/aos     | /home/me | cd /home/me                                  | cd <home>                             |
+        | the place before a space           | /srv/aos     | /home/me | /srv/aos is full                             | <root> is full                        |
+        | the place before a tab             | /srv/aos     | /home/me | /srv/aos\tfull                               | <root>\tfull                          |
+        | the place before a quote           | /srv/aos     | /home/me | '/home/me' and `/srv/aos`                    | '<home>' and \\u0060<root>\\u0060     |
+        | the place before a double quote    | /srv/aos     | /home/me | \\u0022/home/me\\u0022                       | \\"<home>\\"                       |
+        | a place whose dot is a dot         | /srv/a.b     | /home/me | /srv/aXb/x and /srv/a.b/x                    | /srv/aXb/x and <root>/x               |
+        | a place of capitals and digits     | /Vol2/Data   | /home/me | /Vol2/Data/x and /Vol2/Xata/x and /Vol2/D1ta | <root>/x and /Vol2/Xata/x and /Vol2/D1ta |
+        | a root whose name has a key shape  | /srv/sk-ant-abcdefghij | /home/me | /srv/sk-ant-abcdefghij/x     | <root>/x                              |
 
     Scenario Outline: a section that would carry a credential is refused, and nothing is written: <case>
       Given the check "test" of the refused pass ended with the exit code <exit> and printed "<output>"

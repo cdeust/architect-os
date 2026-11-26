@@ -74,19 +74,29 @@ export function quoted(value: unknown): string {
 /** Ce qui écrit une valeur citée dans la section : `quoted`, après les chemins de l'hôte et la recherche d'un secret. */
 type Quote = (value: unknown) => string;
 
+/** Un lieu de l'hôte, lu comme texte, là où le chemin s'arrête : suivi de `/`, d'un blanc, d'un guillemet ou de la fin. */
+function placePattern(place: string): RegExp {
+  // Tout ce qui n'est ni lettre ni chiffre ASCII est précédé de `\` : sans le drapeau `u`, un tel caractère ainsi
+  // échappé se lit tel quel, et aucun caractère du lieu ne se lit comme une règle.
+  const literal = place.replace(/[^A-Za-z0-9]/g, '\\$&');
+  return new RegExp(`${literal}(?=[/\\s"'\`]|$)`, 'g');
+}
+
 /**
- * Chaque chaîne de `value`, la racine admise puis le dossier personnel réécrits en `<root>` et `<home>`. Un lieu d'un
- * caractère au plus (`/`, vide) n'est pas réécrit : il est dans tout chemin, ou partout.
+ * Chaque chaîne de `value`, la racine admise puis le dossier personnel réécrits en `<root>` et `<home>`, là seulement
+ * où le chemin s'arrête : suivi de `/`, d'un blanc, d'un guillemet, d'un accent grave ou de la fin du texte
+ * (`/home/me/a` et `/home/me` le sont, `/home/mex` non). Un lieu d'un caractère au plus (`/`, vide) n'est pas réécrit :
+ * il est dans tout chemin, ou partout.
  */
 export function withoutPlaces(value: unknown, places: RefusedPass['places']): unknown {
   const marks = [
     [places.root, '<root>'],
     [places.home, '<home>'],
-  ].filter(([place]) => place!.length > 1);
+  ]
+    .filter(([place]) => place!.length > 1)
+    .map(([place, mark]) => [placePattern(place!), mark!] as const);
   return JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
-    typeof item === 'string'
-      ? marks.reduce((text, [place, mark]) => text.replaceAll(place!, mark!), item)
-      : item,
+    typeof item === 'string' ? marks.reduce((text, [place, mark]) => text.replace(place, mark), item) : item,
   );
 }
 

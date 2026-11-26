@@ -320,3 +320,10 @@ When(
     writeFileSync(file, JSON.stringify(report));
   },
 );
+
+When('the kept output of the check {string} holds a GitHub token', function (name: string) {
+  const file = join(next(this).places.retained, `check.${name}.json`);
+  const report = JSON.parse(readFileSync(file, 'utf8')) as { output: string };
+  report.output = `GH_TOKEN=ghp_${'a'.repeat(36)}`;
+  writeFileSync(file, JSON.stringify(report));
+});

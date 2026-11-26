@@ -76,6 +76,17 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
       {"command":["npm","run","lint"],"exitCode":2,"stopped":false,"cut":false,"output":"<root>/run/a.log <home>/.npmrc"}
       """
 
+  Scenario: a check output that holds a credential refuses the pass, and nothing is written
+    Given a step folder
+    And the step folder holds a step.json with a build and the checks "lint"
+    And the build session writes the fixture "session.jsonl"
+    And the check 1 ends with the exit code 2
+    When I run the step with the arguments "<folder>"
+    And the host keeps what the step "demo" left, under the admitted root
+    And the kept output of the check "lint" holds a GitHub token
+    And I run step:next with "<published> <retained> <intake>/demo-2"
+    Then step:next refuses with "STEP_NEXT_CREDENTIAL"
+
   Scenario: the output of a check that the host did not keep private is refused
     Given a step folder
     And the step folder holds a step.json with a build and the checks "lint"
