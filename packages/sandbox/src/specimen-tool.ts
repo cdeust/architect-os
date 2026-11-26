@@ -5,20 +5,28 @@
 // la sortie structurée et au cas (entrée et attendu), et au modèle nommé. `check` dit, pour chaque spécimen et chaque
 // modèle, si le rejeu enregistré tient encore : un prompt ou un attendu changé sans rejeu neuf est `stale`. `replay`
 // joue le spécimen par la session réelle du lanceur, sur l'hôte, et ajoute son issue au fichier des résultats.
+// La construction se rejoue sous le reçu étroit d'un spécimen (`requireSpecimenAdmission`).
 // `specimens.ts` (le point d'entrée) ne fait que passer le processus à `runSpecimens`.
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import type { Writable } from 'node:stream';
+import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
-import type { StepSession, ToolFile } from './builder.js';
+import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { PKG, processDependencies } from './code-tool.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { measureSession } from './measure.js';
 import { parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
+import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
+import { checkPrivateDirectory } from './state-journal.js';
+import {
+  freezeStepLauncher,
+  readStepAdmission,
+  requireSpecimenAdmission,
+  type SpecimenAdmissionSubject,
+} from './step-admission.js';
 import { codeToolSession, sourceReader } from './step-tool.js';
 import { sha256 } from './step-record.js';
 import { parseTool } from './tool.js';
@@ -104,23 +112,19 @@ export type Specimen = z.infer<ReturnType<typeof specimenUnion>>;
 
 const specimenSchema = () =>
   specimenUnion()
-    .refine((specimen) => specimen.threshold.held <= specimen.threshold.replays, {
-      message: 'held dépasse replays',
-    })
-    .refine((specimen) => unique(specimen.models), { message: 'modèle nommé deux fois' })
-    .refine((specimen) => unique(predicateIds(specimen)), { message: 'prédicat nommé deux fois' })
+    // `held` au plus `replays` ; aucun modèle ni prédicat nommé deux fois ; aucun intervalle renversé.
+    .refine((specimen) => specimen.threshold.held <= specimen.threshold.replays)
+    .refine((specimen) => unique(specimen.models))
+    .refine((specimen) => unique(predicateIds(specimen)))
     .refine(
       (specimen) =>
         specimen.tool !== 'review.json' || specimen.expected.defects.every(({ lines: [a, b] }) => a <= b),
-      { message: 'intervalle de lignes renversé' },
     );
 
 export const specimensFileSchema = () =>
   z
     .strictObject({ description: z.string().min(1), specimens: z.array(specimenSchema()).min(1) })
-    .refine(({ specimens }) => unique(specimens.map(({ id }) => id)), {
-      message: 'spécimen nommé deux fois',
-    });
+    .refine(({ specimens }) => unique(specimens.map(({ id }) => id)));
 
 export type SpecimensFile = z.infer<ReturnType<typeof specimensFileSchema>>;
 
@@ -175,6 +179,7 @@ function predicateIds(specimen: Specimen): string[] {
 
 /** L'attendu à la forme du reçu : une revue qui demande des changements refuse ; les prédicats, dans l'ordre du fichier. */
 export function expectedOutcome(specimen: Specimen): Outcome {
+  // Stryker disable next-line ConditionalExpression: équivalent: l'attendu d'un autre outil n'a pas de verdict.
   const refuses = specimen.tool === 'review.json' && specimen.expected.verdict === 'request_changes';
   return { verdict: refuses ? 'refuse' : 'pass', findings: predicateIds(specimen) };
 }
@@ -235,8 +240,10 @@ const BINDING_FIELDS = [
 const moved = (recorded: Binding, current: Binding) =>
   BINDING_FIELDS.filter((field) => recorded[field] !== current[field]);
 
-export const isHeld = (record: SpecimenRecord, expected: Outcome): boolean =>
-  record.state === 'replayed' &&
+type Replayed = Extract<SpecimenRecord, { state: 'replayed' }>;
+const replayedRecord = (record: SpecimenRecord): record is Replayed => record.state === 'replayed';
+
+export const isHeld = (record: Replayed, expected: Outcome): boolean =>
   record.completed &&
   record.observed.verdict === expected.verdict &&
   JSON.stringify(record.observed.findings) === JSON.stringify(expected.findings);
@@ -263,7 +270,7 @@ export function stateOf(
 ): SpecimenStatus {
   const mine = records.filter((record) => record.specimen === specimen.id && record.model === model);
   const current = (record: SpecimenRecord) => moved(record.binding, binding).length === 0;
-  const replays = mine.filter((record) => record.state === 'replayed');
+  const replays = mine.filter(replayedRecord);
   const { replays: wanted, held: floor } = specimen.threshold;
   const recent = replays.filter(current).slice(-wanted);
   const status = (state: SpecimenState, detail: string): SpecimenStatus => ({
@@ -305,7 +312,7 @@ export function checkSpecimens(
   });
 }
 
-/** Ce que la session a rendu, au regard des prédicats du spécimen. */
+/** Ce que la session a rendu, au regard des prédicats du spécimen ; `read` lit un fichier du worktree du spécimen. */
 export function observe(
   specimen: Specimen,
   session: { exitCode: number; stopped: boolean; completed: boolean; structuredOutput: unknown },
@@ -313,6 +320,12 @@ export function observe(
 ): { completed: boolean; observed: Outcome } {
   const failed = { completed: false, observed: { verdict: 'refuse' as const, findings: [] } };
   if (session.exitCode !== 0 || session.stopped || !session.completed) return failed;
+  if (specimen.tool === 'code.json') {
+    const findings = specimen.expected.files
+      .filter(({ file, contains }) => read(file)?.includes(contains) === true)
+      .map(({ id }) => id);
+    return { completed: true, observed: { verdict: 'pass', findings } };
+  }
   try {
     if (specimen.tool === 'review.json') {
       const verdict = parseReviewVerdict(session.structuredOutput);
@@ -328,25 +341,23 @@ export function observe(
         observed: { verdict: verdict.verdict === 'request_changes' ? 'refuse' : 'pass', findings },
       };
     }
-    if (specimen.tool === 'scout.json') {
-      const { verified } = verifyFacts(parseFacts(session.structuredOutput).facts, read);
-      const findings = specimen.expected.facts
-        .filter(({ file, quote }) =>
-          verified.some((fact) => fact.file === file && fact.quote.includes(quote)),
-        )
-        .map(({ id }) => id);
-      return { completed: true, observed: { verdict: 'pass', findings } };
-    }
+    const { verified } = verifyFacts(parseFacts(session.structuredOutput).facts, read);
+    const findings = specimen.expected.facts
+      .filter(({ file, quote }) => verified.some((fact) => fact.file === file && fact.quote.includes(quote)))
+      .map(({ id }) => id);
+    return { completed: true, observed: { verdict: 'pass', findings } };
   } catch {
     // Une sortie que son schéma refuse : la session n'a pas rendu ce qu'on lui demandait.
     return failed;
   }
-  throw new SpecimenRefusal('SPECIMEN_BUILD_STEP_REQUIRED');
 }
 
-/** Le worktree d'un spécimen : extrait à `base`, le changement appliqué sans commit ; `dispose` le retire. */
+/**
+ * Le worktree d'un spécimen : extrait à `base`, le changement appliqué sans commit ; `dispose` le retire. `id` nomme le
+ * spécimen.
+ */
 export interface SpecimenWorkspace {
-  open(base: string, patch: string | undefined): { readonly root: string; dispose(): void };
+  open(id: string, base: string, patch: string | undefined): { readonly root: string; dispose(): void };
 }
 
 export interface SpecimenDependencies {
@@ -360,9 +371,13 @@ export interface SpecimenDependencies {
   /** Un fichier du lanceur, relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
   readonly workspace: SpecimenWorkspace;
-  /** La session de l'outil, lancée dans le worktree `root`. */
+  /** La session d'un outil en lecture seule (revue, éclaireur), lancée dans le worktree `root`. */
   readonly session: (root: string) => StepSession;
-  /** La lecture des fichiers du worktree `root`, pour vérifier les citations. */
+  /** Le reçu du spécimen de la construction, revalidé ; lève `SPECIMEN_ADMISSION_REQUIRED` ou `_MISMATCH`. */
+  readonly admitSpecimen: (subject: SpecimenAdmissionSubject) => string;
+  /** Le constructeur, dans le worktree `root`, sur les octets admis du lanceur. */
+  readonly builder: (root: string, launcher: Readonly<Record<string, string>>) => Builder;
+  /** La lecture des fichiers du worktree `root`, pour vérifier les citations et les fichiers construits. */
   readonly readSource: (root: string) => (path: string) => string | undefined;
   readonly date: () => Date;
   readonly stdout: Writable;
@@ -422,39 +437,100 @@ function check(deps: SpecimenDependencies): number {
   return statuses.every(({ state }) => state === 'held') ? 0 : 1;
 }
 
+/** Les fichiers du lanceur dont la construction dépend : l'outil, son prompt, son profil (comme `launcherFiles`). */
+export function buildLauncherFiles(readLauncher: (file: string) => string): Record<string, string> {
+  const text = readLauncher('code.json');
+  const tool = parseTool(JSON.parse(text));
+  const files: Record<string, string> = { 'code.json': text };
+  for (const file of [tool.launcherPromptFile, `profiles/${tool.profile}.json`])
+    files[file] = readLauncher(file);
+  // L'ordre des clés ne compte pas : l'empreinte du reçu les trie (`digestFiles`).
+  return files;
+}
+
+type Played = { exitCode: number; stopped: boolean; measure: ReturnType<typeof measureSession> };
+
+/** La construction du spécimen, après son reçu : le port Builder, dans le worktree, sur les octets admis du lanceur. */
+async function playBuild(
+  deps: SpecimenDependencies,
+  specimen: Specimen,
+  model: string,
+  given: SpecimenInputs,
+  launcher: Readonly<Record<string, string>>,
+  root: string,
+): Promise<Played> {
+  const tool = parseTool(JSON.parse(launcher['code.json']!));
+  const config = { model, effort: specimen.effort, limitSeconds: specimen.limitSeconds };
+  const outcome = await deps.builder(root, launcher).build({
+    config: config as Parameters<Builder['build']>[0]['config'],
+    worktree: root,
+    systemPrompt: launcher[tool.launcherPromptFile]!,
+    brief: given.brief,
+    maxBytes: tool.authProxy.policy.maxBodyBytes,
+    onOutput: () => {},
+  });
+  return { exitCode: outcome.exitCode, stopped: outcome.stopped, measure: outcome.measure };
+}
+
+/** Une session en lecture seule : la revue ou l'éclaireur, avec le schéma de sa sortie. */
+async function playSession(
+  deps: SpecimenDependencies,
+  specimen: Specimen,
+  model: string,
+  given: SpecimenInputs,
+  root: string,
+): Promise<Played> {
+  const argv = ['-p', '--verbose', '--output-format', 'stream-json', '--model', model];
+  argv.push('--effort', specimen.effort, '--json-schema', sessionSchema(specimen.tool));
+  const chunks: Buffer[] = [];
+  const { exitCode, stopped } = await deps.session(root)(
+    specimen.tool,
+    argv,
+    given.brief,
+    specimen.limitSeconds,
+    (chunk) => void chunks.push(Buffer.from(chunk)),
+  );
+  return { exitCode, stopped, measure: measureSession(Buffer.concat(chunks).toString()) };
+}
+
+/** Le reçu du spécimen de la construction ; un refus garde son nom. */
+function admitBuild(deps: SpecimenDependencies, subject: SpecimenAdmissionSubject): void {
+  try {
+    deps.admitSpecimen(subject);
+  } catch (error) {
+    const named = error instanceof Error && error.message === 'SPECIMEN_ADMISSION_MISMATCH';
+    throw new SpecimenRefusal(named ? 'SPECIMEN_ADMISSION_MISMATCH' : 'SPECIMEN_ADMISSION_REQUIRED');
+  }
+}
+
 async function replay(deps: SpecimenDependencies, id: string, model: string): Promise<number> {
   const { specimens, results, inputs, binding } = loaded(deps);
   const specimen = specimens.specimens.find((candidate) => candidate.id === id);
   if (specimen === undefined) throw new SpecimenRefusal(`SPECIMEN_UNKNOWN ${id}`);
   if (!specimen.models.includes(model)) throw new SpecimenRefusal(`SPECIMEN_MODEL_UNKNOWN ${model}`);
-  // Une session de construction de production ne démarre que dans une étape admise (`code.ts`) : son spécimen se
-  // rejoue par une étape, pas par cette commande.
-  if (specimen.tool === 'code.json') throw new SpecimenRefusal('SPECIMEN_BUILD_STEP_REQUIRED');
   const given = inputs(specimen);
   const bound = binding(specimen);
-  const argv = ['-p', '--verbose', '--output-format', 'stream-json', '--model', model];
-  argv.push('--effort', specimen.effort, '--json-schema', sessionSchema(specimen.tool));
-  let outcome: ReturnType<typeof observe>;
-  let measure: ReturnType<typeof measureSession>;
+  // Une session de construction ne démarre que sous un reçu : celui, étroit, de ce spécimen, avant tout worktree.
+  const launcher = specimen.tool === 'code.json' ? buildLauncherFiles(deps.readLauncher) : undefined;
+  if (launcher !== undefined)
+    admitBuild(deps, { specimen: id, base: specimen.base, brief: given.brief, patch: given.patch, launcher });
   let workspace: ReturnType<SpecimenWorkspace['open']>;
   try {
-    workspace = deps.workspace.open(specimen.base, given.patch);
+    workspace = deps.workspace.open(specimen.id, specimen.base, given.patch);
   } catch {
     throw new Unreadable('SPECIMEN_WORKSPACE_FAILED');
   }
+  let played: Played;
+  let outcome: ReturnType<typeof observe>;
   try {
-    const chunks: Buffer[] = [];
-    const run = deps.session(workspace.root);
-    const { exitCode, stopped } = await run(
-      specimen.tool,
-      argv,
-      given.brief,
-      specimen.limitSeconds,
-      (chunk) => void chunks.push(Buffer.from(chunk)),
+    played = await (
+      launcher === undefined
+        ? playSession(deps, specimen, model, given, workspace.root)
+        : playBuild(deps, specimen, model, given, launcher, workspace.root)
     ).catch(() => {
       throw new Unreadable('SPECIMEN_SESSION_FAILED');
     });
-    measure = measureSession(Buffer.concat(chunks).toString());
+    const { exitCode, stopped, measure } = played;
     outcome = observe(specimen, { exitCode, stopped, ...measure }, deps.readSource(workspace.root));
   } finally {
     workspace.dispose();
@@ -466,8 +542,8 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
     state: 'replayed',
     replayedAt: deps.date().toISOString(),
     ...outcome,
-    costUsd: measure.costUsd,
-    durationSeconds: measure.durationSeconds,
+    costUsd: played.measure.costUsd,
+    durationSeconds: played.measure.durationSeconds,
   };
   const held = isHeld(record, expectedOutcome(specimen));
   deps.writeResults(`${JSON.stringify({ ...results, records: [...results.records, record] }, null, 2)}\n`);
@@ -491,36 +567,56 @@ export async function runSpecimens(deps: SpecimenDependencies): Promise<number> 
 }
 
 /** Un appel git de l'hôte, par les options et l'environnement fermés (`git-closed.ts`) ; lève s'il ne sort pas par 0. */
-function git(cwd: string, call: readonly string[], input?: string): string {
+function git(
+  cwd: string,
+  call: readonly string[],
+  own: Readonly<Record<string, string>> = {},
+  input?: string,
+) {
   const result = spawnSync('git', [...closedGitOptions(), ...call], {
     cwd,
-    env: machineIndependentGitEnvironment(),
+    env: machineIndependentGitEnvironment(own),
     input,
-    encoding: 'utf8',
-    timeout: 120_000,
+    timeout: 300_000,
+    maxBuffer: 1 << 30,
   });
   if (result.status !== 0) throw new Error(`git ${call.join(' ')}`);
-  return result.stdout;
 }
 
 /**
- * Le worktree d'un spécimen, lié au dépôt principal du lanceur sous `<repo>/.claude/worktrees/`, le seul lieu où une
- * session sous srt accepte de tourner (`worktree.ts`) ; retiré, forcé, à la fin du rejeu.
+ * Le worktree d'un spécimen, sous le temporaire du run admis : `$ARCHITECT_OS_RUN_DIR/tmp/specimens/<id>/`, privé
+ * (0700, au propriétaire, sur le volume de la racine, sans lien). Il ne vit jamais sous `<repo>/.claude/worktrees/`,
+ * réservé aux worktrees enregistrés. Il y porte son propre dépôt : l'arbre de `base`, extrait du checkout du lanceur par
+ * un index privé et commité une fois, et un worktree lié à `repo/.claude/worktrees/specimen`, le seul lieu où une
+ * session sous srt accepte de tourner (`worktree.ts`). Le changement y est appliqué sans commit ; tout le dossier est
+ * retiré à la fin, et aussi quand une étape de sa préparation échoue.
  */
-export function gitSpecimenWorkspace(checkout: string): SpecimenWorkspace {
+export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.ProcessEnv>): SpecimenWorkspace {
   return {
-    open(base, patch) {
-      const common = resolve(checkout, git(checkout, ['rev-parse', '--git-common-dir']).trim());
-      const root = join(
-        dirname(common),
-        '.claude',
-        'worktrees',
-        `specimen-${randomBytes(6).toString('hex')}`,
-      );
-      git(checkout, ['worktree', 'add', '--detach', root, base]);
-      const dispose = () => void git(checkout, ['worktree', 'remove', '--force', root]);
+    open(id, base, patch) {
+      if (!hasAdmittedRun(env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
+      const device = statSync(env.ARCHITECT_OS_RUNTIME_ROOT!, { bigint: true }).dev;
+      const tmp = join(env.ARCHITECT_OS_RUN_DIR!, 'tmp');
+      checkPrivateDirectory(tmp, device);
+      const group = join(tmp, 'specimens');
+      mkdirSync(group, { recursive: true, mode: 0o700 });
+      checkPrivateDirectory(group, device);
+      const folder = join(group, id);
+      // Sans `recursive` : un dossier qui existe déjà (un autre rejeu, une main) est un refus, jamais réemployé.
+      mkdirSync(folder, { mode: 0o700 });
+      const dispose = () => rmSync(folder, { recursive: true });
       try {
-        if (patch !== undefined) git(root, ['apply', '-'], patch);
+        const repo = join(folder, 'repo');
+        const index = { GIT_INDEX_FILE: join(folder, 'index') };
+        git(checkout, ['read-tree', base], index);
+        git(checkout, ['checkout-index', '-a', `--prefix=${repo}/`], index);
+        git(repo, ['init', '-q']);
+        git(repo, ['add', '-A', '-f']);
+        const identity = ['-c', 'user.name=architect-os', '-c', 'user.email=specimen@localhost'];
+        git(repo, [...identity, 'commit', '-q', '-m', `specimen ${id} at ${base}`]);
+        const root = join(repo, '.claude', 'worktrees', 'specimen');
+        git(repo, ['worktree', 'add', '-q', '--detach', root, 'HEAD']);
+        if (patch !== undefined) git(root, ['apply', '-'], {}, patch);
         return { root: realpathSync(root), dispose };
       } catch (error) {
         dispose();
@@ -536,15 +632,19 @@ export interface SpecimenProcess {
   readonly argv: readonly string[];
   readonly execPath: string;
   cwd(): string;
-  readonly stdin: import('node:stream').Readable;
+  readonly stdin: Readable;
   readonly stdout: Writable;
   readonly stderr: Writable;
 }
 
-/** Les dépendances réelles : les fichiers du lanceur, un worktree par git, la session de l'outil sous srt. */
+/**
+ * Les dépendances réelles : les fichiers du lanceur, un worktree sous le run admis, la session de l'outil sous srt ; le
+ * constructeur sur une copie figée des octets admis (`freezeStepLauncher`), comme une étape.
+ */
 export function specimenDependencies(proc: SpecimenProcess, root = PKG): SpecimenDependencies {
   const folder = join(root, 'specimens');
   const results = join(folder, 'results.json');
+  const checkout = resolve(root, '..', '..');
   return {
     arguments: proc.argv.slice(2),
     readSpecimens: () => readFileSync(join(folder, 'specimens.json'), 'utf8'),
@@ -552,9 +652,24 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
     writeResults: (text) => writeFileSync(results, text),
     readInput: (file) => readFileSync(join(folder, file), 'utf8'),
     readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
-    workspace: gitSpecimenWorkspace(root),
-    session: (cwd) =>
-      codeToolSession((tool) => ({ ...processDependencies(proc, isatty, tool, root), cwd, argv: [] })),
+    workspace: gitSpecimenWorkspace(checkout, proc.env),
+    session: (cwd) => codeToolSession((tool) => ({ ...processDependencies(proc, isatty, tool, root), cwd })),
+    admitSpecimen: (subject) =>
+      requireSpecimenAdmission(readStepAdmission(proc.env.ARCHITECT_OS_SPECIMEN_EVIDENCE, checkout), subject),
+    builder: (cwd, launcher) => ({
+      build: async (request) => {
+        const frozen = freezeStepLauncher(launcher, cwd);
+        try {
+          const launch = codeToolSession((tool) => ({
+            ...processDependencies(proc, isatty, tool, frozen.dir),
+            cwd,
+          }));
+          return await new ClaudeBuilder(launch).build(request);
+        } finally {
+          frozen.dispose();
+        }
+      },
+    }),
     readSource: sourceReader,
     date: () => new Date(),
     stdout: proc.stdout,

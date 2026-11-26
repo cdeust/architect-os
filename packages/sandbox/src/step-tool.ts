@@ -451,8 +451,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     let admission_sha256: string;
     try {
       admission_sha256 = deps.admit({ name, worktree, tree, inputs, step, launcher });
-    } catch {
-      throw new Refusal('STEP_ADMISSION_REQUIRED');
+    } catch (error) {
+      // Un reçu de spécimen est refusé par son nom ; tout autre refus de l'admission reste STEP_ADMISSION_REQUIRED.
+      const kind = error instanceof Error && error.message === 'STEP_ADMISSION_SPECIMEN_KIND';
+      throw new Refusal(kind ? 'STEP_ADMISSION_SPECIMEN_KIND' : 'STEP_ADMISSION_REQUIRED');
     }
     deps.steps.prepare();
     const outputs = deps.reserveOutputs(name, folder, worktree);

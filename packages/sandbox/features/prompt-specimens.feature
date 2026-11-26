@@ -58,6 +58,9 @@ Feature: the prompts of the launcher, replayed on specimens
       Examples:
         | limit                                |
         | a limit of 1 second                  |
+        | an effort of low                     |
+        | an effort of xhigh                   |
+        | an effort of max                     |
         | a limit of 3600 seconds              |
         | 20 replays held 20 times             |
         | 1 replay held once                   |
@@ -93,6 +96,8 @@ Feature: the prompts of the launcher, replayed on specimens
         | an unknown key in the expected       |
         | a base of 39 characters              |
         | a base in capitals                   |
+        | a base with a letter before it       |
+        | a base with a letter after it        |
         | a brief that climbs out              |
         | a brief that is absolute             |
         | a brief without its folder           |
@@ -134,6 +139,8 @@ Feature: the prompts of the launcher, replayed on specimens
         | a replay with a negative duration    |
         | a replay dated by a plain day        |
         | a binding of 63 characters           |
+        | a binding with a letter before it    |
+        | a binding with a letter after it     |
         | a binding without its schema         |
         | an unknown key in a record           |
         | no records                           |
@@ -263,9 +270,15 @@ Feature: the prompts of the launcher, replayed on specimens
       When I observe the committed scout specimen on a session that returned facts its schema refuses
       Then the observation is completed "false", "refuse" with the findings ""
 
-    Scenario: the host does not evaluate a build specimen: its replay is a Step
-      When I observe the committed build specimen on a session that finished
-      Then the observation is refused with "SPECIMEN_BUILD_STEP_REQUIRED"
+    Scenario Outline: a build session observed against its expected file: <tree>
+      When I observe the committed build specimen on a session that finished with <tree>
+      Then the observation is completed "true", "pass" with the findings "<findings>"
+
+      Examples:
+        | tree                                          | findings |
+        | clamp.ts that exports the function            | B1       |
+        | clamp.ts without the function                 |          |
+        | no clamp.ts                                   |          |
 
   Rule: the command checks, and replays through the session of the launcher, scripted here
 
@@ -274,6 +287,12 @@ Feature: the prompts of the launcher, replayed on specimens
       When I run the specimens command "check"
       Then the specimens command exits with 0
       And the specimens command printed "held review-anchor claude-opus-5-5 (3/3, 3 requis)"
+
+    Scenario: check exits with 1 when one specimen of three does not hold
+      Given the committed specimens, each held three times on its current hashes, but the scout missed its last replay
+      When I run the specimens command "check"
+      Then the specimens command exits with 1
+      And the specimens command printed "below-threshold scout-anchor claude-sonnet-5-5 (2/3, 3 requis)"
 
     Scenario Outline: the command refuses its arguments: <arguments>
       Given the committed specimens and results
@@ -287,6 +306,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | replay review-anchor                          |
         | replay review-anchor claude-opus-5-5 twice    |
         | verify                                        |
+        | verify review-anchor claude-opus-5-5          |
 
     Scenario Outline: the command stops when a file is unreadable or refused: <defect>
       Given the committed specimens and results with <defect>
@@ -314,7 +334,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | arguments                                  | message                                  |
         | replay ghost claude-opus-5-5               | SPECIMEN_UNKNOWN ghost                   |
         | replay review-anchor claude-sonnet-5-5     | SPECIMEN_MODEL_UNKNOWN claude-sonnet-5-5 |
-        | replay build-anchor claude-sonnet-5-5      | SPECIMEN_BUILD_STEP_REQUIRED             |
+        | replay build-anchor claude-sonnet-5-5      | SPECIMEN_ADMISSION_REQUIRED              |
 
     Scenario: a replay that holds is appended, bound to the current hashes, and the workspace is removed
       Given the committed specimens and results
@@ -360,7 +380,66 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with 3 and says "SPECIMEN_WORKSPACE_FAILED"
       And the results were not written
 
-  Rule: the workspace of a specimen
+  Rule: the build specimen replays under a specimen admission, a narrow kind no Step and no code session accept
+
+    Scenario: the build specimen replays through the Builder port, under its srt profile, in the specimen workspace
+      Given the committed specimens and results
+      And a specimen admission for the build specimen
+      And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      Then the specimens command exits with 0
+      And the specimen workspace was opened on the base and the change of "build-anchor", then removed
+      And the builder got the admitted launcher files, and the session ran "code.json" under the "builder" profile
+      And the build session got exactly the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort medium"
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+
+    Scenario: a build that leaves the expected file without its text does not hold
+      Given the committed specimens and results
+      And a specimen admission for the build specimen
+      And the build session writes "packages/sandbox/src/clamp.ts" with "export const clamp = 1;"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      Then the specimens command exits with 1
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+
+    Scenario Outline: a specimen admission that does not bind this specimen is refused before any workspace: <change>
+      Given the committed specimens and results
+      And a specimen admission for the build specimen with <change>
+      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      Then the specimens command exits with 2 and says "<message>"
+      And no specimen workspace was opened and the results were not written
+
+      Examples:
+        | change                              | message                     |
+        | another specimen                    | SPECIMEN_ADMISSION_MISMATCH |
+        | another base                        | SPECIMEN_ADMISSION_MISMATCH |
+        | another brief                       | SPECIMEN_ADMISSION_MISMATCH |
+        | a change it does not have           | SPECIMEN_ADMISSION_MISMATCH |
+        | another launcher                    | SPECIMEN_ADMISSION_MISMATCH |
+        | an approval that is not its payload | SPECIMEN_ADMISSION_MISMATCH |
+        | no field for the change             | SPECIMEN_ADMISSION_REQUIRED |
+        | a specimen name with a sign before it | SPECIMEN_ADMISSION_REQUIRED |
+        | a specimen name with a sign after it  | SPECIMEN_ADMISSION_REQUIRED |
+        | a base with a letter before it      | SPECIMEN_ADMISSION_REQUIRED |
+        | a base with a letter after it       | SPECIMEN_ADMISSION_REQUIRED |
+        | no kind                             | SPECIMEN_ADMISSION_REQUIRED |
+        | a step kind                         | SPECIMEN_ADMISSION_REQUIRED |
+
+    Scenario: a specimen admission binds the change of its specimen
+      When I admit the review specimen with a receipt that hashes its change
+      Then the specimen admission accepts it and returns its approved hash
+      And a receipt of another shape is refused with "SPECIMEN_ADMISSION_REQUIRED"
+      And the same receipt without the hash of the change is refused with "SPECIMEN_ADMISSION_MISMATCH"
+
+    Scenario: a Step admission refuses a specimen admission by its name
+      When a Step is admitted with a specimen admission
+      Then the Step admission refuses it with "STEP_ADMISSION_SPECIMEN_KIND"
+      And a Step admission without a receipt is refused by the schema of the Step receipt, not by the kind
+
+    Scenario: the code entry refuses a specimen admission, as it refuses every session outside a Step
+      When the code entry runs with a specimen admission as its evidence
+      Then the code entry exits with 2 and says "STEP_ADMISSION_REQUIRED"
+
+  Rule: the workspace of a specimen lives under the admitted run, never under the worktrees of the repository
 
     Scenario Outline: SpecimenWorkspace contract: open gives a directory, dispose removes it: <adapter>
       Given a "<adapter>" specimen workspace over a repository with one commit
@@ -373,31 +452,72 @@ Feature: the prompts of the launcher, replayed on specimens
         | in-memory |
         | git       |
 
-    Scenario: the git workspace is a linked worktree of the repository, at the base, the change applied and not committed
+    Scenario: the git workspace is a worktree of its own repository at the base, under the run, the change applied and not committed
       Given a "git" specimen workspace over a repository with one commit
       When I open the specimen workspace on that commit with the change of "review-anchor"
-      Then the specimen workspace root is under ".claude/worktrees/" of the repository, named "specimen-" and 12 hexadecimal digits
-      And the worktree resolver accepts the specimen workspace root
+      Then the specimen workspace root is the worktree "repo/.claude/worktrees/specimen" of its own repository, in the private folder of the specimen under the run
+      And the commit of the specimen workspace has the tree of the base
       And the specimen workspace holds the committed file of the repository and the untracked "packages/sandbox/src/read-cited.ts" of the change
-      And after dispose the repository lists one worktree
+      And the repository of the launcher gained no worktree and no file
+      And after dispose the folder of the specimen is gone
 
     Scenario: the git workspace without a change holds the base alone
       Given a "git" specimen workspace over a repository with one commit
       When I open the specimen workspace on that commit with no change
       Then the specimen workspace holds the committed file of the repository and nothing untracked
 
-    Scenario Outline: the git workspace refuses, and leaves no worktree: <defect>
+    Scenario: the git workspace reads the base from a linked worktree of the launcher
+      Given a git specimen workspace over a linked worktree of a repository with one commit
+      When I open the specimen workspace on that commit with no change
+      Then the specimen workspace root is the worktree "repo/.claude/worktrees/specimen" of its own repository, in the private folder of the specimen under the run
+      And the repository of the launcher gained no worktree and no file
+
+    Scenario Outline: the git workspace refuses, and removes what it made: <defect>
       Given a "git" specimen workspace over a repository with one commit
       When I try to open the specimen workspace with <defect>
       Then opening the specimen workspace fails with "<message>"
-      And the repository lists one worktree
+      And the folder of the specimen is gone
+      And the repository of the launcher gained no worktree and no file
 
       Examples:
-        | defect                       | message                       |
-        | a change that does not apply | git apply -                   |
-        | a base that does not exist   | git worktree add --detach     |
+        | defect                       | message       |
+        | a change that does not apply | git apply -   |
+        | a base that does not exist   | git read-tree |
 
-    Scenario: the git workspace of a linked worktree is placed under the main repository
-      Given a "git" specimen workspace over a linked worktree of a repository with one commit
+    Scenario: the git workspace refuses a folder of the specimen that already exists, and leaves it as it was
+      Given a "git" specimen workspace over a repository with one commit
+      When I try to open the specimen workspace with a folder of the specimen that already exists
+      Then opening the specimen workspace fails with "EEXIST"
+      And the folder of the specimen holds only what was there before
+
+    Scenario: the git workspace refuses outside an admitted run
+      Given a git specimen workspace outside an admitted run
+      When I try to open the specimen workspace with no change
+      Then opening the specimen workspace fails with "RUNTIME_ENTRY_REQUIRED"
+      And the folder of the specimen is gone
+
+    Scenario: the git workspace refuses a folder of the specimens that others can read
+      Given a "git" specimen workspace over a repository with one commit
+      And the folder of the specimens under the run is "readable by others"
+      When I try to open the specimen workspace with no change
+      Then opening the specimen workspace fails with "unsafe private state directory"
+      And the folder of the specimen is gone
+
+    Scenario: the git workspace creates the folder of the specimens private, whatever the default mode of the process
+      Given a "git" specimen workspace over a repository with one commit
+      And the folder of the specimens under the run is "absent"
       When I open the specimen workspace on that commit with no change
-      Then the specimen workspace root is under ".claude/worktrees/" of the repository, named "specimen-" and 12 hexadecimal digits
+      Then the folder of the specimens under the run is private
+
+    Scenario: the git workspace refuses a temporary folder of the run that others can read
+      Given a "git" specimen workspace over a repository with one commit
+      And the folder of the specimens under the run is "in a temporary folder of the run that others can read"
+      When I try to open the specimen workspace with no change
+      Then opening the specimen workspace fails with "unsafe private state directory"
+      And the folder of the specimen is gone
+
+  Rule: the real dependencies of the command
+
+    Scenario: the real dependencies read and write the files of their launcher folder, and start nothing without admission
+      When I build the real dependencies of the command over a launcher folder of my own
+      Then the real dependencies read and write those files, and refuse what the host did not admit

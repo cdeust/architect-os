@@ -490,6 +490,12 @@ const start = (s: Step, args: string): Promise<void> => {
     admit: (subject) => {
       const evidence = admittedFixture(subject);
       if (s.refusedAdmission === 'missing') return requireStepAdmission(undefined, subject);
+      // A specimen receipt, well formed for its own kind: a Step refuses it by its name (step-admission.ts).
+      if (s.refusedAdmission === 'specimen')
+        return requireStepAdmission(
+          { version: 1, kind: 'specimen', approved_sha256: 'a'.repeat(64) },
+          subject,
+        );
       if (s.refusedAdmission === 'missing approval') {
         const { approval: _approval, ...payload } = evidence.payload;
         return requireStepAdmission({ ...evidence, payload }, subject);

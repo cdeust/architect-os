@@ -16,7 +16,7 @@ LAUNCHER='<absolute path to the trusted launcher checkout>'
 "$LAUNCHER/aos" -- npm --prefix "$LAUNCHER" run review # from a worktree: the read-only reviewer session, prompt from the launcher
 "$LAUNCHER/aos" -- npm --prefix "$LAUNCHER" run step -- <folder>  # requires a host-issued ARCHITECT_OS_STEP_EVIDENCE receipt before any builder session (packages/sandbox/README.md)
 ./aos -- npm run specimens -- check   # the specimens of the launcher prompts against their recorded replays; exit 0 (all held), 1 (owed, stale, incomplete or below threshold), 2 (refused) or 3 (unreadable)
-./aos -- npm run specimens -- replay <specimen> <model>  # the maintainer's host command: one real review or scout session on the specimen, its outcome appended to specimens/results.json
+./aos -- npm run specimens -- replay <specimen> <model>  # the maintainer's host command: one real session on the specimen, in a repository of its own under the run (the build under its specimen admission, ARCHITECT_OS_SPECIMEN_EVIDENCE), its outcome appended to specimens/results.json
 ./aos -- npm run diagram:isolation   # after a build (npm run typecheck): rewrite docs/diagrams/isolation-profiles.svg whole from packages/sandbox/profiles when it differs (features/arch/isolation-diagram.feature requires the file equal to it)
 ./aos -- npm run workflow:gate-push   # after a change to .github/workflows/gate.yml: rewrite .github/workflows/gate-push.yml whole from it when it differs (features/descriptive/gate-concurrency.feature requires the file equal to it)
 ./aos -- npm run evidence -- ask <ledger> <desk> <id> < question.txt  # evidence desk: record a question, publish the skill (tools/evidence/README.md)

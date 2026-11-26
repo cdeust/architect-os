@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,20 +13,25 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { z } from 'zod';
+import { ClaudeBuilder, type StepSession } from '../../src/builder.js';
 import { InMemorySpecimenWorkspace } from '../../src/in-memory.js';
+import { requireSpecimenAdmission, requireStepAdmission } from '../../src/step-admission.js';
 import { ReviewVerdictSchema } from '../../src/review-verdict.js';
 import { factsSchema } from '../../src/scout-facts.js';
 import { sourceReader } from '../../src/step-tool.js';
 import {
   bindingOf,
+  buildLauncherFiles,
   expectedOutcome,
   gitSpecimenWorkspace,
   observe,
   resultsFileSchema,
   runSpecimens,
+  specimenDependencies,
   specimensFileSchema,
   stateOf,
   type Binding,
@@ -112,8 +118,13 @@ function guardLine(): { text: string; line: number } {
 interface Scripted {
   files: Map<string, string | undefined>;
   launcherOverride: Map<string, string | undefined>;
+  builderLaunchers: Readonly<Record<string, string>>[];
   written: string[];
-  opened: { base: string; patch: string | undefined; root: string; disposed: boolean }[];
+  opened: { id: string; base: string; patch: string | undefined; root: string; disposed: boolean }[];
+  /** The receipt the specimen admission reads, `undefined` when there is none. */
+  admission?: unknown;
+  /** Files the scripted session writes into its workspace, as a build would. */
+  builds: Record<string, string>;
   sessions: { root: string; tool: string; argv: readonly string[]; brief: string; limit: number }[];
   session?: string | 'fails';
   workspaceFails?: boolean;
@@ -129,10 +140,12 @@ function scripted(world: SandboxWorld): Scripted {
   const fresh: Scripted = {
     files: new Map(),
     launcherOverride: new Map(),
+    builderLaunchers: [],
     written: [],
     opened: [],
     sessions: [],
     workspaceFiles: {},
+    builds: {},
     stdout: '',
     stderr: '',
   };
@@ -155,9 +168,23 @@ const fileOf = (s: Scripted, name: string, fallback: () => string) => {
   return text;
 };
 
+/** A session of the tool, scripted: it records its call, writes the files of a build, then its stream. */
+function scriptedSession(s: Scripted, root: string): StepSession {
+  return async (tool, argv, brief, limit, onOutput) => {
+    s.sessions.push({ root, tool, argv, brief, limit });
+    if (s.session === 'fails') throw new Error('ISOLATION_UNAVAILABLE');
+    for (const [file, text] of Object.entries(s.builds)) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    onOutput(Buffer.from(s.session ?? ''));
+    return { exitCode: 0, stopped: false };
+  };
+}
+
 function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[]): SpecimenDependencies {
   const workspace: SpecimenWorkspace = {
-    open(base, patch) {
+    open(id, base, patch) {
       if (s.workspaceFails) throw new Error('no workspace');
       const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-step-')));
       world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
@@ -165,7 +192,7 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
         mkdirSync(dirname(join(root, file)), { recursive: true });
         writeFileSync(join(root, file), text);
       }
-      const entry = { base, patch, root, disposed: false };
+      const entry = { id, base, patch, root, disposed: false };
       s.opened.push(entry);
       return {
         root,
@@ -188,11 +215,11 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
       return text;
     },
     workspace,
-    session: (root) => async (tool, argv, brief, limit, onOutput) => {
-      s.sessions.push({ root, tool, argv, brief, limit });
-      if (s.session === 'fails') throw new Error('ISOLATION_UNAVAILABLE');
-      onOutput(Buffer.from(s.session ?? ''));
-      return { exitCode: 0, stopped: false };
+    session: (root) => scriptedSession(s, root),
+    admitSpecimen: (subject) => requireSpecimenAdmission(s.admission, subject),
+    builder: (root, launcher) => {
+      s.builderLaunchers.push(launcher);
+      return new ClaudeBuilder(scriptedSession(s, root));
     },
     readSource: sourceReader,
     date: () => new Date(DATE),
@@ -314,6 +341,9 @@ When(/^I check the committed specimens with (.+)$/, async function (this: Sandbo
 const review = (f: Record<string, any>) => f['specimens'][0];
 const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a limit of 1 second': (f) => (review(f)['limitSeconds'] = 1),
+  'an effort of low': (f) => (review(f)['effort'] = 'low'),
+  'an effort of xhigh': (f) => (review(f)['effort'] = 'xhigh'),
+  'an effort of max': (f) => (review(f)['effort'] = 'max'),
   'a limit of 3600 seconds': (f) => (review(f)['limitSeconds'] = 3600),
   '20 replays held 20 times': (f) => (review(f)['threshold'] = { replays: 20, held: 20 }),
   '1 replay held once': (f) => (review(f)['threshold'] = { replays: 1, held: 1 }),
@@ -343,6 +373,8 @@ const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'an unknown key in the expected': (f) => (review(f)['expected']['comment'] = 'x'),
   'a base of 39 characters': (f) => (review(f)['base'] = 'a'.repeat(39)),
   'a base in capitals': (f) => (review(f)['base'] = 'A'.repeat(40)),
+  'a base with a letter before it': (f) => (review(f)['base'] = 'x' + 'a'.repeat(40)),
+  'a base with a letter after it': (f) => (review(f)['base'] = 'a'.repeat(40) + 'x'),
   'a brief that climbs out': (f) => (review(f)['brief'] = '../review-anchor/brief.md'),
   'a brief that is absolute': (f) => (review(f)['brief'] = '/review-anchor/brief.md'),
   'a brief without its folder': (f) => (review(f)['brief'] = 'brief.md'),
@@ -423,6 +455,10 @@ const RESULT_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a replay with a negative duration': (f) => f['records'].push(replayed({ durationSeconds: -1 })),
   'a replay dated by a plain day': (f) => f['records'].push(replayed({ replayedAt: '2026-11-26' })),
   'a binding of 63 characters': (f) => (f['records'][0]['binding']['prompt_sha256'] = 'a'.repeat(63)),
+  'a binding with a letter before it': (f) =>
+    (f['records'][0]['binding']['prompt_sha256'] = 'x' + 'a'.repeat(64)),
+  'a binding with a letter after it': (f) =>
+    (f['records'][0]['binding']['prompt_sha256'] = 'a'.repeat(64) + 'x'),
   'a binding without its schema': (f) => delete f['records'][0]['binding']['schema_sha256'],
   'an unknown key in a record': (f) => (f['records'][0]['comment'] = 'x'),
   'no records': (f) => delete f['records'],
@@ -672,36 +708,52 @@ When(
   },
 );
 
-When('I observe the committed build specimen on a session that finished', function () {
-  const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: undefined };
-  try {
-    observe(committedSpecimen('build-anchor'), session, () => undefined);
-    this.state['observationRefusal'] = 'none';
-  } catch (error) {
-    this.state['observationRefusal'] = (error as Error).message;
-  }
-});
+const TREES: Record<string, Record<string, string>> = {
+  'clamp.ts that exports the function': { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
+  'clamp.ts without the function': { 'packages/sandbox/src/clamp.ts': 'export const clamp = 1;\n' },
+  'no clamp.ts': {},
+};
 
-Then('the observation is refused with {string}', function (message: string) {
-  assert.equal(stored(this, 'observationRefusal'), message);
-});
+When(
+  /^I observe the committed build specimen on a session that finished with (.+)$/,
+  function (this: SandboxWorld, tree: string) {
+    const files = TREES[tree]!;
+    const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: undefined };
+    this.state['observation'] = observe(committedSpecimen('build-anchor'), session, (path) => files[path]);
+  },
+);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The command.
 
 Given('the committed specimens, each held three times on its current hashes', function () {
+  heldThreeTimes(this, false);
+});
+
+function heldThreeTimes(world: SandboxWorld, scoutMissed: boolean): void {
   const file = parsedSpecimens();
   const records = file.specimens.flatMap((specimen) => {
     const binding = bindingOf(specimen, inputsOf(specimen), launcher);
     return specimen.models.flatMap((model) =>
-      [1, 2, 3].map(() => ({
+      [1, 2, 3].map((): Record<string, any> => ({
         ...replayed({ specimen: specimen.id, model, binding }),
         observed: expectedOutcome(specimen),
       })),
     );
   });
-  scripted(this).files.set('results.json', JSON.stringify({ description: 'held', records }));
-});
+  if (scoutMissed) {
+    const last = records.filter((record) => record['specimen'] === 'scout-anchor').at(-1)!;
+    last['observed'] = { verdict: 'pass', findings: ['F1'] };
+  }
+  scripted(world).files.set('results.json', JSON.stringify({ description: 'held', records }));
+}
+
+Given(
+  'the committed specimens, each held three times on its current hashes, but the scout missed its last replay',
+  function () {
+    heldThreeTimes(this, true);
+  },
+);
 
 Given('the committed specimens and results', function () {
   scripted(this);
@@ -784,8 +836,8 @@ Then(
     const specimen = committedSpecimen(id);
     const s = scripted(this);
     assert.deepEqual(
-      s.opened.map(({ base, patch, disposed }) => ({ base, patch, disposed })),
-      [{ base: specimen.base, patch: committed(specimen.patch!), disposed: true }],
+      s.opened.map(({ id, base, patch, disposed }) => ({ id, base, patch, disposed })),
+      [{ id, base: specimen.base, patch: specimen.patch && committed(specimen.patch), disposed: true }],
     );
   },
 );
@@ -871,6 +923,7 @@ Then(
 interface Repository {
   repo: string;
   commit: string;
+  id: string;
   workspace: SpecimenWorkspace;
 }
 
@@ -879,35 +932,63 @@ function repository(world: SandboxWorld): { repo: string; commit: string } {
   world.cleanups.push(() => rmSync(repo, { recursive: true, force: true }));
   gitInFixture(repo, ['init', '-q', '-b', 'main']);
   writeFileSync(join(repo, 'README.md'), 'base\n');
-  gitInFixture(repo, ['add', 'README.md']);
+  // A file the base tracks although its own .gitignore names it: the specimen tree keeps it.
+  writeFileSync(join(repo, '.gitignore'), 'kept.log\n');
+  writeFileSync(join(repo, 'kept.log'), 'tracked anyway\n');
+  gitInFixture(repo, ['add', 'README.md', '.gitignore']);
+  gitInFixture(repo, ['add', '-f', 'kept.log']);
   gitInFixture(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base']);
-  return { repo, commit: gitInFixture(repo, ['rev-parse', 'HEAD']).trim() };
+  const commit = gitInFixture(repo, ['rev-parse', 'HEAD']).trim();
+  // A change staged in the launcher's own index: the workspace reads the base through an index of its own.
+  writeFileSync(join(repo, 'staged.txt'), 'staged\n');
+  gitInFixture(repo, ['add', 'staged.txt']);
+  return { repo, commit };
+}
+
+/** The folder of a specimen under the admitted run of this suite. */
+const specimenFolder = (id: string) => join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp', 'specimens', id);
+
+function freshId(world: SandboxWorld): string {
+  const id = `scenario-${randomBytes(6).toString('hex')}`;
+  world.cleanups.push(() => rmSync(specimenFolder(id), { recursive: true, force: true }));
+  return id;
 }
 
 Given('a {string} specimen workspace over a repository with one commit', function (adapter: string) {
   const { repo, commit } = repository(this);
-  const workspace = adapter === 'git' ? gitSpecimenWorkspace(repo) : new InMemorySpecimenWorkspace();
-  this.state['repository'] = { repo, commit, workspace } satisfies Repository;
+  const workspace =
+    adapter === 'git' ? gitSpecimenWorkspace(repo, process.env) : new InMemorySpecimenWorkspace();
+  this.state['repository'] = { repo, commit, id: freshId(this), workspace } satisfies Repository;
 });
 
-Given(
-  'a {string} specimen workspace over a linked worktree of a repository with one commit',
-  function (_adapter: string) {
-    const { repo, commit } = repository(this);
-    const linked = join(repo, '.claude', 'worktrees', 'linked');
-    gitInFixture(repo, ['worktree', 'add', '-q', '--detach', linked, commit]);
-    this.state['repository'] = { repo, commit, workspace: gitSpecimenWorkspace(linked) } satisfies Repository;
-  },
-);
+Given('a git specimen workspace over a linked worktree of a repository with one commit', function () {
+  const { repo, commit } = repository(this);
+  const linked = join(repo, '.claude', 'worktrees', 'linked');
+  gitInFixture(repo, ['worktree', 'add', '-q', '--detach', linked, commit]);
+  const workspace = gitSpecimenWorkspace(linked, process.env);
+  this.state['repository'] = { repo, commit, id: freshId(this), workspace } satisfies Repository;
+});
+
+Given('a git specimen workspace outside an admitted run', function () {
+  const { repo, commit } = repository(this);
+  const env = { ...process.env, ARCHITECT_OS_RUN_DIR: join(tmpdir(), 'rABCDEF') };
+  this.state['repository'] = {
+    repo,
+    commit,
+    id: freshId(this),
+    workspace: gitSpecimenWorkspace(repo, env),
+  } satisfies Repository;
+});
 
 const opened = (world: SandboxWorld) => stored<{ root: string; dispose(): void }>(world, 'workspace');
+const repo = (world: SandboxWorld) => stored<Repository>(world, 'repository');
 
 When(
   /^I open the specimen workspace on that commit with (the change of "review-anchor"|no change)$/,
   function (this: SandboxWorld, change: string) {
-    const { commit, workspace } = stored<Repository>(this, 'repository');
+    const { commit, workspace, id } = repo(this);
     const patch = change === 'no change' ? undefined : committed('review-anchor/change.patch');
-    const handle = workspace.open(commit, patch);
+    const handle = workspace.open(id, commit, patch);
     this.cleanups.push(() => {
       if (existsSync(handle.root)) handle.dispose();
     });
@@ -925,18 +1006,27 @@ Then('after dispose the specimen workspace root is gone', function () {
 });
 
 Then(
-  'the specimen workspace root is under {string} of the repository, named {string} and 12 hexadecimal digits',
-  function (folder: string, prefix: string) {
-    const { repo } = stored<Repository>(this, 'repository');
-    const root = opened(this).root;
-    assert.equal(dirname(root) + '/', join(repo, folder));
-    assert.match(root.slice(dirname(root).length + 1), new RegExp(`^${prefix}[0-9a-f]{12}$`));
+  'the specimen workspace root is the worktree {string} of its own repository, in the private folder of the specimen under the run',
+  function (path: string) {
+    const folder = specimenFolder(repo(this).id);
+    assert.equal(opened(this).root, join(folder, path));
+    const mode = statSync(folder).mode & 0o7777;
+    assert.equal(mode, 0o700);
+    assert.equal(statSync(dirname(folder)).mode & 0o7777, 0o700);
+    assert.equal(resolveWorktree(opened(this).root).repo, join(folder, 'repo'));
   },
 );
 
-Then('the worktree resolver accepts the specimen workspace root', function () {
-  const { repo } = stored<Repository>(this, 'repository');
-  assert.equal(resolveWorktree(opened(this).root).repo, repo);
+Then('the commit of the specimen workspace has the tree of the base', function () {
+  const { repo: fixture, commit } = repo(this);
+  assert.equal(
+    gitInFixture(opened(this).root, ['log', '-1', '--format=%an <%ae>']).trim(),
+    'architect-os <specimen@localhost>',
+  );
+  assert.equal(
+    gitInFixture(opened(this).root, ['rev-parse', 'HEAD^{tree}']).trim(),
+    gitInFixture(fixture, ['rev-parse', `${commit}^{tree}`]).trim(),
+  );
 });
 
 const untracked = (root: string) =>
@@ -960,32 +1050,51 @@ Then('the specimen workspace holds the committed file of the repository and noth
   assert.deepEqual(untracked(root), []);
 });
 
-const worktrees = (repo: string) =>
-  gitInFixture(repo, ['worktree', 'list', '--porcelain'])
+const worktrees = (path: string) =>
+  gitInFixture(path, ['worktree', 'list', '--porcelain'])
     .split('\n')
     .filter((line) => line.startsWith('worktree '));
 
-Then('after dispose the repository lists one worktree', function () {
+Then('the repository of the launcher gained no worktree and no file', function () {
+  const { repo: fixture } = repo(this);
+  assert.equal(
+    worktrees(fixture).length,
+    existsSync(join(fixture, '.claude', 'worktrees', 'linked')) ? 2 : 1,
+  );
+  // The linked worktree of the fixture and its staged file are the only entries the fixture made.
+  assert.deepEqual(
+    untracked(fixture).filter((line) => line !== '?? .claude/worktrees/linked/'),
+    ['A  staged.txt'],
+  );
+});
+
+Then('after dispose the folder of the specimen is gone', function () {
   opened(this).dispose();
-  assert.equal(worktrees(stored<Repository>(this, 'repository').repo).length, 1);
+  assert.equal(existsSync(specimenFolder(repo(this).id)), false);
 });
 
 When(
-  /^I try to open the specimen workspace with (a change that does not apply|a base that does not exist)$/,
+  /^I try to open the specimen workspace with (a change that does not apply|a base that does not exist|a folder of the specimen that already exists|no change)$/,
   function (this: SandboxWorld, defect: string) {
-    const { commit, workspace } = stored<Repository>(this, 'repository');
+    const { commit, workspace, id } = repo(this);
+    if (defect === 'a folder of the specimen that already exists') {
+      mkdirSync(specimenFolder(id), { recursive: true, mode: 0o700 });
+      writeFileSync(join(specimenFolder(id), 'kept'), 'kept');
+    }
     const [base, patch] =
       defect === 'a base that does not exist'
         ? ['0'.repeat(40), undefined]
-        : [
-            commit,
-            'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-other\n+next\n',
-          ];
+        : defect === 'a change that does not apply'
+          ? [
+              commit,
+              'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-other\n+next\n',
+            ]
+          : [commit, undefined];
     try {
-      workspace.open(base, patch);
+      workspace.open(id, base, patch);
       this.state['openFailure'] = 'none';
     } catch (error) {
-      this.state['openFailure'] = (error as Error).message;
+      this.state['openFailure'] = (error as NodeJS.ErrnoException).code ?? (error as Error).message;
     }
   },
 );
@@ -994,6 +1103,277 @@ Then('opening the specimen workspace fails with {string}', function (message: st
   assert.ok(stored<string>(this, 'openFailure').startsWith(message), stored<string>(this, 'openFailure'));
 });
 
-Then('the repository lists one worktree', function () {
-  assert.equal(worktrees(stored<Repository>(this, 'repository').repo).length, 1);
+Then('the folder of the specimen is gone', function () {
+  assert.equal(existsSync(specimenFolder(repo(this).id)), false);
 });
+
+Then('the folder of the specimen holds only what was there before', function () {
+  assert.deepEqual(readdirSync(specimenFolder(repo(this).id)), ['kept']);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The narrow admission of a specimen.
+
+/** A specimen receipt for the committed build specimen, its fields hashed here, independently of the code. */
+function specimenReceipt(change: string = 'none'): Record<string, any> {
+  const specimen = committedSpecimen('build-anchor');
+  const files = buildLauncherFiles(launcher);
+  const digests = Object.fromEntries(
+    Object.keys(files)
+      .sort()
+      .map((file) => [file, hash(files[file]!)]),
+  );
+  const payload: Record<string, any> = {
+    specimen: specimen.id,
+    base: specimen.base,
+    brief_sha256: hash(committed(specimen.brief)),
+    patch_sha256: null,
+    launcher_sha256: hash(JSON.stringify(digests)),
+  };
+  if (change === 'another specimen') payload['specimen'] = 'review-anchor';
+  if (change === 'another base') payload['base'] = 'f'.repeat(40);
+  if (change === 'another brief') payload['brief_sha256'] = hash('another brief');
+  if (change === 'a change it does not have') payload['patch_sha256'] = hash('a change');
+  if (change === 'another launcher') payload['launcher_sha256'] = hash('{}');
+  if (change === 'no field for the change') delete payload['patch_sha256'];
+  if (change === 'a specimen name with a sign before it') payload['specimen'] = '_' + specimen.id;
+  if (change === 'a specimen name with a sign after it') payload['specimen'] = specimen.id + '_';
+  if (change === 'a base with a letter before it') payload['base'] = 'x' + specimen.base;
+  if (change === 'a base with a letter after it') payload['base'] = specimen.base + 'x';
+  const receipt: Record<string, any> = {
+    version: 1,
+    kind: 'specimen',
+    approved_sha256: hash(JSON.stringify(payload)),
+    payload,
+  };
+  if (change === 'an approval that is not its payload') receipt['approved_sha256'] = hash('other');
+  if (change === 'no kind') delete receipt['kind'];
+  if (change === 'a step kind') receipt['kind'] = 'step';
+  return receipt;
+}
+
+Given('a specimen admission for the build specimen', function () {
+  scripted(this).admission = specimenReceipt();
+});
+
+Given(
+  /^a specimen admission for the build specimen with (.+)$/,
+  function (this: SandboxWorld, change: string) {
+    scripted(this).admission = specimenReceipt(change);
+  },
+);
+
+Given('the build session writes {string} with {string}', function (file: string, text: string) {
+  const s = scripted(this);
+  s.builds[file] = text;
+  s.session = stream(undefined, 0.25, 30_000, 'claude-sonnet-5-5');
+});
+
+Then(
+  'the builder got the admitted launcher files, and the session ran {string} under the {string} profile',
+  function (tool: string, profile: string) {
+    const s = scripted(this);
+    const files = ['code.json', 'profiles/builder.json', 'prompts/build.md'];
+    assert.deepEqual(s.builderLaunchers, [Object.fromEntries(files.map((file) => [file, launcher(file)]))]);
+    assert.deepEqual(
+      s.sessions.map((session) => [session.tool, session.root, session.limit, session.brief]),
+      [[tool, s.opened[0]!.root, 1800, committed('build-anchor/brief.md')]],
+    );
+    assert.equal(copy(launcher(tool))['profile'], profile);
+  },
+);
+
+Then('the build session got exactly the arguments {string}', function (args: string) {
+  assert.deepEqual(scripted(this).sessions[0]!.argv, args.split(' '));
+});
+
+When(/^a Step is admitted with a specimen admission$/, function (this: SandboxWorld) {
+  try {
+    requireStepAdmission(specimenReceipt(), {} as never);
+    this.state['stepRefusal'] = 'none';
+  } catch (error) {
+    this.state['stepRefusal'] = (error as Error).message;
+  }
+});
+
+Then('the Step admission refuses it with {string}', function (message: string) {
+  assert.equal(stored(this, 'stepRefusal'), message);
+});
+
+When('the code entry runs with a specimen admission as its evidence', function () {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-receipt-')));
+  this.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  const receipt = join(folder, 'receipt.json');
+  writeFileSync(receipt, JSON.stringify(specimenReceipt()), { mode: 0o600 });
+  const run = spawnSync(process.execPath, ['--import', 'tsx', join(PKG, 'src', 'code.ts'), '-p', 'x'], {
+    cwd: ROOT,
+    env: { ...process.env, ARCHITECT_OS_STEP_EVIDENCE: receipt, ARCHITECT_OS_SPECIMEN_EVIDENCE: receipt },
+    encoding: 'utf8',
+  });
+  this.state['codeRun'] = { status: run.status, stderr: run.stderr };
+});
+
+Then('the code entry exits with {int} and says {string}', function (code: number, text: string) {
+  const run = stored<{ status: number; stderr: string }>(this, 'codeRun');
+  assert.equal(run.status, code, run.stderr);
+  assert.ok(run.stderr.includes(text), run.stderr);
+});
+
+When('I admit the review specimen with a receipt that hashes its change', function () {
+  const specimen = committedSpecimen('review-anchor');
+  const files = { 'review.json': launcher('review.json') };
+  const payload = {
+    specimen: specimen.id,
+    base: specimen.base,
+    brief_sha256: hash(committed(specimen.brief)),
+    patch_sha256: hash(committed(specimen.patch!)),
+    launcher_sha256: hash(JSON.stringify({ 'review.json': hash(files['review.json']) })),
+  };
+  const subject = { specimen: specimen.id, base: specimen.base, ...inputsOf(specimen), launcher: files };
+  this.state['admitted'] = { payload, subject };
+});
+
+const receiptOf = (payload: Record<string, unknown>) => ({
+  version: 1,
+  kind: 'specimen',
+  approved_sha256: hash(JSON.stringify(payload)),
+  payload,
+});
+
+Then('the specimen admission accepts it and returns its approved hash', function () {
+  const { payload, subject } = stored<{ payload: Record<string, unknown>; subject: never }>(this, 'admitted');
+  assert.equal(requireSpecimenAdmission(receiptOf(payload), subject), hash(JSON.stringify(payload)));
+});
+
+Then('a receipt of another shape is refused with {string}', function (message: string) {
+  const { subject } = stored<{ subject: never }>(this, 'admitted');
+  assert.throws(() => requireSpecimenAdmission({ version: 1, kind: 'specimen' }, subject), { message });
+});
+
+Then('the same receipt without the hash of the change is refused with {string}', function (message: string) {
+  const { payload, subject } = stored<{ payload: Record<string, unknown>; subject: never }>(this, 'admitted');
+  assert.throws(() => requireSpecimenAdmission(receiptOf({ ...payload, patch_sha256: null }), subject), {
+    message,
+  });
+});
+
+Given('the folder of the specimens under the run is {string}', function (state: string) {
+  const group = dirname(specimenFolder('x'));
+  if (state === 'in a temporary folder of the run that others can read') {
+    const tmp = dirname(dirname(specimenFolder('x')));
+    chmodSync(tmp, 0o755);
+    this.cleanups.push(() => chmodSync(tmp, 0o700));
+  } else if (state === 'readable by others') {
+    mkdirSync(group, { recursive: true, mode: 0o700 });
+    chmodSync(group, 0o755);
+    this.cleanups.push(() => chmodSync(group, 0o700));
+  } else {
+    // Absent, and the process creates files readable by others by default.
+    rmSync(group, { recursive: true, force: true });
+    const before = process.umask(0o022);
+    this.cleanups.push(() => void process.umask(before));
+  }
+});
+
+Then('the folder of the specimens under the run is private', function () {
+  assert.equal(statSync(dirname(specimenFolder('x'))).mode & 0o7777, 0o700);
+  assert.equal(statSync(specimenFolder(repo(this).id)).mode & 0o7777, 0o700);
+});
+
+When('I build the real dependencies of the command over a launcher folder of my own', async function () {
+  const { repo: checkout, commit } = repository(this);
+  const root = join(checkout, 'packages', 'sandbox');
+  mkdirSync(join(root, 'specimens', 'a'), { recursive: true });
+  writeFileSync(join(root, 'specimens', 'specimens.json'), 'S');
+  writeFileSync(join(root, 'specimens', 'results.json'), 'R');
+  writeFileSync(join(root, 'specimens', 'a', 'b.md'), 'B');
+  writeFileSync(join(root, 'code.json'), launcher('code.json'));
+  const { ARCHITECT_OS_SPECIMEN_EVIDENCE: _evidence, ...env } = process.env;
+  const proc = {
+    env,
+    argv: ['node', 'specimens.ts', 'check'],
+    execPath: process.execPath,
+    cwd: () => root,
+    stdin: process.stdin,
+    stdout: process.stdout,
+    stderr: process.stderr,
+  };
+  const deps = specimenDependencies(proc, root);
+  const refusal = (run: () => unknown) => {
+    try {
+      run();
+      return 'none';
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const rejection = async (run: () => Promise<unknown>) =>
+    run().then(
+      () => 'none',
+      (error: Error) => error.message,
+    );
+  deps.writeResults('W');
+  const before = Date.now();
+  const id = freshId(this);
+  const workspace = deps.workspace.open(id, commit, undefined);
+  const base = readFileSync(join(workspace.root, 'README.md'), 'utf8');
+  workspace.dispose();
+  const frozenBefore = readdirSync(tmpdir()).filter((name) => name.startsWith('aos-launcher-'));
+  const builder = await rejection(async () =>
+    deps.builder(root, { 'code.json': launcher('code.json') }).build({
+      config: { model: 'm', effort: 'low', limitSeconds: 1 },
+      worktree: root,
+      systemPrompt: '',
+      brief: '',
+      maxBytes: 1,
+      onOutput: () => {},
+    }),
+  );
+  const frozenAfter = readdirSync(tmpdir()).filter((name) => name.startsWith('aos-launcher-'));
+  this.state['real'] = {
+    arguments: deps.arguments,
+    specimens: deps.readSpecimens(),
+    results: deps.readResults(),
+    input: deps.readInput('a/b.md'),
+    launcher: deps.readLauncher('code.json') === launcher('code.json'),
+    source: deps.readSource(root)('specimens/a/b.md'),
+    dated: deps.date().getTime() >= before,
+    admission: refusal(() =>
+      deps.admitSpecimen({ specimen: 'x', base: 'a'.repeat(40), brief: '', patch: undefined, launcher: {} }),
+    ),
+    workspace: base,
+    session: (await rejection(async () => deps.session(root)('code.json', [], '', 1, () => {}))).includes(
+      join(root, 'prompts', 'build.md'),
+    ),
+    builder: /aos-launcher-[^/]+\/prompts\/build\.md/.test(builder),
+    frozenRemoved: JSON.stringify(frozenAfter) === JSON.stringify(frozenBefore),
+  };
+});
+
+Then('the real dependencies read and write those files, and refuse what the host did not admit', function () {
+  assert.deepEqual(stored(this, 'real'), {
+    arguments: ['check'],
+    specimens: 'S',
+    results: 'W',
+    input: 'B',
+    launcher: true,
+    source: 'B',
+    dated: true,
+    admission: 'STEP_ADMISSION_REQUIRED',
+    workspace: 'base\n',
+    session: true,
+    builder: true,
+    frozenRemoved: true,
+  });
+});
+
+Then(
+  'a Step admission without a receipt is refused by the schema of the Step receipt, not by the kind',
+  function () {
+    for (const missing of [undefined, null])
+      assert.throws(
+        () => requireStepAdmission(missing, {} as never),
+        (error: Error) => error.name === 'ZodError',
+      );
+  },
+);

@@ -53,14 +53,11 @@ export class InMemorySandboxRunner implements SandboxRunner {
 
 /**
  * Adaptateur en mémoire du worktree d'un spécimen (`specimen-tool.ts`), pour les tests de la commande : un dossier
- * temporaire vide, retiré par `dispose`. Il n'extrait aucun commit et n'applique aucun changement ; il garde ce qu'on
- * lui a demandé d'ouvrir.
+ * temporaire vide, retiré par `dispose`. Il n'extrait aucun commit et n'applique aucun changement.
  */
 export class InMemorySpecimenWorkspace implements SpecimenWorkspace {
-  readonly opened: { base: string; patch: string | undefined }[] = [];
-
-  open(base: string, patch: string | undefined): { root: string; dispose(): void } {
-    this.opened.push({ base, patch });
+  open(_id: string, _base: string, _patch: string | undefined): { root: string; dispose(): void } {
+    // Stryker disable next-line StringLiteral: équivalent: le préfixe ne fait que nommer un dossier temporaire neuf.
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-')));
     return { root, dispose: () => rmdirSync(root) };
   }
