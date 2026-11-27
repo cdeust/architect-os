@@ -8,8 +8,36 @@ const read = (file: string) => readFileSync(join(PKG, 'prompts', file), 'utf8');
 /** The checks on the prompt: not empty, the three levels, the bar read as committed, and the section on the checks of the host. */
 function checkPrompt(text: string): void {
   assert.notEqual(text.trim(), '', 'the prompt is empty');
-  for (const needle of ['correctness', 'contradiction', 'proposal', 'git show HEAD:CLAUDE.md']) {
+  for (const needle of [
+    '`correctness`',
+    '`rule`',
+    '`contradiction`',
+    '`proposal`',
+    'git show HEAD:CLAUDE.md',
+  ]) {
     assert.ok(text.includes(needle), `the prompt does not name ${needle}`);
+  }
+  // O.3d: a correctness finding carries the scenario that fails, which the host looks up.
+  for (const needle of [
+    'A `correctness` finding carries `scenario`',
+    'the `line` of the title of the scenario that fails',
+    'the `step` that fails, written exactly as it stands',
+    'rejects the verdict if a `correctness` finding has none',
+    'if a check of the host ran that file and passed',
+    'A defect for which no scenario fails is not a `correctness` finding',
+  ]) {
+    assert.ok(text.includes(needle), `the prompt does not say ${needle}`);
+  }
+  // O.3d: a review with a rubric reviews its dimension only, with the levels the rubric names.
+  const dimension = text.split('## Dimension')[1]?.split('\n## ')[0];
+  assert.ok(dimension !== undefined, 'the prompt has no section on the dimension');
+  for (const needle of [
+    'Rubric of the dimension',
+    'on that dimension only',
+    'the host rejects the verdict if a finding has another level',
+    'Without that section, review every dimension',
+  ]) {
+    assert.ok(dimension.includes(needle), `the section on the dimension does not say ${needle}`);
   }
   const section = text.split('## Checks played by the host')[1];
   assert.ok(section !== undefined, 'the prompt has no section on the checks played by the host');
@@ -39,6 +67,10 @@ function checkPrompt(text: string): void {
     assert.ok(criteria.includes(needle), `the section on the criteria does not say ${needle}`);
   }
   assert.ok(
+    text.includes('at least one `correctness`, `rule` or `contradiction` finding'),
+    'the verdict rule does not count every blocking level',
+  );
+  assert.ok(
     text.includes('or one criterion that is not `met`'),
     'the verdict rule does not count a criterion that is not met',
   );
@@ -64,8 +96,19 @@ function checkSchema(schema: Json): void {
   assert.equal(item['type'], 'object');
   assert.equal(item['additionalProperties'], false);
   assert.deepEqual([...item['required']].sort(), ['file', 'level', 'line', 'quote', 'reason']);
-  assert.deepEqual(Object.keys(item['properties']).sort(), ['file', 'level', 'line', 'quote', 'reason']);
-  assert.deepEqual(item['properties']['level']['enum'], ['correctness', 'contradiction', 'proposal']);
+  assert.deepEqual(Object.keys(item['properties']).sort(), [
+    'file',
+    'level',
+    'line',
+    'quote',
+    'reason',
+    'scenario',
+  ]);
+  assert.deepEqual(item['properties']['level']['enum'], ['correctness', 'rule', 'contradiction', 'proposal']);
+  const scenario = item['properties']['scenario'];
+  assert.equal(scenario['additionalProperties'], false);
+  assert.deepEqual([...scenario['required']].sort(), ['file', 'line', 'step']);
+  assert.equal(scenario['properties']['line']['minimum'], 1);
   assert.equal(item['properties']['file']['type'], 'string');
   assert.equal(item['properties']['line']['type'], 'integer');
   assert.equal(item['properties']['quote']['type'], 'string');
@@ -128,6 +171,42 @@ const BUILD_DEFECTS: Record<string, (text: string) => string> = {
 const PROMPT_DEFECTS: Record<string, (text: string) => string> = {
   'an empty prompt': () => '',
   'no correctness level': (text) => text.replaceAll('correctness', 'x'),
+  'no rule level': (text) => text.replaceAll('`rule`', '`x`'),
+  'no scenario for a correctness finding': (text) =>
+    text.replaceAll(
+      'A `correctness` finding carries `scenario`',
+      'A `correctness` finding may carry `scenario`',
+    ),
+  'no title line for the scenario': (text) =>
+    text.replaceAll('the `line` of the title of the scenario that fails', 'a `line` of the scenario'),
+  'a step not written exactly': (text) =>
+    text.replaceAll(
+      'the `step` that fails, written exactly as it stands',
+      'the `step` that fails, in your words,',
+    ),
+  'no refusal of a finding without scenario': (text) =>
+    text.replaceAll(
+      'rejects the verdict if a `correctness` finding has none',
+      'accepts a finding without one',
+    ),
+  'no word on a scenario that a check passed': (text) =>
+    text.replaceAll('if a check of the host ran that file and passed', 'never'),
+  'a defect without scenario reported as correctness': (text) =>
+    text.replaceAll(
+      'A defect for which no scenario fails is not a `correctness` finding',
+      'Report every defect',
+    ),
+  'no section on the dimension': (text) => text.replaceAll('## Dimension', '## Other'),
+  'no dimension only': (text) => text.replaceAll('on that dimension only', 'on every dimension'),
+  'no refusal of a level outside the rubric': (text) =>
+    text.replaceAll('the host rejects the verdict if a finding has another level', 'any level is kept'),
+  'no review of every dimension without a rubric': (text) =>
+    text.replaceAll('Without that section, review every dimension', 'Without that section, review nothing'),
+  'a verdict rule that ignores the rule level': (text) =>
+    text.replaceAll(
+      'at least one `correctness`, `rule` or `contradiction` finding',
+      'at least one `correctness` or `contradiction` finding',
+    ),
   'no contradiction level': (text) => text.replaceAll('contradiction', 'x'),
   'no proposal level': (text) => text.replaceAll('proposal', 'x'),
   'no reading of the bar by git': (text) => text.replaceAll('git show HEAD:CLAUDE.md', 'the file'),
@@ -176,6 +255,19 @@ const SCHEMA_DEFECTS: Record<string, (schema: Json) => unknown> = {
   'an open criterion': (s) => (s['properties']['criteria']['items']['additionalProperties'] = true),
   'an evidence key not required': (s) =>
     (s['properties']['criteria']['items']['properties']['evidence']['items']['required'] = ['file', 'line']),
+  'no rule level': (s) =>
+    (s['properties']['findings']['items']['properties']['level']['enum'] = [
+      'correctness',
+      'contradiction',
+      'proposal',
+    ]),
+  'no scenario in a finding': (s) => delete s['properties']['findings']['items']['properties']['scenario'],
+  'an open scenario': (s) =>
+    (s['properties']['findings']['items']['properties']['scenario']['additionalProperties'] = true),
+  'a scenario without its step': (s) =>
+    (s['properties']['findings']['items']['properties']['scenario']['required'] = ['file', 'line']),
+  'a scenario on line 0': (s) =>
+    (s['properties']['findings']['items']['properties']['scenario']['properties']['line']['minimum'] = 0),
   'a finding key not required': (s) =>
     (s['properties']['findings']['items']['required'] = ['level', 'file', 'line', 'quote']),
 };

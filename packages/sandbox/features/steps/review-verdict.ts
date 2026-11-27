@@ -5,7 +5,10 @@ import { z } from 'zod';
 import {
   blocks,
   criteriaRefusal,
+  findingsRefusal,
   parseReviewVerdict,
+  scenarioRejection,
+  type FindingLevel,
   renderAcceptance,
   ReviewVerdictSchema,
   type ReviewVerdict,
@@ -53,6 +56,15 @@ const DEFECTS: Record<string, (v: Record<string, any>) => unknown> = {
   'an evidence quote of 301 characters': (v) => (v['criteria'][0]['evidence'][0]['quote'] = 'q'.repeat(301)),
   'an empty evidence file': (v) => (v['criteria'][0]['evidence'][0]['file'] = ''),
   'an evidence file of 301 characters': (v) => (v['criteria'][0]['evidence'][0]['file'] = 'f'.repeat(301)),
+  'a scenario without its step': (v) =>
+    (v['findings'][0]['scenario'] = { file: 'features/a.feature', line: 3 }),
+  'a scenario on line 0': (v) =>
+    (v['findings'][0]['scenario'] = { file: 'features/a.feature', line: 0, step: 'Then x' }),
+  'a scenario step on two lines': (v) =>
+    (v['findings'][0]['scenario'] = { file: 'features/a.feature', line: 3, step: 'Then x\nAnd y' }),
+  'an empty scenario file': (v) => (v['findings'][0]['scenario'] = { file: '', line: 3, step: 'Then x' }),
+  'an extra key in a scenario': (v) =>
+    (v['findings'][0]['scenario'] = { file: 'features/a.feature', line: 3, step: 'Then x', note: 'n' }),
   'eleven proofs for a criterion': (v) =>
     (v['criteria'][0]['evidence'] = Array.from({ length: 11 }, () => v['criteria'][0]['evidence'][0])),
 };
@@ -145,3 +157,91 @@ Then(
 Then('the acceptance block for {string} is:', function (ids: string, text: string) {
   assert.equal(renderAcceptance(ids.split(' ')), `${text}\n`);
 });
+
+// O.3d: the scenario a correctness finding cites, and the refusals of the findings of a verdict.
+const FEATURE = [
+  'Feature: sums',
+  '',
+  '  Scenario: one and two',
+  '    Then the sum is 3',
+  '    And the log says Scenario: done',
+  '    But not the carry of Rule: one',
+  '    * it is logged',
+  '',
+  '  Scenario Outline: sums of <a>',
+  '    Then the sum is <sum>',
+  '',
+  '    Examples:',
+  '      | a | sum |',
+  '      | 1 | 1   |',
+  '',
+  '  Scenario: with a table',
+  '    Given the list:',
+  '      | 3 |',
+  '    Then the list is sorted',
+  '',
+  '  Rule: twice',
+  '    Then the rule holds',
+  '',
+  '    Example: called twice',
+  '      When it is called twice',
+  '',
+  '    Scenario Template: templated',
+  '      Then the template holds',
+  '',
+].join('\r\n');
+
+Given('the worktree feature {string} of the verdict tests', function (path: string) {
+  this.state['files'] = new Map([
+    [path, FEATURE],
+    ['features/unlocated.feature', FEATURE],
+    ['undefined/a.feature', FEATURE],
+    ['src/a.ts', 'export const a = 1;\n'],
+  ]);
+});
+
+Then(
+  /^the cited scenario "([^"]*)" at line (\d+) with the step "([^"]*)" is refused with: (.*)$/,
+  function (file: string, line: string, step: string, reason: string) {
+    const files = stored<Map<string, string>>(this, 'files');
+    assert.equal(
+      scenarioRejection({ file, line: Number(line), step }, (path) => files.get(path)) ?? 'none',
+      reason,
+    );
+  },
+);
+
+/** A finding of the verdict tests: `<level>` alone, or `<level>+scenario` (found) or `<level>+missing` (absent). */
+function finding(spec: string): Record<string, unknown> {
+  const [level, cited] = spec.split('+');
+  const base = { level, file: 'src/a.ts', line: 1, quote: 'export', reason: 'r' };
+  if (cited === undefined) return base;
+  const file =
+    cited === 'odd' ? 'undefined/a.feature' : `features/${cited === 'scenario' ? 'a' : cited}.feature`;
+  return { ...base, scenario: { file, line: 3, step: 'Then the sum is 3' } };
+}
+
+Then(
+  /^the findings "([^"]*)" with the levels "([^"]*)" and the checks that passed "([^"]*)" are refused with: (.*)$/,
+  function (findings: string, levels: string, passed: string, reason: string) {
+    const files = stored<Map<string, string>>(this, 'files');
+    const [ranFile, check] = passed.split('=') as [string, string | undefined];
+    const verdict = parseReviewVerdict({
+      verdict: 'request_changes',
+      findings: findings.split(',').map(finding),
+      not_checked: [],
+      criteria: [],
+    });
+    assert.equal(
+      findingsRefusal(verdict, {
+        levels: levels.split(',') as FindingLevel[],
+        read: (path) => files.get(path),
+        // Every path of the tests is named as written, the root '' and the file cited as `unlocated` not at all.
+        locate: (path) =>
+          path === '.' ? '' : ['features/unlocated.feature', 'missing'].includes(path) ? undefined : path,
+        passed: check === undefined ? [] : [{ check, runs: ranFile.split(',') }],
+      }) ?? 'none',
+      reason,
+    );
+  },
+);

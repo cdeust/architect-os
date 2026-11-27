@@ -117,6 +117,25 @@ Feature: step.json, the descriptive file of a step
       | a check argument with a space, a quote and a tab | 1     |
       | a check limit of 1                               | 1     |
       | a check limit of 7200                            | 1     |
+      | a check that runs one feature file               | 1     |
+      | a check that runs the whole tree                 | 1     |
+      | a check that runs 32 paths                       | 1     |
+      | a check that runs a path of 300 characters       | 1     |
+      | a check that runs a path of one character        | 1     |
+      | a check that runs a path named like git          | 1     |
+      | a security review and a conformity review        | 0     |
+
+  Scenario: a path that a check would run outside the worktree is refused, and the refusal says so (O.3d)
+    When I break a copy of the step file example with a check that runs a path that climbs
+    Then parsing the broken step file fails with "checks.0.runs.0: path outside the worktree"
+
+  Scenario: a check keeps the paths it declares it runs, in order (O.3d)
+    When I parse a copy of the step file example holding a check that runs a path named like git
+    Then the step check 1 runs "a.git/x .gitx"
+
+  Scenario: each review keeps its dimension, and a review without one has none (O.3d)
+    When I parse a copy of the step file example holding a security review and a conformity review
+    Then the step reviews have the dimensions "security conformity"
 
   Scenario: a check, a scout and a review may share a name
     When I parse the step file example with a check, a scout and a review all named "correctness"
@@ -240,6 +259,18 @@ Feature: step.json, the descriptive file of a step
       | a check limit of 7201 |
       | a non-integer check limit |
       | a check without a limit |
+      | a check that runs an absolute path |
+      | a check that runs a path that climbs |
+      | a check that runs a path into git |
+      | a check that runs an empty path |
+      | a check that runs a path of 301 characters |
+      | a check that runs a path with a NUL |
+      | a check that runs a path with a line feed |
+      | a check that runs a path with a carriage return |
+      | a check that runs a path with a backslash |
+      | a check that runs no path |
+      | a check that runs 33 paths |
+      | a review dimension that has no rubric |
 
   Scenario: A Step accepts only the supported model and effort for its builder
     Then the Step file binds the provider, model and effort of a subscription build

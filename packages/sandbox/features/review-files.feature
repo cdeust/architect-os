@@ -14,7 +14,7 @@ Feature: the descriptive files of the sessions: the build and review prompts, an
       | an empty prompt                |
       | no reading of the rules by git |
 
-  Scenario: the committed prompt is not empty, names the three levels and the committed bar, and says what the checks of the host are: data, an indication, not to be run again, not_checked
+  Scenario: the committed prompt is not empty, names the four levels, the scenario of a correctness finding, the dimension and the committed bar, and says what the checks of the host are: data, an indication, not to be run again, not_checked
     When I read the committed review prompt
     Then the review prompt checks pass
 
@@ -47,6 +47,18 @@ Feature: the descriptive files of the sessions: the build and review prompts, an
       | defect                       |
       | an empty prompt              |
       | no correctness level         |
+      | no rule level                |
+      | no scenario for a correctness finding |
+      | no title line for the scenario |
+      | a step not written exactly   |
+      | no refusal of a finding without scenario |
+      | no word on a scenario that a check passed |
+      | a defect without scenario reported as correctness |
+      | no section on the dimension  |
+      | no dimension only            |
+      | no refusal of a level outside the rubric |
+      | no review of every dimension without a rubric |
+      | a verdict rule that ignores the rule level |
       | no contradiction level       |
       | no proposal level            |
       | no reading of the bar by git |
@@ -80,3 +92,8 @@ Feature: the descriptive files of the sessions: the build and review prompts, an
       | an open criterion          |
       | an evidence key not required |
       | a finding key not required |
+      | no rule level              |
+      | no scenario in a finding   |
+      | an open scenario           |
+      | a scenario without its step |
+      | a scenario on line 0       |

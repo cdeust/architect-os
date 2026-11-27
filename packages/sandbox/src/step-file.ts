@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ticketsSchema } from '@architect-os/contracts';
+import { reviewDimensionSchema } from './review-rubric.js';
 
 export const codexModelSchema = z.enum(['gpt-6.2-astra', 'gpt-6.2-sol']);
 export type CodexModel = z.infer<typeof codexModelSchema>;
@@ -27,20 +28,13 @@ const duplicated = (sessions: readonly { name: string }[]): string[] => [
   ),
 ];
 
+/** Une session nommée : un éclaireur, ou la base d'une revue. */
+const namedSession = () => sessionSchema().extend({ name: nameSchema() });
+
 /** Une liste de sessions nommées (revues ou éclaireurs), au plus 8, chaque nom une seule fois dans la liste. */
-const namedSessions = (kind: string) =>
+const namedSessions = <Item extends z.ZodType<{ name: string }>>(kind: string, item: Item) =>
   z
-    .array(
-      sessionSchema().extend({
-        name: nameSchema(),
-        ...(kind === 'review'
-          ? {
-              provider: z.literal('anthropic').optional(),
-              dimension: z.enum(['correctness', 'general']).optional(),
-            }
-          : {}),
-      }),
-    )
+    .array(item)
     .max(8)
     .refine((sessions) => duplicated(sessions).length === 0, {
       error: (issue) => `duplicate ${kind} name: ${duplicated(issue.input as { name: string }[]).join(', ')}`,
@@ -55,7 +49,28 @@ const argumentSchema = () =>
     .max(300)
     .regex(/^[^\0\n\r]*$/);
 
-/** Les contrôles de l'étape (§13, O.3c) : au plus 8, chacun un nom (unique parmi eux), un argv et une limite. */
+/**
+ * Un chemin du worktree, relatif à sa racine : ni absolu, ni barre oblique inverse, NUL ou saut de ligne, ni segment qui
+ * remonte (`..`) ou nomme les données de git (`.git`, sans égard à la casse).
+ */
+const worktreePathSchema = () =>
+  z
+    .string()
+    .min(1)
+    .max(300)
+    .regex(/^[^\0\n\r\\]*$/)
+    .refine(
+      (path) =>
+        !path.startsWith('/') &&
+        !path.split('/').some((segment) => segment === '..' || segment.toLowerCase() === '.git'),
+      { error: 'path outside the worktree' },
+    );
+
+/**
+ * Les contrôles de l'étape (§13, O.3c) : au plus 8, chacun un nom (unique parmi eux), un argv et une limite. `runs`
+ * déclare les fichiers `.feature` ou les dossiers que le contrôle joue en entier : un scénario qu'un contrôle réussi a
+ * joué n'a pas échoué, et un constat de correction qui le cite est refusé (O.3d).
+ */
 const checksSchema = () =>
   z
     .array(
@@ -63,6 +78,7 @@ const checksSchema = () =>
         name: nameSchema(),
         command: z.array(argumentSchema()).min(1).max(32),
         limitSeconds: z.number().int().min(1).max(7200),
+        runs: z.array(worktreePathSchema()).min(1).max(32).optional(),
       }),
     )
     .max(8)
@@ -87,9 +103,16 @@ const stepPolicySchema = () =>
         effort: z.enum(['low', 'medium', 'high', 'xhigh']),
       }),
     ]),
-    scouts: namedSessions('scout'),
+    scouts: namedSessions('scout', namedSession()),
     checks: checksSchema(),
-    reviews: namedSessions('review'),
+    reviews: namedSessions(
+      'review',
+      namedSession().extend({
+        provider: z.literal('anthropic').optional(),
+        // La grille que la revue reçoit (`rubrics/<dimension>.json`) ; absente ou `general`, aucune.
+        dimension: reviewDimensionSchema().optional(),
+      }),
+    ),
     parallel: z.number().int().min(1).max(8).default(2),
   });
 /**

@@ -15,7 +15,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { isatty } from 'node:tty';
@@ -36,10 +36,14 @@ import { measureSession, type SessionMeasure } from './measure.js';
 import {
   blocks,
   criteriaRefusal,
+  findingLevels,
+  findingsRefusal,
   parseReviewVerdict,
   renderAcceptance,
   ReviewVerdictSchema,
+  type FindingLevel,
 } from './review-verdict.js';
+import { parseRubric, renderRubric, rubricDimension, rubricFile, type Rubric } from './review-rubric.js';
 import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
@@ -76,6 +80,11 @@ export interface StepDependencies {
   readonly readFile: (path: string) => string | undefined;
   /** Le texte d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
   readonly readSource: (path: string) => string | undefined;
+  /**
+   * Le chemin, relatif à la racine du worktree, du fichier ou du dossier que `path` désigne tel que le système de
+   * fichiers le nomme (liens suivis, casse du disque) ; `''` pour la racine, `undefined` hors du worktree ou absent.
+   */
+  readonly locateSource: (path: string) => string | undefined;
   readonly writeFile: (path: string, content: string) => void;
   readonly reserveOutputs: (name: string, intake: string, worktree: string) => StepOutputs;
   readonly appendFile: (path: string, content: Uint8Array) => void;
@@ -218,15 +227,29 @@ interface ReviewOutcome extends PlayedSession {
   verdict: ReturnType<typeof verdictOf>;
 }
 
-/** Une revue : sa session, puis son verdict écrit dans son fichier. */
+/** Ce qui juge le verdict d'une revue : les critères de l'étape, la lecture du worktree, les contrôles joués. */
+interface VerdictContext {
+  readonly acceptance: readonly string[];
+  readonly read: (path: string) => string | undefined;
+  readonly locate: (path: string) => string | undefined;
+  readonly passed: readonly { readonly check: string; readonly runs?: readonly string[] | undefined }[];
+}
+
+/**
+ * Une revue : sa session, puis son verdict écrit dans son fichier. Une revue qui a une grille la reçoit à la fin du
+ * brief commun, gardé dans `review.<nom>.brief.md`, et ne peut rendre que les niveaux qu'elle admet.
+ */
 async function review(
   deps: StepDependencies,
   outputs: StepOutputs,
   config: ReviewConfig,
-  brief: string,
-  acceptance: readonly string[],
+  common: string,
+  rubric: Rubric | undefined,
+  context: VerdictContext,
 ): Promise<ReviewOutcome> {
   const prefix = `review.${config.name}`;
+  const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
+  if (rubric !== undefined) deps.writeFile(join(outputs.retained, `${prefix}.brief.md`), brief);
   const session = await play(
     deps,
     outputs,
@@ -237,7 +260,7 @@ async function review(
     brief,
   );
   const verdict = sessionSucceeded(session)
-    ? verdictOf(session.measure.structuredOutput, acceptance, deps.readSource)
+    ? verdictOf(session.measure.structuredOutput, { ...context, levels: rubric?.levels ?? findingLevels() })
     : invalid('la session n’a pas abouti');
   deps.writeFile(join(outputs.retained, `${prefix}.verdict.json`), json(verdict.file));
   return { config, verdict, ...session };
@@ -339,14 +362,15 @@ function factsSchemaResult(output: unknown): ReturnType<typeof parseFacts> | str
 /** Le verdict de la revue, ou ce qui l'invalide. */
 function verdictOf(
   output: unknown,
-  acceptance: readonly string[],
-  read: (path: string) => string | undefined,
+  context: VerdictContext & { levels: readonly FindingLevel[] },
 ): {
   file: unknown;
   verdict: 'accept' | 'request_changes' | 'invalid';
   blocks: boolean;
   findings: number;
   criteria: { id: string; status: 'met' | 'unmet' | 'not_established' }[];
+  levels?: Record<FindingLevel, number>;
+  scenarios?: number;
 } {
   if (output === undefined) return invalid('la session n’a donné aucune sortie structurée');
   let verdict: ReturnType<typeof parseReviewVerdict>;
@@ -356,7 +380,8 @@ function verdictOf(
     return invalid(issues(error as z.ZodError));
   }
   // Un verdict qui ne rend pas exactement les critères de l'étape, ou qui cite une preuve absente, est invalide.
-  const refused = criteriaRefusal(verdict, acceptance, read);
+  const refused =
+    criteriaRefusal(verdict, context.acceptance, context.read) ?? findingsRefusal(verdict, context);
   if (refused !== undefined) return invalid(refused);
   return {
     file: verdict,
@@ -364,6 +389,10 @@ function verdictOf(
     blocks: blocks(verdict),
     findings: verdict.findings.length,
     criteria: verdict.criteria.map(({ id, status }) => ({ id, status })),
+    levels: Object.fromEntries(
+      findingLevels().map((level) => [level, verdict.findings.filter((f) => f.level === level).length]),
+    ) as Record<FindingLevel, number>,
+    scenarios: verdict.findings.filter(({ scenario }) => scenario !== undefined).length,
   };
 }
 // Une déclaration, et non une fonction fléchée au niveau du module : un mutant statique rejoue toute la suite.
@@ -423,10 +452,33 @@ export function launcherFiles(
   if (step.build.provider === 'openai') {
     for (const asset of ['sbx/isolation.json', 'sbx/codex-guest.py']) files.set(asset, readLauncher(asset));
   }
+  // La grille de chaque dimension que les revues nomment (O.3d).
+  for (const { dimension } of step.reviews) {
+    const rubric = rubricDimension(dimension);
+    if (rubric !== undefined) files.set(rubricFile(rubric), readLauncher(rubricFile(rubric)));
+  }
   // Les contrôles tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
   const checker = 'profiles/checker.json';
   if (step.checks.length > 0) files.set(checker, readLauncher(checker));
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
+}
+
+/**
+ * La grille de chaque revue qui en a une, par nom de revue, lue dans les fichiers du lanceur que l'étape a pris ; une
+ * grille que son schéma refuse, ou qui porte une autre dimension que son fichier, refuse l'étape avant toute session.
+ */
+function readRubrics(launcher: Readonly<Record<string, string>>, step: StepFile): Map<string, Rubric> {
+  const rubrics = new Map<string, Rubric>();
+  for (const { name, dimension } of step.reviews) {
+    const rubric = rubricDimension(dimension);
+    if (rubric === undefined) continue;
+    try {
+      rubrics.set(name, parseRubric(launcher[rubricFile(rubric)] as string, rubric));
+    } catch {
+      throw new Refusal(`STEP_RUBRIC_INVALID: ${rubricFile(rubric)}`);
+    }
+  }
+  return rubrics;
 }
 
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
@@ -443,6 +495,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Pris avant toute session, et les textes lus ici sont ceux que l'hôte publiera : jamais relus à la fin.
     const tree = deps.fingerprint();
     const launcher = launcherFiles(deps.readLauncher, step);
+    const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
     const inputs = {
       'brief.md': brief,
@@ -522,10 +575,17 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     ];
     const forReviews = appended.length === 0 ? brief : `${brief.trimEnd()}\n\n${appended.join('\n')}`;
     if (built && checked) deps.writeFile(join(outputs.retained, 'review.brief.md'), forReviews);
+    const context: VerdictContext = {
+      acceptance: step.acceptance ?? [],
+      read: deps.readSource,
+      locate: deps.locateSource,
+      // Les revues ne tournent qu'après que chaque contrôle a été joué et a réussi : ce sont ceux de l'étape.
+      passed: step.checks.map(({ name, runs }) => ({ check: name, runs })),
+    };
     const outcomes =
       built && checked
         ? await playBounded(step.reviews, step.parallel, (config) =>
-            review(deps, outputs, config, forReviews, step.acceptance ?? []),
+            review(deps, outputs, config, forReviews, rubrics.get(config.name), context),
           )
         : [];
     const checks = Object.fromEntries(
@@ -544,6 +604,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         config.name,
         {
           model: config.model,
+          // Absente, la dimension n'apparaît pas dans la ligne JSON.
+          dimension: config.dimension,
           verdict: verdict.verdict,
           exitCode,
           blocks: verdict.blocks,
@@ -592,8 +654,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       })),
       reviews: outcomes.map(({ config, verdict }) => ({
         name: config.name,
+        // Absents, la dimension et les comptes d'un verdict invalide n'apparaissent pas dans `record.json`.
+        dimension: config.dimension,
         verdict: verdict.verdict,
         findings: verdict.findings,
+        ...(config.dimension === undefined ? {} : { levels: verdict.levels, scenarios: verdict.scenarios }),
         ...(verdict.criteria.length > 0 ? { criteria: verdict.criteria } : {}),
       })),
       outcome: built && checked && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
@@ -716,6 +781,25 @@ export const toolDependencies =
  */
 export const SOURCE_MAX_BYTES = 1_048_576;
 
+/**
+ * Le chemin d'un fichier ou d'un dossier du worktree, relatif à sa racine, tel que le système de fichiers le nomme :
+ * `realpathSync.native` suit les liens et rend la casse du disque (un volume macOS ne la distingue pas, mesuré) ; `''`
+ * pour la racine, `undefined` pour ce qui est absent ou hors du worktree.
+ */
+const sourceLocator =
+  (cwd: string) =>
+  (path: string): string | undefined => {
+    try {
+      const root = realpathSync.native(cwd);
+      const real = realpathSync.native(resolve(cwd, path));
+      if (real === root) return '';
+      if (real.startsWith(root + sep)) return relative(root, real).split(sep).join('/');
+    } catch {
+      // Absent, ou illisible pour ce processus.
+    }
+    return undefined;
+  };
+
 const sourceReader =
   (cwd: string) =>
   (path: string): string | undefined => {
@@ -770,6 +854,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     folderArguments: proc.argv.slice(2),
     readFile: (path) => (existsSync(path) && statSync(path).isFile() ? readText(path) : undefined),
     readSource: sourceReader(cwd),
+    locateSource: sourceLocator(cwd),
     reserveOutputs: (name, intake, worktree) => reserveStepOutputs(proc.env, name, intake, worktree),
     writeFile: (path, content) => writeFileSync(path, content, { flag: 'wx', mode: 0o600 }),
     appendFile: (path, content) => {

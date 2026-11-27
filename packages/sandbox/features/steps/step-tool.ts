@@ -28,6 +28,7 @@ import {
   type CodeToolDependencies,
 } from '../../src/code-tool.js';
 import { SandboxError } from '../../src/port.js';
+import { parseRubric, renderRubric, type RubricDimension } from '../../src/review-rubric.js';
 import {
   freezeStepLauncher,
   requireStepAdmission,
@@ -130,6 +131,8 @@ interface Step {
   publication?: Error;
   /** The files of the launcher that the step cannot read. */
   missing: Set<string>;
+  /** The files of the launcher that a scenario replaces, by path. */
+  replaced: Map<string, string>;
   /** The files that the build session rewrites in the step folder while it runs. */
   rewrites: { file: string; content: string }[];
   finished: boolean;
@@ -173,6 +176,7 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
     date: new Date('2026-11-18T09:30:00.000Z'),
     rewrites: [],
     missing: new Set(),
+    replaced: new Map(),
     finished: false,
     stdout: '',
     stderr: '',
@@ -432,17 +436,34 @@ Given('the review session {int} is stopped by its limit', function (n: number) {
   behaviour(step(this), 'review.json', n).stopped = true;
 });
 
-/** The files of the launcher as the scenarios see them: the three tool files as committed, the others fixed. */
+/**
+ * The files of the launcher as the scenarios see them: the three tool files and the rubrics as committed, unless a
+ * scenario replaces one, the others fixed.
+ */
 const launcherFile =
   (s: Step) =>
   (file: string): string => {
     if (s.missing.has(file)) throw new Error(`missing launcher file ${file}`);
-    return /^(code|review|scout)\.json$/.test(file) ? readFileSync(join(PKG, file), 'utf8') : `fixed:${file}`;
+    const replaced = s.replaced.get(file);
+    if (replaced !== undefined) return replaced;
+    return /^((code|review|scout)\.json|rubrics\/[a-z]+\.json)$/.test(file)
+      ? readFileSync(join(PKG, file), 'utf8')
+      : `fixed:${file}`;
   };
 
 Given('the step has {string} admission evidence', function (reason: string) {
   step(this).refusedAdmission = reason;
 });
+
+/** The in-memory `locateSource`: a file by its key, a directory by the prefix of its files' keys, the root by ''. */
+const memoryLocator =
+  (source: ReadonlyMap<string, string>) =>
+  (path: string): string | undefined =>
+    path === '.'
+      ? ''
+      : source.has(path) || [...source.keys()].some((key) => key.startsWith(`${path}/`))
+        ? path
+        : undefined;
 
 const start = (s: Step, args: string): Promise<void> => {
   const stdout = new PassThrough();
@@ -453,6 +474,7 @@ const start = (s: Step, args: string): Promise<void> => {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
+    locateSource: memoryLocator(s.source),
     writeFile: (path, content) => writeFileSync(path, content),
     reserveOutputs: () => {
       mkdirSync(s.outputs.retained);
@@ -1407,3 +1429,158 @@ Then(
     assert.equal(deps.readSource(path)?.length, size);
   },
 );
+
+// O.3d: the reviews by dimension, each with its rubric, and the scenario a correctness finding cites.
+/** A build of the subscription, scripted: the host takes its result as it does a native one. */
+const subscriptionBuild = (): Builder => ({
+  build: async (request) => {
+    request.onOutput(Buffer.from('receipt'));
+    return {
+      provider: 'openai',
+      exitCode: 0,
+      stopped: false,
+      measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
+      client: { version: 'codex-cli 0.170.0', sha256: 'd'.repeat(64) },
+      receipts: [
+        { model: 'gpt-6.2-astra', request: 1, terminal: 'completed', inputTokens: 4, outputTokens: 3 },
+      ],
+    };
+  },
+});
+
+Given(
+  'the step folder holds a step.json with a {word} build, the reviews by dimension {string} and the checks running {string}',
+  function (build: string, reviews: string, checks: string) {
+    const s = step(this);
+    if (build === 'subscription') s.fixtureBuilder = subscriptionBuild();
+    writeFileSync(
+      join(s.folder, 'step.json'),
+      JSON.stringify({
+        build:
+          build === 'subscription'
+            ? { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 }
+            : { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 2400 },
+        ...(checks === 'none'
+          ? {}
+          : {
+              checks: checks.split(' ').map((pair) => {
+                const [name, runs] = pair.split('=') as [string, string | undefined];
+                return {
+                  name,
+                  command: ['npm', 'run', name],
+                  limitSeconds: 120,
+                  ...(runs === undefined ? {} : { runs: runs.split(',') }),
+                };
+              }),
+            }),
+        reviews: reviews.split(' ').map((pair) => {
+          const [name, dimension] = pair.split('=') as [string, string];
+          return {
+            name,
+            ...(dimension === 'none' ? {} : { dimension }),
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            limitSeconds: 900,
+          };
+        }),
+      }),
+    );
+    writeFileSync(join(s.folder, 'brief.md'), 'Build the thing.\n');
+  },
+);
+
+Given('the review session {int} gives the structured verdict:', function (n: number, verdict: string) {
+  const lines = fixture('review-sonnet.jsonl').trimEnd().split('\n');
+  const result = JSON.parse(lines.at(-1)!) as Record<string, unknown>;
+  behaviour(step(this), 'review.json', n).text =
+    [
+      ...lines.slice(0, -1),
+      JSON.stringify({ ...result, structured_output: JSON.parse(verdict) as unknown }),
+    ].join('\n') + '\n';
+});
+
+Given('the launcher file {string} of the step is replaced by:', function (file: string, text: string) {
+  step(this).replaced.set(file, text);
+});
+
+Then(
+  'the brief of the session {int} is the brief of the reviews, then the rubric {string}',
+  function (n: number, dimension: string) {
+    const s = step(this);
+    const common = readFileSync(join(s.outputs.retained, 'review.brief.md'), 'utf8');
+    const rubric = renderRubric(
+      parseRubric(
+        readFileSync(join(PKG, 'rubrics', `${dimension}.json`), 'utf8'),
+        dimension as RubricDimension,
+      ),
+    );
+    assert.equal(s.calls[n - 1]!.brief, `${common.trimEnd()}\n\n${rubric}`);
+  },
+);
+
+Then(
+  'the published record of the step {string} hashes the launcher files {string}',
+  function (name: string, files: string) {
+    const record = JSON.parse(step(this).published.get(name)!['record.json']!) as {
+      launcher: Record<string, string>;
+    };
+    for (const file of files.split(' '))
+      assert.equal(
+        record.launcher[file],
+        createHash('sha256')
+          .update(readFileSync(join(PKG, file), 'utf8'))
+          .digest('hex'),
+        file,
+      );
+    assert.deepEqual(
+      Object.keys(record.launcher).filter((file) => file.startsWith('rubrics/')),
+      files.split(' ').sort(),
+    );
+  },
+);
+
+// The contract of locateSource, on its two adapters: the in-memory one of these scenarios and the real one.
+Then(
+  /^the (in-memory|real) locator of a worktree holding "src\/a\.ts" names "([^"]*)" as "([^"]*)"$/,
+  function (adapter: string, path: string, expected: string) {
+    let locate: (path: string) => string | undefined;
+    if (adapter === 'in-memory') {
+      locate = memoryLocator(new Map([['src/a.ts', 'export const a = 1;\n']]));
+    } else {
+      const root = mkdtempSync(join(tmpdir(), 'aos-locate-'));
+      this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'src', 'a.ts'), 'export const a = 1;\n');
+      const proc = {
+        argv: ['node', 'step.ts'],
+        env: {},
+        cwd: () => root,
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+      } as unknown as CodeProcess;
+      locate = stepDependencies(proc).locateSource;
+    }
+    assert.equal(locate(path) ?? 'undefined', expected);
+  },
+);
+
+Then('the step dependencies locate {string} as {string}', function (path: string, expected: string) {
+  const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
+  assert.equal(deps.locateSource(path) ?? 'undefined', expected);
+});
+
+Then(
+  'the step dependencies locate {string} as {string} where the disk does not tell the case, else as undefined',
+  function (path: string, expected: string) {
+    const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
+    const worktree = stored<string>(this, 'worktree');
+    assert.equal(
+      deps.locateSource(path) ?? 'undefined',
+      existsSync(join(worktree, path)) ? expected : 'undefined',
+    );
+  },
+);
+
+Then('the step summary gives the review {string} no dimension', function (name: string) {
+  assert.equal(Object.hasOwn(JSON.parse(step(this).stdout).reviews[name], 'dimension'), false);
+});

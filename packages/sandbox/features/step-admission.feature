@@ -173,3 +173,15 @@ Feature: The Step admission receipt binds the approved work and its launcher
 
   Scenario: A subscription Step binds the provider of each admitted prompt specimen
     Then the host checks the subscription builder and each separate reader provider against the receipt
+
+  Scenario: A review by dimension is admitted on a proof that attests the rubric it receives
+    Then Step admission accepts a review by dimension whose proof attests its rubric
+
+  Scenario Outline: A review by dimension is refused on a proof with <discrepancy>
+    Then Step admission refuses a review by dimension whose proof has "<discrepancy>"
+
+    Examples:
+      | discrepancy                      |
+      | no rubric                        |
+      | another rubric                   |
+      | a rubric for a review without one |

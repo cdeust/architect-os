@@ -34,10 +34,57 @@ const EDGES: Record<string, (s: Record<string, any>) => unknown> = {
     (s['checks'][0]['command'] = ['a b"c\td'])
   ),
   'a check limit of 1': (s) => (withCheck(s), (s['checks'][0]['limitSeconds'] = 1)),
+  'a check that runs one feature file': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = ['features/a.feature'])
+  ),
+  'a check that runs the whole tree': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['.'])),
+  'a check that runs 32 paths': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = Array.from({ length: 32 }, (_, i) => `f${i}`))
+  ),
+  'a check that runs a path of 300 characters': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = ['p'.repeat(300)])
+  ),
+  'a check that runs a path of one character': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['f'])),
+  'a check that runs a path named like git': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = ['a.git/x', '.gitx'])
+  ),
+  'a security review and a conformity review': (s) =>
+    (s['reviews'] = [
+      { ...s['reviews'][0], name: 's', dimension: 'security' },
+      { ...s['reviews'][0], name: 'c', dimension: 'conformity' },
+    ]),
   'a check limit of 7200': (s) => (withCheck(s), (s['checks'][0]['limitSeconds'] = 7200)),
 };
 
 const DEFECTS: Record<string, (s: Record<string, any>) => unknown> = {
+  'a check that runs an absolute path': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['/etc/a.feature'])),
+  'a check that runs a path that climbs': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = ['features/../../x'])
+  ),
+  'a check that runs a path into git': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['a/.GIT/config'])),
+  'a check that runs an empty path': (s) => (withCheck(s), (s['checks'][0]['runs'] = [''])),
+  'a check that runs a path of 301 characters': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = ['p'.repeat(301)])
+  ),
+  'a check that runs a path with a NUL': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['a\0b'])),
+  'a check that runs a path with a line feed': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['a\nb'])),
+  'a check that runs a path with a carriage return': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = ['a\rb'])
+  ),
+  'a check that runs a path with a backslash': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['a\\b'])),
+  'a check that runs no path': (s) => (withCheck(s), (s['checks'][0]['runs'] = [])),
+  'a check that runs 33 paths': (s) => (
+    withCheck(s),
+    (s['checks'][0]['runs'] = Array.from({ length: 33 }, (_, i) => `f${i}`))
+  ),
+  'a review dimension that has no rubric': (s) => (s['reviews'][0]['dimension'] = 'style'),
   'nine checks': (s) => (s['checks'] = Array.from({ length: 9 }, (_, i) => checkNamed(`c${i}`))),
   'checks that is not a list': (s) => (s['checks'] = checkNamed('types')),
   'the singular check key': (s) => (s['check'] = checkNamed('types')),
@@ -411,4 +458,15 @@ When('I make a copy of the step file example with the acceptance {}', function (
 
 Then('the step file copy keeps the acceptance {}', function (json: string) {
   assert.deepEqual(parseStepFile(stored(this, 'broken')).acceptance, JSON.parse(json));
+});
+
+Then('the step check 1 runs {string}', function (paths: string) {
+  assert.deepEqual(stored<StepFile>(this, 'step').checks[0]!.runs, paths.split(' '));
+});
+
+Then('the step reviews have the dimensions {string}', function (dimensions: string) {
+  assert.deepEqual(
+    stored<StepFile>(this, 'step').reviews.map(({ dimension }) => dimension ?? 'none'),
+    dimensions.split(' '),
+  );
 });

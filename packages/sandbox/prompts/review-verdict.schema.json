@@ -13,7 +13,7 @@
         "properties": {
           "level": {
             "type": "string",
-            "enum": ["correctness", "contradiction", "proposal"]
+            "enum": ["correctness", "rule", "contradiction", "proposal"]
           },
           "file": {
             "type": "string"
@@ -28,6 +28,29 @@
           },
           "reason": {
             "type": "string"
+          },
+          "scenario": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "step": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "pattern": "^[^\\r\\n]*$"
+              }
+            },
+            "required": ["file", "line", "step"],
+            "additionalProperties": false
           }
         },
         "required": ["level", "file", "line", "quote", "reason"],

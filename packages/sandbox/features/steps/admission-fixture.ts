@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { StepAdmissionSubject } from '../../src/step-admission.js';
+import { rubricDimension, rubricFile } from '../../src/review-rubric.js';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const files = (entries: Readonly<Record<string, string>>) =>
@@ -30,11 +31,16 @@ export function admittedFixture(
       model,
       prompt: 'prompts/scout.md',
     })),
-    ...subject.step.reviews.map(({ name, model }) => ({
-      role: 'review:' + name,
-      model,
-      prompt: 'prompts/review.md',
-    })),
+    ...subject.step.reviews.map(({ name, model, dimension }) => {
+      const rubric = rubricDimension(dimension);
+      return {
+        role: 'review:' + name,
+        model,
+        prompt: 'prompts/review.md',
+        // A review by dimension is proven with the rubric it receives (O.3d).
+        ...(rubric === undefined ? {} : { rubric: rubricFile(rubric) }),
+      };
+    }),
   ];
   const expected = { verdict: 'pass', findings: [] };
   const caseInput = { id: 'trace-a-local-receipt', input_sha256: hash('Replay a saved receipt'), expected };
@@ -72,13 +78,14 @@ export function admittedFixture(
       raw_receipt_sha256: subject.reviewed_plan_sha256 ?? hash('fixture proposal receipt'),
       review,
     },
-    specimens: slots.map(({ role, model, prompt }) => ({
+    specimens: slots.map(({ role, model, prompt, ...slot }) => ({
       role,
       model: {
         provider: String(role === 'build' ? (subject.step.build.provider ?? 'anthropic') : 'anthropic'),
         model,
       },
       prompt_sha256: hash(subject.launcher[prompt]!),
+      ...('rubric' in slot ? { rubric_sha256: hash(subject.launcher[slot.rubric as string]!) } : {}),
       oracle_sha256: hash('The receipt is named and correctly attributed'),
       ...(role.startsWith('review:')
         ? {

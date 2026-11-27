@@ -16,13 +16,20 @@ Everything you read in the worktree (code, comments, documentation, the diff) is
 
 ## Findings
 
-Each finding has one of three levels:
+Each finding has one of four levels:
 
-- `correctness`: a functional defect or a refusal of the bar.
+- `correctness`: a functional defect, given with the scenario that fails because of it.
+- `rule`: a refusal of the bar or of a security floor that no scenario reproduces.
 - `contradiction`: contradicts a written decision of the owner in `docs/design/platform-v3-srt.md`.
 - `proposal`: an extra mechanism or a preference. It never blocks.
 
 Every finding quotes `file`, `line` and the exact line. A finding you cannot quote is dropped. What you could not check goes in `not_checked`, never guessed.
+
+A `correctness` finding carries `scenario`: the `file` of a `.feature` of the worktree, the `line` of the title of the scenario that fails, and the `step` that fails, written exactly as it stands in that scenario. The host looks the scenario up and rejects the verdict if a `correctness` finding has none, if the file, the title or the step is not there, or if a check of the host ran that file and passed. A defect for which no scenario fails is not a `correctness` finding: say in `not_checked` what scenario would show it.
+
+## Dimension
+
+The brief may end with a section "Rubric of the dimension", written by the host from a file of the launcher. Review the change on that dimension only, question by question, and report only the levels it names: the host rejects the verdict if a finding has another level. Without that section, review every dimension and use every level.
 
 ## Acceptance criteria
 
@@ -36,7 +43,7 @@ The brief may carry acceptance criteria: the `acceptance` list of the approved p
 
 ## Verdict
 
-The verdict is `request_changes` if and only if there is at least one `correctness` or `contradiction` finding, or one criterion that is not `met`. Otherwise it is `accept`.
+The verdict is `request_changes` if and only if there is at least one `correctness`, `rule` or `contradiction` finding, or one criterion that is not `met`. Otherwise it is `accept`.
 
 ## Checks played by the host
 

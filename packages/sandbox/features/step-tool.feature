@@ -284,7 +284,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         "verdict": "request_changes",
         "findings": [
           {
-            "level": "correctness",
+            "level": "rule",
             "file": "src/a.ts",
             "line": 3,
             "quote": "x",
@@ -305,11 +305,11 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       }
       """
 
-    Scenario: a review that accepts with a correctness finding blocks
+    Scenario: a review that accepts with a rule finding blocks
       Given a step folder
       And the step folder holds a step.json with a build and "a review"
       And the build session writes the fixture "session.jsonl"
-      And the review session writes the fixture "review-accept-correctness.jsonl"
+      And the review session writes the fixture "review-accept-rule.jsonl"
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
       And the step stdout is the line:
@@ -458,7 +458,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         "verdict": "request_changes",
         "findings": [
           {
-            "level": "correctness",
+            "level": "rule",
             "file": "src/a.ts",
             "line": 3,
             "quote": "x",
@@ -1491,3 +1491,33 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | name | dimension |
         | independent | correctness |
         | justesse | general |
+
+  Rule: locateSource names a path of the worktree as the file system does (O.3d), on both adapters
+
+    Scenario Outline: the <adapter> locator names "<path>" as "<expected>"
+      Then the <adapter> locator of a worktree holding "src/a.ts" names "<path>" as "<expected>"
+
+      Examples:
+        | adapter   | path        | expected  |
+        | in-memory | src/a.ts    | src/a.ts  |
+        | real      | src/a.ts    | src/a.ts  |
+        | in-memory | src         | src       |
+        | real      | src         | src       |
+        | in-memory | .           |           |
+        | real      | .           |           |
+        | in-memory | missing.txt | undefined |
+        | real      | missing.txt | undefined |
+        | in-memory | sr          | undefined |
+        | real      | sr          | undefined |
+
+    Scenario: the real locator follows links inside, refuses those outside, and gives the case of the disk
+      Given a worktree folder with a file, a directory, a link inside and links outside
+      When I build the step dependencies of a process running in that worktree, which it names by "INIT_CWD"
+      Then the step dependencies locate "link-in.ts" as "src/a.ts"
+      And the step dependencies locate "./src/../src/a.ts" as "src/a.ts"
+      And the step dependencies locate "link-out.txt" as "undefined"
+      And the step dependencies locate "link-out-dir/b.txt" as "undefined"
+      And the step dependencies locate "link-dangling.txt" as "undefined"
+      And the step dependencies locate "../worktree-sibling/s.txt" as "undefined"
+      And the step dependencies locate "../outside.txt" as "undefined"
+      And the step dependencies locate "SRC/A.TS" as "src/a.ts" where the disk does not tell the case, else as undefined

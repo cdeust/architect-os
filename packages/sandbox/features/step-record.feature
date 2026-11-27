@@ -507,6 +507,16 @@ Feature: the step leaves its brief and its record in the worktree
         | reviews.0.criteria           | [{"id":"AC-1","status":"partial"}]                                    |
         | reviews.0.criteria           | [{"id":"AC-1","status":"met","evidence":[]}]                          |
         | outcome                      | "stopped"                                                             |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":2,"dimension":"security","levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"security","levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":2} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"invalid","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security"} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0}} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0,"nit":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"style","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
 
     Scenario Outline: accepted: <field> becomes <value>
       Given a record of a step that the schema accepts
@@ -533,6 +543,10 @@ Feature: the step leaves its brief and its record in the worktree
         | tree.clean                 | false                                |
         | launcher.[profiles/checker.json] | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | inputs.[scout.a-1.md]      | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":3,"dimension":"security","levels":{"correctness":1,"rule":1,"contradiction":0,"proposal":1},"scenarios":1} |
+        | reviews.0                    | {"name":"r","verdict":"request_changes","findings":2,"dimension":"correctness","levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":2} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"general","levels":{"correctness":0,"rule":0,"contradiction":1,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"invalid","findings":0,"dimension":"conformity"} |
 
   Scenario Outline: A subscription receipt binds the client and observed usage to its builder
     Then the recorded subscription fixture "<case>" is "<result>"
