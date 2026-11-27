@@ -12,7 +12,8 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { findCredential } from '../../src/credential-shapes.js';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -32,6 +33,8 @@ import {
   gitSpecimenWorkspace,
   observe,
   parseResults,
+  evidenceRefusal,
+  rewriteHostPaths,
   runSpecimens,
   specimenDependencies,
   specimensFileSchema,
@@ -162,6 +165,8 @@ interface Scripted {
   checkExits: Record<string, number>;
   pin?: string;
   clock: number;
+  noRun?: boolean;
+  hostPaths: { root: string; home: string };
   /** What the scripted checks returned, as the Step reports them: name, command, exit, duration 0. */
   reports: CheckReport[];
   /** The evidence kept by the host, by `<run>/<name>`. */
@@ -194,6 +199,7 @@ function scripted(world: SandboxWorld): Scripted {
     checkExits: {},
     reports: [],
     clock: 0,
+    hostPaths: { root: '/srv/aos-root', home: '/home/maintainer' },
     evidence: new Map(),
     written: [],
     opened: [],
@@ -263,12 +269,16 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
     readSpecimens: () => fileOf(s, 'specimens.json', specimensText),
     readResults: () => fileOf(s, 'results.jsonl', committedResults),
     writeResults: (text) => void s.written.push(text),
-    writeEvidence: (name, text) => {
-      if (s.evidenceFails) throw new Error('EEXIST');
-      s.evidence.set(`rScene1/${name}`, text);
+    run: () => {
+      if (s.noRun) throw new Error('RUNTIME_ENTRY_REQUIRED');
       return 'rScene1';
     },
-    readEvidence: (run, name) => s.evidence.get(`${run}/${name}`),
+    hostPaths: () => s.hostPaths,
+    writeEvidence: (file, text) => {
+      if (s.evidenceFails) throw new Error('EEXIST');
+      s.evidence.set(file, text);
+    },
+    readEvidence: (file) => s.evidence.get(file),
     readInput: (file) => fileOf(s, file, () => committed(file)),
     readLauncher: (file) => {
       if (!s.launcherOverride.has(file)) return launcher(file);
@@ -1056,7 +1066,7 @@ function heldThreeTimes(world: SandboxWorld, scoutMissed: boolean): void {
       ['rHeld01', 'rHeld02', 'rHeld03'].map((run) => {
         const missed = scoutMissed && specimen.id === 'scout-anchor' && run === 'rHeld03';
         const { text, record } = evidenceFor(specimen, model, run, missed);
-        s.evidence.set(`${run}/${specimen.id}.${model}.json`, text);
+        s.evidence.set(`${run}.${specimen.id}.${model}.json`, text);
         return record;
       }),
     ),
@@ -1225,7 +1235,7 @@ Then(
     const after = parseResults(written);
     const specimen = committedSpecimen(id);
     const name = `${id}.${model}.json`;
-    assert.deepEqual([...s.evidence.keys()], [`rScene1/${name}`]);
+    assert.deepEqual([...s.evidence.keys()], [`rScene1.${name}`]);
     assert.deepEqual(after.records.at(-1), {
       specimen: id,
       model,
@@ -1233,7 +1243,7 @@ Then(
       state: 'replayed',
       replayedAt: date,
       run: 'rScene1',
-      evidence_sha256: hash(s.evidence.get(`rScene1/${name}`)!),
+      evidence_sha256: hash(s.evidence.get(`rScene1.${name}`)!),
       completed: true,
       observed: {
         verdict: verdictName,
@@ -1746,7 +1756,7 @@ Then(
 // ---------------------------------------------------------------------------------------------------------------
 // The evidence of a replay.
 
-const HELD_REVIEW = 'rHeld02/review-anchor.claude-opus-5-5.json';
+const HELD_REVIEW = 'rHeld02.review-anchor.claude-opus-5-5.json';
 
 Given(/^the evidence of one held review replay (.+)$/, function (this: SandboxWorld, change: string) {
   const s = scripted(this);
@@ -1809,7 +1819,7 @@ function retarget(s: Scripted, edit: (record: Record<string, any>) => unknown): 
 
 Then('the evidence of the review replay holds its stream and what the evaluation read', function () {
   const s = scripted(this);
-  const evidence = JSON.parse(s.evidence.get('rScene1/review-anchor.claude-opus-5-5.json')!);
+  const evidence = JSON.parse(s.evidence.get('rScene1.review-anchor.claude-opus-5-5.json')!);
   assert.deepEqual(Object.keys(evidence), [
     'specimen',
     'model',
@@ -1838,7 +1848,7 @@ Then('the evidence of the review replay holds its stream and what the evaluation
 });
 
 Then('the evidence of the scout replay holds the text of the file it cited', function () {
-  const evidence = JSON.parse(scripted(this).evidence.get('rScene1/scout-anchor.claude-sonnet-5-5.json')!);
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.scout-anchor.claude-sonnet-5-5.json')!);
   assert.deepEqual(evidence.sources, {
     [SCOUT_FILE]: readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8'),
     'missing.ts': null,
@@ -1846,7 +1856,7 @@ Then('the evidence of the scout replay holds the text of the file it cited', fun
 });
 
 Then('the evidence of the build replay holds the file the predicate read', function () {
-  const evidence = JSON.parse(scripted(this).evidence.get('rScene1/build-anchor.claude-sonnet-5-5.json')!);
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.build-anchor.claude-sonnet-5-5.json')!);
   assert.deepEqual(evidence.sources, {
     'packages/sandbox/src/clamp.ts': 'export function clamp(value: number) {}',
   });
@@ -1854,94 +1864,6 @@ Then('the evidence of the build replay holds the file the predicate read', funct
 
 Given('the evidence of a replay cannot be kept', function () {
   scripted(this).evidenceFails = true;
-});
-
-When(
-  'the real dependencies keep the evidence {string} of a replay under the state of this run',
-  function (text: string) {
-    const env = { ...process.env };
-    const deps = specimenDependencies(
-      {
-        env,
-        argv: [],
-        execPath: process.execPath,
-        cwd: () => PKG,
-        stdin: process.stdin,
-        stdout: process.stdout,
-        stderr: process.stderr,
-      },
-      PKG,
-    );
-    const name = `scenario-${randomBytes(6).toString('hex')}.json`;
-    // Whatever the default mode of the process, the evidence is private.
-    const umask = process.umask(0o022);
-    let run: string;
-    try {
-      run = deps.writeEvidence(name, text);
-    } finally {
-      process.umask(umask);
-    }
-    const folder = join(env['ARCHITECT_OS_RUNTIME_ROOT']!, 'state', 'specimens', run);
-    this.cleanups.push(() => {
-      rmSync(join(folder, name), { force: true });
-      // The folder of this run under the state holds nothing else a scenario left: it goes too.
-      if (readdirSync(folder).length === 0) rmSync(folder, { recursive: true });
-      if (readdirSync(dirname(folder)).length === 0) rmSync(dirname(folder), { recursive: true });
-    });
-    const again = (() => {
-      try {
-        deps.writeEvidence(name, 'other');
-        return 'none';
-      } catch (error) {
-        return (error as NodeJS.ErrnoException).code;
-      }
-    })();
-    const outside = specimenDependencies(
-      {
-        env: { ...env, ARCHITECT_OS_RUN_DIR: join(tmpdir(), 'rABCDEF') },
-        argv: [],
-        execPath: process.execPath,
-        cwd: () => PKG,
-        stdin: process.stdin,
-        stdout: process.stdout,
-        stderr: process.stderr,
-      },
-      PKG,
-    );
-    const refused = (() => {
-      try {
-        outside.writeEvidence(name, text);
-        return 'none';
-      } catch (error) {
-        return (error as Error).message;
-      }
-    })();
-    this.state['kept'] = {
-      run: run === basename(env['ARCHITECT_OS_RUN_DIR']!),
-      read: deps.readEvidence(run, name),
-      folderMode: statSync(folder).mode & 0o7777,
-      fileMode: statSync(join(folder, name)).mode & 0o7777,
-      again,
-      refused,
-      absent: deps.readEvidence(run, 'absent.json'),
-      absentRun: deps.readEvidence('rZZZZZZ', 'x.json'),
-      folderAsFile: deps.readEvidence(run, '.'),
-    };
-  },
-);
-
-Then('the evidence reads back, private, created once, and not outside an admitted run', function () {
-  assert.deepEqual(stored(this, 'kept'), {
-    run: true,
-    read: 'the stream',
-    folderMode: 0o700,
-    fileMode: 0o600,
-    again: 'EEXIST',
-    refused: 'RUNTIME_ENTRY_REQUIRED',
-    absent: undefined,
-    absentRun: undefined,
-    folderAsFile: undefined,
-  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1973,7 +1895,7 @@ Given('the committed specimens and results with {string}', function (records: st
   s.files.set('results.jsonl', lines({ description: 'records', records: sets[records]! }));
   if (records === 'the same run for two specimens') {
     const scout = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02');
-    s.evidence.set('rHeld02/scout-anchor.claude-sonnet-5-5.json', scout.text);
+    s.evidence.set('rHeld02.scout-anchor.claude-sonnet-5-5.json', scout.text);
   }
 });
 
@@ -2056,76 +1978,6 @@ Given('the test of clamp fails', function () {
   s.checkExits[command.join(' ')] = 1;
 });
 
-When('the real dependencies run without a runtime root', function () {
-  const { ARCHITECT_OS_RUNTIME_ROOT: _root, ...env } = process.env;
-  const deps = specimenDependencies(
-    {
-      env,
-      argv: [],
-      execPath: process.execPath,
-      cwd: () => PKG,
-      stdin: process.stdin,
-      stdout: process.stdout,
-      stderr: process.stderr,
-    },
-    PKG,
-  );
-  const refusal = (run: () => unknown) => {
-    try {
-      run();
-      return 'none';
-    } catch (error) {
-      return (error as Error).message;
-    }
-  };
-  this.state['rootless'] = {
-    read: refusal(() => deps.readEvidence('rABCDEF', 'x.json')),
-    write: refusal(() => deps.writeEvidence('x.json', 'x')),
-  };
-});
-
-Then('reading and keeping evidence are both refused with {string}', function (message: string) {
-  assert.deepEqual(stored(this, 'rootless'), { read: message, write: message });
-});
-
-When(
-  /^the evidence (folder of a run|folder of all runs) under the state is readable by others$/,
-  function (this: SandboxWorld, which: string) {
-    const root = process.env['ARCHITECT_OS_RUNTIME_ROOT']!;
-    const run = `r${randomBytes(3).toString('hex')}`;
-    const group = join(root, 'state', 'specimens');
-    const folder = join(group, run);
-    const existed = existsSync(group);
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    chmodSync(group, which === 'folder of all runs' ? 0o755 : 0o700);
-    chmodSync(folder, which === 'folder of all runs' ? 0o700 : 0o755);
-    this.cleanups.push(() => chmodSync(group, 0o700));
-    writeFileSync(join(folder, 'x.json'), 'kept');
-    this.cleanups.push(() => rmSync(existed ? folder : group, { recursive: true, force: true }));
-    const deps = specimenDependencies(
-      {
-        env: process.env,
-        argv: [],
-        execPath: process.execPath,
-        cwd: () => PKG,
-        stdin: process.stdin,
-        stdout: process.stdout,
-        stderr: process.stderr,
-      },
-      PKG,
-    );
-    try {
-      this.state['unsafe'] = deps.readEvidence(run, 'x.json');
-    } catch (error) {
-      this.state['unsafe'] = (error as Error).message;
-    }
-  },
-);
-
-Then('reading its evidence is refused as an unsafe directory', function () {
-  assert.match(String(stored(this, 'unsafe')), /^unsafe private state directory: /);
-});
-
 When(
   'I take the expected outcome of the build specimen without command nor unchanged predicate',
   function () {
@@ -2180,4 +2032,219 @@ When('I observe the build specimen without command on a session that left clamp.
     (path) => files[path],
     { commands: {}, changed: [CLAMP] },
   );
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The evidence committed in the tree, and what the host keeps out of it.
+
+/** A copy of the launcher folder in a scratch checkout, as CI checks it out: the files `check` reads, nothing else. */
+function launcherCopy(world: SandboxWorld): string {
+  const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-ci-')));
+  world.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
+  const root = join(checkout, 'packages', 'sandbox');
+  const files = [
+    'specimens/specimens.json',
+    'specimens/results.jsonl',
+    'specimens/review-anchor/brief.md',
+    'specimens/review-anchor/change.patch',
+    'specimens/scout-anchor/brief.md',
+    'specimens/build-anchor/brief.md',
+    'review.json',
+    'scout.json',
+    'code.json',
+    'prompts/review.md',
+    'prompts/scout.md',
+    'prompts/build.md',
+    'profiles/reviewer.json',
+    'profiles/builder.json',
+    'profiles/checker.json',
+  ];
+  for (const file of files) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), readFileSync(join(PKG, file)));
+  }
+  writeFileSync(join(checkout, 'package-lock.json'), readFileSync(join(ROOT, 'package-lock.json')));
+  return root;
+}
+
+/** The process of CI: no runtime root, no admitted run, nothing of the host. */
+const ciProcess = (root: string, args: string[], out: string[]) => ({
+  env: { PATH: process.env['PATH'] },
+  argv: ['node', 'specimens.ts', ...args],
+  execPath: process.execPath,
+  cwd: () => root,
+  stdin: process.stdin,
+  stdout: sink((text) => void out.push(text)),
+  stderr: sink((text) => void out.push(text)),
+});
+
+/** The results of a checkout: the committed header, then this record. */
+const resultsWith = (record: Record<string, any>) =>
+  committedResults().split('\n')[0] + '\n' + JSON.stringify(record) + '\n';
+
+Given(
+  /^a checkout whose replay of the review is committed with its evidence(, its line forged)?$/,
+  function (this: SandboxWorld, forged: string | undefined) {
+    const root = launcherCopy(this);
+    const { text, record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-5', 'rHeld02');
+    mkdirSync(join(root, 'specimens', 'evidence'));
+    writeFileSync(join(root, 'specimens', 'evidence', 'rHeld02.review-anchor.claude-opus-5-5.json'), text);
+    if (forged) record['observed'] = { ...record['observed'], findings: ['D1'] };
+    writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
+    this.state['ci'] = root;
+  },
+);
+
+Given('a checkout whose replay of the review is committed without its evidence', function () {
+  const root = launcherCopy(this);
+  const { record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-5', 'rHeld02');
+  writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
+  this.state['ci'] = root;
+});
+
+When('CI runs the specimens command {string} on that checkout', async function (line: string) {
+  const out: string[] = [];
+  const root = stored<string>(this, 'ci');
+  const code = await runSpecimens(specimenDependencies(ciProcess(root, line.split(' '), out), root));
+  this.state['ciRun'] = { code, out: out.join('') };
+});
+
+Then('CI exits with {int} and prints {string}', function (code: number, text: string) {
+  const run = stored<{ code: number; out: string }>(this, 'ciRun');
+  assert.equal(run.code, code, run.out);
+  assert.ok(run.out.includes(text), run.out);
+});
+
+When('the real dependencies keep the evidence {string} in a checkout', function (text: string) {
+  const root = launcherCopy(this);
+  const deps = specimenDependencies(ciProcess(root, [], []), root);
+  const file = 'rABCDEF.scout-anchor.claude-sonnet-5-5.json';
+  deps.writeEvidence(file, text);
+  // A second file in the folder the first one made.
+  deps.writeEvidence('rABCDEG.scout-anchor.claude-sonnet-5-5.json', 'second');
+  let again: string;
+  try {
+    deps.writeEvidence(file, 'other');
+    again = 'none';
+  } catch (error) {
+    again = (error as NodeJS.ErrnoException).code ?? 'unknown';
+  }
+  const hosted = specimenDependencies(
+    { ...ciProcess(root, [], []), env: { ARCHITECT_OS_RUNTIME_ROOT: '/srv/r' } },
+    root,
+  );
+  let run: string;
+  try {
+    run = deps.run();
+  } catch (error) {
+    run = (error as Error).message;
+  }
+  this.state['kept'] = {
+    file: readFileSync(join(root, 'specimens', 'evidence', file), 'utf8'),
+    read: deps.readEvidence(file),
+    second: deps.readEvidence('rABCDEG.scout-anchor.claude-sonnet-5-5.json'),
+    again,
+    absent: deps.readEvidence('rABCDEF.absent.json'),
+    folder: deps.readEvidence('.'),
+    hostPaths: hosted.hostPaths(),
+    run,
+  };
+});
+
+Then(
+  'the evidence file holds {string}, is created once, the host paths are the root and the home, and no run is named outside an admitted one',
+  function (text: string) {
+    assert.deepEqual(stored(this, 'kept'), {
+      file: text,
+      read: text,
+      second: 'second',
+      again: 'EEXIST',
+      absent: undefined,
+      folder: undefined,
+      hostPaths: { root: '/srv/r', home: homedir() },
+      run: 'RUNTIME_ENTRY_REQUIRED',
+    });
+  },
+);
+
+When('the real dependencies name the run of this suite', function () {
+  const deps = specimenDependencies({ ...ciProcess(PKG, [], []), env: process.env }, PKG);
+  this.state['named'] = deps.run() === basename(process.env['ARCHITECT_OS_RUN_DIR']!);
+});
+
+Then('the run named is the admitted run of this suite', function () {
+  assert.equal(stored(this, 'named'), true);
+});
+
+Given('the host paths of the replay are {string} and {string}', function (root: string, home: string) {
+  scripted(this).hostPaths = { root, home };
+});
+
+Given(
+  /^the specimen session returns request_changes on lines 6 and 7, with a reason that holds (.+)$/,
+  function (this: SandboxWorld, what: string) {
+    const reasons: Record<string, string> = {
+      'the runtime root and the home': 'read /srv/aos-root/run/rX/tmp/a.txt and /home/maintainer/.config/x',
+      'a key of Anthropic': 'the key ' + ['sk', 'ant', 'api03'].join('-') + '-' + 'A'.repeat(24),
+      'a token of GitHub': 'the token ' + 'gh' + 'p_' + 'B'.repeat(36),
+    };
+    const findings = [finding(READ_CITED, 6), { ...finding(READ_CITED, 7), reason: reasons[what]! }];
+    scripted(this).session = stream(verdict('request_changes', findings));
+  },
+);
+
+Given('the specimen session returns a stream of {int} bytes', function (size: number) {
+  const s = scripted(this);
+  const base = stream(verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]));
+  s.session = base + 'x'.repeat(Math.max(0, size - Buffer.byteLength(base) - 1)) + '\n';
+});
+
+Then(
+  'the evidence of the review replay holds {string} and not {string}',
+  function (kept: string, gone: string) {
+    const text = scripted(this).evidence.get('rScene1.review-anchor.claude-opus-5-5.json')!;
+    assert.ok(text.includes(kept), text.slice(0, 300));
+    assert.ok(!text.includes(gone));
+  },
+);
+
+Given('the replay runs outside an admitted run', function () {
+  scripted(this).noRun = true;
+});
+
+When(
+  'I rewrite the host paths of {string} with the root {string} and the home {string}',
+  function (text: string, root: string, home: string) {
+    this.state['rewritten'] = rewriteHostPaths(text, { root, home });
+  },
+);
+
+Then('the rewritten text is {string}', function (text: string) {
+  assert.equal(stored(this, 'rewritten'), text);
+});
+
+When('I look for a credential in {string}', function (text: string) {
+  // The value is composed at run time from its parts: the tree never holds a credential shape.
+  const value = text
+    .replace('<ANT>', ['sk', 'ant'].join('-'))
+    .replace('<GH>', 'gh')
+    .replace('<PAT>', 'github' + '_pat_');
+  this.state['shape'] = findCredential(value) ?? 'none';
+});
+
+Then('the credential shape found is {string}', function (shape: string) {
+  assert.equal(stored(this, 'shape'), shape);
+});
+
+When('I judge an evidence text of {int} bytes', function (size: number) {
+  this.state['refusal'] = evidenceRefusal('x'.repeat(size)) ?? 'none';
+});
+
+When('I judge an evidence text that holds a key of Anthropic', function () {
+  this.state['refusal'] =
+    evidenceRefusal('a ' + ['sk', 'ant', 'api03'].join('-') + '-' + 'A'.repeat(24)) ?? 'none';
+});
+
+Then('the evidence refusal is {string}', function (refusal: string) {
+  assert.equal(stored(this, 'refusal'), refusal);
 });

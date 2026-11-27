@@ -469,7 +469,7 @@ Feature: the prompts of the launcher, replayed on specimens
       And the evidence of one held review replay is not on this host
       When I run the specimens command "check"
       Then the specimens command exits with 1
-      And the specimens command printed "evidence-absent review-anchor claude-opus-5-5 (rHeld02/review-anchor.claude-opus-5-5.json)"
+      And the specimens command printed "evidence-absent review-anchor claude-opus-5-5 (evidence/rHeld02.review-anchor.claude-opus-5-5.json)"
       And the specimens command printed "unverified review-anchor claude-opus-5-5 (3/3, 1 sans preuve sur cet hôte)"
       And the specimens command printed "held scout-anchor claude-sonnet-5-5 (3/3)"
 
@@ -654,10 +654,6 @@ Feature: the prompts of the launcher, replayed on specimens
       When I build the real dependencies of the command over a launcher folder of my own
       Then the real dependencies read and write those files, and refuse what the host did not admit
 
-    Scenario: the real dependencies keep the evidence of a replay under the state of the admitted run
-      When the real dependencies keep the evidence "the stream" of a replay under the state of this run
-      Then the evidence reads back, private, created once, and not outside an admitted run
-
   Rule: the records are refused by their name when they cannot be the replays they claim
 
     Scenario Outline: refused records: <records>
@@ -752,14 +748,6 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with 1
       And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1,C1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
 
-    Scenario: without a runtime root, the real dependencies keep and read no evidence
-      When the real dependencies run without a runtime root
-      Then reading and keeping evidence are both refused with "RUNTIME_ENTRY_REQUIRED"
-
-    Scenario: the evidence folder of a run that others can read is not read
-      When the evidence folder of a run under the state is readable by others
-      Then reading its evidence is refused as an unsafe directory
-
     Scenario Outline: the git workspace lists what the session changed, never the change it was given: <change>
       Given a "git" specimen workspace over a repository with one commit
       When I open the specimen workspace on that commit with <change>
@@ -771,6 +759,137 @@ Feature: the prompts of the launcher, replayed on specimens
         | the change of "review-anchor"  |
         | no change                      |
 
-    Scenario: the folder of all evidence that others can read is not read
-      When the evidence folder of all runs under the state is readable by others
-      Then reading its evidence is refused as an unsafe directory
+  Rule: the evidence of a replay is committed with its line, so CI rebuilds every entry exactly as the host does
+
+    Scenario: CI, with no host state, verifies a replay from its committed evidence
+      Given a checkout whose replay of the review is committed with its evidence
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 1 and prints "incomplete review-anchor claude-opus-5-5 (1/3 rejeux)"
+
+    Scenario: CI, with no host state, refuses a forged line against its committed evidence
+      Given a checkout whose replay of the review is committed with its evidence, its line forged
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z"
+
+    Scenario: CI names a replay whose evidence the tree does not hold, and does not hold its specimen
+      Given a checkout whose replay of the review is committed without its evidence
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 1 and prints "evidence-absent review-anchor claude-opus-5-5 (evidence/rHeld02.review-anchor.claude-opus-5-5.json)"
+
+    Scenario: CI cannot replay: a replay names an admitted run
+      Given a checkout whose replay of the review is committed with its evidence
+      When CI runs the specimens command "replay scout-anchor claude-sonnet-5-5" on that checkout
+      Then CI exits with 2 and prints "RUNTIME_ENTRY_REQUIRED"
+
+    Scenario: the real dependencies keep evidence in the tree, once, and name the run only inside an admitted one
+      When the real dependencies keep the evidence "the stream" in a checkout
+      Then the evidence file holds "the stream", is created once, the host paths are the root and the home, and no run is named outside an admitted one
+
+    Scenario: inside an admitted run, the real dependencies name it
+      When the real dependencies name the run of this suite
+      Then the run named is the admitted run of this suite
+
+    Scenario: a replay outside an admitted run is refused before any workspace
+      Given the committed specimens and results
+      And the replay runs outside an admitted run
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 2 and says "RUNTIME_ENTRY_REQUIRED"
+      And no specimen workspace was opened and the results were not written
+
+    Scenario: the evidence holds no host path: the runtime root and the home become their token
+      Given the committed specimens and results
+      And the specimen session returns request_changes on lines 6 and 7, with a reason that holds the runtime root and the home
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 0
+      And the evidence of the review replay holds "read <root>/run/rX/tmp/a.txt and <home>/.config/x" and not "/srv/aos-root"
+      And checking the written results reports "incomplete" for "review-anchor" with "1/3 rejeux"
+
+    Scenario Outline: evidence that holds a credential shape is refused, and nothing is written: <shape>
+      Given the committed specimens and results
+      And the specimen session returns request_changes on lines 6 and 7, with a reason that holds <what>
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 2 and says "SPECIMEN_EVIDENCE_CREDENTIAL <shape>"
+      And the results were not written
+
+      Examples:
+        | what               | shape         |
+        | a key of Anthropic | anthropic-key |
+        | a token of GitHub  | github-token  |
+
+    Scenario Outline: evidence is bounded to 4 MiB: a stream of <size> bytes <outcome>
+      Given the committed specimens and results
+      And the specimen session returns a stream of <size> bytes
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with <code> and says "<message>"
+
+      Examples:
+        | size    | outcome    | code | message                     |
+        | 4194304 | is refused | 2    | SPECIMEN_EVIDENCE_TOO_LARGE |
+
+    Scenario: a stream well below the bound is kept
+      Given the committed specimens and results
+      And the specimen session returns a stream of 4000000 bytes
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 0
+
+    Scenario Outline: the bound of an evidence text: <size> bytes
+      When I judge an evidence text of <size> bytes
+      Then the evidence refusal is "<refusal>"
+
+      Examples:
+        | size    | refusal                     |
+        | 4194304 | none                        |
+        | 4194305 | SPECIMEN_EVIDENCE_TOO_LARGE |
+
+    Scenario: a credential shape is refused before the size is looked at
+      When I judge an evidence text that holds a key of Anthropic
+      Then the evidence refusal is "SPECIMEN_EVIDENCE_CREDENTIAL anthropic-key"
+
+    Scenario Outline: host paths are rewritten only where they begin and end: <text>
+      When I rewrite the host paths of "<text>" with the root "/srv/r" and the home "/home/m"
+      Then the rewritten text is "<rewritten>"
+
+      Examples:
+        | text                         | rewritten                     |
+        | /srv/r/run/x                 | <root>/run/x                  |
+        | at /srv/r                    | at <root>                     |
+        | /srv/r2/run                  | /srv/r2/run                   |
+        | /mnt/srv/r/run               | /mnt/srv/r/run                |
+        | x/srv/r                      | x/srv/r                       |
+        | /srv/r.d                     | /srv/r.d                      |
+        | at /home/m/.ssh and /home/m  | at <home>/.ssh and <home>     |
+        | /home/m/srv/r                | <home>/srv/r                  |
+
+    Scenario: a home under the root is rewritten as the home
+      When I rewrite the host paths of "/srv/h/m/x and /srv/h/y" with the root "/srv/h" and the home "/srv/h/m"
+      Then the rewritten text is "<home>/x and <root>/y"
+
+    Scenario: a root under the home is rewritten as the root
+      When I rewrite the host paths of "/home/m/aos/run" with the root "/home/m/aos" and the home "/home/m"
+      Then the rewritten text is "<root>/run"
+
+    Scenario: a host path with characters of a regular expression is matched as text
+      When I rewrite the host paths of "/srv/a+b/x and /srv/aab/x" with the root "/srv/a+b" and the home "/home/m"
+      Then the rewritten text is "<root>/x and /srv/aab/x"
+
+    Scenario Outline: the credential shapes of the repository: <text>
+      When I look for a credential in "<text>"
+      Then the credential shape found is "<shape>"
+
+      Examples:
+        | text                                          | shape                 |
+        | <ANT>-oat12345678                             | anthropic-oauth-token |
+        | <ANT>-oat1234567                              | anthropic-key         |
+        | <ANT>-api01234                                | anthropic-key         |
+        | <ANT>-api0123                                 | none                  |
+        | <ANT>-ab_cd-ef                                | anthropic-key         |
+        | <GH>p_abcdefghijklmnopqrst                    | github-token          |
+        | <GH>o_abcdefghijklmnopqrst                    | github-token          |
+        | <GH>s_abcdefghijklmnopqrst                    | github-token          |
+        | <GH>u_abcdefghijklmnopqrst                    | github-token          |
+        | <GH>r_abcdefghijklmnopqrst                    | github-token          |
+        | <GH>x_abcdefghijklmnopqrst                    | none                  |
+        | <GH>p_abcdefghijklmnopqrs                     | none                  |
+        | <PAT>abcdefghijklmnopqrst                     | github-token          |
+        | <PAT>abcdefghijklmnopqrs                      | none                  |
+        | nothing here                                  | none                  |

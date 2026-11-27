@@ -5,7 +5,7 @@
 // profils srt, au schéma de la sortie structurée, à l'épinglage de Claude Code, à l'oracle et au cas, et au modèle par
 // son nom. `check` dit, pour chaque spécimen et chaque modèle, si les rejeux enregistrés tiennent encore ; `replay` joue
 // le spécimen par la session réelle du lanceur, sur l'hôte, sur une copie figée des octets du lanceur, avec les entrées
-// qu'une étape donnerait, garde sa preuve sous l'état du run et ajoute une ligne au fichier des résultats. La
+// qu'une étape donnerait, commite sa preuve sous `specimens/evidence/` et ajoute une ligne au fichier des résultats. La
 // construction se rejoue sous le reçu étroit d'un spécimen (`requireSpecimenAdmission`).
 // `specimens.ts` (le point d'entrée) ne fait que passer le processus à `runSpecimens`.
 import { spawnSync } from 'node:child_process';
@@ -20,6 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
@@ -31,7 +32,8 @@ import { criteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review
 import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
 import { SrtSandboxRunner } from './srt-runner.js';
-import { checkPrivateDirectory, privateStateDirectory } from './state-journal.js';
+import { findCredential } from './credential-shapes.js';
+import { checkPrivateDirectory } from './state-journal.js';
 import type { CheckReport } from './step-checks.js';
 import {
   freezeStepLauncher,
@@ -297,8 +299,60 @@ const evidenceSchema = () =>
   });
 export type Evidence = z.infer<ReturnType<typeof evidenceSchema>>;
 
-/** Le nom du fichier de preuve d'un rejeu, sous `state/specimens/<run>/`. */
-export const evidenceName = (specimen: string, model: string): string => `${specimen}.${model}.json`;
+/** Le fichier de preuve d'un rejeu, commité sous `specimens/evidence/` avec la ligne de son rejeu. */
+export const evidenceFile = (run: string, specimen: string, model: string): string =>
+  `${run}.${specimen}.${model}.json`;
+
+/** La borne d'un fichier de preuve : 4 Mio, au-delà, le rejeu ne s'enregistre pas (`SPECIMEN_EVIDENCE_TOO_LARGE`). */
+export const EVIDENCE_MAX_BYTES = 4_194_304;
+
+/** Pourquoi une preuve ne se commite pas, ou `undefined` : une forme de secret, nommée, ou plus de 4 Mio. */
+export function evidenceRefusal(text: string): string | undefined {
+  const shape = findCredential(text);
+  if (shape !== undefined) return `SPECIMEN_EVIDENCE_CREDENTIAL ${shape}`;
+  if (Buffer.byteLength(text) > EVIDENCE_MAX_BYTES) return 'SPECIMEN_EVIDENCE_TOO_LARGE';
+  return undefined;
+}
+
+/** Les chemins de l'hôte qu'une preuve ne commite pas, et le jeton qui les remplace. */
+export interface HostPaths {
+  /** La racine admise du run, `<root>`. */
+  readonly root: string;
+  /** Le dossier personnel, `<home>`. */
+  readonly home: string;
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Le texte où chaque chemin de l'hôte devient son jeton, seulement là où le chemin commence et finit : ni précédé ni
+ * suivi d'un caractère de nom de chemin (`/srv/root2` n'est pas `/srv/root`, `/mnt/srv/root` non plus). Le plus long
+ * d'abord : une racine sous le dossier personnel reste `<root>`.
+ */
+export function rewriteHostPaths(text: string, paths: HostPaths): string {
+  const tokens = new Map([
+    [paths.root, '<root>'],
+    [paths.home, '<home>'],
+  ]);
+  // Une seule passe, le plus long d'abord : un jeton posé n'est jamais relu comme un chemin.
+  const values = [...tokens.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp);
+  const pattern = new RegExp(`(?<![A-Za-z0-9._/-])(${values.join('|')})(?![A-Za-z0-9._-])`, 'g');
+  return text.replace(pattern, (value) => tokens.get(value)!);
+}
+
+/**
+ * Chaque chaîne d'une valeur JSON réécrite par `rewrite` ; les clés restent : ce sont des chemins du worktree, relatifs,
+ * et des identifiants de prédicats.
+ */
+function rewriteStrings(value: unknown, rewrite: (text: string) => string): unknown {
+  if (typeof value === 'string') return rewrite(value);
+  if (Array.isArray(value)) return value.map((item) => rewriteStrings(item, rewrite));
+  if (value !== null && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, rewriteStrings(item, rewrite)]),
+    );
+  return value;
+}
 
 function predicateIds(specimen: Specimen): string[] {
   if (specimen.tool === 'review.json') return specimen.expected.defects.map(({ id }) => id);
@@ -673,10 +727,14 @@ export interface SpecimenDependencies {
   readonly readSpecimens: () => string;
   readonly readResults: () => string;
   readonly writeResults: (text: string) => void;
-  /** Garde la preuve d'un rejeu sous l'état du run admis, en création seule ; rend l'identifiant du run. */
-  readonly writeEvidence: (name: string, text: string) => string;
-  /** La preuve d'un rejeu gardée sur cet hôte, `undefined` si elle n'y est pas. */
-  readonly readEvidence: (run: string, name: string) => string | undefined;
+  /** L'identifiant du run admis ; lève hors d'un run admis. */
+  readonly run: () => string;
+  /** Les chemins de l'hôte qu'une preuve ne commite pas. */
+  readonly hostPaths: () => HostPaths;
+  /** Écrit la preuve d'un rejeu sous `specimens/evidence/`, en création seule. */
+  readonly writeEvidence: (file: string, text: string) => void;
+  /** La preuve commitée d'un rejeu, `undefined` si l'arbre ne la tient pas. */
+  readonly readEvidence: (file: string) => string | undefined;
   /** Un fichier d'entrée, relatif au dossier `specimens/` ; lève s'il manque. */
   readonly readInput: (file: string) => string;
   /** Un fichier du lanceur, relatif à `packages/sandbox` ; lève s'il manque. */
@@ -777,10 +835,9 @@ function check(deps: SpecimenDependencies): number {
     // Chaque enregistrement nomme un spécimen connu : `validateRecords` l'a établi.
     // Stryker disable next-line ConditionalExpression: équivalent: un autre spécimen n'a jamais la liaison de ce rejeu, qui porte son identifiant ; seuls les champs de la preuve sont alors comparés, et ils ne dépendent pas du spécimen.
     const specimen = specimens.specimens.find(({ id }) => id === record.specimen)!;
-    const name = evidenceName(record.specimen, record.model);
-    if (verifyEvidence(record, specimen, binding(specimen), deps.readEvidence(record.run, name)))
-      verified.add(record);
-    else deps.stdout.write(`evidence-absent ${record.specimen} ${record.model} (${record.run}/${name})\n`);
+    const file = evidenceFile(record.run, record.specimen, record.model);
+    if (verifyEvidence(record, specimen, binding(specimen), deps.readEvidence(file))) verified.add(record);
+    else deps.stdout.write(`evidence-absent ${record.specimen} ${record.model} (evidence/${file})\n`);
   }
   const statuses = checkSpecimens(specimens, results, binding, (record) => verified.has(record));
   for (const status of statuses) deps.stdout.write(line(status));
@@ -887,6 +944,13 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   // Une session de construction ne démarre que sous un reçu : celui, étroit, de ce spécimen, avant tout worktree.
   if (specimen.tool === 'code.json')
     admitBuild(deps, { specimen: id, base: specimen.base, brief: given.brief, patch: given.patch, launcher });
+  // Le run admis nomme la preuve : sans lui, aucun rejeu ne commence.
+  let run: string;
+  try {
+    run = deps.run();
+  } catch {
+    throw new SpecimenRefusal('RUNTIME_ENTRY_REQUIRED');
+  }
   let workspace: ReturnType<SpecimenWorkspace['open']>;
   try {
     workspace = deps.workspace.open(specimen.id, specimen.base, given.patch);
@@ -917,7 +981,7 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   } finally {
     workspace.dispose();
   }
-  const evidence: Evidence = {
+  const raw: Evidence = {
     specimen: specimen.id,
     model,
     binding: bound,
@@ -930,10 +994,16 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
     commands: played.commands,
     changed: played.changed === null ? null : [...played.changed],
   };
+  // La preuve est commitée : les chemins de l'hôte y deviennent leur jeton, et une forme de secret ou une taille hors
+  // de la borne l'arrêtent, avant toute écriture.
+  const paths = deps.hostPaths();
+  const evidence = rewriteStrings(raw, (text) => rewriteHostPaths(text, paths)) as Evidence;
   const text = JSON.stringify(evidence);
-  let run: string;
+  const refused = evidenceRefusal(text);
+  if (refused !== undefined) throw new SpecimenRefusal(refused);
+  const file = evidenceFile(run, specimen.id, model);
   try {
-    run = deps.writeEvidence(evidenceName(specimen.id, model), text);
+    deps.writeEvidence(file, text);
   } catch {
     throw new Unreadable('SPECIMEN_EVIDENCE_FAILED');
   }
@@ -1069,43 +1139,31 @@ async function onFrozen<T>(
 
 /**
  * Les dépendances réelles : les fichiers du lanceur, un worktree sous le run admis, chaque session et chaque contrôle
- * sous srt sur une copie figée des octets lus (`freezeStepLauncher`), comme une étape ; la preuve sous l'état du run.
- * Sans racine admise, rien n'est lu ni écrit hors du lanceur : la preuve se refuse (`RUNTIME_ENTRY_REQUIRED`).
+ * sous srt sur une copie figée des octets lus (`freezeStepLauncher`), comme une étape ; la preuve commitée sous
+ * `specimens/evidence/`, lue sans rien de l'hôte, comme en CI. Un rejeu demande un run admis (`RUNTIME_ENTRY_REQUIRED`).
  */
 export function specimenDependencies(proc: SpecimenProcess, root = PKG): SpecimenDependencies {
   const folder = join(root, 'specimens');
   const results = join(folder, 'results.jsonl');
   const checkout = resolve(root, '..', '..');
-  const runtime = () => {
-    const runtimeRoot = proc.env.ARCHITECT_OS_RUNTIME_ROOT;
-    if (!runtimeRoot) throw new Error('RUNTIME_ENTRY_REQUIRED');
-    return runtimeRoot;
-  };
+  const evidence = join(folder, 'evidence');
   return {
     arguments: proc.argv.slice(2),
     readSpecimens: () => readFileSync(join(folder, 'specimens.json'), 'utf8'),
     readResults: () => readFileSync(results, 'utf8'),
     writeResults: (text) => writeFileSync(results, text),
-    writeEvidence: (name, text) => {
-      const runtimeRoot = runtime();
+    run: () => {
       if (!hasAdmittedRun(proc.env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
-      const run = basename(proc.env.ARCHITECT_OS_RUN_DIR!);
-      // Privé comme l'état d'une étape : 0700 jusqu'au dossier du run, le fichier en 0600, en création seule.
-      const evidence = privateStateDirectory(runtimeRoot, ['specimens', run]);
-      writeFileSync(join(evidence, name), text, { flag: 'wx', mode: 0o600 });
-      return run;
+      return basename(proc.env.ARCHITECT_OS_RUN_DIR!);
     },
-    readEvidence: (run, name) => {
-      const runtimeRoot = runtime();
-      const group = join(runtimeRoot, 'state', 'specimens');
-      const evidence = join(group, run);
-      if (!existsSync(evidence)) return undefined;
-      // Contrôlés comme à l'écriture : un dossier de preuve que d'autres peuvent écrire n'est pas lu.
-      const device = statSync(runtimeRoot, { bigint: true }).dev;
-      checkPrivateDirectory(group, device);
-      checkPrivateDirectory(evidence, device);
-      const file = join(evidence, name);
-      return existsSync(file) && lstatSync(file).isFile() ? readFileSync(file, 'utf8') : undefined;
+    hostPaths: () => ({ root: proc.env.ARCHITECT_OS_RUNTIME_ROOT!, home: homedir() }),
+    writeEvidence: (file, text) => {
+      mkdirSync(evidence, { recursive: true });
+      writeFileSync(join(evidence, file), text, { flag: 'wx' });
+    },
+    readEvidence: (file) => {
+      const path = join(evidence, file);
+      return existsSync(path) && lstatSync(path).isFile() ? readFileSync(path, 'utf8') : undefined;
     },
     readInput: (file) => readFileSync(join(folder, file), 'utf8'),
     readLauncher: (file) => readFileSync(join(root, file), 'utf8'),

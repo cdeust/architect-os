@@ -53,11 +53,20 @@ export class GitRepository implements Repository {
     return this.run(['merge-base', '--is-ancestor', ancestor, descendant], 1).status === 0;
   }
 
+  /**
+   * Les lignes que `to` retire à `path` depuis `from` : un fichier, ou chaque fichier d'un dossier. Une ligne de
+   * `--numstat` par fichier changé ; un fichier binaire (`-`) compte pour une.
+   */
   deletedLines(from: string, to: string, path: string): number {
     const { out } = this.run(['diff', '--numstat', '--ignore-submodules=all', from, to, '--', path]);
-    if (out.length === 0) return 0;
-    const deleted = out.toString().split('\t')[1];
-    return deleted === '-' ? 1 : Number(deleted);
+    return out
+      .toString()
+      .split('\n')
+      .filter((line) => line !== '')
+      .reduce((sum, line) => {
+        const deleted = line.split('\t')[1];
+        return sum + (deleted === '-' ? 1 : Number(deleted));
+      }, 0);
   }
 
   push(hash: string, branch: string): 'pushed' | 'refused' {
