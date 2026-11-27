@@ -238,6 +238,9 @@ Feature: the image of the profiles is produced from the profile files, the hand-
       | <path fill="url(https://example.org/)"/> |
       | <path marker-end="url(#missing)"/>       |
       | <?xml-stylesheet href="other.css"?>      |
+      | <rect data-components="data"/>           |
+      | <g data-components="url(#a)"/>           |
+      | <g data-components="data "/>             |
 
   Scenario: the README cannot duplicate its gateway or runtime drawing
     Then the architecture diagram validator rejects each inserted fragment
