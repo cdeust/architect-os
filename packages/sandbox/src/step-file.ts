@@ -56,7 +56,7 @@ const argumentSchema = () =>
     .regex(/^[^\0\n\r]*$/);
 
 /** Les contrôles de l'étape (§13, O.3c) : au plus 8, chacun un nom (unique parmi eux), un argv et une limite. */
-const checksSchema = () =>
+export const checksSchema = () =>
   z
     .array(
       z.strictObject({

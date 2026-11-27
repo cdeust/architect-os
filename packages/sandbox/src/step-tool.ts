@@ -184,6 +184,22 @@ async function play(
   return { measure: { ...measure, report, structuredOutput: _structured }, exitCode, stopped };
 }
 
+/**
+ * Ce qu'une revue reçoit : le brief, puis les critères d'acceptation que son verdict couvre, puis le bloc des contrôles
+ * joués. Une étape et le rejeu d'un spécimen le composent par cette seule fonction.
+ */
+export function reviewBrief(
+  brief: string,
+  acceptance: readonly string[] | undefined,
+  played: readonly CheckReport[],
+): string {
+  const appended = [
+    ...(acceptance ? [renderAcceptance(acceptance)] : []),
+    ...(played.length > 0 ? [renderChecks(played, outputBound())] : []),
+  ];
+  return appended.length === 0 ? brief : `${brief.trimEnd()}\n\n${appended.join('\n')}`;
+}
+
 /** La borne, en octets, de la sortie gardée d'un contrôle ; celle de `outputTail` et celle que le bloc des revues annonce. */
 const outputBound = () => 4000;
 
@@ -195,14 +211,27 @@ async function playCheck(
   outputs: StepOutputs,
   config: CheckConfig,
 ): Promise<CheckReport> {
-  const before = deps.now();
-  const outcome = await deps.check(config.command, config.limitSeconds);
-  const durationSeconds = Math.round((deps.now() - before) / 1000);
-  const { exitCode, stopped, cut, output } = outcome;
+  const report = await runCheck(deps.check, deps.now, config);
+  const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   deps.writeFile(
     join(outputs.retained, `check.${config.name}.json`),
-    json({ command: config.command, exitCode, stopped, durationSeconds, cut, output }),
+    json({ command, exitCode, stopped, durationSeconds, cut, output }),
   );
+  return report;
+}
+
+/**
+ * Un contrôle joué, sa durée mesurée en secondes entières : ce qu'une étape et le rejeu d'un spécimen en gardent, et
+ * ce que le bloc des revues rend (`renderChecks`).
+ */
+export async function runCheck(
+  check: StepCheck,
+  now: () => number,
+  config: CheckConfig,
+): Promise<CheckReport> {
+  const before = now();
+  const { exitCode, stopped, cut, output } = await check(config.command, config.limitSeconds);
+  const durationSeconds = Math.round((now() - before) / 1000);
   return { name: config.name, command: config.command, exitCode, stopped, durationSeconds, cut, output };
 }
 
@@ -382,7 +411,7 @@ function sumByModel(parts: readonly Record<string, number>[]): Record<string, nu
 }
 
 /** Le brief de la construction : celui de l'étape, puis les faits vérifiés des éclaireurs, s'il y en a. */
-const buildBrief = (brief: string, verified: readonly Fact[]): string =>
+export const buildBrief = (brief: string, verified: readonly Fact[]): string =>
   verified.length === 0 ? brief : `${brief.trimEnd()}\n\n${renderFacts(verified)}`;
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
@@ -515,11 +544,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       }
     }
     const checked = played.every(passed);
-    const appended = [
-      ...(step.acceptance ? [renderAcceptance(step.acceptance)] : []),
-      ...(played.length > 0 ? [renderChecks(played, outputBound())] : []),
-    ];
-    const forReviews = appended.length === 0 ? brief : `${brief.trimEnd()}\n\n${appended.join('\n')}`;
+    const forReviews = reviewBrief(brief, step.acceptance, played);
     if (built && checked) deps.writeFile(join(outputs.retained, 'review.brief.md'), forReviews);
     const outcomes =
       built && checked

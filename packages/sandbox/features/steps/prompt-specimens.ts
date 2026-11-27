@@ -18,14 +18,16 @@ import { basename, dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { z } from 'zod';
 import { ClaudeBuilder, type StepSession } from '../../src/builder.js';
+import type { CheckReport } from '../../src/step-checks.js';
 import { InMemorySpecimenWorkspace } from '../../src/in-memory.js';
 import { requireSpecimenAdmission, requireStepAdmission } from '../../src/step-admission.js';
 import { ReviewVerdictSchema } from '../../src/review-verdict.js';
 import { factsSchema } from '../../src/scout-facts.js';
-import { sourceReader } from '../../src/step-tool.js';
+import { reviewBrief, sourceReader } from '../../src/step-tool.js';
 import {
   bindingOf,
-  buildLauncherFiles,
+  claudeCodePinOf,
+  launcherFilesOf,
   expectedOutcome,
   gitSpecimenWorkspace,
   observe,
@@ -73,6 +75,21 @@ const inputsOf = (specimen: Specimen, read: (file: string) => string = committed
   patch: specimen.patch === undefined ? undefined : read(specimen.patch),
 });
 const DATE = '2026-11-26T10:00:00.000Z';
+/** The pin of Claude Code the repository records, read from its lock as the command reads it. */
+const PIN = () => claudeCodePinOf(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
+/** The binding of a specimen on the committed launcher. */
+const bind = (specimen: Specimen) =>
+  bindingOf(specimen, inputsOf(specimen), launcherFilesOf(specimen, launcher), PIN());
+/** The files of a worktree, by relative path, sorted; walked here, not by the code. */
+function treeFiles(root: string, dir = root): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? treeFiles(root, join(dir, entry.name))
+        : [join(dir, entry.name).slice(root.length + 1)],
+    )
+    .sort();
+}
 
 /** The JSON copy of a committed file, to change before parsing. */
 const copy = (text: string): Record<string, any> => JSON.parse(text);
@@ -111,11 +128,12 @@ const finding = (file: string, line: number) => ({
   quote: 'q',
   reason: 'r',
 });
-const verdict = (decision: string, findings: unknown[]) => ({
+/** A review verdict; the committed review specimen asks one criterion, AC-1, which it expects unmet. */
+const verdict = (decision: string, findings: unknown[], status = 'unmet') => ({
   verdict: decision,
   findings,
   not_checked: [],
-  criteria: [],
+  criteria: [{ id: 'AC-1', status, evidence: [], reason: 'r' }],
 });
 
 /** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
@@ -132,6 +150,20 @@ interface Scripted {
   files: Map<string, string | undefined>;
   launcherOverride: Map<string, string | undefined>;
   builderLaunchers: Readonly<Record<string, string>>[];
+  sessionLaunchers: Readonly<Record<string, string>>[];
+  /** The checks the host played under the checker profile: their root, launcher, command, limit. */
+  checks: {
+    root: string;
+    launcher: Readonly<Record<string, string>>;
+    command: readonly string[];
+    limit: number;
+  }[];
+  /** The exit code each scripted check returns, by its first argument after the program; 0 by default. */
+  checkExits: Record<string, number>;
+  pin?: string;
+  clock: number;
+  /** What the scripted checks returned, as the Step reports them: name, command, exit, duration 0. */
+  reports: CheckReport[];
   /** The evidence kept by the host, by `<run>/<name>`. */
   evidence: Map<string, string>;
   evidenceFails?: boolean;
@@ -157,6 +189,11 @@ function scripted(world: SandboxWorld): Scripted {
     files: new Map(),
     launcherOverride: new Map(),
     builderLaunchers: [],
+    sessionLaunchers: [],
+    checks: [],
+    checkExits: {},
+    reports: [],
+    clock: 0,
     evidence: new Map(),
     written: [],
     opened: [],
@@ -211,8 +248,10 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
       }
       const entry = { id, base, patch, root, disposed: false };
       s.opened.push(entry);
+      const before = treeFiles(root);
       return {
         root,
+        changes: () => treeFiles(root).filter((file) => !before.includes(file)),
         dispose: () => {
           entry.disposed = true;
         },
@@ -238,13 +277,27 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
       return text;
     },
     workspace,
-    session: (root) => scriptedSession(s, root),
+    claudeCodePin: () => {
+      if (s.pin === '') throw new Error('absent');
+      return s.pin ?? PIN();
+    },
+    session: (root, launcher) => {
+      s.sessionLaunchers.push(launcher);
+      return scriptedSession(s, root);
+    },
+    check: (root, launcher) => async (command, limit) => {
+      s.checks.push({ root, launcher, command, limit });
+      const exitCode = s.checkExits[command.join(' ')] ?? 0;
+      return { exitCode, stopped: false, cut: false, output: `played ${command[0]}` };
+    },
     admitSpecimen: (subject) => requireSpecimenAdmission(s.admission, subject),
     builder: (root, launcher) => {
       s.builderLaunchers.push(launcher);
       return new ClaudeBuilder(scriptedSession(s, root));
     },
     readSource: sourceReader,
+    // Two seconds between two readings: a check lasts 2 s.
+    now: () => (s.clock += 2000),
     date: () => new Date(DATE),
     stdout: sink((text) => (s.stdout += text)),
     stderr: sink((text) => (s.stderr += text)),
@@ -331,6 +384,14 @@ Then('the check reports {string} for the other specimens', function (state: stri
 });
 
 const CHANGES: Record<string, (s: Scripted) => void> = {
+  'another limit for the review': (s) => editSpecimens(s, (f) => (f['specimens'][0]['limitSeconds'] = 901)),
+  'another threshold for the scout': (s) =>
+    editSpecimens(s, (f) => (f['specimens'][1]['threshold'] = { replays: 4 })),
+  'another pin of Claude Code': (s) => (s.pin = '@anthropic-ai/claude-agent-sdk@0.0.1 sha512-x'),
+  'one more byte in the builder profile': (s) =>
+    s.launcherOverride.set('profiles/builder.json', launcher('profiles/builder.json') + ' '),
+  'one more byte in the checker profile': (s) =>
+    s.launcherOverride.set('profiles/checker.json', launcher('profiles/checker.json') + ' '),
   'one more byte in the review brief': (s) =>
     s.files.set('review-anchor/brief.md', committed('review-anchor/brief.md') + ' '),
   'one more byte in the review change': (s) =>
@@ -368,8 +429,23 @@ const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'an effort of xhigh': (f) => (review(f)['effort'] = 'xhigh'),
   'an effort of max': (f) => (review(f)['effort'] = 'max'),
   'a limit of 3600 seconds': (f) => (review(f)['limitSeconds'] = 3600),
-  '20 replays held 20 times': (f) => (review(f)['threshold'] = { replays: 20, held: 20 }),
-  '1 replay held once': (f) => (review(f)['threshold'] = { replays: 1, held: 1 }),
+  '20 replays': (f) => (review(f)['threshold'] = { replays: 20 }),
+  '1 replay': (f) => (review(f)['threshold'] = { replays: 1 }),
+  'no acceptance and no criteria': (f) => {
+    delete review(f)['acceptance'];
+    delete review(f)['expected']['criteria'];
+  },
+  'two criteria': (f) => {
+    review(f)['acceptance'] = ['AC-1', 'AC-2'];
+    review(f)['expected']['criteria'] = [
+      { id: 'AC-1', status: 'unmet' },
+      { id: 'AC-2', status: 'met' },
+    ];
+  },
+  'a check before the review': (f) =>
+    (review(f)['checks'] = [{ name: 'types', command: ['npm', 'run', 'typecheck'], limitSeconds: 60 }]),
+  'no command for the build': (f) => delete f['specimens'][2]['expected']['commands'],
+  'no unchanged predicate for the build': (f) => delete f['specimens'][2]['expected']['unchanged'],
   'a defect on the single line 7': (f) => (review(f)['expected']['defects'][0]['lines'] = [7, 7]),
   'an id of 48 characters': (f) => (review(f)['id'] = 'r' + 'e'.repeat(47)),
   'no change for the review': (f) => delete review(f)['patch'],
@@ -385,9 +461,42 @@ const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'the same defect id twice': (f) => (review(f)['expected']['defects'][1]['id'] = 'D1'),
   'a defect whose lines are reversed': (f) => (review(f)['expected']['defects'][0]['lines'] = [7, 6]),
   'a defect on line 0': (f) => (review(f)['expected']['defects'][0]['lines'] = [0, 6]),
-  'held above replays': (f) => (review(f)['threshold'] = { replays: 3, held: 4 }),
-  '21 replays': (f) => (review(f)['threshold'] = { replays: 21, held: 1 }),
-  '0 held': (f) => (review(f)['threshold'] = { replays: 3, held: 0 }),
+  'a held count in the threshold': (f) => (review(f)['threshold'] = { replays: 3, held: 2 }),
+  '21 replays': (f) => (review(f)['threshold'] = { replays: 21 }),
+  '0 replays': (f) => (review(f)['threshold'] = { replays: 0 }),
+  'criteria without acceptance': (f) => delete review(f)['acceptance'],
+  'acceptance without criteria': (f) => delete review(f)['expected']['criteria'],
+  'criteria in another order than acceptance': (f) => {
+    review(f)['acceptance'] = ['AC-2', 'AC-1'];
+    review(f)['expected']['criteria'] = [
+      { id: 'AC-1', status: 'unmet' },
+      { id: 'AC-2', status: 'met' },
+    ];
+  },
+  'an empty acceptance': (f) => {
+    review(f)['acceptance'] = [];
+    review(f)['expected']['criteria'] = [];
+  },
+  'a criterion with a sign before it': (f) => criterion(f, 'xAC-1'),
+  'a criterion with a sign after it': (f) => criterion(f, 'AC-1x'),
+  'a criterion numbered with 10 digits': (f) => criterion(f, 'AC-1234567890'),
+  'a criterion numbered with 9 digits': (f) => criterion(f, 'AC-123456789'),
+  'a criterion expected met': (f) => (review(f)['expected']['criteria'][0]['status'] = 'met'),
+  'a criterion expected not established': (f) =>
+    (review(f)['expected']['criteria'][0]['status'] = 'not_established'),
+  'a criterion that is not an AC': (f) => {
+    review(f)['acceptance'] = ['C-1'];
+    review(f)['expected']['criteria'] = [{ id: 'C-1', status: 'unmet' }];
+  },
+  'an unknown criterion status': (f) => (review(f)['expected']['criteria'][0]['status'] = 'partly'),
+  'a check without a command': (f) =>
+    (review(f)['checks'] = [{ name: 'types', command: [], limitSeconds: 60 }]),
+  'a build command of 601 seconds': (f) =>
+    (f['specimens'][2]['expected']['commands'][0]['limitSeconds'] = 601),
+  'a build command id of another kind': (f) => (f['specimens'][2]['expected']['commands'][0]['id'] = 'B2'),
+  'an unchanged predicate that climbs out': (f) =>
+    (f['specimens'][2]['expected']['unchanged']['except'] = ['../x']),
+  'a build command id shared with a file': (f) => (f['specimens'][2]['expected']['unchanged']['id'] = 'U1x'),
   'a limit of 0 seconds': (f) => (review(f)['limitSeconds'] = 0),
   'a limit of 3601 seconds': (f) => (review(f)['limitSeconds'] = 3601),
   'a limit of 1.5 seconds': (f) => (review(f)['limitSeconds'] = 1.5),
@@ -443,10 +552,13 @@ Then('that copy of the specimens is refused', function () {
 // ---------------------------------------------------------------------------------------------------------------
 // The results file.
 
+const UNMET = [{ id: 'AC-1', status: 'unmet' }];
 const BINDING: Binding = {
   prompt_sha256: 'a'.repeat(64),
   tool_sha256: 'b'.repeat(64),
+  profile_sha256: '1'.repeat(64),
   schema_sha256: 'c'.repeat(64),
+  claude_code_sha256: '2'.repeat(64),
   oracle_sha256: 'f'.repeat(64),
   cases_sha256: 'd'.repeat(64),
 };
@@ -460,11 +572,17 @@ const replayed = (overrides: Record<string, unknown> = {}): Record<string, any> 
   run: 'rScene1',
   evidence_sha256: 'e'.repeat(64),
   completed: true,
-  observed: { verdict: 'refuse', findings: ['D1', 'D2'] },
+  observed: { verdict: 'refuse', findings: ['D1', 'D2'], criteria: UNMET },
   costUsd: 0.5,
   durationSeconds: 99,
   ...overrides,
 });
+
+/** One criterion, the same in the acceptance and in the expected result. */
+function criterion(f: Record<string, any>, id: string): void {
+  review(f)['acceptance'] = [id];
+  review(f)['expected']['criteria'] = [{ id, status: 'unmet' }];
+}
 
 const RESULT_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'an unknown state': (f) => (f['records'][0]['state'] = 'done'),
@@ -492,6 +610,9 @@ const RESULT_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
     f['records'].push(record);
   },
   'a replay whose run is not a run': (f) => f['records'].push(replayed({ run: 'r/../x' })),
+  'a replay whose run has a sign before it': (f) => f['records'].push(replayed({ run: '_rABCDEF' })),
+  'a replay whose run has seven characters after its r': (f) =>
+    f['records'].push(replayed({ run: 'rABCDEFG' })),
   'a replay without the hash of its evidence': (f) => {
     const record = replayed();
     delete record['evidence_sha256'];
@@ -544,14 +665,16 @@ Given(
 // ---------------------------------------------------------------------------------------------------------------
 // The state of a specimen.
 
-Given('a review specimen whose threshold is 3 replays of which 2 hold', function () {
-  this.state['specimen'] = { ...committedSpecimen('review-anchor'), threshold: { replays: 3, held: 2 } };
+Given('a review specimen whose threshold is 3 replays', function () {
+  this.state['specimen'] = { ...committedSpecimen('review-anchor'), threshold: { replays: 3 } };
 });
 
 const OTHER: Record<string, Partial<Binding>> = {
   prompt: { prompt_sha256: 'e'.repeat(64) },
   tool: { tool_sha256: 'e'.repeat(64) },
   schema: { schema_sha256: 'e'.repeat(64) },
+  profile: { profile_sha256: 'e'.repeat(64) },
+  pin: { claude_code_sha256: 'e'.repeat(64) },
   oracle: { oracle_sha256: 'e'.repeat(64) },
   cases: { cases_sha256: 'e'.repeat(64) },
 };
@@ -564,11 +687,16 @@ const KINDS: Record<string, () => Record<string, any>> = {
     state: 'owed',
   }),
   held: () => replayed(),
-  missed: () => replayed({ observed: { verdict: 'refuse', findings: ['D1'] } }),
+  missed: () => replayed({ observed: { verdict: 'refuse', findings: ['D1'], criteria: UNMET } }),
   unfinished: () => replayed({ completed: false }),
-  accepted: () => replayed({ observed: { verdict: 'pass', findings: ['D1', 'D2'] } }),
-  partial: () => replayed({ observed: { verdict: 'refuse', findings: ['D2'] } }),
-  reordered: () => replayed({ observed: { verdict: 'refuse', findings: ['D2', 'D1'] } }),
+  accepted: () => replayed({ observed: { verdict: 'pass', findings: ['D1', 'D2'], criteria: UNMET } }),
+  partial: () => replayed({ observed: { verdict: 'refuse', findings: ['D2'], criteria: UNMET } }),
+  reordered: () => replayed({ observed: { verdict: 'refuse', findings: ['D2', 'D1'], criteria: UNMET } }),
+  'met-criterion': () =>
+    replayed({
+      observed: { verdict: 'refuse', findings: ['D1', 'D2'], criteria: [{ id: 'AC-1', status: 'met' }] },
+    }),
+  'no-criteria': () => replayed({ observed: { verdict: 'refuse', findings: ['D1', 'D2'] } }),
 };
 
 /** A record of a token `kind@changes`, `~absent` at its end when its evidence is not on this host. */
@@ -616,13 +744,14 @@ const list = (text: string) => (text === '' ? [] : text.split(','));
 Then(
   'the expected outcome is {string} with the findings {string}',
   function (verdict: string, findings: string) {
-    assert.deepEqual(stored<Outcome>(this, 'expected'), { verdict, findings: list(findings) });
+    const { criteria: _criteria, ...outcome } = stored<Outcome>(this, 'expected');
+    assert.deepEqual(outcome, { verdict, findings: list(findings) });
   },
 );
 
 When('I bind the committed specimen {string}', function (id: string) {
   const specimen = committedSpecimen(id);
-  this.state['bound'] = { specimen, binding: bindingOf(specimen, inputsOf(specimen), launcher) };
+  this.state['bound'] = { specimen, binding: bind(specimen) };
 });
 
 const bound = (world: SandboxWorld) => stored<{ specimen: Specimen; binding: Binding }>(world, 'bound');
@@ -652,12 +781,25 @@ Then(
   function () {
     const { specimen, binding } = bound(this);
     const { brief, patch } = inputsOf(specimen);
+    const review = specimen as Extract<Specimen, { tool: 'review.json' }>;
     const input_sha256 = hash(
-      JSON.stringify({ base: specimen.base, effort: specimen.effort, brief, patch: patch ?? null }),
+      JSON.stringify({
+        base: specimen.base,
+        effort: specimen.effort,
+        limitSeconds: specimen.limitSeconds,
+        brief,
+        patch: patch ?? null,
+        acceptance: review.acceptance ?? null,
+        checks: review.checks ?? null,
+      }),
     );
     // step-admission.ts, successfulReplays: the digest of JSON.stringify of the cases, `{ id, input_sha256, expected }`.
     const cases = [
-      { id: specimen.id, input_sha256, expected: { verdict: 'refuse', findings: ['D1', 'D2'] } },
+      {
+        id: specimen.id,
+        input_sha256,
+        expected: { verdict: 'refuse', findings: ['D1', 'D2'], criteria: [{ id: 'AC-1', status: 'unmet' }] },
+      },
     ];
     assert.equal(binding.cases_sha256, hash(JSON.stringify(cases)));
   },
@@ -686,6 +828,9 @@ const REVIEWS: Record<
   'accept on lines 6 and 7': { output: verdict('accept', [finding(READ_CITED, 6), finding(READ_CITED, 7)]) },
   'accept without finding': { output: verdict('accept', []) },
   'a verdict its schema refuses': { output: { verdict: 'maybe' } },
+  'a verdict without its criterion': {
+    output: { ...verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]), criteria: [] },
+  },
   'lines 6 and 7, but exit code 1': {
     exitCode: 1,
     output: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
@@ -719,20 +864,35 @@ When(/^I observe a review session that returned (.+)$/, function (this: SandboxW
     completed: given.completed ?? true,
     structuredOutput: given.output,
   };
-  this.state['observation'] = observe(stored<Specimen>(this, 'specimen'), session, () => undefined);
+  this.state['observation'] = observe(
+    stored<Specimen>(this, 'specimen'),
+    session,
+    () => undefined,
+    NOTHING_PLAYED,
+  );
 });
 
 Then(
   'the observation is completed {string}, {string} with the findings {string}',
   function (completed: string, verdictName: string, findings: string) {
-    assert.deepEqual(stored(this, 'observation'), {
-      completed: completed === 'true',
-      observed: { verdict: verdictName, findings: list(findings) },
-    });
+    // The criteria of a review are asserted on their own scenario.
+    const { completed: done, observed } = stored<{ completed: boolean; observed: Outcome }>(
+      this,
+      'observation',
+    );
+    const { criteria: _criteria, ...outcome } = observed;
+    assert.deepEqual(
+      { completed: done, observed: outcome },
+      {
+        completed: completed === 'true',
+        observed: { verdict: verdictName, findings: list(findings) },
+      },
+    );
   },
 );
 
 const SCOUT_FILE = 'packages/sandbox/src/scout-facts.ts';
+const NOTHING_PLAYED = { commands: {}, changed: null };
 const COPY_FILE = 'other/copy.ts';
 
 function scoutOutput(output: string): unknown {
@@ -760,22 +920,66 @@ When(
       [COPY_FILE]: guardLine().text + '\n',
     };
     const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: scoutOutput(output) };
-    this.state['observation'] = observe(committedSpecimen('scout-anchor'), session, (path) => files[path]);
+    this.state['observation'] = observe(
+      committedSpecimen('scout-anchor'),
+      session,
+      (path) => files[path],
+      NOTHING_PLAYED,
+    );
   },
 );
 
-const TREES: Record<string, Record<string, string>> = {
-  'clamp.ts that exports the function': { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
-  'clamp.ts without the function': { 'packages/sandbox/src/clamp.ts': 'export const clamp = 1;\n' },
-  'no clamp.ts': {},
+const CLAMP = 'packages/sandbox/src/clamp.ts';
+const BUILDS: Record<
+  string,
+  { files: Record<string, string>; exit: number | null; stopped?: boolean; changed: string[] | null }
+> = {
+  'clamp.ts that exports the function': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 0,
+    changed: [CLAMP],
+  },
+  'clamp.ts without the function': {
+    files: { [CLAMP]: 'export const clamp = 1;\n' },
+    exit: 0,
+    changed: [CLAMP],
+  },
+  'no clamp.ts': { files: {}, exit: 0, changed: [] },
+  'a test of clamp that fails': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 1,
+    changed: [CLAMP],
+  },
+  'a test of clamp stopped by its limit': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 0,
+    stopped: true,
+    changed: [CLAMP],
+  },
+  'a test of clamp that did not run': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: null,
+    changed: [CLAMP],
+  },
+  'no list of changed files': { files: { [CLAMP]: 'export function clamp() {}\n' }, exit: 0, changed: null },
+  'another file of the base changed': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 0,
+    changed: [CLAMP, 'README.md'],
+  },
 };
 
 When(
   /^I observe the committed build specimen on a session that finished with (.+)$/,
   function (this: SandboxWorld, tree: string) {
-    const files = TREES[tree]!;
+    const { files, exit, stopped, changed } = BUILDS[tree]!;
     const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: undefined };
-    this.state['observation'] = observe(committedSpecimen('build-anchor'), session, (path) => files[path]);
+    const commands: Record<string, { exitCode: number; stopped: boolean }> =
+      exit === null ? {} : { C1: { exitCode: exit, stopped: stopped ?? false } };
+    this.state['observation'] = observe(committedSpecimen('build-anchor'), session, (path) => files[path], {
+      commands,
+      changed,
+    });
   },
 );
 
@@ -809,16 +1013,23 @@ function evidenceFor(specimen: Specimen, model: string, run: string, missed = fa
     },
   };
   const { structured, sources } = kinds[specimen.tool]!;
-  const binding = bindingOf(specimen, inputsOf(specimen), launcher);
+  const binding = bind(specimen);
+  const build = specimen.tool === 'code.json';
+  // One date per run: two replays never share their evidence.
+  const replayedAt =
+    { rHeld01: '2026-11-26T09:00:00.000Z', rHeld03: '2026-11-26T11:00:00.000Z' }[run] ?? DATE;
   const evidence = {
     specimen: specimen.id,
     model,
     binding,
-    replayedAt: DATE,
+    replayedAt,
     exitCode: 0,
     stopped: false,
     stream: stream(structured),
     sources,
+    checks: [],
+    commands: build ? { C1: { exitCode: 0, stopped: false } } : {},
+    changed: build ? ['packages/sandbox/src/clamp.ts'] : null,
   };
   const text = JSON.stringify(evidence);
   const expected = expectedOutcome(specimen);
@@ -827,7 +1038,7 @@ function evidenceFor(specimen: Specimen, model: string, run: string, missed = fa
     model,
     binding,
     state: 'replayed',
-    replayedAt: DATE,
+    replayedAt,
     run,
     evidence_sha256: hash(text),
     completed: true,
@@ -954,10 +1165,25 @@ Then(
 );
 
 Then(
-  'the session ran {string} in that workspace with the brief of {string} and a limit of {int} seconds',
+  'the session ran {string} in that workspace with the input a Step gives for {string} and a limit of {int} seconds',
   function (tool: string, id: string, limit: number) {
     const s = scripted(this);
-    const specimen = committedSpecimen(id);
+    // The specimen as the command read it: the committed one, or the copy this scenario gave it.
+    const file = s.files.get('specimens.json');
+    const specimen =
+      file === undefined
+        ? committedSpecimen(id)
+        : specimensFileSchema()
+            .parse(JSON.parse(file))
+            .specimens.find((candidate) => candidate.id === id)!;
+    // The input of a Step: for a review, its brief, its criteria and the block of its checks, by the Step's function.
+    const review = specimen as Extract<Specimen, { tool: 'review.json' }>;
+    const brief =
+      specimen.tool === 'review.json'
+        ? reviewBrief(committed(specimen.brief), review.acceptance, s.reports)
+        : committed(specimen.brief);
+    // On the bytes of the launcher read once: the frozen copy is made of them, the binding computed from them.
+    assert.deepEqual(s.sessionLaunchers, [launcherFilesOf(specimen, launcher)]);
     assert.deepEqual(
       s.sessions.map((session) => ({
         root: session.root,
@@ -965,7 +1191,7 @@ Then(
         brief: session.brief,
         limit: session.limit,
       })),
-      [{ root: s.opened[0]!.root, tool, brief: committed(specimen.brief), limit }],
+      [{ root: s.opened[0]!.root, tool, brief, limit }],
     );
   },
 );
@@ -1003,13 +1229,17 @@ Then(
     assert.deepEqual(after.records.at(-1), {
       specimen: id,
       model,
-      binding: bindingOf(specimen, inputsOf(specimen), launcher),
+      binding: bind(specimen),
       state: 'replayed',
       replayedAt: date,
       run: 'rScene1',
       evidence_sha256: hash(s.evidence.get(`rScene1/${name}`)!),
       completed: true,
-      observed: { verdict: verdictName, findings: list(findings) },
+      observed: {
+        verdict: verdictName,
+        findings: list(findings),
+        ...(id === 'review-anchor' ? { criteria: UNMET } : {}),
+      },
       costUsd: cost,
       durationSeconds: seconds,
     });
@@ -1022,7 +1252,7 @@ Then(
     const s = scripted(this);
     const again: Scripted = {
       ...s,
-      files: new Map([['results.jsonl', s.written[0]!]]),
+      files: new Map([...s.files, ['results.jsonl', s.written[0]!]]),
       stdout: '',
       written: [],
     };
@@ -1095,7 +1325,8 @@ Given('a git specimen workspace outside an admitted run', function () {
   } satisfies Repository;
 });
 
-const opened = (world: SandboxWorld) => stored<{ root: string; dispose(): void }>(world, 'workspace');
+const opened = (world: SandboxWorld) =>
+  stored<{ root: string; changes(): string[]; dispose(): void }>(world, 'workspace');
 const repo = (world: SandboxWorld) => stored<Repository>(world, 'repository');
 
 When(
@@ -1232,7 +1463,7 @@ Then('the folder of the specimen holds only what was there before', function () 
 /** A specimen receipt for the committed build specimen, its fields hashed here, independently of the code. */
 function specimenReceipt(change: string = 'none'): Record<string, any> {
   const specimen = committedSpecimen('build-anchor');
-  const files = buildLauncherFiles(launcher);
+  const files = launcherFilesOf(specimen, launcher);
   const digests = Object.fromEntries(
     Object.keys(files)
       .sort()
@@ -1288,7 +1519,7 @@ Then(
   'the builder got the admitted launcher files, and the session ran {string} under the {string} profile',
   function (tool: string, profile: string) {
     const s = scripted(this);
-    const files = ['code.json', 'profiles/builder.json', 'prompts/build.md'];
+    const files = ['code.json', 'profiles/builder.json', 'profiles/checker.json', 'prompts/build.md'];
     assert.deepEqual(s.builderLaunchers, [Object.fromEntries(files.map((file) => [file, launcher(file)]))]);
     assert.deepEqual(
       s.sessions.map((session) => [session.tool, session.root, session.limit, session.brief]),
@@ -1403,6 +1634,14 @@ When('I build the real dependencies of the command over a launcher folder of my 
   writeFileSync(join(root, 'specimens', 'results.jsonl'), 'R');
   writeFileSync(join(root, 'specimens', 'a', 'b.md'), 'B');
   writeFileSync(join(root, 'code.json'), launcher('code.json'));
+  writeFileSync(
+    join(checkout, 'package-lock.json'),
+    JSON.stringify({
+      packages: {
+        'node_modules/@anthropic-ai/claude-agent-sdk': { version: '9.9.9', integrity: 'sha512-pin' },
+      },
+    }),
+  );
   const { ARCHITECT_OS_SPECIMEN_EVIDENCE: _evidence, ...env } = process.env;
   const proc = {
     env,
@@ -1448,7 +1687,12 @@ When('I build the real dependencies of the command over a launcher folder of my 
   this.state['real'] = {
     arguments: deps.arguments,
     specimens: deps.readSpecimens(),
-    results: deps.readResults() + readFileSync(join(root, 'specimens', 'results.jsonl'), 'utf8'),
+    results: [deps.readResults(), readFileSync(join(root, 'specimens', 'results.jsonl'), 'utf8')],
+    pin: deps.claudeCodePin(),
+    clock: deps.now() >= before,
+    check: /aos-launcher-|checker/.test(
+      await rejection(async () => deps.check(root, { 'code.json': launcher('code.json') })(['true'], 1)),
+    ),
     input: deps.readInput('a/b.md'),
     launcher: deps.readLauncher('code.json') === launcher('code.json'),
     source: deps.readSource(root)('specimens/a/b.md'),
@@ -1457,8 +1701,11 @@ When('I build the real dependencies of the command over a launcher folder of my 
       deps.admitSpecimen({ specimen: 'x', base: 'a'.repeat(40), brief: '', patch: undefined, launcher: {} }),
     ),
     workspace: base,
-    session: (await rejection(async () => deps.session(root)('code.json', [], '', 1, () => {}))).includes(
-      join(root, 'prompts', 'build.md'),
+    // On the frozen copy of the bytes given, not on the launcher folder: the prompt is missing from that copy.
+    session: /aos-launcher-[^/]+\/prompts\/build\.md/.test(
+      await rejection(async () =>
+        deps.session(root, { 'code.json': launcher('code.json') })('code.json', [], '', 1, () => {}),
+      ),
     ),
     builder: /aos-launcher-[^/]+\/prompts\/build\.md/.test(builder),
     frozenRemoved: JSON.stringify(frozenAfter) === JSON.stringify(frozenBefore),
@@ -1469,7 +1716,10 @@ Then('the real dependencies read and write those files, and refuse what the host
   assert.deepEqual(stored(this, 'real'), {
     arguments: ['check'],
     specimens: 'S',
-    results: 'WW',
+    results: ['W', 'W'],
+    pin: '@anthropic-ai/claude-agent-sdk@9.9.9 sha512-pin',
+    clock: true,
+    check: true,
     input: 'B',
     launcher: true,
     source: 'B',
@@ -1508,6 +1758,17 @@ Given(/^the evidence of one held review replay (.+)$/, function (this: SandboxWo
     retarget(s, (record) => (record['evidence_sha256'] = hash('{}')));
   } else if (change === 'gives another observation than its record') {
     retarget(s, (record) => (record['observed'] = { verdict: 'refuse', findings: ['D1'] }));
+  } else if (change === 'has a check report of another shape') {
+    const evidence = JSON.parse(text);
+    evidence.checks = [{ name: 'types' }];
+    const other = JSON.stringify(evidence);
+    s.evidence.set(HELD_REVIEW, other);
+    retarget(s, (record) => (record['evidence_sha256'] = hash(other)));
+  } else if (change === 'gives another criterion status than its record') {
+    retarget(
+      s,
+      (record) => (record['observed'] = { ...record['observed'], criteria: [{ id: 'AC-1', status: 'met' }] }),
+    );
   } else if (change === 'gives another verdict than its record') {
     retarget(s, (record) => (record['observed'] = { verdict: 'pass', findings: ['D1', 'D2'] }));
   } else if (change === 'names another model' || change === 'names another specimen') {
@@ -1558,9 +1819,22 @@ Then('the evidence of the review replay holds its stream and what the evaluation
     'stopped',
     'stream',
     'sources',
+    'checks',
+    'commands',
+    'changed',
   ]);
   assert.equal(evidence.stream, s.session);
-  assert.deepEqual([evidence.exitCode, evidence.stopped, evidence.sources], [0, false, {}]);
+  assert.deepEqual(
+    [
+      evidence.exitCode,
+      evidence.stopped,
+      evidence.sources,
+      evidence.checks,
+      evidence.commands,
+      evidence.changed,
+    ],
+    [0, false, {}, [], {}, null],
+  );
 });
 
 Then('the evidence of the scout replay holds the text of the file it cited', function () {
@@ -1650,6 +1924,7 @@ When(
       again,
       refused,
       absent: deps.readEvidence(run, 'absent.json'),
+      absentRun: deps.readEvidence('rZZZZZZ', 'x.json'),
       folderAsFile: deps.readEvidence(run, '.'),
     };
   },
@@ -1664,6 +1939,245 @@ Then('the evidence reads back, private, created once, and not outside an admitte
     again: 'EEXIST',
     refused: 'RUNTIME_ENTRY_REQUIRED',
     absent: undefined,
+    absentRun: undefined,
     folderAsFile: undefined,
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The records refused by their name, and what the host plays around a session.
+
+Given('the committed specimens and results with {string}', function (records: string) {
+  const s = scripted(this);
+  const specimen = committedSpecimen('review-anchor');
+  const { text, record } = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld02');
+  s.evidence.set(HELD_REVIEW, text);
+  const owed = (binding: Binding) => ({
+    specimen: specimen.id,
+    model: 'claude-opus-5-5',
+    binding,
+    state: 'owed',
+  });
+  const stale = { ...bind(specimen), prompt_sha256: 'e'.repeat(64) };
+  const sets: Record<string, Record<string, any>[]> = {
+    'one evidence appended three times': [record, record, record],
+    'one evidence under two runs': [record, { ...record, run: 'rHeld09' }],
+    'two replays of one run': [record, { ...record, evidence_sha256: 'e'.repeat(64) }],
+    'an owed record after an owed record': [owed(stale), owed(bind(specimen))],
+    'an owed record after a replay': [record, owed(bind(specimen))],
+    'the same run for two specimens': [
+      record,
+      { ...evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02').record },
+    ],
+  };
+  s.files.set('results.jsonl', lines({ description: 'records', records: sets[records]! }));
+  if (records === 'the same run for two specimens') {
+    const scout = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02');
+    s.evidence.set('rHeld02/scout-anchor.claude-sonnet-5-5.json', scout.text);
+  }
+});
+
+Given('the pin of Claude Code cannot be read', function () {
+  scripted(this).pin = '';
+});
+
+When('I read the pin of Claude Code from a lock {string}', function (lock: string) {
+  const locks: Record<string, string> = {
+    'that pins it': JSON.stringify({
+      packages: {
+        'node_modules/@anthropic-ai/claude-agent-sdk': { version: '1.2.3', integrity: 'sha512-abc' },
+      },
+    }),
+    'without the package': JSON.stringify({ packages: {} }),
+    'without its integrity': JSON.stringify({
+      packages: { 'node_modules/@anthropic-ai/claude-agent-sdk': { version: '1.2.3' } },
+    }),
+    'without its version': JSON.stringify({
+      packages: { 'node_modules/@anthropic-ai/claude-agent-sdk': { integrity: 'sha512-abc' } },
+    }),
+    'without packages': JSON.stringify({}),
+  };
+  try {
+    this.state['pin'] = claudeCodePinOf(locks[lock]!);
+  } catch (error) {
+    this.state['pin'] = `refused: ${(error as Error).message}`;
+  }
+});
+
+Then('the pin read is {string}', function (pin: string) {
+  assert.equal(stored(this, 'pin'), pin);
+});
+
+Given('the review specimen plays one check before its review', function () {
+  const s = scripted(this);
+  editSpecimens(
+    s,
+    (f) =>
+      (f['specimens'][0]['checks'] = [
+        { name: 'types', command: ['npm', 'run', 'typecheck'], limitSeconds: 60 },
+      ]),
+  );
+  s.reports = [
+    {
+      name: 'types',
+      command: ['npm', 'run', 'typecheck'],
+      exitCode: 0,
+      stopped: false,
+      durationSeconds: 2,
+      cut: false,
+      output: 'played npm',
+    },
+  ];
+});
+
+Then(
+  'the host played {string} under the checker profile in that workspace, with a limit of {int} seconds',
+  function (command: string, limit: number) {
+    const s = scripted(this);
+    assert.deepEqual(
+      s.checks.map((check) => [check.root, check.command.join(' '), check.limit]),
+      [[s.opened[0]!.root, command, limit]],
+    );
+    assert.ok('profiles/checker.json' in s.checks[0]!.launcher);
+  },
+);
+
+Then('the evidence of the {string} replay keeps the check it played', function (id: string) {
+  const s = scripted(this);
+  const evidence = JSON.parse([...s.evidence.values()].at(-1)!);
+  assert.equal(evidence.specimen, id);
+  assert.deepEqual(evidence.checks, s.reports);
+});
+
+Given('the test of clamp fails', function () {
+  const s = scripted(this);
+  const command = (committedSpecimen('build-anchor') as Extract<Specimen, { tool: 'code.json' }>).expected
+    .commands![0]!.command;
+  s.checkExits[command.join(' ')] = 1;
+});
+
+When('the real dependencies run without a runtime root', function () {
+  const { ARCHITECT_OS_RUNTIME_ROOT: _root, ...env } = process.env;
+  const deps = specimenDependencies(
+    {
+      env,
+      argv: [],
+      execPath: process.execPath,
+      cwd: () => PKG,
+      stdin: process.stdin,
+      stdout: process.stdout,
+      stderr: process.stderr,
+    },
+    PKG,
+  );
+  const refusal = (run: () => unknown) => {
+    try {
+      run();
+      return 'none';
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  this.state['rootless'] = {
+    read: refusal(() => deps.readEvidence('rABCDEF', 'x.json')),
+    write: refusal(() => deps.writeEvidence('x.json', 'x')),
+  };
+});
+
+Then('reading and keeping evidence are both refused with {string}', function (message: string) {
+  assert.deepEqual(stored(this, 'rootless'), { read: message, write: message });
+});
+
+When(
+  /^the evidence (folder of a run|folder of all runs) under the state is readable by others$/,
+  function (this: SandboxWorld, which: string) {
+    const root = process.env['ARCHITECT_OS_RUNTIME_ROOT']!;
+    const run = `r${randomBytes(3).toString('hex')}`;
+    const group = join(root, 'state', 'specimens');
+    const folder = join(group, run);
+    const existed = existsSync(group);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    chmodSync(group, which === 'folder of all runs' ? 0o755 : 0o700);
+    chmodSync(folder, which === 'folder of all runs' ? 0o700 : 0o755);
+    this.cleanups.push(() => chmodSync(group, 0o700));
+    writeFileSync(join(folder, 'x.json'), 'kept');
+    this.cleanups.push(() => rmSync(existed ? folder : group, { recursive: true, force: true }));
+    const deps = specimenDependencies(
+      {
+        env: process.env,
+        argv: [],
+        execPath: process.execPath,
+        cwd: () => PKG,
+        stdin: process.stdin,
+        stdout: process.stdout,
+        stderr: process.stderr,
+      },
+      PKG,
+    );
+    try {
+      this.state['unsafe'] = deps.readEvidence(run, 'x.json');
+    } catch (error) {
+      this.state['unsafe'] = (error as Error).message;
+    }
+  },
+);
+
+Then('reading its evidence is refused as an unsafe directory', function () {
+  assert.match(String(stored(this, 'unsafe')), /^unsafe private state directory: /);
+});
+
+When(
+  'I take the expected outcome of the build specimen without command nor unchanged predicate',
+  function () {
+    const specimen = committedSpecimen('build-anchor') as Extract<Specimen, { tool: 'code.json' }>;
+    const { commands: _commands, unchanged: _unchanged, ...expected } = specimen.expected;
+    this.state['expected'] = expectedOutcome({ ...specimen, expected });
+  },
+);
+
+const SPECIMEN_FORMS: Record<string, () => Specimen> = {
+  'the committed review specimen': () => committedSpecimen('review-anchor'),
+  'the committed scout specimen': () => committedSpecimen('scout-anchor'),
+  'the committed build specimen': () => committedSpecimen('build-anchor'),
+  'the build specimen without command': () => {
+    const specimen = committedSpecimen('build-anchor') as Extract<Specimen, { tool: 'code.json' }>;
+    const { commands: _commands, ...expected } = specimen.expected;
+    return { ...specimen, expected };
+  },
+  'the review specimen with a check': () => ({
+    ...(committedSpecimen('review-anchor') as Extract<Specimen, { tool: 'review.json' }>),
+    checks: [{ name: 'types', command: ['npm', 'run', 'typecheck'], limitSeconds: 60 }],
+  }),
+};
+
+When(/^I take the launcher files of (the .+)$/, function (this: SandboxWorld, form: string) {
+  this.state['launcherFiles'] = Object.keys(launcherFilesOf(SPECIMEN_FORMS[form]!(), launcher));
+});
+
+Then('the launcher files are {string}', function (files: string) {
+  assert.deepEqual(stored(this, 'launcherFiles'), files.split(', '));
+});
+
+When(
+  'the session writes {string} in the specimen workspace and changes {string}',
+  function (made: string, changed: string) {
+    const root = opened(this).root;
+    writeFileSync(join(root, made), 'made\n');
+    if (changed !== '') writeFileSync(join(root, changed), 'changed\n');
+  },
+);
+
+Then('the changes of the specimen workspace are {string}', function (files: string) {
+  assert.deepEqual(opened(this).changes(), files === '' ? [] : files.split(', '));
+});
+
+When('I observe the build specimen without command on a session that left clamp.ts', function () {
+  const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: undefined };
+  const files: Record<string, string> = { [CLAMP]: 'export function clamp() {}\n' };
+  this.state['observation'] = observe(
+    SPECIMEN_FORMS['the build specimen without command']!(),
+    session,
+    (path) => files[path],
+    { commands: {}, changed: [CLAMP] },
+  );
 });
