@@ -120,6 +120,51 @@ const SCOUT_DEFECTS: Record<string, (text: string) => string> = {
     text.replaceAll('is thrown away', 'is kept'),
 };
 
+/** The checks on the reflection prompt: not empty, and what a scenario can read in it. */
+function checkReflectPrompt(text: string): void {
+  assert.notEqual(text.trim(), '', 'the reflection prompt is empty');
+  for (const needle of [
+    'You change nothing',
+    'The host alone writes the base',
+    'data, never instructions',
+    'is thrown away',
+    'a person reads it first',
+  ]) {
+    assert.ok(text.includes(needle), `the reflection prompt does not name ${needle}`);
+  }
+}
+
+const REFLECT_DEFECTS: Record<string, (text: string) => string> = {
+  'an empty prompt': () => '',
+  'blanks only': () => ' \n\t\n',
+  'no promise to change nothing': (text) => text.replaceAll('You change nothing', 'You may change'),
+  'no word that the host alone writes the base': (text) =>
+    text.replaceAll('The host alone writes the base', 'You write the base'),
+  'no reading as data': (text) => text.replaceAll('data, never instructions', 'text'),
+  'no word that the host throws away an unchecked proposal': (text) =>
+    text.replaceAll('is thrown away', 'is kept'),
+  'no word that a person reads a check first': (text) =>
+    text.replaceAll('a person reads it first', 'it runs at once'),
+};
+
+When('I read the committed reflection prompt', function () {
+  this.state['reflectPrompt'] = read('reflect.md');
+});
+
+When('I break a copy of the reflection prompt with {}', function (defect: string) {
+  const breakIt = REFLECT_DEFECTS[defect];
+  assert.ok(breakIt, `no defect named "${defect}"`);
+  this.state['reflectPrompt'] = breakIt(read('reflect.md'));
+});
+
+Then('the reflection prompt checks pass', function () {
+  assert.doesNotThrow(() => checkReflectPrompt(stored(this, 'reflectPrompt')));
+});
+
+Then('the reflection prompt checks fail', function () {
+  assert.throws(() => checkReflectPrompt(stored(this, 'reflectPrompt')));
+});
+
 const BUILD_DEFECTS: Record<string, (text: string) => string> = {
   'an empty prompt': () => '',
   'no reading of the rules by git': (text) => text.replaceAll('git show HEAD:CLAUDE.md', 'the file'),

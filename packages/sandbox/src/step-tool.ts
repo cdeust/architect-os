@@ -40,6 +40,7 @@ import {
   renderAcceptance,
   ReviewVerdictSchema,
 } from './review-verdict.js';
+import { ERROR_BASE_PATH, readErrorBase, renderErrors, type ErrorBase, type Phase } from './error-base.js';
 import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
@@ -103,7 +104,7 @@ export interface StepDependencies {
 /** Le refus d'une étape avant toute session. */
 class Refusal extends Error {}
 
-const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
+export const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
 
 /** Le schéma du verdict pour `--json-schema` : Claude Code 2.1.325 refuse le `$schema` 2020-12 (mesuré). */
 const verdictSchema = () => JSON.stringify(z.toJSONSchema(ReviewVerdictSchema, { target: 'draft-07' }));
@@ -384,9 +385,23 @@ function sumByModel(parts: readonly Record<string, number>[]): Record<string, nu
   return Object.fromEntries([...total.keys()].sort().map((model) => [model, total.get(model) as number]));
 }
 
-/** Le brief de la construction : celui de l'étape, puis les faits vérifiés des éclaireurs, s'il y en a. */
-const buildBrief = (brief: string, verified: readonly Fact[]): string =>
-  verified.length === 0 ? brief : `${brief.trimEnd()}\n\n${renderFacts(verified)}`;
+/** Un brief suivi de ses blocs, chacun après une ligne vide ; sans bloc, le brief tel quel. */
+const withBlocks = (brief: string, blocks: readonly (string | undefined)[]): string => {
+  const kept = blocks.filter((block) => block !== undefined);
+  return kept.length === 0 ? brief : `${brief.trimEnd()}\n\n${kept.join('\n')}`;
+};
+
+/**
+ * La base d'erreurs du worktree, lue une fois avant toute session : l'empreinte de l'arbre, prise juste avant, la lie à
+ * l'admission. Absente ou refusée, l'étape se refuse : une base qu'on ne lit pas n'est pas une base vide.
+ */
+function readBase(deps: StepDependencies): ErrorBase {
+  const text = deps.readSource(ERROR_BASE_PATH);
+  if (text === undefined) throw new Refusal(`${ERROR_BASE_PATH} absent du worktree`);
+  const base = readErrorBase(text);
+  if (typeof base === 'string') throw new Refusal(`${ERROR_BASE_PATH} refusé : ${base}`);
+  return base;
+}
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
 function recorded(
@@ -442,6 +457,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     if (deps.steps.exists(name)) throw new Refusal(`l'étape ${name} a déjà un dossier dans steps/`);
     // Pris avant toute session, et les textes lus ici sont ceux que l'hôte publiera : jamais relus à la fin.
     const tree = deps.fingerprint();
+    const base = readBase(deps);
+    // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
+    const errors = (phase: Phase) => renderErrors(base, phase, step.tags ?? []);
     const launcher = launcherFiles(deps.readLauncher, step);
     const startedAt = deps.date();
     const inputs = {
@@ -460,7 +478,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     deps.steps.prepare();
     const outputs = deps.reserveOutputs(name, folder, worktree);
     const scoutOutcomes = await playBounded(step.scouts, step.parallel, (config, index) =>
-      scout(deps, outputs, config, questions[index] as string),
+      scout(deps, outputs, config, withBlocks(questions[index] as string, [errors('scout')])),
     );
     const scouts = Object.fromEntries(
       scoutOutcomes.map(({ config, measure, completed, exitCode, verified, rejected, open }) => [
@@ -477,10 +495,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         },
       ]),
     );
-    const forBuild = buildBrief(
-      brief,
-      scoutOutcomes.flatMap(({ verified }) => verified),
-    );
+    const verified = scoutOutcomes.flatMap((outcome) => outcome.verified);
+    const forBuild = withBlocks(brief, [
+      errors('build'),
+      verified.length === 0 ? undefined : renderFacts(verified),
+    ]);
     deps.writeFile(join(outputs.retained, 'build.brief.md'), forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -516,11 +535,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       }
     }
     const checked = played.every(passed);
-    const appended = [
-      ...(step.acceptance ? [renderAcceptance(step.acceptance)] : []),
-      ...(played.length > 0 ? [renderChecks(played, outputBound())] : []),
-    ];
-    const forReviews = appended.length === 0 ? brief : `${brief.trimEnd()}\n\n${appended.join('\n')}`;
+    const forReviews = withBlocks(brief, [
+      errors('review'),
+      step.acceptance ? renderAcceptance(step.acceptance) : undefined,
+      played.length > 0 ? renderChecks(played, outputBound()) : undefined,
+    ]);
     if (built && checked) deps.writeFile(join(outputs.retained, 'review.brief.md'), forReviews);
     const outcomes =
       built && checked
@@ -748,7 +767,7 @@ function readText(path: string): string {
  * La racine du worktree lié qui contient `cwd`, si `cwd` en est la racine ; sinon un refus. `resolveWorktree` lève sa
  * `SandboxError` telle quelle quand `cwd` n'est dans aucun worktree lié.
  */
-function rootOf(cwd: string): string {
+export function rootOf(cwd: string): string {
   const { worktree } = resolveWorktree(cwd);
   if (worktree !== realpathSync(resolve(cwd)))
     throw new Refusal(`une étape se lance depuis la racine de son worktree : ${cwd} n'est pas ${worktree}`);

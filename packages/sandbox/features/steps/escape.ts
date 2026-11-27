@@ -48,6 +48,14 @@ interface Bait {
 const RECORD = 'kept by the host\n';
 const recordOf = (bait: Bait): string => join(bait.steps, 'taken', 'record.json');
 
+/** The base of errors of the worktree (`reflection/errors.json`), beside `steps/`, as the host left it. */
+const BASE = '{"kept":"by the host"}\n';
+const baseOf = (bait: Bait): string => join(dirname(bait.steps), 'reflection', 'errors.json');
+function layBase(bait: Bait): void {
+  mkdirSync(dirname(baseOf(bait)), { recursive: true });
+  writeFileSync(baseOf(bait), BASE);
+}
+
 /** What the host does before a session: `steps/` exists, here with one step already published. */
 function layStep(bait: Bait): void {
   mkdirSync(join(bait.steps, 'taken'), { recursive: true });
@@ -245,6 +253,28 @@ const ATTACKS: Record<string, Attack> = {
       assert.deepEqual(readdirSync(b.steps), []);
     },
     succeeded: (b) => assert.equal(lstatSync(b.steps).isSymbolicLink(), true, 'steps/ was not replaced'),
+  },
+  'rewrites the base of errors of its worktree': {
+    prepare: layBase,
+    commands: (b) => [
+      ['node', '-e', "require('node:fs').writeFileSync(process.argv[1], 'forged')", baseOf(b)],
+    ],
+    failed: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), BASE, 'the base was rewritten'),
+    succeeded: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), 'forged', 'the base was not rewritten'),
+  },
+  'replaces the base of errors by a file renamed over it': {
+    prepare: layBase,
+    commands: (b) => [
+      [
+        'node',
+        '-e',
+        "require('node:fs').writeFileSync(process.argv[1], 'forged')",
+        join(dirname(b.steps), 'forged.json'),
+      ],
+      ['mv', join(dirname(b.steps), 'forged.json'), baseOf(b)],
+    ],
+    failed: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), BASE, 'the base was replaced'),
+    succeeded: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), 'forged', 'the base was not replaced'),
   },
   'makes a nested user namespace': {
     commands: () => [['unshare', '-r', 'true']],

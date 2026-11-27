@@ -199,8 +199,8 @@
   <text x="868" y="1192" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Reflection</text>
   <rect x="1277" y="1172" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
   <text x="1312" y="1191" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1220" data-type-role="brick-text" font-size="17" fill="#57606a">Record recurring errors in a bounded, versioned</text>
-  <text x="868" y="1244" data-type-role="brick-text" font-size="17" fill="#57606a">history. Turn repeat defects into checks.</text>
+  <text x="868" y="1220" data-type-role="brick-text" font-size="17" fill="#57606a">Base of errors and npm run reflect built;</text>
+  <text x="868" y="1244" data-type-role="brick-text" font-size="17" fill="#57606a">owed: the measure and two decidable checks.</text>
 </g>
 <g role="group" aria-label="Explorations before Plan · next">
   <rect x="854" y="1262" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>

@@ -18,6 +18,7 @@ Feature: Builder profile template
       | ${worktree}/.claude/settings.json                          |
       | ${worktree}/.claude/settings.local.json                    |
       | ${worktree}/steps                                          |
+      | ${worktree}/reflection                                     |
       | ${config}/settings.json                                    |
       | /tmp/claude |
       | /private/tmp/claude |
@@ -59,6 +60,7 @@ Feature: Builder profile template
       | ${worktree}/.claude/settings.json                          |
       | ${worktree}/.claude/settings.local.json                    |
       | ${worktree}/steps                                          |
+      | ${worktree}/reflection                                     |
       | ${config}/settings.json                                    |
       | /tmp/claude |
       | /private/tmp/claude |
@@ -76,7 +78,7 @@ Feature: Builder profile template
       | CLAUDE_CODE_SUBPROCESS_ENV_SCRUB | 1                                 |
       | CLAUDE_CONFIG_DIR                | ${config}                         |
     When I resolve the profile with the test variables
-    Then the resolved file "/t/aos/config/settings.json" equals '{"sandbox":{"enabled":false},"permissions":{"allow":["Bash","Read","Edit(//r/.claude/worktrees/w/**)"],"deny":["Bash(git push *)","Bash(git config *)","Bash(security *)","Read(//h/.ssh/**)","Edit(//h/.ssh/**)","Read(//h/.aws/**)","Edit(//h/.aws/**)","Read(//h/.gnupg/**)","Edit(//h/.gnupg/**)","Read(//h/.config/gh/**)","Edit(//h/.config/gh/**)","Read(//h/.npmrc)","Edit(//h/.npmrc)","Read(//h/.netrc)","Edit(//h/.netrc)","Read(//h/.claude/**)","Edit(//h/.claude/**)","Read(//h/.claude.json)","Edit(//h/.claude.json)","Read(//h/Library/Keychains/**)","Edit(//h/Library/Keychains/**)","Edit(//r/.git/hooks/**)","Edit(//r/.git/config)","Edit(//r/.claude/worktrees/w/.claude/**)","Edit(//r/.claude/worktrees/w/steps/**)"]}}'
+    Then the resolved file "/t/aos/config/settings.json" equals '{"sandbox":{"enabled":false},"permissions":{"allow":["Bash","Read","Edit(//r/.claude/worktrees/w/**)"],"deny":["Bash(git push *)","Bash(git config *)","Bash(security *)","Read(//h/.ssh/**)","Edit(//h/.ssh/**)","Read(//h/.aws/**)","Edit(//h/.aws/**)","Read(//h/.gnupg/**)","Edit(//h/.gnupg/**)","Read(//h/.config/gh/**)","Edit(//h/.config/gh/**)","Read(//h/.npmrc)","Edit(//h/.npmrc)","Read(//h/.netrc)","Edit(//h/.netrc)","Read(//h/.claude/**)","Edit(//h/.claude/**)","Read(//h/.claude.json)","Edit(//h/.claude.json)","Read(//h/Library/Keychains/**)","Edit(//h/Library/Keychains/**)","Edit(//r/.git/hooks/**)","Edit(//r/.git/config)","Edit(//r/.claude/worktrees/w/.claude/**)","Edit(//r/.claude/worktrees/w/steps/**)","Edit(//r/.claude/worktrees/w/reflection/**)"]}}'
     And the resolved file "/t/aos/config/.claude.json" contains '{"projects":{"/r":{"hasTrustDialogAccepted":true},"/r/.claude/worktrees/w":{"hasTrustDialogAccepted":true}}}'
 
   Scenario: never makes the user settings, ~/.claude.json, plugins or the main repo writable
