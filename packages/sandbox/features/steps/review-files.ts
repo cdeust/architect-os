@@ -23,7 +23,7 @@ function checkPrompt(text: string): void {
     'the `line` of the title of the scenario that fails',
     'the `step` that fails, written exactly as it stands',
     'rejects the verdict if a `correctness` finding has none',
-    'if a check of the host ran that file and passed',
+    'runs that scenario alone with the runner of the step and rejects the verdict if it passes',
     'A defect for which no scenario fails is not a `correctness` finding',
   ]) {
     assert.ok(text.includes(needle), `the prompt does not say ${needle}`);
@@ -189,8 +189,11 @@ const PROMPT_DEFECTS: Record<string, (text: string) => string> = {
       'rejects the verdict if a `correctness` finding has none',
       'accepts a finding without one',
     ),
-  'no word on a scenario that a check passed': (text) =>
-    text.replaceAll('if a check of the host ran that file and passed', 'never'),
+  'no replay of the cited scenario by the host': (text) =>
+    text.replaceAll(
+      'runs that scenario alone with the runner of the step and rejects the verdict if it passes',
+      'trusts it',
+    ),
   'a defect without scenario reported as correctness': (text) =>
     text.replaceAll(
       'A defect for which no scenario fails is not a `correctness` finding',

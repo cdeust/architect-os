@@ -154,49 +154,70 @@ export interface FindingsContext {
   /** Les niveaux que la grille de la revue admet ; tous, sans grille. */
   readonly levels: readonly FindingLevel[];
   readonly read: (path: string) => string | undefined;
-  /**
-   * Le chemin d'un fichier ou d'un dossier, relatif à la racine du worktree, tel que le système de fichiers le nomme ;
-   * `''` pour la racine, `undefined` s'il n'y est pas.
-   */
+  /** Le chemin d'un fichier, relatif à la racine du worktree, tel que le système de fichiers le nomme ; `undefined` s'il n'y est pas. */
   readonly locate: (path: string) => string | undefined;
-  /** Les contrôles réussis, dans l'ordre de l'étape, et les chemins que chacun déclare jouer en entier (`runs`). */
-  readonly passed: readonly { readonly check: string; readonly runs?: readonly string[] | undefined }[];
 }
 
-/** Le premier contrôle réussi dont un chemin, nommé comme le disque le nomme, est le fichier cité ou le contient. */
-function coveredBy(cited: string, context: FindingsContext): string | undefined {
-  return context.passed.find(({ runs }) =>
-    runs?.some((run) => {
-      const at = context.locate(run);
-      return at !== undefined && (at === '' || cited === at || cited.startsWith(`${at}/`));
-    }),
-  )?.check;
+/** Un scénario que l'hôte rejoue : le constat qui le cite (de 1), et le seul argument ajouté au lanceur, `fichier:ligne`. */
+export interface Replay {
+  readonly finding: number;
+  readonly target: string;
 }
 
 /**
- * Pourquoi l'hôte refuse les constats d'un verdict, ou `undefined` s'il les reçoit, par un nom : un niveau que la grille
- * de la dimension n'admet pas (`REVIEW_LEVEL_OUT_OF_DIMENSION`), un constat de correction sans scénario
- * (`REVIEW_SCENARIO_REQUIRED`), un scénario que l'hôte ne retrouve pas (`REVIEW_SCENARIO_NOT_FOUND`), ou qu'un contrôle
- * a joué sans échec (`REVIEW_SCENARIO_PASSED`) : les revues ne tournent qu'après des contrôles réussis, un scénario
- * qu'ils ont joué n'a donc pas échoué.
+ * Un chemin que l'hôte passe au lanceur : des lettres, chiffres, `_`, `.`, `-` et `/`, sans `-` en tête ni segment `..`,
+ * fini par `.feature`. Ni deux-points, ni blanc, ni guillemet : l'argument `fichier:ligne` ne se lit que d'une façon, et
+ * aucun ne passe pour une option.
  */
-export function findingsRefusal(verdict: ReviewVerdict, context: FindingsContext): string | undefined {
+function replayable(path: string): boolean {
+  return /^[A-Za-z0-9_][A-Za-z0-9_./-]*\.feature$/.test(path) && !path.split('/').includes('..');
+}
+
+/**
+ * Les constats d'un verdict, jugés sans lancer de processus : un refus par un nom, ou les scénarios cités à rejouer.
+ * Refusés : un niveau que la grille n'admet pas (`REVIEW_LEVEL_OUT_OF_DIMENSION`), un constat de correction sans scénario
+ * (`REVIEW_SCENARIO_REQUIRED`), un scénario que l'hôte ne retrouve pas ou ne sait pas nommer (`REVIEW_SCENARIO_NOT_FOUND`),
+ * un chemin qui ne peut pas devenir un argument sûr (`REVIEW_SCENARIO_UNSAFE`), et plus de `cap` scénarios à rejouer
+ * (`REVIEW_REPLAY_CAP`). Le cap est vérifié avant tout rejeu.
+ */
+export function findingsReplays(
+  verdict: ReviewVerdict,
+  context: FindingsContext,
+  cap: number,
+): { refused: string } | { replays: Replay[] } {
+  const replays: Replay[] = [];
   for (const [index, finding] of verdict.findings.entries()) {
     const at = `constat ${index + 1}`;
     if (!context.levels.includes(finding.level))
-      return `${at} : REVIEW_LEVEL_OUT_OF_DIMENSION (${finding.level})`;
+      return { refused: `${at} : REVIEW_LEVEL_OUT_OF_DIMENSION (${finding.level})` };
     const { scenario } = finding;
     if (scenario === undefined) {
-      if (finding.level === 'correctness') return `${at} : REVIEW_SCENARIO_REQUIRED`;
+      if (finding.level === 'correctness') return { refused: `${at} : REVIEW_SCENARIO_REQUIRED` };
       continue;
     }
+    if (!replayable(scenario.file)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
     const missing = scenarioRejection(scenario, context.read);
-    if (missing !== undefined) return `${at} : REVIEW_SCENARIO_NOT_FOUND (${missing})`;
-    // Lu par `read`, le fichier doit aussi se nommer : sinon l'hôte ne peut pas dire qu'aucun contrôle ne l'a joué.
-    const cited = context.locate(scenario.file);
-    if (cited === undefined) return `${at} : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé)`;
-    const check = coveredBy(cited, context);
-    if (check !== undefined) return `${at} : REVIEW_SCENARIO_PASSED (${check})`;
+    if (missing !== undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (${missing})` };
+    const located = context.locate(scenario.file);
+    if (located === undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé)` };
+    if (!replayable(located)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
+    replays.push({ finding: index + 1, target: `${located}:${scenario.line}` });
   }
-  return undefined;
+  if (replays.length > cap) return { refused: `REVIEW_REPLAY_CAP (${replays.length} > ${cap})` };
+  return { replays };
+}
+
+/**
+ * Ce que l'hôte conclut du rejeu d'un scénario cité : `undefined` s'il a échoué (code non nul, sans arrêt) ; sinon un
+ * refus nommé. Réussi, il n'est pas le scénario qui échoue (`REVIEW_SCENARIO_PASSED`) ; arrêté par sa limite, fini sur un
+ * signal, ou jamais lancé faute de lanceur, il n'a pas été joué jusqu'au bout (`REVIEW_SCENARIO_NOT_RUN`).
+ */
+export function replayRefusal(
+  finding: number,
+  outcome: { exitCode: number | null; stopped: boolean } | undefined,
+): string | undefined {
+  const at = `constat ${finding}`;
+  if (outcome === undefined) return `${at} : REVIEW_SCENARIO_NOT_RUN (aucun lanceur)`;
+  if (outcome.stopped || outcome.exitCode === null) return `${at} : REVIEW_SCENARIO_NOT_RUN`;
+  return outcome.exitCode === 0 ? `${at} : REVIEW_SCENARIO_PASSED` : undefined;
 }

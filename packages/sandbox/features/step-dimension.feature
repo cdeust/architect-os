@@ -10,7 +10,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
 
     Scenario: a security review and a conformity review, each with its rubric, beside a review without dimension
       Given a step folder
-      And the step folder holds a step.json with a Claude build, the reviews by dimension "secure=security conform=conformity whole=none" and the checks running "none"
+      And the step folder holds a step.json with a Claude build, the reviews by dimension "secure=security conform=conformity whole=none", the checks "none" and the replay "none"
       And the build session writes the fixture "session.jsonl"
       And the worktree of the step holds the file "src/a.ts":
         """
@@ -51,13 +51,9 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the published record of the step "demo" hashes the launcher files "rubrics/conformity.json rubrics/security.json"
       And the published record is accepted by the schema
 
-    Scenario: a correctness review of a subscription build gives a defect with the scenario that fails
+    Scenario: a correctness review gives a defect with its scenario, which the host replays and finds red
       Given a step folder
-      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness" and the checks running "types=src"
-      And the worktree of the step holds the file "src/a.ts":
-        """
-        export const a = 1;
-        """
+      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness", the checks "types" and the replay "cap=1"
       And the worktree of the step holds the file "features/a.feature":
         """
         Feature: a
@@ -65,13 +61,33 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
           Scenario: a is two
             Then a is 2
         """
+      And the check 2 ends with the exit code 1
+      And the check 2 prints "1 scenario (1 failed)"
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"src/a.ts","line":1,"quote":"a = 1","reason":"a must be 2","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
+      And the checks started were "npm run types, npx cucumber-js --profile replay features/a.feature:3"
+      And the check 2 was started with the argv "npx cucumber-js --profile replay features/a.feature:3" and the limit 60
       And the brief of the session 1 is the brief of the reviews, then the rubric "correctness"
+      And the step file "review.defects.replay.1.json" is:
+        """
+        {
+          "command": [
+            "npx",
+            "cucumber-js",
+            "--profile",
+            "replay",
+            "features/a.feature:3"
+          ],
+          "exitCode": 1,
+          "stopped": false,
+          "cut": false,
+          "output": "1 scenario (1 failed)"
+        }
+        """
       And the published record of the step "demo" has the reviews:
         """
         [{"name":"defects","dimension":"correctness","verdict":"request_changes","findings":1,"levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":1}]
@@ -79,11 +95,23 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the published record of the step "demo" hashes the launcher files "rubrics/correctness.json"
       And the published record is accepted by the schema
 
-  Rule: the host refuses, by name, a finding without its scenario, a scenario it cannot find or that a check passed, and a level outside the rubric
+    Scenario: a replay runner alone binds the profile of the checks to the launcher
+      Given a step folder
+      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness", the checks "none" and the replay "cap=1"
+      And the review session 1 gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And no check was started
+      And the published record of the step "demo" hashes the launcher file "profiles/checker.json"
+
+  Rule: the host refuses, by name, a finding without its scenario, a scenario it cannot find, name or run, one that does not fail, and a level outside the rubric
 
     Scenario Outline: a correctness finding <case> makes the verdict invalid
       Given a step folder
-      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness" and the checks running "<checks>"
+      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness", the checks "none" and the replay "<replay>"
       And the worktree of the step holds the file "features/a.feature":
         """
         Feature: a
@@ -91,6 +119,15 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
           Scenario: a is two
             Then a is 2
         """
+      And the worktree of the step cannot name the file "features/hidden.feature"
+      And the worktree of the step holds the file "features/hidden.feature":
+        """
+        Feature: hidden
+
+          Scenario: a is two
+            Then a is 2
+        """
+      And the check 1 <replayed>
       And the review session 1 gives the structured verdict:
         """
         {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r"<scenario>}],"not_checked":[],"criteria":[]}
@@ -103,6 +140,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
           "invalid": "<reason>"
         }
         """
+      And the checks started were "<started>"
       And the published record of the step "demo" has the reviews:
         """
         [{"name":"defects","dimension":"correctness","verdict":"invalid","findings":0}]
@@ -110,17 +148,21 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the published record is accepted by the schema
 
       Examples:
-        | case                                  | checks                     | scenario                                                                  | reason                                                                  |
-        | without its scenario                  | none                       |                                                                           | constat 1 : REVIEW_SCENARIO_REQUIRED                                    |
-        | citing a feature that is not there    | none                       | ,"scenario":{"file":"features/b.feature","line":3,"step":"Then a is 2"}   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)                  |
-        | citing a step the scenario lacks      | none                       | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 3"}   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (étape absente du scénario)       |
-        | citing a scenario a check ran by file | types=features/a.feature   | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}   | constat 1 : REVIEW_SCENARIO_PASSED (types)                              |
-        | citing a scenario a check ran by folder | lint types=features      | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}   | constat 1 : REVIEW_SCENARIO_PASSED (types)                              |
-        | citing a scenario the whole tree ran  | types=.                    | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}   | constat 1 : REVIEW_SCENARIO_PASSED (types)                              |
+        | case                                  | replay | replayed                     | scenario                                                                                | started                                                   | reason                                                            |
+        | without its scenario                  | cap=1  | ends with the exit code 1    |                                                                                         |                                                           | constat 1 : REVIEW_SCENARIO_REQUIRED                              |
+        | citing a feature that is not there    | cap=1  | ends with the exit code 1    | ,"scenario":{"file":"features/b.feature","line":3,"step":"Then a is 2"}                 |                                                           | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)            |
+        | citing a step the scenario lacks      | cap=1  | ends with the exit code 1    | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 3"}                 |                                                           | constat 1 : REVIEW_SCENARIO_NOT_FOUND (étape absente du scénario) |
+        | citing a file the disk cannot name    | cap=1  | ends with the exit code 1    | ,"scenario":{"file":"features/hidden.feature","line":3,"step":"Then a is 2"}            |                                                           | constat 1 : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé)       |
+        | citing a path that injects an option  | cap=1  | ends with the exit code 1    | ,"scenario":{"file":"features/a.feature --tags @x","line":3,"step":"Then a is 2"}       |                                                           | constat 1 : REVIEW_SCENARIO_UNSAFE                                |
+        | citing a path that injects a line     | cap=1  | ends with the exit code 1    | ,"scenario":{"file":"features/a.feature:9","line":3,"step":"Then a is 2"}               |                                                           | constat 1 : REVIEW_SCENARIO_UNSAFE                                |
+        | citing a scenario that passes         | cap=1  | ends with the exit code 0    | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}                 | npx cucumber-js --profile replay features/a.feature:3     | constat 1 : REVIEW_SCENARIO_PASSED                                |
+        | citing a scenario stopped by its limit | cap=1 | is stopped by its limit      | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}                 | npx cucumber-js --profile replay features/a.feature:3     | constat 1 : REVIEW_SCENARIO_NOT_RUN                               |
+        | citing a scenario ended by a signal   | cap=1  | ends on a signal, with no exit code | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}          | npx cucumber-js --profile replay features/a.feature:3     | constat 1 : REVIEW_SCENARIO_NOT_RUN                               |
+        | when the Step names no replay runner  | none   | ends with the exit code 1    | ,"scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}                 |                                                           | constat 1 : REVIEW_SCENARIO_NOT_RUN (aucun lanceur)               |
 
-    Scenario Outline: a check that ran <case> does not refuse the cited scenario
+    Scenario: a line that is not a whole number never reaches a process: the verdict schema refuses it
       Given a step folder
-      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness" and the checks running "<checks>"
+      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness", the checks "none" and the replay "cap=1"
       And the worktree of the step holds the file "features/a.feature":
         """
         Feature: a
@@ -128,31 +170,68 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
           Scenario: a is two
             Then a is 2
         """
-      And the worktree of the step holds the file "features/ab.feature":
+      And the review session 1 gives the structured verdict:
         """
-        Feature: ab
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":"3 --tags @x","step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
         """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And no check was started
+      And the step file "review.defects.verdict.json" contains "findings.0.scenario.line"
+
+    Scenario: more cited scenarios than the cap allows are refused before any replay
+      Given a step folder
+      And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness", the checks "none" and the replay "cap=1"
+      And the worktree of the step holds the file "features/a.feature":
+        """
+        Feature: a
+
+          Scenario: a is two
+            Then a is 2
+        """
+      And the review session 1 gives the structured verdict:
+        """
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}},{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"s","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And no check was started
+      And the step file "review.defects.verdict.json" is:
+        """
+        {
+          "invalid": "REVIEW_REPLAY_CAP (2 > 1)"
+        }
+        """
+
+    Scenario: the replays of two reviews run one at a time, and the first that passes invalidates its verdict
+      Given a step folder
+      And the step folder holds a step.json with a subscription build, the reviews by dimension "one=correctness two=security", the checks "none" and the replay "cap=2"
+      And the worktree of the step holds the file "features/a.feature":
+        """
+        Feature: a
+
+          Scenario: a is two
+            Then a is 2
+        """
+      And the check 1 ends with the exit code 1
+      And the check 2 ends with the exit code 1
+      And the check 3 ends with the exit code 0
       And the review session 1 gives the structured verdict:
         """
         {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
         """
+      And the review session 2 gives the structured verdict:
+        """
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}},{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"s","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
-      And the published record of the step "demo" has the reviews:
-        """
-        [{"name":"defects","dimension":"correctness","verdict":"request_changes","findings":1,"levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":1}]
-        """
-
-      Examples:
-        | case                                   | checks                  |
-        | another file                           | types=features/ab.feature |
-        | a folder whose name is a prefix only   | types=feat              |
-        | a path that is not in the worktree     | types=missing           |
-        | without declaring what it runs         | types                   |
+      And at most 1 checks ran at the same time
+      And the published record of the step "demo" lists 2 reviews, of which "invalid" is the verdict of 1
 
     Scenario: a conformity review that gives a correctness finding is refused: its rubric does not name that level
       Given a step folder
-      And the step folder holds a step.json with a Claude build, the reviews by dimension "conform=conformity" and the checks running "none"
+      And the step folder holds a step.json with a Claude build, the reviews by dimension "conform=conformity", the checks "none" and the replay "none"
       And the build session writes the fixture "session.jsonl"
       And the worktree of the step holds the file "features/a.feature":
         """
@@ -178,7 +257,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
 
     Scenario Outline: the rubric <file> of the launcher <defect>
       Given a step folder
-      And the step folder holds a step.json with a Claude build, the reviews by dimension "<reviews>" and the checks running "none"
+      And the step folder holds a step.json with a Claude build, the reviews by dimension "<reviews>", the checks "none" and the replay "none"
       And the launcher file "<file>" of the step is replaced by:
         """
         <text>
@@ -196,7 +275,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
 
     Scenario: a review without dimension reads no rubric: a broken rubric of the launcher does not concern it
       Given a step folder
-      And the step folder holds a step.json with a Claude build, the reviews by dimension "whole=general" and the checks running "none"
+      And the step folder holds a step.json with a Claude build, the reviews by dimension "whole=general", the checks "none" and the replay "none"
       And the launcher file "rubrics/security.json" of the step is replaced by:
         """
         {"dimension":

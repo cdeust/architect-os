@@ -52,7 +52,7 @@ Feature: the descriptive files of the sessions: the build and review prompts, an
       | no title line for the scenario |
       | a step not written exactly   |
       | no refusal of a finding without scenario |
-      | no word on a scenario that a check passed |
+      | no replay of the cited scenario by the host |
       | a defect without scenario reported as correctness |
       | no section on the dimension  |
       | no dimension only            |

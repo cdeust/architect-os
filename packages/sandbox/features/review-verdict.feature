@@ -127,21 +127,46 @@ Feature: the review verdict contract
 
     Scenario Outline: the findings of a verdict <case>
       Given the worktree feature "features/a.feature" of the verdict tests
-      Then the findings "<findings>" with the levels "<levels>" and the checks that passed "<passed>" are refused with: <reason>
+      Then the findings "<findings>" with the levels "<levels>" and a cap of <cap> give: <result>
 
       Examples:
-        | case                                               | findings                       | levels                                 | passed               | reason                                                   |
-        | are received with a found scenario                 | correctness+scenario           | correctness,rule,contradiction,proposal |                      | none                                                     |
-        | are received without a correctness finding        | rule,proposal                  | correctness,rule,contradiction,proposal |                      | none                                                     |
-        | are refused for a correctness finding without one | proposal,correctness           | correctness,rule,contradiction,proposal |                      | constat 2 : REVIEW_SCENARIO_REQUIRED                     |
-        | are refused for a level outside the rubric        | proposal,rule                  | correctness,proposal                   |                      | constat 2 : REVIEW_LEVEL_OUT_OF_DIMENSION (rule)         |
-        | are refused for a scenario that is not there      | correctness+missing            | correctness,proposal                   |                      | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)   |
-        | are refused for a scenario cited by a proposal    | proposal+missing               | correctness,proposal                   |                      | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)   |
-        | are refused for a scenario a check ran and passed | correctness+scenario           | correctness,proposal                   | features/a.feature=types | constat 1 : REVIEW_SCENARIO_PASSED (types)           |
-        | are received when the check ran another file      | correctness+scenario           | correctness,proposal                   | features/b.feature=types | none                                                 |
-        | are received when the check ran a sibling folder  | correctness+scenario | correctness,proposal | feat=types     | none |
-        | are refused when the second path of a check covers it | correctness+scenario | correctness,proposal | features/b.feature,features/a.feature=types | constat 1 : REVIEW_SCENARIO_PASSED (types) |
-        | are refused when the check ran the parent folder  | correctness+scenario | correctness,proposal | features=types | constat 1 : REVIEW_SCENARIO_PASSED (types) |
-        | are refused when the check ran the whole tree     | correctness+scenario | correctness,proposal | .=types        | constat 1 : REVIEW_SCENARIO_PASSED (types) |
-        | are refused for a scenario read but not located   | correctness+unlocated | correctness,proposal |               | constat 1 : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé) |
-        | are received when the check runs a path not in the worktree | correctness+odd | correctness,proposal | missing=types | none |
+        | case                                               | findings                          | levels                                  | cap | result                                                      |
+        | ask one replay for a found scenario                | correctness+scenario              | correctness,rule,contradiction,proposal | 1   | replay features/a.feature:3 for 1                            |
+        | ask a replay per cited scenario, in order          | proposal,correctness+scenario,proposal+scenario | correctness,proposal      | 2   | replay features/a.feature:3 for 2, features/a.feature:3 for 3 |
+        | ask none without a cited scenario                  | rule,proposal                     | correctness,rule,contradiction,proposal | 1   | no replay                                                   |
+        | are refused for a correctness finding without one  | proposal,correctness              | correctness,rule,contradiction,proposal | 1   | constat 2 : REVIEW_SCENARIO_REQUIRED                        |
+        | are refused for a level outside the rubric         | proposal,rule                     | correctness,proposal                    | 1   | constat 2 : REVIEW_LEVEL_OUT_OF_DIMENSION (rule)            |
+        | are refused for a scenario that is not there       | correctness+missing               | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
+        | are refused for a scenario cited by a proposal     | proposal+missing                  | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
+        | are refused for a scenario read but not located    | correctness+unlocated             | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé) |
+        | are refused for a path the disk names unsafely     | correctness+renamed               | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_UNSAFE                          |
+        | are refused past the cap, before any replay        | correctness+scenario,correctness+scenario | correctness,proposal            | 1   | REVIEW_REPLAY_CAP (2 > 1)                                   |
+        | ask replays up to the cap                          | correctness+scenario,correctness+scenario | correctness,proposal            | 2   | replay features/a.feature:3 for 1, features/a.feature:3 for 2 |
+
+    Scenario Outline: a cited path that cannot be one safe argument is refused before any read: <file>
+      Then the scenario file "<file>" is refused as unsafe before the worktree is read
+
+      Examples:
+        | file                       |
+        | features/a.feature:3       |
+        | features/a b.feature       |
+        | -x.feature                 |
+        | features/../a.feature      |
+        | features/a.feature;rm      |
+        | features/'a'.feature        |
+        | features/a.feat            |
+        | features/a.featurex        |
+        | /etc/a.feature             |
+        | features\a.feature         |
+
+    Scenario Outline: the replay of a cited scenario that <case>
+      Then the replay of finding 2 that ends with <outcome> is refused with: <reason>
+
+      Examples:
+        | case                         | outcome                  | reason                                         |
+        | failed is received           | the exit code 1          | none                                           |
+        | failed with 2 is received    | the exit code 2          | none                                           |
+        | passed is refused            | the exit code 0          | constat 2 : REVIEW_SCENARIO_PASSED             |
+        | was stopped is refused       | a stop at its limit      | constat 2 : REVIEW_SCENARIO_NOT_RUN            |
+        | ended on a signal is refused | a signal                 | constat 2 : REVIEW_SCENARIO_NOT_RUN            |
+        | had no runner is refused     | no runner                | constat 2 : REVIEW_SCENARIO_NOT_RUN (aucun lanceur) |

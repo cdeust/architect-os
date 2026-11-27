@@ -25,7 +25,7 @@ Each finding has one of four levels:
 
 Every finding quotes `file`, `line` and the exact line. A finding you cannot quote is dropped. What you could not check goes in `not_checked`, never guessed.
 
-A `correctness` finding carries `scenario`: the `file` of a `.feature` of the worktree, the `line` of the title of the scenario that fails, and the `step` that fails, written exactly as it stands in that scenario. The host looks the scenario up and rejects the verdict if a `correctness` finding has none, if the file, the title or the step is not there, or if a check of the host ran that file and passed. A defect for which no scenario fails is not a `correctness` finding: say in `not_checked` what scenario would show it.
+A `correctness` finding carries `scenario`: the `file` of a `.feature` of the worktree, the `line` of the title of the scenario that fails, and the `step` that fails, written exactly as it stands in that scenario. The host looks the scenario up and rejects the verdict if a `correctness` finding has none, if the file, the title or the step is not there, then runs that scenario alone with the runner of the step and rejects the verdict if it passes, cannot be run to its end, or if more scenarios are cited than the step allows. A defect for which no scenario fails is not a `correctness` finding: say in `not_checked` what scenario would show it.
 
 ## Dimension
 

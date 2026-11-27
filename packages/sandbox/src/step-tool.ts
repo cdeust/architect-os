@@ -37,7 +37,8 @@ import {
   blocks,
   criteriaRefusal,
   findingLevels,
-  findingsRefusal,
+  findingsReplays,
+  replayRefusal,
   parseReviewVerdict,
   renderAcceptance,
   ReviewVerdictSchema,
@@ -81,8 +82,8 @@ export interface StepDependencies {
   /** Le texte d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
   readonly readSource: (path: string) => string | undefined;
   /**
-   * Le chemin, relatif à la racine du worktree, du fichier ou du dossier que `path` désigne tel que le système de
-   * fichiers le nomme (liens suivis, casse du disque) ; `''` pour la racine, `undefined` hors du worktree ou absent.
+   * Le chemin, relatif à la racine du worktree, du fichier que `path` désigne, tel que le système de fichiers le nomme
+   * (liens suivis, casse du disque) ; `undefined` hors du worktree, absent, ou qui n'est pas un fichier.
    */
   readonly locateSource: (path: string) => string | undefined;
   readonly writeFile: (path: string, content: string) => void;
@@ -224,15 +225,19 @@ type ScoutConfig = StepFile['scouts'][number];
 
 interface ReviewOutcome extends PlayedSession {
   config: ReviewConfig;
-  verdict: ReturnType<typeof verdictOf>;
+  verdict: Awaited<ReturnType<typeof verdictOf>>;
 }
 
-/** Ce qui juge le verdict d'une revue : les critères de l'étape, la lecture du worktree, les contrôles joués. */
+/**
+ * Ce qui juge le verdict d'une revue : les critères de l'étape, la lecture du worktree, le nombre de rejeux qu'une revue
+ * peut demander, et le rejeu d'un scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
+ */
 interface VerdictContext {
   readonly acceptance: readonly string[];
   readonly read: (path: string) => string | undefined;
   readonly locate: (path: string) => string | undefined;
-  readonly passed: readonly { readonly check: string; readonly runs?: readonly string[] | undefined }[];
+  readonly cap: number;
+  readonly replay: ((target: string, file: string) => Promise<CheckOutcome>) | undefined;
 }
 
 /**
@@ -260,7 +265,11 @@ async function review(
     brief,
   );
   const verdict = sessionSucceeded(session)
-    ? verdictOf(session.measure.structuredOutput, { ...context, levels: rubric?.levels ?? findingLevels() })
+    ? await verdictOf(
+        session.measure.structuredOutput,
+        { ...context, levels: rubric?.levels ?? findingLevels() },
+        (n) => `${prefix}.replay.${n}.json`,
+      )
     : invalid('la session n’a pas abouti');
   deps.writeFile(join(outputs.retained, `${prefix}.verdict.json`), json(verdict.file));
   return { config, verdict, ...session };
@@ -359,11 +368,15 @@ function factsSchemaResult(output: unknown): ReturnType<typeof parseFacts> | str
   }
 }
 
-/** Le verdict de la revue, ou ce qui l'invalide. */
-function verdictOf(
+/**
+ * Le verdict de la revue, ou ce qui l'invalide. Les critères et les constats sont jugés d'abord, sans processus ; puis
+ * chaque scénario cité est rejoué, l'un après l'autre, et le premier qui n'a pas échoué invalide le verdict.
+ */
+async function verdictOf(
   output: unknown,
   context: VerdictContext & { levels: readonly FindingLevel[] },
-): {
+  replayFile: (finding: number) => string,
+): Promise<{
   file: unknown;
   verdict: 'accept' | 'request_changes' | 'invalid';
   blocks: boolean;
@@ -371,7 +384,7 @@ function verdictOf(
   criteria: { id: string; status: 'met' | 'unmet' | 'not_established' }[];
   levels?: Record<FindingLevel, number>;
   scenarios?: number;
-} {
+}> {
   if (output === undefined) return invalid('la session n’a donné aucune sortie structurée');
   let verdict: ReturnType<typeof parseReviewVerdict>;
   try {
@@ -380,9 +393,15 @@ function verdictOf(
     return invalid(issues(error as z.ZodError));
   }
   // Un verdict qui ne rend pas exactement les critères de l'étape, ou qui cite une preuve absente, est invalide.
-  const refused =
-    criteriaRefusal(verdict, context.acceptance, context.read) ?? findingsRefusal(verdict, context);
+  const refused = criteriaRefusal(verdict, context.acceptance, context.read);
   if (refused !== undefined) return invalid(refused);
+  const planned = findingsReplays(verdict, context, context.cap);
+  if ('refused' in planned) return invalid(planned.refused);
+  for (const { finding, target } of planned.replays) {
+    const outcome = await context.replay?.(target, replayFile(finding));
+    const why = replayRefusal(finding, outcome);
+    if (why !== undefined) return invalid(why);
+  }
   return {
     file: verdict,
     verdict: verdict.verdict,
@@ -392,7 +411,7 @@ function verdictOf(
     levels: Object.fromEntries(
       findingLevels().map((level) => [level, verdict.findings.filter((f) => f.level === level).length]),
     ) as Record<FindingLevel, number>,
-    scenarios: verdict.findings.filter(({ scenario }) => scenario !== undefined).length,
+    scenarios: planned.replays.length,
   };
 }
 // Une déclaration, et non une fonction fléchée au niveau du module : un mutant statique rejoue toute la suite.
@@ -457,9 +476,9 @@ export function launcherFiles(
     const rubric = rubricDimension(dimension);
     if (rubric !== undefined) files.set(rubricFile(rubric), readLauncher(rubricFile(rubric)));
   }
-  // Les contrôles tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
+  // Les contrôles et les rejeux tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
   const checker = 'profiles/checker.json';
-  if (step.checks.length > 0) files.set(checker, readLauncher(checker));
+  if (step.checks.length > 0 || step.replay !== undefined) files.set(checker, readLauncher(checker));
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
 }
 
@@ -479,6 +498,30 @@ function readRubrics(launcher: Readonly<Record<string, string>>, step: StepFile)
     }
   }
   return rubrics;
+}
+
+/**
+ * Le rejeu d'un scénario cité, sous le profil `checker` comme un contrôle : l'argv du lanceur de l'étape suivi du seul
+ * `fichier:ligne`, que l'hôte a formé depuis le chemin nommé par le disque et un entier. Les rejeux de toutes les revues
+ * passent un à un, comme les contrôles ; chacun laisse son résultat dans le fichier gardé qu'on lui nomme.
+ */
+function replayer(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  policy: NonNullable<StepFile['replay']>,
+): (target: string, file: string) => Promise<CheckOutcome> {
+  let queue: Promise<unknown> = Promise.resolve();
+  return (target, file) => {
+    const run = queue.then(async () => {
+      const command = [...policy.command, target];
+      const outcome = await deps.check(command, policy.limitSeconds);
+      const { exitCode, stopped, cut, output } = outcome;
+      deps.writeFile(join(outputs.retained, file), json({ command, exitCode, stopped, cut, output }));
+      return outcome;
+    });
+    queue = run.catch(() => undefined);
+    return run;
+  };
 }
 
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
@@ -579,8 +622,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       acceptance: step.acceptance ?? [],
       read: deps.readSource,
       locate: deps.locateSource,
-      // Les revues ne tournent qu'après que chaque contrôle a été joué et a réussi : ce sont ceux de l'étape.
-      passed: step.checks.map(({ name, runs }) => ({ check: name, runs })),
+      // Sans lanceur, aucun rejeu n'est possible : chaque scénario cité est refusé comme non joué, sans plafond à vérifier.
+      cap: step.replay?.maxPerReview ?? Number.POSITIVE_INFINITY,
+      replay: step.replay && replayer(deps, outputs, step.replay),
     };
     const outcomes =
       built && checked
@@ -782,9 +826,9 @@ export const toolDependencies =
 export const SOURCE_MAX_BYTES = 1_048_576;
 
 /**
- * Le chemin d'un fichier ou d'un dossier du worktree, relatif à sa racine, tel que le système de fichiers le nomme :
- * `realpathSync.native` suit les liens et rend la casse du disque (un volume macOS ne la distingue pas, mesuré) ; `''`
- * pour la racine, `undefined` pour ce qui est absent ou hors du worktree.
+ * Le chemin d'un fichier ordinaire du worktree, relatif à sa racine, tel que le système de fichiers le nomme :
+ * `realpathSync.native` suit les liens et rend la casse du disque (un volume macOS ne la distingue pas, mesuré) ;
+ * `undefined` pour ce qui est absent, hors du worktree ou n'est pas un fichier. C'est ce nom que le rejeu passe au lanceur.
  */
 const sourceLocator =
   (cwd: string) =>
@@ -792,8 +836,8 @@ const sourceLocator =
     try {
       const root = realpathSync.native(cwd);
       const real = realpathSync.native(resolve(cwd, path));
-      if (real === root) return '';
-      if (real.startsWith(root + sep)) return relative(root, real).split(sep).join('/');
+      if (real.startsWith(root + sep) && statSync(real).isFile())
+        return relative(root, real).split(sep).join('/');
     } catch {
       // Absent, ou illisible pour ce processus.
     }

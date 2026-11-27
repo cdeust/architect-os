@@ -133,6 +133,8 @@ interface Step {
   missing: Set<string>;
   /** The files of the launcher that a scenario replaces, by path. */
   replaced: Map<string, string>;
+  /** The files of the worktree that `locateSource` cannot name, though `readSource` reads them. */
+  unlocated: Set<string>;
   /** The files that the build session rewrites in the step folder while it runs. */
   rewrites: { file: string; content: string }[];
   finished: boolean;
@@ -177,6 +179,7 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
     rewrites: [],
     missing: new Set(),
     replaced: new Map(),
+    unlocated: new Set(),
     finished: false,
     stdout: '',
     stderr: '',
@@ -455,15 +458,11 @@ Given('the step has {string} admission evidence', function (reason: string) {
   step(this).refusedAdmission = reason;
 });
 
-/** The in-memory `locateSource`: a file by its key, a directory by the prefix of its files' keys, the root by ''. */
+/** The in-memory `locateSource`: a file by its key; nothing else is a file. */
 const memoryLocator =
   (source: ReadonlyMap<string, string>) =>
   (path: string): string | undefined =>
-    path === '.'
-      ? ''
-      : source.has(path) || [...source.keys()].some((key) => key.startsWith(`${path}/`))
-        ? path
-        : undefined;
+    source.has(path) ? path : undefined;
 
 const start = (s: Step, args: string): Promise<void> => {
   const stdout = new PassThrough();
@@ -474,7 +473,7 @@ const start = (s: Step, args: string): Promise<void> => {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
-    locateSource: memoryLocator(s.source),
+    locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     writeFile: (path, content) => writeFileSync(path, content),
     reserveOutputs: () => {
       mkdirSync(s.outputs.retained);
@@ -487,6 +486,11 @@ const start = (s: Step, args: string): Promise<void> => {
       const n = s.checkCalls.length;
       const own = s.checks.behaviours.get(n) ?? {};
       gate(s.checks.started, n).resolve();
+      s.checks.running++;
+      s.checks.maxRunning = Math.max(s.checks.maxRunning, s.checks.running);
+      // One turn of the loop: a caller that would start another check meanwhile has started it by now.
+      await turn();
+      s.checks.running--;
       if (own.held) await gate(s.checks.ended, n).promise;
       if (own.failure) throw own.failure;
       s.clock += own.durationMs ?? 0;
@@ -1449,8 +1453,8 @@ const subscriptionBuild = (): Builder => ({
 });
 
 Given(
-  'the step folder holds a step.json with a {word} build, the reviews by dimension {string} and the checks running {string}',
-  function (build: string, reviews: string, checks: string) {
+  'the step folder holds a step.json with a {word} build, the reviews by dimension {string}, the checks {string} and the replay {string}',
+  function (build: string, reviews: string, checks: string, replay: string) {
     const s = step(this);
     if (build === 'subscription') s.fixtureBuilder = subscriptionBuild();
     writeFileSync(
@@ -1463,15 +1467,18 @@ Given(
         ...(checks === 'none'
           ? {}
           : {
-              checks: checks.split(' ').map((pair) => {
-                const [name, runs] = pair.split('=') as [string, string | undefined];
-                return {
-                  name,
-                  command: ['npm', 'run', name],
-                  limitSeconds: 120,
-                  ...(runs === undefined ? {} : { runs: runs.split(',') }),
-                };
-              }),
+              checks: checks
+                .split(' ')
+                .map((name) => ({ name, command: ['npm', 'run', name], limitSeconds: 120 })),
+            }),
+        ...(replay === 'none'
+          ? {}
+          : {
+              replay: {
+                command: ['npx', 'cucumber-js', '--profile', 'replay'],
+                limitSeconds: 60,
+                maxPerReview: Number(replay.replace('cap=', '')),
+              },
             }),
         reviews: reviews.split(' ').map((pair) => {
           const [name, dimension] = pair.split('=') as [string, string];
@@ -1584,3 +1591,32 @@ Then(
 Then('the step summary gives the review {string} no dimension', function (name: string) {
   assert.equal(Object.hasOwn(JSON.parse(step(this).stdout).reviews[name], 'dimension'), false);
 });
+
+Given('the worktree of the step cannot name the file {string}', function (path: string) {
+  step(this).unlocated.add(path);
+});
+
+Then(
+  'the published record of the step {string} hashes the launcher file {string}',
+  function (name: string, file: string) {
+    const record = JSON.parse(step(this).published.get(name)!['record.json']!) as {
+      launcher: Record<string, string>;
+    };
+    assert.ok(Object.hasOwn(record.launcher, file), file);
+  },
+);
+
+Then('at most {int} checks ran at the same time', function (count: number) {
+  assert.equal(step(this).checks.maxRunning, count);
+});
+
+Then(
+  'the published record of the step {string} lists {int} reviews, of which {string} is the verdict of {int}',
+  function (name: string, total: number, verdict: string, count: number) {
+    const { reviews } = JSON.parse(step(this).published.get(name)!['record.json']!) as {
+      reviews: { verdict: string }[];
+    };
+    assert.equal(reviews.length, total);
+    assert.equal(reviews.filter((review) => review.verdict === verdict).length, count);
+  },
+);

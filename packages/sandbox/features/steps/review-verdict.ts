@@ -5,7 +5,8 @@ import { z } from 'zod';
 import {
   blocks,
   criteriaRefusal,
-  findingsRefusal,
+  findingsReplays,
+  replayRefusal,
   parseReviewVerdict,
   scenarioRejection,
   type FindingLevel,
@@ -195,7 +196,7 @@ Given('the worktree feature {string} of the verdict tests', function (path: stri
   this.state['files'] = new Map([
     [path, FEATURE],
     ['features/unlocated.feature', FEATURE],
-    ['undefined/a.feature', FEATURE],
+    ['features/renamed.feature', FEATURE],
     ['src/a.ts', 'export const a = 1;\n'],
   ]);
 });
@@ -211,37 +212,85 @@ Then(
   },
 );
 
-/** A finding of the verdict tests: `<level>` alone, or `<level>+scenario` (found) or `<level>+missing` (absent). */
+/**
+ * A finding of the verdict tests: `<level>` alone, or `<level>+<cited>` citing line 3 of `features/<cited>.feature`,
+ * `features/a.feature` for `scenario`.
+ */
 function finding(spec: string): Record<string, unknown> {
   const [level, cited] = spec.split('+');
   const base = { level, file: 'src/a.ts', line: 1, quote: 'export', reason: 'r' };
   if (cited === undefined) return base;
-  const file =
-    cited === 'odd' ? 'undefined/a.feature' : `features/${cited === 'scenario' ? 'a' : cited}.feature`;
+  const file = `features/${cited === 'scenario' ? 'a' : cited}.feature`;
   return { ...base, scenario: { file, line: 3, step: 'Then the sum is 3' } };
 }
 
+/** The locator of the verdict tests: a path as written, but `unlocated` nowhere and `renamed` under an unsafe name. */
+const locate = (path: string): string | undefined =>
+  path === 'features/unlocated.feature'
+    ? undefined
+    : path === 'features/renamed.feature'
+      ? 'features/a:b.feature'
+      : path;
+
 Then(
-  /^the findings "([^"]*)" with the levels "([^"]*)" and the checks that passed "([^"]*)" are refused with: (.*)$/,
-  function (findings: string, levels: string, passed: string, reason: string) {
+  /^the findings "([^"]*)" with the levels "([^"]*)" and a cap of (\d+) give: (.*)$/,
+  function (findings: string, levels: string, cap: string, result: string) {
     const files = stored<Map<string, string>>(this, 'files');
-    const [ranFile, check] = passed.split('=') as [string, string | undefined];
     const verdict = parseReviewVerdict({
       verdict: 'request_changes',
       findings: findings.split(',').map(finding),
       not_checked: [],
       criteria: [],
     });
-    assert.equal(
-      findingsRefusal(verdict, {
-        levels: levels.split(',') as FindingLevel[],
-        read: (path) => files.get(path),
-        // Every path of the tests is named as written, the root '' and the file cited as `unlocated` not at all.
-        locate: (path) =>
-          path === '.' ? '' : ['features/unlocated.feature', 'missing'].includes(path) ? undefined : path,
-        passed: check === undefined ? [] : [{ check, runs: ranFile.split(',') }],
-      }) ?? 'none',
-      reason,
+    const planned = findingsReplays(
+      verdict,
+      { levels: levels.split(',') as FindingLevel[], read: (path) => files.get(path), locate },
+      Number(cap),
     );
+    const said =
+      'refused' in planned
+        ? planned.refused
+        : planned.replays.length === 0
+          ? 'no replay'
+          : `replay ${planned.replays.map(({ target, finding: n }) => `${target} for ${n}`).join(', ')}`;
+    assert.equal(said, result);
+  },
+);
+
+Then('the scenario file {string} is refused as unsafe before the worktree is read', function (file: string) {
+  const verdict = parseReviewVerdict({
+    verdict: 'request_changes',
+    findings: [{ ...finding('correctness'), scenario: { file, line: 3, step: 'Then the sum is 3' } }],
+    not_checked: [],
+    criteria: [],
+  });
+  const touched: string[] = [];
+  const planned = findingsReplays(
+    verdict,
+    {
+      levels: ['correctness'],
+      read: (path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'),
+      locate: (path) => (touched.push(path), path),
+    },
+    1,
+  );
+  assert.deepEqual(planned, { refused: 'constat 1 : REVIEW_SCENARIO_UNSAFE' });
+  assert.deepEqual(touched, []);
+});
+
+const OUTCOMES: Record<string, { exitCode: number | null; stopped: boolean } | undefined> = {
+  'the exit code 1': { exitCode: 1, stopped: false },
+  'the exit code 2': { exitCode: 2, stopped: false },
+  'the exit code 0': { exitCode: 0, stopped: false },
+  'a stop at its limit': { exitCode: 0, stopped: true },
+  'a signal': { exitCode: null, stopped: false },
+  'no runner': undefined,
+};
+
+Then(
+  /^the replay of finding (\d+) that ends with (.*) is refused with: (.*)$/,
+  function (n: string, outcome: string, reason: string) {
+    assert.ok(outcome in OUTCOMES, outcome);
+    assert.equal(replayRefusal(Number(n), OUTCOMES[outcome]) ?? 'none', reason);
   },
 );
