@@ -63,6 +63,7 @@ Feature: a step gives each phase the entries of the base of errors that concern 
     - E-0002 (understanding, seen in 1 step(s)): asked "a"; understood "d"; correction "c"; rule "r"
     """
     And the published inputs of the step "demo" are its brief, its step file and its question "a", as read
+    And the published record field "errors.shown" is {"scout":["E-0001"],"build":["E-0002"],"review":["E-0002"]}
 
   Scenario: an entry tagged for other steps reaches no brief: the briefs are those of before the base
     Given a step folder
@@ -76,6 +77,19 @@ Feature: a step gives each phase the entries of the base of errors that concern 
     Then the sessions started were "code.json review.json"
     And the step file "build.brief.md" is the same as the step file "brief.md"
     And the step file "review.brief.md" is the same as the step file "brief.md"
+
+  Scenario: a step with no scouts and no reviews records empty shown lists for those phases even when entries exist
+    Given a step folder
+    And the step folder holds a step.json with a build and "no review"
+    And the worktree of the step holds a base of errors whose entries are:
+      | class     | phases | tags | seen |
+      | technique | scout  |      | a    |
+      | technique | build  |      | a    |
+      | technique | review |      | a    |
+    And the build session writes the fixture "build-exact.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the step exits with 0
+    And the published record field "errors.shown" is {"scout":[],"build":["E-0002"],"review":[]}
 
   Scenario: a step without a base of errors in its worktree is refused before any session
     Given a step folder
@@ -91,7 +105,7 @@ Feature: a step gives each phase the entries of the base of errors that concern 
     And the step folder holds a step.json with a build and "a review"
     And the worktree of the step holds the file "reflection/errors.json":
     """
-    {"version":1,"reflected":[],"entries":[]}
+    {"version":1,"reflected":[],"provenance":[],"entries":[]}
     """
     When I run the step with the arguments "<folder>"
     Then the step exits with 2
@@ -106,6 +120,7 @@ Feature: a step gives each phase the entries of the base of errors that concern 
     {
       "version": 2,
       "reflected": [],
+      "provenance": [],
       "entries": []
     }
     """

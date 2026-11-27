@@ -26,6 +26,8 @@ Feature: the counts the README states are the counts of the tree
       | a form that is not in the list           |
       | a count that is not in its phrase        |
       | a count in words given as digits         |
+      | a digits count of twenty or less         |
+      | a count with regex metacharacters        |
       | no fact                                  |
       | a fact twice                             |
 

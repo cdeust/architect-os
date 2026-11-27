@@ -47,9 +47,13 @@ When('the guest computes its reserved binds', function () {
     '    print(json.dumps({"refusal": str(error)}))',
   ].join('\n');
   const out = JSON.parse(
-    execFileSync('python3', ['-I', '-c', script, join(PKG, 'sbx', 'codex-guest.py'), guest.work, EMPTY], {
-      encoding: 'utf8',
-    }),
+    execFileSync(
+      'python3',
+      ['-I', '-B', '-c', script, join(PKG, 'sbx', 'codex-guest.py'), guest.work, EMPTY],
+      {
+        encoding: 'utf8',
+      },
+    ),
   ) as { binds?: string[]; refusal?: string };
   Object.assign(guest, out);
 });

@@ -48,6 +48,18 @@
       "count": "two",
       "form": "words",
       "query": { "name": "watch-sources", "kind": "index" }
+    },
+    {
+      "phrase": "the first reading of the 25 pages",
+      "count": "25",
+      "form": "digits",
+      "query": { "name": "watch-sources", "kind": "page" }
+    },
+    {
+      "phrase": "and of the two indexes",
+      "count": "two",
+      "form": "words",
+      "query": { "name": "watch-sources", "kind": "index" }
     }
   ]
 }

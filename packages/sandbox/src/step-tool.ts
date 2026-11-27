@@ -40,7 +40,14 @@ import {
   renderAcceptance,
   ReviewVerdictSchema,
 } from './review-verdict.js';
-import { ERROR_BASE_PATH, readErrorBase, renderErrors, type ErrorBase, type Phase } from './error-base.js';
+import {
+  ERROR_BASE_PATH,
+  readErrorBase,
+  renderErrors,
+  selectEntries,
+  type ErrorBase,
+  type Phase,
+} from './error-base.js';
 import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
@@ -193,20 +200,41 @@ const outputBound = () => 4000;
 
 type CheckConfig = StepFile['checks'][number];
 
+/**
+ * Un fichier que la réflexion lira : écrit sous `retained`, et son texte gardé par nom, pour que l'enregistrement en
+ * porte l'empreinte (`kept`).
+ */
+function keep(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  kept: Map<string, string>,
+  file: string,
+  value: unknown,
+) {
+  const text = json(value);
+  deps.writeFile(join(outputs.retained, file), text);
+  kept.set(file, text);
+}
+
 /** Un contrôle : joué, sa durée mesurée en secondes entières, son résultat écrit dans `check.<nom>.json`. */
 async function playCheck(
   deps: StepDependencies,
   outputs: StepOutputs,
   config: CheckConfig,
+  kept: Map<string, string>,
 ): Promise<CheckReport> {
   const before = deps.now();
   const outcome = await deps.check(config.command, config.limitSeconds);
   const durationSeconds = Math.round((deps.now() - before) / 1000);
   const { exitCode, stopped, cut, output } = outcome;
-  deps.writeFile(
-    join(outputs.retained, `check.${config.name}.json`),
-    json({ command: config.command, exitCode, stopped, durationSeconds, cut, output }),
-  );
+  keep(deps, outputs, kept, `check.${config.name}.json`, {
+    command: config.command,
+    exitCode,
+    stopped,
+    durationSeconds,
+    cut,
+    output,
+  });
   return { name: config.name, command: config.command, exitCode, stopped, durationSeconds, cut, output };
 }
 
@@ -226,6 +254,7 @@ async function review(
   config: ReviewConfig,
   brief: string,
   acceptance: readonly string[],
+  kept: Map<string, string>,
 ): Promise<ReviewOutcome> {
   const prefix = `review.${config.name}`;
   const session = await play(
@@ -240,7 +269,7 @@ async function review(
   const verdict = sessionSucceeded(session)
     ? verdictOf(session.measure.structuredOutput, acceptance, deps.readSource)
     : invalid('la session n’a pas abouti');
-  deps.writeFile(join(outputs.retained, `${prefix}.verdict.json`), json(verdict.file));
+  keep(deps, outputs, kept, `${prefix}.verdict.json`, verdict.file);
   return { config, verdict, ...session };
 }
 
@@ -395,12 +424,12 @@ const withBlocks = (brief: string, blocks: readonly (string | undefined)[]): str
  * La base d'erreurs du worktree, lue une fois avant toute session : l'empreinte de l'arbre, prise juste avant, la lie à
  * l'admission. Absente ou refusée, l'étape se refuse : une base qu'on ne lit pas n'est pas une base vide.
  */
-function readBase(deps: StepDependencies): ErrorBase {
+function readBase(deps: StepDependencies): { base: ErrorBase; text: string } {
   const text = deps.readSource(ERROR_BASE_PATH);
   if (text === undefined) throw new Refusal(`${ERROR_BASE_PATH} absent du worktree`);
   const base = readErrorBase(text);
   if (typeof base === 'string') throw new Refusal(`${ERROR_BASE_PATH} refusé : ${base}`);
-  return base;
+  return { base, text };
 }
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
@@ -457,9 +486,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     if (deps.steps.exists(name)) throw new Refusal(`l'étape ${name} a déjà un dossier dans steps/`);
     // Pris avant toute session, et les textes lus ici sont ceux que l'hôte publiera : jamais relus à la fin.
     const tree = deps.fingerprint();
-    const base = readBase(deps);
+    const { base, text: baseText } = readBase(deps);
     // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
-    const errors = (phase: Phase) => renderErrors(base, phase, step.tags ?? []);
+    const tags = step.tags ?? [];
+    const errors = (phase: Phase) => renderErrors(base, phase, tags);
+    const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
+    const kept = new Map<string, string>();
     const launcher = launcherFiles(deps.readLauncher, step);
     const startedAt = deps.date();
     const inputs = {
@@ -529,7 +561,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const played: CheckReport[] = [];
     if (built) {
       for (const config of step.checks) {
-        const report = await playCheck(deps, outputs, config);
+        const report = await playCheck(deps, outputs, config, kept);
         played.push(report);
         if (!passed(report)) break;
       }
@@ -544,7 +576,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const outcomes =
       built && checked
         ? await playBounded(step.reviews, step.parallel, (config) =>
-            review(deps, outputs, config, forReviews, step.acceptance ?? []),
+            review(deps, outputs, config, forReviews, step.acceptance ?? [], kept),
           )
         : [];
     const checks = Object.fromEntries(
@@ -616,6 +648,15 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         ...(verdict.criteria.length > 0 ? { criteria: verdict.criteria } : {}),
       })),
       outcome: built && checked && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
+      kept: { run: outputs.run, files: Object.fromEntries(kept) },
+      errors: {
+        text: baseText,
+        shown: {
+          scout: step.scouts.length > 0 ? shown('scout') : [],
+          build: shown('build'),
+          review: outcomes.length > 0 ? shown('review') : [],
+        },
+      },
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     deps.steps.publish(name, { ...inputs, 'record.json': json(stepRecordSchema().parse(record)) });

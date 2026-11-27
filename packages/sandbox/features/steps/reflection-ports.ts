@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -39,9 +50,48 @@ Given('an error base store on disk whose base is a link to a file holding {strin
   this.state['errorStore'] = fileErrorBaseStore(() => join(dir, 'errors.json'));
 });
 
+Given(
+  'an error base store on disk whose reflection folder is a link to another folder holding {string}',
+  function (text: string) {
+    const dir = scratch(this);
+    const outside = join(dir, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'errors.json'), text);
+    symlinkSync(outside, join(dir, 'reflection'));
+    this.state['errorStoreOutside'] = outside;
+    this.state['errorStore'] = fileErrorBaseStore(() => join(dir, 'reflection', 'errors.json'));
+  },
+);
+
+Then(
+  'replacing the error base store with {string} is refused and the linked folder stays {string}',
+  function (text: string, expected: string) {
+    assert.throws(
+      () => storeOf(this).replace(text),
+      (error: NodeJS.ErrnoException) => error.code === 'ELOOP' || error.code === 'ENOTDIR',
+    );
+    const outside = stored<string>(this, 'errorStoreOutside');
+    assert.equal(readFileSync(join(outside, 'errors.json'), 'utf8'), expected);
+    assert.deepEqual(readdirSync(outside), ['errors.json']);
+  },
+);
+
 When('the error base store is replaced with {string}', function (text: string) {
   storeOf(this).replace(text);
 });
+
+When(
+  'the error base store is replaced with {string} without leaking a file descriptor',
+  function (text: string) {
+    const dir = stored<string>(this, 'errorStoreDir');
+    const before = openSync(dir, 'r');
+    closeSync(before);
+    storeOf(this).replace(text);
+    const after = openSync(dir, 'r');
+    closeSync(after);
+    assert.equal(after, before, 'file descriptor leaked across replace()');
+  },
+);
 
 Then('the error base store gives nothing', function () {
   assert.equal(storeOf(this).read(), undefined);
@@ -88,7 +138,7 @@ Given(
     if (where === 'in') {
       this.state['reflectionSources'] = new InMemoryReflectionSources(
         new Map(),
-        new Map([[step, [...names].sort().map((run) => new Map([[file, run]]))]]),
+        new Map([[step, new Map(names.map((run) => [run, new Map([[file, run]])]))]]),
       );
       return;
     }
@@ -161,19 +211,36 @@ Then('the reflection sources give nothing for {string} of {string}', function (f
   assert.equal(sourcesOf(this).stepFile(step, file as StepFileName), undefined);
 });
 
+Given('reflection sources on disk whose kept run {string} is a link', function (run: string) {
+  const { dir, state } = disk(this);
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  const outside = join(dir, 'outside-run');
+  mkdirSync(join(outside, 'demo'), { recursive: true, mode: 0o700 });
+  writeFileSync(join(outside, 'demo', 'review.quality.verdict.json'), 'outside', { mode: 0o600 });
+  symlinkSync(outside, join(state, run));
+});
+
 Then(
-  'the reflection sources give {int} attempts of {string}, one of them holding {string} for {string}',
-  function (count: number, step: string, text: string, file: string) {
-    const attempts = sourcesOf(this).attempts(step);
-    assert.equal(attempts.length, count);
-    assert.ok(attempts.some((read) => read(file) === text));
+  'the reflection sources give {string} for {string} of run {string} of {string}',
+  function (text: string, file: string, run: string, step: string) {
+    const attempt = sourcesOf(this).attempt(run, step);
+    assert.ok(attempt !== undefined, `no attempt for ${run}/${step}`);
+    assert.equal(attempt(file), text);
   },
 );
 
-Then('the first attempt of {string} gives nothing for {string}', function (step: string, file: string) {
-  assert.equal(sourcesOf(this).attempts(step)[0]!(file), undefined);
-});
+Then(
+  'the attempt of run {string} of {string} gives nothing for {string}',
+  function (run: string, step: string, file: string) {
+    const attempt = sourcesOf(this).attempt(run, step);
+    assert.ok(attempt !== undefined, `no attempt for ${run}/${step}`);
+    assert.equal(attempt(file), undefined);
+  },
+);
 
-Then('the reflection sources give {int} attempts of {string}', function (count: number, step: string) {
-  assert.equal(sourcesOf(this).attempts(step).length, count);
-});
+Then(
+  'the reflection sources give no attempt for run {string} of {string}',
+  function (run: string, step: string) {
+    assert.equal(sourcesOf(this).attempt(run, step), undefined);
+  },
+);

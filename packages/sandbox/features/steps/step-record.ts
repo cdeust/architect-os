@@ -472,6 +472,18 @@ Then('the schema of the record refuses it', function () {
   assert.equal(stepRecordSchema().safeParse(stored(this, 'schemaRecord')).success, false);
 });
 
+Then(
+  'the schema of the record refuses it at path {string} with {string}',
+  function (path: string, message: string) {
+    const parsed = stepRecordSchema().safeParse(stored(this, 'schemaRecord'));
+    assert.equal(parsed.success, false);
+    assert.ok(
+      parsed.error.issues.some((issue) => issue.path.join('.') === path && issue.message === message),
+      JSON.stringify(parsed.error.issues),
+    );
+  },
+);
+
 Then('the schema of the record accepts it', function () {
   assert.equal(stepRecordSchema().safeParse(stored(this, 'schemaRecord')).success, true);
 });

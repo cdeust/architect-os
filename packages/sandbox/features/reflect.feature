@@ -17,7 +17,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     Then the reflection exits with 0
     And the base of errors written by the reflection is:
       """
-      {"version":1,"reflected":["demo"],"entries":[{"id":"E-0001","class":"technique","phases":["build"],"tags":["gate"],"defect":"a literal at module level","rule":"build schemas in functions","foundBy":"a review","cause":"habit","seen":["demo"]}]}
+      {"version":1,"reflected":["demo"],"provenance":[{"step":"demo","promptSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","model":"claude-opus-5-5","costUsd":0.25}],"entries":[{"id":"E-0001","class":"technique","phases":["build"],"tags":["gate"],"defect":"a literal at module level","rule":"build schemas in functions","foundBy":"a review","cause":"habit","seen":["demo"]}]}
       """
     And the reflection printed "{\"outcome\":\"appended\",\"step\":\"demo\",\"appended\":[\"E-0001\"],\"recurred\":[],\"rejected\":[],\"owed\":[],\"open\":0,\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
 
@@ -35,7 +35,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     Then the reflection exits with 0
     And the base of errors written by the reflection is:
       """
-      {"version":1,"reflected":["demo"],"entries":[]}
+      {"version":1,"reflected":["demo"],"provenance":[{"step":"demo","promptSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","model":"claude-opus-5-5","costUsd":0.25}],"entries":[]}
       """
 
   Scenario: an error seen again in a second step owes a check: the proposed check is printed, never written, and the gate turns red
@@ -114,6 +114,13 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     When the reflection runs with the arguments "demo"
     Then every heading of the reflection material is one the host writes
 
+  Scenario: U+2028, U+2029 and NEL in the brief or kept verdict are escaped in the material
+    Given the kept verdict of "quality" has a finding whose reason is "a\u2028b\u2029c\u0085d"
+    And the reflection session proposes nothing
+    When the reflection runs with the arguments "demo"
+    Then the reflection exits with 0
+    And the reflection material has no raw Unicode line separators and holds their escapes
+
   Scenario: a step refused by a failed check is read through that check
     Given a reflection on the step "demo", refused by the failed check "types", configured with "claude-opus-5-5" at "high" for 600 seconds
     And the reflection session proposes:
@@ -139,6 +146,17 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     When the reflection runs with the arguments "demo"
     Then the reflection exits with 1
     And the reflection printed "{\"outcome\":\"invalid\",\"step\":\"demo\",\"reason\":\"REFLECTION_BASE_FULL\",\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
+    And the base of errors is as it was before the reflection
+
+  Scenario: a recurrence on an entry already seen in 64 steps is refused by name: nothing is applied
+    Given the base of errors before the reflection holds the technique entry "E-0001" already seen in 64 steps
+    And the reflection session proposes:
+      """
+      {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.0"]}],"checks":[],"open":[]}
+      """
+    When the reflection runs with the arguments "demo"
+    Then the reflection exits with 1
+    And the reflection printed "{\"outcome\":\"invalid\",\"step\":\"demo\",\"reason\":\"REFLECTION_SEEN_FULL\",\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
     And the base of errors is as it was before the reflection
 
   Scenario Outline: a session that does not end well changes nothing: <how>
@@ -180,6 +198,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
       | no base of errors                               | demo      | REFLECTION_BASE_MISSING     |
       | a base of errors the schema refuses             | demo      | REFLECTION_BASE_REFUSED     |
       | the step already reflected                      | demo      | REFLECTION_ALREADY_DONE     |
+      | a base with 4096 reflected steps                | demo      | REFLECTION_HISTORY_FULL     |
       | a base of 64 entries                            | demo      | REFLECTION_BASE_FULL        |
       | no brief in the step folder                     | demo      | REFLECTION_STEP_MISSING     |
       | no step file in the step folder                 | demo      | REFLECTION_STEP_MISSING     |
@@ -191,33 +210,35 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
       | a record of a step that passed                  | demo      | REFLECTION_STEP_PASSED      |
       | a step file the schema refuses, hashed          | demo      | REFLECTION_STEP_REFUSED     |
       | a step file without reflection, hashed          | demo      | REFLECTION_UNCONFIGURED     |
+      | a record without kept hashes                    | demo      | REFLECTION_KEPT_UNBOUND     |
       | no kept attempt                                 | demo      | REFLECTION_KEPT_MISSING     |
-      | a kept verdict with another verdict             | demo      | REFLECTION_KEPT_MISSING     |
-      | a kept verdict with another count of findings   | demo      | REFLECTION_KEPT_MISSING     |
-      | a kept verdict that is not JSON                 | demo      | REFLECTION_KEPT_MISSING     |
-      | no kept verdict                                 | demo      | REFLECTION_KEPT_MISSING     |
-      | two kept attempts that both agree               | demo      | REFLECTION_KEPT_AMBIGUOUS   |
+      | a kept verdict whose content agrees on count but whose hash differs | demo | REFLECTION_KEPT_MISMATCH |
+      | a kept verdict with another verdict             | demo      | REFLECTION_KEPT_MISMATCH    |
+      | a kept verdict with another count of findings   | demo      | REFLECTION_KEPT_MISMATCH    |
+      | a kept verdict that is not JSON                 | demo      | REFLECTION_KEPT_MISMATCH    |
+      | no kept verdict                                 | demo      | REFLECTION_KEPT_MISMATCH    |
       | a step refused before any review or check       | demo      | REFLECTION_NOTHING_TO_READ  |
 
-  Scenario: of two kept attempts, the one that agrees with the record is read
+  Scenario: of two kept attempts, the run named by the record is read by hash
     Given the reflection session proposes nothing
-    And the reflection is set up with a first kept attempt that disagrees with the record
+    And the reflection is set up with another kept attempt under another run
     When the reflection runs with the arguments "demo"
     Then the reflection exits with 0
 
-  Scenario Outline: a kept check that does not agree with the record is not its attempt: <defect>
+  Scenario Outline: a kept check that does not match the record hash or shape is refused: <defect>
     Given a reflection on the step "demo", refused by the failed check "types", configured with "claude-opus-5-5" at "high" for 600 seconds
     And the reflection session proposes nothing
     And the reflection is set up with <defect>
     When the reflection runs with the arguments "demo"
     Then the reflection exits with 2
-    And the reflection wrote "architect-os reflect: REFLECTION_KEPT_MISSING" on stderr
+    And the reflection wrote "architect-os reflect: REFLECTION_KEPT_MISMATCH" on stderr
 
     Examples:
       | defect                                 |
       | a kept check stopped by its limit      |
       | a kept check that is not JSON          |
       | no kept check                          |
+      | a kept check with a different hash     |
 
   Scenario Outline: a verdict the record counts as invalid is read as invalid, and gives no source even if the record counts a finding: <kept>
     Given a reflection on the step "demo", refused by an invalid verdict of the review "quality", configured with "claude-opus-5-5" at "high" for 600 seconds
@@ -230,7 +251,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     Examples:
       | kept                                   | code                       |
       | nothing more                           | REFLECTION_NOTHING_TO_READ |
-      | a kept verdict that is a valid verdict | REFLECTION_KEPT_MISSING    |
+      | a kept verdict that is a valid verdict | REFLECTION_KEPT_MISMATCH   |
 
   Scenario: the recurrence is reported, and a check is given to the owed entry it names, not to another
     Given the base of errors before the reflection holds the technique entries "E-0001 E-0002" each seen in "old"
@@ -243,13 +264,14 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     And the reflection printed the field "recurred" as ["E-0001","E-0002"]
     And the reflection printed the field "owed" as [{"id":"E-0001"},{"id":"E-0002","proposed":{"name":"e-0002","command":["true"],"limitSeconds":1}}]
 
-  Scenario: a check that passed before the failed one is neither required among the kept files nor a source
+  Scenario: a check that passed before the failed one is hash-verified but is not a source
     Given a reflection on the step "demo", refused by the failed check "types", configured with "claude-opus-5-5" at "high" for 600 seconds
     And the record of the reflected step passed the check "format" before "types"
     And the reflection session proposes nothing
     When the reflection runs with the arguments "demo"
     Then the reflection exits with 0
     And the reflection material gives the sources "check.types"
+    And the reflection material holds only the failed checks "types"
 
   Scenario: the schema of the answer is given in draft-07, and every heading of the material is followed by an empty line
     Given the reflection session proposes nothing

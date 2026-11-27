@@ -10,6 +10,10 @@ import { isStepName } from './step-record.js';
 export const ERROR_BASE_PATH = 'reflection/errors.json';
 /** Au plus 64 entrées : la base est relue au début de chaque phase, elle ne grossit pas sans qu'on l'élague. */
 export const MAX_ENTRIES = 64;
+/** Au plus 64 étapes vues par entrée : une erreur vue deux fois doit déjà un contrôle. */
+export const MAX_SEEN = 64;
+/** Au plus 4096 étapes réfléchies dans la base. */
+export const MAX_REFLECTED = 4096;
 /** Au plus 6 entrées par brief : une phase reçoit ce qui la concerne, jamais toute la base. */
 export const MAX_SHOWN = 6;
 
@@ -59,13 +63,23 @@ export const proposedEntryShapes = () =>
 /** Une entrée de la base : l'identifiant d'abord, puis la classe et ses champs, les étapes où elle a été vue, son contrôle. */
 const entrySchema = () => {
   const [understanding, technique] = proposedEntryShapes();
-  const host = { seen: unique(stepNameSchema(), 64, 1), check: checkSchema().optional() };
+  const host = { seen: unique(stepNameSchema(), MAX_SEEN, 1), check: checkSchema().optional() };
   return z.discriminatedUnion('class', [
     z.strictObject({ id: entryIdSchema(), ...understanding, ...host }),
     z.strictObject({ id: entryIdSchema(), ...technique, ...host }),
   ]);
 };
 export type ErrorEntry = z.infer<ReturnType<typeof entrySchema>>;
+
+/** La provenance d'une réflexion enregistrée par l'hôte : étape, empreinte du prompt, modèle, coût. */
+const provenanceSchema = () =>
+  z.strictObject({
+    step: stepNameSchema(),
+    promptSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    model: line(100),
+    costUsd: z.number().min(0).nullable(),
+  });
+export type ErrorProvenance = z.infer<ReturnType<typeof provenanceSchema>>;
 
 /** L'identifiant de la `n`-ième entrée, à partir de 1. */
 export const entryId = (n: number): string => `E-${String(n).padStart(4, '0')}`;
@@ -74,10 +88,16 @@ export const errorBaseSchema = () =>
   z
     .strictObject({
       version: z.literal(1),
-      reflected: unique(stepNameSchema(), 4096),
+      reflected: unique(stepNameSchema(), MAX_REFLECTED),
+      provenance: z.array(provenanceSchema()).max(MAX_REFLECTED),
       entries: z.array(entrySchema()).max(MAX_ENTRIES),
     })
     .superRefine((base, context) => {
+      if (
+        base.provenance.length !== base.reflected.length ||
+        base.provenance.some((record, index) => record.step !== base.reflected[index])
+      )
+        context.addIssue('provenance does not match reflected steps');
       const reflected = new Set(base.reflected);
       const checks = new Set<string>();
       base.entries.forEach((entry, index) => {
@@ -175,12 +195,15 @@ export function renderErrors(base: ErrorBase, phase: Phase, tags: readonly strin
 
 /**
  * Ce que la porte refuse d'une base valide, à la lumière du dossier `steps/` : une étape réfléchie qui n'y est pas une
- * étape refusée, et une erreur vue dans deux étapes ou plus qui ne porte aucun contrôle (le contrôle dû).
+ * étape refusée, une erreur vue dans deux étapes ou plus qui ne porte aucun contrôle (le contrôle dû), et un contrôle
+ * dont l'argv n'est exécuté par aucune politique d'étape committée.
  * `outcome` rend l'issue de l'enregistrement d'une étape, `undefined` si elle n'a pas de dossier lisible.
+ * `runsCheck` dit si un `step.json` committé exécute exactement cet argv.
  */
 export function baseDefects(
   base: ErrorBase,
   outcome: (step: string) => 'passed' | 'refused' | undefined,
+  runsCheck: (command: readonly string[]) => boolean,
 ): string[] {
   return [
     ...base.reflected.flatMap((step) => {
@@ -188,7 +211,14 @@ export function baseDefects(
       if (found === undefined) return [`${step} has no step folder`];
       return found === 'refused' ? [] : [`${step} is a step that passed`];
     }),
-    ...owedChecks(base).map((entry) => `${entry.id} is seen in ${entry.seen.join(', ')} and has no check`),
+    ...base.entries.flatMap((entry) => {
+      if (entry.seen.length < 2) return [];
+      if (entry.check === undefined)
+        return [`${entry.id} is seen in ${entry.seen.join(', ')} and has no check`];
+      return runsCheck(entry.check.command)
+        ? []
+        : [`${entry.id} check ${entry.check.name} is not run by any committed step policy`];
+    }),
   ];
 }
 

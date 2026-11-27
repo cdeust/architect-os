@@ -14,7 +14,20 @@ import {
 import { Given, Then, When, ROOT, stored } from './helpers.js';
 
 /** A base as an object a scenario can break before it is written in the form of the host. */
-type Raw = { version: number; reflected: string[]; entries: Record<string, unknown>[] };
+type Raw = {
+  version: number;
+  reflected: string[];
+  provenance: Record<string, unknown>[];
+  entries: Record<string, unknown>[];
+};
+
+const provenanceOf = (steps: readonly string[]): Record<string, unknown>[] =>
+  steps.map((step) => ({
+    step,
+    promptSha256: 'c'.repeat(64),
+    model: 'claude-opus-5-5',
+    costUsd: 0.25,
+  }));
 
 const technique = (n: number, seen: string[]): Record<string, unknown> => ({
   id: `E-${String(n).padStart(4, '0')}`,
@@ -32,6 +45,7 @@ const technique = (n: number, seen: string[]): Record<string, unknown> => ({
 export const twoEntryBase = (): Raw => ({
   version: 1,
   reflected: ['a', 'b'],
+  provenance: provenanceOf(['a', 'b']),
   entries: [
     {
       id: 'E-0001',
@@ -75,6 +89,7 @@ const entry = (raw: Raw, n: number) => raw.entries[n]!;
 const BREAKS: Record<string, (raw: Raw) => void> = {
   '65 entries': (raw) => {
     raw.reflected = ['a'];
+    raw.provenance = provenanceOf(['a']);
     raw.entries = Array.from({ length: 65 }, (_, i) => technique(i + 1, ['a']));
   },
   'a rule of 401 characters': (raw) => void (entry(raw, 0)['rule'] = 'r'.repeat(401)),
@@ -108,7 +123,18 @@ const BREAKS: Record<string, (raw: Raw) => void> = {
   'a step seen twice in one entry': (raw) => void (entry(raw, 1)['seen'] = ['a', 'a']),
   'a step name refused': (raw) => void (entry(raw, 1)['seen'] = ['Bad', 'b']),
   'a seen step that no reflection read': (raw) => void (entry(raw, 0)['seen'] = ['c']),
-  'a reflected step twice': (raw) => void (raw.reflected = ['a', 'b', 'a']),
+  'a reflected step twice': (raw) => {
+    raw.reflected = ['a', 'b', 'a'];
+    raw.provenance = provenanceOf(['a', 'b', 'a']);
+  },
+  'provenance missing a reflected step': (raw) => void raw.provenance.pop(),
+  'provenance step out of order': (raw) => void raw.provenance.reverse(),
+  'provenance with a bad prompt hash': (raw) => void (raw.provenance[0]!['promptSha256'] = 'not-a-hash'),
+  'provenance with a prompt hash with a prefix': (raw) =>
+    void (raw.provenance[0]!['promptSha256'] = `x${'c'.repeat(64)}`),
+  'provenance with a prompt hash with a suffix': (raw) =>
+    void (raw.provenance[0]!['promptSha256'] = `${'c'.repeat(64)}x`),
+  'provenance with a negative cost': (raw) => void (raw.provenance[0]!['costUsd'] = -0.1),
   'a check named twice': (raw) =>
     void (entry(raw, 0)['check'] = { name: 'e-0002', command: ['true'], limitSeconds: 1 }),
   'a check without a command': (raw) =>
@@ -116,6 +142,7 @@ const BREAKS: Record<string, (raw: Raw) => void> = {
   '65 seen steps': (raw) => {
     const steps = Array.from({ length: 65 }, (_, i) => `s${i}`);
     raw.reflected = [...raw.reflected, ...steps];
+    raw.provenance = provenanceOf(raw.reflected);
     entry(raw, 1)['seen'] = steps;
   },
   'no check on the entry seen twice': (raw) => void delete entry(raw, 1)['check'],
@@ -137,6 +164,7 @@ Given('a base of errors with {int} technique entries', function (count: number) 
   this.state['rawBase'] = {
     version: 1,
     reflected: ['a'],
+    provenance: provenanceOf(['a']),
     entries: Array.from({ length: count }, (_, i) => technique(i + 1, ['a'])),
   } satisfies Raw;
 });
@@ -145,6 +173,7 @@ Given('a base of errors with one technique entry whose defect is {string}', func
   this.state['rawBase'] = {
     version: 1,
     reflected: ['a'],
+    provenance: provenanceOf(['a']),
     entries: [{ ...technique(1, ['a']), defect, rule: 'a rule' }],
   } satisfies Raw;
 });
@@ -155,6 +184,7 @@ export function baseFromRows(rows: Record<string, string>[]): Raw {
   return {
     version: 1,
     reflected,
+    provenance: provenanceOf(reflected),
     entries: rows.map((row, i) => {
       const words = (cell: string) => (cell === '' ? [] : cell.split(' '));
       const common = {
@@ -184,6 +214,7 @@ When('the base of errors is broken with {}', function (defect: string) {
 
 When('the step {string} is added to the reflected steps of the base of errors', function (name: string) {
   rawOf(this).reflected.push(name);
+  rawOf(this).provenance.push(...provenanceOf([name]));
 });
 
 When('the base of errors is written with {string}', function (defect: string) {
@@ -264,7 +295,11 @@ Then(
   function (cell: string, table: DataTable) {
     const known = outcomes(cell);
     assert.deepEqual(
-      baseDefects(baseOf(this), (name) => known.get(name)),
+      baseDefects(
+        baseOf(this),
+        (name) => known.get(name),
+        () => true,
+      ),
       table.raw().map(([line]) => line!.trim()),
     );
   },
@@ -273,7 +308,26 @@ Then(
 Then('against the outcomes {string} the base of errors has no defect', function (cell: string) {
   const known = outcomes(cell);
   assert.deepEqual(
-    baseDefects(baseOf(this), (name) => known.get(name)),
+    baseDefects(
+      baseOf(this),
+      (name) => known.get(name),
+      () => true,
+    ),
     [],
   );
 });
+
+Then(
+  'against the outcomes {string} with no matching step policy the base of errors has the defects:',
+  function (cell: string, table: DataTable) {
+    const known = outcomes(cell);
+    assert.deepEqual(
+      baseDefects(
+        baseOf(this),
+        (name) => known.get(name),
+        () => false,
+      ),
+      table.raw().map(([line]) => line!.trim()),
+    );
+  },
+);

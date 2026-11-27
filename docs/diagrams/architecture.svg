@@ -194,13 +194,13 @@
   <text x="868" y="1122" data-type-role="brick-text" font-size="17" fill="#57606a">Request an extra opinion on the specification;</text>
   <text x="868" y="1146" data-type-role="brick-text" font-size="17" fill="#57606a">off by default.</text>
 </g>
-<g role="group" aria-label="Reflection · next">
-  <rect x="854" y="1164" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+<g role="group" aria-label="Reflection · ready">
+  <rect x="854" y="1164" width="505" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
   <text x="868" y="1192" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Reflection</text>
-  <rect x="1277" y="1172" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1191" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1220" data-type-role="brick-text" font-size="17" fill="#57606a">Base, npm run reflect and their checks built;</text>
-  <text x="868" y="1244" data-type-role="brick-text" font-size="17" fill="#57606a">owed: the measure, pre-registered, not yet played.</text>
+  <rect x="1277" y="1172" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1312" y="1191" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="868" y="1220" data-type-role="brick-text" font-size="17" fill="#57606a">Hash-bound npm run reflect, provenance and gate</text>
+  <text x="868" y="1244" data-type-role="brick-text" font-size="17" fill="#57606a">checks built; 20-Step measure is a research row.</text>
 </g>
 <g role="group" aria-label="Explorations before Plan · next">
   <rect x="854" y="1262" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>

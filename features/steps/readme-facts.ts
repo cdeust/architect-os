@@ -51,11 +51,18 @@ const factSchema = () =>
         z.strictObject({ name: z.literal('watch-sources'), kind: z.enum(KINDS).optional() }),
       ]),
     })
-    .refine((fact) => new RegExp(`\\b${fact.count}\\b`).test(fact.phrase), {
-      error: 'count not in its phrase',
-    })
-    .refine((fact) => (fact.form === 'words' ? WORDS.includes(fact.count) : /^\d+$/.test(fact.count)), {
-      error: 'count not in its form',
+    .superRefine((fact, context) => {
+      const validForm =
+        fact.form === 'words'
+          ? WORDS.includes(fact.count)
+          : /^\d+$/.test(fact.count) && Number(fact.count) > 20;
+      if (!validForm) {
+        context.addIssue({ code: 'custom', message: 'count not in its form', path: ['count'] });
+        return;
+      }
+      if (!new RegExp(`\\b${fact.count}\\b`).test(fact.phrase)) {
+        context.addIssue({ code: 'custom', message: 'count not in its phrase', path: ['count'] });
+      }
     });
 
 const factsSchema = () =>
@@ -138,6 +145,15 @@ const BREAKS: Record<string, (w: World) => void> = {
   'a count in words given as digits': (w) => {
     first(w)['phrase'] = 'each of the 5 profiles';
     first(w)['count'] = '5';
+  },
+  'a digits count of twenty or less': (w) => {
+    first(w)['phrase'] = 'each of the 20 profiles';
+    first(w)['count'] = '20';
+    first(w)['form'] = 'digits';
+  },
+  'a count with regex metacharacters': (w) => {
+    first(w)['count'] = '.*';
+    first(w)['form'] = 'words';
   },
   'no fact': (w) => void (w.raw.facts = []),
   'a fact twice': (w) => void w.raw.facts.push({ ...first(w) }),

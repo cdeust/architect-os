@@ -13,10 +13,11 @@ Feature: the base of errors owes nothing to the gate
     Then the base of errors owes the gate "<reason>"
 
     Examples:
-      | defect                                                   | reason                                                |
-      | an entry seen in the first two refused steps, no check   | E-0001 is seen in <first>, <second> and has no check |
-      | a reflected step that has no step folder                 | absent-step has no step folder                         |
-      | a reflected step that passed                             | <passed> is a step that passed                         |
+      | defect                                                                        | reason                                                         |
+      | an entry seen in the first two refused steps, no check                        | E-0001 is seen in <first>, <second> and has no check           |
+      | an entry seen in the first two refused steps, with a check no step policy runs | E-0001 check e-0001 is not run by any committed step policy    |
+      | a reflected step that has no step folder                                      | absent-step has no step folder                                 |
+      | a reflected step that passed                                                  | <passed> is a step that passed                                 |
 
   Scenario: a copy whose entry seen twice carries its check owes nothing
     Given a copy of the committed base of errors with an entry seen in the first two refused steps, and its check, read against the step folders of the repository

@@ -16,13 +16,21 @@ Feature: every component of the tree has its group in the image of the architect
     Then the diagram copy is refused, because "<reason>"
 
     Examples:
-      | defect                                             | reason                                                  |
-      | a component added to the tree without its group    | tools/new-tool has no group in the image                |
-      | the attribute of the group of data removed          | data has no group in the image                          |
-      | a group that names a component the tree has not     | the image names modules/gone, which is not a component  |
-      | a component named by two groups                     | gateway is named by 2 groups of the image               |
-      | a component removed from the tree, its group kept   | the image names tools/watch, which is not a component   |
+      | defect                                                        | reason                                                 |
+      | a component added to the tree without its group               | tools/new-tool has no group in the image               |
+      | the attribute of the group of data removed                    | data has no group in the image                         |
+      | the attribute of the group of data moved into an XML comment  | data has no group in the image                         |
+      | a group that names a component the tree has not               | the image names modules/gone, which is not a component |
+      | a component named by two groups                               | gateway is named by 2 groups of the image              |
+      | a component removed from the tree, its group kept             | the image names tools/watch, which is not a component  |
 
-  Scenario: the components are read from the tree: the directories of gateway, data, services, modules, tools, packages
+  Scenario: an empty group naming a component is refused
+    Given the components of the tree and the committed image of the architecture
+    When the diagram copy is broken with an empty group naming data
+    Then the diagram copy is refused, including "a group naming data has no visible element"
+    And the diagram copy is refused, including "data has no group in the image"
+
+  Scenario: the components are read from tracked files via COMPONENT of .dependency-cruiser.cjs and untracked directories are ignored
     Given the components of the tree and the committed image of the architecture
     Then the components of the tree include "gateway data services/memory modules/broker tools/deliver packages/sandbox"
+    And an untracked directory under tools/ is ignored by the component reader

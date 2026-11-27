@@ -37,26 +37,77 @@ const entry = (seen: string[]) => ({
   seen,
 });
 
+/** Every check argv run by at least one committed `steps/<name>/step.json`. */
+function committedCheckCommands(): Set<string> {
+  const commands = new Set<string>();
+  for (const name of readdirSync(STEPS)) {
+    const file = join(STEPS, name, 'step.json');
+    if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) continue;
+    const step = JSON.parse(readFileSync(file, 'utf8')) as { checks?: { command?: string[] }[] };
+    for (const check of step.checks ?? []) {
+      if (Array.isArray(check.command)) commands.add(JSON.stringify(check.command));
+    }
+  }
+  return commands;
+}
+
+const provenanceOf = (steps: readonly string[]) =>
+  steps.map((step) => ({
+    step,
+    promptSha256: 'c'.repeat(64),
+    model: 'claude-opus-5-5',
+    costUsd: 0.25,
+  }));
+
 const COPIES: Record<string, () => unknown> = {
   'an entry seen in the first two refused steps, no check': () => {
     const [first, second] = withOutcome('refused');
-    return { version: 1, reflected: [first, second], entries: [entry([first!, second!])] };
+    const reflected = [first!, second!];
+    return { version: 1, reflected, provenance: provenanceOf(reflected), entries: [entry(reflected)] };
   },
   'an entry seen in the first two refused steps, and its check': () => {
     const [first, second] = withOutcome('refused');
+    const reflected = [first!, second!];
     return {
       version: 1,
-      reflected: [first, second],
+      reflected,
+      provenance: provenanceOf(reflected),
       entries: [
         {
-          ...entry([first!, second!]),
-          check: { name: 'e-0001', command: ['npx', 'cucumber-js', 'features/x.feature'], limitSeconds: 300 },
+          ...entry(reflected),
+          check: { name: 'e-0001', command: ['npx', 'prettier', '--check', '.'], limitSeconds: 300 },
         },
       ],
     };
   },
-  'a reflected step that has no step folder': () => ({ ...committed(), reflected: ['absent-step'] }),
-  'a reflected step that passed': () => ({ ...committed(), reflected: [withOutcome('passed')[0]] }),
+  'an entry seen in the first two refused steps, with a check no step policy runs': () => {
+    const [first, second] = withOutcome('refused');
+    const reflected = [first!, second!];
+    return {
+      version: 1,
+      reflected,
+      provenance: provenanceOf(reflected),
+      entries: [
+        {
+          ...entry(reflected),
+          check: {
+            name: 'e-0001',
+            command: ['npx', 'cucumber-js', 'features/not-in-any-policy.feature'],
+            limitSeconds: 300,
+          },
+        },
+      ],
+    };
+  },
+  'a reflected step that has no step folder': () => ({
+    ...committed(),
+    reflected: ['absent-step'],
+    provenance: provenanceOf(['absent-step']),
+  }),
+  'a reflected step that passed': () => {
+    const step = withOutcome('passed')[0]!;
+    return { ...committed(), reflected: [step], provenance: provenanceOf([step]) };
+  },
   'an unknown field': () => ({ ...committed(), note: 'x' }),
 };
 
@@ -81,7 +132,13 @@ const loaded = (text: string): ErrorBase => {
 };
 
 Then('the base of errors owes the gate nothing', function () {
-  assert.deepEqual(baseDefects(loaded(stored<string>(this, 'gateBase')), outcome), []);
+  const commands = committedCheckCommands();
+  assert.deepEqual(
+    baseDefects(loaded(stored<string>(this, 'gateBase')), outcome, (cmd) =>
+      commands.has(JSON.stringify(cmd)),
+    ),
+    [],
+  );
 });
 
 Then('the base of errors owes the gate {string}', function (reason: string) {
@@ -90,7 +147,13 @@ Then('the base of errors owes the gate {string}', function (reason: string) {
     .replace('<first>', first!)
     .replace('<second>', second!)
     .replace('<passed>', withOutcome('passed')[0]!);
-  assert.deepEqual(baseDefects(loaded(stored<string>(this, 'gateBase')), outcome), [expected]);
+  const commands = committedCheckCommands();
+  assert.deepEqual(
+    baseDefects(loaded(stored<string>(this, 'gateBase')), outcome, (cmd) =>
+      commands.has(JSON.stringify(cmd)),
+    ),
+    [expected],
+  );
 });
 
 Then('the base of errors is refused at the gate, because {string}', function (reason: string) {

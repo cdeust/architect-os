@@ -51,97 +51,131 @@ export function observedTokens(
   return total;
 }
 
+/** Les fichiers gardés qu'un enregistrement doit hacher : un verdict par revue, un résultat par contrôle joué. */
+export function keptFiles(record: {
+  reviews: readonly { name: string }[];
+  checks: readonly { name: string }[];
+}): string[] {
+  return [
+    ...record.reviews.map(({ name }) => `review.${name}.verdict.json`),
+    ...record.checks.map(({ name }) => `check.${name}.json`),
+  ].sort();
+}
+
 export function stepRecordSchema() {
   const commit = () => z.string().regex(/^[0-9a-f]{40}$/);
   const digest = () => z.string().regex(/^[0-9a-f]{64}$/);
   const seconds = () => z.number().int().min(0);
-  return z.strictObject({
-    step: z.string().regex(stepName()),
-    startedAt: z.iso.datetime(),
-    tree: z.strictObject({ commit: commit(), tree: commit(), clean: z.boolean() }),
-    inputs: keyed(/^(brief\.md|step\.json|scout\.[a-z][a-z0-9-]{0,31}\.md)$/, digest()),
-    tickets: ticketsSchema().optional(),
-    admission_sha256: digest().optional(),
-    launcher: keyed(/^(?!.*\.\.)[a-z0-9][a-z0-9./-]*$/, digest()),
-    sessions: z.array(
-      z
-        .strictObject({
-          role: z.enum(['scout', 'build', 'review']),
-          provider: z.enum(['anthropic', 'openai']).optional(),
-          client: z.strictObject({ version: z.string().min(1), sha256: digest() }).optional(),
-          usage: z
-            .strictObject({ inputTokens: seconds().nullable(), outputTokens: seconds().nullable() })
-            .optional(),
-          responses: z
-            .array(
-              z.strictObject({
-                model: codexModelSchema,
-                request: z.int().positive(),
-                terminal: z.enum(['completed', 'failed', 'incomplete', 'interrupted']),
-                inputTokens: seconds().nullable(),
-                outputTokens: seconds().nullable(),
-              }),
+  const ids = () => z.array(z.string().regex(/^E-\d{4}$/)).max(6);
+  return z
+    .strictObject({
+      step: z.string().regex(stepName()),
+      startedAt: z.iso.datetime(),
+      tree: z.strictObject({ commit: commit(), tree: commit(), clean: z.boolean() }),
+      inputs: keyed(/^(brief\.md|step\.json|scout\.[a-z][a-z0-9-]{0,31}\.md)$/, digest()),
+      tickets: ticketsSchema().optional(),
+      admission_sha256: digest().optional(),
+      launcher: keyed(/^(?!.*\.\.)[a-z0-9][a-z0-9./-]*$/, digest()),
+      sessions: z.array(
+        z
+          .strictObject({
+            role: z.enum(['scout', 'build', 'review']),
+            provider: z.enum(['anthropic', 'openai']).optional(),
+            client: z.strictObject({ version: z.string().min(1), sha256: digest() }).optional(),
+            usage: z
+              .strictObject({ inputTokens: seconds().nullable(), outputTokens: seconds().nullable() })
+              .optional(),
+            responses: z
+              .array(
+                z.strictObject({
+                  model: codexModelSchema,
+                  request: z.int().positive(),
+                  terminal: z.enum(['completed', 'failed', 'incomplete', 'interrupted']),
+                  inputTokens: seconds().nullable(),
+                  outputTokens: seconds().nullable(),
+                }),
+              )
+              .optional(),
+            name: z.string().regex(stepName()).optional(),
+            model: z.string().min(1),
+            effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
+            completed: z.boolean(),
+            // Les enregistrements publiés avant la conservation du code de sortie ne portent pas ce champ.
+            exitCode: z.number().int().nonnegative().optional(),
+            stopped: z.boolean(),
+            durationSeconds: seconds(),
+            costUsd: z.number().min(0).nullable(),
+            costByModel: keyed(modelName(), z.number().min(0)),
+          })
+          .refine((session) => {
+            if (session.provider !== 'openai')
+              return session.costUsd !== null && !session.client && !session.usage && !session.responses;
+            if (
+              session.role !== 'build' ||
+              !session.client ||
+              !session.usage ||
+              !session.responses ||
+              session.costUsd !== null
             )
-            .optional(),
-          name: z.string().regex(stepName()).optional(),
-          model: z.string().min(1),
-          effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
-          completed: z.boolean(),
-          // Les enregistrements publiés avant la conservation du code de sortie ne portent pas ce champ.
-          exitCode: z.number().int().nonnegative().optional(),
+              return false;
+            return (
+              codexModelSchema.safeParse(session.model).success &&
+              session.responses.every((r, i) => r.model === session.model && r.request === i + 1) &&
+              session.usage.inputTokens === observedTokens(session.responses, 'inputTokens') &&
+              session.usage.outputTokens === observedTokens(session.responses, 'outputTokens') &&
+              (!session.completed ||
+                (session.responses.length > 0 && session.responses.every((r) => r.terminal === 'completed')))
+            );
+          }),
+      ),
+      checks: z.array(
+        z.strictObject({
+          name: z.string().regex(stepName()),
+          passed: z.boolean(),
           stopped: z.boolean(),
           durationSeconds: seconds(),
-          costUsd: z.number().min(0).nullable(),
-          costByModel: keyed(modelName(), z.number().min(0)),
-        })
-        .refine((session) => {
-          if (session.provider !== 'openai')
-            return session.costUsd !== null && !session.client && !session.usage && !session.responses;
-          if (
-            session.role !== 'build' ||
-            !session.client ||
-            !session.usage ||
-            !session.responses ||
-            session.costUsd !== null
-          )
-            return false;
-          return (
-            codexModelSchema.safeParse(session.model).success &&
-            session.responses.every((r, i) => r.model === session.model && r.request === i + 1) &&
-            session.usage.inputTokens === observedTokens(session.responses, 'inputTokens') &&
-            session.usage.outputTokens === observedTokens(session.responses, 'outputTokens') &&
-            (!session.completed ||
-              (session.responses.length > 0 && session.responses.every((r) => r.terminal === 'completed')))
-          );
         }),
-    ),
-    checks: z.array(
-      z.strictObject({
-        name: z.string().regex(stepName()),
-        passed: z.boolean(),
-        stopped: z.boolean(),
-        durationSeconds: seconds(),
-      }),
-    ),
-    reviews: z.array(
-      z.strictObject({
-        name: z.string().regex(stepName()),
-        verdict: z.enum(['accept', 'request_changes', 'invalid']),
-        findings: seconds(),
-        // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
-        criteria: z
-          .array(
-            z.strictObject({
-              id: z.string().regex(/^AC-\d{1,9}$/),
-              status: z.enum(['met', 'unmet', 'not_established']),
-            }),
-          )
-          .min(1)
-          .optional(),
-      }),
-    ),
-    outcome: z.enum(['passed', 'refused']),
-  });
+      ),
+      reviews: z.array(
+        z.strictObject({
+          name: z.string().regex(stepName()),
+          verdict: z.enum(['accept', 'request_changes', 'invalid']),
+          findings: seconds(),
+          // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
+          criteria: z
+            .array(
+              z.strictObject({
+                id: z.string().regex(/^AC-\d{1,9}$/),
+                status: z.enum(['met', 'unmet', 'not_established']),
+              }),
+            )
+            .min(1)
+            .optional(),
+        }),
+      ),
+      outcome: z.enum(['passed', 'refused']),
+      // Les fichiers gardés sous `state/steps/<run>/<étape>/`, par leur empreinte : la réflexion ne lit que ceux-là.
+      // Absent des enregistrements publiés avant la base d'erreurs.
+      kept: z
+        .strictObject({
+          run: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+          files: z.record(z.string(), digest()),
+        })
+        .optional(),
+      // La base d'erreurs lue avant toute session, par son empreinte, et les entrées que chaque phase a reçues.
+      errors: z
+        .strictObject({
+          sha256: digest(),
+          shown: z.strictObject({ scout: ids(), build: ids(), review: ids() }),
+        })
+        .optional(),
+    })
+    .refine(
+      (record) =>
+        record.kept === undefined ||
+        JSON.stringify(Object.keys(record.kept.files).sort()) === JSON.stringify(keptFiles(record)),
+      { error: 'kept files differ from the reviews and checks', path: ['kept'] },
+    );
 }
 export type StepRecord = z.infer<ReturnType<typeof stepRecordSchema>>;
 
@@ -191,6 +225,10 @@ export interface RecordParts {
   checks: readonly { name: string; passed: boolean; stopped: boolean; durationSeconds: number }[];
   reviews: StepRecord['reviews'];
   outcome: StepRecord['outcome'];
+  /** Le texte de chaque fichier gardé, par nom, et le run qui les garde. */
+  kept?: { run: string; files: Readonly<Record<string, string>> };
+  /** Le texte de la base lue, et les identifiants des entrées données à chaque phase. */
+  errors?: { text: string; shown: { scout: string[]; build: string[]; review: string[] } };
 }
 
 function digests(texts: Readonly<Record<string, string>>): Record<string, string> {
@@ -234,5 +272,16 @@ export function buildRecord(parts: RecordParts): StepRecord {
     })),
     reviews: parts.reviews,
     outcome: parts.outcome,
+    ...(parts.kept ? { kept: { run: parts.kept.run, files: sortedDigests(parts.kept.files) } } : {}),
+    ...(parts.errors ? { errors: { sha256: sha256(parts.errors.text), shown: parts.errors.shown } } : {}),
   };
+}
+
+/** Les empreintes des textes, les noms triés. */
+function sortedDigests(texts: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.keys(texts)
+      .sort()
+      .map((file) => [file, sha256(texts[file]!)]),
+  );
 }

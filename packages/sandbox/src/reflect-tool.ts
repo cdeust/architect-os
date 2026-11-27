@@ -3,11 +3,19 @@
 // la donne à une session en lecture seule (`reflect.json`, profil `reviewer`, modèle de la `reflection` de son
 // `step.json`), valide sa sortie structurée et réécrit la base d'erreurs du worktree. La session n'écrit rien : ni la
 // base, ni un identifiant, ni le nom d'une étape. `reflect.ts` ne fait que lui passer le processus.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { failureReporter, type CodeProcess } from './code-tool.js';
 import type { StepSession } from './builder.js';
-import { ERROR_BASE_PATH, MAX_ENTRIES, readErrorBase, serializeErrorBase } from './error-base.js';
+import {
+  ERROR_BASE_PATH,
+  MAX_ENTRIES,
+  MAX_REFLECTED,
+  readErrorBase,
+  serializeErrorBase,
+} from './error-base.js';
 import { measureSession } from './measure.js';
 import {
   applyReflection,
@@ -29,11 +37,15 @@ import { stepFileSchema } from './step-file.js';
 import { isStepName, sha256, stepRecordSchema } from './step-record.js';
 import { codeToolSession, rootOf, SESSION_ARGUMENTS, toolDependencies } from './step-tool.js';
 
+const PKG = fileURLToPath(new URL('..', import.meta.url));
+
 export interface ReflectDependencies {
   /** Les arguments après le nom du script. */
   readonly arguments: readonly string[];
   readonly sources: ReflectionSources;
   readonly store: ErrorBaseStore;
+  /** L'empreinte SHA-256 du prompt système de la réflexion dans le lanceur. */
+  readonly promptSha256: () => string;
   readonly session: StepSession;
   readonly stdout: Writable;
   readonly stderr: Writable;
@@ -53,6 +65,7 @@ function prepare(deps: ReflectDependencies) {
   const base = readErrorBase(text);
   if (typeof base === 'string') throw new Refusal('REFLECTION_BASE_REFUSED');
   if (base.reflected.includes(step)) throw new Refusal('REFLECTION_ALREADY_DONE');
+  if (base.reflected.length >= MAX_REFLECTED) throw new Refusal('REFLECTION_HISTORY_FULL');
   if (base.entries.length >= MAX_ENTRIES) throw new Refusal('REFLECTION_BASE_FULL');
   const brief = deps.sources.stepFile(step, 'brief.md');
   const stepText = deps.sources.stepFile(step, 'step.json');
@@ -72,21 +85,29 @@ function prepare(deps: ReflectDependencies) {
   if (!stepFile.success) throw new Refusal('REFLECTION_STEP_REFUSED');
   const session = stepFile.data.reflection;
   if (session === undefined) throw new Refusal('REFLECTION_UNCONFIGURED');
-  const kept = deps.sources
-    .attempts(step)
-    .map((read) => keptFor(record.data, read))
-    .filter((found) => found !== undefined);
-  if (kept.length === 0) throw new Refusal('REFLECTION_KEPT_MISSING');
-  if (kept.length > 1) throw new Refusal('REFLECTION_KEPT_AMBIGUOUS');
+  if (record.data.kept === undefined) throw new Refusal('REFLECTION_KEPT_UNBOUND');
+  const read = deps.sources.attempt(record.data.kept.run, step);
+  if (read === undefined) throw new Refusal('REFLECTION_KEPT_MISSING');
+  const kept = keptFor(record.data, record.data.kept.files, read);
+  if (kept === undefined) throw new Refusal('REFLECTION_KEPT_MISMATCH');
   const sources = sourcesOf(record.data);
   if (sources.length === 0) throw new Refusal('REFLECTION_NOTHING_TO_READ');
-  return { step, base, brief, record: record.data, session, kept: kept[0]!, sources };
+  return {
+    step,
+    base,
+    brief,
+    record: record.data,
+    session,
+    kept,
+    sources,
+    promptSha256: deps.promptSha256(),
+  };
 }
 
 /** Une réflexion ; son code de sortie : 0 (base réécrite), 1 (sortie invalide ou plafond atteint), 2 (refus, échec). */
 export async function runReflect(deps: ReflectDependencies): Promise<number> {
   try {
-    const { step, base, brief, record, session, kept, sources } = prepare(deps);
+    const { step, base, brief, record, session, kept, sources, promptSha256 } = prepare(deps);
     const chunks: Buffer[] = [];
     const { exitCode, stopped } = await deps.session(
       'reflect.json',
@@ -112,8 +133,13 @@ export async function runReflect(deps: ReflectDependencies): Promise<number> {
     if (!passed({ exitCode, stopped }) || !measure.completed) return refused('REFLECTION_SESSION_FAILED');
     const reflection = reflectionSchema().safeParse(measure.structuredOutput);
     if (!reflection.success) return refused('REFLECTION_OUTPUT_REFUSED');
-    const applied = applyReflection(base, step, sources, reflection.data);
-    if (applied === undefined) return refused('REFLECTION_BASE_FULL');
+    const applied = applyReflection(
+      base,
+      { step, promptSha256, model: session.model, costUsd: measure.costUsd },
+      sources,
+      reflection.data,
+    );
+    if (typeof applied === 'string') return refused(applied);
     deps.store.replace(serializeErrorBase(applied.base));
     deps.stdout.write(
       json({
@@ -154,6 +180,7 @@ export function reflectDependencies(proc: CodeProcess): ReflectDependencies {
       process.getuid!(),
     ),
     store: fileErrorBaseStore(() => join(worktree(), ERROR_BASE_PATH)),
+    promptSha256: () => sha256(readFileSync(join(PKG, 'prompts', 'reflect.md')).toString()),
     session: codeToolSession(toolDependencies(proc)),
     stdout: proc.stdout,
     stderr: proc.stderr,

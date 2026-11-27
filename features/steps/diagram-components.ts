@@ -1,43 +1,82 @@
 import assert from 'node:assert/strict';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 // The decidable form of « a change of code that leaves its diagram as it was » (journal, §123): every component of
 // the tree is named by one group of the image of the architecture, and every name is a component.
 
-/** The single components and the folders whose entries are components (COMPONENT of .dependency-cruiser.cjs, packages/*). */
-const SINGLE = ['gateway', 'data'];
-const FOLDERS = ['services', 'modules', 'tools', 'packages'];
-
-const directory = (path: string): boolean =>
-  lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
-
-/** The components of the tree at `root`, sorted. */
-export function componentsOf(root: string): string[] {
-  return [
-    ...SINGLE.filter((name) => directory(join(root, name))),
-    ...FOLDERS.flatMap((folder) =>
-      directory(join(root, folder))
-        ? readdirSync(join(root, folder))
-            .filter((name) => !name.startsWith('.') && directory(join(root, folder, name)))
-            .map((name) => `${folder}/${name}`)
-        : [],
-    ),
-  ].sort();
+/** Parse the COMPONENT pattern of .dependency-cruiser.cjs into single components and parent folders (plus packages/*). */
+function componentRoots(root: string): { single: string[]; folders: string[] } {
+  const source = readFileSync(join(root, '.dependency-cruiser.cjs'), 'utf8');
+  const match = /const\s+COMPONENT\s*=\s*'\^\(([^)]+)\)\/'/.exec(source);
+  assert.ok(match, 'COMPONENT pattern not found in .dependency-cruiser.cjs');
+  const single: string[] = [];
+  const folders: string[] = ['packages'];
+  for (const part of match[1]!.split('|')) {
+    if (part.endsWith('/[^/]+')) folders.push(part.slice(0, -'/[^/]+'.length));
+    else single.push(part);
+  }
+  return { single, folders };
 }
 
-/** The component paths each group of the image names, one entry per group. */
-const named = (svg: string): string[][] =>
-  [...svg.matchAll(/<g\b[^>]*\sdata-components="([^"]*)"/g)].map((match) =>
-    (match[1] as string).split(' ').filter((name) => name !== ''),
-  );
+/** The tracked components of the tree at `root`, read from `git ls-files -z` (untracked directories are ignored). */
+export function componentsOf(root: string): string[] {
+  const { single, folders } = componentRoots(root);
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter((entry) => entry !== '');
+  const found = new Set<string>();
+  for (const file of tracked) {
+    const parts = file.split('/');
+    const top = parts[0]!;
+    if (single.includes(top) && parts.length >= 2) {
+      found.add(top);
+    } else if (folders.includes(top) && parts.length >= 3 && !parts[1]!.startsWith('.')) {
+      found.add(`${top}/${parts[1]!}`);
+    }
+  }
+  return [...found].sort();
+}
 
-/** What the gate refuses: a component without its group, a name that is not a component, a component named twice. */
+const SVG_PARSER = [
+  'import json, sys, xml.etree.ElementTree as ET',
+  'SVG = "{http://www.w3.org/2000/svg}"',
+  'VISIBLE = {SVG + tag for tag in ("rect", "path", "text", "line", "polyline", "circle", "ellipse", "polygon")}',
+  'root = ET.fromstring(sys.stdin.read())',
+  'groups = []',
+  'for node in root.iter(SVG + "g"):',
+  '    if "data-components" in node.attrib:',
+  '        names = [n for n in node.attrib["data-components"].split(" ") if n]',
+  '        visible = any(child.tag in VISIBLE for child in node.iter())',
+  '        groups.append({"names": names, "visible": visible})',
+  'print(json.dumps(groups))',
+].join('\n');
+
+interface SvgGroup {
+  names: string[];
+  visible: boolean;
+}
+
+/** The groups of the SVG carrying `data-components`, parsed as XML so comments and text never count. */
+function groupsOf(svg: string): SvgGroup[] {
+  return JSON.parse(
+    execFileSync('python3', ['-I', '-B', '-c', SVG_PARSER], { input: svg, encoding: 'utf8' }),
+  ) as SvgGroup[];
+}
+
+/** What the gate refuses: a component without its group, a name that is not a component, a component named twice, or an empty group. */
 export function diagramDefects(components: readonly string[], svg: string): string[] {
-  const names = named(svg).flat();
+  const groups = groupsOf(svg);
+  const empty = groups
+    .filter((group) => !group.visible)
+    .map((group) => `a group naming ${group.names.join(' ')} has no visible element`);
+  const names = groups.filter((group) => group.visible).flatMap((group) => group.names);
   const count = (name: string) => names.filter((other) => other === name).length;
   return [
+    ...empty,
     ...components.filter((name) => count(name) === 0).map((name) => `${name} has no group in the image`),
     ...[...new Set(names)]
       .filter((name) => !components.includes(name))
@@ -65,6 +104,17 @@ const BREAKS: Record<string, (copy: Copy) => void> = {
   'a component added to the tree without its group': (copy) => void copy.components.push('tools/new-tool'),
   'the attribute of the group of data removed': (copy) =>
     void (copy.svg = copy.svg.replace(' data-components="data"', '')),
+  'the attribute of the group of data moved into an XML comment': (copy) =>
+    void (copy.svg = copy.svg
+      .replace(' data-components="data"', '')
+      .replace(
+        '</svg>',
+        '<!-- <g data-components="data"><rect x="0" y="0" width="1" height="1"/></g> --></svg>',
+      )),
+  'an empty group naming data': (copy) =>
+    void (copy.svg = copy.svg
+      .replace(' data-components="data"', '')
+      .replace('</svg>', '<g data-components="data"><title>empty</title></g></svg>')),
   'a group that names a component the tree has not': (copy) =>
     void (copy.svg = copy.svg.replace('data-components="data"', 'data-components="data modules/gone"')),
   'a component named by two groups': (copy) =>
@@ -89,8 +139,33 @@ Then('the diagram copy is refused, because {string}', function (reason: string) 
   assert.deepEqual(diagramDefects(components, svg), [reason]);
 });
 
+Then('the diagram copy is refused, including {string}', function (reason: string) {
+  const { components, svg } = copyOf(this);
+  const defects = diagramDefects(components, svg);
+  assert.ok(defects.includes(reason), defects.join('\n'));
+});
+
 Then('the components of the tree include {string}', function (names: string) {
   const { components } = copyOf(this);
   for (const name of names.split(' ')) assert.ok(components.includes(name), `${name} is not read`);
   assert.ok(!components.some((name) => name.startsWith('.') || name.includes('/.')));
+});
+
+Then('an untracked directory under tools\\/ is ignored by the component reader', function () {
+  const dir = mkdtempSync(join(tmpdir(), 'aos-diagram-git-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    writeFileSync(
+      join(dir, '.dependency-cruiser.cjs'),
+      readFileSync(join(ROOT, '.dependency-cruiser.cjs'), 'utf8'),
+    );
+    mkdirSync(join(dir, 'tools', 'tracked'), { recursive: true });
+    writeFileSync(join(dir, 'tools', 'tracked', 'index.ts'), 'export {};\n');
+    mkdirSync(join(dir, 'tools', 'untracked'), { recursive: true });
+    writeFileSync(join(dir, 'tools', 'untracked', 'index.ts'), 'export {};\n');
+    execFileSync('git', ['add', '.dependency-cruiser.cjs', 'tools/tracked/index.ts'], { cwd: dir });
+    assert.deepEqual(componentsOf(dir), ['tools/tracked']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

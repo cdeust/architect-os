@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import type { CodeProcess } from '../../src/code-tool.js';
 import { reflectDependencies, type ReflectDependencies } from '../../src/reflect-tool.js';
 import { repoOf } from './runner.js';
-import { Given, Then, When, stored } from './helpers.js';
+import { Given, PKG, Then, When, stored } from './helpers.js';
 
 interface Script {
   exitCode: number;
@@ -26,13 +26,24 @@ interface Script {
   failure?: Error;
 }
 
+const PROMPT_HASH = 'c'.repeat(64);
+const RUN = 'run-a';
+
+const provenanceOf = (steps: readonly string[]) =>
+  steps.map((step) => ({
+    step,
+    promptSha256: PROMPT_HASH,
+    model: 'claude-opus-5-5',
+    costUsd: 0.25,
+  }));
+
 interface Reflect {
   step: string;
   record: Record<string, unknown>;
   stepFile: Record<string, unknown>;
   brief: string;
   files: Partial<Record<StepFileName, string>>;
-  attempts: Map<string, string>[];
+  attempts: Map<string, Map<string, string>>;
   base: unknown;
   baseText?: string | undefined;
   before?: string | undefined;
@@ -104,12 +115,20 @@ const record = (step: string, brief: string, stepText: string, parts: Record<str
 });
 
 /** The folder of the step, its hashes recomputed from what the scenario holds. */
-function publish(r: Reflect): void {
+function publish(r: Reflect, includeKept = true): void {
   const stepText = `${JSON.stringify(r.stepFile, null, 2)}\n`;
+  const kept = r.attempts.get(RUN);
+  const parts: Record<string, unknown> = { ...r.record };
+  if (includeKept && kept !== undefined) {
+    parts['kept'] = {
+      run: RUN,
+      files: Object.fromEntries([...kept.keys()].sort().map((file) => [file, sha256(kept.get(file)!)])),
+    };
+  }
   r.files = {
     'brief.md': r.brief,
     'step.json': stepText,
-    'record.json': `${JSON.stringify(record(r.step, r.brief, stepText, r.record), null, 2)}\n`,
+    'record.json': `${JSON.stringify(record(r.step, r.brief, stepText, parts), null, 2)}\n`,
   };
 }
 
@@ -141,8 +160,8 @@ function setUp(
     },
     brief: '# The brief\n\nDo the thing.\n',
     files: {},
-    attempts: [kept],
-    base: { version: 1, reflected: [], entries: [] },
+    attempts: new Map([[RUN, kept]]),
+    base: { version: 1, reflected: [], provenance: [], entries: [] },
     store: new InMemoryErrorBaseStore(),
     script: {
       exitCode: 0,
@@ -202,10 +221,25 @@ const technique = (n: number, seen: string[]) => ({
 Given(
   'the base of errors before the reflection holds the technique entry {string} seen in {string}',
   function (_id: string, seen: string) {
+    const steps = seen.split(' ');
     reflectOf(this).base = {
       version: 1,
-      reflected: seen.split(' '),
-      entries: [technique(1, seen.split(' '))],
+      reflected: steps,
+      provenance: provenanceOf(steps),
+      entries: [technique(1, steps)],
+    };
+  },
+);
+
+Given(
+  'the base of errors before the reflection holds the technique entry {string} already seen in {int} steps',
+  function (_id: string, count: number) {
+    const steps = Array.from({ length: count }, (_, i) => `s${i}`);
+    reflectOf(this).base = {
+      version: 1,
+      reflected: steps,
+      provenance: provenanceOf(steps),
+      entries: [technique(1, steps)],
     };
   },
 );
@@ -214,6 +248,7 @@ Given('the base of errors before the reflection holds {int} technique entries', 
   reflectOf(this).base = {
     version: 1,
     reflected: ['old'],
+    provenance: provenanceOf(['old']),
     entries: Array.from({ length: count }, (_, i) => technique(i + 1, ['old'])),
   };
 });
@@ -274,7 +309,8 @@ Given(
     const r = reflectOf(this);
     const kept = verdict(2);
     kept.findings[0]!.reason = JSON.parse(`"${reason}"`) as string;
-    r.attempts[0]!.set(`review.${review}.verdict.json`, JSON.stringify(kept));
+    r.attempts.get(RUN)!.set(`review.${review}.verdict.json`, JSON.stringify(kept));
+    publish(r);
   },
 );
 
@@ -282,12 +318,18 @@ const SETUPS: Record<string, (r: Reflect) => void> = {
   'nothing more': () => {},
   'no base of errors': (r) => void (r.base = undefined),
   'a base of errors the schema refuses': (r) =>
-    void (r.baseText = '{"version":2,"reflected":[],"entries":[]}\n'),
-  'the step already reflected': (r) => void (r.base = { version: 1, reflected: ['demo'], entries: [] }),
+    void (r.baseText = '{"version":2,"reflected":[],"provenance":[],"entries":[]}\n'),
+  'the step already reflected': (r) =>
+    void (r.base = { version: 1, reflected: ['demo'], provenance: provenanceOf(['demo']), entries: [] }),
+  'a base with 4096 reflected steps': (r) => {
+    const steps = Array.from({ length: 4096 }, (_, i) => `s${i}`);
+    r.base = { version: 1, reflected: steps, provenance: provenanceOf(steps), entries: [] };
+  },
   'a base of 64 entries': (r) =>
     void (r.base = {
       version: 1,
       reflected: ['old'],
+      provenance: provenanceOf(['old']),
       entries: Array.from({ length: 64 }, (_, i) => technique(i + 1, ['old'])),
     }),
   'no brief in the step folder': (r) => void delete r.files['brief.md'],
@@ -312,29 +354,50 @@ const SETUPS: Record<string, (r: Reflect) => void> = {
     delete r.stepFile['reflection'];
     publish(r);
   },
-  'no kept attempt': (r) => void (r.attempts = []),
-  'a kept verdict with another verdict': (r) =>
-    void r.attempts[0]!.set(
-      'review.quality.verdict.json',
-      JSON.stringify({ ...verdict(2), verdict: 'accept' }),
-    ),
-  'a kept verdict with another count of findings': (r) =>
-    void r.attempts[0]!.set('review.quality.verdict.json', JSON.stringify(verdict(3))),
-  'a kept verdict that is not JSON': (r) => void r.attempts[0]!.set('review.quality.verdict.json', '{'),
-  'no kept verdict': (r) => void r.attempts[0]!.delete('review.quality.verdict.json'),
-  'two kept attempts that both agree': (r) => void r.attempts.push(new Map(r.attempts[0]!)),
+  'a record without kept hashes': (r) => publish(r, false),
+  'no kept attempt': (r) => void r.attempts.clear(),
+  'a kept verdict whose content agrees on count but whose hash differs': (r) => {
+    const forged = verdict(2);
+    forged.findings[0]!.reason = 'tampered after the run';
+    r.attempts.get(RUN)!.set('review.quality.verdict.json', JSON.stringify(forged));
+  },
+  'a kept verdict with another verdict': (r) => {
+    r.attempts
+      .get(RUN)!
+      .set('review.quality.verdict.json', JSON.stringify({ ...verdict(2), verdict: 'accept' }));
+    publish(r);
+  },
+  'a kept verdict with another count of findings': (r) => {
+    r.attempts.get(RUN)!.set('review.quality.verdict.json', JSON.stringify(verdict(3)));
+    publish(r);
+  },
+  'a kept verdict that is not JSON': (r) => {
+    r.attempts.get(RUN)!.set('review.quality.verdict.json', '{');
+    publish(r);
+  },
+  'no kept verdict': (r) => void r.attempts.get(RUN)!.delete('review.quality.verdict.json'),
   'a step refused before any review or check': (r) => {
     r.record = {};
+    r.attempts = new Map([[RUN, new Map()]]);
     publish(r);
-    r.attempts = [new Map()];
   },
-  'a first kept attempt that disagrees with the record': (r) =>
-    void r.attempts.unshift(new Map([['review.quality.verdict.json', JSON.stringify(verdict(1))]])),
-  'a kept check stopped by its limit': (r) => void r.attempts[0]!.set('check.types.json', keptCheck(true)),
-  'a kept check that is not JSON': (r) => void r.attempts[0]!.set('check.types.json', '{'),
-  'no kept check': (r) => void r.attempts[0]!.delete('check.types.json'),
-  'a kept verdict that is a valid verdict': (r) =>
-    void r.attempts[0]!.set('review.quality.verdict.json', JSON.stringify(verdict(0))),
+  'another kept attempt under another run': (r) =>
+    void r.attempts.set('run-other', new Map([['review.quality.verdict.json', JSON.stringify(verdict(1))]])),
+  'a kept check stopped by its limit': (r) => {
+    r.attempts.get(RUN)!.set('check.types.json', keptCheck(true));
+    publish(r);
+  },
+  'a kept check that is not JSON': (r) => {
+    r.attempts.get(RUN)!.set('check.types.json', '{');
+    publish(r);
+  },
+  'no kept check': (r) => void r.attempts.get(RUN)!.delete('check.types.json'),
+  'a kept check with a different hash': (r) =>
+    void r.attempts.get(RUN)!.set('check.types.json', keptCheck().replace('error TS1', 'error TS2')),
+  'a kept verdict that is a valid verdict': (r) => {
+    r.attempts.get(RUN)!.set('review.quality.verdict.json', JSON.stringify(verdict(0)));
+    publish(r);
+  },
 };
 
 Given('the reflection is set up with {}', function (defect: string) {
@@ -355,6 +418,7 @@ When('the reflection runs with the arguments {string}', async function (args: st
     arguments: args === '' ? [] : args.split(' '),
     sources: new InMemoryReflectionSources(new Map([[r.step, r.files]]), new Map([[r.step, r.attempts]])),
     store: r.store,
+    promptSha256: () => PROMPT_HASH,
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
       r.calls.push({ tool, argv, brief, limitSeconds });
       if (r.script.failure) throw r.script.failure;
@@ -427,7 +491,11 @@ Then(
   function (steps: string, defect: string) {
     const refused = new Set(steps.split(' '));
     assert.deepEqual(
-      baseDefects(writtenBase(reflectOf(this)), (name) => (refused.has(name) ? 'refused' : undefined)),
+      baseDefects(
+        writtenBase(reflectOf(this)),
+        (name) => (refused.has(name) ? 'refused' : undefined),
+        () => true,
+      ),
       [defect],
     );
   },
@@ -472,7 +540,7 @@ Then('the reflection material gives the sources {string}', function (sources: st
 Then('the reflection material holds the kept verdict of {string}', function (review: string) {
   const r = reflectOf(this);
   assert.deepEqual(blockOf(call(r).brief, 'Kept verdicts'), {
-    [review]: JSON.parse(r.attempts[0]!.get(`review.${review}.verdict.json`)!),
+    [review]: JSON.parse(r.attempts.get(RUN)!.get(`review.${review}.verdict.json`)!),
   });
   assert.equal(blockOf(call(r).brief, 'Brief of the step'), r.brief);
   assert.deepEqual(blockOf(call(r).brief, 'Base of errors'), []);
@@ -482,8 +550,23 @@ Then('the reflection material holds the kept verdict of {string}', function (rev
 Then('the reflection material holds the kept output of the check {string}', function (check: string) {
   const r = reflectOf(this);
   assert.deepEqual(blockOf(call(r).brief, 'Failed checks'), {
-    [check]: JSON.parse(r.attempts[0]!.get(`check.${check}.json`)!),
+    [check]: JSON.parse(r.attempts.get(RUN)!.get(`check.${check}.json`)!),
   });
+});
+
+Then('the reflection material holds only the failed checks {string}', function (checks: string) {
+  assert.deepEqual(
+    Object.keys(blockOf(call(reflectOf(this)).brief, 'Failed checks') as object),
+    checks.split(' '),
+  );
+});
+
+Then('the reflection material has no raw Unicode line separators and holds their escapes', function () {
+  const brief = call(reflectOf(this)).brief;
+  assert.equal(/[\u2028\u2029\u0085]/.test(brief), false, 'raw Unicode line separator found');
+  assert.ok(brief.includes('\\u2028'), 'missing \\u2028');
+  assert.ok(brief.includes('\\u2029'), 'missing \\u2029');
+  assert.ok(brief.includes('\\u0085'), 'missing \\u0085');
 });
 
 Then('every heading of the reflection material is one the host writes', function () {
@@ -504,10 +587,12 @@ Then('every heading of the reflection material is one the host writes', function
 Given(
   'the base of errors before the reflection holds the technique entries {string} each seen in {string}',
   function (ids: string, seen: string) {
+    const steps = seen.split(' ');
     reflectOf(this).base = {
       version: 1,
-      reflected: seen.split(' '),
-      entries: ids.split(' ').map((_, i) => technique(i + 1, seen.split(' '))),
+      reflected: steps,
+      provenance: provenanceOf(steps),
+      entries: ids.split(' ').map((_, i) => technique(i + 1, steps)),
     };
   },
 );
@@ -520,6 +605,17 @@ Given(
       { name: first, passed: true, stopped: false, durationSeconds: 1 },
       { name: failed, passed: false, stopped: false, durationSeconds: 3 },
     ];
+    r.attempts.get(RUN)!.set(
+      `check.${first}.json`,
+      JSON.stringify({
+        command: ['npx', 'prettier', '--check', '.'],
+        exitCode: 0,
+        stopped: false,
+        durationSeconds: 1,
+        cut: false,
+        output: '',
+      }),
+    );
     publish(r);
   },
 );
@@ -656,9 +752,10 @@ Then(
     const deps = realOf(this).deps!;
     assert.equal(deps.store.read(), base);
     assert.equal(deps.sources.stepFile(step, 'brief.md'), brief);
-    const attempts = deps.sources.attempts(kept);
-    assert.equal(attempts.length, 1);
-    assert.equal(attempts[0]!('review.quality.verdict.json'), 'kept');
+    const attempt = deps.sources.attempt('run-a', kept);
+    assert.ok(attempt !== undefined, 'missing kept attempt');
+    assert.equal(attempt('review.quality.verdict.json'), 'kept');
+    assert.equal(deps.promptSha256(), sha256(readFileSync(join(PKG, 'prompts', 'reflect.md'), 'utf8')));
   },
 );
 

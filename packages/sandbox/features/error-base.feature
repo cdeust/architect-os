@@ -50,6 +50,12 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
       | a step name refused                      | entries.1.seen.0: step name refused          |
       | a seen step that no reflection read      | E-0001 is seen in c, which no reflection read |
       | a reflected step twice                   | reflected: duplicate item                    |
+      | provenance missing a reflected step      | provenance does not match reflected steps    |
+      | provenance step out of order             | provenance does not match reflected steps    |
+      | provenance with a bad prompt hash        | provenance.0.promptSha256: Invalid string    |
+      | provenance with a prompt hash with a prefix | provenance.0.promptSha256: Invalid string |
+      | provenance with a prompt hash with a suffix | provenance.0.promptSha256: Invalid string |
+      | provenance with a negative cost          | provenance.0.costUsd: Too small              |
       | a check named twice                      | E-0002: check e-0002 is named twice          |
       | a check without a command                | entries.1.check.command: Too small           |
       | 65 seen steps                            | entries.1.seen: Too big                      |
@@ -126,3 +132,8 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
     Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
     Then against the outcomes "a=refused b=passed" the base of errors has the defects:
       | b is a step that passed |
+
+  Scenario: a check on a twice-seen entry that no committed step policy runs is a defect
+    Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
+    Then against the outcomes "a=refused b=refused" with no matching step policy the base of errors has the defects:
+      | E-0002 check e-0002 is not run by any committed step policy |

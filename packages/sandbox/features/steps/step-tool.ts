@@ -492,7 +492,7 @@ const start = (s: Step, args: string): Promise<void> => {
     reserveOutputs: () => {
       mkdirSync(s.outputs.retained);
       mkdirSync(s.outputs.streams);
-      return s.outputs;
+      return { ...s.outputs, run: 'r0fixture' };
     },
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
     check: async (command, limitSeconds) => {
