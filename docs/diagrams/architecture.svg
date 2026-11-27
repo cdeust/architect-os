@@ -29,7 +29,7 @@
   <rect x="793.555" y="51" width="18" height="18" rx="3" fill="#fff8e1" stroke="#bf8700"/>
   <text x="819.555" y="66" data-type-role="legend" font-size="17" fill="#57606a">inside an isolation boundary (SRT process or Docker SBX VM)</text>
   <line x1="24" y1="78" x2="1376" y2="78" stroke="#d0d7de"/>
-  <g id="gateway-call" role="group" aria-labelledby="gateway-title">
+  <g data-components="packages/contracts" id="gateway-call" role="group" aria-labelledby="gateway-title">
     <text x="24" y="113" data-type-role="section-title" font-size="25" id="gateway-title" font-weight="600" fill="#1f2328">1 · Serving a call through the native gateway</text>
     <text x="24" y="146" data-type-role="brick-text" font-size="17" fill="#57606a">Modules, data and the broker speak MCP over stdio. Section 3 shows where each process runs.</text>
     <g id="gateway-client" role="group" aria-labelledby="gateway-client-title">
@@ -39,7 +39,7 @@
       <text x="37" y="271" data-type-role="brick-text" font-size="17" fill="#57606a">Bearer token</text>
       <text x="37" y="294" data-type-role="brick-text" font-size="17" fill="#57606a">Recall and remember</text>
     </g>
-    <g id="gateway-service" role="group" aria-labelledby="gateway-service-title">
+    <g data-components="gateway" id="gateway-service" role="group" aria-labelledby="gateway-service-title">
       <rect x="314" y="190" width="407" height="197" rx="6" fill="#f6f8fa" stroke="#0969da"/>
       <text id="gateway-service-title" x="327" y="219" data-type-role="brick-name" font-size="20" font-weight="600" fill="#0969da">Gateway</text>
       <text x="327" y="248" data-type-role="brick-text" font-size="17" fill="#57606a">Authenticates callers, applies quotas and</text>
@@ -51,7 +51,7 @@
       <rect x="642" y="198" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="676" y="215" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-module" role="group" aria-labelledby="gateway-module-title">
+    <g data-components="modules/memory modules/memory-agent" id="gateway-module" role="group" aria-labelledby="gateway-module-title">
       <rect x="854" y="190" width="522" height="155" rx="6" fill="#ffffff" stroke="#bf8700"/>
       <text id="gateway-module-title" x="867" y="219" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Module</text>
       <text x="867" y="248" data-type-role="brick-text" font-size="17" fill="#57606a">Starts on its first call. A tool or agent front end calls</text>
@@ -61,7 +61,7 @@
       <rect x="1297" y="198" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="1331" y="215" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-worker" role="group" aria-labelledby="gateway-worker-title">
+    <g data-components="services/memory" id="gateway-worker" role="group" aria-labelledby="gateway-worker-title">
       <rect x="854" y="387" width="522" height="166" rx="6" fill="#ffffff" stroke="#bf8700"/>
       <text id="gateway-worker-title" x="867" y="416" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Worker</text>
       <text x="867" y="445" data-type-role="brick-text" font-size="17" fill="#57606a">Runs agents/&lt;name&gt;.md once per run and stops with</text>
@@ -72,7 +72,7 @@
       <rect x="1297" y="395" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="1331" y="412" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-data" role="group" aria-labelledby="gateway-data-title">
+    <g data-components="data" id="gateway-data" role="group" aria-labelledby="gateway-data-title">
       <rect x="24" y="448" width="342" height="166" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
       <text id="gateway-data-title" x="37" y="477" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Data</text>
       <text x="37" y="506" data-type-role="brick-text" font-size="17" fill="#57606a">Stores memories, usage and task records.</text>
@@ -83,7 +83,7 @@
       <rect x="287" y="456" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="321" y="473" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-broker" role="group" aria-labelledby="gateway-broker-title">
+    <g data-components="modules/broker" id="gateway-broker" role="group" aria-labelledby="gateway-broker-title">
       <rect x="416" y="448" width="326" height="166" rx="6" fill="#f6f8fa" stroke="#cf222e"/>
       <text id="gateway-broker-title" x="429" y="477" data-type-role="brick-name" font-size="20" font-weight="600" fill="#cf222e">Model broker</text>
       <text x="429" y="506" data-type-role="brick-text" font-size="17" fill="#57606a">Reads its config and optional CA.</text>
@@ -171,14 +171,14 @@
   <text x="50" y="1132" data-type-role="brick-text" font-size="17" fill="#57606a">Host · orchestrator</text>
   <rect x="50" y="1148" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="85" y="1167" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-<g role="group" aria-label="Define v1 · ready">
+<g data-components="tools/define" role="group" aria-label="Define v1 · ready">
   <rect x="269" y="1066" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37"/>
   <text x="283" y="1094" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Define v1</text>
   <rect x="757" y="1074" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="1093" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
   <text x="283" y="1122" data-type-role="brick-text" font-size="17" fill="#57606a">Drive Spec or read Define with optional ticket points.</text>
 </g>
-<g role="group" aria-label="Plan v1 · ready">
+<g data-components="tools/plan" role="group" aria-label="Plan v1 · ready">
   <rect x="269" y="1140" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37"/>
   <text x="283" y="1168" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Plan v1</text>
   <rect x="757" y="1148" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
@@ -199,8 +199,8 @@
   <text x="868" y="1192" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Reflection</text>
   <rect x="1277" y="1172" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
   <text x="1312" y="1191" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1220" data-type-role="brick-text" font-size="17" fill="#57606a">Base of errors and npm run reflect built;</text>
-  <text x="868" y="1244" data-type-role="brick-text" font-size="17" fill="#57606a">owed: the measure and two decidable checks.</text>
+  <text x="868" y="1220" data-type-role="brick-text" font-size="17" fill="#57606a">Base, npm run reflect and their checks built;</text>
+  <text x="868" y="1244" data-type-role="brick-text" font-size="17" fill="#57606a">owed: the measure, pre-registered, not yet played.</text>
 </g>
 <g role="group" aria-label="Explorations before Plan · next">
   <rect x="854" y="1262" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
@@ -390,7 +390,7 @@
   <text x="868" y="2653" data-type-role="brick-text" font-size="17" fill="#57606a">changes; today the orchestrator writes it.</text>
 </g>
 </g>
-<g id="loop-gate" role="group" aria-labelledby="phase-gate">
+<g data-components="tools/test-gate" id="loop-gate" role="group" aria-labelledby="phase-gate">
   <rect x="24" y="2830" width="1352" height="304" rx="6" fill="#ffffff" stroke="#d0d7de"/>
   <rect x="36" y="2844" width="216" height="178" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="50" y="2879" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-gate">7 · Gate</text>
@@ -433,7 +433,7 @@
   <text x="868" y="3111" data-type-role="brick-text" font-size="17" fill="#57606a">run in parallel what shares no port and no file.</text>
 </g>
 </g>
-<g id="loop-delivery" role="group" aria-labelledby="phase-delivery">
+<g data-components="tools/deliver" id="loop-delivery" role="group" aria-labelledby="phase-delivery">
   <rect x="24" y="3160" width="1352" height="313" rx="6" fill="#ffffff" stroke="#d0d7de"/>
   <rect x="36" y="3174" width="216" height="285" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="50" y="3209" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-delivery">8 · Delivery</text>
@@ -509,7 +509,7 @@
     <text x="53" y="1811" data-type-role="brick-text" font-size="17" fill="#57606a">The proxy permits POST /v1/messages and its count_tokens route.</text>
     <text x="53" y="1832" data-type-role="brick-text" font-size="17" fill="#57606a">It records usage per answer and keeps the text out of its logs.</text>
   </g>
-  <g id="host-admission" role="group" aria-labelledby="host-admission-title">
+  <g data-components="tools/runtime" id="host-admission" role="group" aria-labelledby="host-admission-title">
     <rect x="40" y="1850" width="616" height="103" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
     <text x="53" y="1875" id="host-admission-title" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">./aos · admission and launcher</text>
     <rect x="577" y="1857" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
@@ -536,7 +536,7 @@
     <text x="53" y="2195" data-type-role="brick-text" font-size="17" fill="#57606a">Steps (macOS Keychain verified, Linux Secret Service not yet).</text>
   </g>
   </g>
-  <g id="runtime-srt" role="group" aria-labelledby="srt-title">
+  <g data-components="packages/sandbox" id="runtime-srt" role="group" aria-labelledby="srt-title">
     <rect x="692" y="1703" width="684" height="373" rx="8" fill="#fff8e1" stroke="#bf8700"/>
     <text x="705" y="1728" id="srt-title" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">SRT · production Step and gateway processes</text>
   <g id="srt-step-client" role="group" aria-labelledby="srt-step-client-title">
@@ -738,6 +738,7 @@
   <line x1="24" y1="5260.5" x2="1376" y2="5260.5" stroke="#d0d7de"/>
   <text x="24" y="5294.5" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">5 · Facts from the literature, and what the platform holds of Anthropic</text>
   <text x="24" y="5322.5" data-type-role="brick-text" font-size="17" fill="#57606a">tools/evidence (npm run evidence -- ask | verify) · tools/watch (npm run watch -- check | read; every Monday in CI)</text>
+  <g id="evidence-desk" data-components="tools/evidence" role="group" aria-label="The evidence desk">
   <text x="24" y="5360.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The evidence desk (S.1): a fact enters the loop only once verified</text>
   <rect x="24" y="5376.5" width="400" height="370" rx="8" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="38" y="5404.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Host</text>
@@ -798,7 +799,9 @@
   <text x="36" y="5806.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">doi.org · the DOI registry</text>
   <text x="36" y="5832.5" data-type-role="brick-text" font-size="17" fill="#57606a">checked by the verifier, every agency</text>
   <polyline points="224,5746.5 224,5774.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  </g>
   <line x1="24" y1="5880.5" x2="1376" y2="5880.5" stroke="#d0d7de"/>
+  <g id="anthropic-watch" data-components="tools/watch" role="group" aria-label="The watch of Anthropic">
   <text x="24" y="5914.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The watch of Anthropic (1b.9): a source that moved is seen, read and decided</text>
   <rect x="24" y="5932.5" width="440" height="420" rx="8" fill="#fff8e1" stroke="#bf8700"/>
   <text x="38" y="5960.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Anthropic · public, untrusted</text>
@@ -853,4 +856,5 @@
   <text x="36" y="6462.5" data-type-role="brick-text" font-size="17" fill="#57606a">pin moves alone, with the gate as its proof · 5 · record the decision and the reading</text>
   <rect x="1302" y="6372.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="1334" y="6390.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  </g>
 </svg>
