@@ -49,6 +49,7 @@ Then('the host reserves private retained and disposable directories for distinct
       assert.deepEqual(p.allocate(name), {
         retained: join(p.retained, name),
         streams: join(p.streams, name),
+        run: basename(p.retained),
       });
       for (const dir of [p.retained, p.streams, join(p.retained, name), join(p.streams, name)])
         assert.equal(statSync(dir).mode & 0o777, 0o700);

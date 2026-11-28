@@ -48,6 +48,14 @@ import {
   type FindingLevel,
 } from './review-verdict.js';
 import { parseRubric, renderRubric, rubricDimension, rubricFile, type Rubric } from './review-rubric.js';
+import {
+  ERROR_BASE_PATH,
+  readErrorBase,
+  renderErrors,
+  selectEntries,
+  type ErrorBase,
+  type Phase,
+} from './error-base.js';
 import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
 import {
   changedRunnerFiles,
@@ -129,6 +137,8 @@ export interface StepDependencies {
   readonly store: StepStore;
   /** Le répertoire des flux bruts d'une étape réservée dans `store`. */
   readonly streams: (name: string) => string;
+  /** Le nom du run admis d'une étape réservée dans `store`, écrit dans `record.kept.run`. */
+  readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
   readonly check: StepCheck;
@@ -157,7 +167,7 @@ export interface StepDependencies {
 /** Le refus d'une étape avant toute session. */
 class Refusal extends Error {}
 
-const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
+export const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
 
 /** Le schéma du verdict pour `--json-schema` : Claude Code 2.1.325 refuse le `$schema` 2020-12 (mesuré). */
 const verdictSchema = () => JSON.stringify(z.toJSONSchema(ReviewVerdictSchema, { target: 'draft-07' }));
@@ -713,9 +723,23 @@ function sumByModel(parts: readonly Record<string, number>[]): Record<string, nu
   return Object.fromEntries([...total.keys()].sort().map((model) => [model, total.get(model) as number]));
 }
 
-/** Le brief de la construction : celui de l'étape, puis les faits vérifiés des éclaireurs, s'il y en a. */
-const buildBrief = (brief: string, verified: readonly Fact[]): string =>
-  verified.length === 0 ? brief : `${brief.trimEnd()}\n\n${renderFacts(verified)}`;
+/** Un brief suivi de ses blocs, chacun après une ligne vide ; sans bloc, le brief tel quel. */
+const withBlocks = (brief: string, blocks: readonly (string | undefined)[]): string => {
+  const kept = blocks.filter((block) => block !== undefined);
+  return kept.length === 0 ? brief : `${brief.trimEnd()}\n\n${kept.join('\n')}`;
+};
+
+/**
+ * La base d'erreurs du worktree, lue une fois avant toute session : l'empreinte de l'arbre, prise juste avant, la lie à
+ * l'admission. Absente ou refusée, l'étape se refuse : une base qu'on ne lit pas n'est pas une base vide.
+ */
+function readBase(deps: StepDependencies): { base: ErrorBase; text: string } {
+  const text = deps.readSource(ERROR_BASE_PATH);
+  if (text === undefined) throw new Refusal(`${ERROR_BASE_PATH} absent du worktree`);
+  const base = readErrorBase(text);
+  if (typeof base === 'string') throw new Refusal(`${ERROR_BASE_PATH} refusé : ${base}`);
+  return { base, text };
+}
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
 function recorded(
@@ -838,6 +862,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const tree = deps.fingerprint();
     // La branche que la passe avancera, et un départ propre : refusés avant toute session.
     const branch = admitPass(deps.repository, tree);
+    const { base, text: baseText } = readBase(deps);
+    // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
+    const tags = step.tags ?? [];
+    const errors = (phase: Phase) => renderErrors(base, phase, tags);
+    const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
     const launcher = launcherFiles(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
@@ -861,7 +890,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
     const scoutOutcomes = await playBounded(step.scouts, step.parallel, (config, index) =>
-      scout(deps, outputs, config, questions[index] as string),
+      scout(deps, outputs, config, withBlocks(questions[index] as string, [errors('scout')])),
     );
     const scouts = Object.fromEntries(
       scoutOutcomes.map(({ config, measure, completed, exitCode, verified, rejected, open }) => [
@@ -878,10 +907,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         },
       ]),
     );
-    const forBuild = buildBrief(
-      brief,
-      scoutOutcomes.flatMap(({ verified }) => verified),
-    );
+    const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
+    const forBuild = withBlocks(brief, [
+      errors('build'),
+      verifiedFacts.length === 0 ? undefined : renderFacts(verifiedFacts),
+    ]);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -949,13 +979,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         : undefined;
     // Une phase d'entrées inventées qui ne passe pas arrête l'étape comme un contrôle : aucune revue.
     const verified = built && checked && (fresh === undefined || reasonsOf(fresh).length === 0);
-    const appended = [
-      ...(step.acceptance ? [renderAcceptance(step.acceptance)] : []),
-      ...(given.length > 0 ? [renderClaims(given)] : []),
-      ...(played.length > 0 ? [renderChecks(played, outputBound())] : []),
-      ...(fresh === undefined ? [] : [renderFreshOutcomes(fresh.played)]),
-    ];
-    const forReviews = appended.length === 0 ? brief : `${brief.trimEnd()}\n\n${appended.join('\n')}`;
+    const forReviews = withBlocks(brief, [
+      errors('review'),
+      step.acceptance ? renderAcceptance(step.acceptance) : undefined,
+      given.length > 0 ? renderClaims(given) : undefined,
+      played.length > 0 ? renderChecks(played, outputBound()) : undefined,
+      fresh === undefined ? undefined : renderFreshOutcomes(fresh.played),
+    ]);
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
       acceptance: step.acceptance ?? [],
@@ -1073,6 +1103,28 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       })),
       outcome:
         verified && !unreviewed && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
+      kept: {
+        run: deps.run(name),
+        files: {
+          ...Object.fromEntries(
+            played.map((report) => [`check.${report.name}.json`, outputs.state.read('check', report.name)!]),
+          ),
+          ...Object.fromEntries(
+            outcomes.map(({ config }) => [
+              `review.${config.name}.verdict.json`,
+              outputs.state.read('review.verdict', config.name)!,
+            ]),
+          ),
+        },
+      },
+      errors: {
+        text: baseText,
+        shown: {
+          scout: step.scouts.length > 0 ? shown('scout') : [],
+          build: shown('build'),
+          review: outcomes.length > 0 ? shown('review') : [],
+        },
+      },
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
@@ -1343,6 +1395,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     readRunnerFile: runnerFileReader(cwd),
     store,
     streams: (name) => store.streams(name),
+    run: (name) => store.run(name),
     writeFile: (path, content) => writeFileSync(path, content, { flag: 'wx', mode: 0o600 }),
     appendFile: (path, content) => {
       const descriptor = openSync(path, constants.O_APPEND | constants.O_WRONLY | constants.O_NOFOLLOW);

@@ -162,6 +162,16 @@ const DEFECTS: Record<string, (s: Record<string, any>) => unknown> = {
   'a parallel of 9': (s) => (s['parallel'] = 9),
   'a non-integer parallel': (s) => (s['parallel'] = 1.5),
   'a parallel that is a string': (s) => (s['parallel'] = '2'),
+  'a tag twice': (s) => (s['tags'] = ['gate', 'gate']),
+  'nine tags': (s) => (s['tags'] = Array.from({ length: 9 }, (_, i) => `t${i}`)),
+  'a tag with an upper-case letter': (s) => (s['tags'] = ['Gate']),
+  'a tag of 33 characters': (s) => (s['tags'] = [`t${'a'.repeat(32)}`]),
+  'tags that is not a list': (s) => (s['tags'] = 'gate'),
+  'a reflection without a limit': (s) => (s['reflection'] = { model: 'claude-opus-5-5', effort: 'high' }),
+  'a reflection effort not in the list': (s) =>
+    (s['reflection'] = { model: 'claude-opus-5-5', effort: 'huge', limitSeconds: 60 }),
+  'an unknown key in the reflection': (s) =>
+    (s['reflection'] = { model: 'claude-opus-5-5', effort: 'high', limitSeconds: 60, name: 'r' }),
   'an effort not in the list': (s) => (s['build']['effort'] = 'extreme'),
   'a review effort not in list': (s) => (s['reviews'][0]['effort'] = 'extreme'),
   'a review limit of 0': (s) => (s['reviews'][0]['limitSeconds'] = 0),
@@ -562,6 +572,19 @@ Then('the step reviews have the dimensions {string}', function (dimensions: stri
     stored<StepFile>(this, 'step').reviews.map(({ dimension }) => dimension ?? 'none'),
     dimensions.split(' '),
   );
+});
+
+const eightTags = () => Array.from({ length: 8 }, (_, i) => `${'t'.repeat(31)}${i}`);
+const reflection = { model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 };
+
+When('I parse the step file example with eight tags and a reflection', function () {
+  this.state['step'] = parseStepFile({ ...example(), tags: eightTags(), reflection });
+});
+
+Then('the step file keeps its eight tags and its reflection', function () {
+  const step = stored<StepFile>(this, 'step');
+  assert.deepEqual(step.tags, eightTags());
+  assert.deepEqual(step.reflection, reflection);
 });
 
 When('I parse the step file example with fresh inputs', function () {
