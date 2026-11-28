@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { onlyAppended } from '../../src/domain/append-only.js';
+import type { Repository } from '../../src/domain/ports.js';
 import { gitFixture, type GitFixture } from './git-fixture.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
 
@@ -18,6 +20,15 @@ interface Scene {
 }
 
 const scene = (world: DeliverWorld) => world.state['specimenResults'] as Scene;
+
+function appendOnlyHeld(repository: Repository, base: string, head: string, path: string): boolean {
+  if (repository.committedEntries(head, path).some((found) => !found.regular)) return false;
+  return repository
+    .committedEntries(base, path)
+    .every((found) =>
+      onlyAppended(repository.committedFile(base, found.path), repository.committedFile(head, found.path)),
+    );
+}
 
 function commit(fixture: GitFixture, text: string, message: string): string {
   const path = join(fixture.work, RESULTS);
@@ -46,19 +57,23 @@ const CHANGES: Record<string, (text: string) => string> = {
   'rewrites the observation of the replay': () => HEADER + replay('pass'),
   'removes the replay': () => HEADER,
   'rewrites the replay and appends another': () => HEADER + replay('pass') + replay('accept'),
+  'inserts a line before the replay': () => HEADER + replay('inserted') + replay('refuse'),
 };
 
-When(/^a commit (appends .+|rewrites .+|removes .+)$/, function (this: DeliverWorld, change: string) {
-  const { fixture } = scene(this);
-  const before = readFileSync(join(fixture.work, RESULTS), 'utf8');
-  scene(this).head = commit(fixture, CHANGES[change]!(before), 'h1');
-});
+When(
+  /^a commit (appends .+|rewrites .+|removes .+|inserts .+)$/,
+  function (this: DeliverWorld, change: string) {
+    const { fixture } = scene(this);
+    const before = readFileSync(join(fixture.work, RESULTS), 'utf8');
+    scene(this).head = commit(fixture, CHANGES[change]!(before), 'h1');
+  },
+);
 
 Then(
-  'the git adapter counts {int} line removed from the replays between the two commits',
-  function (deleted: number) {
+  /^the append-only check over the git adapter judges the replays (accepted|refused)$/,
+  function (this: DeliverWorld, outcome: string) {
     const { fixture, parent, head } = scene(this);
-    assert.equal(fixture.repository.deletedLines(parent, head!, RESULTS), deleted);
+    assert.equal(appendOnlyHeld(fixture.repository, parent, head!, RESULTS), outcome === 'accepted');
   },
 );
 
@@ -108,9 +123,9 @@ When(/^a commit to the evidence (.+)$/, function (this: DeliverWorld, change: st
 });
 
 Then(
-  'the git adapter counts {int} line removed from the evidence folder between the two commits',
-  function (deleted: number) {
+  /^the append-only check over the git adapter judges the evidence folder (accepted|refused)$/,
+  function (this: DeliverWorld, outcome: string) {
     const { fixture, parent, head } = scene(this);
-    assert.equal(fixture.repository.deletedLines(parent, head!, EVIDENCE), deleted);
+    assert.equal(appendOnlyHeld(fixture.repository, parent, head!, EVIDENCE), outcome === 'accepted');
   },
 );

@@ -2243,11 +2243,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 101,
+        "line": 103,
         "column": 22
       },
       "end": {
-        "line": 101,
+        "line": 103,
         "column": 41
       },
       "mutator": "Regex",
@@ -2257,11 +2257,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 101,
+        "line": 103,
         "column": 22
       },
       "end": {
-        "line": 101,
+        "line": 103,
         "column": 41
       },
       "mutator": "Regex",
@@ -2271,11 +2271,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 104,
+        "line": 106,
         "column": 7
       },
       "end": {
-        "line": 104,
+        "line": 106,
         "column": 31
       },
       "mutator": "ConditionalExpression",
@@ -2285,11 +2285,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 104,
+        "line": 106,
         "column": 75
       },
       "end": {
-        "line": 104,
+        "line": 106,
         "column": 107
       },
       "mutator": "StringLiteral",
@@ -2299,11 +2299,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 106,
+        "line": 108,
         "column": 7
       },
       "end": {
-        "line": 106,
+        "line": 108,
         "column": 24
       },
       "mutator": "ConditionalExpression",
@@ -2313,11 +2313,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 106,
+        "line": 108,
         "column": 68
       },
       "end": {
-        "line": 106,
+        "line": 108,
         "column": 94
       },
       "mutator": "StringLiteral",
@@ -2327,11 +2327,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 109,
+        "line": 111,
         "column": 41
       },
       "end": {
-        "line": 109,
+        "line": 111,
         "column": 47
       },
       "mutator": "StringLiteral",
@@ -2341,11 +2341,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 110,
+        "line": 112,
         "column": 11
       },
       "end": {
-        "line": 112,
+        "line": 114,
         "column": 4
       },
       "mutator": "BlockStatement",
@@ -2355,11 +2355,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 111,
+        "line": 113,
         "column": 28
       },
       "end": {
-        "line": 111,
+        "line": 113,
         "column": 45
       },
       "mutator": "StringLiteral",
@@ -2369,11 +2369,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 111,
+        "line": 113,
         "column": 47
       },
       "end": {
-        "line": 111,
+        "line": 113,
         "column": 79
       },
       "mutator": "StringLiteral",
@@ -2383,11 +2383,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 116,
+        "line": 118,
         "column": 52
       },
       "end": {
-        "line": 116,
+        "line": 118,
         "column": 61
       },
       "mutator": "StringLiteral",
@@ -2397,11 +2397,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 118,
+        "line": 120,
         "column": 66
       },
       "end": {
-        "line": 118,
+        "line": 120,
         "column": 101
       },
       "mutator": "StringLiteral",
@@ -2411,11 +2411,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 126,
+        "line": 128,
         "column": 56
       },
       "end": {
-        "line": 126,
+        "line": 128,
         "column": 73
       },
       "mutator": "StringLiteral",
@@ -2425,11 +2425,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 132,
+        "line": 134,
         "column": 7
       },
       "end": {
-        "line": 132,
+        "line": 134,
         "column": 32
       },
       "mutator": "ConditionalExpression",
@@ -2439,11 +2439,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 132,
+        "line": 134,
         "column": 24
       },
       "end": {
-        "line": 132,
+        "line": 134,
         "column": 32
       },
       "mutator": "StringLiteral",
@@ -2453,11 +2453,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 133,
+        "line": 135,
         "column": 7
       },
       "end": {
-        "line": 133,
+        "line": 135,
         "column": 27
       },
       "mutator": "ConditionalExpression",
@@ -2467,11 +2467,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 133,
+        "line": 135,
         "column": 46
       },
       "end": {
-        "line": 133,
+        "line": 135,
         "column": 76
       },
       "mutator": "ArrowFunction",
@@ -2481,11 +2481,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 134,
+        "line": 136,
         "column": 7
       },
       "end": {
-        "line": 134,
+        "line": 136,
         "column": 21
       },
       "mutator": "ConditionalExpression",
@@ -2495,11 +2495,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 145,
+        "line": 147,
         "column": 55
       },
       "end": {
-        "line": 145,
+        "line": 147,
         "column": 72
       },
       "mutator": "StringLiteral",
@@ -2509,11 +2509,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 154,
+        "line": 156,
         "column": 61
       },
       "end": {
-        "line": 154,
+        "line": 156,
         "column": 87
       },
       "mutator": "ArrowFunction",
@@ -2523,11 +2523,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 158,
+        "line": 160,
         "column": 26
       },
       "end": {
-        "line": 158,
+        "line": 160,
         "column": 60
       },
       "mutator": "ObjectLiteral",
@@ -2537,11 +2537,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 168,
+        "line": 170,
         "column": 32
       },
       "end": {
-        "line": 168,
+        "line": 170,
         "column": 49
       },
       "mutator": "StringLiteral",
@@ -3265,11 +3265,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 268,
+        "line": 271,
         "column": 68
       },
       "end": {
-        "line": 271,
+        "line": 274,
         "column": 8
       },
       "mutator": "BlockStatement",
@@ -3279,11 +3279,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 270,
+        "line": 273,
         "column": 29
       },
       "end": {
-        "line": 270,
+        "line": 273,
         "column": 68
       },
       "mutator": "StringLiteral",
@@ -3293,11 +3293,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 270,
+        "line": 273,
         "column": 70
       },
       "end": {
-        "line": 270,
+        "line": 273,
         "column": 85
       },
       "mutator": "ObjectLiteral",
@@ -3307,11 +3307,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 275,
+        "line": 278,
         "column": 9
       },
       "end": {
-        "line": 275,
+        "line": 278,
         "column": 39
       },
       "mutator": "ConditionalExpression",
@@ -3321,11 +3321,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 275,
+        "line": 278,
         "column": 9
       },
       "end": {
-        "line": 275,
+        "line": 278,
         "column": 39
       },
       "mutator": "ConditionalExpression",
@@ -3335,11 +3335,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 275,
+        "line": 278,
         "column": 9
       },
       "end": {
-        "line": 275,
+        "line": 278,
         "column": 39
       },
       "mutator": "EqualityOperator",
@@ -3349,11 +3349,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 276,
+        "line": 279,
         "column": 13
       },
       "end": {
-        "line": 276,
+        "line": 279,
         "column": 15
       },
       "mutator": "ArrayDeclaration",
@@ -3363,11 +3363,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 277,
+        "line": 280,
         "column": 13
       },
       "end": {
-        "line": 277,
+        "line": 280,
         "column": 100
       },
       "mutator": "ArrayDeclaration",
@@ -3377,11 +3377,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 277,
+        "line": 280,
         "column": 89
       },
       "end": {
-        "line": 277,
+        "line": 280,
         "column": 98
       },
       "mutator": "ArrayDeclaration",
@@ -3391,11 +3391,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 290,
+        "line": 293,
         "column": 39
       },
       "end": {
-        "line": 290,
+        "line": 293,
         "column": 62
       },
       "mutator": "ArrayDeclaration",
@@ -3405,11 +3405,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 309,
+        "line": 312,
         "column": 45
       },
       "end": {
-        "line": 309,
+        "line": 312,
         "column": 49
       },
       "mutator": "BooleanLiteral",
@@ -3419,11 +3419,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 324,
+        "line": 327,
         "column": 41
       },
       "end": {
-        "line": 324,
+        "line": 327,
         "column": 56
       },
       "mutator": "ObjectLiteral",
@@ -3433,11 +3433,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 327,
+        "line": 330,
         "column": 33
       },
       "end": {
-        "line": 327,
+        "line": 330,
         "column": 61
       },
       "mutator": "ArrowFunction",
@@ -3447,11 +3447,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 329,
+        "line": 332,
         "column": 19
       },
       "end": {
-        "line": 329,
+        "line": 332,
         "column": 26
       },
       "mutator": "StringLiteral",
@@ -3461,11 +3461,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 330,
+        "line": 333,
         "column": 24
       },
       "end": {
-        "line": 330,
+        "line": 333,
         "column": 35
       },
       "mutator": "StringLiteral",
@@ -3475,11 +3475,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 341,
+        "line": 344,
         "column": 56
       },
       "end": {
-        "line": 341,
+        "line": 344,
         "column": 58
       },
       "mutator": "StringLiteral",
@@ -3489,11 +3489,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 345,
+        "line": 348,
         "column": 15
       },
       "end": {
-        "line": 347,
+        "line": 350,
         "column": 8
       },
       "mutator": "BlockStatement",
@@ -3503,11 +3503,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 346,
+        "line": 349,
         "column": 27
       },
       "end": {
-        "line": 346,
+        "line": 349,
         "column": 73
       },
       "mutator": "StringLiteral",
@@ -3517,11 +3517,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 348,
+        "line": 351,
         "column": 11
       },
       "end": {
-        "line": 348,
+        "line": 351,
         "column": 36
       },
       "mutator": "ConditionalExpression",
@@ -3531,11 +3531,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 348,
+        "line": 351,
         "column": 11
       },
       "end": {
-        "line": 348,
+        "line": 351,
         "column": 68
       },
       "mutator": "LogicalOperator",
@@ -3545,11 +3545,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 348,
+        "line": 351,
         "column": 40
       },
       "end": {
-        "line": 348,
+        "line": 351,
         "column": 68
       },
       "mutator": "ConditionalExpression",
@@ -3559,11 +3559,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 350,
+        "line": 353,
         "column": 15
       },
       "end": {
-        "line": 352,
+        "line": 355,
         "column": 6
       },
       "mutator": "BlockStatement",
@@ -3573,11 +3573,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 351,
+        "line": 354,
         "column": 7
       },
       "end": {
-        "line": 351,
+        "line": 354,
         "column": 22
       },
       "mutator": "CallExpression",
@@ -3587,11 +3587,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 360,
+        "line": 363,
         "column": 28
       },
       "end": {
-        "line": 360,
+        "line": 363,
         "column": 37
       },
       "mutator": "StringLiteral",
@@ -3601,11 +3601,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 361,
+        "line": 364,
         "column": 45
       },
       "end": {
-        "line": 361,
+        "line": 364,
         "column": 49
       },
       "mutator": "BooleanLiteral",
@@ -3615,11 +3615,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 364,
+        "line": 367,
         "column": 16
       },
       "end": {
-        "line": 364,
+        "line": 367,
         "column": 23
       },
       "mutator": "StringLiteral",
@@ -3629,11 +3629,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 364,
+        "line": 367,
         "column": 25
       },
       "end": {
-        "line": 364,
+        "line": 367,
         "column": 67
       },
       "mutator": "ArrowFunction",
@@ -3643,11 +3643,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 364,
+        "line": 367,
         "column": 38
       },
       "end": {
-        "line": 364,
+        "line": 367,
         "column": 66
       },
       "mutator": "ObjectLiteral",
@@ -3657,11 +3657,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 370,
+        "line": 373,
         "column": 24
       },
       "end": {
-        "line": 370,
+        "line": 373,
         "column": 33
       },
       "mutator": "StringLiteral",
@@ -3671,11 +3671,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 371,
+        "line": 374,
         "column": 28
       },
       "end": {
-        "line": 371,
+        "line": 374,
         "column": 65
       },
       "mutator": "ArrowFunction",
@@ -3685,11 +3685,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 371,
+        "line": 374,
         "column": 55
       },
       "end": {
-        "line": 371,
+        "line": 374,
         "column": 64
       },
       "mutator": "StringLiteral",
@@ -3699,11 +3699,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 374,
+        "line": 377,
         "column": 13
       },
       "end": {
-        "line": 376,
+        "line": 379,
         "column": 4
       },
       "mutator": "BlockStatement",
@@ -3713,11 +3713,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 375,
+        "line": 378,
         "column": 5
       },
       "end": {
-        "line": 375,
+        "line": 378,
         "column": 25
       },
       "mutator": "CallExpression",
@@ -3727,11 +3727,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 388,
+        "line": 391,
         "column": 40
       },
       "end": {
-        "line": 394,
+        "line": 397,
         "column": 6
       },
       "mutator": "ObjectLiteral",
@@ -3741,11 +3741,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 391,
+        "line": 394,
         "column": 17
       },
       "end": {
-        "line": 391,
+        "line": 394,
         "column": 21
       },
       "mutator": "BooleanLiteral",
@@ -3755,11 +3755,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 392,
+        "line": 395,
         "column": 14
       },
       "end": {
-        "line": 392,
+        "line": 395,
         "column": 19
       },
       "mutator": "BooleanLiteral",
@@ -3769,11 +3769,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 393,
+        "line": 396,
         "column": 14
       },
       "end": {
-        "line": 393,
+        "line": 396,
         "column": 38
       },
       "mutator": "ArrayDeclaration",
@@ -3783,11 +3783,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 395,
+        "line": 398,
         "column": 20
       },
       "end": {
-        "line": 395,
+        "line": 398,
         "column": 27
       },
       "mutator": "StringLiteral",
@@ -3797,11 +3797,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 396,
+        "line": 399,
         "column": 5
       },
       "end": {
-        "line": 396,
+        "line": 399,
         "column": 23
       },
       "mutator": "CallExpression",
@@ -3811,11 +3811,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 399,
+        "line": 402,
         "column": 11
       },
       "end": {
-        "line": 399,
+        "line": 402,
         "column": 46
       },
       "mutator": "ConditionalExpression",
@@ -3825,11 +3825,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 399,
+        "line": 402,
         "column": 11
       },
       "end": {
-        "line": 399,
+        "line": 402,
         "column": 46
       },
       "mutator": "EqualityOperator",
@@ -3839,11 +3839,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 401,
+        "line": 404,
         "column": 5
       },
       "end": {
-        "line": 401,
+        "line": 404,
         "column": 27
       },
       "mutator": "CallExpression",
@@ -3853,11 +3853,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 402,
+        "line": 405,
         "column": 30
       },
       "end": {
-        "line": 402,
+        "line": 405,
         "column": 67
       },
       "mutator": "ArrowFunction",
@@ -3867,11 +3867,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 402,
+        "line": 405,
         "column": 57
       },
       "end": {
-        "line": 402,
+        "line": 405,
         "column": 66
       },
       "mutator": "StringLiteral",
@@ -3881,11 +3881,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 404,
+        "line": 407,
         "column": 7
       },
       "end": {
-        "line": 404,
+        "line": 407,
         "column": 27
       },
       "mutator": "CallExpression",
@@ -3895,11 +3895,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 405,
+        "line": 408,
         "column": 28
       },
       "end": {
-        "line": 405,
+        "line": 408,
         "column": 37
       },
       "mutator": "StringLiteral",
@@ -3909,11 +3909,11 @@
     {
       "file": "packages/sandbox/src/srt-runner.ts",
       "start": {
-        "line": 408,
+        "line": 411,
         "column": 16
       },
       "end": {
-        "line": 408,
+        "line": 411,
         "column": 23
       },
       "mutator": "StringLiteral",

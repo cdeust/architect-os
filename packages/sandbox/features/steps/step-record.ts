@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { CodeProcess } from '../../src/code-tool.js';
+import type { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import { stepRecordSchema } from '../../src/step-record.js';
 import { stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder, type StepsFolder } from '../../src/steps-folder.js';
@@ -38,8 +39,45 @@ interface RecordStep {
   publication?: Error;
   rewrites: { file: string; content: string }[];
   missing: Set<string>;
+  repository: InMemoryPassRepository;
 }
 const step = (world: SandboxWorld) => stored<RecordStep>(world, 'step');
+
+Given('the head of the worktree of the step is detached', function () {
+  step(this).repository.detach();
+});
+
+Given('the worktree of the step has the branch {string}', function (branch: string) {
+  step(this).repository.switchTo(branch);
+});
+
+Given('the fingerprint of the worktree names another commit', function () {
+  step(this).fingerprint = { commit: '1'.repeat(40), tree: 'b'.repeat(40), clean: true };
+});
+
+Given('the pass of the step also changes {string} of its worktree', function (path: string) {
+  step(this).repository.files.set(path, 'changed\n');
+});
+
+Then('the work branch of the step is still at its start commit', function () {
+  assert.equal(step(this).repository.branches.get('step/demo'), 'a'.repeat(40));
+});
+
+Then(
+  'the work branch of the step is at the commit of the pass, which holds the folder {string}',
+  function (name: string) {
+    const { repository, published } = step(this);
+    const commit = repository.branches.get('step/demo') as string;
+    const written = repository.commits.get(commit);
+    assert.equal(written?.parent, 'a'.repeat(40));
+    assert.match(written?.message ?? '', new RegExp(`^Record the pass ${name} of the loop\n`));
+    assert.equal(repository.snapshot().clean, true);
+    assert.deepEqual(
+      Object.keys(published.get(name) ?? {}).map((file) => repository.files.get(`steps/${name}/${file}`)),
+      Object.values(published.get(name) ?? {}),
+    );
+  },
+);
 
 const unescape = (text: string): string => text.replaceAll('\\n', '\n');
 
@@ -183,6 +221,10 @@ const at = (value: unknown, path: string): unknown =>
 
 Then('the published record field {string} is {}', function (path: string, json: string) {
   assert.deepEqual(at(record(this), path), JSON.parse(json));
+});
+
+Then('the published record has no field {string}', function (field: string) {
+  assert.equal(Object.hasOwn(record(this), field), false);
 });
 
 Then(
@@ -367,6 +409,11 @@ Then('the step dependencies fingerprint the worktree', function () {
   });
 });
 
+Then('the step dependencies give the branch {string} of the worktree at its head', function (branch: string) {
+  const root = stored<string>(this, 'recordRoot');
+  assert.deepEqual(deps(this).repository.head(), { branch, commit: git(root, 'rev-parse', 'HEAD') });
+});
+
 Then(
   'the step dependencies publish {string} with the files {string} and {string} under steps\\/ of the worktree',
   function (name: string, first: string, second: string) {
@@ -464,8 +511,48 @@ Given('a record of a step that the schema accepts', function () {
   this.state['schemaRecord'] = valid;
 });
 
+// The departures the build declared: the record keeps their identifiers, the hash of each line, and each status.
+Given('a record of a step with two claims that the schema accepts', function () {
+  const valid = validRecord();
+  valid['claims'] = {
+    valid: true,
+    given: [
+      { id: 'CL-1', sha256: DIGEST },
+      { id: 'CL-2', sha256: 'b'.repeat(64) },
+    ],
+  };
+  valid['reviews'] = [
+    {
+      name: 'correctness',
+      verdict: 'request_changes',
+      findings: 0,
+      claims: [
+        { id: 'CL-1', status: 'verified' },
+        { id: 'CL-2', status: 'refuted' },
+      ],
+    },
+  ];
+  valid['outcome'] = 'refused';
+  stepRecordSchema().parse(valid);
+  this.state['schemaRecord'] = valid;
+});
+
 When('its field {string} becomes {}', function (path: string, json: string) {
   setAt(stored<Record<string, unknown>>(this, 'schemaRecord'), path, JSON.parse(json));
+});
+
+When('its fresh inputs become {int} inputs that passed, from fresh-1 in order', function (count: number) {
+  const inputs = Array.from({ length: count }, (_, index) => ({
+    id: `fresh-${index + 1}`,
+    outcome: 'passed',
+    durationSeconds: 0,
+  }));
+  stored<Record<string, unknown>>(this, 'schemaRecord')['freshInputs'] = {
+    runnerChanged: false,
+    received: true,
+    reasons: [],
+    inputs,
+  };
 });
 
 Then('the schema of the record refuses it', function () {
@@ -745,4 +832,61 @@ Then('building the Step record snapshots the response list and preserves missing
   assert.deepEqual(record.sessions[0]!.responses, [receipt]);
   delete builder.responses;
   assert.equal(buildRecord(parts).sessions[0]!.responses, undefined);
+});
+
+const giveClaims = (record: Record<string, any>, ids: readonly string[]) => {
+  record['claims'] = { valid: true, given: ids.map((id) => ({ id, sha256: DIGEST })) };
+  record['reviews'][0]['claims'] = ids.map((id) => ({ id, status: 'verified' }));
+};
+
+When('the record gives {int} claims, each with its status', function (count: number) {
+  giveClaims(
+    stored(this, 'schemaRecord'),
+    Array.from({ length: count }, (_, index) => `CL-${index + 1}`),
+  );
+});
+
+When('the record gives the claims {string}, each with its status', function (ids: string) {
+  giveClaims(stored(this, 'schemaRecord'), ids.split(' '));
+});
+
+Given('a record of a step that was refused, which the schema accepts', function () {
+  const valid = { ...validRecord(), outcome: 'refused' };
+  stepRecordSchema().parse(valid);
+  this.state['schemaRecord'] = valid;
+});
+
+Given('a record of a step that passed with two verified claims, which the schema accepts', function () {
+  const valid = validRecord();
+  valid['claims'] = {
+    valid: true,
+    given: [
+      { id: 'CL-1', sha256: DIGEST },
+      { id: 'CL-2', sha256: DIGEST },
+    ],
+  };
+  valid['reviews'] = [
+    {
+      name: 'correctness',
+      verdict: 'accept',
+      findings: 0,
+      criteria: [{ id: 'AC-1', status: 'met' }],
+      claims: [
+        { id: 'CL-1', status: 'verified' },
+        { id: 'CL-2', status: 'verified' },
+      ],
+    },
+    {
+      name: 'security',
+      verdict: 'accept',
+      findings: 0,
+      criteria: [{ id: 'AC-1', status: 'met' }],
+      claims: [
+        { id: 'CL-1', status: 'verified' },
+        { id: 'CL-2', status: 'verified' },
+      ],
+    },
+  ];
+  stepRecordSchema().parse(valid);
+  this.state['schemaRecord'] = valid;
 });
