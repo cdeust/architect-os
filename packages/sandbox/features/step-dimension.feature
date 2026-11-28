@@ -3,8 +3,9 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
   correctness, security or conformity. The host reads the rubric of each dimension from the launcher before any
   session, hashes it with the launcher, and appends it to the brief of that review only. A finding of a level the rubric
   does not name is refused; a correctness finding carries the scenario that fails, which the host finds in the
-  worktree, and which no check that passed has run. The record keeps, for each review, its dimension, its count of
-  findings by level and of cited scenarios, and no text of a session.
+  worktree and replays alone under the `checker` profile with the runner the Step names, refusing one that passes or
+  cannot be run to its end. The record keeps, for each review, its dimension, its count of findings by level and of
+  cited scenarios, and no text of a session.
 
   Rule: each review receives the rubric of its dimension, and the record keeps the counts of each dimension
 

@@ -133,7 +133,7 @@ export function stepRecordSchema() {
           verdict: z.enum(['accept', 'request_changes', 'invalid']),
           findings: seconds(),
           // Le nombre de constats de chaque niveau d'un verdict valide, et combien citent un scénario que l'hôte a
-          // retrouvé ; seulement pour une revue qui a une dimension.
+          // rejoué rouge ; seulement pour une revue qui a une dimension.
           levels: z
             .strictObject({
               correctness: seconds(),

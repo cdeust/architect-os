@@ -152,6 +152,8 @@ Feature: the review verdict contract
         | features/a b.feature       |
         | -x.feature                 |
         | features/../a.feature      |
+        | features/.git/a.feature    |
+        | features/.GIT/a.feature    |
         | features/a.feature;rm      |
         | features/'a'.feature        |
         | features/a.feat            |

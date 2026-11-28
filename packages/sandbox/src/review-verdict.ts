@@ -30,7 +30,7 @@ export const ReviewVerdictSchema = z.strictObject({
       quote: z.string(),
       reason: z.string(),
       // Le scénario qui échoue : la ligne de son titre dans un fichier `.feature`, et l'étape qui échoue, telle qu'elle
-      // est écrite. Exigé d'un constat `correctness` ; l'hôte le cherche dans le worktree (`findingsRefusal`).
+      // est écrite. Exigé d'un constat `correctness` ; l'hôte le cherche dans le worktree (`findingsReplays`).
       scenario: z
         .strictObject({
           file: z.string().min(1).max(300),
@@ -165,12 +165,15 @@ export interface Replay {
 }
 
 /**
- * Un chemin que l'hôte passe au lanceur : des lettres, chiffres, `_`, `.`, `-` et `/`, sans `-` en tête ni segment `..`,
- * fini par `.feature`. Ni deux-points, ni blanc, ni guillemet : l'argument `fichier:ligne` ne se lit que d'une façon, et
- * aucun ne passe pour une option.
+ * Un chemin que l'hôte passe au lanceur : des lettres, chiffres, `_`, `.`, `-` et `/`, sans `-` en tête ni segment `..`
+ * ni segment `.git` (quelle que soit la casse), fini par `.feature`. Ni deux-points, ni blanc, ni guillemet :
+ * l'argument `fichier:ligne` ne se lit que d'une façon, et aucun ne passe pour une option.
  */
 function replayable(path: string): boolean {
-  return /^[A-Za-z0-9_][A-Za-z0-9_./-]*\.feature$/.test(path) && !path.split('/').includes('..');
+  return (
+    /^[A-Za-z0-9_][A-Za-z0-9_./-]*\.feature$/.test(path) &&
+    path.split('/').every((segment) => segment !== '..' && segment.toLowerCase() !== '.git')
+  );
 }
 
 /**
