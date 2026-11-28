@@ -40,7 +40,7 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
       Each blocking finding (`level`, `file`, `line`, `quote`, `reason`), then each criterion that is not met:
 
       ```json
-      {"level":"correctness","file":"src/a.ts","line":3,"quote":"x","reason":"wrong"}
+      {"level":"rule","file":"src/a.ts","line":3,"quote":"x","reason":"wrong"}
       ```
       """
     And the published step.json of "demo-2" names the pass 2 after "demo" and the hash of its record

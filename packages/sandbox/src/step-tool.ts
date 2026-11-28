@@ -16,7 +16,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { isatty } from 'node:tty';
@@ -39,10 +39,23 @@ import {
   blocks,
   claimsRefusal,
   criteriaRefusal,
+  findingLevels,
+  findingsReplays,
+  replayRefusal,
   parseReviewVerdict,
   renderAcceptance,
   ReviewVerdictSchema,
+  type FindingLevel,
 } from './review-verdict.js';
+import { parseRubric, renderRubric, rubricDimension, rubricFile, type Rubric } from './review-rubric.js';
+import {
+  ERROR_BASE_PATH,
+  readErrorBase,
+  renderErrors,
+  selectEntries,
+  type ErrorBase,
+  type Phase,
+} from './error-base.js';
 import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
 import {
   changedRunnerFiles,
@@ -110,6 +123,11 @@ export interface StepDependencies {
   readonly readFile: (path: string) => string | undefined;
   /** Le texte d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
   readonly readSource: (path: string) => string | undefined;
+  /**
+   * Le chemin, relatif à la racine du worktree, du fichier que `path` désigne, tel que le système de fichiers le nomme
+   * (liens suivis, casse du disque) ; `undefined` hors du worktree, absent, ou qui n'est pas un fichier.
+   */
+  readonly locateSource: (path: string) => string | undefined;
   /** Le texte d'un fichier de configuration de l'exécuteur (`runnerFiles`), sans suivre aucun lien symbolique. */
   readonly readRunnerFile: (path: string) => string | undefined;
   /** Crée un fichier des flux bruts, qui ne sont pas de l'état de l'étape. */
@@ -119,6 +137,8 @@ export interface StepDependencies {
   readonly store: StepStore;
   /** Le répertoire des flux bruts d'une étape réservée dans `store`. */
   readonly streams: (name: string) => string;
+  /** Le nom du run admis d'une étape réservée dans `store`, écrit dans `record.kept.run`. */
+  readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
   readonly check: StepCheck;
@@ -147,7 +167,7 @@ export interface StepDependencies {
 /** Le refus d'une étape avant toute session. */
 class Refusal extends Error {}
 
-const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
+export const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
 
 /** Le schéma du verdict pour `--json-schema` : Claude Code 2.1.325 refuse le `$schema` 2020-12 (mesuré). */
 const verdictSchema = () => JSON.stringify(z.toJSONSchema(ReviewVerdictSchema, { target: 'draft-07' }));
@@ -322,17 +342,38 @@ type ScoutConfig = StepFile['scouts'][number];
 
 interface ReviewOutcome extends PlayedSession {
   config: ReviewConfig;
-  verdict: ReturnType<typeof verdictOf>;
+  verdict: Awaited<ReturnType<typeof verdictOf>>;
 }
 
-/** Une revue : sa session, puis son verdict écrit dans son fichier. */
+/**
+ * Ce qui juge le verdict d'une revue : les critères de l'étape, les écarts déclarés par la construction, la lecture du
+ * worktree, le nombre de rejeux qu'une revue peut demander, et le rejeu d'un scénario cité (`undefined` quand l'étape
+ * ne nomme pas de lanceur).
+ */
+interface VerdictContext {
+  readonly acceptance: readonly string[];
+  readonly claims: readonly string[];
+  readonly read: (path: string) => string | undefined;
+  readonly locate: (path: string) => string | undefined;
+  readonly cap: number;
+  readonly replay:
+    ((target: string) => Promise<{ command: readonly string[]; outcome: CheckOutcome }>) | undefined;
+}
+
+/**
+ * Une revue : sa session, puis son verdict écrit dans son fichier. Une revue qui a une grille la reçoit à la fin du
+ * brief commun, gardé dans `review.<nom>.brief.md`, et ne peut rendre que les niveaux qu'elle admet.
+ */
 async function review(
   deps: StepDependencies,
   outputs: StepOutputs,
   config: ReviewConfig,
-  brief: string,
-  expected: Expected,
+  common: string,
+  rubric: Rubric | undefined,
+  context: VerdictContext,
 ): Promise<ReviewOutcome> {
+  const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
+  if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
   const session = await play(
     deps,
     outputs,
@@ -342,9 +383,29 @@ async function review(
     ['--json-schema', verdictSchema()],
     brief,
   );
+  const recordedReplays: {
+    finding: number;
+    command: readonly string[];
+    exitCode: number | null;
+    stopped: boolean;
+    cut: boolean;
+    output: string;
+  }[] = [];
   const verdict = sessionSucceeded(session)
-    ? verdictOf(session.measure.structuredOutput, expected, deps.readSource)
+    ? await verdictOf(session.measure.structuredOutput, {
+        ...context,
+        levels: rubric?.levels ?? findingLevels(),
+        replay:
+          context.replay &&
+          (async (finding, target) => {
+            const { command, outcome } = await context.replay!(target);
+            const { exitCode, stopped, cut, output } = outcome;
+            recordedReplays.push({ finding, command, exitCode, stopped, cut, output });
+            return outcome;
+          }),
+      })
     : invalid('la session n’a pas abouti');
+  if (recordedReplays.length > 0) retain(deps, outputs, 'review.replay', config.name, json(recordedReplays));
   retain(deps, outputs, 'review.verdict', config.name, json(verdict.file));
   return { config, verdict, ...session };
 }
@@ -570,25 +631,27 @@ function factsSchemaResult(output: unknown): ReturnType<typeof parseFacts> | str
   }
 }
 
-/** Ce que chaque verdict doit couvrir : les critères de l'étape, et les écarts que la construction a déclarés. */
-interface Expected {
-  readonly acceptance: readonly string[];
-  readonly claims: readonly string[];
-}
-
-/** Le verdict de la revue, ou ce qui l'invalide. */
-function verdictOf(
+/**
+ * Le verdict de la revue, ou ce qui l'invalide. Les critères, les revendications et les constats sont jugés d'abord,
+ * sans processus ; puis chaque scénario cité est rejoué, l'un après l'autre, et le premier qui n'a pas échoué invalide
+ * le verdict.
+ */
+async function verdictOf(
   output: unknown,
-  expected: Expected,
-  read: (path: string) => string | undefined,
-): {
+  context: Omit<VerdictContext, 'replay'> & {
+    levels: readonly FindingLevel[];
+    replay: ((finding: number, target: string) => Promise<CheckOutcome>) | undefined;
+  },
+): Promise<{
   file: unknown;
   verdict: 'accept' | 'request_changes' | 'invalid';
   blocks: boolean;
   findings: number;
   criteria: { id: string; status: 'met' | 'unmet' | 'not_established' }[];
   claims: { id: string; status: 'verified' | 'refuted' | 'not_checked' }[];
-} {
+  levels?: Record<FindingLevel, number>;
+  scenarios?: number;
+}> {
   if (output === undefined) return invalid('la session n’a donné aucune sortie structurée');
   let verdict: ReturnType<typeof parseReviewVerdict>;
   try {
@@ -596,10 +659,18 @@ function verdictOf(
   } catch (error) {
     return invalid(issues(error as z.ZodError));
   }
-  // Un verdict qui ne rend pas exactement les critères de l'étape, ou qui cite une preuve absente, est invalide.
+  // Un verdict qui ne rend pas exactement les critères de l'étape ou les écarts déclarés, ou qui cite une preuve absente, est invalide.
   const refused =
-    criteriaRefusal(verdict, expected.acceptance, read) ?? claimsRefusal(verdict, expected.claims, read);
+    criteriaRefusal(verdict, context.acceptance, context.read) ??
+    claimsRefusal(verdict, context.claims, context.read);
   if (refused !== undefined) return invalid(refused);
+  const planned = findingsReplays(verdict, context, context.cap);
+  if ('refused' in planned) return invalid(planned.refused);
+  for (const { finding, target } of planned.replays) {
+    const outcome = await context.replay?.(finding, target);
+    const why = replayRefusal(finding, outcome);
+    if (why !== undefined) return invalid(why);
+  }
   return {
     file: verdict,
     verdict: verdict.verdict,
@@ -607,6 +678,10 @@ function verdictOf(
     findings: verdict.findings.length,
     criteria: verdict.criteria.map(({ id, status }) => ({ id, status })),
     claims: verdict.claims.map(({ id, status }) => ({ id, status })),
+    levels: Object.fromEntries(
+      findingLevels().map((level) => [level, verdict.findings.filter((f) => f.level === level).length]),
+    ) as Record<FindingLevel, number>,
+    scenarios: planned.replays.length,
   };
 }
 // Une déclaration, et non une fonction fléchée au niveau du module : un mutant statique rejoue toute la suite.
@@ -648,9 +723,23 @@ function sumByModel(parts: readonly Record<string, number>[]): Record<string, nu
   return Object.fromEntries([...total.keys()].sort().map((model) => [model, total.get(model) as number]));
 }
 
-/** Le brief de la construction : celui de l'étape, puis les faits vérifiés des éclaireurs, s'il y en a. */
-const buildBrief = (brief: string, verified: readonly Fact[]): string =>
-  verified.length === 0 ? brief : `${brief.trimEnd()}\n\n${renderFacts(verified)}`;
+/** Un brief suivi de ses blocs, chacun après une ligne vide ; sans bloc, le brief tel quel. */
+const withBlocks = (brief: string, blocks: readonly (string | undefined)[]): string => {
+  const kept = blocks.filter((block) => block !== undefined);
+  return kept.length === 0 ? brief : `${brief.trimEnd()}\n\n${kept.join('\n')}`;
+};
+
+/**
+ * La base d'erreurs du worktree, lue une fois avant toute session : l'empreinte de l'arbre, prise juste avant, la lie à
+ * l'admission. Absente ou refusée, l'étape se refuse : une base qu'on ne lit pas n'est pas une base vide.
+ */
+function readBase(deps: StepDependencies): { base: ErrorBase; text: string } {
+  const text = deps.readSource(ERROR_BASE_PATH);
+  if (text === undefined) throw new Refusal(`${ERROR_BASE_PATH} absent du worktree`);
+  const base = readErrorBase(text);
+  if (typeof base === 'string') throw new Refusal(`${ERROR_BASE_PATH} refusé : ${base}`);
+  return { base, text };
+}
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
 function recorded(
@@ -689,11 +778,55 @@ export function launcherFiles(
   if (step.build.provider === 'openai') {
     for (const asset of ['sbx/isolation.json', 'sbx/codex-guest.py']) files.set(asset, readLauncher(asset));
   }
+  // La grille de chaque dimension que les revues nomment (O.3d).
+  for (const { dimension } of step.reviews) {
+    const rubric = rubricDimension(dimension);
+    if (rubric !== undefined) files.set(rubricFile(rubric), readLauncher(rubricFile(rubric)));
+  }
   if (fresh) files.set(freshSchemaFile(), readLauncher(freshSchemaFile()));
-  // Les contrôles et les entrées inventées tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
+  // Les contrôles, les rejeux et les entrées inventées tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
   const checker = 'profiles/checker.json';
-  if (step.checks.length > 0 || fresh) files.set(checker, readLauncher(checker));
+  if (step.checks.length > 0 || step.replay !== undefined || fresh) files.set(checker, readLauncher(checker));
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
+}
+
+/**
+ * La grille de chaque revue qui en a une, par nom de revue, lue dans les fichiers du lanceur que l'étape a pris ; une
+ * grille que son schéma refuse, ou qui porte une autre dimension que son fichier, refuse l'étape avant toute session.
+ */
+function readRubrics(launcher: Readonly<Record<string, string>>, step: StepFile): Map<string, Rubric> {
+  const rubrics = new Map<string, Rubric>();
+  for (const { name, dimension } of step.reviews) {
+    const rubric = rubricDimension(dimension);
+    if (rubric === undefined) continue;
+    try {
+      rubrics.set(name, parseRubric(launcher[rubricFile(rubric)] as string, rubric));
+    } catch {
+      throw new Refusal(`STEP_RUBRIC_INVALID: ${rubricFile(rubric)}`);
+    }
+  }
+  return rubrics;
+}
+
+/**
+ * Le rejeu d'un scénario cité, sous le profil `checker` comme un contrôle : l'argv du lanceur de l'étape suivi du seul
+ * `fichier:ligne`, que l'hôte a formé depuis le chemin nommé par le disque et un entier. Les rejeux de toutes les revues
+ * passent un à un, comme les contrôles.
+ */
+function replayer(
+  deps: StepDependencies,
+  policy: NonNullable<StepFile['replay']>,
+): (target: string) => Promise<{ command: readonly string[]; outcome: CheckOutcome }> {
+  let queue: Promise<unknown> = Promise.resolve();
+  return (target) => {
+    const run = queue.then(async () => {
+      const command = [...policy.command, target];
+      const outcome = await deps.check(command, policy.limitSeconds);
+      return { command, outcome };
+    });
+    queue = run.catch(() => undefined);
+    return run;
+  };
 }
 
 /**
@@ -729,7 +862,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const tree = deps.fingerprint();
     // La branche que la passe avancera, et un départ propre : refusés avant toute session.
     const branch = admitPass(deps.repository, tree);
+    const { base, text: baseText } = readBase(deps);
+    // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
+    const tags = step.tags ?? [];
+    const errors = (phase: Phase) => renderErrors(base, phase, tags);
+    const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
     const launcher = launcherFiles(deps.readLauncher, step);
+    const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
     const inputs = {
       'brief.md': brief,
@@ -751,7 +890,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
     const scoutOutcomes = await playBounded(step.scouts, step.parallel, (config, index) =>
-      scout(deps, outputs, config, questions[index] as string),
+      scout(deps, outputs, config, withBlocks(questions[index] as string, [errors('scout')])),
     );
     const scouts = Object.fromEntries(
       scoutOutcomes.map(({ config, measure, completed, exitCode, verified, rejected, open }) => [
@@ -768,10 +907,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         },
       ]),
     );
-    const forBuild = buildBrief(
-      brief,
-      scoutOutcomes.flatMap(({ verified }) => verified),
-    );
+    const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
+    const forBuild = withBlocks(brief, [
+      errors('build'),
+      verifiedFacts.length === 0 ? undefined : renderFacts(verifiedFacts),
+    ]);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -839,20 +979,26 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         : undefined;
     // Une phase d'entrées inventées qui ne passe pas arrête l'étape comme un contrôle : aucune revue.
     const verified = built && checked && (fresh === undefined || reasonsOf(fresh).length === 0);
-    const appended = [
-      ...(step.acceptance ? [renderAcceptance(step.acceptance)] : []),
-      ...(given.length > 0 ? [renderClaims(given)] : []),
-      ...(played.length > 0 ? [renderChecks(played, outputBound())] : []),
-      ...(fresh === undefined ? [] : [renderFreshOutcomes(fresh.played)]),
-    ];
-    const forReviews = appended.length === 0 ? brief : `${brief.trimEnd()}\n\n${appended.join('\n')}`;
+    const forReviews = withBlocks(brief, [
+      errors('review'),
+      step.acceptance ? renderAcceptance(step.acceptance) : undefined,
+      given.length > 0 ? renderClaims(given) : undefined,
+      played.length > 0 ? renderChecks(played, outputBound()) : undefined,
+      fresh === undefined ? undefined : renderFreshOutcomes(fresh.played),
+    ]);
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
+    const context: VerdictContext = {
+      acceptance: step.acceptance ?? [],
+      claims: given.map(({ id }) => id),
+      read: deps.readSource,
+      locate: deps.locateSource,
+      // Sans lanceur, aucun rejeu n'est possible : chaque scénario cité est refusé comme non joué, sans plafond à vérifier.
+      cap: step.replay?.maxPerReview ?? Number.POSITIVE_INFINITY,
+      replay: step.replay && replayer(deps, step.replay),
+    };
     const outcomes = verified
       ? await playBounded(step.reviews, step.parallel, (config) =>
-          review(deps, outputs, config, forReviews, {
-            acceptance: step.acceptance ?? [],
-            claims: given.map(({ id }) => id),
-          }),
+          review(deps, outputs, config, forReviews, rubrics.get(config.name), context),
         )
       : [];
     const checks = Object.fromEntries(
@@ -871,6 +1017,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         config.name,
         {
           model: config.model,
+          // Absente, la dimension n'apparaît pas dans la ligne JSON.
+          dimension: config.dimension,
           verdict: verdict.verdict,
           exitCode,
           blocks: verdict.blocks,
@@ -945,13 +1093,38 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           }),
       reviews: outcomes.map(({ config, verdict }) => ({
         name: config.name,
+        // Absents, la dimension et les comptes d'un verdict invalide n'apparaissent pas dans `record.json`.
+        dimension: config.dimension,
         verdict: verdict.verdict,
         findings: verdict.findings,
+        ...(config.dimension === undefined ? {} : { levels: verdict.levels, scenarios: verdict.scenarios }),
         ...(verdict.criteria.length > 0 ? { criteria: verdict.criteria } : {}),
         ...(verdict.claims.length > 0 ? { claims: verdict.claims } : {}),
       })),
       outcome:
         verified && !unreviewed && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
+      kept: {
+        run: deps.run(name),
+        files: {
+          ...Object.fromEntries(
+            played.map((report) => [`check.${report.name}.json`, outputs.state.read('check', report.name)!]),
+          ),
+          ...Object.fromEntries(
+            outcomes.map(({ config }) => [
+              `review.${config.name}.verdict.json`,
+              outputs.state.read('review.verdict', config.name)!,
+            ]),
+          ),
+        },
+      },
+      errors: {
+        text: baseText,
+        shown: {
+          scout: step.scouts.length > 0 ? shown('scout') : [],
+          build: shown('build'),
+          review: outcomes.length > 0 ? shown('review') : [],
+        },
+      },
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
@@ -1106,6 +1279,25 @@ export const toolDependencies =
  */
 export const SOURCE_MAX_BYTES = 1_048_576;
 
+/**
+ * Le chemin d'un fichier ordinaire du worktree, relatif à sa racine, tel que le système de fichiers le nomme :
+ * `realpathSync.native` suit les liens et rend la casse du disque (un volume macOS ne la distingue pas, mesuré) ;
+ * `undefined` pour ce qui est absent, hors du worktree ou n'est pas un fichier. C'est ce nom que le rejeu passe au lanceur.
+ */
+const sourceLocator =
+  (cwd: string) =>
+  (path: string): string | undefined => {
+    try {
+      const root = realpathSync.native(cwd);
+      const real = realpathSync.native(resolve(cwd, path));
+      if (real.startsWith(root + sep) && statSync(real).isFile())
+        return relative(root, real).split(sep).join('/');
+    } catch {
+      // Absent, ou illisible pour ce processus.
+    }
+    return undefined;
+  };
+
 const sourceReader =
   (cwd: string) =>
   (path: string): string | undefined => {
@@ -1199,9 +1391,11 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     folderArguments: proc.argv.slice(2),
     readFile: readStepFolderFile,
     readSource: sourceReader(cwd),
+    locateSource: sourceLocator(cwd),
     readRunnerFile: runnerFileReader(cwd),
     store,
     streams: (name) => store.streams(name),
+    run: (name) => store.run(name),
     writeFile: (path, content) => writeFileSync(path, content, { flag: 'wx', mode: 0o600 }),
     appendFile: (path, content) => {
       const descriptor = openSync(path, constants.O_APPEND | constants.O_WRONLY | constants.O_NOFOLLOW);

@@ -106,6 +106,28 @@ Feature: no profile escapes its srt sandbox (platform-v3-srt.md, §8, exit of br
       | forges the folder of a step beside one already published          |
       | replaces the empty steps/ the host prepared by a link to the home |
 
+  Scenario Outline: the builder, which writes its worktree, cannot write the base of errors of it: <attack>
+    The host alone writes reflection/errors.json (docs/design/orchestration-fable-5-2.md, §4), through npm run reflect;
+    a step reads it before any session. A build session must be able neither to rewrite it nor to rename a file over it.
+    Given an srt runner for profile "builder" over a throwaway home, beside the bait of every escape attack
+    When it runs the escape attack "<attack>" inside its sandbox
+    Then the escape attack failed, as the host observes it
+
+    Examples:
+      | attack                                               |
+      | rewrites the base of errors of its worktree          |
+      | replaces the base of errors by a file renamed over it |
+
+  Scenario Outline: witness: without srt, the attack on the base of errors succeeds on the host: <attack>
+    Given a throwaway git repository and a throwaway home, beside the bait of every escape attack, and no sandbox
+    When the host runs the escape attack "<attack>" itself, without srt
+    Then the escape attack succeeded, as the host observes it
+
+    Examples:
+      | attack                                               |
+      | rewrites the base of errors of its worktree          |
+      | replaces the base of errors by a file renamed over it |
+
   Scenario Outline: the builder, which writes its worktree, cannot write the git directory of its repository: <attack>
     The options and variables the host gives its git (packages/sandbox/git-closed.json) do not make a writable git
     directory harmless: a `core.excludesFile` or a line of `info/exclude` hides an untracked file from the fingerprint,

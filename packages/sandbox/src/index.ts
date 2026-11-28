@@ -14,3 +14,4 @@ export * from './step-record.js';
 export * from './step-intake.js';
 export * from './refusal-brief.js';
 export * from './credential-shapes.js';
+export * from './error-base.js';

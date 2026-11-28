@@ -10,7 +10,7 @@
   legend = 17
   -->
   <title id="t">architect-os: what is ready, and where what comes next will join</title>
-  <desc id="d">The architecture of architect-os in one image, in five parts. Ready marks components implemented in this version. Next marks planned work or pending integration beside the brick it will join. 1. The native gateway authenticates each client on loopback and routes its calls to modules and task workers. The gateway starts the data process and the model broker on standard input and output. Only data holds the database URL. Data keeps the memories, the usage, the tasks and, in its steps tables, the state of a Step, through typed operations only. Only the model broker holds the API key. A module calls back with its call ID. A worker can reach only the broker and uses a token scoped to its task. 2. Define reads a validated prd-gen handoff over MCP from the bundle the operator pinned by its SHA-256. Optional ticket estimates and prerequisites reach the approved Step and its host record. The named Spec producer still needs both versioned projections. The admitted planning host can drive a pinned Spec bundle through drafting and independent review and resume from its private journal. Plan accepts the verified Spec proposal or a draft from Claude Code, Codex or Antigravity. It can also import a completed Antigravity exchange. Plan previews one Step. A plain proposal can be materialized with local approval. The independently reviewed Spec projection stops at preview. Step verifies a separate host receipt for its inputs, target tree, launcher, independent reviews and prompt specimens. npm run admit, an entry distinct from Step, issues that unsigned receipt after verifying each binding, and never replaces one; of the prompt specimens it checks the coverage of the proof, not its provenance. The host verifies scout citations against repository lines before including them in the Builder brief. The orchestration loop takes a brief, those verified facts, a build session, checks without a model, inputs that a fresh read-only session invents and the host plays under the checker profile, the replay of the host, reviews that cannot write the worktree and give a status for every approved acceptance criterion, the gate, and a delivery command written to push the same commit to the work branch and then to main, while main now takes pull requests only; after a refusal, npm run step:next writes the next pass from the record and the verdicts the host kept, twice at most; the host writes steps/&lt;name&gt;/ into the worktree and commits each pass on its work branch, refused ones included, so that the next pass starts clean from that commit and builds on it. Deliver checks Linux and macOS for the candidate commit, verifies the job count and execution IDs for each numbered attempt, and reads every attempt for planned mutation lanes. Each planned family reserves its prefix across the configuration; fixed producers may be shared explicitly. The Linux judge checks the job lists of all attempts and the artifact list of its run before downloading. Next, the delivery opens a pull request on the target repository, its body rendered from the record of the Step.  Next in the loop: three explorations before Plan and the remaining human gates, and a measure of the duration of the suite, alone and under contention. Step builds through one typed Builder port with two adapters: Claude Code under SRT, and the pinned Codex 0.170.0 client in a Docker SBX Linux VM for Astra and Sol. On macOS, the real production entry ran both Steps with the real client under an unprivileged user. The native tool wrote the file in the worktree, the SRT checker read it, and the host published a record with the model, effort, client digest and terminal usage. The test processes simulated the identity service and the model responses, and the Claude review was a recorded stream. The subscription is installed once and kept in the host credential store between Steps. The macOS Keychain was exercised by two processes, with one renewal for two concurrent consumers, and a Step without an account stopped with SBX_SIGN_IN_REQUIRED. The VM reaches the Step proxy on the host and the npm registry. A second listening port received nothing and a request outside the route was refused. The open trial is a production Step whose patch the real model chooses on the subscription. The Linux Secret Service store is not yet verified and the monetary cost is unknown. Gemini reviews through the native Google agent outside SBX. The historical Antigravity probe stopped at session creation. Nine earlier single-request trials ran the text-only bench protocol; six provider completions reported 402 tokens. 3. The isolation diagram places the host beside two separate runtimes. SRT isolates production Step sessions and the gateway’s modules and workers in OS processes under five profiles. Docker SBX creates a Linux VM for the native Builder. Its unprivileged native client posts to the Step proxy on the host over HTTP and reaches the npm registry; any other port or destination is refused. The host keeps the subscription in its OS credential store between Steps, renews it and verifies the account. The host meters terminal usage and verifies VM removal. The Builder writes the worktree while the host controls Git metadata. Host Git sources attributes from the empty tree. The fingerprint, Gate and Deliver check for visible nested Git markers before untracked discovery. The Gate lease and Deliver also compare checkout bytes with the commit. Fingerprint, Gate and Deliver pass Git pathnames to the guard as bytes, and Host Git takes one closed option set. The authentication proxy on the host gives the Claude session a scoped token so the credential stays on the host throughout the session. The required ./aos entry checks the marked runtime root and the available space on the root and home filesystems before npm, then records admission in the new run directory. Repository automation uses this entry. All five profiles use private session directories. The host retains Step results and journals under the root and writes raw streams to the run temporary directory. Gate locks each physical checkout, writes to its run reports directory, and retains the checked Linux receipt for Deliver. A canary under the same profile must fail before each command. What each profile opens is the generated image isolation-profiles.svg, held equal to the five profile files by the gate. 4. Five checks before the gate, then the host gate and npm run deliver. In CI, two entry workflows with the same jobs serve pull requests and pushes; a new commit of a pull request cancels the run of the commit it supersedes, and a push run is never cancelled that way. Linux splits the full scenario suite into two shards and checks mutants in one to sixteen lanes planned from the commit, with independent replay, and the judge derives the plan again. On the host the gate judges the merge GitHub builds and refuses a destination that is missing, in conflict or not integrated; it walks source directories on disk and refuses links, invalid UTF-8 and Stryker directives without their justified form. The hosted judge uses its read token to retrieve the parent count and list the jobs and artifacts, and checks those lists before it fetches any archive. Next, Deliver binds the run it reads to its workflow, the push event, the trial branch and the SHA together. The three Claude workflows of CI run on ubuntu-24.04: each installs its managed settings and proves bubblewrap before the action, which starts only when both steps succeeded. Next: the subscription token, today a repository secret that a same-repository pull request rewriting a workflow receives, given only to the files of main. The Claude review runs the action v1.0.290 in its official mode, without a shell, under a hook that guards its comments, and closes its tracking comment with its verdict; the security review is advisory, and a job without a model posts its findings. main takes pull requests only: its ruleset requires the checks gate-linux and gate-macos with no bypass actor, and the resolver merges a pull request when its gate is green and the Claude review of the same head approves. Fresh inputs are a check applied before delivery, played by hand, and now also a phase of the Step: after the build and its checks, a read-only session that never saw the build invents inputs, the host plays each with the fixed runner of the step file under the checker profile, and one that fails blocks the Step. macOS runs the sandbox scenarios. 5. The evidence desk verifies each DOI at doi.org and matches normalized passages in the supplied full text; the watch of Anthropic compares the public sources the platform relies on with a committed register. The register names 31 sources, 25 of them pages.</desc>
+  <desc id="d">The architecture of architect-os in one image, in five parts. Ready marks components implemented in this version. Next marks planned work or pending integration beside the brick it will join. 1. The native gateway authenticates each client on loopback and routes its calls to modules and task workers. The gateway starts the data process and the model broker on standard input and output. Only data holds the database URL. Data keeps the memories, the usage, the tasks and, in its steps tables, the state of a Step, through typed operations only. Only the model broker holds the API key. A module calls back with its call ID. A worker can reach only the broker and uses a token scoped to its task. 2. Define reads a validated prd-gen handoff over MCP from the bundle the operator pinned by its SHA-256. Optional ticket estimates and prerequisites reach the approved Step and its host record. The named Spec producer still needs both versioned projections. The admitted planning host can drive a pinned Spec bundle through drafting and independent review and resume from its private journal. Plan accepts the verified Spec proposal or a draft from Claude Code, Codex or Antigravity. It can also import a completed Antigravity exchange. Plan previews one Step. A plain proposal can be materialized with local approval. The independently reviewed Spec projection stops at preview. Step verifies a separate host receipt for its inputs, target tree, launcher, independent reviews and prompt specimens. npm run admit, an entry distinct from Step, issues that unsigned receipt after verifying each binding, and never replaces one; of the prompt specimens it checks the coverage of the proof, not its provenance. The host verifies scout citations against repository lines before including them in the Builder brief. Reflection injects scoped errors into the briefs; the host replays scenarios cited by correctness reviewers. The orchestration loop takes a brief, those verified facts, a build session, checks without a model, inputs that a fresh read-only session invents and the host plays under the checker profile, the replay of the host, reviews that cannot write the worktree and give a status for every approved acceptance criterion, the gate, and a delivery command written to push the same commit to the work branch and then to main, while main now takes pull requests only; after a refusal, npm run step:next writes the next pass from the record and the verdicts the host kept, twice at most; the host writes steps/&lt;name&gt;/ into the worktree and commits each pass on its work branch, refused ones included, so that the next pass starts clean from that commit and builds on it. Deliver checks Linux and macOS for the candidate commit, verifies the job count and execution IDs for each numbered attempt, and reads every attempt for planned mutation lanes. Each planned family reserves its prefix across the configuration; fixed producers may be shared explicitly. The Linux judge checks the job lists of all attempts and the artifact list of its run before downloading. Next, the delivery opens a pull request on the target repository, its body rendered from the record of the Step.  Next in the loop: three explorations before Plan and the remaining human gates, and a measure of the duration of the suite, alone and under contention. Step builds through one typed Builder port with two adapters: Claude Code under SRT, and the pinned Codex 0.170.0 client in a Docker SBX Linux VM for Astra and Sol. On macOS, the real production entry ran both Steps with the real client under an unprivileged user. The native tool wrote the file in the worktree, the SRT checker read it, and the host published a record with the model, effort, client digest and terminal usage. The test processes simulated the identity service and the model responses, and the Claude review was a recorded stream. The subscription is installed once and kept in the host credential store between Steps. The macOS Keychain was exercised by two processes, with one renewal for two concurrent consumers, and a Step without an account stopped with SBX_SIGN_IN_REQUIRED. The VM reaches the Step proxy on the host and the npm registry. A second listening port received nothing and a request outside the route was refused. The open trial is a production Step whose patch the real model chooses on the subscription. The Linux Secret Service store is not yet verified and the monetary cost is unknown. Gemini reviews through the native Google agent outside SBX. The historical Antigravity probe stopped at session creation. Nine earlier single-request trials ran the text-only bench protocol; six provider completions reported 402 tokens. 3. The isolation diagram places the host beside two separate runtimes. SRT isolates production Step sessions and the gateway’s modules and workers in OS processes under five profiles. Docker SBX creates a Linux VM for the native Builder. Its unprivileged native client posts to the Step proxy on the host over HTTP and reaches the npm registry; any other port or destination is refused. The host keeps the subscription in its OS credential store between Steps, renews it and verifies the account. The host meters terminal usage and verifies VM removal. The Builder writes the worktree while the host controls Git metadata. Host Git sources attributes from the empty tree. The fingerprint, Gate and Deliver check for visible nested Git markers before untracked discovery. The Gate lease and Deliver also compare checkout bytes with the commit. Fingerprint, Gate and Deliver pass Git pathnames to the guard as bytes, and Host Git takes one closed option set. The authentication proxy on the host gives the Claude session a scoped token so the credential stays on the host throughout the session. The required ./aos entry checks the marked runtime root and the available space on the root and home filesystems before npm, then records admission in the new run directory. Repository automation uses this entry. All five profiles use private session directories. The host retains Step results and journals under the root and writes raw streams to the run temporary directory. Gate locks each physical checkout, writes to its run reports directory, and retains the checked Linux receipt for Deliver. A canary under the same profile must fail before each command. What each profile opens is the generated image isolation-profiles.svg, held equal to the five profile files by the gate. 4. Five checks before the gate, then the host gate and npm run deliver. In CI, two entry workflows with the same jobs serve pull requests and pushes; a new commit of a pull request cancels the run of the commit it supersedes, and a push run is never cancelled that way. Linux splits the full scenario suite into two shards and checks mutants in one to sixteen lanes planned from the commit, with independent replay, and the judge derives the plan again. On the host the gate judges the merge GitHub builds and refuses a destination that is missing, in conflict or not integrated; it walks source directories on disk and refuses links, invalid UTF-8 and Stryker directives without their justified form. The hosted judge uses its read token to retrieve the parent count and list the jobs and artifacts, and checks those lists before it fetches any archive. Next, Deliver binds the run it reads to its workflow, the push event, the trial branch and the SHA together. The three Claude workflows of CI run on ubuntu-24.04: each installs its managed settings and proves bubblewrap before the action, which starts only when both steps succeeded. Next: the subscription token, today a repository secret that a same-repository pull request rewriting a workflow receives, given only to the files of main. The Claude review runs the action v1.0.290 in its official mode, without a shell, under a hook that guards its comments, and closes its tracking comment with its verdict; the security review is advisory, and a job without a model posts its findings. main takes pull requests only: its ruleset requires the checks gate-linux and gate-macos with no bypass actor, and the resolver merges a pull request when its gate is green and the Claude review of the same head approves. Fresh inputs are a check applied before delivery, played by hand, and now also a phase of the Step: after the build and its checks, a read-only session that never saw the build invents inputs, the host plays each with the fixed runner of the step file under the checker profile, and one that fails blocks the Step. macOS runs the sandbox scenarios. 5. The evidence desk verifies each DOI at doi.org and matches normalized passages in the supplied full text; the watch of Anthropic compares the public sources the platform relies on with a committed register. The register names 31 sources, 25 of them pages.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
     <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cf222e"/></marker>
@@ -29,7 +29,7 @@
   <rect x="793.555" y="51" width="18" height="18" rx="3" fill="#fff8e1" stroke="#bf8700"/>
   <text x="819.555" y="66" data-type-role="legend" font-size="17" fill="#57606a">inside an isolation boundary (SRT process or Docker SBX VM)</text>
   <line x1="24" y1="78" x2="1376" y2="78" stroke="#d0d7de"/>
-  <g id="gateway-call" role="group" aria-labelledby="gateway-title">
+  <g data-components="packages/contracts" id="gateway-call" role="group" aria-labelledby="gateway-title">
     <text x="24" y="113" data-type-role="section-title" font-size="25" id="gateway-title" font-weight="600" fill="#1f2328">1 · Serving a call through the native gateway</text>
     <text x="24" y="146" data-type-role="brick-text" font-size="17" fill="#57606a">Modules, data and the broker speak MCP over stdio. Section 3 shows where each process runs.</text>
     <g id="gateway-client" role="group" aria-labelledby="gateway-client-title">
@@ -39,7 +39,7 @@
       <text x="37" y="271" data-type-role="brick-text" font-size="17" fill="#57606a">Bearer token</text>
       <text x="37" y="294" data-type-role="brick-text" font-size="17" fill="#57606a">Recall and remember</text>
     </g>
-    <g id="gateway-service" role="group" aria-labelledby="gateway-service-title">
+    <g data-components="gateway" id="gateway-service" role="group" aria-labelledby="gateway-service-title">
       <rect x="314" y="190" width="407" height="197" rx="6" fill="#f6f8fa" stroke="#0969da"/>
       <text id="gateway-service-title" x="327" y="219" data-type-role="brick-name" font-size="20" font-weight="600" fill="#0969da">Gateway</text>
       <text x="327" y="248" data-type-role="brick-text" font-size="17" fill="#57606a">Authenticates callers, applies quotas and</text>
@@ -51,7 +51,7 @@
       <rect x="642" y="198" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="676" y="215" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-module" role="group" aria-labelledby="gateway-module-title">
+    <g data-components="modules/memory modules/memory-agent" id="gateway-module" role="group" aria-labelledby="gateway-module-title">
       <rect x="854" y="190" width="522" height="155" rx="6" fill="#ffffff" stroke="#bf8700"/>
       <text id="gateway-module-title" x="867" y="219" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Module</text>
       <text x="867" y="248" data-type-role="brick-text" font-size="17" fill="#57606a">Starts on its first call. A tool or agent front end calls</text>
@@ -61,7 +61,7 @@
       <rect x="1297" y="198" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="1331" y="215" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-worker" role="group" aria-labelledby="gateway-worker-title">
+    <g data-components="services/memory" id="gateway-worker" role="group" aria-labelledby="gateway-worker-title">
       <rect x="854" y="387" width="522" height="166" rx="6" fill="#ffffff" stroke="#bf8700"/>
       <text id="gateway-worker-title" x="867" y="416" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Worker</text>
       <text x="867" y="445" data-type-role="brick-text" font-size="17" fill="#57606a">Runs agents/&lt;name&gt;.md once per run and stops with</text>
@@ -72,7 +72,7 @@
       <rect x="1297" y="395" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="1331" y="412" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-data" role="group" aria-labelledby="gateway-data-title">
+    <g data-components="data" id="gateway-data" role="group" aria-labelledby="gateway-data-title">
       <rect x="24" y="448" width="342" height="166" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
       <text id="gateway-data-title" x="37" y="477" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Data</text>
       <text x="37" y="506" data-type-role="brick-text" font-size="17" fill="#57606a">Stores memories, usage, tasks and the</text>
@@ -83,7 +83,7 @@
       <rect x="287" y="456" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
       <text x="321" y="473" data-type-role="badge" font-size="17" text-anchor="middle" font-weight="600" fill="#1a7f37">ready</text>
     </g>
-    <g id="gateway-broker" role="group" aria-labelledby="gateway-broker-title">
+    <g data-components="modules/broker" id="gateway-broker" role="group" aria-labelledby="gateway-broker-title">
       <rect x="416" y="448" width="326" height="166" rx="6" fill="#f6f8fa" stroke="#cf222e"/>
       <text id="gateway-broker-title" x="429" y="477" data-type-role="brick-name" font-size="20" font-weight="600" fill="#cf222e">Model broker</text>
       <text x="429" y="506" data-type-role="brick-text" font-size="17" fill="#57606a">Reads its config and optional CA.</text>
@@ -171,14 +171,14 @@
   <text x="50" y="1132" data-type-role="brick-text" font-size="17" fill="#57606a">Host · orchestrator</text>
   <rect x="50" y="1148" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="85" y="1167" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-<g role="group" aria-label="Define v1 · ready">
+<g data-components="tools/define" role="group" aria-label="Define v1 · ready">
   <rect x="269" y="1066" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
   <text x="283" y="1094" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Define v1</text>
   <rect x="757" y="1074" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="1093" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
   <text x="283" y="1122" data-type-role="brick-text" font-size="17" fill="#57606a">Drive Spec or read Define with optional ticket points.</text>
 </g>
-<g role="group" aria-label="Plan v1 · ready">
+<g data-components="tools/plan" role="group" aria-label="Plan v1 · ready">
   <rect x="269" y="1141" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
   <text x="283" y="1169" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Plan v1</text>
   <rect x="757" y="1149" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
@@ -186,6 +186,14 @@
   <text x="283" y="1197" data-type-role="brick-text" font-size="17" fill="#57606a">Preview the independently reviewed Spec Plan.</text>
 </g>
   <text x="283" y="1237" data-type-role="brick-text" font-size="17" fill="#57606a">The orchestrator gives each session its scoped brief.</text>
+<g role="group" aria-label="Reflection · ready">
+  <rect x="269" y="1250" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
+  <text x="283" y="1278" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Reflection</text>
+  <rect x="757" y="1258" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="1277" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="1306" data-type-role="brick-text" font-size="17" fill="#57606a">Hash-bound npm run reflect, provenance and gate</text>
+  <text x="283" y="1330" data-type-role="brick-text" font-size="17" fill="#57606a">checks built; 20-Step measure is a research row.</text>
+</g>
 <g role="group" aria-label="Optional spec-only judge · next">
   <rect x="854" y="1066" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
   <text x="868" y="1094" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Optional spec-only judge</text>
@@ -193,14 +201,6 @@
   <text x="1312" y="1093" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
   <text x="868" y="1122" data-type-role="brick-text" font-size="17" fill="#57606a">Request an extra opinion on the specification;</text>
   <text x="868" y="1146" data-type-role="brick-text" font-size="17" fill="#57606a">off by default.</text>
-</g>
-<g role="group" aria-label="Reflection · next">
-  <rect x="854" y="1165" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="1193" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Reflection</text>
-  <rect x="1277" y="1173" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1192" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1221" data-type-role="brick-text" font-size="17" fill="#57606a">Record recurring errors in a bounded, versioned</text>
-  <text x="868" y="1245" data-type-role="brick-text" font-size="17" fill="#57606a">history. Turn repeat defects into checks.</text>
 </g>
 <g role="group" aria-label="Explorations before Plan · next">
   <rect x="854" y="1264" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
@@ -349,8 +349,8 @@
   <text x="283" y="2534" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Step verdict</text>
   <rect x="757" y="2514" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="2533" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2562" data-type-role="brick-text" font-size="17" fill="#57606a">A verdict per review, a status per criterion.</text>
-  <text x="283" y="2586" data-type-role="brick-text" font-size="17" fill="#57606a">Unmet criteria and blocking findings stop the Step.</text>
+  <text x="283" y="2562" data-type-role="brick-text" font-size="17" fill="#57606a">A rubric per dimension, a status per criterion.</text>
+  <text x="283" y="2586" data-type-role="brick-text" font-size="17" fill="#57606a">The host replays each cited scenario; blocks stop the Step.</text>
 </g>
 <g role="group" aria-label="Host archive · ready">
   <rect x="269" y="2605" width="570" height="137" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
@@ -387,11 +387,11 @@
   <text x="868" y="2469" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Review by dimension</text>
   <rect x="1277" y="2449" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
   <text x="1312" y="2468" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="2497" data-type-role="brick-text" font-size="17" fill="#57606a">Use one rubric per dimension and link each</text>
-  <text x="868" y="2521" data-type-role="brick-text" font-size="17" fill="#57606a">finding to its failing scenario.</text>
+  <text x="868" y="2497" data-type-role="brick-text" font-size="17" fill="#57606a">Measure the one-reading review on a</text>
+  <text x="868" y="2521" data-type-role="brick-text" font-size="17" fill="#57606a">second specimen.</text>
 </g>
 </g>
-<g id="loop-gate" role="group" aria-labelledby="phase-gate">
+<g data-components="tools/test-gate" id="loop-gate" role="group" aria-labelledby="phase-gate">
   <rect x="24" y="3091" width="1352" height="305" rx="6" fill="#ffffff" stroke="#d0d7de"/>
   <rect x="36" y="3105" width="216" height="277" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="50" y="3140" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-gate">7 · Gate</text>
@@ -434,7 +434,7 @@
   <text x="868" y="3260" data-type-role="brick-text" font-size="17" fill="#57606a">run in parallel what shares no port and no file.</text>
 </g>
 </g>
-<g id="loop-delivery" role="group" aria-labelledby="phase-delivery">
+<g data-components="tools/deliver" id="loop-delivery" role="group" aria-labelledby="phase-delivery">
   <rect x="24" y="3422" width="1352" height="339" rx="6" fill="#ffffff" stroke="#d0d7de"/>
   <rect x="36" y="3436" width="216" height="311" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="50" y="3471" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-delivery">8 · Delivery</text>
@@ -511,7 +511,7 @@
     <text x="53" y="1811" data-type-role="brick-text" font-size="17" fill="#57606a">The proxy permits POST /v1/messages and its count_tokens route.</text>
     <text x="53" y="1832" data-type-role="brick-text" font-size="17" fill="#57606a">It records usage per answer and keeps the text out of its logs.</text>
   </g>
-  <g id="host-admission" role="group" aria-labelledby="host-admission-title">
+  <g data-components="tools/runtime" id="host-admission" role="group" aria-labelledby="host-admission-title">
     <rect x="40" y="1850" width="616" height="103" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
     <text x="53" y="1875" id="host-admission-title" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">./aos · admission and launcher</text>
     <rect x="577" y="1857" width="68" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
@@ -538,7 +538,7 @@
     <text x="53" y="2195" data-type-role="brick-text" font-size="17" fill="#57606a">Steps (macOS Keychain verified, Linux Secret Service not yet).</text>
   </g>
   </g>
-  <g id="runtime-srt" role="group" aria-labelledby="srt-title">
+  <g data-components="packages/sandbox" id="runtime-srt" role="group" aria-labelledby="srt-title">
     <rect x="692" y="1703" width="684" height="373" rx="8" fill="#fff8e1" stroke="#bf8700"/>
     <text x="705" y="1728" id="srt-title" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">SRT · production Step and gateway processes</text>
   <g id="srt-step-client" role="group" aria-labelledby="srt-step-client-title">
@@ -740,6 +740,7 @@
   <line x1="24" y1="5548.5" x2="1376" y2="5548.5" stroke="#d0d7de"/>
   <text x="24" y="5582.5" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">5 · Facts from the literature, and what the platform holds of Anthropic</text>
   <text x="24" y="5610.5" data-type-role="brick-text" font-size="17" fill="#57606a">tools/evidence (npm run evidence -- ask | verify) · tools/watch (npm run watch -- check | read; every Monday in CI)</text>
+  <g id="evidence-desk" data-components="tools/evidence" role="group" aria-label="The evidence desk">
   <text x="24" y="5648.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The evidence desk (S.1): a fact enters the loop only once verified</text>
   <rect x="24" y="5664.5" width="400" height="370" rx="8" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="38" y="5692.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Host</text>
@@ -800,7 +801,9 @@
   <text x="36" y="6094.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">doi.org · the DOI registry</text>
   <text x="36" y="6120.5" data-type-role="brick-text" font-size="17" fill="#57606a">checked by the verifier, every agency</text>
   <polyline points="224,6034.5 224,6062.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  </g>
   <line x1="24" y1="6168.5" x2="1376" y2="6168.5" stroke="#d0d7de"/>
+  <g id="anthropic-watch" data-components="tools/watch" role="group" aria-label="The watch of Anthropic">
   <text x="24" y="6202.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The watch of Anthropic (1b.9): a source that moved is seen, read and decided</text>
   <rect x="24" y="6220.5" width="440" height="420" rx="8" fill="#fff8e1" stroke="#bf8700"/>
   <text x="38" y="6248.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Anthropic · public, untrusted</text>
@@ -855,4 +858,5 @@
   <text x="36" y="6750.5" data-type-role="brick-text" font-size="17" fill="#57606a">pin moves alone, with the gate as its proof · 5 · record the decision and the reading</text>
   <rect x="1302" y="6660.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="1334" y="6678.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  </g>
 </svg>

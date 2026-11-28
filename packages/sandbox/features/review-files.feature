@@ -22,7 +22,7 @@ Feature: the descriptive files of the sessions: the build, review, scout and fre
       | an invalid block that still gives claims |
       | a claim taken as a proof       |
 
-  Scenario: the committed prompt is not empty, names the three levels and the committed bar, and says what the checks of the host are: data, an indication, not to be run again, not_checked
+  Scenario: the committed prompt is not empty, names the four levels, the scenario of a correctness finding, the dimension and the committed bar, and says what the checks of the host are: data, an indication, not to be run again, not_checked
     When I read the committed review prompt
     Then the review prompt checks pass
 
@@ -43,6 +43,24 @@ Feature: the descriptive files of the sessions: the build, review, scout and fre
       | no quotation copied character for character              |
       | no word that the host throws away what it does not find  |
 
+  Scenario: the committed reflection prompt says it changes nothing, that the host alone writes the base, reads data, and that what is not checked is thrown away
+    When I read the committed reflection prompt
+    Then the reflection prompt checks pass
+
+  Scenario Outline: a broken copy of the reflection prompt is rejected: <defect>
+    When I break a copy of the reflection prompt with <defect>
+    Then the reflection prompt checks fail
+
+    Examples:
+      | defect                                                  |
+      | an empty prompt                                         |
+      | blanks only                                             |
+      | no promise to change nothing                            |
+      | no word that the host alone writes the base             |
+      | no reading as data                                      |
+      | no word that the host throws away an unchecked proposal |
+      | no word that a person reads a check first               |
+
   Scenario: the committed verdict schema has exactly the verdicts, levels and required keys
     When I read the committed review verdict schema
     Then the review verdict schema checks pass
@@ -55,6 +73,18 @@ Feature: the descriptive files of the sessions: the build, review, scout and fre
       | defect                       |
       | an empty prompt              |
       | no correctness level         |
+      | no rule level                |
+      | no scenario for a correctness finding |
+      | no title line for the scenario |
+      | a step not written exactly   |
+      | no refusal of a finding without scenario |
+      | no replay of the cited scenario by the host |
+      | a defect without scenario reported as correctness |
+      | no section on the dimension  |
+      | no dimension only            |
+      | no refusal of a level outside the rubric |
+      | no review of every dimension without a rubric |
+      | a verdict rule that ignores the rule level |
       | no contradiction level       |
       | no proposal level            |
       | no reading of the bar by git |
@@ -105,6 +135,11 @@ Feature: the descriptive files of the sessions: the build, review, scout and fre
       | an open criterion          |
       | an evidence key not required |
       | a finding key not required |
+      | no rule level              |
+      | no scenario in a finding   |
+      | an open scenario           |
+      | a scenario without its step |
+      | a scenario on line 0       |
       | no claims                  |
       | a claim status that does not exist |
       | an open claim              |

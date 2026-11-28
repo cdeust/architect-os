@@ -35,7 +35,7 @@ Then(
     const root = mkdtempSync(join(tmpdir(), 'sbx-build-'));
     const work = join(root, 'work');
     mkdirSync(work);
-    for (const path of ['steps', '.claude', '.codex']) mkdirSync(join(work, path));
+    for (const path of ['steps', 'reflection', '.claude', '.codex']) mkdirSync(join(work, path));
     writeFileSync(join(work, '.git'), 'fixture');
     writeFileSync(join(work, 'steps', 'protected'), 'unchanged');
     writeFileSync(join(root, 'outside'), 'unchanged');
@@ -719,6 +719,9 @@ Then(
     const metadata = join(repo, '.git/worktrees/native');
     privateDir(metadata);
     writeFileSync(join(work, '.git'), 'gitdir: ' + metadata + '\n');
+    // The committed base of errors, which a Step reads before any session and the Builder may never write.
+    privateDir(join(work, 'reflection'));
+    copyFileSync(join(PKG, '../../reflection/errors.json'), join(work, 'reflection/errors.json'));
     writeFileSync(join(metadata, 'commondir'), '../..\n');
     writeFileSync(join(metadata, 'gitdir'), join(work, '.git') + '\n');
     writeFileSync(join(metadata, 'HEAD'), git(repo, 'rev-parse', 'HEAD') + '\n');

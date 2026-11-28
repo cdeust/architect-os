@@ -27,7 +27,9 @@ export const StepArtifactKindSchema = z.enum([
   'fresh.validate',
   'fresh',
   'review.brief',
+  'review.dimension',
   'review.measure',
+  'review.replay',
   'review.verdict',
 ]);
 export type StepArtifactKind = z.infer<typeof StepArtifactKindSchema>;

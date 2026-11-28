@@ -43,18 +43,13 @@ function makeRepo(): { root: string; worktree: string } {
       env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: root },
     });
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { stdio: 'ignore' });
-  git(
-    repo,
-    '-c',
-    'user.name=t',
-    '-c',
-    'user.email=t@example.invalid',
-    'commit',
-    '-q',
-    '--allow-empty',
-    '-m',
-    'i',
+  mkdirSync(join(repo, 'reflection'), { recursive: true });
+  writeFileSync(
+    join(repo, 'reflection', 'errors.json'),
+    `${JSON.stringify({ version: 1, reflected: [], provenance: [], entries: [] }, null, 2)}\n`,
   );
+  git(repo, 'add', 'reflection/errors.json');
+  git(repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'i');
   git(repo, 'worktree', 'add', '-q', '-b', 'step/w', '.claude/worktrees/w');
   return { root, worktree: join(repo, '.claude', 'worktrees', 'w') };
 }

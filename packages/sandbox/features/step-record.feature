@@ -38,7 +38,18 @@ Feature: the step leaves its brief and its record in the worktree
           ],
           "checks": [ { "name": "types", "passed": true, "stopped": false, "durationSeconds": 3 } ],
           "reviews": [ { "name": "quality", "verdict": "accept", "findings": 1 } ],
-          "outcome": "passed"
+          "outcome": "passed",
+          "kept": {
+            "run": "r0fixture",
+            "files": {
+              "check.types.json": "1eb50e189b60a7ef2cfb87e5fd0dce8ac3f5a4ff8c57a932dbcf9b72ac45017f",
+              "review.quality.verdict.json": "e59989bc07b07d0757601c74895d856bd9c6a1d6a70c5d0f66418767521dcb60"
+            }
+          },
+          "errors": {
+            "sha256": "be856089ec7e9105c5a6d3d648a8e5b71b13272615852414e71c94511f334e3a",
+            "shown": { "scout": [], "build": [], "review": [] }
+          }
         }
         """
       And the step stdout is the line:
@@ -546,7 +557,29 @@ Feature: the step leaves its brief and its record in the worktree
         | reviews.0.criteria           | [{"id":"AC-1","status":"partial"}]                                    |
         | reviews.0.criteria           | [{"id":"AC-1","status":"met","evidence":[]}]                          |
         | outcome                      | "stopped"                                                             |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":2,"dimension":"security","levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"security","levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":2} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"levels":{"correctness":1,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"invalid","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security"} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0}} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0,"nit":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"style","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
         | sessions.0.role              | "invent"                                                              |
+        | kept                         | {"run":"bad/run","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | kept                         | {"run":"r0","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | kept                         | {"run":"r0","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","check.extra.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | kept                         | {"run":"r0","files":{"check.types.json":"short","review.correctness.verdict.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | kept                         | {"run":"r0","files":{"bad.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | kept                         | {"run":"r0","files":{"xcheck.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | kept                         | {"run":"r0","files":{"check.types.jsonx":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | errors                       | {"sha256":"short","shown":{"scout":[],"build":[],"review":[]}}        |
+        | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-001"],"build":[],"review":[]}} |
+        | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["xE-0001"],"build":[],"review":[]}} |
+        | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001x"],"build":[],"review":[]}} |
+        | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001","E-0002","E-0003","E-0004","E-0005","E-0006","E-0007"],"build":[],"review":[]}} |
 
     Scenario Outline: accepted: <field> becomes <value>
       Given a record of a step that the schema accepts
@@ -570,7 +603,37 @@ Feature: the step leaves its brief and its record in the worktree
         | tree.clean                 | false                                |
         | launcher.[profiles/checker.json] | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | inputs.[scout.a-1.md]      | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":3,"dimension":"security","levels":{"correctness":1,"rule":1,"contradiction":0,"proposal":1},"scenarios":1} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"general","levels":{"correctness":0,"rule":0,"contradiction":1,"proposal":0},"scenarios":0} |
         | sessions.0.role            | "fresh"                              |
+        | kept                       | {"run":"r0_a-1","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}} |
+        | kept                       | {"run":"r0_a-1","files":{"review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |
+        | errors                     | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001"],"build":["E-0002"],"review":[]}} |
+
+    Scenario: a record whose kept files differ from its reviews and checks reports the exact issue at path kept
+      Given a record of a step that the schema accepts
+      When its field "kept" becomes {"run":"r0","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+      Then the schema of the record refuses it at path "kept" with "kept files differ from the reviews and checks"
+
+    Scenario: kept file digests in record.json are sorted by filename regardless of check execution order
+      Given a step folder
+      And the step folder holds a step.json with a build, the checks "z-check a-check" and the reviews "quality=claude-opus-5-5"
+      And the build session writes the fixture "build-exact.jsonl"
+      And the review session writes the fixture "review-accept-proposal.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the published record field "kept.files" has its keys in the order "check.a-check.json check.z-check.json review.quality.verdict.json"
+
+    Scenario Outline: accepted on a refused step: reviews.0 becomes <value>
+      Given a record of a step that the schema accepts
+      When its field "reviews.0" becomes <value>
+      And its field "outcome" becomes "refused"
+      Then the schema of the record accepts it
+
+      Examples:
+        | value |
+        | {"name":"r","verdict":"request_changes","findings":2,"dimension":"correctness","levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":2} |
+        | {"name":"r","verdict":"invalid","findings":0,"dimension":"conformity"} |
 
     Scenario Outline: the shape of the fresh inputs of a record is refused: <value>
       Given a record of a step that the schema accepts

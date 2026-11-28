@@ -33,6 +33,7 @@ Feature: Repository commands require admission before their payload begins
       | packages/sandbox/src/code.ts         |
       | packages/sandbox/src/review.ts       |
       | packages/sandbox/src/step.ts         |
+      | packages/sandbox/src/reflect.ts      |
       | tools/evidence/src/cli.ts            |
       | tools/watch/src/cli.ts               |
       | tools/deliver/src/cli.ts             |
