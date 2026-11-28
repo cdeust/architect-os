@@ -449,6 +449,79 @@ Then('each orchestration phase owns its cards and connects to the next phase', f
   });
 });
 
+function mutateLoopCard(svg: string, ariaLabel: string, transform: (card: string) => string): string {
+  const marker = `<g role="group" aria-label="${ariaLabel}">`;
+  const start = svg.indexOf(marker);
+  assert.notEqual(start, -1, `card not found: ${ariaLabel}`);
+  const end = svg.indexOf('</g>', start);
+  assert.notEqual(end, -1, `card closing tag not found: ${ariaLabel}`);
+  const card = svg.slice(start, end + 4);
+  const mutated = transform(card);
+  assert.notEqual(mutated, card, `mutation did not change card: ${ariaLabel}`);
+  return svg.slice(0, start) + mutated + svg.slice(end + 4);
+}
+
+function brokenLoopDiagram(original: string, mutation: string): string {
+  switch (mutation) {
+    case 'a ready card placed in the right column':
+      return mutateLoopCard(original, 'Optional spec-only judge · next', (card) =>
+        card
+          .replace(
+            'aria-label="Optional spec-only judge · next"',
+            'aria-label="Optional spec-only judge · ready"',
+          )
+          .replace('stroke="#0969da" stroke-dasharray="5 4"', 'stroke="#1a7f37" stroke-width="1.5"')
+          .replace('>next</text>', '>ready</text>'),
+      );
+    case 'a next card placed in the left column':
+      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
+        card
+          .replace('aria-label="Define v1 · ready"', 'aria-label="Define v1 · next"')
+          .replace('stroke="#1a7f37" stroke-width="1.5"', 'stroke="#0969da" stroke-dasharray="5 4"')
+          .replace('>ready</text>', '>next</text>'),
+      );
+    case 'a ready card without a green border':
+      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
+        card.replace('stroke="#1a7f37" stroke-width="1.5"', 'stroke="#8c959f" stroke-width="1.5"'),
+      );
+    case 'a ready card without an outer card frame':
+      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
+        card.replace(/\n  <rect x="269" [^>]+>\n/, '\n'),
+      );
+    case 'two ready cards overlapping in the same column':
+      return mutateLoopCard(original, 'Plan v1 · ready', (card) =>
+        card.replace(
+          /<rect x="269" y="\d+" width="570" height="\d+"/,
+          '<rect x="269" y="1125" width="570" height="85"',
+        ),
+      );
+    default:
+      throw new Error(`unknown broken loop mutation: ${mutation}`);
+  }
+}
+
+Then(
+  'the architecture diagram validator refuses each broken loop copy',
+  function (table: { hashes(): { mutation: string; reason: string }[] }) {
+    const path = join(ROOT, 'docs/diagrams/architecture.svg');
+    execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', path], { cwd: ROOT });
+    const original = readFileSync(path, 'utf8');
+    const dir = mkdtempSync(join(tmpdir(), 'architecture-loop-'));
+    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const specimen = join(dir, 'diagram.svg');
+    for (const { mutation, reason } of table.hashes()) {
+      writeFileSync(specimen, brokenLoopDiagram(original, mutation));
+      const run = spawnSync('python3', ['-B', 'features/scripts/architecture-loop.py', specimen], {
+        cwd: ROOT,
+        encoding: 'utf8',
+      });
+      assert.ifError(run.error);
+      assert.equal(run.status, 1, mutation);
+      assert.ok(run.stderr.includes(reason), `${mutation}: expected "${reason}" in ${run.stderr}`);
+    }
+  },
+);
+
 Then(
   'the README puts the SBX builder with its proof and keeps only its open trial on the roadmap',
   function () {
