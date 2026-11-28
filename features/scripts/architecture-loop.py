@@ -92,6 +92,62 @@ for phase in phases:
             if node.text in {"ready", "next"}:
                 badges.append(node.text)
     assert "ready" in badges and "next" in badges, name
+    columns = {"ready": [], "next": []}
+    for card in phase.findall("s:g", ns):
+        label = card.get("aria-label", "")
+        assert label.endswith(" · ready") or label.endswith(" · next"), (
+            f"{name}: card missing status suffix: {label!r}"
+        )
+        status = "ready" if label.endswith(" · ready") else "next"
+        card_badges = [node.text for node in card.findall("s:text[@data-type-role='badge']", ns)]
+        assert card_badges == [status], f"{name}: {label} badge mismatch: {card_badges}"
+        card_rects = card.findall("s:rect", ns)
+        assert card_rects, f"{name}: {label} missing outer card rect"
+        frame = card_rects[0]
+        fx1, fy1, fx2, fy2 = bounds(frame)
+        for child_rect in card_rects[1:]:
+            rx1, ry1, rx2, ry2 = bounds(child_rect)
+            assert fx1 <= rx1 and fy1 <= ry1 and rx2 <= fx2 and ry2 <= fy2, (
+                f"{name}: {label} outer card rect does not enclose child rect"
+            )
+        for child_text in card.findall("s:text", ns):
+            tx, ty = float(child_text.attrib["x"]), float(child_text.attrib["y"])
+            assert fx1 < tx < fx2 and fy1 < ty < fy2, (
+                f"{name}: {label} outer card rect does not enclose text {child_text.text!r}"
+            )
+        if status == "ready":
+            assert float(frame.attrib["x"]) == 269, (
+                f"{name}: {label} ready card must be in left column (x=269), got x={frame.attrib['x']}"
+            )
+            assert float(frame.attrib["width"]) == 570, (
+                f"{name}: {label} ready card must have width=570, got {frame.attrib['width']}"
+            )
+            assert frame.get("stroke") == "#1a7f37", (
+                f"{name}: {label} ready card must have green border (#1a7f37), got {frame.get('stroke')!r}"
+            )
+            assert "stroke-dasharray" not in frame.attrib, (
+                f"{name}: {label} ready card must not have stroke-dasharray"
+            )
+        else:
+            assert float(frame.attrib["x"]) == 854, (
+                f"{name}: {label} next card must be in right column (x=854), got x={frame.attrib['x']}"
+            )
+            assert float(frame.attrib["width"]) == 505, (
+                f"{name}: {label} next card must have width=505, got {frame.attrib['width']}"
+            )
+            assert frame.get("stroke") == "#0969da", (
+                f"{name}: {label} next card must have blue border (#0969da), got {frame.get('stroke')!r}"
+            )
+            assert frame.get("stroke-dasharray") == "5 4", (
+                f"{name}: {label} next card must have dashed border ('5 4'), got {frame.get('stroke-dasharray')!r}"
+            )
+        columns[status].append((fy1, fy2, label))
+    for status, boxes in columns.items():
+        boxes.sort()
+        for (t1, b1, l1), (t2, b2, l2) in zip(boxes, boxes[1:]):
+            assert b1 + 8 <= t2, (
+                f"{name}: overlapping {status} cards {l1!r} (bottom={b1}) and {l2!r} (top={t2})"
+            )
 
 edges = loop.findall("s:path", ns)
 assert [(e.get("data-from"), e.get("data-to")) for e in edges] == list(zip(ids, ids[1:]))

@@ -137,3 +137,10 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
     Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
     Then against the outcomes "a=refused b=refused" with no matching step policy the base of errors has the defects:
       | E-0002 check e-0002 is not run by any committed step policy |
+
+
+  Scenario: only a recurrent entry without a check is owed
+    Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
+    Then the base of errors owes checks for ""
+    When the base of errors is broken with no check on the entry seen twice
+    Then the base of errors owes checks for "E-0002"

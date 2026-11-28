@@ -203,6 +203,15 @@ Feature: the image of the profiles is produced from the profile files, the hand-
   Scenario: The README loop groups each capability with its phase and follows the numbered path
     Then each orchestration phase owns its cards and connects to the next phase
 
+  Scenario: The loop keeps ready bricks in green cards on the left and next bricks in dashed blue cards on the right
+    Then the architecture diagram validator refuses each broken loop copy
+      | mutation                                       | reason                            |
+      | a ready card placed in the right column        | ready card must be in left column |
+      | a next card placed in the left column          | next card must be in right column |
+      | a ready card without a green border            | ready card must have green border |
+      | a ready card without an outer card frame       | outer card rect does not enclose  |
+      | two ready cards overlapping in the same column | overlapping ready cards           |
+
   Scenario: The README puts the SBX builder with its proof and keeps only the open trial on the roadmap
     Given the text of the committed file "README.md"
     Then the README puts the SBX builder with its proof and keeps only its open trial on the roadmap

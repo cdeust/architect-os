@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import {
   baseDefects,
+  owedChecks,
   readErrorBase,
   renderErrors,
   selectEntries,
@@ -331,3 +332,12 @@ Then(
     );
   },
 );
+
+Then('the base of errors owes checks for {string}', function (ids: string) {
+  const base = readErrorBase(textOf(this));
+  assert.ok(typeof base === 'object', String(base));
+  assert.deepEqual(
+    owedChecks(base).map(({ id }) => id),
+    ids === '' ? [] : ids.split(' '),
+  );
+});
