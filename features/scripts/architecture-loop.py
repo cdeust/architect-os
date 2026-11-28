@@ -36,7 +36,7 @@ for node in root.iter():
         continue
     assert node.tag in elements, node.tag
     assert node.attrib.keys() <= attributes, (node.tag, node.attrib.keys() - attributes)
-    # The components a group depicts (features/descriptive/diagram-components.feature): on a group only, and a list of
+    # The components a group depicts (features/repository/diagram-components.feature): on a group only, and a list of
     # component paths, nothing that a renderer could read as a reference.
     if "data-components" in node.attrib:
         assert node.tag == f"{{{ns['s']}}}g", (node.tag, "data-components")
