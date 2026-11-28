@@ -55,7 +55,7 @@ function makeRepo(): { root: string; worktree: string } {
     '-m',
     'i',
   );
-  git(repo, 'worktree', 'add', '-q', '-b', 'w', '.claude/worktrees/w');
+  git(repo, 'worktree', 'add', '-q', '-b', 'step/w', '.claude/worktrees/w');
   return { root, worktree: join(repo, '.claude', 'worktrees', 'w') };
 }
 
