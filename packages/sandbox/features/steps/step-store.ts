@@ -214,7 +214,9 @@ const artifacts = (): [StepArtifactKind, string | undefined, string, string][] =
     json([
       { finding: 1, command: ['npx', 'cucumber-js'], exitCode: 1, stopped: false, cut: false, output: '' },
     ]),
-    json([]),
+    json([
+      { finding: 2, command: ['npx', 'cucumber-js'], exitCode: 2, stopped: false, cut: false, output: '' },
+    ]),
   ],
   ['review.verdict', 'general', json(verdict), json({ invalid: 'la session n’a pas abouti' })],
 ];
