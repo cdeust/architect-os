@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
-// The decidable form of « a change of code that leaves its diagram as it was » (journal, §123): every component of
+// The decidable form of « a change of code that leaves its diagram as it was » (journal, §124): every component of
 // the tree is named by one group of the image of the architecture, and every name is a component.
 
 /** Parse the COMPONENT pattern of .dependency-cruiser.cjs into single components and parent folders (plus packages/*). */

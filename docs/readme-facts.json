@@ -1,5 +1,5 @@
 {
-  "description": "The counts the README states that a query of the tree computes (journal, §123): each entry is a phrase of README.md, copied exactly, the count it holds, written in words or in digits, and the query, from a closed list, that gives that count. A phrase that no query of the list computes is not an entry. Read by features/steps/readme-facts.ts.",
+  "description": "The counts the README states that a query of the tree computes (journal, §124): each entry is a phrase of README.md, copied exactly, the count it holds, written in words or in digits, and the query, from a closed list, that gives that count. A phrase that no query of the list computes is not an entry. Read by features/steps/readme-facts.ts.",
   "facts": [
     {
       "phrase": "What each of the five profiles may write",

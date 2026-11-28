@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
-// The decidable form of « a count or a state this README gives that the tree no longer gives » (journal, §123):
+// The decidable form of « a count or a state this README gives that the tree no longer gives » (journal, §124):
 // docs/readme-facts.json, each phrase with its count and the query of the tree that gives it, from a closed list.
 
 const WORDS = [

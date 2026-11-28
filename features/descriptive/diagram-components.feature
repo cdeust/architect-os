@@ -1,5 +1,5 @@
 Feature: every component of the tree has its group in the image of the architecture
-  The decidable form of the check "a change of code that leaves its diagram as it was" (journal, §123): each
+  The decidable form of the check "a change of code that leaves its diagram as it was" (journal, §124): each
   top-level component, the pattern COMPONENT of .dependency-cruiser.cjs (gateway, data, services/*, modules/*, tools/*)
   plus packages/*, is named by exactly one group of docs/diagrams/architecture.svg, through its attribute
   data-components (a list of component paths separated by spaces). A component added without its group, or a group

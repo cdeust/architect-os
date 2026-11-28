@@ -89,6 +89,7 @@ const verdict = (findings: number) => ({
   findings: Array.from({ length: findings }, (_, n) => finding(n)),
   not_checked: [],
   criteria: [],
+  claims: [],
 });
 const keptCheck = (stopped = false) =>
   JSON.stringify({
@@ -344,6 +345,7 @@ const SETUPS: Record<string, (r: Reflect) => void> = {
   'a step file edited after the run': (r) => void (r.files['step.json'] = `${r.files['step.json']!} `),
   'a record of a step that passed': (r) => {
     r.record['outcome'] = 'passed';
+    r.record['reviews'] = [{ name: 'quality', verdict: 'accept', findings: 0 }];
     publish(r);
   },
   'a step file the schema refuses, hashed': (r) => {
