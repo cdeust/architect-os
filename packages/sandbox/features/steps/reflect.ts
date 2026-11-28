@@ -665,7 +665,7 @@ Given(
   'a linked worktree holding a base of errors {string} and the brief {string} of the step {string}',
   function (base: string, brief: string, step: string) {
     const { worktree } = repoOf(this);
-    mkdirSync(join(worktree, 'reflection'));
+    mkdirSync(join(worktree, 'reflection'), { recursive: true });
     writeFileSync(join(worktree, 'reflection', 'errors.json'), base);
     mkdirSync(join(worktree, 'steps', step), { recursive: true });
     writeFileSync(join(worktree, 'steps', step, 'brief.md'), brief);
