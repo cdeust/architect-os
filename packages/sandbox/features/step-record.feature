@@ -491,6 +491,14 @@ Feature: the step leaves its brief and its record in the worktree
       Given a record of a step that the schema accepts
       Then the decoded historical session still has no exit code
 
+    Scenario: an invalid review of a refused Step has no finding counts
+      Given a record of a step that the schema accepts
+      When its field "outcome" becomes "refused"
+      And its field "reviews.0" becomes {"name":"r","verdict":"invalid","findings":0,"dimension":"security"}
+      Then the schema of the record accepts it
+      When its field "reviews.0" becomes {"name":"r","verdict":"invalid","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0}
+      Then the schema of the record refuses it
+
     Scenario Outline: refused: <field> becomes <value>
       Given a record of a step that the schema accepts
       When its field "<field>" becomes <value>
