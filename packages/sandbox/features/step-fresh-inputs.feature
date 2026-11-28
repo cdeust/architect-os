@@ -27,6 +27,7 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
       And the stage of the fresh inputs holds nothing
       And the stage of the fresh inputs was written once and removed once
       And the step file "fresh.brief.md" is the brief of the session 2
+      And the step file "fresh.stream.jsonl" contains "\"structured_output\""
       And the step file "fresh.inputs.json" contains "\"target\": \"src/b.ts\""
       And the step file "fresh.fresh-1.feature" contains "Feature: fresh input fresh-1 of the step demo"
       And the step file "fresh.fresh-2.json" contains "\"exitCode\": 0,"
