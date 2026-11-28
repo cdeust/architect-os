@@ -349,8 +349,8 @@
   <text x="283" y="2534" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Step verdict</text>
   <rect x="757" y="2514" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="2533" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2562" data-type-role="brick-text" font-size="17" fill="#57606a">A verdict per review, a status per criterion.</text>
-  <text x="283" y="2586" data-type-role="brick-text" font-size="17" fill="#57606a">Unmet criteria and blocking findings stop the Step.</text>
+  <text x="283" y="2562" data-type-role="brick-text" font-size="17" fill="#57606a">A rubric per dimension, a status per criterion.</text>
+  <text x="283" y="2586" data-type-role="brick-text" font-size="17" fill="#57606a">The host replays each cited scenario; blocks stop the Step.</text>
 </g>
 <g role="group" aria-label="Host archive · ready">
   <rect x="269" y="2605" width="570" height="137" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
@@ -379,8 +379,8 @@
   <text x="868" y="2469" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Review by dimension</text>
   <rect x="1277" y="2449" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
   <text x="1312" y="2468" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="2497" data-type-role="brick-text" font-size="17" fill="#57606a">Use one rubric per dimension and link each</text>
-  <text x="868" y="2521" data-type-role="brick-text" font-size="17" fill="#57606a">finding to its failing scenario.</text>
+  <text x="868" y="2497" data-type-role="brick-text" font-size="17" fill="#57606a">Measure the one-reading review on a</text>
+  <text x="868" y="2521" data-type-role="brick-text" font-size="17" fill="#57606a">second specimen.</text>
 </g>
 <g role="group" aria-label="Automatic refusal brief · next">
   <rect x="854" y="2540" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>

@@ -581,10 +581,19 @@ Feature: the step leaves its brief and its record in the worktree
         | launcher.[profiles/checker.json] | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | inputs.[scout.a-1.md]      | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":3,"dimension":"security","levels":{"correctness":1,"rule":1,"contradiction":0,"proposal":1},"scenarios":1} |
-        | reviews.0                    | {"name":"r","verdict":"request_changes","findings":2,"dimension":"correctness","levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":2} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"general","levels":{"correctness":0,"rule":0,"contradiction":1,"proposal":0},"scenarios":0} |
-        | reviews.0                    | {"name":"r","verdict":"invalid","findings":0,"dimension":"conformity"} |
         | sessions.0.role            | "fresh"                              |
+
+    Scenario Outline: accepted on a refused step: reviews.0 becomes <value>
+      Given a record of a step that the schema accepts
+      When its field "reviews.0" becomes <value>
+      And its field "outcome" becomes "refused"
+      Then the schema of the record accepts it
+
+      Examples:
+        | value |
+        | {"name":"r","verdict":"request_changes","findings":2,"dimension":"correctness","levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":2} |
+        | {"name":"r","verdict":"invalid","findings":0,"dimension":"conformity"} |
 
     Scenario Outline: the shape of the fresh inputs of a record is refused: <value>
       Given a record of a step that the schema accepts
