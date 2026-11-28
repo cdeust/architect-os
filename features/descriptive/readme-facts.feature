@@ -1,6 +1,6 @@
 Feature: the counts the README states are the counts of the tree
   The decidable form of the check "a count or a state this README gives that the tree no longer gives" (journal,
-  §124): docs/readme-facts.json names each phrase of README.md that holds a count a query of the tree computes, from a
+  §129): docs/readme-facts.json names each phrase of README.md that holds a count a query of the tree computes, from a
   closed list (profile-files: the profile files of packages/sandbox/profiles; watch-sources: the sources of
   tools/watch/watch.json, of one kind if it is named). A phrase rewritten in the README, or a count the tree no longer
   gives, turns the gate red. A phrase that no query of the list computes is not checked.

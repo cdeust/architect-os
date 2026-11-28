@@ -2,8 +2,9 @@
 // Les éclaireurs (au plus `parallel` à la fois), dont l'hôte vérifie chaque citation en lisant le fichier ; la session de
 // construction avec le brief et les faits vérifiés, puis les contrôles sans modèle (§13, O.3c), un à la fois, sous srt
 // par le profil `checker`, puis les sessions de revue (au plus `parallel` à la fois), chacune sous srt par l'outil de
-// code ; l'état de l'étape reste sous la racine admise, les flux dans le temporaire du run. Ni rejeu sur l'hôte, ni porte, ni commit : ils restent à
-// l'orchestrateur. `step.ts` ne fait que lui passer le processus.
+// code ; l'état de l'étape reste sous la racine admise, les flux dans le temporaire du run. À la fin, l'hôte publie
+// `steps/<nom>/` et commite la passe sur la branche de travail du worktree (pass-commit.ts). Ni rejeu sur l'hôte, ni
+// porte : ils restent à l'orchestrateur. `step.ts` ne fait que lui passer le processus.
 import {
   appendFileSync,
   closeSync,
@@ -51,6 +52,19 @@ import {
   type Phase,
 } from './error-base.js';
 import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
+import {
+  changedRunnerFiles,
+  freshInputId,
+  freshReasons,
+  receiveFreshInputs,
+  renderFreshOutcomes,
+  renderFreshRequest,
+  renderFreshScenario,
+  runOutcome,
+  validationOutcome,
+  type FreshInputOutcome,
+} from './fresh-inputs.js';
+import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
 import { outputTail, passed, renderChecks, type CheckOutcome, type CheckReport } from './step-checks.js';
@@ -63,7 +77,17 @@ import {
   stepRecordSchema,
   type RecordedSession,
 } from './step-record.js';
-import { reserveStepOutputs, type StepOutputs } from './step-outputs.js';
+import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
+import { gitPassRepository } from './pass-repository.js';
+import { fileStepStore } from './step-store-file.js';
+import {
+  artifactFile,
+  StepStoreError,
+  type StepArtifactKind,
+  type StepRecorder,
+  type StepStore,
+} from './step-store.js';
+import { findCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
 import {
@@ -77,8 +101,15 @@ import { resolveWorktree } from './worktree.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
-/** Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes ; ce qu'elle a rendu. */
-export type StepCheck = (command: readonly string[], limitSeconds: number) => Promise<CheckOutcome>;
+/**
+ * Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes, et le dossier que le profil ouvre
+ * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu.
+ */
+export type StepCheck = (
+  command: readonly string[],
+  limitSeconds: number,
+  inputs?: string,
+) => Promise<CheckOutcome>;
 
 export interface StepDependencies {
   /** Les arguments après le nom du script. */
@@ -87,9 +118,17 @@ export interface StepDependencies {
   readonly readFile: (path: string) => string | undefined;
   /** Le texte d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
   readonly readSource: (path: string) => string | undefined;
+  /** Le texte d'un fichier de configuration de l'exécuteur (`runnerFiles`), sans suivre aucun lien symbolique. */
+  readonly readRunnerFile: (path: string) => string | undefined;
+  /** Crée un fichier des flux bruts, qui ne sont pas de l'état de l'étape. */
   readonly writeFile: (path: string, content: string) => void;
-  readonly reserveOutputs: (name: string, intake: string, worktree: string) => StepOutputs;
   readonly appendFile: (path: string, content: Uint8Array) => void;
+  /** L'état retenu de l'étape : tout ce qu'elle garde passe par lui (docs/design/orchestration-fable-5-2.md, §15, A). */
+  readonly store: StepStore;
+  /** Le répertoire des flux bruts d'une étape réservée dans `store`. */
+  readonly streams: (name: string) => string;
+  /** Le nom du run admis d'une étape réservée dans `store`, écrit dans `record.kept.run`. */
+  readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
   readonly check: StepCheck;
@@ -107,6 +146,10 @@ export interface StepDependencies {
   readonly dispose?: () => void;
   /** Le dossier `steps/` du worktree. */
   readonly steps: StepsFolder;
+  /** La pose des scénarios des entrées inventées d'une étape, hors du worktree, le temps de les jouer. */
+  readonly stage: (step: string) => FreshStage;
+  /** Le dépôt du worktree, où l'hôte commite la passe. */
+  readonly repository: PassRepository;
   readonly stdout: Writable;
   readonly stderr: Writable;
 }
@@ -125,17 +168,23 @@ const issues = (error: z.ZodError): string =>
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
 /** Lit le dossier ; refuse avant toute session. */
-function readStep(deps: StepDependencies): {
-  folder: string;
-  step: StepFile;
-  raw: string;
-  brief: string;
-  questions: string[];
-} {
+function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & { folder: string } {
   const [folder, ...others] = deps.folderArguments;
   if (folder === undefined || others.length > 0) throw new Refusal('un seul dossier est attendu');
   if (!isAbsolute(folder)) throw new Refusal(`le dossier doit être un chemin absolu : ${folder}`);
-  const raw = deps.readFile(join(folder, 'step.json'));
+  return { folder, ...readStepFolder(deps.readFile, folder) };
+}
+
+/**
+ * Le dossier d'une étape tel que Step le lit avant toute session : `step.json` validé, le refus
+ * `STEP_CORRECTNESS_PROVIDER`, un brief et une question par éclaireur, non vides. Lève une erreur dont le message dit le
+ * refus. L'émetteur du reçu d'admission l'applique tel quel : il n'atteste pas un dossier que Step refuserait.
+ */
+export function readStepFolder(
+  readFile: StepDependencies['readFile'],
+  folder: string,
+): { step: StepFile; raw: string; brief: string; questions: string[] } {
+  const raw = readFile(join(folder, 'step.json'));
   if (raw === undefined) throw new Refusal(`step.json introuvable dans ${folder}`);
   let step: StepFile;
   try {
@@ -152,19 +201,66 @@ function readStep(deps: StepDependencies): {
     )
   )
     throw new Refusal('STEP_CORRECTNESS_PROVIDER');
-  const brief = deps.readFile(join(folder, 'brief.md'));
+  const brief = readFile(join(folder, 'brief.md'));
   if (brief === undefined || brief.trim() === '') throw new Refusal('brief.md absent ou vide');
   // La question d'un éclaireur est son fichier ; il en faut un, non vide, avant toute session.
   const questions = step.scouts.map((scout) => {
     const file = `scout.${scout.name}.md`;
-    const question = deps.readFile(join(folder, file));
+    const question = readFile(join(folder, file));
     if (question === undefined || question.trim() === '') throw new Refusal(`${file} absent ou vide`);
     return question;
   });
-  return { folder, step, raw, brief, questions };
+  // Un texte de l'étape qui porte une forme de secret est refusé avant toute session : aucune ne sera payée pour une
+  // étape que le port refuserait de garder (docs/design/orchestration-fable-5-2.md, §15, A).
+  const texts: [string, string][] = [
+    ['step.json', raw],
+    ['brief.md', brief],
+    ...step.scouts.map(({ name }, index): [string, string] => [
+      `scout.${name}.md`,
+      questions[index] as string,
+    ]),
+  ];
+  for (const [file, text] of texts) {
+    const shape = findCredential(text);
+    if (shape !== undefined) throw new Refusal(`STEP_INPUT_CREDENTIAL: ${file} contient la forme ${shape}`);
+  }
+  return { step, raw, brief, questions };
 }
 
 type PlayedSession = Awaited<ReturnType<StepSession>> & { measure: SessionMeasure };
+
+/** Le fichier du lanceur qui porte le schéma de la sortie des entrées inventées, passé tel qu'admis à `--json-schema`. */
+function freshSchemaFile(): string {
+  return 'prompts/fresh-inputs.schema.json';
+}
+
+/** Où une étape écrit : son état par le port, ses flux bruts dans leur répertoire. */
+interface StepOutputs {
+  state: StepRecorder;
+  streams: string;
+}
+
+/**
+ * Garde un artefact par le port. Un artefact que le port refuse (taille, forme de secret, schéma) n'est pas perdu : son
+ * texte est écrit, tel quel, dans un fichier privé des flux bruts du run, `<fichier>.refused`, puis le refus remonte et
+ * l'étape s'arrête en 2 sans rien publier. Une erreur du système de fichiers n'est pas un refus du port : elle remonte
+ * seule.
+ */
+function retain(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  kind: StepArtifactKind,
+  name: string | undefined,
+  text: string,
+): void {
+  try {
+    outputs.state.record(kind, name, text);
+  } catch (error) {
+    if (error instanceof StepStoreError)
+      deps.writeFile(join(outputs.streams, `${artifactFile(kind, name)}.refused`), text);
+    throw error;
+  }
+}
 
 /** Le résultat structuré ne peut servir qu'après la réussite du processus et du flux. */
 function sessionSucceeded(session: PlayedSession): boolean {
@@ -175,12 +271,13 @@ function sessionSucceeded(session: PlayedSession): boolean {
 async function play(
   deps: StepDependencies,
   outputs: StepOutputs,
-  prefix: string,
+  session: { role: 'scout' | 'review'; name: string } | { role: 'fresh'; name?: undefined },
   tool: ToolFile,
   config: StepSessionConfig,
   extra: readonly string[],
   brief: string,
 ): Promise<PlayedSession> {
+  const prefix = session.name === undefined ? session.role : `${session.role}.${session.name}`;
   const streamFile = join(outputs.streams, `${prefix}.stream.jsonl`);
   deps.writeFile(streamFile, '');
   const chunks: Buffer[] = [];
@@ -194,7 +291,7 @@ async function play(
     structuredOutput: _structured,
     ...measure
   } = measureSession(Buffer.concat(chunks).toString());
-  deps.writeFile(join(outputs.retained, `${prefix}.measure.json`), json({ ...measure, exitCode, stopped }));
+  retain(deps, outputs, `${session.role}.measure`, session.name, json({ ...measure, exitCode, stopped }));
   return { measure: { ...measure, report, structuredOutput: _structured }, exitCode, stopped };
 }
 
@@ -204,40 +301,28 @@ const outputBound = () => 4000;
 type CheckConfig = StepFile['checks'][number];
 
 /**
- * Un fichier que la réflexion lira : écrit sous `retained`, et son texte gardé par nom, pour que l'enregistrement en
- * porte l'empreinte (`kept`).
+ * Un contrôle : joué, sa durée mesurée en secondes entières, son résultat gardé par le port (`check` pour un contrôle
+ * de l'étape, `fresh.validate` ou `fresh` pour une entrée inventée). `inputs` est le dossier que le profil `checker`
+ * ouvre en lecture par `${inputs}`, la pose des entrées inventées ; sans lui, la variable vaut le worktree.
  */
-function keep(
-  deps: StepDependencies,
-  outputs: StepOutputs,
-  kept: Map<string, string>,
-  file: string,
-  value: unknown,
-) {
-  const text = json(value);
-  deps.writeFile(join(outputs.retained, file), text);
-  kept.set(file, text);
-}
-
-/** Un contrôle : joué, sa durée mesurée en secondes entières, son résultat écrit dans `check.<nom>.json`. */
 async function playCheck(
   deps: StepDependencies,
   outputs: StepOutputs,
   config: CheckConfig,
-  kept: Map<string, string>,
+  kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
+  inputs?: string,
 ): Promise<CheckReport> {
   const before = deps.now();
-  const outcome = await deps.check(config.command, config.limitSeconds);
+  const outcome = await deps.check(config.command, config.limitSeconds, inputs);
   const durationSeconds = Math.round((deps.now() - before) / 1000);
   const { exitCode, stopped, cut, output } = outcome;
-  keep(deps, outputs, kept, `check.${config.name}.json`, {
-    command: config.command,
-    exitCode,
-    stopped,
-    durationSeconds,
-    cut,
-    output,
-  });
+  retain(
+    deps,
+    outputs,
+    kind,
+    config.name,
+    json({ command: config.command, exitCode, stopped, durationSeconds, cut, output }),
+  );
   return { name: config.name, command: config.command, exitCode, stopped, durationSeconds, cut, output };
 }
 
@@ -257,13 +342,11 @@ async function review(
   config: ReviewConfig,
   brief: string,
   expected: Expected,
-  kept: Map<string, string>,
 ): Promise<ReviewOutcome> {
-  const prefix = `review.${config.name}`;
   const session = await play(
     deps,
     outputs,
-    prefix,
+    { role: 'review', name: config.name },
     'review.json',
     config,
     ['--json-schema', verdictSchema()],
@@ -272,7 +355,7 @@ async function review(
   const verdict = sessionSucceeded(session)
     ? verdictOf(session.measure.structuredOutput, expected, deps.readSource)
     : invalid('la session n’a pas abouti');
-  keep(deps, outputs, kept, `${prefix}.verdict.json`, verdict.file);
+  retain(deps, outputs, 'review.verdict', config.name, json(verdict.file));
   return { config, verdict, ...session };
 }
 
@@ -304,6 +387,138 @@ async function playBounded<Config, Outcome>(
   });
 }
 
+type FreshConfig = NonNullable<StepFile['freshInputs']>;
+
+interface FreshOutcome {
+  config: FreshConfig;
+  /** La session qui a inventé les entrées ; absente quand la configuration de l'exécuteur avait changé. */
+  session?: PlayedSession;
+  /** Un fichier de `runnerFiles` n'était plus celui du départ : ni session ni entrée. */
+  runnerChanged: boolean;
+  /** La sortie de la session a passé le schéma et les vérifications de l'hôte. */
+  received: boolean;
+  /** Chaque entrée jouée, dans l'ordre de la sortie. */
+  played: PlayedInput[];
+}
+
+/**
+ * Une entrée jouée : l'identifiant que l'hôte lui a donné, son issue, la durée du validateur et de l'exécuteur ensemble,
+ * et, pour le brief des revues seulement, son titre et le comportement attendu, textes de la session.
+ */
+interface PlayedInput {
+  id: string;
+  outcome: FreshInputOutcome;
+  durationSeconds: number;
+  title: string;
+  expected: string;
+}
+
+/** Les raisons de la phase (`freshReasons`) : vides quand elle passe. */
+function reasonsOf({ runnerChanged, received, played }: FreshOutcome) {
+  return freshReasons({ runnerChanged, received, outcomes: played.map(({ outcome }) => outcome) });
+}
+
+/**
+ * Les entrées inventées (§4). D'abord, les fichiers de configuration de l'exécuteur (`runnerFiles`) sont relus et
+ * comparés au texte lu au départ de l'étape : si la construction en a changé un, rien n'est joué, pas même la session.
+ * Sinon une session neuve, sous le profil en lecture seule, reçoit le brief de l'étape suivi de la demande de l'hôte et
+ * rend ses entrées ; l'hôte les reçoit (`receiveFreshInputs`), écrit le scénario de chacune dans son gabarit, les pose
+ * hors du worktree (`FreshStage`) et joue chacune, toutes, sous le profil `checker` qui lit la pose par sa variable
+ * `${inputs}` : le validateur s'il y en a un, puis l'exécuteur si le validateur l'a acceptée, chacun par son argv fixe
+ * suivi du chemin absolu du scénario. La pose est retirée quoi qu'il arrive. Une sortie refusée ne fait jouer aucune
+ * entrée.
+ */
+async function freshInputs(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  config: FreshConfig,
+  step: string,
+  brief: string,
+  commit: string,
+  schema: string,
+  frozen: Readonly<Record<string, string>>,
+): Promise<FreshOutcome> {
+  const changed = changedRunnerFiles(frozen, deps.readRunnerFile);
+  if (changed.length > 0) {
+    retain(deps, outputs, 'fresh.runner', undefined, json({ changed }));
+    return { config, runnerChanged: true, received: false, played: [] };
+  }
+  const forFresh = `${brief.trimEnd()}\n\n${renderFreshRequest(config.count, commit)}`;
+  retain(deps, outputs, 'fresh.brief', undefined, forFresh);
+  const session = await play(
+    deps,
+    outputs,
+    { role: 'fresh' },
+    'fresh.json',
+    config,
+    ['--json-schema', JSON.stringify(JSON.parse(schema))],
+    forFresh,
+  );
+  const received = sessionSucceeded(session)
+    ? receiveFreshInputs(session.measure.structuredOutput, config.count, deps.readSource)
+    : 'la session n’a pas abouti';
+  if (typeof received === 'string') {
+    retain(deps, outputs, 'fresh.inputs', undefined, json({ invalid: received }));
+    return { config, session, runnerChanged: false, received: false, played: [] };
+  }
+  retain(deps, outputs, 'fresh.inputs', undefined, json(received));
+  const scenarios = received.inputs.map(({ input }, index) => {
+    const id = freshInputId(index);
+    const text = renderFreshScenario(step, id, input);
+    retain(deps, outputs, 'fresh.feature', id, text);
+    return [`${id}.feature`, text] as const;
+  });
+  const stage = deps.stage(step);
+  const played: PlayedInput[] = [];
+  try {
+    const paths = stage.write(Object.fromEntries(scenarios));
+    for (const [index, path] of paths.entries()) {
+      const id = freshInputId(index);
+      // Le validateur d'abord, s'il y en a un : une entrée qu'il ne laisse pas passer n'est pas jouée.
+      const validation =
+        config.validate === undefined
+          ? undefined
+          : await playCheck(
+              deps,
+              outputs,
+              {
+                name: id,
+                command: [...config.validate.command, path],
+                limitSeconds: config.validate.limitSeconds,
+              },
+              'fresh.validate',
+              stage.folder,
+            );
+      const refused = validation === undefined ? undefined : validationOutcome(validation);
+      const run =
+        refused === undefined
+          ? await playCheck(
+              deps,
+              outputs,
+              {
+                name: id,
+                command: [...config.runner.command, path],
+                limitSeconds: config.runner.limitSeconds,
+              },
+              'fresh',
+              stage.folder,
+            )
+          : undefined;
+      const { input, expected } = received.inputs[index]!;
+      played.push({
+        id,
+        outcome: run === undefined ? refused! : runOutcome(run),
+        durationSeconds: (validation?.durationSeconds ?? 0) + (run?.durationSeconds ?? 0),
+        title: input.title,
+        expected,
+      });
+    }
+  } finally {
+    stage.remove();
+  }
+  return { config, session, runnerChanged: false, received: true, played };
+}
+
 interface ScoutOutcome extends PlayedSession {
   config: ScoutConfig;
   /** Le flux a abouti et le processus s'est terminé normalement avec le code 0. */
@@ -323,11 +538,10 @@ async function scout(
   config: ScoutConfig,
   question: string,
 ): Promise<ScoutOutcome> {
-  const prefix = `scout.${config.name}`;
   const session = await play(
     deps,
     outputs,
-    prefix,
+    { role: 'scout', name: config.name },
     'scout.json',
     config,
     ['--json-schema', factsJsonSchema()],
@@ -336,7 +550,7 @@ async function scout(
   const completed = sessionSucceeded(session);
   const none = { config, ...session, completed, verified: [], rejected: 0, open: 0 };
   const writeInvalid = (why: string): ScoutOutcome => {
-    deps.writeFile(join(outputs.retained, `${prefix}.facts.json`), json({ invalid: why }));
+    retain(deps, outputs, 'scout.facts', config.name, json({ invalid: why }));
     return none;
   };
   if (!completed) return writeInvalid('la session n’a pas abouti');
@@ -346,10 +560,7 @@ async function scout(
   const parsed = factsSchemaResult(session.measure.structuredOutput);
   if (typeof parsed === 'string') return writeInvalid(parsed);
   const { verified, rejected } = verifyFacts(parsed.facts, deps.readSource);
-  deps.writeFile(
-    join(outputs.retained, `${prefix}.facts.json`),
-    json({ verified, rejected, open: parsed.open }),
-  );
+  retain(deps, outputs, 'scout.facts', config.name, json({ verified, rejected, open: parsed.open }));
   return {
     config,
     ...session,
@@ -483,10 +694,12 @@ export function launcherFiles(
   readLauncher: StepDependencies['readLauncher'],
   step: StepFile,
 ): Record<string, string> {
+  const fresh = step.freshInputs?.enabled === true;
   const tools: ToolFile[] = [
     'code.json',
     ...(step.reviews.length > 0 ? (['review.json'] as const) : []),
     ...(step.scouts.length > 0 ? (['scout.json'] as const) : []),
+    ...(fresh ? (['fresh.json'] as const) : []),
   ];
   const files = new Map<string, string>();
   for (const toolFile of tools) {
@@ -500,10 +713,29 @@ export function launcherFiles(
   if (step.build.provider === 'openai') {
     for (const asset of ['sbx/isolation.json', 'sbx/codex-guest.py']) files.set(asset, readLauncher(asset));
   }
-  // Les contrôles tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
+  if (fresh) files.set(freshSchemaFile(), readLauncher(freshSchemaFile()));
+  // Les contrôles et les entrées inventées tournent sous le profil `checker`, qu'aucun fichier d'outil ne nomme.
   const checker = 'profiles/checker.json';
-  if (step.checks.length > 0) files.set(checker, readLauncher(checker));
+  if (step.checks.length > 0 || fresh) files.set(checker, readLauncher(checker));
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
+}
+
+/**
+ * Le texte, lu dans le worktree au départ de l'étape, de chaque fichier de configuration de l'exécuteur des entrées
+ * inventées (`runnerFiles`), par chemin ; vide quand l'étape n'en joue pas. Un fichier que l'hôte ne lit pas refuse
+ * l'étape avant toute session.
+ */
+function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<string, string> {
+  const fresh = step.freshInputs;
+  if (fresh?.enabled !== true) return {};
+  return Object.fromEntries(
+    fresh.runnerFiles.map((path) => {
+      const text = deps.readRunnerFile(path);
+      if (text === undefined)
+        throw new Refusal(`freshInputs.runnerFiles : ${path} n'est pas un fichier du worktree`);
+      return [path, text];
+    }),
+  );
 }
 
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
@@ -519,12 +751,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     if (deps.steps.exists(name)) throw new Refusal(`l'étape ${name} a déjà un dossier dans steps/`);
     // Pris avant toute session, et les textes lus ici sont ceux que l'hôte publiera : jamais relus à la fin.
     const tree = deps.fingerprint();
+    // La branche que la passe avancera, et un départ propre : refusés avant toute session.
+    const branch = admitPass(deps.repository, tree);
     const { base, text: baseText } = readBase(deps);
     // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
     const tags = step.tags ?? [];
     const errors = (phase: Phase) => renderErrors(base, phase, tags);
     const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
-    const kept = new Map<string, string>();
     const launcher = launcherFiles(deps.readLauncher, step);
     const startedAt = deps.date();
     const inputs = {
@@ -534,6 +767,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         step.scouts.map(({ name: scout }, index) => [`scout.${scout}.md`, questions[index] as string]),
       ),
     };
+    // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
+    // pourra pas changer la façon dont elles sont jouées.
+    const frozen = frozenRunnerFiles(deps, step);
     let admission_sha256: string;
     try {
       admission_sha256 = deps.admit({ name, worktree, tree, inputs, step, launcher });
@@ -541,7 +777,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       throw new Refusal('STEP_ADMISSION_REQUIRED');
     }
     deps.steps.prepare();
-    const outputs = deps.reserveOutputs(name, folder, worktree);
+    const state = deps.store.reserve(name, { intake: folder, worktree });
+    const outputs: StepOutputs = { state, streams: deps.streams(name) };
     const scoutOutcomes = await playBounded(step.scouts, step.parallel, (config, index) =>
       scout(deps, outputs, config, withBlocks(questions[index] as string, [errors('scout')])),
     );
@@ -560,12 +797,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         },
       ]),
     );
-    const verified = scoutOutcomes.flatMap((outcome) => outcome.verified);
+    const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
     const forBuild = withBlocks(brief, [
       errors('build'),
-      verified.length === 0 ? undefined : renderFacts(verified),
+      verifiedFacts.length === 0 ? undefined : renderFacts(verifiedFacts),
     ]);
-    deps.writeFile(join(outputs.retained, 'build.brief.md'), forBuild);
+    retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
     deps.writeFile(stream, '');
@@ -579,8 +816,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     });
     if (build.provider !== (step.build.provider ?? 'anthropic')) throw Error('BUILDER_PROVIDER');
     const { report, structuredOutput: _structured, ...metrics } = build.measure;
-    deps.writeFile(
-      join(outputs.retained, 'build.measure.json'),
+    retain(
+      deps,
+      outputs,
+      'build.measure',
+      undefined,
       json({
         ...metrics,
         costUsd: build.provider === 'openai' ? null : metrics.costUsd,
@@ -588,13 +828,16 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         stopped: build.stopped,
       }),
     );
-    deps.writeFile(join(outputs.retained, 'build.report.md'), report);
+    retain(deps, outputs, 'build.report', undefined, report);
     const built = sessionSucceeded(build);
     // Le rapport d'une session qui n'a pas abouti ne donne rien ; un bloc invalide ne donne aucune revendication.
     const claims: Claims = built ? claimsOf(report) : { state: 'absent' };
     if (claims.state !== 'absent')
-      deps.writeFile(
-        join(outputs.retained, 'build.claims.json'),
+      retain(
+        deps,
+        outputs,
+        'build.claims',
+        undefined,
         json(claims.state === 'invalid' ? { invalid: claims.reason } : { claims: claims.claims }),
       );
     const given = claims.state === 'valid' ? claims.claims : [];
@@ -604,35 +847,44 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const played: CheckReport[] = [];
     if (built) {
       for (const config of step.checks) {
-        const report = await playCheck(deps, outputs, config, kept);
+        const report = await playCheck(deps, outputs, config);
         played.push(report);
         if (!passed(report)) break;
       }
     }
     const checked = played.every(passed);
+    const freshConfig = step.freshInputs?.enabled === true ? step.freshInputs : undefined;
+    const fresh =
+      built && checked && freshConfig !== undefined
+        ? await freshInputs(
+            deps,
+            outputs,
+            freshConfig,
+            name,
+            brief,
+            tree.commit,
+            launcher[freshSchemaFile()]!,
+            frozen,
+          )
+        : undefined;
+    // Une phase d'entrées inventées qui ne passe pas arrête l'étape comme un contrôle : aucune revue.
+    const verified = built && checked && (fresh === undefined || reasonsOf(fresh).length === 0);
     const forReviews = withBlocks(brief, [
       errors('review'),
       step.acceptance ? renderAcceptance(step.acceptance) : undefined,
       given.length > 0 ? renderClaims(given) : undefined,
       played.length > 0 ? renderChecks(played, outputBound()) : undefined,
+      fresh === undefined ? undefined : renderFreshOutcomes(fresh.played),
     ]);
-    if (built && checked) deps.writeFile(join(outputs.retained, 'review.brief.md'), forReviews);
-    const outcomes =
-      built && checked
-        ? await playBounded(step.reviews, step.parallel, (config) =>
-            review(
-              deps,
-              outputs,
-              config,
-              forReviews,
-              {
-                acceptance: step.acceptance ?? [],
-                claims: given.map(({ id }) => id),
-              },
-              kept,
-            ),
-          )
-        : [];
+    if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
+    const outcomes = verified
+      ? await playBounded(step.reviews, step.parallel, (config) =>
+          review(deps, outputs, config, forReviews, {
+            acceptance: step.acceptance ?? [],
+            claims: given.map(({ id }) => id),
+          }),
+        )
+      : [];
     const checks = Object.fromEntries(
       played.map((report) => [
         report.name,
@@ -661,6 +913,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const measures = [
       ...scoutOutcomes.map(({ measure }) => measure),
       build.measure,
+      ...(fresh?.session === undefined ? [] : [fresh.session.measure]),
       ...outcomes.map(({ measure }) => measure),
     ];
     const record = buildRecord({
@@ -696,6 +949,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
               }
             : {}),
         },
+        ...(fresh?.session === undefined ? [] : [recorded('fresh', fresh.config, fresh.session)]),
         ...outcomes.map((review) => recorded('review', review.config, review, review.config.name)),
       ],
       checks: played.map((report) => ({
@@ -704,6 +958,21 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         stopped: report.stopped,
         durationSeconds: report.durationSeconds,
       })),
+      ...(fresh === undefined
+        ? {}
+        : {
+            freshInputs: {
+              runnerChanged: fresh.runnerChanged,
+              received: fresh.received,
+              reasons: reasonsOf(fresh),
+              // L'identifiant, l'issue et la durée de chaque entrée : ni son titre ni le comportement attendu.
+              inputs: fresh.played.map(({ id, outcome, durationSeconds }) => ({
+                id,
+                outcome,
+                durationSeconds,
+              })),
+            },
+          }),
       reviews: outcomes.map(({ config, verdict }) => ({
         name: config.name,
         verdict: verdict.verdict,
@@ -712,10 +981,21 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         ...(verdict.claims.length > 0 ? { claims: verdict.claims } : {}),
       })),
       outcome:
-        built && checked && !unreviewed && !outcomes.some(({ verdict }) => verdict.blocks)
-          ? 'passed'
-          : 'refused',
-      kept: { run: outputs.run, files: Object.fromEntries(kept) },
+        verified && !unreviewed && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
+      kept: {
+        run: deps.run(name),
+        files: {
+          ...Object.fromEntries(
+            played.map((report) => [`check.${report.name}.json`, outputs.state.read('check', report.name)!]),
+          ),
+          ...Object.fromEntries(
+            outcomes.map(({ config }) => [
+              `review.${config.name}.verdict.json`,
+              outputs.state.read('review.verdict', config.name)!,
+            ]),
+          ),
+        },
+      },
       errors: {
         text: baseText,
         shown: {
@@ -726,7 +1006,19 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       },
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
-    deps.steps.publish(name, { ...inputs, 'record.json': json(stepRecordSchema().parse(record)) });
+    const recordText = json(stepRecordSchema().parse(record));
+    const published = { ...inputs, 'record.json': recordText };
+    deps.steps.publish(name, published);
+    // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
+    const commit = commitPass(deps.repository, {
+      name,
+      branch,
+      start: tree,
+      end: deps.fingerprint(),
+      published: Object.keys(published),
+      record: recordText,
+      seconds: Math.floor(startedAt.getTime() / 1000),
+    });
     const summary = {
       outcome: record.outcome,
       scouts,
@@ -742,18 +1034,39 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         costByModel: build.measure.costByModel,
       },
       checks,
+      ...(fresh === undefined
+        ? {}
+        : {
+            freshInputs: {
+              ...(fresh.session === undefined
+                ? {}
+                : {
+                    completed: fresh.session.measure.completed,
+                    exitCode: fresh.session.exitCode,
+                    costUsd: fresh.session.measure.costUsd,
+                    costByModel: fresh.session.measure.costByModel,
+                  }),
+              runnerChanged: fresh.runnerChanged,
+              received: fresh.received,
+              reasons: reasonsOf(fresh),
+              inputs: Object.fromEntries(
+                fresh.played.map(({ id, outcome, durationSeconds }) => [id, { outcome, durationSeconds }]),
+              ),
+            },
+          }),
       reviews,
       costUsd:
         build.provider === 'openai' ? null : measures.reduce((sum, measure) => sum + measure.costUsd, 0),
       costByModel: sumByModel(measures.map((measure) => measure.costByModel)),
       record: `steps/${name}/record.json`,
+      commit,
       ...(unreviewed ? { refusal: 'STEP_CLAIMS_UNREVIEWED' } : {}),
     };
     if (unreviewed) deps.stderr.write('architect-os step: STEP_CLAIMS_UNREVIEWED\n');
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
     return record.outcome === 'passed' ? 0 : 1;
   } catch (error) {
-    if (error instanceof Refusal) {
+    if (error instanceof Refusal || error instanceof PassRefusal) {
       deps.stderr.write(`architect-os step: ${error.message}\n`);
       return 2;
     }
@@ -859,6 +1172,36 @@ const sourceReader =
     return undefined;
   };
 
+/** Un fichier du dossier de l'étape tel que Step le lit : `undefined` s'il n'est pas un fichier ordinaire. */
+export function readStepFolderFile(path: string): string | undefined {
+  return existsSync(path) && statSync(path).isFile() ? readText(path) : undefined;
+}
+
+/**
+ * La lecture d'un fichier de configuration de l'exécuteur (`freshInputs.runnerFiles`) : un fichier ordinaire du
+ * worktree, sans suivre aucun lien symbolique ni dans le chemin ni dans ses dossiers parents, borné à `SOURCE_MAX_BYTES`.
+ */
+function runnerFileReader(cwd: string): (path: string) => string | undefined {
+  return (path) => {
+    try {
+      const root = realpathSync(cwd);
+      const expected = resolve(root, path);
+      const real = realpathSync(expected);
+      const stats = statSync(real);
+      if (
+        real === expected &&
+        real.startsWith(root + sep) &&
+        stats.isFile() &&
+        stats.size <= SOURCE_MAX_BYTES
+      )
+        return readFileSync(real, 'utf8');
+    } catch {
+      // Absent, lien symbolique ou illisible : ce n'est pas un fichier ordinaire du worktree.
+    }
+    return undefined;
+  };
+}
+
 /**
  * Le texte d'un fichier du dossier de l'étape. Ce que l'hôte publie et hache est ce texte : un fichier qui n'est pas de
  * l'UTF-8 valide ne se relirait pas octet pour octet, il est refusé avant toute session. Une marque d'ordre des octets
@@ -884,6 +1227,14 @@ export function rootOf(cwd: string): string {
   return worktree;
 }
 
+/**
+ * Les variables du lanceur pour un contrôle : `inputs` quand il lit la pose des entrées inventées, aucune sinon (le
+ * profil `checker` lit alors le worktree par `${inputs}`).
+ */
+export function checkVariables(inputs: string | undefined): Record<string, string> {
+  return inputs === undefined ? {} : { inputs };
+}
+
 /** Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. */
 export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbxStep): StepDependencies {
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
@@ -895,11 +1246,15 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     return snapshot.dir;
   }
   const launch = codeToolSession((tool) => processDependencies(proc, isatty, tool, admittedRoot()));
+  const store = fileStepStore(proc.env);
   return {
     folderArguments: proc.argv.slice(2),
-    readFile: (path) => (existsSync(path) && statSync(path).isFile() ? readText(path) : undefined),
+    readFile: readStepFolderFile,
     readSource: sourceReader(cwd),
-    reserveOutputs: (name, intake, worktree) => reserveStepOutputs(proc.env, name, intake, worktree),
+    readRunnerFile: runnerFileReader(cwd),
+    store,
+    streams: (name) => store.streams(name),
+    run: (name) => store.run(name),
     writeFile: (path, content) => writeFileSync(path, content, { flag: 'wx', mode: 0o600 }),
     appendFile: (path, content) => {
       const descriptor = openSync(path, constants.O_APPEND | constants.O_WRONLY | constants.O_NOFOLLOW);
@@ -916,8 +1271,11 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
           ? buildSubscription(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!)
           : new ClaudeBuilder(launch).build(request),
     },
-    check: (...args) =>
-      sandboxCheck(new SrtSandboxRunner(srtOptions(proc, {}, admittedRoot())), cwd)(...args),
+    check: (command, limitSeconds, inputs) =>
+      sandboxCheck(new SrtSandboxRunner(srtOptions(proc, checkVariables(inputs), admittedRoot())), cwd)(
+        command,
+        limitSeconds,
+      ),
     now: () => Date.now(),
     date: () => new Date(),
     root,
@@ -931,6 +1289,8 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     },
     dispose: () => snapshot?.dispose(),
     steps: stepsFolder(root),
+    stage: (step) => freshStage(proc.env, step),
+    repository: gitPassRepository(root),
     stdout: proc.stdout,
     stderr: proc.stderr,
   };
