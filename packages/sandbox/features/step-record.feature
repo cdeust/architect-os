@@ -43,7 +43,7 @@ Feature: the step leaves its brief and its record in the worktree
         """
       And the step stdout is the line:
         """
-        {"outcome":"passed","scouts":{"files":{"model":"claude-haiku-5-5","completed":true,"exitCode":0,"verified":0,"rejected":2,"open":1,"costUsd":0.0625,"costByModel":{"claude-haiku-5-5":0.0625}}},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":1,"turns":3,"durationSeconds":12,"costUsd":0.5625,"cacheReadPerAnswer":1000,"costByModel":{"claude-haiku-4-5":0.0625,"claude-sonnet-5-5":0.5}},"checks":{"types":{"exitCode":0,"stopped":false,"durationSeconds":3,"passed":true}},"reviews":{"quality":{"model":"claude-opus-5-5","verdict":"accept","exitCode":0,"blocks":false,"findings":1,"costUsd":0.25,"costByModel":{"claude-opus-5-5":0.25}}},"costUsd":0.875,"costByModel":{"claude-haiku-4-5":0.0625,"claude-haiku-5-5":0.0625,"claude-opus-5-5":0.25,"claude-sonnet-5-5":0.5},"record":"steps/demo/record.json"}
+        {"outcome":"passed","scouts":{"files":{"model":"claude-haiku-5-5","completed":true,"exitCode":0,"verified":0,"rejected":2,"open":1,"costUsd":0.0625,"costByModel":{"claude-haiku-5-5":0.0625}}},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":1,"turns":3,"durationSeconds":12,"costUsd":0.5625,"cacheReadPerAnswer":1000,"costByModel":{"claude-haiku-4-5":0.0625,"claude-sonnet-5-5":0.5}},"checks":{"types":{"exitCode":0,"stopped":false,"durationSeconds":3,"passed":true}},"reviews":{"quality":{"model":"claude-opus-5-5","verdict":"accept","exitCode":0,"blocks":false,"findings":1,"costUsd":0.25,"costByModel":{"claude-opus-5-5":0.25}}},"costUsd":0.875,"costByModel":{"claude-haiku-4-5":0.0625,"claude-haiku-5-5":0.0625,"claude-opus-5-5":0.25,"claude-sonnet-5-5":0.5},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
         """
 
     Scenario: the launcher files of a step with a build, a scout and a review: each tool file, its prompt and its profile, as read
@@ -82,12 +82,50 @@ Feature: the step leaves its brief and its record in the worktree
       Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md review.json"
       And the published record launcher holds the hash of each launcher file as the step read it
 
-    Scenario: a tree that was not clean is recorded as it is
+    Scenario: a tree that is not clean is refused before any session: its pass would not replay from the repository alone
       Given a step folder
       And the step folder holds a step.json with a build and "no review"
       And the fingerprint of the worktree is a tree that is not clean
       When I run the step with the arguments "<folder>"
-      Then the published record field "tree" is {"commit":"1111111111111111111111111111111111111111","tree":"2222222222222222222222222222222222222222","clean":false}
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_START_DIRTY"
+      And no session was started
+
+    Scenario Outline: a worktree whose head is <head> is refused before any session with <code>
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And <situation>
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: <code>"
+      And no session was started
+
+      Examples:
+        | head            | situation                                          | code                |
+        | detached        | the head of the worktree of the step is detached   | PASS_DETACHED_HEAD  |
+        | the branch main | the worktree of the step has the branch "main"     | PASS_BRANCH_REFUSED |
+        | off the snapshot | the fingerprint of the worktree names another commit | PASS_BRANCH_MOVED  |
+
+    Scenario: a pass whose tree changes steps/ beside its folder is published, not committed, and the step exits with 2
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And the build session writes the fixture "build-exact.jsonl"
+      And the pass of the step also changes "steps/old/record.json" of its worktree
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_OUTSIDE_CHANGE"
+      And the step stdout is empty
+      And the step published the folder "demo" and nothing else
+      And the work branch of the step is still at its start commit
+
+    Scenario: a pass that is refused is committed too, the next pass starting from its commit
+      Given a step folder
+      And the step folder holds a step.json with a build and "a review"
+      And the build session writes the fixture "build-exact.jsonl"
+      And the review session writes the fixture "review-request-changes.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the work branch of the step is at the commit of the pass, which holds the folder "demo"
 
   Rule: a step that is refused publishes too, with the sessions and the checks that ran
 
@@ -332,6 +370,7 @@ Feature: the step leaves its brief and its record in the worktree
       And the step dependencies read the launcher file "profiles/builder.json" as the committed file
       And the step dependencies give a date that is now
       And the step dependencies fingerprint the worktree
+      And the step dependencies give the branch "step/w" of the worktree at its head
       And the step dependencies publish "demo" with the files "a.md" and "b.md" under steps/ of the worktree
 
     Scenario: launched from a directory below the root, the step is refused and nothing is created
@@ -517,6 +556,7 @@ Feature: the step leaves its brief and its record in the worktree
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"scenarios":0} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0,"nit":0},"scenarios":0} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"style","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
+        | sessions.0.role              | "invent"                                                              |
 
     Scenario Outline: accepted: <field> becomes <value>
       Given a record of a step that the schema accepts
@@ -525,7 +565,6 @@ Feature: the step leaves its brief and its record in the worktree
 
       Examples:
         | field                      | value                                |
-        | reviews.0.criteria         | [{"id":"AC-1","status":"met"},{"id":"AC-2","status":"unmet"},{"id":"AC-3","status":"not_established"}] |
         | sessions.0.effort          | "low"                                |
         | sessions.0.effort          | "high"                               |
         | sessions.0.effort          | "xhigh"                              |
@@ -536,8 +575,6 @@ Feature: the step leaves its brief and its record in the worktree
         | sessions.0.exitCode        | 17                                   |
         | sessions.0.durationSeconds | 0                                    |
         | sessions.0.costByModel     | {"other":0,"claude-fable-5.2":1}     |
-        | reviews.0.verdict          | "request_changes"                    |
-        | reviews.0.verdict          | "invalid"                            |
         | reviews.0.findings         | 3                                    |
         | outcome                    | "refused"                            |
         | tree.clean                 | false                                |
@@ -547,6 +584,206 @@ Feature: the step leaves its brief and its record in the worktree
         | reviews.0                    | {"name":"r","verdict":"request_changes","findings":2,"dimension":"correctness","levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":2} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"general","levels":{"correctness":0,"rule":0,"contradiction":1,"proposal":0},"scenarios":0} |
         | reviews.0                    | {"name":"r","verdict":"invalid","findings":0,"dimension":"conformity"} |
+        | sessions.0.role            | "fresh"                              |
+
+    Scenario Outline: the shape of the fresh inputs of a record is refused: <value>
+      Given a record of a step that the schema accepts
+      When its field "freshInputs" becomes <value>
+      And its field "outcome" becomes "refused"
+      Then the schema of the record refuses it
+
+      Examples:
+        | value |
+        | true |
+        | {"runnerChanged":false,"received":true,"reasons":[]} |
+        | {"runnerChanged":false,"reasons":[],"inputs":[]} |
+        | {"received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[]} |
+        | {"runnerChanged":false,"received":"yes","reasons":[],"inputs":[]} |
+        | {"runnerChanged":"no","received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[]} |
+        | {"runnerChanged":false,"received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[],"extra":true} |
+        | {"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_LOST"],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":"FRESH_INPUT_FAILED","inputs":[{"id":"fresh-1","outcome":"failed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-0","outcome":"passed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-2","outcome":"passed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-01","outcome":"passed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"Fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0},{"id":"fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"skipped","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":-1}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0.5}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed"}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0,"title":"an input"}]} |
+
+    Scenario Outline: fresh inputs that do not hold together are refused: <case>
+      Given a record of a step that the schema accepts
+      When its field "freshInputs" becomes <value>
+      And its field "outcome" becomes "refused"
+      Then the schema of the record refuses it
+
+      Examples:
+        | case | value |
+        | a changed runner that received an output | {"runnerChanged":true,"received":true,"reasons":["FRESH_RUNNER_CHANGED"],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | a changed runner with the reason of a refused output | {"runnerChanged":true,"received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[]} |
+        | inputs without a received output | {"runnerChanged":false,"received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | a received output without input | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[]} |
+        | a failed input without its reason | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"failed","durationSeconds":0}]} |
+        | a reason no input gives | {"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_FAILED"],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | reasons out of order | {"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_INVALID","FRESH_INPUT_FAILED"],"inputs":[{"id":"fresh-1","outcome":"invalid","durationSeconds":0},{"id":"fresh-2","outcome":"failed","durationSeconds":0}]} |
+        | a reason twice | {"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_FAILED","FRESH_INPUT_FAILED"],"inputs":[{"id":"fresh-1","outcome":"failed","durationSeconds":0}]} |
+        | a stopped validator counted as invalid | {"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_INVALID"],"inputs":[{"id":"fresh-1","outcome":"unvalidated","durationSeconds":0}]} |
+
+    Scenario Outline: fresh inputs that hold together are accepted, with the outcome <outcome>: <value>
+      Given a record of a step that the schema accepts
+      When its field "freshInputs" becomes <value>
+      And its field "outcome" becomes "<outcome>"
+      Then the schema of the record accepts it
+
+      Examples:
+        | outcome | value |
+        | passed | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | refused | {"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":0}]} |
+        | refused | {"runnerChanged":false,"received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[]} |
+        | refused | {"runnerChanged":true,"received":false,"reasons":["FRESH_RUNNER_CHANGED"],"inputs":[]} |
+        | refused | {"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_FAILED","FRESH_INPUT_INVALID","FRESH_VALIDATOR_STOPPED"],"inputs":[{"id":"fresh-1","outcome":"invalid","durationSeconds":0},{"id":"fresh-2","outcome":"stopped","durationSeconds":7},{"id":"fresh-3","outcome":"failed","durationSeconds":1},{"id":"fresh-4","outcome":"passed","durationSeconds":2},{"id":"fresh-5","outcome":"unvalidated","durationSeconds":3}]} |
+
+    Scenario Outline: a step that passed holds no reason of its fresh inputs: <value>
+      Given a record of a step that the schema accepts
+      When its field "freshInputs" becomes <value>
+      Then the schema of the record refuses it
+
+      Examples:
+        | value |
+        | {"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_FAILED"],"inputs":[{"id":"fresh-1","outcome":"failed","durationSeconds":0}]} |
+        | {"runnerChanged":false,"received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[]} |
+        | {"runnerChanged":true,"received":false,"reasons":["FRESH_RUNNER_CHANGED"],"inputs":[]} |
+
+    Scenario Outline: the fresh inputs of a record hold <count> inputs, from fresh-1 in order: <result>
+      Given a record of a step that the schema accepts
+      When its fresh inputs become <count> inputs that passed, from fresh-1 in order
+      Then the schema of the record <result> it
+
+      Examples:
+        | count | result  |
+        | 16    | accepts |
+        | 17    | refuses |
+
+    Scenario Outline: a record of a refused step, accepted: <field> becomes <value>
+      Given a record of a step that was refused, which the schema accepts
+      When its field "<field>" becomes <value>
+      Then the schema of the record accepts it
+
+      Examples:
+        | field              | value                                                                                                  |
+        | reviews.0.criteria | [{"id":"AC-1","status":"met"},{"id":"AC-2","status":"unmet"},{"id":"AC-3","status":"not_established"}] |
+        | reviews.0.verdict  | "request_changes"                                                                                      |
+        | reviews.0.verdict  | "invalid"                                                                                              |
+        | checks.0.passed    | false                                                                                                  |
+
+    Scenario Outline: a record of a step that passed, refused when it says something blocked: <field> becomes <value>
+      Given a record of a step that passed with two verified claims, which the schema accepts
+      When its field "<field>" becomes <value>
+      Then the schema of the record refuses it
+
+      Examples:
+        | field                       | value                                     |
+        | reviews.1.verdict           | "request_changes"                         |
+        | checks.0.passed             | false                                     |
+        | reviews.1.criteria.0.status | "unmet"                                   |
+        | reviews.1.criteria.0.status | "not_established"                         |
+        | reviews.1.claims.1.status   | "refuted"                                 |
+        | reviews.1.claims.1.status   | "not_checked"                             |
+        | reviews                     | []                                        |
+
+    Scenario Outline: a record whose statuses were edited by hand is refused: <field> becomes <value>
+      Given a record of a step that passed with two verified claims, which the schema accepts
+      When its field "outcome" becomes "refused"
+      And its field "<field>" becomes <value>
+      Then the schema of the record <outcome> it
+
+      Examples:
+        | field              | value                                                                 | outcome |
+        | reviews.1.claims   | [{"id":"CL-1","status":"verified"}]                                   | refuses |
+        | reviews.1.criteria | [{"id":"AC-2","status":"met"}]                                        | refuses |
+        | reviews.1.criteria | [{"id":"AC-1","status":"met"},{"id":"AC-2","status":"met"}]          | refuses |
+        | reviews.1.verdict  | "invalid"                                                             | refuses |
+        | reviews.1          | {"name":"security","verdict":"invalid","findings":0}                  | accepts |
+        | reviews.1          | {"name":"security","verdict":"accept","findings":0,"claims":[{"id":"CL-1","status":"verified"},{"id":"CL-2","status":"verified"}]} | refuses |
+        | reviews.0          | {"name":"correctness","verdict":"invalid","findings":0,"criteria":[{"id":"AC-1","status":"met"}]} | refuses |
+        | reviews.1          | {"name":"security","verdict":"invalid","findings":0,"claims":[{"id":"CL-1","status":"verified"},{"id":"CL-2","status":"verified"}]} | refuses |
+
+    Scenario: a record of a step that passed without a review is refused when the build gave claims
+      Given a record of a step that passed with two verified claims, which the schema accepts
+      When its field "reviews" becomes []
+      Then the schema of the record refuses it
+      When its field "claims" becomes {"valid":true,"given":[]}
+      Then the schema of the record accepts it
+
+    Scenario Outline: a record with claims, refused: <field> becomes <value>
+      Given a record of a step with two claims that the schema accepts
+      When its field "<field>" becomes <value>
+      Then the schema of the record refuses it
+
+      Examples:
+        | field                  | value                                                                                     |
+        | claims                 | {"valid":false,"given":[{"id":"CL-1","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"id":"CL-2","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]} |
+        | claims.valid           | "yes"                                                                                     |
+        | claims.extra           | true                                                                                      |
+        | claims.given           | {}                                                                                        |
+        | claims.given.0.sha256  | "aaaa"                                                                                    |
+        | claims.given.0.extra   | true                                                                                      |
+        | reviews.0.claims       | []                                                                                        |
+        | reviews.0.claims       | [{"id":"CL-1","status":"verified"}]                                                       |
+        | reviews.0.claims       | [{"id":"CL-2","status":"verified"},{"id":"CL-1","status":"verified"}]                     |
+        | reviews.0.claims.1.status | "trusted"                                                                              |
+        | reviews.0.claims.1.extra | true                                                                                    |
+
+    Scenario: a record whose claims block was refused keeps no claim, and its reviews none
+      Given a record of a step with two claims that the schema accepts
+      When its field "claims" becomes {"valid":false,"given":[]}
+      And its field "reviews.0.claims" becomes [{"id":"CL-1","status":"verified"}]
+      Then the schema of the record refuses it
+      When its field "reviews.0" becomes {"name":"correctness","verdict":"accept","findings":0}
+      Then the schema of the record accepts it
+
+    Scenario: a review that gives claim statuses in a record without claims is refused
+      Given a record of a step that the schema accepts
+      When its field "reviews.0.claims" becomes [{"id":"CL-1","status":"verified"}]
+      Then the schema of the record refuses it
+
+    Scenario Outline: claims given and reviewed as <ids>: <outcome>
+      Given a record of a step with two claims that the schema accepts
+      When the record gives the claims "<ids>", each with its status
+      Then the schema of the record <outcome> it
+
+      Examples:
+        | ids            | outcome |
+        | CL-1 CL-2 CL-3 | accepts |
+        | CL-1           | accepts |
+        | CL-2           | refuses |
+        | CL-1 CL-3      | refuses |
+        | CL-2 CL-1      | refuses |
+        | AC-1           | refuses |
+        | xCL-1          | refuses |
+        | CL-1x          | refuses |
+
+    Scenario: twenty claims are accepted, twenty-one refused
+      Given a record of a step with two claims that the schema accepts
+      When the record gives 20 claims, each with its status
+      Then the schema of the record accepts it
+      When the record gives 21 claims, each with its status
+      Then the schema of the record refuses it
+
+    Scenario Outline: a record with claims, accepted: <field> becomes <value>
+      Given a record of a step with two claims that the schema accepts
+      When its field "<field>" becomes <value>
+      Then the schema of the record accepts it
+
+      Examples:
+        | field                     | value                                            |
+        | reviews.0.claims.1.status | "not_checked"                                    |
+        | reviews.0.claims          | [{"id":"CL-1","status":"refuted"},{"id":"CL-2","status":"verified"}] |
+        | claims.valid              | true                                             |
 
   Scenario Outline: A subscription receipt binds the client and observed usage to its builder
     Then the recorded subscription fixture "<case>" is "<result>"

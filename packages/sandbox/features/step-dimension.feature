@@ -19,15 +19,15 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
         """
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"accept","findings":[{"level":"proposal","file":"src/a.ts","line":1,"quote":"export","reason":"r"}],"not_checked":[],"criteria":[]}
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/a.ts","line":1,"quote":"export","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
         """
       And the review session 2 gives the structured verdict:
         """
-        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[]}
+        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[],"claims":[]}
         """
       And the review session 3 gives the structured verdict:
         """
-        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[]}
+        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 0
@@ -66,28 +66,31 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the check 2 prints "1 scenario (1 failed)"
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
       And the checks started were "npm run types, npx cucumber-js --profile replay features/a.feature:3"
       And the check 2 was started with the argv "npx cucumber-js --profile replay features/a.feature:3" and the limit 60
       And the brief of the session 1 is the brief of the reviews, then the rubric "correctness"
-      And the step file "review.defects.replay.1.json" is:
+      And the step file "review.defects.replay.json" is:
         """
-        {
-          "command": [
-            "npx",
-            "cucumber-js",
-            "--profile",
-            "replay",
-            "features/a.feature:3"
-          ],
-          "exitCode": 1,
-          "stopped": false,
-          "cut": false,
-          "output": "1 scenario (1 failed)"
-        }
+        [
+          {
+            "finding": 1,
+            "command": [
+              "npx",
+              "cucumber-js",
+              "--profile",
+              "replay",
+              "features/a.feature:3"
+            ],
+            "exitCode": 1,
+            "stopped": false,
+            "cut": false,
+            "output": "1 scenario (1 failed)"
+          }
+        ]
         """
       And the published record of the step "demo" has the reviews:
         """
@@ -101,7 +104,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness", the checks "none" and the replay "cap=1"
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[]}
+        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 0
@@ -131,7 +134,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the check 1 <replayed>
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r"<scenario>}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r"<scenario>}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
@@ -173,7 +176,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
         """
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":"3 --tags @x","step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":"3 --tags @x","step":"Then a is 2"}}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
@@ -192,7 +195,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
         """
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}},{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"s","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}},{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"s","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
@@ -219,11 +222,11 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the check 3 ends with the exit code 0
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[],"claims":[]}
         """
       And the review session 2 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}},{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"s","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}},{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"s","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
@@ -243,7 +246,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
         """
       And the review session 1 gives the structured verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
