@@ -40,6 +40,9 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And the step file "review.secure.brief.md" is the brief of the session 2
       And the step file "review.conform.brief.md" is the brief of the session 3
       And the step folder has no file "review.whole.brief.md"
+      And the step folder has no file "review.secure.replay.json"
+      And the step folder has no file "review.conform.replay.json"
+      And the step folder has no file "review.whole.replay.json"
       And the step summary lists outcome "passed" and the session "reviews.secure" includes:
         """
         {"dimension":"security","findings":1}
