@@ -295,7 +295,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         "verdict": "request_changes",
         "findings": [
           {
-            "level": "correctness",
+            "level": "rule",
             "file": "src/a.ts",
             "line": 3,
             "quote": "x",
@@ -317,11 +317,11 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       }
       """
 
-    Scenario: a review that accepts with a correctness finding blocks
+    Scenario: a review that accepts with a rule finding blocks
       Given a step folder
       And the step folder holds a step.json with a build and "a review"
       And the build session writes the fixture "session.jsonl"
-      And the review session writes the fixture "review-accept-correctness.jsonl"
+      And the review session writes the fixture "review-accept-rule.jsonl"
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
       And the step stdout is the line:
@@ -473,7 +473,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         "verdict": "request_changes",
         "findings": [
           {
-            "level": "correctness",
+            "level": "rule",
             "file": "src/a.ts",
             "line": 3,
             "quote": "x",
@@ -1536,6 +1536,36 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | independent | correctness |
         | justesse | general |
 
+  Rule: locateSource names a file of the worktree as the file system does (O.3d), on both adapters
+
+    Scenario Outline: the <adapter> locator names "<path>" as "<expected>"
+      Then the <adapter> locator of a worktree holding "src/a.ts" names "<path>" as "<expected>"
+
+      Examples:
+        | adapter   | path        | expected  |
+        | in-memory | src/a.ts    | src/a.ts  |
+        | real      | src/a.ts    | src/a.ts  |
+        | in-memory | src         | undefined |
+        | real      | src         | undefined |
+        | in-memory | .           | undefined |
+        | real      | .           | undefined |
+        | in-memory | missing.txt | undefined |
+        | real      | missing.txt | undefined |
+        | in-memory | sr          | undefined |
+        | real      | sr          | undefined |
+
+    Scenario: the real locator follows links inside, refuses those outside, and gives the case of the disk
+      Given a worktree folder with a file, a directory, a link inside and links outside
+      When I build the step dependencies of a process running in that worktree, which it names by "INIT_CWD"
+      Then the step dependencies locate "link-in.ts" as "src/a.ts"
+      And the step dependencies locate "./src/../src/a.ts" as "src/a.ts"
+      And the step dependencies locate "link-out.txt" as "undefined"
+      And the step dependencies locate "link-out-dir/b.txt" as "undefined"
+      And the step dependencies locate "link-dangling.txt" as "undefined"
+      And the step dependencies locate "../worktree-sibling/s.txt" as "undefined"
+      And the step dependencies locate "../outside.txt" as "undefined"
+      And the step dependencies locate "SRC/A.TS" as "src/a.ts" where the disk does not tell the case, else as undefined
+
   Rule: the host keeps no credential and nothing above 1 MiB in the state of a step, and loses nothing it refuses
 
     Scenario Outline: an input of the step that holds <shape> is refused before any session
@@ -1551,7 +1581,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
 
       Examples:
         | file          | shape                       | name                  |
-        | brief.md      | an Anthropic API key        | anthropic-key         |
+        | brief.md      | an Anthropic API key        | anthropic-api-key     |
         | scout.files.md | an OAuth token of Anthropic | anthropic-oauth-token |
         | brief.md      | a GitHub token              | github-token          |
 
@@ -1570,7 +1600,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the build session writes the fixture "build-exact.jsonl" with its report replaced by an Anthropic API key
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
-      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: build.report.md contient la forme anthropic-key"
+      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: build.report.md contient la forme anthropic-api-key"
       And the step stderr does not hold an Anthropic API key
       And the sessions started were "code.json"
       And nothing was published under steps/
@@ -1620,7 +1650,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the review session 1 writes the fixture "review-request-changes.jsonl" with the reason of its first finding replaced by an Anthropic API key
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
-      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: review.quality.verdict.json contient la forme anthropic-key"
+      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: review.quality.verdict.json contient la forme anthropic-api-key"
       And the step stderr does not hold an Anthropic API key
       And the sessions started were "code.json review.json"
       And nothing was published under steps/

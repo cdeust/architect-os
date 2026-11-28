@@ -69,6 +69,8 @@ Feature: The StepStore port: what a Step retains, behind a port
       | in-memory | of fresh check exiting with text        | fresh          | fresh-1 | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
       | file      | of a verdict of an unknown verdict      | review.verdict | general | the JSON {"verdict":"maybe"}       | STEP_ARTIFACT_INVALID |
       | in-memory | of a verdict of an unknown verdict      | review.verdict | general | the JSON {"verdict":"maybe"}       | STEP_ARTIFACT_INVALID |
+      | file      | of a replay not a list                  | review.replay  | general | the JSON {}                        | STEP_ARTIFACT_INVALID |
+      | in-memory | of a replay not a list                  | review.replay  | general | the JSON {}                        | STEP_ARTIFACT_INVALID |
       | file      | of a kind of a session without its name | scout.facts    |         | the JSON {"invalid":"x"}        | STEP_ARTIFACT_INVALID |
       | in-memory | of a kind of a session without its name | scout.facts    |         | the JSON {"invalid":"x"}        | STEP_ARTIFACT_INVALID |
       | file      | of a kind one per Step with a name      | build.report   | x       | the text "report"               | STEP_ARTIFACT_INVALID |
@@ -99,8 +101,8 @@ Feature: The StepStore port: what a Step retains, behind a port
 
     Examples:
       | adapter   | content                     | shape                 |
-      | file      | an Anthropic API key        | anthropic-key         |
-      | in-memory | an Anthropic API key        | anthropic-key         |
+      | file      | an Anthropic API key        | anthropic-api-key     |
+      | in-memory | an Anthropic API key        | anthropic-api-key     |
       | file      | an Anthropic OAuth token    | anthropic-oauth-token |
       | in-memory | an Anthropic OAuth token    | anthropic-oauth-token |
       | file      | a GitHub token              | github-token          |
@@ -165,3 +167,6 @@ Feature: The StepStore port: what a Step retains, behind a port
     When the Step "store" is reserved in the step store
     Then the stream directory of the Step "store" is the one of the run
     And the stream directory of the Step "other" is refused with "STEP_NOT_RESERVED"
+
+    And the run of the Step "store" is the name of the admitted run
+    And the run of the Step "other" is refused with "STEP_NOT_RESERVED"

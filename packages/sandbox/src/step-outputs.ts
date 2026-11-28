@@ -16,6 +16,8 @@ import { checkPrivateDirectory, privateStateDirectory } from './state-journal.js
 export interface StepOutputs {
   retained: string;
   streams: string;
+  /** The name of the admitted run, the folder of `state/steps/` that holds `retained`. */
+  run: string;
 }
 
 /** The caller has validated the Step name. The intake supplies no output path. */
@@ -67,5 +69,5 @@ export function reserveStepOutputs(
   } finally {
     closeSync(directory);
   }
-  return { retained, streams };
+  return { retained, streams, run: id };
 }

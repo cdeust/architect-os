@@ -47,6 +47,15 @@ const EDGES: Record<string, (s: Record<string, any>) => unknown> = {
     (s['checks'][0]['command'] = ['a b"c\td'])
   ),
   'a check limit of 1': (s) => (withCheck(s), (s['checks'][0]['limitSeconds'] = 1)),
+  'a replay of one argument, one second and one replay': (s) =>
+    (s['replay'] = { command: ['x'], limitSeconds: 1, maxPerReview: 1 }),
+  'a replay of 32 arguments, 7200 seconds and 16 replays': (s) =>
+    (s['replay'] = { command: Array(32).fill('npx'), limitSeconds: 7200, maxPerReview: 16 }),
+  'a security review and a conformity review': (s) =>
+    (s['reviews'] = [
+      { ...s['reviews'][0], name: 's', dimension: 'security' },
+      { ...s['reviews'][0], name: 'c', dimension: 'conformity' },
+    ]),
   'a check limit of 7200': (s) => (withCheck(s), (s['checks'][0]['limitSeconds'] = 7200)),
   'fresh inputs turned off': (s) => (withFresh(s), (s['freshInputs']['enabled'] = false)),
   'a count of 1 fresh input': (s) => (withFresh(s), (s['freshInputs']['count'] = 1)),
@@ -78,6 +87,21 @@ const EDGES: Record<string, (s: Record<string, any>) => unknown> = {
 };
 
 const DEFECTS: Record<string, (s: Record<string, any>) => unknown> = {
+  'a replay without a command': (s) => (s['replay'] = { limitSeconds: 60, maxPerReview: 2 }),
+  'a replay of an empty command': (s) => (s['replay'] = { command: [], limitSeconds: 60, maxPerReview: 2 }),
+  'a replay of 33 arguments': (s) =>
+    (s['replay'] = { command: Array(33).fill('x'), limitSeconds: 60, maxPerReview: 2 }),
+  'a replay argument with a line feed': (s) =>
+    (s['replay'] = { command: ['npx', 'a\nb'], limitSeconds: 60, maxPerReview: 2 }),
+  'a replay limit of 0': (s) => (s['replay'] = { command: ['npx'], limitSeconds: 0, maxPerReview: 2 }),
+  'a replay limit of 7201': (s) => (s['replay'] = { command: ['npx'], limitSeconds: 7201, maxPerReview: 2 }),
+  'a replay cap of 0': (s) => (s['replay'] = { command: ['npx'], limitSeconds: 60, maxPerReview: 0 }),
+  'a replay cap of 17': (s) => (s['replay'] = { command: ['npx'], limitSeconds: 60, maxPerReview: 17 }),
+  'a replay without a cap': (s) => (s['replay'] = { command: ['npx'], limitSeconds: 60 }),
+  'a replay with an unknown key': (s) =>
+    (s['replay'] = { command: ['npx'], limitSeconds: 60, maxPerReview: 2, runs: ['features'] }),
+  'a check that declares what it runs': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['features'])),
+  'a review dimension that has no rubric': (s) => (s['reviews'][0]['dimension'] = 'style'),
   'nine checks': (s) => (s['checks'] = Array.from({ length: 9 }, (_, i) => checkNamed(`c${i}`))),
   'checks that is not a list': (s) => (s['checks'] = checkNamed('types')),
   'the singular check key': (s) => (s['check'] = checkNamed('types')),
@@ -138,6 +162,16 @@ const DEFECTS: Record<string, (s: Record<string, any>) => unknown> = {
   'a parallel of 9': (s) => (s['parallel'] = 9),
   'a non-integer parallel': (s) => (s['parallel'] = 1.5),
   'a parallel that is a string': (s) => (s['parallel'] = '2'),
+  'a tag twice': (s) => (s['tags'] = ['gate', 'gate']),
+  'nine tags': (s) => (s['tags'] = Array.from({ length: 9 }, (_, i) => `t${i}`)),
+  'a tag with an upper-case letter': (s) => (s['tags'] = ['Gate']),
+  'a tag of 33 characters': (s) => (s['tags'] = [`t${'a'.repeat(32)}`]),
+  'tags that is not a list': (s) => (s['tags'] = 'gate'),
+  'a reflection without a limit': (s) => (s['reflection'] = { model: 'claude-opus-5-5', effort: 'high' }),
+  'a reflection effort not in the list': (s) =>
+    (s['reflection'] = { model: 'claude-opus-5-5', effort: 'huge', limitSeconds: 60 }),
+  'an unknown key in the reflection': (s) =>
+    (s['reflection'] = { model: 'claude-opus-5-5', effort: 'high', limitSeconds: 60, name: 'r' }),
   'an effort not in the list': (s) => (s['build']['effort'] = 'extreme'),
   'a review effort not in list': (s) => (s['reviews'][0]['effort'] = 'extreme'),
   'a review limit of 0': (s) => (s['reviews'][0]['limitSeconds'] = 0),
@@ -417,6 +451,7 @@ When('I parse a copy of the step file example holding {}', function (edge: strin
   assert.ok(change, `no edge named "${edge}"`);
   const raw = example();
   change(raw);
+  this.state['raw'] = raw;
   this.state['step'] = parseStepFile(raw);
 });
 
@@ -526,6 +561,30 @@ When('I make a copy of the step file example with the acceptance {}', function (
 
 Then('the step file copy keeps the acceptance {}', function (json: string) {
   assert.deepEqual(parseStepFile(stored(this, 'broken')).acceptance, JSON.parse(json));
+});
+
+Then('the step replay is the one of the copy', function () {
+  assert.deepEqual(stored<StepFile>(this, 'step').replay, stored<Record<string, any>>(this, 'raw')['replay']);
+});
+
+Then('the step reviews have the dimensions {string}', function (dimensions: string) {
+  assert.deepEqual(
+    stored<StepFile>(this, 'step').reviews.map(({ dimension }) => dimension ?? 'none'),
+    dimensions.split(' '),
+  );
+});
+
+const eightTags = () => Array.from({ length: 8 }, (_, i) => `${'t'.repeat(31)}${i}`);
+const reflection = { model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 };
+
+When('I parse the step file example with eight tags and a reflection', function () {
+  this.state['step'] = parseStepFile({ ...example(), tags: eightTags(), reflection });
+});
+
+Then('the step file keeps its eight tags and its reflection', function () {
+  const step = stored<StepFile>(this, 'step');
+  assert.deepEqual(step.tags, eightTags());
+  assert.deepEqual(step.reflection, reflection);
 });
 
 When('I parse the step file example with fresh inputs', function () {

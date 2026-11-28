@@ -52,6 +52,13 @@ export class FileStepStore implements StepStore {
     if (outputs === undefined) throw new StepStoreError('STEP_NOT_RESERVED', `étape non réservée : ${step}`);
     return outputs.streams;
   }
+
+  /** Le nom du run admis d'une étape réservée par ce store, celui que `record.json` (`kept.run`) nomme. */
+  run(step: string): string {
+    const outputs = this.outputs.get(step);
+    if (outputs === undefined) throw new StepStoreError('STEP_NOT_RESERVED', `étape non réservée : ${step}`);
+    return outputs.run;
+  }
 }
 
 class FileStepRecorder implements StepRecorder {

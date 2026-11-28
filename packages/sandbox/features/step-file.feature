@@ -117,6 +117,20 @@ Feature: step.json, the descriptive file of a step
       | a check argument with a space, a quote and a tab | 1     |
       | a check limit of 1                               | 1     |
       | a check limit of 7200                            | 1     |
+      | a security review and a conformity review        | 0     |
+
+  Scenario Outline: the replay of the cited scenarios is kept at the edge of its rules: <edge> (O.3d)
+    When I parse a copy of the step file example holding <edge>
+    Then the step replay is the one of the copy
+
+    Examples:
+      | edge                                                  |
+      | a replay of one argument, one second and one replay   |
+      | a replay of 32 arguments, 7200 seconds and 16 replays |
+
+  Scenario: each review keeps its dimension, and a review without one has none (O.3d)
+    When I parse a copy of the step file example holding a security review and a conformity review
+    Then the step reviews have the dimensions "security conformity"
 
   Scenario: a check, a scout and a review may share a name
     When I parse the step file example with a check, a scout and a review all named "correctness"
@@ -240,6 +254,34 @@ Feature: step.json, the descriptive file of a step
       | a check limit of 7201 |
       | a non-integer check limit |
       | a check without a limit |
+      | a review dimension that has no rubric |
+      | a replay without a command |
+      | a replay of an empty command |
+      | a replay of 33 arguments |
+      | a replay argument with a line feed |
+      | a replay limit of 0 |
+      | a replay limit of 7201 |
+      | a replay cap of 0 |
+      | a replay cap of 17 |
+      | a replay without a cap |
+      | a replay with an unknown key |
+      | a check that declares what it runs |
+      | a tag twice |
+      | nine tags |
+      | a tag with an upper-case letter |
+      | a tag of 33 characters |
+      | tags that is not a list |
+      | a reflection without a limit |
+      | a reflection effort not in the list |
+      | an unknown key in the reflection |
+
+  Scenario: two equal tags are refused, and the refusal says so
+    When I break a copy of the step file example with a tag twice
+    Then parsing the broken step file fails with "tags: duplicate tag"
+
+  Scenario: a step file may carry eight tags of 32 characters and the session of its reflection
+    When I parse the step file example with eight tags and a reflection
+    Then the step file keeps its eight tags and its reflection
 
   Scenario: A Step accepts only the supported model and effort for its builder
     Then the Step file binds the provider, model and effort of a subscription build

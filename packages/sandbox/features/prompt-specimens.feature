@@ -813,7 +813,7 @@ Feature: the prompts of the launcher, replayed on specimens
 
       Examples:
         | what               | shape         |
-        | a key of Anthropic | anthropic-key |
+        | a key of Anthropic | anthropic-api-key |
         | a token of GitHub  | github-token  |
 
     Scenario Outline: evidence is bounded to 4 MiB: a stream of <size> bytes <outcome>
@@ -843,7 +843,7 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: a credential shape is refused before the size is looked at
       When I judge an evidence text that holds a key of Anthropic
-      Then the evidence refusal is "SPECIMEN_EVIDENCE_CREDENTIAL anthropic-key"
+      Then the evidence refusal is "SPECIMEN_EVIDENCE_CREDENTIAL anthropic-api-key"
 
     Scenario Outline: host paths are rewritten only where they begin and end: <text>
       When I rewrite the host paths of "<text>" with the root "/srv/r" and the home "/home/m"
@@ -878,7 +878,7 @@ Feature: the prompts of the launcher, replayed on specimens
 
       Examples:
         | text                                          | shape                 |
-        | <ANT>-oat12345678                             | anthropic-oauth-token |
+        | <ANT>-oat01-12345678                             | anthropic-oauth-token |
         | <ANT>-oat1234567                              | anthropic-key         |
         | <ANT>-api01234                                | anthropic-key         |
         | <ANT>-api0123                                 | none                  |
@@ -890,6 +890,6 @@ Feature: the prompts of the launcher, replayed on specimens
         | <GH>r_abcdefghijklmnopqrst                    | github-token          |
         | <GH>x_abcdefghijklmnopqrst                    | none                  |
         | <GH>p_abcdefghijklmnopqrs                     | none                  |
-        | <PAT>abcdefghijklmnopqrst                     | github-token          |
+        | <PAT>abcdefghijklmnopqrst                     | github-fine-grained-token          |
         | <PAT>abcdefghijklmnopqrs                      | none                  |
         | nothing here                                  | none                  |

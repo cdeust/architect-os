@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { tmpdir, userInfo } from 'node:os';
 import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
+import { rubricDimension, rubricFile } from './review-rubric.js';
 import { sha256 as admissionDigest } from './step-record.js';
 import type { StepFile } from './step-file.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
@@ -48,6 +49,9 @@ const promptProof = z.strictObject({
   role: z.string().min(1),
   model: actor,
   prompt_sha256: sha,
+  // La grille que la revue de ce rôle reçoit (O.3d) : une preuve du prompt d'une revue par dimension l'atteste, et
+  // n'en porte aucune pour une revue sans grille.
+  rubric_sha256: sha.optional(),
   oracle_sha256: sha,
   cases_sha256: sha,
   results: z.array(specimen).min(1),
@@ -150,17 +154,21 @@ function promptSubjects(subject: StepAdmissionSubject) {
     const definition = parseTool(JSON.parse(subject.launcher[tool]!));
     return admissionDigest(subject.launcher[definition.launcherPromptFile]!);
   };
-  const required = [
+  const required: { role: string; model: string; prompt_sha256: string; rubric_sha256?: string }[] = [
     { role: 'build', model: subject.step.build.model, prompt_sha256: promptSha('code.json') },
   ];
-  for (const [group, roles, tool] of [
-    ['scout', subject.step.scouts, 'scout.json'],
-    ['review', subject.step.reviews, 'review.json'],
-  ] as const) {
-    if (roles.length === 0) continue;
-    const prompt_sha256 = promptSha(tool);
-    for (const role of roles)
-      required.push({ role: group + ':' + role.name, model: role.model, prompt_sha256 });
+  for (const { name, model } of subject.step.scouts)
+    required.push({ role: 'scout:' + name, model, prompt_sha256: promptSha('scout.json') });
+  for (const { name, model, dimension } of subject.step.reviews) {
+    const rubric = rubricDimension(dimension);
+    required.push({
+      role: 'review:' + name,
+      model,
+      prompt_sha256: promptSha('review.json'),
+      ...(rubric === undefined
+        ? {}
+        : { rubric_sha256: admissionDigest(subject.launcher[rubricFile(rubric)]!) }),
+    });
   }
   // La session qui invente les entrées a son prompt prouvé comme les autres, quand l'étape l'allume.
   const fresh = subject.step.freshInputs;
@@ -294,6 +302,7 @@ export function specimensAttest(specimens: Specimens, subject: StepAdmissionSubj
           (route.role === 'build' ? (subject.step.build.provider ?? 'anthropic') : 'anthropic') &&
         evaluated.model.model === route.model &&
         evaluated.prompt_sha256 === route.prompt_sha256 &&
+        evaluated.rubric_sha256 === route.rubric_sha256 &&
         successfulReplays(evaluated) &&
         attestsCriteria(route.role, evaluated)
       );

@@ -39,9 +39,37 @@ INLINE = "mcp__github_inline_comment__create_inline_comment"
 AT_NAME = re.compile(r"@[A-Za-z0-9]")
 VERDICT_LINE = re.compile(r"^\s*verdict\s*:", re.IGNORECASE)
 VERDICT_EXACT = re.compile(r"Verdict: (approve|block)")
-# source: the prefixes of the keys and OAuth tokens of the Claude Console (sk-ant-) and of GitHub tokens
-# (https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/).
-KEY = re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")
+# The shapes of a credential are written once, in credential-shapes.json beside this file (the workflow installs both;
+# packages/sandbox/src/credential-shapes.ts reads the same file). The rules of its shape are those of that module:
+# a pattern is written over an alphabet that re and RegExp read alike.
+SHAPES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "credential-shapes.json")
+SHAPE_NAME = re.compile(r"[a-z][a-z-]*")
+SHAPE_PATTERN = re.compile(r"[A-Za-z0-9_{},\[\]-]+")
+
+
+def credential_shapes() -> list[re.Pattern[str]]:
+    """The compiled shapes of the file; ValueError for a file its schema refuses, re.error for a pattern."""
+    with open(SHAPES_FILE, encoding="utf-8") as file:
+        data = json.load(file)
+    if not isinstance(data, dict) or set(data) != {"normalisation", "shapes"}:
+        raise ValueError("credential shapes")
+    shapes = data["shapes"]
+    # Shapes that are not a list fail below: an object or a string yields keys or characters, none of them a shape.
+    if data["normalisation"] != "remove-format-then-nfkc" or not shapes:
+        raise ValueError("credential shapes")
+    names = []
+    for shape in shapes:
+        if not isinstance(shape, dict) or set(shape) != {"name", "pattern"}:
+            raise ValueError("credential shapes")
+        name, pattern = shape["name"], shape["pattern"]
+        if not (isinstance(name, str) and isinstance(pattern, str)):
+            raise ValueError("credential shapes")
+        if not (SHAPE_NAME.fullmatch(name) and SHAPE_PATTERN.fullmatch(pattern)):
+            raise ValueError("credential shapes")
+        names.append(name)
+    if len(set(names)) != len(names):
+        raise ValueError("credential shapes")
+    return [re.compile(shape["pattern"]) for shape in shapes]
 
 
 def visible(text: str) -> str:
@@ -84,7 +112,7 @@ def decide(call: Any) -> str | None:
     if not isinstance(body, str):
         return UNREADABLE
     text = visible(body)
-    if KEY.search(text):
+    if any(shape.search(text) for shape in credential_shapes()):
         return CREDENTIAL
     if AT_NAME.search(text):
         return MENTION
@@ -96,7 +124,7 @@ def decide(call: Any) -> str | None:
 def main() -> int:
     try:
         reason = decide(json.loads(sys.stdin.read()))
-    except (ValueError, RecursionError, UnicodeDecodeError):
+    except (ValueError, RecursionError, UnicodeDecodeError, OSError, re.error):
         reason = UNREADABLE
     if reason is not None:
         sys.stdout.write(

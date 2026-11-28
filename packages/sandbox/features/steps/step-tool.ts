@@ -28,6 +28,7 @@ import {
   type CodeToolDependencies,
 } from '../../src/code-tool.js';
 import { SandboxError } from '../../src/port.js';
+import { parseRubric, renderRubric, type RubricDimension } from '../../src/review-rubric.js';
 import {
   freezeStepLauncher,
   requireStepAdmission,
@@ -52,6 +53,8 @@ import {
   type StepDependencies,
   type ToolFile,
 } from '../../src/step-tool.js';
+import type { DataTable } from '@cucumber/cucumber';
+import { baseFromRows, written } from './error-base.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 interface Call {
@@ -135,6 +138,10 @@ interface Step {
   publication?: Error;
   /** The files of the launcher that the step cannot read. */
   missing: Set<string>;
+  /** The files of the launcher that a scenario replaces, by path. */
+  replaced: Map<string, string>;
+  /** The files of the worktree that `locateSource` cannot name, though `readSource` reads them. */
+  unlocated: Set<string>;
   /** Where the step stages the scenarios of the fresh inputs, and what was staged when each check started. */
   stage: ReturnType<typeof inMemoryFreshStage>;
   staged: string[][];
@@ -172,11 +179,34 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
   world.cleanups.push(() => rmSync(parent, { recursive: true, force: true }));
   const folder = join(parent, name);
   mkdirSync(folder);
+  adoptStepFolder(world, folder, parent);
+};
+
+/** What a step left: its published files, by step name, and the folder of its retained outputs. */
+export function playedStep(world: SandboxWorld): {
+  published: ReadonlyMap<string, Record<string, string>>;
+  retained: string;
+} {
+  const s = step(world);
+  return { published: s.published, retained: s.outputs.retained };
+}
+
+/**
+ * A fresh step whose folder is `folder`, written by someone else (the next pass of a refused step); its outputs go
+ * under `parent`, which the caller cleans up.
+ */
+export function adoptStepFolder(world: SandboxWorld, folder: string, parent: string): void {
   world.state['step'] = {
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
     calls: [],
-    behaviours: { 'code.json': {}, 'review.json': {}, 'scout.json': {}, 'fresh.json': {} },
+    behaviours: {
+      'code.json': {},
+      'review.json': {},
+      'scout.json': {},
+      'fresh.json': {},
+      'reflect.json': {},
+    },
     stage: inMemoryFreshStage('/the/run/tmp/fresh/demo'),
     staged: [],
     stageWrites: 0,
@@ -187,7 +217,10 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
     checks: newPhase(),
     checkCalls: [],
     clock: 0,
-    source: new Map(),
+    // The committed base of errors: empty, so that every brief is the one it was before the base.
+    source: new Map([
+      ['reflection/errors.json', readFileSync(join(PKG, '..', '..', 'reflection', 'errors.json'), 'utf8')],
+    ]),
     published: new Map(),
     taken: new Set(),
     prepared: [],
@@ -201,11 +234,13 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
     date: new Date('2026-11-18T09:30:00.000Z'),
     rewrites: [],
     missing: new Set(),
+    replaced: new Map(),
+    unlocated: new Set(),
     finished: false,
     stdout: '',
     stderr: '',
   } satisfies Step;
-};
+}
 
 Given('a step folder', function () {
   newStepFolder(this, 'demo');
@@ -444,6 +479,36 @@ Given('the step folder holds the questions of the scouts {string}', function (na
   }
 });
 
+Given('the step file of the step is tagged {string}', function (tags: string) {
+  const file = join(step(this).folder, 'step.json');
+  const policy = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  writeFileSync(file, JSON.stringify({ ...policy, tags: tags.split(' ') }));
+});
+
+Given('the worktree of the step holds a base of errors whose entries are:', function (table: DataTable) {
+  step(this).source.set('reflection/errors.json', written(baseFromRows(table.hashes())));
+});
+
+Given('the worktree of the step holds no base of errors', function () {
+  step(this).source.delete('reflection/errors.json');
+});
+
+Then(
+  'the published inputs of the step {string} are its brief, its step file and its question {string}, as read',
+  function (name: string, scout: string) {
+    const s = step(this);
+    const files = s.published.get(name)!;
+    assert.deepEqual(Object.keys(files).sort(), [
+      'brief.md',
+      'record.json',
+      `scout.${scout}.md`,
+      'step.json',
+    ]);
+    for (const file of ['brief.md', 'step.json', `scout.${scout}.md`])
+      assert.equal(files[file], readFileSync(join(s.folder, file), 'utf8'), file);
+  },
+);
+
 Given('the worktree of the step holds the file {string}:', function (path: string, content: string) {
   step(this).source.set(path, content);
 });
@@ -487,12 +552,19 @@ Given('the review session {int} is stopped by its limit', function (n: number) {
   behaviour(step(this), 'review.json', n).stopped = true;
 });
 
-/** The files of the launcher as the scenarios see them: the four tool files and the schema of the fresh inputs as committed, the others fixed. */
+/**
+ * The files of the launcher as the scenarios see them: the four tool files, the rubrics and the schema of the fresh
+ * inputs as committed, unless a scenario replaces one, the others fixed.
+ */
 const launcherFile =
   (s: Step) =>
   (file: string): string => {
     if (s.missing.has(file)) throw new Error(`missing launcher file ${file}`);
-    return /^((code|review|scout|fresh)\.json|prompts\/fresh-inputs\.schema\.json)$/.test(file)
+    const replaced = s.replaced.get(file);
+    if (replaced !== undefined) return replaced;
+    return /^((code|review|scout|fresh)\.json|rubrics\/[a-z]+\.json|prompts\/fresh-inputs\.schema\.json)$/.test(
+      file,
+    )
       ? readFileSync(join(PKG, file), 'utf8')
       : `fixed:${file}`;
   };
@@ -500,6 +572,12 @@ const launcherFile =
 Given('the step has {string} admission evidence', function (reason: string) {
   step(this).refusedAdmission = reason;
 });
+
+/** The in-memory `locateSource`: a file by its key; nothing else is a file. */
+const memoryLocator =
+  (source: ReadonlyMap<string, string>) =>
+  (path: string): string | undefined =>
+    source.has(path) ? path : undefined;
 
 const start = (s: Step, args: string): Promise<void> => {
   const stdout = new PassThrough();
@@ -516,16 +594,18 @@ const start = (s: Step, args: string): Promise<void> => {
     mkdirSync(s.outputs.retained);
     for (const file of s.retainedBefore ?? []) writeFileSync(join(s.outputs.retained, file), 'there before');
     mkdirSync(s.outputs.streams);
-    return s.outputs;
+    return { ...s.outputs, run: 'r0fixture' };
   });
   const deps: StepDependencies = {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
+    locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
     writeFile: (path, content) => writeFileSync(path, content),
     store,
     streams: (name) => store.streams(name),
+    run: (name) => store.run(name),
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
     check: async (command, limitSeconds, inputs) => {
       s.checkCalls.push({ command, limitSeconds, ...(inputs === undefined ? {} : { inputs }) });
@@ -533,6 +613,11 @@ const start = (s: Step, args: string): Promise<void> => {
       const n = s.checkCalls.length;
       const own = s.checks.behaviours.get(n) ?? {};
       gate(s.checks.started, n).resolve();
+      s.checks.running++;
+      s.checks.maxRunning = Math.max(s.checks.maxRunning, s.checks.running);
+      // One turn of the loop: a caller that would start another check meanwhile has started it by now.
+      await turn();
+      s.checks.running--;
       if (own.held) await gate(s.checks.ended, n).promise;
       if (own.failure) throw own.failure;
       s.clock += own.durationMs ?? 0;
@@ -610,7 +695,8 @@ const start = (s: Step, args: string): Promise<void> => {
     builder: s.fixtureBuilder ?? new ClaudeBuilder((...args) => deps.session(...args)),
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
       s.calls.push({ tool, argv, brief, limitSeconds });
-      const phase = tool === 'code.json' || tool === 'fresh.json' ? undefined : s.phases[tool];
+      const phase =
+        tool === 'code.json' || tool === 'fresh.json' || tool === 'reflect.json' ? undefined : s.phases[tool];
       const n = s.calls.filter((call) => call.tool === tool).length;
       const own = { ...s.behaviours[tool], ...phase?.behaviours.get(n) };
       if (phase !== undefined) {
@@ -1540,6 +1626,193 @@ Then(
   function (path: string, size: number) {
     const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
     assert.equal(deps.readSource(path)?.length, size);
+  },
+);
+
+// O.3d: the reviews by dimension, each with its rubric, and the scenario a correctness finding cites.
+/** A build of the subscription, scripted: the host takes its result as it does a native one. */
+const subscriptionBuild = (): Builder => ({
+  build: async (request) => {
+    request.onOutput(Buffer.from('receipt'));
+    return {
+      provider: 'openai',
+      exitCode: 0,
+      stopped: false,
+      measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
+      client: { version: 'codex-cli 0.170.0', sha256: 'd'.repeat(64) },
+      receipts: [
+        { model: 'gpt-6.2-astra', request: 1, terminal: 'completed', inputTokens: 4, outputTokens: 3 },
+      ],
+    };
+  },
+});
+
+Given(
+  'the step folder holds a step.json with a {word} build, the reviews by dimension {string}, the checks {string} and the replay {string}',
+  function (build: string, reviews: string, checks: string, replay: string) {
+    const s = step(this);
+    if (build === 'subscription') s.fixtureBuilder = subscriptionBuild();
+    writeFileSync(
+      join(s.folder, 'step.json'),
+      JSON.stringify({
+        build:
+          build === 'subscription'
+            ? { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 90 }
+            : { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 2400 },
+        ...(checks === 'none'
+          ? {}
+          : {
+              checks: checks
+                .split(' ')
+                .map((name) => ({ name, command: ['npm', 'run', name], limitSeconds: 120 })),
+            }),
+        ...(replay === 'none'
+          ? {}
+          : {
+              replay: {
+                command: ['npx', 'cucumber-js', '--profile', 'replay'],
+                limitSeconds: 60,
+                maxPerReview: Number(replay.replace('cap=', '')),
+              },
+            }),
+        reviews: reviews.split(' ').map((pair) => {
+          const [name, dimension] = pair.split('=') as [string, string];
+          return {
+            name,
+            ...(dimension === 'none' ? {} : { dimension }),
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            limitSeconds: 900,
+          };
+        }),
+      }),
+    );
+    writeFileSync(join(s.folder, 'brief.md'), 'Build the thing.\n');
+  },
+);
+
+Given('the review session {int} gives the structured verdict:', function (n: number, verdict: string) {
+  const lines = fixture('review-sonnet.jsonl').trimEnd().split('\n');
+  const result = JSON.parse(lines.at(-1)!) as Record<string, unknown>;
+  behaviour(step(this), 'review.json', n).text =
+    [
+      ...lines.slice(0, -1),
+      JSON.stringify({ ...result, structured_output: JSON.parse(verdict) as unknown }),
+    ].join('\n') + '\n';
+});
+
+Given('the launcher file {string} of the step is replaced by:', function (file: string, text: string) {
+  step(this).replaced.set(file, text);
+});
+
+Then(
+  'the brief of the session {int} is the brief of the reviews, then the rubric {string}',
+  function (n: number, dimension: string) {
+    const s = step(this);
+    const common = readFileSync(join(s.outputs.retained, 'review.brief.md'), 'utf8');
+    const rubric = renderRubric(
+      parseRubric(
+        readFileSync(join(PKG, 'rubrics', `${dimension}.json`), 'utf8'),
+        dimension as RubricDimension,
+      ),
+    );
+    assert.equal(s.calls[n - 1]!.brief, `${common.trimEnd()}\n\n${rubric}`);
+  },
+);
+
+Then(
+  'the published record of the step {string} hashes the launcher files {string}',
+  function (name: string, files: string) {
+    const record = JSON.parse(step(this).published.get(name)!['record.json']!) as {
+      launcher: Record<string, string>;
+    };
+    for (const file of files.split(' '))
+      assert.equal(
+        record.launcher[file],
+        createHash('sha256')
+          .update(readFileSync(join(PKG, file), 'utf8'))
+          .digest('hex'),
+        file,
+      );
+    assert.deepEqual(
+      Object.keys(record.launcher).filter((file) => file.startsWith('rubrics/')),
+      files.split(' ').sort(),
+    );
+  },
+);
+
+// The contract of locateSource, on its two adapters: the in-memory one of these scenarios and the real one.
+Then(
+  /^the (in-memory|real) locator of a worktree holding "src\/a\.ts" names "([^"]*)" as "([^"]*)"$/,
+  function (adapter: string, path: string, expected: string) {
+    let locate: (path: string) => string | undefined;
+    if (adapter === 'in-memory') {
+      locate = memoryLocator(new Map([['src/a.ts', 'export const a = 1;\n']]));
+    } else {
+      const root = mkdtempSync(join(tmpdir(), 'aos-locate-'));
+      this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'src', 'a.ts'), 'export const a = 1;\n');
+      const proc = {
+        argv: ['node', 'step.ts'],
+        env: {},
+        cwd: () => root,
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+      } as unknown as CodeProcess;
+      locate = stepDependencies(proc).locateSource;
+    }
+    assert.equal(locate(path) ?? 'undefined', expected);
+  },
+);
+
+Then('the step dependencies locate {string} as {string}', function (path: string, expected: string) {
+  const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
+  assert.equal(deps.locateSource(path) ?? 'undefined', expected);
+});
+
+Then(
+  'the step dependencies locate {string} as {string} where the disk does not tell the case, else as undefined',
+  function (path: string, expected: string) {
+    const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
+    const worktree = stored<string>(this, 'worktree');
+    assert.equal(
+      deps.locateSource(path) ?? 'undefined',
+      existsSync(join(worktree, path)) ? expected : 'undefined',
+    );
+  },
+);
+
+Then('the step summary gives the review {string} no dimension', function (name: string) {
+  assert.equal(Object.hasOwn(JSON.parse(step(this).stdout).reviews[name], 'dimension'), false);
+});
+
+Given('the worktree of the step cannot name the file {string}', function (path: string) {
+  step(this).unlocated.add(path);
+});
+
+Then(
+  'the published record of the step {string} hashes the launcher file {string}',
+  function (name: string, file: string) {
+    const record = JSON.parse(step(this).published.get(name)!['record.json']!) as {
+      launcher: Record<string, string>;
+    };
+    assert.ok(Object.hasOwn(record.launcher, file), file);
+  },
+);
+
+Then('at most {int} checks ran at the same time', function (count: number) {
+  assert.equal(step(this).checks.maxRunning, count);
+});
+
+Then(
+  'the published record of the step {string} lists {int} reviews, of which {string} is the verdict of {int}',
+  function (name: string, total: number, verdict: string, count: number) {
+    const { reviews } = JSON.parse(step(this).published.get(name)!['record.json']!) as {
+      reviews: { verdict: string }[];
+    };
+    assert.equal(reviews.length, total);
+    assert.equal(reviews.filter((review) => review.verdict === verdict).length, count);
   },
 );
 

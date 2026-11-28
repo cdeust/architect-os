@@ -144,19 +144,33 @@ const freshRunnerFileSchema = () => z.strictObject({ changed: z.array(z.string()
 /** Les entrées inventées reçues de la session neuve (`fresh.inputs.json`), ou ce qui les invalide. */
 const freshInputsFileSchema = () => z.union([freshInputsSchema(), invalidFileSchema()]);
 
+/** Les rejeux de scénarios cités par une revue (O.3d) : constat, commande, code, arrêt, sortie gardée. */
+const replayFileSchema = () =>
+  z.array(
+    z.strictObject({
+      finding: z.number().int().min(1),
+      command: z.array(z.string()),
+      exitCode: z.number().nullable(),
+      stopped: z.boolean(),
+      cut: z.boolean(),
+      output: z.string(),
+    }),
+  );
+
 /** Le schéma du contenu de chaque genre JSON ; un genre absent est un texte (brief, rapport, scénario), que rien ne contraint. */
 function contentSchemas(): Partial<Record<StepArtifactKind, () => z.ZodType>> {
   return {
     'scout.measure': measureFileSchema,
+    'scout.facts': factsFileSchema,
     'build.measure': measureFileSchema,
     'fresh.measure': measureFileSchema,
     'review.measure': measureFileSchema,
-    'scout.facts': factsFileSchema,
     check: checkFileSchema,
     'fresh.runner': freshRunnerFileSchema,
     'fresh.inputs': freshInputsFileSchema,
     'fresh.validate': checkFileSchema,
     fresh: checkFileSchema,
+    'review.replay': replayFileSchema,
     'review.verdict': verdictFileSchema,
     'build.claims': claimsFileSchema,
   };
@@ -175,7 +189,7 @@ export function artifactFile(kind: StepArtifactKind, name: string | undefined): 
   const isJson = contentSchemas()[kind] !== undefined;
   // Un genre unique par étape est un fichier JSON quand son contenu a un schéma, un texte Markdown sinon.
   if (name === undefined) return isJson ? `${kind}.json` : `${kind}.md`;
-  if (!isJson) return `${role}.${name}.${part}`;
+  if (!isJson) return part === 'dimension' ? `${role}.${name}.brief.md` : `${role}.${name}.${part}`;
   return part === undefined ? `${role}.${name}.json` : `${role}.${name}.${part}.json`;
 }
 

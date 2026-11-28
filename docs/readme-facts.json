@@ -1,0 +1,65 @@
+{
+  "description": "The counts the README states that a query of the tree computes (journal, §129): each entry is a phrase of README.md, copied exactly, the count it holds, written in words or in digits, and the query, from a closed list, that gives that count. A phrase that no query of the list computes is not an entry. Read by features/steps/readme-facts.ts.",
+  "facts": [
+    {
+      "phrase": "What each of the five profiles may write",
+      "count": "five",
+      "form": "words",
+      "query": { "name": "profile-files" }
+    },
+    {
+      "phrase": "from the five profile files",
+      "count": "five",
+      "form": "words",
+      "query": { "name": "profile-files" }
+    },
+    {
+      "phrase": "All five profiles restrict writes",
+      "count": "five",
+      "form": "words",
+      "query": { "name": "profile-files" }
+    },
+    {
+      "phrase": "each of the five profiles fails eight attacks",
+      "count": "five",
+      "form": "words",
+      "query": { "name": "profile-files" }
+    },
+    {
+      "phrase": "all five sandbox profiles use private session directories",
+      "count": "five",
+      "form": "words",
+      "query": { "name": "profile-files" }
+    },
+    {
+      "phrase": "All five sandbox profiles use private session directories",
+      "count": "five",
+      "form": "words",
+      "query": { "name": "profile-files" }
+    },
+    {
+      "phrase": "each of these 31 sources",
+      "count": "31",
+      "form": "digits",
+      "query": { "name": "watch-sources" }
+    },
+    {
+      "phrase": "the two documentation indexes bound that risk",
+      "count": "two",
+      "form": "words",
+      "query": { "name": "watch-sources", "kind": "index" }
+    },
+    {
+      "phrase": "the first reading of the 25 pages",
+      "count": "25",
+      "form": "digits",
+      "query": { "name": "watch-sources", "kind": "page" }
+    },
+    {
+      "phrase": "and of the two indexes",
+      "count": "two",
+      "form": "words",
+      "query": { "name": "watch-sources", "kind": "index" }
+    }
+  ]
+}

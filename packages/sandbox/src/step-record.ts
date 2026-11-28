@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ticketsSchema } from '@architect-os/contracts';
+import { reviewDimensionSchema } from './review-rubric.js';
 import { codexModelSchema, type StepFile } from './step-file.js';
 import { freshInputsMax, freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
@@ -52,10 +53,22 @@ export function observedTokens(
   return total;
 }
 
+/** Les fichiers gardés qu'un enregistrement doit hacher : un verdict par revue, un résultat par contrôle joué. */
+export function keptFiles(record: {
+  reviews: readonly { name: string }[];
+  checks: readonly { name: string }[];
+}): string[] {
+  return [
+    ...record.reviews.map(({ name }) => `review.${name}.verdict.json`),
+    ...record.checks.map(({ name }) => `check.${name}.json`),
+  ].sort();
+}
+
 export function stepRecordSchema() {
   const commit = () => z.string().regex(/^[0-9a-f]{40}$/);
   const digest = () => z.string().regex(/^[0-9a-f]{64}$/);
   const seconds = () => z.number().int().min(0);
+  const ids = () => z.array(z.string().regex(/^E-\d{4}$/)).max(6);
   const record = z.strictObject({
     step: z.string().regex(stepName()),
     startedAt: z.iso.datetime(),
@@ -164,35 +177,85 @@ export function stepRecordSchema() {
       })
       .optional(),
     reviews: z.array(
-      z.strictObject({
-        name: z.string().regex(stepName()),
-        verdict: z.enum(['accept', 'request_changes', 'invalid']),
-        findings: seconds(),
-        // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
-        criteria: z
-          .array(
-            z.strictObject({
-              id: z.string().regex(/^AC-\d{1,9}$/),
-              status: z.enum(['met', 'unmet', 'not_established']),
-            }),
-          )
-          .min(1)
-          .optional(),
-        // Le statut de chaque écart déclaré qu'un verdict valide a rendu ; absent sans écart déclaré.
-        claims: z
-          .array(
-            z.strictObject({
-              id: z.string(),
-              status: z.enum(['verified', 'refuted', 'not_checked']),
-            }),
-          )
-          .min(1)
-          .optional(),
-      }),
+      z
+        .strictObject({
+          name: z.string().regex(stepName()),
+          // La dimension que `step.json` donne à la revue (O.3d) ; absente des revues qui n'en ont pas.
+          dimension: reviewDimensionSchema().optional(),
+          verdict: z.enum(['accept', 'request_changes', 'invalid']),
+          findings: seconds(),
+          // Le nombre de constats de chaque niveau d'un verdict valide, et combien citent un scénario que l'hôte a
+          // rejoué rouge ; seulement pour une revue qui a une dimension.
+          levels: z
+            .strictObject({
+              correctness: seconds(),
+              rule: seconds(),
+              contradiction: seconds(),
+              proposal: seconds(),
+            })
+            .optional(),
+          scenarios: seconds().optional(),
+          // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
+          criteria: z
+            .array(
+              z.strictObject({
+                id: z.string().regex(/^AC-\d{1,9}$/),
+                status: z.enum(['met', 'unmet', 'not_established']),
+              }),
+            )
+            .min(1)
+            .optional(),
+          // Le statut de chaque écart déclaré qu'un verdict valide a rendu ; absent sans écart déclaré.
+          claims: z
+            .array(
+              z.strictObject({
+                id: z.string(),
+                status: z.enum(['verified', 'refuted', 'not_checked']),
+              }),
+            )
+            .min(1)
+            .optional(),
+        })
+        .refine(
+          // Les comptes par niveau sont ceux des constats : leur somme est `findings`, et un scénario cité est celui
+          // d'un constat. Ils vont avec la dimension, et seulement avec un verdict valide.
+          ({ dimension, verdict, findings, levels, scenarios }) =>
+            levels === undefined
+              ? scenarios === undefined && (dimension === undefined || verdict === 'invalid')
+              : dimension !== undefined &&
+                verdict !== 'invalid' &&
+                // Stryker disable next-line ConditionalExpression: équivalent: un compte absent rend `scenarios <= findings` faux à la ligne suivante.
+                scenarios !== undefined &&
+                scenarios <= findings &&
+                Object.values(levels).reduce((sum, count) => sum + count, 0) === findings,
+        ),
     ),
     outcome: z.enum(['passed', 'refused']),
+    // Les fichiers gardés sous `state/steps/<run>/<étape>/`, par leur empreinte : la réflexion ne lit que ceux-là.
+    // Absent des enregistrements publiés avant la base d'erreurs.
+    kept: z
+      .strictObject({
+        run: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+        files: z.record(z.string(), digest()),
+      })
+      .optional(),
+    // La base d'erreurs lue avant toute session, par son empreinte, et les entrées que chaque phase a reçues.
+    errors: z
+      .strictObject({
+        sha256: digest(),
+        shown: z.strictObject({ scout: ids(), build: ids(), review: ids() }),
+      })
+      .optional(),
   });
-  return record.refine(coherent).refine(freshConsistent);
+  return record
+    .refine(coherent)
+    .refine(freshConsistent)
+    .refine(
+      (entry) =>
+        entry.kept === undefined ||
+        JSON.stringify(Object.keys(entry.kept.files).sort()) === JSON.stringify(keptFiles(entry)),
+      { error: 'kept files differ from the reviews and checks', path: ['kept'] },
+    );
 }
 
 /**
@@ -318,6 +381,10 @@ export interface RecordParts {
   freshInputs?: StepRecord['freshInputs'];
   reviews: StepRecord['reviews'];
   outcome: StepRecord['outcome'];
+  /** Le texte de chaque fichier gardé, par nom, et le run qui les garde. */
+  kept?: { run: string; files: Readonly<Record<string, string>> };
+  /** Le texte de la base lue, et les identifiants des entrées données à chaque phase. */
+  errors?: { text: string; shown: { scout: string[]; build: string[]; review: string[] } };
 }
 
 function digests(texts: Readonly<Record<string, string>>): Record<string, string> {
@@ -363,5 +430,16 @@ export function buildRecord(parts: RecordParts): StepRecord {
     ...(parts.freshInputs ? { freshInputs: parts.freshInputs } : {}),
     reviews: parts.reviews,
     outcome: parts.outcome,
+    ...(parts.kept ? { kept: { run: parts.kept.run, files: sortedDigests(parts.kept.files) } } : {}),
+    ...(parts.errors ? { errors: { sha256: sha256(parts.errors.text), shown: parts.errors.shown } } : {}),
   };
+}
+
+/** Les empreintes des textes, les noms triés. */
+function sortedDigests(texts: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.keys(texts)
+      .sort()
+      .map((file) => [file, sha256(texts[file]!)]),
+  );
 }

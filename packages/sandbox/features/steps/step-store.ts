@@ -19,6 +19,7 @@ interface StoreFixture {
   store: StepStore;
   /** The stream directory of a reserved Step, as the composition of `npm run step` gives it (file adapter only). */
   streams?: (step: string) => string;
+  runName?: (step: string) => string;
   recorder?: StepRecorder;
   root: string;
   run: string;
@@ -48,7 +49,7 @@ Given('the {word} step store', function (adapter: string) {
   this.state['step store'] = {
     adapter: adapter as StoreFixture['adapter'],
     store,
-    ...(deps === undefined ? {} : { streams: deps.streams }),
+    ...(deps === undefined ? {} : { streams: deps.streams, runName: deps.run }),
     root,
     run,
   } satisfies StoreFixture;
@@ -206,7 +207,18 @@ const artifacts = (): [StepArtifactKind, string | undefined, string, string][] =
   ],
   ['check', 'types', json(check(0)), json(check(null))],
   ['review.brief', undefined, 'Review it.\n', 'again'],
+  ['review.dimension', 'general', 'Review it with rubric.\n', 'again'],
   ['review.measure', 'general', json(measure()), json(measure({ stopped: true }))],
+  [
+    'review.replay',
+    'general',
+    json([
+      { finding: 1, command: ['npx', 'cucumber-js'], exitCode: 1, stopped: false, cut: false, output: '' },
+    ]),
+    json([
+      { finding: 2, command: ['npx', 'cucumber-js'], exitCode: 2, stopped: false, cut: false, output: '' },
+    ]),
+  ],
   ['review.verdict', 'general', json(verdict), json({ invalid: 'la session n’a pas abouti' })],
 ];
 
@@ -295,7 +307,7 @@ Then('the artifacts at the bounds of the port are recorded and read back', funct
 });
 
 Then('an OAuth token at its least length is named as one', function () {
-  assert.throws(() => recorder(this).record('build.report', undefined, `sk-ant-oat${'o'.repeat(8)}`), {
+  assert.throws(() => recorder(this).record('build.report', undefined, `sk-ant-oat01-${'o'.repeat(8)}`), {
     message: 'STEP_ARTIFACT_CREDENTIAL: build.report.md contient la forme anthropic-oauth-token',
   });
 });
@@ -366,7 +378,9 @@ Then('every artifact of the Step is a file of mode 0600 named as npm run step na
     'fresh.measure.json',
     'fresh.runner.json',
     'review.brief.md',
+    'review.general.brief.md',
     'review.general.measure.json',
+    'review.general.replay.json',
     'review.general.verdict.json',
     'scout.files.facts.json',
     'scout.files.measure.json',
@@ -457,4 +471,16 @@ Then('each refusal of the port names what it refuses', function () {
   } else {
     says(() => (f.store as FileStepStore).streams('other'), 'STEP_NOT_RESERVED: étape non réservée : other');
   }
+});
+
+Then('the run of the Step {string} is the name of the admitted run', function (step: string) {
+  const f = fixture(this);
+  assert.equal((f.store as FileStepStore).run(step), basename(f.run));
+  assert.equal(f.runName!(step), basename(f.run));
+});
+
+Then('the run of the Step {string} is refused with {string}', function (step: string, code: string) {
+  const f = fixture(this);
+  refusedWith(() => (f.store as FileStepStore).run(step), code);
+  refusedWith(() => f.runName!(step), code);
 });

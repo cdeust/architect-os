@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ticketsSchema } from '@architect-os/contracts';
+import { reviewDimensionSchema } from './review-rubric.js';
 import { freshInputsMax } from './fresh-inputs.js';
 import { refusedPath } from './scout-facts.js';
 
@@ -29,20 +30,13 @@ const duplicated = (sessions: readonly { name: string }[]): string[] => [
   ),
 ];
 
+/** Une session nommée : un éclaireur, ou la base d'une revue. */
+const namedSession = () => sessionSchema().extend({ name: nameSchema() });
+
 /** Une liste de sessions nommées (revues ou éclaireurs), au plus 8, chaque nom une seule fois dans la liste. */
-const namedSessions = (kind: string) =>
+const namedSessions = <Item extends z.ZodType<{ name: string }>>(kind: string, item: Item) =>
   z
-    .array(
-      sessionSchema().extend({
-        name: nameSchema(),
-        ...(kind === 'review'
-          ? {
-              provider: z.literal('anthropic').optional(),
-              dimension: z.enum(['correctness', 'general']).optional(),
-            }
-          : {}),
-      }),
-    )
+    .array(item)
     .max(8)
     .refine((sessions) => duplicated(sessions).length === 0, {
       error: (issue) => `duplicate ${kind} name: ${duplicated(issue.input as { name: string }[]).join(', ')}`,
@@ -57,16 +51,21 @@ const argumentSchema = () =>
     .max(300)
     .regex(/^[^\0\n\r]*$/);
 
+/** Un contrôle : un nom, un argv et une limite ; celui d'une étape, et celui qu'une erreur vue deux fois porte. */
+export const checkSchema = () =>
+  z.strictObject({
+    name: nameSchema(),
+    command: z.array(argumentSchema()).min(1).max(32),
+    limitSeconds: z.number().int().min(1).max(7200),
+  });
+
+/** Une étiquette de portée : celles d'une étape choisissent les entrées de la base d'erreurs qui la concernent. */
+export const tagSchema = () => z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+
 /** Les contrôles de l'étape (§13, O.3c) : au plus 8, chacun un nom (unique parmi eux), un argv et une limite. */
 export const checksSchema = () =>
   z
-    .array(
-      z.strictObject({
-        name: nameSchema(),
-        command: z.array(argumentSchema()).min(1).max(32),
-        limitSeconds: z.number().int().min(1).max(7200),
-      }),
-    )
+    .array(checkSchema())
     .max(8)
     .refine((checks) => duplicated(checks).length === 0, {
       error: (issue) => `duplicate check name: ${duplicated(issue.input as { name: string }[]).join(', ')}`,
@@ -124,11 +123,35 @@ const stepPolicySchema = () =>
         effort: z.enum(['low', 'medium', 'high', 'xhigh']),
       }),
     ]),
-    scouts: namedSessions('scout'),
+    scouts: namedSessions('scout', namedSession()),
     checks: checksSchema(),
+    // Le rejeu des scénarios que citent les constats de correction (O.3d) : l'argv du lanceur, auquel l'hôte ajoute le
+    // seul argument `fichier:ligne`, la limite d'un rejeu et le nombre de rejeux qu'une revue peut demander.
+    replay: z
+      .strictObject({
+        command: z.array(argumentSchema()).min(1).max(32),
+        limitSeconds: z.number().int().min(1).max(7200),
+        maxPerReview: z.number().int().min(1).max(16),
+      })
+      .optional(),
     freshInputs: freshInputsSchema().optional(),
-    reviews: namedSessions('review'),
+    reviews: namedSessions(
+      'review',
+      namedSession().extend({
+        provider: z.literal('anthropic').optional(),
+        // La grille que la revue reçoit (`rubrics/<dimension>.json`) ; absente ou `general`, aucune.
+        dimension: reviewDimensionSchema().optional(),
+      }),
+    ),
     parallel: z.number().int().min(1).max(8).default(2),
+    // Les étiquettes de l'étape (au plus 8, chacune une fois) et la session de réflexion (`npm run reflect`), qui lit
+    // l'étape si elle est refusée. Absentes des dossiers d'avant la base d'erreurs, qui restent rejouables.
+    tags: z
+      .array(tagSchema())
+      .max(8)
+      .refine((tags) => new Set(tags).size === tags.length, { error: 'duplicate tag' })
+      .optional(),
+    reflection: sessionSchema().optional(),
   });
 /**
  * Ce que Plan ajoute à la politique, et qu'une politique ne peut pas nommer : les tickets et les critères
@@ -142,6 +165,15 @@ export const stepFileSchema = () =>
       .array(z.string().regex(/^AC-\d{1,9}$/))
       .min(1)
       .refine((ids) => new Set(ids).size === ids.length, { error: 'duplicate acceptance id' })
+      .optional(),
+    // La passe que `npm run step:next` a écrite après un refus (§4 : deux relances au plus, donc les passes 2 et 3),
+    // l'étape refusée qu'elle suit et l'empreinte de son `record.json`. Absente : la première passe.
+    pass: z
+      .strictObject({
+        number: z.number().int().min(2).max(3),
+        after: nameSchema(),
+        record_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      })
       .optional(),
   });
 export type StepFile = z.infer<ReturnType<typeof stepFileSchema>>;

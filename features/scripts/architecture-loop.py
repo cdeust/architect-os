@@ -27,7 +27,7 @@ elements = {
 }
 markers = {f"url(#{marker.attrib['id']})" for marker in root.findall("s:defs/s:marker", ns)}
 attributes = set(
-    "aria-label aria-labelledby data-from data-to data-type-role id role viewBox width height x x1 x2 y y1 y2 rx "
+    "aria-label aria-labelledby data-components data-from data-to data-type-role id role viewBox width height x x1 x2 y y1 y2 rx "
     "font-family font-size font-weight text-anchor transform d points fill stroke stroke-width "
     "stroke-dasharray marker-end marker-start markerHeight markerWidth orient refX refY".split()
 )
@@ -36,6 +36,11 @@ for node in root.iter():
         continue
     assert node.tag in elements, node.tag
     assert node.attrib.keys() <= attributes, (node.tag, node.attrib.keys() - attributes)
+    # The components a group depicts (features/repository/diagram-components.feature): on a group only, and a list of
+    # component paths, nothing that a renderer could read as a reference.
+    if "data-components" in node.attrib:
+        assert node.tag == f"{{{ns['s']}}}g", (node.tag, "data-components")
+        assert re.fullmatch(r"[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?( [a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?)*", node.attrib["data-components"]), node.attrib["data-components"]
     for key in ("fill", "stroke"):
         if key in node.attrib:
             assert re.fullmatch(r"none|#[0-9a-fA-F]{6}", node.attrib[key]), (key, node.attrib[key])
