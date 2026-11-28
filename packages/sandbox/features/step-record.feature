@@ -370,7 +370,7 @@ Feature: the step leaves its brief and its record in the worktree
       And the step dependencies read the launcher file "profiles/builder.json" as the committed file
       And the step dependencies give a date that is now
       And the step dependencies fingerprint the worktree
-      And the step dependencies give the branch "w" of the worktree at its head
+      And the step dependencies give the branch "step/w" of the worktree at its head
       And the step dependencies publish "demo" with the files "a.md" and "b.md" under steps/ of the worktree
 
     Scenario: launched from a directory below the root, the step is refused and nothing is created
