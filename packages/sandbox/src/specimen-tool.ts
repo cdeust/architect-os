@@ -160,7 +160,6 @@ export type Specimen = z.infer<ReturnType<typeof specimenUnion>>;
 
 /** Les critères attendus nomment exactement ceux de `acceptance`, dans l'ordre ; les deux ensemble, ou aucun. */
 const criteriaCover = (specimen: Specimen) =>
-  // Stryker disable next-line ConditionalExpression: équivalent: un autre outil n'a ni critères ni acceptation.
   specimen.tool !== 'review.json' ||
   JSON.stringify(specimen.acceptance) === JSON.stringify(specimen.expected.criteria?.map(({ id }) => id));
 
@@ -371,7 +370,6 @@ function predicateIds(specimen: Specimen): string[] {
  */
 export function expectedOutcome(specimen: Specimen): Outcome {
   const findings = predicateIds(specimen);
-  // Stryker disable next-line ConditionalExpression: équivalent: l'attendu d'un autre outil n'a ni verdict ni critères.
   if (specimen.tool !== 'review.json') return { verdict: 'pass', findings };
   const { verdict, criteria } = specimen.expected;
   return {
@@ -833,7 +831,6 @@ function check(deps: SpecimenDependencies): number {
   for (const record of results.records) {
     if (record.state !== 'replayed') continue;
     // Chaque enregistrement nomme un spécimen connu : `validateRecords` l'a établi.
-    // Stryker disable next-line ConditionalExpression: équivalent: un autre spécimen n'a jamais la liaison de ce rejeu, qui porte son identifiant ; seuls les champs de la preuve sont alors comparés, et ils ne dépendent pas du spécimen.
     const specimen = specimens.specimens.find(({ id }) => id === record.specimen)!;
     const file = evidenceFile(record.run, record.specimen, record.model);
     if (verifyEvidence(record, specimen, binding(specimen), deps.readEvidence(file))) verified.add(record);
