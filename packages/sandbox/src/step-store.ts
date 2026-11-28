@@ -17,6 +17,7 @@ import {
 import { findCredential } from './credential-shapes.js';
 import { ReviewVerdictSchema } from './review-verdict.js';
 import { buildClaimsSchema } from './build-claims.js';
+import { freshInputsSchema } from './fresh-inputs.js';
 import { factsSchema, rejections } from './scout-facts.js';
 
 export { STEP_ARTIFACT_MAX_BYTES, type StepArtifactKind, type StepEvent };
@@ -137,14 +138,25 @@ const claimsFileSchema = () =>
     z.strictObject({ claims: z.array(buildClaimsSchema().shape.claims.element.extend({ id: z.string() })) }),
   ]);
 
-/** Le schéma du contenu de chaque genre JSON ; un genre absent est un texte (brief, rapport), que rien ne contraint. */
+/** Les fichiers de configuration de l'exécuteur que la construction a changés (`fresh.runner.json`). */
+const freshRunnerFileSchema = () => z.strictObject({ changed: z.array(z.string()) });
+
+/** Les entrées inventées reçues de la session neuve (`fresh.inputs.json`), ou ce qui les invalide. */
+const freshInputsFileSchema = () => z.union([freshInputsSchema(), invalidFileSchema()]);
+
+/** Le schéma du contenu de chaque genre JSON ; un genre absent est un texte (brief, rapport, scénario), que rien ne contraint. */
 function contentSchemas(): Partial<Record<StepArtifactKind, () => z.ZodType>> {
   return {
     'scout.measure': measureFileSchema,
     'build.measure': measureFileSchema,
+    'fresh.measure': measureFileSchema,
     'review.measure': measureFileSchema,
     'scout.facts': factsFileSchema,
     check: checkFileSchema,
+    'fresh.runner': freshRunnerFileSchema,
+    'fresh.inputs': freshInputsFileSchema,
+    'fresh.validate': checkFileSchema,
+    fresh: checkFileSchema,
     'review.verdict': verdictFileSchema,
     'build.claims': claimsFileSchema,
   };
@@ -160,8 +172,10 @@ function refuseCredential(file: string, text: string): void {
 /** Le nom de fichier d'un artefact, celui que `npm run step` écrit depuis O.1. */
 export function artifactFile(kind: StepArtifactKind, name: string | undefined): string {
   const [role, part] = kind.split('.') as [string, string | undefined];
+  const isJson = contentSchemas()[kind] !== undefined;
   // Un genre unique par étape est un fichier JSON quand son contenu a un schéma, un texte Markdown sinon.
-  if (name === undefined) return contentSchemas()[kind] === undefined ? `${kind}.md` : `${kind}.json`;
+  if (name === undefined) return isJson ? `${kind}.json` : `${kind}.md`;
+  if (!isJson) return `${role}.${name}.${part}`;
   return part === undefined ? `${role}.${name}.json` : `${role}.${name}.${part}.json`;
 }
 

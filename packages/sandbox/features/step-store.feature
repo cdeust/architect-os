@@ -57,6 +57,16 @@ Feature: The StepStore port: what a Step retains, behind a port
       | in-memory | of claims without their identifier      | build.claims   |         | the JSON {"claims":[{"brief_item":"b","instead":"i","evidence":[{"command":"c"}]}]} | STEP_ARTIFACT_INVALID |
       | file      | of a check with a textual exit code     | check          | types   | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
       | in-memory | of a check with a textual exit code     | check          | types   | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
+      | file      | of fresh runner changes not a list      | fresh.runner   |         | the JSON {}                     | STEP_ARTIFACT_INVALID |
+      | in-memory | of fresh runner changes not a list      | fresh.runner   |         | the JSON {}                     | STEP_ARTIFACT_INVALID |
+      | file      | of fresh inputs invalid without reason  | fresh.inputs   |         | the JSON {"invalid":1}          | STEP_ARTIFACT_INVALID |
+      | in-memory | of fresh inputs invalid without reason  | fresh.inputs   |         | the JSON {"invalid":1}          | STEP_ARTIFACT_INVALID |
+      | file      | of fresh measure not a measure          | fresh.measure  |         | the JSON {}                     | STEP_ARTIFACT_INVALID |
+      | in-memory | of fresh measure not a measure          | fresh.measure  |         | the JSON {}                     | STEP_ARTIFACT_INVALID |
+      | file      | of fresh validate exiting with text     | fresh.validate | fresh-1 | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
+      | in-memory | of fresh validate exiting with text     | fresh.validate | fresh-1 | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
+      | file      | of fresh check exiting with text        | fresh          | fresh-1 | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
+      | in-memory | of fresh check exiting with text        | fresh          | fresh-1 | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
       | file      | of a verdict of an unknown verdict      | review.verdict | general | the JSON {"verdict":"maybe"}       | STEP_ARTIFACT_INVALID |
       | in-memory | of a verdict of an unknown verdict      | review.verdict | general | the JSON {"verdict":"maybe"}       | STEP_ARTIFACT_INVALID |
       | file      | of a kind of a session without its name | scout.facts    |         | the JSON {"invalid":"x"}        | STEP_ARTIFACT_INVALID |
