@@ -428,7 +428,7 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
       Then the step exits with 0
       And the step stdout is the line:
         """
-        {"outcome":"passed","scouts":{},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":2,"turns":9,"durationSeconds":35,"costUsd":0.0770908,"cacheReadPerAnswer":39237,"costByModel":{"claude-haiku-4-5":0.0070908,"claude-sonnet-5-5":0.07}},"checks":{},"freshInputs":{"completed":true,"exitCode":0,"costUsd":0.5,"costByModel":{"claude-opus-5-5":0.5},"runnerChanged":false,"received":true,"reasons":[],"inputs":{"fresh-1":{"outcome":"passed","durationSeconds":0}}},"reviews":{},"costUsd":0.5770908,"costByModel":{"claude-haiku-4-5":0.0070908,"claude-opus-5-5":0.5,"claude-sonnet-5-5":0.07},"record":"steps/demo/record.json"}
+        {"outcome":"passed","scouts":{},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":2,"turns":9,"durationSeconds":35,"costUsd":0.0770908,"cacheReadPerAnswer":39237,"costByModel":{"claude-haiku-4-5":0.0070908,"claude-sonnet-5-5":0.07}},"checks":{},"freshInputs":{"completed":true,"exitCode":0,"costUsd":0.5,"costByModel":{"claude-opus-5-5":0.5},"runnerChanged":false,"received":true,"reasons":[],"inputs":{"fresh-1":{"outcome":"passed","durationSeconds":0}}},"reviews":{},"costUsd":0.5770908,"costByModel":{"claude-haiku-4-5":0.0070908,"claude-opus-5-5":0.5,"claude-sonnet-5-5":0.07},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
         """
 
   Rule: the prompt of the fresh session is admitted like the others
