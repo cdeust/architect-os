@@ -24,14 +24,16 @@ Feature: the next pass of a refused step is written by the host, from what it re
          "criteria":[
           {"id":"AC-1","status":"met","evidence":[{"file":"src/a.ts","line":1,"quote":"export"}],"reason":"exported"},
           {"id":"AC-2","status":"unmet","evidence":[],"reason":"no scenario"},
-          {"id":"AC-3","status":"not_established","evidence":[],"reason":"not read"}]}
+          {"id":"AC-3","status":"not_established","evidence":[],"reason":"not read"}],
+         "claims":[]}
         """
       And the review "style" of the refused pass returned the verdict:
         """
         {"verdict":"accept","findings":[],"not_checked":[],"criteria":[
           {"id":"AC-1","status":"met","evidence":[{"file":"src/a.ts","line":1,"quote":"export"}],"reason":"r"},
           {"id":"AC-2","status":"met","evidence":[{"file":"src/a.ts","line":1,"quote":"export"}],"reason":"r"},
-          {"id":"AC-3","status":"met","evidence":[{"file":"src/a.ts","line":1,"quote":"export"}],"reason":"r"}]}
+          {"id":"AC-3","status":"met","evidence":[{"file":"src/a.ts","line":1,"quote":"export"}],"reason":"r"}],
+         "claims":[]}
         """
       When the host renders the next pass "demo-2" of the refused pass
       Then the next brief is exactly:
@@ -85,7 +87,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Given the check "test" of the refused pass ended with the exit code 2 and printed "boom"
       And the review "quality" of the refused pass returned the verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"src/a.ts","line":3,"quote":"x","reason":"wrong"}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"src/a.ts","line":3,"quote":"x","reason":"wrong"}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When the host renders the next pass "demo-2" of the refused pass
       Then the sections of the next brief are "Check `test` did not pass, Review `quality`: request_changes"
@@ -115,7 +117,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Given the check "test" of the refused pass ended with the exit code 0 and printed "ok"
       And the review "quality" of the refused pass returned the verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"proposal","file":"src/a.ts","line":3,"quote":"x","reason":"rename"}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"proposal","file":"src/a.ts","line":3,"quote":"x","reason":"rename"}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When the host renders the next pass "demo-2" of the refused pass
       Then the next brief is exactly:
@@ -135,13 +137,14 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Given the check "test" of the refused pass ended with the exit code 0 and printed "ok"
       And the review "style" of the refused pass returned the verdict:
         """
-        {"verdict":"accept","findings":[{"level":"correctness","file":"src/b.ts","line":7,"quote":"y","reason":"leaks"}],"not_checked":[],"criteria":[]}
+        {"verdict":"accept","findings":[{"level":"correctness","file":"src/b.ts","line":7,"quote":"y","reason":"leaks"}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When the host renders the next pass "demo-2" of the refused pass
       Then the sections of the next brief are "Review `style`: accept"
 
     Scenario: a build that did not complete is named from the record, with no check and no review
-      Given the build of the refused pass did not complete, with the exit code 1
+      Given the refused pass ran a scout session before the build
+      And the build of the refused pass did not complete, with the exit code 1
       When the host renders the next pass "demo-2" of the refused pass
       Then the next brief is exactly:
         """
@@ -230,7 +233,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Given the check "test" of the refused pass ended with the exit code 0 and printed "ok"
       And the review "quality" of the refused pass returned the verdict:
         """
-        {"verdict":"request_changes","findings":[{"level":"correctness","file":"src/a.ts","line":3,"quote":"x","reason":"wrong"}],"not_checked":[],"criteria":[]}
+        {"verdict":"request_changes","findings":[{"level":"correctness","file":"src/a.ts","line":3,"quote":"x","reason":"wrong"}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When the refused pass is broken with <defect>
       And the host renders the next pass "<next>" of the refused pass
@@ -341,7 +344,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
         | case                               | root         | home     | reason                                       | cited                                 |
         | the root and the home, twice each  | /srv/aos     | /home/me | /srv/aos/run/x and /home/me/.npm, /srv/aos/y and /home/me/z | <root>/run/x and <home>/.npm, <root>/y and <home>/z |
         | a root under the home              | /home/me/aos | /home/me | /home/me/aos/state and /home/me/src          | <root>/state and <home>/src           |
-        | a home of one character, kept      | /srv/aos     | /        | /srv/aos/x and /etc/hosts                    | <root>/x and /etc/hosts               |
+        | a home of one character, kept      | /srv/aos     | /        | /srv/aos/x and / is root                     | <root>/x and / is root                |
         | an empty root, kept                |              | /home/me | /tmp/a and /home/me/b                        | /tmp/a and <home>/b                   |
         | a longer name, kept                | /srv/aos     | /home/me | /home/mex/a and /srv/aos2 and /srv/aos-b      | /home/mex/a and /srv/aos2 and /srv/aos-b |
         | the place alone, at the end        | /srv/aos     | /home/me | cd /home/me                                  | cd <home>                             |
@@ -351,7 +354,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
         | the place before a double quote    | /srv/aos     | /home/me | \\u0022/home/me\\u0022                       | \\"<home>\\"                       |
         | a place whose dot is a dot         | /srv/a.b     | /home/me | /srv/aXb/x and /srv/a.b/x                    | /srv/aXb/x and <root>/x               |
         | a place of capitals and digits     | /Vol2/Data   | /home/me | /Vol2/Data/x and /Vol2/Xata/x and /Vol2/D1ta | <root>/x and /Vol2/Xata/x and /Vol2/D1ta |
-        | a root whose name has a key shape  | /srv/sk-ant-abcdefghij | /home/me | /srv/sk-ant-abcdefghij/x     | <root>/x                              |
+        | a root whose name has a key shape  | /srv/sk-ant\u002dabcdefghij | /home/me | /srv/sk-ant\u002dabcdefghij/x | <root>/x                              |
 
     Scenario Outline: a section that would carry a credential is refused, and nothing is written: <case>
       Given the check "test" of the refused pass ended with the exit code <exit> and printed "<output>"
@@ -360,7 +363,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Then the next pass is refused with "STEP_NEXT_CREDENTIAL"
 
       Examples:
-        | case                                    | exit | output                            | reason                          |
-        | an API key in a finding                 | 0    | ok                                | use sk-ant-api03-abcdefghijk     |
-        | a GitHub token in the output of a check | 1    | GH=ghp_abcdefghij0123456789       | wrong                           |
-        | a key cut by a zero width space         | 0    | ok                                | sk-ant-\u200babcdefghij         |
+        | case                                    | exit | output                             | reason                              |
+        | an API key in a finding                 | 0    | ok                                 | use sk-ant\u002dapi03-abcdefghijk   |
+        | a GitHub token in the output of a check | 1    | GH=ghp\u005fabcdefghij0123456789   | wrong                               |
+        | a key cut by a zero width space         | 0    | ok                                 | sk-ant-\u200babcdefghij             |

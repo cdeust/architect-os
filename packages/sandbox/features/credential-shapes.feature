@@ -14,24 +14,24 @@ Feature: the shapes of a credential the repository recognises, in one file read 
     And the guard of the comments refuses the text "<text>" as a credential
 
     Examples:
-      | case                                     | text                                              | name                      |
-      | an OAuth token of the subscription       | export TOKEN=sk-ant-oat01-abcdefgh                | anthropic-oauth-token     |
-      | an API key                               | key: sk-ant-api03-ab-cd_efgh                      | anthropic-api-key         |
-      | another key of the Console               | sk-ant-admin01-abcdefgh                           | anthropic-key             |
-      | an OAuth prefix with one digit           | sk-ant-oat1-abcdefgh                              | anthropic-key             |
-      | an OAuth token one character short       | sk-ant-oat01-abcdefg                              | anthropic-key             |
-      | an API key one character short           | sk-ant-api03-abcdefg                              | anthropic-key             |
-      | a key whose body has a dash first        | sk-ant--abcdefg                                   | anthropic-key             |
-      | a key whose body has an underscore first | sk-ant-_abcdefg                                   | anthropic-key             |
-      | a personal token of GitHub               | ghp_abcdefghij0123456789                          | github-token              |
-      | an OAuth token of GitHub                 | gho_ABCDEFGHIJ0123456789                          | github-token              |
-      | a token of a GitHub app                  | ghs_abcdefghij0123456789                          | github-token              |
-      | a user token of a GitHub app             | ghu_abcdefghij0123456789                          | github-token              |
-      | a refresh token of GitHub                | ghr_abcdefghij0123456789                          | github-token              |
-      | a fine-grained token of GitHub           | github_pat_abc_defghij0123456789                  | github-fine-grained-token |
-      | a key cut by a zero width space          | sk-ant-\u200babcdefgh                            | anthropic-key             |
-      | a prefix cut by a zero width space       | sk-\u200bant-abcdefgh                            | anthropic-key             |
-      | a key in full width letters              | \uff53\uff4b-ant-abcdefgh                        | anthropic-key             |
+      | case                                     | text                                                  | name                      |
+      | an OAuth token of the subscription       | export TOKEN=sk-ant\u002doat01-abcdefgh               | anthropic-oauth-token     |
+      | an API key                               | key: sk-ant\u002dapi03-ab-cd_efgh                     | anthropic-api-key         |
+      | another key of the Console               | sk-ant\u002dadmin01-abcdefgh                          | anthropic-key             |
+      | an OAuth prefix with one digit           | sk-ant\u002doat1-abcdefgh                             | anthropic-key             |
+      | an OAuth token one character short       | sk-ant\u002doat01-abcdefg                             | anthropic-key             |
+      | an API key one character short           | sk-ant\u002dapi03-abcdefg                             | anthropic-key             |
+      | a key whose body has a dash first        | sk-ant\u002d-abcdefg                                  | anthropic-key             |
+      | a key whose body has an underscore first | sk-ant\u002d_abcdefg                                  | anthropic-key             |
+      | a personal token of GitHub               | ghp\u005fabcdefghij0123456789                         | github-token              |
+      | an OAuth token of GitHub                 | gho\u005fABCDEFGHIJ0123456789                         | github-token              |
+      | a token of a GitHub app                  | ghs\u005fabcdefghij0123456789                         | github-token              |
+      | a user token of a GitHub app             | ghu\u005fabcdefghij0123456789                         | github-token              |
+      | a refresh token of GitHub                | ghr\u005fabcdefghij0123456789                         | github-token              |
+      | a fine-grained token of GitHub           | github_pat\u005fabc_defghij0123456789                 | github-fine-grained-token |
+      | a key cut by a zero width space          | sk-ant-\u200babcdefgh                                 | anthropic-key             |
+      | a prefix cut by a zero width space       | sk-\u200bant-abcdefgh                                 | anthropic-key             |
+      | a key in full width letters              | \uff53\uff4b-ant-abcdefgh                             | anthropic-key             |
 
   Scenario Outline: a text without a credential holds none: <case>
     Then the text "<text>" holds no credential

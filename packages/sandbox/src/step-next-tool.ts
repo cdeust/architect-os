@@ -90,7 +90,7 @@ function readPublished(folder: string, file: string): string | undefined {
   const path = join(folder, file);
   const entry = lstatSync(path, { throwIfNoEntry: false });
   if (entry === undefined) return undefined;
-  if (!entry.isFile()) throw new Error('not a regular file');
+  if (!entry.isFile()) throw new Error();
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
 }
 
@@ -100,11 +100,11 @@ function readPublished(folder: string, file: string): string | undefined {
  */
 function retainedOf(env: NodeJS.ProcessEnv) {
   return (folder: string, name: string): string => {
-    if (!hasAdmittedRun(env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
+    if (!hasAdmittedRun(env)) throw new Error();
     const root = env.ARCHITECT_OS_RUNTIME_ROOT!;
     // Un lien, à ce chemin ou au-dessus, est refusé par `checkPrivateDirectory` (`lstat`, chemin réel).
     if (basename(folder) !== name || dirname(dirname(folder)) !== join(root, 'state', 'steps'))
-      throw new Error('not the retained folder of the step');
+      throw new Error();
     checkPrivateDirectory(folder, statSync(root, { bigint: true }).dev);
     return folder;
   };

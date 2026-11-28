@@ -1,9 +1,10 @@
 // Les formes de secrets que le dépôt reconnaît. Un seul fichier descriptif, `.github/claude-review/credential-shapes.json`,
 // les écrit ; ce module en est le lecteur TypeScript (la passe qui suit un refus, `refusal-brief.ts` ; le magasin des
-// étapes s'y adossera), et la garde des commentaires de la revue CI (`.github/claude-review/comment-guard.py`) en est le
-// lecteur Python. Le fichier vit sous `.github/claude-review/` parce que la revue CI n'extrait que ce dossier, au commit
-// du run, et l'installe à côté de la garde (`.github/workflows/claude-review.yml`). Sources des formes : les préfixes des
-// clés et des jetons OAuth de la console Claude (`sk-ant-`) et ceux des jetons de GitHub
+// étapes, `step-store.ts`, `step-tool.ts` ; la garde du dépôt, `features/steps/no-credential-shape.ts`), et la garde des
+// commentaires de la revue CI (`.github/claude-review/comment-guard.py`) en est le lecteur Python. Le fichier vit sous
+// `.github/claude-review/` parce que la revue CI n'extrait que ce dossier, au commit du run, et l'installe à côté de la
+// garde (`.github/workflows/claude-review.yml`). Sources des formes : les préfixes des clés et des jetons OAuth de la
+// console Claude (`sk-ant-`) et ceux des jetons de GitHub
 // (https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/).
 // `packages/sandbox/features/credential-shapes.feature` passe les mêmes copies et le même corpus par les deux lecteurs.
 import { readFileSync } from 'node:fs';

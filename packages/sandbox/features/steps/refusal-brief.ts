@@ -15,6 +15,7 @@ interface Refused {
   brief: string;
   policy: Json;
   scouts: Record<string, string>;
+  scoutSessions?: Json[];
   build: Json;
   outcome: string;
   /** By review name, in the order given: the verdict file and the entry of the record. */
@@ -151,6 +152,7 @@ const finding = (reason: string, file = 'src/a.ts') => ({
   findings: [{ level: 'correctness', file, line: 3, quote: 'x', reason }],
   not_checked: [],
   criteria: [],
+  claims: [],
 });
 
 Given(
@@ -159,6 +161,25 @@ Given(
     setVerdict(refused(this), name, finding(unescaped(reason), file));
   },
 );
+
+Given('the refused pass ran a scout session before the build', function () {
+  const r = refused(this);
+  r.scoutSessions = [
+    ...(r.scoutSessions ?? []),
+    {
+      role: 'scout',
+      name: 'files',
+      model: 'claude-haiku-5-5',
+      effort: 'low',
+      completed: true,
+      exitCode: 0,
+      stopped: false,
+      durationSeconds: 5,
+      costUsd: 0.01,
+      costByModel: { 'claude-haiku-5-5': 0.01 },
+    },
+  ];
+});
 
 Given('the build of the refused pass did not complete, with the exit code {int}', function (code: number) {
   Object.assign(refused(this).build, { completed: false, exitCode: code });
@@ -216,7 +237,7 @@ const KEPT_DEFECTS: Record<string, (r: Refused) => void> = {
   'a check that failed and the record says passed': (r) => (r.checks.get('test')!.file['exitCode'] = 1),
   'a step.json refused by its schema, hashed': (r) => (r.policy = { build: 1 }),
   'a refused record where nothing refused': (r) =>
-    setVerdict(r, 'quality', { verdict: 'accept', findings: [], not_checked: [], criteria: [] }),
+    setVerdict(r, 'quality', { verdict: 'accept', findings: [], not_checked: [], criteria: [], claims: [] }),
   'a finding of more than the bound of a section': (r) =>
     setVerdict(r, 'quality', finding('r'.repeat(SECTION_MAX_BYTES))),
 };
@@ -240,7 +261,7 @@ function render(r: Refused, next: string) {
     tree: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), clean: true },
     inputs: Object.fromEntries([...files].map(([file, text]) => [file, sha256(text)])),
     launcher: {},
-    sessions: Object.keys(r.build).length === 0 ? [] : [r.build],
+    sessions: Object.keys(r.build).length === 0 ? [] : [...(r.scoutSessions ?? []), r.build],
     checks: [...r.checks.values()].map(({ entry }) => ({ ...entry })),
     reviews: [...r.reviews.values()].map(({ entry }) => ({ ...entry })),
     outcome: r.outcome,
@@ -421,7 +442,7 @@ Then(
 Given(
   'the admitted root of the host is {string} and its home folder {string}',
   function (root: string, home: string) {
-    refused(this).places = { root, home };
+    refused(this).places = { root: unescaped(root), home: unescaped(home) };
   },
 );
 
