@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 6506.5" width="1400" height="6506.5" role="img" aria-labelledby="t d" font-family="Arial">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 6695.5" width="1400" height="6695.5" role="img" aria-labelledby="t d" font-family="Arial">
   <!--
   Typography (SVG units)
   family = Arial
@@ -16,7 +16,7 @@
     <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cf222e"/></marker>
     <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a7f37"/></marker>
   </defs>
-  <rect x="0.5" y="0.5" width="1399" height="6505.5" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="0.5" y="0.5" width="1399" height="6694.5" rx="10" fill="#ffffff" stroke="#d0d7de"/>
   <text x="24" y="40" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">architect-os: what is ready, and where what comes next will join</text>
   <rect x="24" y="49" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="56" y="67" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
@@ -165,25 +165,25 @@
   <text x="281" y="1028" data-type-role="brick-name" font-size="20" fill="#1a7f37" font-weight="600">Implemented</text>
   <text x="863" y="1028" data-type-role="brick-name" font-size="20" fill="#0969da" font-weight="600">Extensions and qualification</text>
 <g id="loop-brief" role="group" aria-labelledby="phase-brief">
-  <rect x="24" y="1052" width="1352" height="313" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="1066" width="216" height="187" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <rect x="24" y="1052" width="1352" height="315" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="1066" width="216" height="287" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="50" y="1101" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-brief">1 · Brief</text>
   <text x="50" y="1132" data-type-role="brick-text" font-size="17" fill="#57606a">Host · orchestrator</text>
   <rect x="50" y="1148" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="85" y="1167" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
 <g role="group" aria-label="Define v1 · ready">
-  <rect x="269" y="1066" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37"/>
+  <rect x="269" y="1066" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
   <text x="283" y="1094" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Define v1</text>
   <rect x="757" y="1074" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="1093" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
   <text x="283" y="1122" data-type-role="brick-text" font-size="17" fill="#57606a">Drive Spec or read Define with optional ticket points.</text>
 </g>
 <g role="group" aria-label="Plan v1 · ready">
-  <rect x="269" y="1140" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="283" y="1168" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Plan v1</text>
-  <rect x="757" y="1148" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="792" y="1167" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1196" data-type-role="brick-text" font-size="17" fill="#57606a">Preview the independently reviewed Spec Plan.</text>
+  <rect x="269" y="1141" width="570" height="65" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="1169" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Plan v1</text>
+  <rect x="757" y="1149" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="1168" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="1197" data-type-role="brick-text" font-size="17" fill="#57606a">Preview the independently reviewed Spec Plan.</text>
 </g>
   <text x="283" y="1237" data-type-role="brick-text" font-size="17" fill="#57606a">The orchestrator gives each session its scoped brief.</text>
 <g role="group" aria-label="Optional spec-only judge · next">
@@ -195,303 +195,306 @@
   <text x="868" y="1146" data-type-role="brick-text" font-size="17" fill="#57606a">off by default.</text>
 </g>
 <g role="group" aria-label="Reflection · next">
-  <rect x="854" y="1164" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="1192" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Reflection</text>
-  <rect x="1277" y="1172" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1191" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1220" data-type-role="brick-text" font-size="17" fill="#57606a">Record recurring errors in a bounded, versioned</text>
-  <text x="868" y="1244" data-type-role="brick-text" font-size="17" fill="#57606a">history. Turn repeat defects into checks.</text>
+  <rect x="854" y="1165" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="1193" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Reflection</text>
+  <rect x="1277" y="1173" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="1192" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="1221" data-type-role="brick-text" font-size="17" fill="#57606a">Record recurring errors in a bounded, versioned</text>
+  <text x="868" y="1245" data-type-role="brick-text" font-size="17" fill="#57606a">history. Turn repeat defects into checks.</text>
 </g>
 <g role="group" aria-label="Explorations before Plan · next">
-  <rect x="854" y="1262" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="1290" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Explorations before Plan</text>
-  <rect x="1277" y="1270" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1289" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1318" data-type-role="brick-text" font-size="17" fill="#57606a">Three explorations before Plan, and the remaining</text>
-  <text x="868" y="1342" data-type-role="brick-text" font-size="17" fill="#57606a">human gates of the full cycle.</text>
+  <rect x="854" y="1264" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="1292" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Explorations before Plan</text>
+  <rect x="1277" y="1272" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="1291" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="1320" data-type-role="brick-text" font-size="17" fill="#57606a">Three explorations before Plan, and the remaining</text>
+  <text x="868" y="1344" data-type-role="brick-text" font-size="17" fill="#57606a">human gates of the full cycle.</text>
 </g>
 </g>
 <g id="loop-scouts" role="group" aria-labelledby="phase-scouts">
-  <rect x="24" y="1391" width="1352" height="158" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="1405" width="216" height="130" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="50" y="1440" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-scouts">2 · Scouts</text>
-  <text x="50" y="1471" data-type-role="brick-text" font-size="17" fill="#57606a">Step · read-only srt</text>
-  <rect x="50" y="1487" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="85" y="1506" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1428" data-type-role="brick-text" font-size="17" fill="#57606a">One question per scout. Each cites file paths and lines.</text>
+  <rect x="24" y="1393" width="1352" height="158" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="1407" width="216" height="130" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="50" y="1442" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-scouts">2 · Scouts</text>
+  <text x="50" y="1473" data-type-role="brick-text" font-size="17" fill="#57606a">Step · read-only srt</text>
+  <rect x="50" y="1489" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="85" y="1508" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="1430" data-type-role="brick-text" font-size="17" fill="#57606a">One question per scout. Each cites file paths and lines.</text>
 <g role="group" aria-label="Verified citations · ready">
-  <rect x="269" y="1446" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="283" y="1474" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Verified citations</text>
-  <rect x="757" y="1454" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="792" y="1473" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1502" data-type-role="brick-text" font-size="17" fill="#57606a">The host rereads the source. Only verified facts enter</text>
-  <text x="283" y="1526" data-type-role="brick-text" font-size="17" fill="#57606a">the Builder brief.</text>
+  <rect x="269" y="1448" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="1476" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Verified citations</text>
+  <rect x="757" y="1456" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="1475" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="1504" data-type-role="brick-text" font-size="17" fill="#57606a">The host rereads the source. Only verified facts enter</text>
+  <text x="283" y="1528" data-type-role="brick-text" font-size="17" fill="#57606a">the Builder brief.</text>
 </g>
 <g role="group" aria-label="Prompt specimens · next">
-  <rect x="854" y="1405" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="1433" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Prompt specimens</text>
-  <rect x="1277" y="1413" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1432" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1461" data-type-role="brick-text" font-size="17" fill="#57606a">Specimens bound to prompt hashes, model by name;</text>
-  <text x="868" y="1485" data-type-role="brick-text" font-size="17" fill="#57606a">the first real replays are owed on the host.</text>
+  <rect x="854" y="1407" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="1435" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Prompt specimens</text>
+  <rect x="1277" y="1415" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="1434" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="1463" data-type-role="brick-text" font-size="17" fill="#57606a">Specimens bound to prompt hashes, model by name;</text>
+  <text x="868" y="1487" data-type-role="brick-text" font-size="17" fill="#57606a">the first real replays are owed on the host.</text>
 </g>
 </g>
 <g id="loop-build" role="group" aria-labelledby="phase-build">
-  <rect x="24" y="1575" width="1352" height="313" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="1589" width="216" height="187" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="50" y="1624" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-build">3 · Build</text>
-  <text x="50" y="1655" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code · SRT</text>
-  <text x="50" y="1680" data-type-role="brick-text" font-size="17" fill="#57606a">Codex · Docker SBX</text>
-  <rect x="50" y="1696" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="85" y="1715" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1612" data-type-role="brick-text" font-size="17" fill="#57606a">Step checks host evidence before Builder writes.</text>
-  <text x="283" y="1636" data-type-role="brick-text" font-size="17" fill="#57606a">Git metadata and the commit belong to the host.</text>
-  <text x="283" y="1664" data-type-role="brick-text" font-size="17" fill="#57606a">The Builder owns the design, implementation and</text>
-  <text x="283" y="1688" data-type-role="brick-text" font-size="17" fill="#57606a">maintenance of the code it changes.</text>
+  <rect x="24" y="1577" width="1352" height="333" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="1591" width="216" height="305" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="50" y="1626" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-build">3 · Build</text>
+  <text x="50" y="1657" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code · SRT</text>
+  <text x="50" y="1682" data-type-role="brick-text" font-size="17" fill="#57606a">Codex · Docker SBX</text>
+  <rect x="50" y="1698" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="85" y="1717" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="1614" data-type-role="brick-text" font-size="17" fill="#57606a">Step checks host evidence before Builder writes.</text>
+  <text x="283" y="1638" data-type-role="brick-text" font-size="17" fill="#57606a">Git metadata and the commit belong to the host.</text>
+  <text x="283" y="1666" data-type-role="brick-text" font-size="17" fill="#57606a">The Builder owns the design, implementation and</text>
+  <text x="283" y="1690" data-type-role="brick-text" font-size="17" fill="#57606a">maintenance of the code it changes.</text>
 <g id="build-sbx-integration" role="group" aria-label="Docker SBX production Builder · ready">
-  <text x="283" y="1724" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Docker SBX · production Builder</text>
-  <rect x="689" y="1704" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="724" y="1723" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1750" data-type-role="brick-text" font-size="17" fill="#57606a">Astra and Sol run the pinned native Codex client in a VM.</text>
-  <text x="283" y="1774" data-type-role="brick-text" font-size="17" fill="#57606a">The Step proxy meters it; record.json holds the receipt.</text>
+  <rect x="269" y="1708" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="1736" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Docker SBX · production Builder</text>
+  <rect x="757" y="1716" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="1735" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="1764" data-type-role="brick-text" font-size="17" fill="#57606a">Astra and Sol run the pinned native Codex client in a VM.</text>
+  <text x="283" y="1788" data-type-role="brick-text" font-size="17" fill="#57606a">The Step proxy meters it; record.json holds the receipt.</text>
 </g>
 <g id="build-receipt-issuer" role="group" aria-label="Production receipt issuer · ready">
-  <text x="283" y="1814" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Production receipt issuer</text>
-  <rect x="689" y="1794" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="724" y="1813" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1840" data-type-role="brick-text" font-size="17" fill="#57606a">npm run admit checks the Plan, folder, tree and launcher,</text>
-  <text x="283" y="1864" data-type-role="brick-text" font-size="17" fill="#57606a">and the specimen proof's coverage, not its provenance.</text>
+  <rect x="269" y="1807" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="1835" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Production receipt issuer</text>
+  <rect x="757" y="1815" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="1834" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="1863" data-type-role="brick-text" font-size="17" fill="#57606a">npm run admit checks the Plan, folder, tree and launcher,</text>
+  <text x="283" y="1887" data-type-role="brick-text" font-size="17" fill="#57606a">and the specimen proof's coverage, not its provenance.</text>
 </g>
 <g role="group" aria-label="Independent scenarios · next">
-  <rect x="854" y="1589" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="1617" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Independent scenarios</text>
-  <rect x="1277" y="1597" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1616" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1645" data-type-role="brick-text" font-size="17" fill="#57606a">A separate session writes scenarios the Builder</text>
-  <text x="868" y="1669" data-type-role="brick-text" font-size="17" fill="#57606a">can only read.</text>
+  <rect x="854" y="1591" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="1619" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Independent scenarios</text>
+  <rect x="1277" y="1599" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="1618" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="1647" data-type-role="brick-text" font-size="17" fill="#57606a">A separate session writes scenarios the Builder</text>
+  <text x="868" y="1671" data-type-role="brick-text" font-size="17" fill="#57606a">can only read.</text>
 </g>
 <g id="build-sbx-trial" role="group" aria-label="Subscription patch trial · next">
-  <rect x="854" y="1687" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="1715" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Subscription patch trial</text>
-  <rect x="1277" y="1695" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1714" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1743" data-type-role="brick-text" font-size="17" fill="#57606a">A patch chosen by the real model, on the subscription.</text>
-  <text x="868" y="1767" data-type-role="brick-text" font-size="17" fill="#57606a">Linux Secret Service unverified; cost unknown.</text>
+  <rect x="854" y="1690" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="1718" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Subscription patch trial</text>
+  <rect x="1277" y="1698" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="1717" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="1746" data-type-role="brick-text" font-size="17" fill="#57606a">A patch chosen by the real model, on the subscription.</text>
+  <text x="868" y="1770" data-type-role="brick-text" font-size="17" fill="#57606a">Linux Secret Service unverified; cost unknown.</text>
 </g>
 </g>
 <g id="loop-checks" role="group" aria-labelledby="phase-checks">
-  <rect x="24" y="1914" width="1352" height="212" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="1928" width="216" height="184" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="50" y="1963" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-checks">4 · Checks</text>
-  <text x="50" y="1994" data-type-role="brick-text" font-size="17" fill="#57606a">Step · checker srt</text>
-  <rect x="50" y="2010" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="85" y="2029" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="50" y="2075" data-type-role="brick-text" font-size="17" fill="#cf222e" font-weight="600">Refusal → 1 · Brief</text>
-  <text x="283" y="1951" data-type-role="brick-text" font-size="17" fill="#57606a">Run the configured commands in order, without a model,</text>
-  <text x="283" y="1975" data-type-role="brick-text" font-size="17" fill="#57606a">network or worktree writes.</text>
+  <rect x="24" y="1936" width="1352" height="281" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="1950" width="216" height="253" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="50" y="1985" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-checks">4 · Checks</text>
+  <text x="50" y="2016" data-type-role="brick-text" font-size="17" fill="#57606a">Step · checker srt</text>
+  <rect x="50" y="2032" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="85" y="2051" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="50" y="2097" data-type-role="brick-text" font-size="17" fill="#cf222e" font-weight="600">Refusal → 1 · Brief</text>
+  <text x="283" y="1973" data-type-role="brick-text" font-size="17" fill="#57606a">Run the configured commands in order, without a model,</text>
+  <text x="283" y="1997" data-type-role="brick-text" font-size="17" fill="#57606a">network or worktree writes.</text>
 <g role="group" aria-label="Check reports · ready">
-  <rect x="269" y="1993" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="283" y="2021" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Check reports</text>
-  <rect x="757" y="2001" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="792" y="2020" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2049" data-type-role="brick-text" font-size="17" fill="#57606a">Exit status, duration and output tail reach each review</text>
-  <text x="283" y="2073" data-type-role="brick-text" font-size="17" fill="#57606a">brief. The first failed check stops Step.</text>
-</g>
-<g role="group" aria-label="Cost of review · next">
-  <rect x="854" y="1928" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="1956" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Cost of review</text>
-  <rect x="1277" y="1936" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1955" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1984" data-type-role="brick-text" font-size="17" fill="#57606a">Measure how much the checks save in review cost</text>
-  <text x="868" y="2008" data-type-role="brick-text" font-size="17" fill="#57606a">(pilot HR2).</text>
+  <rect x="269" y="2015" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="2043" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Check reports</text>
+  <rect x="757" y="2023" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="2042" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="2071" data-type-role="brick-text" font-size="17" fill="#57606a">Exit status, duration and output tail reach each review</text>
+  <text x="283" y="2095" data-type-role="brick-text" font-size="17" fill="#57606a">brief. The first failed check stops Step.</text>
 </g>
 <g role="group" aria-label="Fresh test inputs · ready">
-  <rect x="854" y="2026" width="505" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="868" y="2054" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Fresh test inputs</text>
-  <rect x="1277" y="2034" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1312" y="2053" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="868" y="2082" data-type-role="brick-text" font-size="17" fill="#57606a">A read-only session invents inputs; the checker</text>
-  <text x="868" y="2106" data-type-role="brick-text" font-size="17" fill="#57606a">plays each, a failure blocks the Step.</text>
+  <rect x="269" y="2114" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="2142" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Fresh test inputs</text>
+  <rect x="757" y="2122" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="2141" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="2170" data-type-role="brick-text" font-size="17" fill="#57606a">A read-only session invents inputs; the checker</text>
+  <text x="283" y="2194" data-type-role="brick-text" font-size="17" fill="#57606a">plays each, a failure blocks the Step.</text>
+</g>
+<g role="group" aria-label="Cost of review · next">
+  <rect x="854" y="1950" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="1978" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Cost of review</text>
+  <rect x="1277" y="1958" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="1977" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="2006" data-type-role="brick-text" font-size="17" fill="#57606a">Measure how much the checks save in review cost</text>
+  <text x="868" y="2030" data-type-role="brick-text" font-size="17" fill="#57606a">(pilot HR2).</text>
 </g>
 </g>
 <g id="loop-replay" role="group" aria-labelledby="phase-replay">
-  <rect x="24" y="2152" width="1352" height="185" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="2166" width="216" height="157" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="50" y="2201" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-replay">5 · Replay</text>
-  <text x="50" y="2232" data-type-role="brick-text" font-size="17" fill="#57606a">Host · maintainer</text>
-  <rect x="50" y="2248" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="85" y="2267" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2189" data-type-role="brick-text" font-size="17" fill="#57606a">Inspect the diff. Replay the changes with real srt,</text>
-  <text x="283" y="2213" data-type-role="brick-text" font-size="17" fill="#57606a">PostgreSQL and mutation tools as needed.</text>
+  <rect x="24" y="2243" width="1352" height="158" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="2257" width="216" height="130" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="50" y="2292" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-replay">5 · Replay</text>
+  <text x="50" y="2323" data-type-role="brick-text" font-size="17" fill="#57606a">Host · maintainer</text>
+  <rect x="50" y="2339" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="85" y="2358" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="2280" data-type-role="brick-text" font-size="17" fill="#57606a">Inspect the diff. Replay the changes with real srt,</text>
+  <text x="283" y="2304" data-type-role="brick-text" font-size="17" fill="#57606a">PostgreSQL and mutation tools as needed.</text>
 <g role="group" aria-label="Mutation as a Step phase · next">
-  <rect x="854" y="2166" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="2194" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Mutation as a Step phase</text>
-  <rect x="1277" y="2174" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="2193" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="2222" data-type-role="brick-text" font-size="17" fill="#57606a">Feed survivors from the manual replay into the</text>
-  <text x="868" y="2246" data-type-role="brick-text" font-size="17" fill="#57606a">next brief.</text>
+  <rect x="854" y="2257" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="2285" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Mutation as a Step phase</text>
+  <rect x="1277" y="2265" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="2284" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="2313" data-type-role="brick-text" font-size="17" fill="#57606a">Feed survivors from the manual replay into the</text>
+  <text x="868" y="2337" data-type-role="brick-text" font-size="17" fill="#57606a">next brief.</text>
 </g>
 </g>
 <g id="loop-reviews" role="group" aria-labelledby="phase-reviews">
-  <rect x="24" y="2363" width="1352" height="441" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="2377" width="216" height="413" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="50" y="2412" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-reviews">6 · Reviews</text>
-  <text x="50" y="2443" data-type-role="brick-text" font-size="17" fill="#57606a">Step · read-only srt</text>
-  <rect x="50" y="2459" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="85" y="2478" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="50" y="2524" data-type-role="brick-text" font-size="17" fill="#cf222e" font-weight="600">Refusal → 1 · Brief</text>
-  <text x="283" y="2400" data-type-role="brick-text" font-size="17" fill="#57606a">Start independent reviews up to the Step parallel limit.</text>
-  <text x="283" y="2424" data-type-role="brick-text" font-size="17" fill="#57606a">Separate Gemini reviews call Google’s native agent directly.</text>
+  <rect x="24" y="2427" width="1352" height="539" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="2441" width="216" height="511" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="50" y="2476" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-reviews">6 · Reviews</text>
+  <text x="50" y="2507" data-type-role="brick-text" font-size="17" fill="#57606a">Step · read-only srt</text>
+  <rect x="50" y="2523" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="85" y="2542" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="50" y="2588" data-type-role="brick-text" font-size="17" fill="#cf222e" font-weight="600">Refusal → 1 · Brief</text>
+  <text x="283" y="2464" data-type-role="brick-text" font-size="17" fill="#57606a">Start independent reviews up to the Step parallel limit.</text>
+  <text x="283" y="2488" data-type-role="brick-text" font-size="17" fill="#57606a">Separate Gemini reviews call Google’s native agent directly.</text>
 <g role="group" aria-label="Step verdict · ready">
-  <rect x="269" y="2442" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="283" y="2470" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Step verdict</text>
-  <rect x="757" y="2450" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="792" y="2469" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2498" data-type-role="brick-text" font-size="17" fill="#57606a">A verdict per review, a status per criterion.</text>
-  <text x="283" y="2522" data-type-role="brick-text" font-size="17" fill="#57606a">Unmet criteria and blocking findings stop the Step.</text>
+  <rect x="269" y="2506" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="2534" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Step verdict</text>
+  <rect x="757" y="2514" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="2533" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="2562" data-type-role="brick-text" font-size="17" fill="#57606a">A verdict per review, a status per criterion.</text>
+  <text x="283" y="2586" data-type-role="brick-text" font-size="17" fill="#57606a">Unmet criteria and blocking findings stop the Step.</text>
 </g>
 <g role="group" aria-label="Host archive · ready">
-  <rect x="269" y="2540" width="570" height="137" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="283" y="2568" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Host archive</text>
-  <rect x="757" y="2548" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="792" y="2567" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2596" data-type-role="brick-text" font-size="17" fill="#57606a">The host writes the original briefs, scout questions and</text>
-  <text x="283" y="2620" data-type-role="brick-text" font-size="17" fill="#57606a">Step manifest to steps/&lt;name&gt;/ with record.json. It</text>
-  <text x="283" y="2644" data-type-role="brick-text" font-size="17" fill="#57606a">records hashes, tickets, costs and verdicts. The</text>
-  <text x="283" y="2668" data-type-role="brick-text" font-size="17" fill="#57606a">Builder cannot edit this archive.</text>
-</g>
-  <text x="283" y="2709" data-type-role="brick-text" font-size="17" fill="#57606a">The host reads the intake once. Reports, measures,</text>
-  <text x="283" y="2733" data-type-role="brick-text" font-size="17" fill="#57606a">briefs and verdicts stay in</text>
-  <text x="283" y="2757" data-type-role="brick-text" font-size="17" fill="#57606a">state/steps/&lt;run-id&gt;/&lt;name&gt;/. Raw streams go to</text>
-  <text x="283" y="2781" data-type-role="brick-text" font-size="17" fill="#57606a">run/&lt;run-id&gt;/tmp/steps/&lt;name&gt;/.</text>
-<g role="group" aria-label="Review by dimension · next">
-  <rect x="854" y="2377" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="2405" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Review by dimension</text>
-  <rect x="1277" y="2385" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="2404" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="2433" data-type-role="brick-text" font-size="17" fill="#57606a">Use one rubric per dimension and link each</text>
-  <text x="868" y="2457" data-type-role="brick-text" font-size="17" fill="#57606a">finding to its failing scenario.</text>
+  <rect x="269" y="2605" width="570" height="137" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="2633" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Host archive</text>
+  <rect x="757" y="2613" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="2632" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="2661" data-type-role="brick-text" font-size="17" fill="#57606a">The host writes the original briefs, scout questions and</text>
+  <text x="283" y="2685" data-type-role="brick-text" font-size="17" fill="#57606a">Step manifest to steps/&lt;name&gt;/ with record.json. It</text>
+  <text x="283" y="2709" data-type-role="brick-text" font-size="17" fill="#57606a">records hashes, tickets, costs and verdicts. The</text>
+  <text x="283" y="2733" data-type-role="brick-text" font-size="17" fill="#57606a">Builder cannot edit this archive.</text>
 </g>
 <g role="group" aria-label="Builder claims · ready">
-  <rect x="854" y="2475" width="505" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="868" y="2503" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Builder claims</text>
-  <rect x="1277" y="2483" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1312" y="2502" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="868" y="2531" data-type-role="brick-text" font-size="17" fill="#57606a">The host validates the Builder’s declared</text>
-  <text x="868" y="2555" data-type-role="brick-text" font-size="17" fill="#57606a">departures; each review verifies them.</text>
+  <rect x="269" y="2752" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="2780" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Builder claims</text>
+  <rect x="757" y="2760" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="2779" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="2808" data-type-role="brick-text" font-size="17" fill="#57606a">The host validates the Builder’s declared</text>
+  <text x="283" y="2832" data-type-role="brick-text" font-size="17" fill="#57606a">departures; each review verifies them.</text>
+</g>
+  <text x="283" y="2872" data-type-role="brick-text" font-size="17" fill="#57606a">The host reads the intake once. Reports, measures,</text>
+  <text x="283" y="2896" data-type-role="brick-text" font-size="17" fill="#57606a">briefs and verdicts stay in</text>
+  <text x="283" y="2920" data-type-role="brick-text" font-size="17" fill="#57606a">state/steps/&lt;run-id&gt;/&lt;name&gt;/. Raw streams go to</text>
+  <text x="283" y="2944" data-type-role="brick-text" font-size="17" fill="#57606a">run/&lt;run-id&gt;/tmp/steps/&lt;name&gt;/.</text>
+<g role="group" aria-label="Review by dimension · next">
+  <rect x="854" y="2441" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="2469" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Review by dimension</text>
+  <rect x="1277" y="2449" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="2468" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="2497" data-type-role="brick-text" font-size="17" fill="#57606a">Use one rubric per dimension and link each</text>
+  <text x="868" y="2521" data-type-role="brick-text" font-size="17" fill="#57606a">finding to its failing scenario.</text>
 </g>
 <g role="group" aria-label="Automatic refusal brief · next">
-  <rect x="854" y="2573" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="2601" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Automatic refusal brief</text>
-  <rect x="1277" y="2581" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="2600" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="2629" data-type-role="brick-text" font-size="17" fill="#57606a">Generate the next brief from a request for</text>
-  <text x="868" y="2653" data-type-role="brick-text" font-size="17" fill="#57606a">changes; today the orchestrator writes it.</text>
+  <rect x="854" y="2540" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="2568" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Automatic refusal brief</text>
+  <rect x="1277" y="2548" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="2567" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="2596" data-type-role="brick-text" font-size="17" fill="#57606a">Generate the next brief from a request for</text>
+  <text x="868" y="2620" data-type-role="brick-text" font-size="17" fill="#57606a">changes; today the orchestrator writes it.</text>
 </g>
 </g>
 <g id="loop-gate" role="group" aria-labelledby="phase-gate">
-  <rect x="24" y="2830" width="1352" height="304" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="2844" width="216" height="178" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="50" y="2879" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-gate">7 · Gate</text>
-  <text x="50" y="2910" data-type-role="brick-text" font-size="17" fill="#57606a">Host · Linux / macOS</text>
-  <rect x="50" y="2926" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="85" y="2945" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="50" y="2991" data-type-role="brick-text" font-size="17" fill="#cf222e" font-weight="600">Refusal → 1 · Brief</text>
-  <text x="283" y="2867" data-type-role="brick-text" font-size="17" fill="#57606a">Linux checks scenario identities and changed-line mutants.</text>
-  <text x="283" y="2891" data-type-role="brick-text" font-size="17" fill="#57606a">macOS runs the sandbox scenarios. Gate reads the Step archive.</text>
-  <text x="283" y="2915" data-type-role="brick-text" font-size="17" fill="#57606a">Base: the parent’s main push, or its static count if absent.</text>
+  <rect x="24" y="2992" width="1352" height="305" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="3006" width="216" height="277" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="50" y="3041" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-gate">7 · Gate</text>
+  <text x="50" y="3072" data-type-role="brick-text" font-size="17" fill="#57606a">Host · Linux / macOS</text>
+  <rect x="50" y="3088" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="85" y="3107" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="50" y="3153" data-type-role="brick-text" font-size="17" fill="#cf222e" font-weight="600">Refusal → 1 · Brief</text>
+  <text x="283" y="3029" data-type-role="brick-text" font-size="17" fill="#57606a">Linux checks scenario identities and changed-line mutants.</text>
+  <text x="283" y="3053" data-type-role="brick-text" font-size="17" fill="#57606a">macOS runs the sandbox scenarios. Gate reads the Step archive.</text>
+  <text x="283" y="3077" data-type-role="brick-text" font-size="17" fill="#57606a">Base: the parent’s main push, or its static count if absent.</text>
 <g role="group" aria-label="Sharded Linux CI from two entry workflows · ready">
-  <rect x="269" y="2933" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="283" y="2961" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Sharded Linux CI from two entry workflows</text>
-  <rect x="757" y="2941" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="792" y="2960" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2989" data-type-role="brick-text" font-size="17" fill="#57606a">Two shards and lanes planned from the commit; the judge derives</text>
-  <text x="283" y="3013" data-type-role="brick-text" font-size="17" fill="#57606a">the plan again. A new PR commit cancels the run it supersedes.</text>
-</g>
-<g role="group" aria-label="End-to-end verification · next">
-  <rect x="854" y="2844" width="505" height="65" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="2872" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">End-to-end verification</text>
-  <rect x="1277" y="2852" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="2871" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="2900" data-type-role="brick-text" font-size="17" fill="#57606a">Replay the full loop three times on two subjects.</text>
+  <rect x="269" y="3095" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="3123" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Sharded Linux CI from two entry workflows</text>
+  <rect x="757" y="3103" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="3122" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="3151" data-type-role="brick-text" font-size="17" fill="#57606a">Two shards and lanes planned from the commit; the judge derives</text>
+  <text x="283" y="3175" data-type-role="brick-text" font-size="17" fill="#57606a">the plan again. A new PR commit cancels the run it supersedes.</text>
 </g>
 <g role="group" aria-label="Run selection for Deliver · ready">
-  <rect x="854" y="2933" width="505" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="868" y="2961" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Run selection for Deliver</text>
-  <rect x="1277" y="2941" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1312" y="2960" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="868" y="2989" data-type-role="brick-text" font-size="17" fill="#57606a">The run Deliver reads is bound to its workflow, the push</text>
-  <text x="868" y="3013" data-type-role="brick-text" font-size="17" fill="#57606a">event, the trial branch and the SHA together.</text>
+  <rect x="269" y="3194" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="3222" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Run selection for Deliver</text>
+  <rect x="757" y="3202" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="3221" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="3250" data-type-role="brick-text" font-size="17" fill="#57606a">The run Deliver reads is bound to its workflow, the push</text>
+  <text x="283" y="3274" data-type-role="brick-text" font-size="17" fill="#57606a">event, the trial branch and the SHA together.</text>
+</g>
+<g role="group" aria-label="End-to-end verification · next">
+  <rect x="854" y="3006" width="505" height="65" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="3034" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">End-to-end verification</text>
+  <rect x="1277" y="3014" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="3033" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="3062" data-type-role="brick-text" font-size="17" fill="#57606a">Replay the full loop three times on two subjects.</text>
 </g>
 <g role="group" aria-label="Suite duration · next">
-  <rect x="854" y="3031" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="3059" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Suite duration</text>
-  <rect x="1277" y="3039" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="3058" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="3087" data-type-role="brick-text" font-size="17" fill="#57606a">Measure where the time goes, alone and under contention;</text>
-  <text x="868" y="3111" data-type-role="brick-text" font-size="17" fill="#57606a">run in parallel what shares no port and no file.</text>
+  <rect x="854" y="3081" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="3109" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Suite duration</text>
+  <rect x="1277" y="3089" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="3108" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="3137" data-type-role="brick-text" font-size="17" fill="#57606a">Measure where the time goes, alone and under contention;</text>
+  <text x="868" y="3161" data-type-role="brick-text" font-size="17" fill="#57606a">run in parallel what shares no port and no file.</text>
 </g>
 </g>
 <g id="loop-delivery" role="group" aria-labelledby="phase-delivery">
-  <rect x="24" y="3160" width="1352" height="313" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-  <rect x="36" y="3174" width="216" height="285" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="50" y="3209" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-delivery">8 · Delivery</text>
-  <text x="50" y="3240" data-type-role="brick-text" font-size="17" fill="#57606a">Host · Deliver</text>
-  <rect x="50" y="3256" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="85" y="3275" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="283" y="3197" data-type-role="brick-text" font-size="17" fill="#57606a">Step commits every pass, refused ones included.</text>
-  <text x="283" y="3221" data-type-role="brick-text" font-size="17" fill="#57606a">Deliver pushes the commit to its work branch and opens</text>
-  <text x="283" y="3245" data-type-role="brick-text" font-size="17" fill="#57606a">a pull request to main, which it never pushes.</text>
+  <rect x="24" y="3323" width="1352" height="339" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="36" y="3337" width="216" height="311" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="50" y="3372" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600" id="phase-delivery">8 · Delivery</text>
+  <text x="50" y="3403" data-type-role="brick-text" font-size="17" fill="#57606a">Host · Deliver</text>
+  <rect x="50" y="3419" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="85" y="3438" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="283" y="3360" data-type-role="brick-text" font-size="17" fill="#57606a">Step commits every pass, refused ones included.</text>
+  <text x="283" y="3384" data-type-role="brick-text" font-size="17" fill="#57606a">Deliver pushes the commit to its work branch and opens</text>
+  <text x="283" y="3408" data-type-role="brick-text" font-size="17" fill="#57606a">a pull request to main, which it never pushes.</text>
 <g role="group" aria-label="Same-commit CI · ready">
-  <rect x="269" y="3263" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="283" y="3291" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Same-commit CI</text>
-  <rect x="757" y="3271" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="792" y="3290" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="3319" data-type-role="brick-text" font-size="17" fill="#57606a">Deliver checks Linux and macOS for one SHA and reserves</text>
-  <text x="283" y="3343" data-type-role="brick-text" font-size="17" fill="#57606a">one prefix per family. Linux checks all attempts and artifacts.</text>
-</g>
-<g role="group" aria-label="Target pull request · next">
-  <rect x="269" y="3361" width="570" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="283" y="3389" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Target pull request</text>
-  <rect x="757" y="3369" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="792" y="3388" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="283" y="3417" data-type-role="brick-text" font-size="17" fill="#57606a">Built for this repository. Left: a policy per target held</text>
-  <text x="283" y="3441" data-type-role="brick-text" font-size="17" fill="#57606a">by the launcher, and the approval bound to the commit.</text>
-</g>
-<g role="group" aria-label="Delivery gate · next">
-  <rect x="854" y="3174" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="3202" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Delivery gate</text>
-  <rect x="1277" y="3182" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="3201" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="3230" data-type-role="brick-text" font-size="17" fill="#57606a">Owed: one required check for both reviewers'</text>
-  <text x="868" y="3254" data-type-role="brick-text" font-size="17" fill="#57606a">verdicts; no administrator token in sessions.</text>
+  <rect x="269" y="3426" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="3454" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Same-commit CI</text>
+  <rect x="757" y="3434" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="3453" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="3482" data-type-role="brick-text" font-size="17" fill="#57606a">Deliver checks Linux and macOS for one SHA and reserves</text>
+  <text x="283" y="3506" data-type-role="brick-text" font-size="17" fill="#57606a">one prefix per family. Linux checks all attempts and artifacts.</text>
 </g>
 <g role="group" aria-label="Commit each pass · ready">
-  <rect x="854" y="3272" width="505" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
-  <text x="868" y="3300" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Commit each pass</text>
-  <rect x="1277" y="3280" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1312" y="3299" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="868" y="3328" data-type-role="brick-text" font-size="17" fill="#57606a">The host commits each pass on its work branch;</text>
-  <text x="868" y="3352" data-type-role="brick-text" font-size="17" fill="#57606a">the next starts clean from that commit.</text>
+  <rect x="269" y="3525" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="283" y="3553" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Commit each pass</text>
+  <rect x="757" y="3533" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="792" y="3552" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
+  <text x="283" y="3581" data-type-role="brick-text" font-size="17" fill="#57606a">The host commits each pass on its work branch;</text>
+  <text x="283" y="3605" data-type-role="brick-text" font-size="17" fill="#57606a">the next starts clean from that commit.</text>
+</g>
+<g role="group" aria-label="Delivery gate · next">
+  <rect x="854" y="3337" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="3365" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Delivery gate</text>
+  <rect x="1277" y="3345" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="3364" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="3393" data-type-role="brick-text" font-size="17" fill="#57606a">Owed: one required check for both reviewers'</text>
+  <text x="868" y="3417" data-type-role="brick-text" font-size="17" fill="#57606a">verdicts; no administrator token in sessions.</text>
+</g>
+<g role="group" aria-label="Target pull request · next">
+  <rect x="854" y="3436" width="505" height="113" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="3464" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Target pull request</text>
+  <rect x="1277" y="3444" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="3463" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="3492" data-type-role="brick-text" font-size="17" fill="#57606a">Built for this repository. Left: a policy per target</text>
+  <text x="868" y="3516" data-type-role="brick-text" font-size="17" fill="#57606a">held by the launcher, and the approval bound to</text>
+  <text x="868" y="3540" data-type-role="brick-text" font-size="17" fill="#57606a">the commit.</text>
 </g>
 <g role="group" aria-label="Accepted Step cost · next">
-  <rect x="854" y="3370" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="868" y="3398" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Accepted Step cost</text>
-  <rect x="1277" y="3378" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="3397" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="3426" data-type-role="brick-text" font-size="17" fill="#57606a">Measure the share of cached prompt input and the</text>
-  <text x="868" y="3450" data-type-role="brick-text" font-size="17" fill="#57606a">total cost per accepted Step.</text>
+  <rect x="854" y="3559" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="868" y="3587" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Accepted Step cost</text>
+  <rect x="1277" y="3567" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1312" y="3586" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <text x="868" y="3615" data-type-role="brick-text" font-size="17" fill="#57606a">Measure the share of cached prompt input and the</text>
+  <text x="868" y="3639" data-type-role="brick-text" font-size="17" fill="#57606a">total cost per accepted Step.</text>
 </g>
 </g>
-  <path data-from="loop-brief" data-to="loop-scouts" d="M144 1365 V1388" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
-  <path data-from="loop-scouts" data-to="loop-build" d="M144 1549 V1572" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
-  <path data-from="loop-build" data-to="loop-checks" d="M144 1888 V1911" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
-  <path data-from="loop-checks" data-to="loop-replay" d="M144 2126 V2149" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
-  <path data-from="loop-replay" data-to="loop-reviews" d="M144 2337 V2360" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
-  <path data-from="loop-reviews" data-to="loop-gate" d="M144 2804 V2827" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
-  <path data-from="loop-gate" data-to="loop-delivery" d="M144 3134 V3157" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
+  <path data-from="loop-brief" data-to="loop-scouts" d="M144 1367 V1390" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
+  <path data-from="loop-scouts" data-to="loop-build" d="M144 1551 V1574" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
+  <path data-from="loop-build" data-to="loop-checks" d="M144 1910 V1933" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
+  <path data-from="loop-checks" data-to="loop-replay" d="M144 2217 V2240" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
+  <path data-from="loop-replay" data-to="loop-reviews" d="M144 2401 V2424" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
+  <path data-from="loop-reviews" data-to="loop-gate" d="M144 2966 V2989" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
+  <path data-from="loop-gate" data-to="loop-delivery" d="M144 3297 V3320" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#a)"/>
 </g>
-  <g transform="translate(0 1876.5)">
+  <g transform="translate(0 2065.5)">
   <g id="runtime-isolation" role="group" aria-labelledby="isolation-title">
     <line x1="24" y1="1626.5" x2="1376" y2="1626.5" stroke="#d0d7de"/>
     <text x="24" y="1658" id="isolation-title" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">3 · Runtime isolation</text>
@@ -630,226 +633,226 @@
     <text x="1054" y="2455" data-type-role="brick-text" font-size="17" fill="#57606a">when the Step ends.</text>
   </g>
   </g>  </g>
-  <line x1="24" y1="4398.5" x2="1376" y2="4398.5" stroke="#d0d7de"/>
-  <text x="24" y="4432.5" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">4 · What checks a step before it is delivered</text>
-  <text x="24" y="4460.5" data-type-role="brick-text" font-size="17" fill="#57606a">five checks before the gate; under each, what it gave on one piece of work: the delivery command, 18 November 2026 (journal, §89 to §95)</text>
-  <rect x="24" y="4490.5" width="245" height="136" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="36" y="4520.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">1 · Scenarios</text>
-  <text x="36" y="4546.5" data-type-role="brick-text" font-size="17" fill="#57606a">every test is a Gherkin</text>
-  <text x="36" y="4568.5" data-type-role="brick-text" font-size="17" fill="#57606a">scenario, written with the</text>
-  <text x="36" y="4590.5" data-type-role="brick-text" font-size="17" fill="#57606a">code; it must fail without the</text>
-  <text x="36" y="4612.5" data-type-role="brick-text" font-size="17" fill="#57606a">behaviour it names</text>
-  <rect x="195" y="4478.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="227" y="4496.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="282" y="4490.5" width="245" height="136" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="294" y="4520.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 · Mutation</text>
-  <text x="294" y="4546.5" data-type-role="brick-text" font-size="17" fill="#57606a">each changed line is broken</text>
-  <text x="294" y="4568.5" data-type-role="brick-text" font-size="17" fill="#57606a">on purpose: a scenario</text>
-  <text x="294" y="4590.5" data-type-role="brick-text" font-size="17" fill="#57606a">must turn red; a line nothing</text>
-  <text x="294" y="4612.5" data-type-role="brick-text" font-size="17" fill="#57606a">proves is removed</text>
-  <rect x="453" y="4478.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="485" y="4496.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="540" y="4490.5" width="300" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="552" y="4520.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">3 · Independent review</text>
-  <text x="552" y="4546.5" data-type-role="brick-text" font-size="17" fill="#57606a">a fresh session reads the change</text>
-  <text x="552" y="4568.5" data-type-role="brick-text" font-size="17" fill="#57606a">against the design and cannot</text>
-  <text x="552" y="4590.5" data-type-role="brick-text" font-size="17" fill="#57606a">write: a verdict, and what it could</text>
-  <text x="552" y="4612.5" data-type-role="brick-text" font-size="17" fill="#57606a">not check</text>
-  <rect x="766" y="4478.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="798" y="4496.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="853" y="4490.5" width="265" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="865" y="4520.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">4 · Fresh inputs</text>
-  <text x="865" y="4546.5" data-type-role="brick-text" font-size="17" fill="#57606a">a fresh session invents inputs</text>
-  <text x="865" y="4568.5" data-type-role="brick-text" font-size="17" fill="#57606a">the scenarios do not use;</text>
-  <text x="865" y="4590.5" data-type-role="brick-text" font-size="17" fill="#57606a">by hand, and now also a</text>
-  <text x="865" y="4612.5" data-type-role="brick-text" font-size="17" fill="#57606a">Step phase (section 2)</text>
-  <rect x="1044" y="4478.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1076" y="4496.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="1131" y="4490.5" width="245" height="136" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="1143" y="4520.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">5 · Measure</text>
-  <text x="1143" y="4546.5" data-type-role="brick-text" font-size="17" fill="#57606a">what is claimed of an</text>
-  <text x="1143" y="4568.5" data-type-role="brick-text" font-size="17" fill="#57606a">outside tool is measured</text>
-  <text x="1143" y="4590.5" data-type-role="brick-text" font-size="17" fill="#57606a">before the real thing, and</text>
-  <text x="1143" y="4612.5" data-type-role="brick-text" font-size="17" fill="#57606a">what was read is recorded</text>
-  <rect x="1302" y="4478.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1334" y="4496.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="24" y="4634.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="146.5" y="4655.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">436 scenarios, none on the</text>
-  <text x="146.5" y="4677.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">network</text>
-  <rect x="282" y="4634.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="404.5" y="4655.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">none of 891 mutants</text>
-  <text x="404.5" y="4677.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">survived at the gate</text>
-  <rect x="540" y="4634.5" width="300" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="690" y="4655.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">5 reviews; 2 defects in a resume</text>
-  <rect x="853" y="4634.5" width="265" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="985.5" y="4655.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">not applied; on the next, 3</text>
-  <text x="985.5" y="4677.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">defects (§99)</text>
-  <rect x="1131" y="4634.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="1253.5" y="4655.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">2 answers of the forge,</text>
-  <text x="1253.5" y="4677.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">before delivery</text>
-  <line x1="404.5" y1="4692.5" x2="404.5" y2="4714.5" stroke="#cf222e" stroke-width="1.5"/>
-  <line x1="690" y1="4692.5" x2="690" y2="4714.5" stroke="#cf222e" stroke-width="1.5"/>
-  <line x1="985.5" y1="4692.5" x2="985.5" y2="4714.5" stroke="#cf222e" stroke-width="1.5"/>
-  <line x1="1253.5" y1="4692.5" x2="1253.5" y2="4714.5" stroke="#cf222e" stroke-width="1.5"/>
-  <line x1="1253.5" y1="4714.5" x2="146.5" y2="4714.5" stroke="#cf222e" stroke-width="1.5"/>
-  <polyline points="146.5,4714.5 146.5,4694.5" fill="none" stroke="#cf222e" stroke-width="1.5" marker-end="url(#r)"/>
-  <rect x="419.034" y="4701.5" width="561.931" height="26" rx="13" fill="#ffffff" stroke="#cf222e"/>
-  <text x="700" y="4719.5" data-type-role="legend" font-size="17" fill="#cf222e" text-anchor="middle">a finding goes back to the code, and the checks run again from the first</text>
-  <rect x="24" y="4758.5" width="940" height="158" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="36" y="4788.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The gate (1a): npm run gate on the host, then CI on Linux and macOS</text>
-  <text x="36" y="4814.5" data-type-role="brick-text" font-size="17" fill="#57606a">Two entries: gate.yml for pull requests, where a new commit cancels the superseded run, and gate-push.yml for</text>
-  <text x="36" y="4836.5" data-type-role="brick-text" font-size="17" fill="#57606a">pushes, never cancelled. A plan job sizes one to sixteen mutation lanes from the commit; the judge derives the</text>
-  <text x="36" y="4858.5" data-type-role="brick-text" font-size="17" fill="#57606a">plan again. A survivor needs recorded debt; Linux replays every verdict; macOS runs the sandbox scenarios.</text>
-  <text x="36" y="4880.5" data-type-role="brick-text" font-size="17" fill="#57606a">On the host it judges the merge GitHub builds; a missing, conflicting or unintegrated destination is refused. Source</text>
-  <text x="36" y="4902.5" data-type-role="brick-text" font-size="17" fill="#57606a">directories are walked on disk; links, invalid UTF-8 and Stryker directives without their justification are refused.</text>
-  <rect x="890" y="4746.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="922" y="4764.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="994" y="4758.5" width="382" height="158" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="1006" y="4788.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Commit and delivery</text>
-  <text x="1006" y="4814.5" data-type-role="brick-text" font-size="17" fill="#57606a">Deliver checks the saved Linux receipt and CI</text>
-  <text x="1006" y="4836.5" data-type-role="brick-text" font-size="17" fill="#57606a">for the same commit, pushes its work branch,</text>
-  <text x="1006" y="4858.5" data-type-role="brick-text" font-size="17" fill="#57606a">and opens a pull request to main.</text>
-  <rect x="1302" y="4746.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1334" y="4764.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <polyline points="964,4815.5 992,4815.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="24" y1="4587.5" x2="1376" y2="4587.5" stroke="#d0d7de"/>
+  <text x="24" y="4621.5" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">4 · What checks a step before it is delivered</text>
+  <text x="24" y="4649.5" data-type-role="brick-text" font-size="17" fill="#57606a">five checks before the gate; under each, what it gave on one piece of work: the delivery command, 18 November 2026 (journal, §89 to §95)</text>
+  <rect x="24" y="4679.5" width="245" height="136" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="36" y="4709.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">1 · Scenarios</text>
+  <text x="36" y="4735.5" data-type-role="brick-text" font-size="17" fill="#57606a">every test is a Gherkin</text>
+  <text x="36" y="4757.5" data-type-role="brick-text" font-size="17" fill="#57606a">scenario, written with the</text>
+  <text x="36" y="4779.5" data-type-role="brick-text" font-size="17" fill="#57606a">code; it must fail without the</text>
+  <text x="36" y="4801.5" data-type-role="brick-text" font-size="17" fill="#57606a">behaviour it names</text>
+  <rect x="195" y="4667.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="227" y="4685.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="282" y="4679.5" width="245" height="136" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="294" y="4709.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 · Mutation</text>
+  <text x="294" y="4735.5" data-type-role="brick-text" font-size="17" fill="#57606a">each changed line is broken</text>
+  <text x="294" y="4757.5" data-type-role="brick-text" font-size="17" fill="#57606a">on purpose: a scenario</text>
+  <text x="294" y="4779.5" data-type-role="brick-text" font-size="17" fill="#57606a">must turn red; a line nothing</text>
+  <text x="294" y="4801.5" data-type-role="brick-text" font-size="17" fill="#57606a">proves is removed</text>
+  <rect x="453" y="4667.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="485" y="4685.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="540" y="4679.5" width="300" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="552" y="4709.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">3 · Independent review</text>
+  <text x="552" y="4735.5" data-type-role="brick-text" font-size="17" fill="#57606a">a fresh session reads the change</text>
+  <text x="552" y="4757.5" data-type-role="brick-text" font-size="17" fill="#57606a">against the design and cannot</text>
+  <text x="552" y="4779.5" data-type-role="brick-text" font-size="17" fill="#57606a">write: a verdict, and what it could</text>
+  <text x="552" y="4801.5" data-type-role="brick-text" font-size="17" fill="#57606a">not check</text>
+  <rect x="766" y="4667.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="798" y="4685.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="853" y="4679.5" width="265" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="865" y="4709.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">4 · Fresh inputs</text>
+  <text x="865" y="4735.5" data-type-role="brick-text" font-size="17" fill="#57606a">a fresh session invents inputs</text>
+  <text x="865" y="4757.5" data-type-role="brick-text" font-size="17" fill="#57606a">the scenarios do not use;</text>
+  <text x="865" y="4779.5" data-type-role="brick-text" font-size="17" fill="#57606a">by hand, and now also a</text>
+  <text x="865" y="4801.5" data-type-role="brick-text" font-size="17" fill="#57606a">Step phase (section 2)</text>
+  <rect x="1044" y="4667.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1076" y="4685.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="1131" y="4679.5" width="245" height="136" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="1143" y="4709.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">5 · Measure</text>
+  <text x="1143" y="4735.5" data-type-role="brick-text" font-size="17" fill="#57606a">what is claimed of an</text>
+  <text x="1143" y="4757.5" data-type-role="brick-text" font-size="17" fill="#57606a">outside tool is measured</text>
+  <text x="1143" y="4779.5" data-type-role="brick-text" font-size="17" fill="#57606a">before the real thing, and</text>
+  <text x="1143" y="4801.5" data-type-role="brick-text" font-size="17" fill="#57606a">what was read is recorded</text>
+  <rect x="1302" y="4667.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1334" y="4685.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="24" y="4823.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="146.5" y="4844.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">436 scenarios, none on the</text>
+  <text x="146.5" y="4866.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">network</text>
+  <rect x="282" y="4823.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="404.5" y="4844.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">none of 891 mutants</text>
+  <text x="404.5" y="4866.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">survived at the gate</text>
+  <rect x="540" y="4823.5" width="300" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="690" y="4844.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">5 reviews; 2 defects in a resume</text>
+  <rect x="853" y="4823.5" width="265" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="985.5" y="4844.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">not applied; on the next, 3</text>
+  <text x="985.5" y="4866.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">defects (§99)</text>
+  <rect x="1131" y="4823.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="1253.5" y="4844.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">2 answers of the forge,</text>
+  <text x="1253.5" y="4866.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">before delivery</text>
+  <line x1="404.5" y1="4881.5" x2="404.5" y2="4903.5" stroke="#cf222e" stroke-width="1.5"/>
+  <line x1="690" y1="4881.5" x2="690" y2="4903.5" stroke="#cf222e" stroke-width="1.5"/>
+  <line x1="985.5" y1="4881.5" x2="985.5" y2="4903.5" stroke="#cf222e" stroke-width="1.5"/>
+  <line x1="1253.5" y1="4881.5" x2="1253.5" y2="4903.5" stroke="#cf222e" stroke-width="1.5"/>
+  <line x1="1253.5" y1="4903.5" x2="146.5" y2="4903.5" stroke="#cf222e" stroke-width="1.5"/>
+  <polyline points="146.5,4903.5 146.5,4883.5" fill="none" stroke="#cf222e" stroke-width="1.5" marker-end="url(#r)"/>
+  <rect x="419.034" y="4890.5" width="561.931" height="26" rx="13" fill="#ffffff" stroke="#cf222e"/>
+  <text x="700" y="4908.5" data-type-role="legend" font-size="17" fill="#cf222e" text-anchor="middle">a finding goes back to the code, and the checks run again from the first</text>
+  <rect x="24" y="4947.5" width="940" height="158" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="36" y="4977.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The gate (1a): npm run gate on the host, then CI on Linux and macOS</text>
+  <text x="36" y="5003.5" data-type-role="brick-text" font-size="17" fill="#57606a">Two entries: gate.yml for pull requests, where a new commit cancels the superseded run, and gate-push.yml for</text>
+  <text x="36" y="5025.5" data-type-role="brick-text" font-size="17" fill="#57606a">pushes, never cancelled. A plan job sizes one to sixteen mutation lanes from the commit; the judge derives the</text>
+  <text x="36" y="5047.5" data-type-role="brick-text" font-size="17" fill="#57606a">plan again. A survivor needs recorded debt; Linux replays every verdict; macOS runs the sandbox scenarios.</text>
+  <text x="36" y="5069.5" data-type-role="brick-text" font-size="17" fill="#57606a">On the host it judges the merge GitHub builds; a missing, conflicting or unintegrated destination is refused. Source</text>
+  <text x="36" y="5091.5" data-type-role="brick-text" font-size="17" fill="#57606a">directories are walked on disk; links, invalid UTF-8 and Stryker directives without their justification are refused.</text>
+  <rect x="890" y="4935.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="922" y="4953.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="994" y="4947.5" width="382" height="158" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="1006" y="4977.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Commit and delivery</text>
+  <text x="1006" y="5003.5" data-type-role="brick-text" font-size="17" fill="#57606a">Deliver checks the saved Linux receipt and CI</text>
+  <text x="1006" y="5025.5" data-type-role="brick-text" font-size="17" fill="#57606a">for the same commit, pushes its work branch,</text>
+  <text x="1006" y="5047.5" data-type-role="brick-text" font-size="17" fill="#57606a">and opens a pull request to main.</text>
+  <rect x="1302" y="4935.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1334" y="4953.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <polyline points="964,5004.5 992,5004.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
   <g role="group" aria-label="The Claude workflows of CI · ready, with the subscription token · next">
-  <rect x="24" y="4934.5" width="1352" height="180" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="36" y="4964.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The Claude workflows of CI: claude.yml, claude-review.yml, claude-security-review.yml</text>
-  <text x="36" y="4990.5" data-type-role="brick-text" font-size="17" fill="#57606a">On ubuntu-24.04, each job installs its managed settings, then proves bubblewrap: signed Ubuntu packages, the AppArmor</text>
-  <text x="36" y="5012.5" data-type-role="brick-text" font-size="17" fill="#57606a">restriction on user namespaces lowered, one namespace created. The action starts only when both steps succeeded, and</text>
-  <text x="36" y="5034.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code scrubs the environment of its subprocesses. Every job of every workflow names its image, never a -latest label.</text>
-  <text x="36" y="5056.5" data-type-role="brick-text" font-size="17" fill="#57606a">claude-review runs action v1.0.290 in its official mode, without a shell; a comment-guard hook refuses mentions, a misplaced</text>
-  <text x="36" y="5078.5" data-type-role="brick-text" font-size="17" fill="#57606a">verdict and credentials, and the verdict closes its tracking comment. The security review is advisory; a job without a model posts it.</text>
-  <text x="36" y="5100.5" data-type-role="brick-text" font-size="17" fill="#cf222e">The subscription token is a repository secret: a same-repository pull request that rewrites a workflow receives it. Next: files of main only.</text>
-  <rect x="1228" y="4922.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1260" y="4940.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="1302" y="4922.5" width="64" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1334" y="4940.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
+  <rect x="24" y="5123.5" width="1352" height="180" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="36" y="5153.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The Claude workflows of CI: claude.yml, claude-review.yml, claude-security-review.yml</text>
+  <text x="36" y="5179.5" data-type-role="brick-text" font-size="17" fill="#57606a">On ubuntu-24.04, each job installs its managed settings, then proves bubblewrap: signed Ubuntu packages, the AppArmor</text>
+  <text x="36" y="5201.5" data-type-role="brick-text" font-size="17" fill="#57606a">restriction on user namespaces lowered, one namespace created. The action starts only when both steps succeeded, and</text>
+  <text x="36" y="5223.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code scrubs the environment of its subprocesses. Every job of every workflow names its image, never a -latest label.</text>
+  <text x="36" y="5245.5" data-type-role="brick-text" font-size="17" fill="#57606a">claude-review runs action v1.0.290 in its official mode, without a shell; a comment-guard hook refuses mentions, a misplaced</text>
+  <text x="36" y="5267.5" data-type-role="brick-text" font-size="17" fill="#57606a">verdict and credentials, and the verdict closes its tracking comment. The security review is advisory; a job without a model posts it.</text>
+  <text x="36" y="5289.5" data-type-role="brick-text" font-size="17" fill="#cf222e">The subscription token is a repository secret: a same-repository pull request that rewrites a workflow receives it. Next: files of main only.</text>
+  <rect x="1228" y="5111.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1260" y="5129.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="1302" y="5111.5" width="64" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1334" y="5129.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
   </g>
   <g role="group" aria-label="main takes pull requests only · ready">
-  <rect x="24" y="5132.5" width="1352" height="92" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="36" y="5162.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">main takes pull requests only: docs/design/ruleset-main.json and pipeline-after-merge.yml</text>
-  <text x="36" y="5188.5" data-type-role="brick-text" font-size="17" fill="#57606a">The ruleset requires a pull request and the checks gate-linux and gate-macos, with no bypass actor. The resolver merges a pull</text>
-  <text x="36" y="5210.5" data-type-role="brick-text" font-size="17" fill="#57606a">request when the gate of its head is green and the Claude review of that head approves; the security review advises only.</text>
-  <rect x="1302" y="5120.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1334" y="5138.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="24" y="5321.5" width="1352" height="92" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="36" y="5351.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">main takes pull requests only: docs/design/ruleset-main.json and pipeline-after-merge.yml</text>
+  <text x="36" y="5377.5" data-type-role="brick-text" font-size="17" fill="#57606a">The ruleset requires a pull request and the checks gate-linux and gate-macos, with no bypass actor. The resolver merges a pull</text>
+  <text x="36" y="5399.5" data-type-role="brick-text" font-size="17" fill="#57606a">request when the gate of its head is green and the Claude review of that head approves; the security review advises only.</text>
+  <rect x="1302" y="5309.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1334" y="5327.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
   </g>
-  <line x1="24" y1="5260.5" x2="1376" y2="5260.5" stroke="#d0d7de"/>
-  <text x="24" y="5294.5" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">5 · Facts from the literature, and what the platform holds of Anthropic</text>
-  <text x="24" y="5322.5" data-type-role="brick-text" font-size="17" fill="#57606a">tools/evidence (npm run evidence -- ask | verify) · tools/watch (npm run watch -- check | read; every Monday in CI)</text>
-  <text x="24" y="5360.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The evidence desk (S.1): a fact enters the loop only once verified</text>
-  <rect x="24" y="5376.5" width="400" height="370" rx="8" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="38" y="5404.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Host</text>
-  <rect x="500" y="5376.5" width="400" height="370" rx="8" fill="#ffffff" stroke="#8c959f" stroke-dasharray="5 4"/>
-  <text x="514" y="5404.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Desk · nothing trusted</text>
-  <rect x="976" y="5376.5" width="400" height="370" rx="8" fill="#fff8e1" stroke="#bf8700"/>
-  <text x="990" y="5404.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Librarian's sandbox</text>
-  <rect x="36" y="5422.5" width="376" height="70" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="48" y="5452.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Orchestrator</text>
-  <text x="48" y="5478.5" data-type-role="brick-text" font-size="17" fill="#57606a">asks a question, no code and no secret</text>
-  <rect x="338" y="5410.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="370" y="5428.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="36" y="5520.5" width="376" height="70" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="48" y="5550.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Ledger</text>
-  <text x="48" y="5576.5" data-type-role="brick-text" font-size="17" fill="#57606a">the verified records, written by the host alone</text>
-  <rect x="338" y="5508.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="370" y="5526.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="36" y="5618.5" width="376" height="114" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="48" y="5648.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Verifier · code, not a model</text>
-  <text x="48" y="5674.5" data-type-role="brick-text" font-size="17" fill="#57606a">Registry title matches; no retraction listed.</text>
-  <text x="48" y="5696.5" data-type-role="brick-text" font-size="17" fill="#57606a">Passage matches supplied text after</text>
-  <text x="48" y="5718.5" data-type-role="brick-text" font-size="17" fill="#57606a">normalizing Unicode and spaces.</text>
-  <rect x="338" y="5606.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="370" y="5624.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="512" y="5422.5" width="376" height="70" rx="6" fill="#ffffff" stroke="#8c959f"/>
-  <text x="524" y="5452.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">out/ · the host writes</text>
-  <text x="524" y="5478.5" data-type-role="brick-text" font-size="17" fill="#57606a">the question; the refusals with their reasons</text>
-  <rect x="512" y="5506.5" width="376" height="92" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="524" y="5536.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">in/ · the librarian</text>
-  <text x="524" y="5562.5" data-type-role="brick-text" font-size="17" fill="#57606a">the answer: claims, DOIs, passages, the full</text>
-  <text x="524" y="5584.5" data-type-role="brick-text" font-size="17" fill="#57606a">texts</text>
-  <rect x="512" y="5612.5" width="376" height="70" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="524" y="5642.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">S.3</text>
-  <text x="524" y="5668.5" data-type-role="brick-text" font-size="17" fill="#57606a">full texts fetched by the host, not by a session</text>
-  <rect x="824" y="5600.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="851" y="5618.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
-  <rect x="988" y="5422.5" width="376" height="158" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="1000" y="5452.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Librarian (S, trial)</text>
-  <text x="1000" y="5478.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Science in its own sandbox, through</text>
-  <text x="1000" y="5500.5" data-type-role="brick-text" font-size="17" fill="#57606a">a Remote connector; sees the desk only,</text>
-  <text x="1000" y="5522.5" data-type-role="brick-text" font-size="17" fill="#57606a">never the repository nor the ledger; answers</text>
-  <text x="1000" y="5544.5" data-type-role="brick-text" font-size="17" fill="#57606a">from the literature with a DOI and a passage</text>
-  <text x="1000" y="5566.5" data-type-role="brick-text" font-size="17" fill="#57606a">word for word per claim</text>
-  <rect x="1290" y="5410.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1322" y="5428.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="988" y="5594.5" width="376" height="92" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="1000" y="5624.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">S.4</text>
-  <text x="1000" y="5650.5" data-type-role="brick-text" font-size="17" fill="#57606a">the desk as a module of the platform, started</text>
-  <text x="1000" y="5672.5" data-type-role="brick-text" font-size="17" fill="#57606a">by the gateway</text>
-  <rect x="1300" y="5582.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1327" y="5600.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
-  <polyline points="412,5450.5 511,5450.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <polyline points="888,5450.5 987,5450.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <polyline points="988,5534.5 889,5534.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <polyline points="512,5534.5 462,5534.5 462,5646.5 413,5646.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <polyline points="224,5618.5 224,5592.5" fill="none" stroke="#1a7f37" stroke-width="1.5" marker-end="url(#g)"/>
-  <rect x="24" y="5776.5" width="400" height="70" rx="6" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="36" y="5806.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">doi.org · the DOI registry</text>
-  <text x="36" y="5832.5" data-type-role="brick-text" font-size="17" fill="#57606a">checked by the verifier, every agency</text>
-  <polyline points="224,5746.5 224,5774.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <line x1="24" y1="5880.5" x2="1376" y2="5880.5" stroke="#d0d7de"/>
-  <text x="24" y="5914.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The watch of Anthropic (1b.9): a source that moved is seen, read and decided</text>
-  <rect x="24" y="5932.5" width="440" height="420" rx="8" fill="#fff8e1" stroke="#bf8700"/>
-  <text x="38" y="5960.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Anthropic · public, untrusted</text>
-  <rect x="36" y="5978.5" width="416" height="70" rx="6" fill="#ffffff" stroke="#8c959f"/>
-  <text x="48" y="6008.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 pinned packages</text>
-  <text x="48" y="6034.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Agent SDK, sandbox runtime</text>
-  <rect x="36" y="6060.5" width="416" height="70" rx="6" fill="#ffffff" stroke="#8c959f"/>
-  <text x="48" y="6090.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 changelogs</text>
-  <text x="48" y="6116.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code, Claude Agent SDK</text>
-  <rect x="36" y="6142.5" width="416" height="92" rx="6" fill="#ffffff" stroke="#8c959f"/>
-  <text x="48" y="6172.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 documentation indexes</text>
-  <text x="48" y="6198.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code documentation; Claude platform</text>
-  <text x="48" y="6220.5" data-type-role="brick-text" font-size="17" fill="#57606a">documentation</text>
-  <rect x="36" y="6246.5" width="416" height="92" rx="6" fill="#ffffff" stroke="#8c959f"/>
-  <text x="48" y="6276.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">25 pages</text>
-  <text x="48" y="6302.5" data-type-role="brick-text" font-size="17" fill="#57606a">headless, CLI, settings, Agent SDK, Messages</text>
-  <text x="48" y="6324.5" data-type-role="brick-text" font-size="17" fill="#57606a">API, errors, streaming, models, security review</text>
-  <rect x="500" y="5932.5" width="420" height="158" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="512" y="5962.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Check · code, not a model</text>
-  <text x="512" y="5988.5" data-type-role="brick-text" font-size="17" fill="#57606a">reads HTTPS, four hosts in a closed list, a time and</text>
-  <text x="512" y="6010.5" data-type-role="brick-text" font-size="17" fill="#57606a">a size limit per source; compares the pins, the</text>
-  <text x="512" y="6032.5" data-type-role="brick-text" font-size="17" fill="#57606a">versions, the hash of a page, the list of an index;</text>
-  <text x="512" y="6054.5" data-type-role="brick-text" font-size="17" fill="#57606a">says up to date, behind or unreadable, never the</text>
-  <text x="512" y="6076.5" data-type-role="brick-text" font-size="17" fill="#57606a">text it read</text>
-  <rect x="846" y="5920.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="878" y="5938.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="500" y="6118.5" width="420" height="92" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="512" y="6148.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Readers in parallel (O.3e)</text>
-  <text x="512" y="6174.5" data-type-role="brick-text" font-size="17" fill="#57606a">a small model extracts what changed, as</text>
-  <text x="512" y="6196.5" data-type-role="brick-text" font-size="17" fill="#57606a">quotations the host checks</text>
-  <rect x="856" y="6106.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="883" y="6124.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
-  <rect x="956" y="5932.5" width="420" height="114" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="968" y="5962.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Register and record</text>
-  <text x="968" y="5988.5" data-type-role="brick-text" font-size="17" fill="#57606a">each source, the files that rely on it and what was</text>
-  <text x="968" y="6010.5" data-type-role="brick-text" font-size="17" fill="#57606a">read of it; the decision taken for each change; the</text>
-  <text x="968" y="6032.5" data-type-role="brick-text" font-size="17" fill="#57606a">two pins moved one at a time (1b.8)</text>
-  <rect x="1302" y="5920.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1334" y="5938.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="956" y="6074.5" width="420" height="114" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
-  <text x="968" y="6104.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">First reading, inventory</text>
-  <text x="968" y="6130.5" data-type-role="brick-text" font-size="17" fill="#57606a">the 22 pages and the two indexes, never read yet;</text>
-  <text x="968" y="6152.5" data-type-role="brick-text" font-size="17" fill="#57606a">what Anthropic offers and the platform does not</text>
-  <text x="968" y="6174.5" data-type-role="brick-text" font-size="17" fill="#57606a">use; the SDLC playbook enters the register</text>
-  <rect x="1312" y="6062.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1339" y="6080.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
-  <polyline points="500,5960.5 466,5960.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <polyline points="956,5960.5 922,5960.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <rect x="24" y="6384.5" width="1352" height="92" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-  <text x="36" y="6414.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">When a source moved · the maintainer, never the command</text>
-  <text x="36" y="6440.5" data-type-role="brick-text" font-size="17" fill="#57606a">1 · red: the weekly workflow, or the command by hand · 2 · read the difference, not the page · 3 · classify: mandatory, pertinent or does not apply, with its reason · 4 · decide; a</text>
-  <text x="36" y="6462.5" data-type-role="brick-text" font-size="17" fill="#57606a">pin moves alone, with the gate as its proof · 5 · record the decision and the reading</text>
-  <rect x="1302" y="6372.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1334" y="6390.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <line x1="24" y1="5449.5" x2="1376" y2="5449.5" stroke="#d0d7de"/>
+  <text x="24" y="5483.5" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">5 · Facts from the literature, and what the platform holds of Anthropic</text>
+  <text x="24" y="5511.5" data-type-role="brick-text" font-size="17" fill="#57606a">tools/evidence (npm run evidence -- ask | verify) · tools/watch (npm run watch -- check | read; every Monday in CI)</text>
+  <text x="24" y="5549.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The evidence desk (S.1): a fact enters the loop only once verified</text>
+  <rect x="24" y="5565.5" width="400" height="370" rx="8" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="38" y="5593.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Host</text>
+  <rect x="500" y="5565.5" width="400" height="370" rx="8" fill="#ffffff" stroke="#8c959f" stroke-dasharray="5 4"/>
+  <text x="514" y="5593.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Desk · nothing trusted</text>
+  <rect x="976" y="5565.5" width="400" height="370" rx="8" fill="#fff8e1" stroke="#bf8700"/>
+  <text x="990" y="5593.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Librarian's sandbox</text>
+  <rect x="36" y="5611.5" width="376" height="70" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="48" y="5641.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Orchestrator</text>
+  <text x="48" y="5667.5" data-type-role="brick-text" font-size="17" fill="#57606a">asks a question, no code and no secret</text>
+  <rect x="338" y="5599.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="370" y="5617.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="36" y="5709.5" width="376" height="70" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="48" y="5739.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Ledger</text>
+  <text x="48" y="5765.5" data-type-role="brick-text" font-size="17" fill="#57606a">the verified records, written by the host alone</text>
+  <rect x="338" y="5697.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="370" y="5715.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="36" y="5807.5" width="376" height="114" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="48" y="5837.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Verifier · code, not a model</text>
+  <text x="48" y="5863.5" data-type-role="brick-text" font-size="17" fill="#57606a">Registry title matches; no retraction listed.</text>
+  <text x="48" y="5885.5" data-type-role="brick-text" font-size="17" fill="#57606a">Passage matches supplied text after</text>
+  <text x="48" y="5907.5" data-type-role="brick-text" font-size="17" fill="#57606a">normalizing Unicode and spaces.</text>
+  <rect x="338" y="5795.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="370" y="5813.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="512" y="5611.5" width="376" height="70" rx="6" fill="#ffffff" stroke="#8c959f"/>
+  <text x="524" y="5641.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">out/ · the host writes</text>
+  <text x="524" y="5667.5" data-type-role="brick-text" font-size="17" fill="#57606a">the question; the refusals with their reasons</text>
+  <rect x="512" y="5695.5" width="376" height="92" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="524" y="5725.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">in/ · the librarian</text>
+  <text x="524" y="5751.5" data-type-role="brick-text" font-size="17" fill="#57606a">the answer: claims, DOIs, passages, the full</text>
+  <text x="524" y="5773.5" data-type-role="brick-text" font-size="17" fill="#57606a">texts</text>
+  <rect x="512" y="5801.5" width="376" height="70" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="524" y="5831.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">S.3</text>
+  <text x="524" y="5857.5" data-type-role="brick-text" font-size="17" fill="#57606a">full texts fetched by the host, not by a session</text>
+  <rect x="824" y="5789.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="851" y="5807.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
+  <rect x="988" y="5611.5" width="376" height="158" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="1000" y="5641.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Librarian (S, trial)</text>
+  <text x="1000" y="5667.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Science in its own sandbox, through</text>
+  <text x="1000" y="5689.5" data-type-role="brick-text" font-size="17" fill="#57606a">a Remote connector; sees the desk only,</text>
+  <text x="1000" y="5711.5" data-type-role="brick-text" font-size="17" fill="#57606a">never the repository nor the ledger; answers</text>
+  <text x="1000" y="5733.5" data-type-role="brick-text" font-size="17" fill="#57606a">from the literature with a DOI and a passage</text>
+  <text x="1000" y="5755.5" data-type-role="brick-text" font-size="17" fill="#57606a">word for word per claim</text>
+  <rect x="1290" y="5599.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1322" y="5617.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="988" y="5783.5" width="376" height="92" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="1000" y="5813.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">S.4</text>
+  <text x="1000" y="5839.5" data-type-role="brick-text" font-size="17" fill="#57606a">the desk as a module of the platform, started</text>
+  <text x="1000" y="5861.5" data-type-role="brick-text" font-size="17" fill="#57606a">by the gateway</text>
+  <rect x="1300" y="5771.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1327" y="5789.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
+  <polyline points="412,5639.5 511,5639.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <polyline points="888,5639.5 987,5639.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <polyline points="988,5723.5 889,5723.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <polyline points="512,5723.5 462,5723.5 462,5835.5 413,5835.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <polyline points="224,5807.5 224,5781.5" fill="none" stroke="#1a7f37" stroke-width="1.5" marker-end="url(#g)"/>
+  <rect x="24" y="5965.5" width="400" height="70" rx="6" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="36" y="5995.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">doi.org · the DOI registry</text>
+  <text x="36" y="6021.5" data-type-role="brick-text" font-size="17" fill="#57606a">checked by the verifier, every agency</text>
+  <polyline points="224,5935.5 224,5963.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="24" y1="6069.5" x2="1376" y2="6069.5" stroke="#d0d7de"/>
+  <text x="24" y="6103.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The watch of Anthropic (1b.9): a source that moved is seen, read and decided</text>
+  <rect x="24" y="6121.5" width="440" height="420" rx="8" fill="#fff8e1" stroke="#bf8700"/>
+  <text x="38" y="6149.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Anthropic · public, untrusted</text>
+  <rect x="36" y="6167.5" width="416" height="70" rx="6" fill="#ffffff" stroke="#8c959f"/>
+  <text x="48" y="6197.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 pinned packages</text>
+  <text x="48" y="6223.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Agent SDK, sandbox runtime</text>
+  <rect x="36" y="6249.5" width="416" height="70" rx="6" fill="#ffffff" stroke="#8c959f"/>
+  <text x="48" y="6279.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 changelogs</text>
+  <text x="48" y="6305.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code, Claude Agent SDK</text>
+  <rect x="36" y="6331.5" width="416" height="92" rx="6" fill="#ffffff" stroke="#8c959f"/>
+  <text x="48" y="6361.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">2 documentation indexes</text>
+  <text x="48" y="6387.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code documentation; Claude platform</text>
+  <text x="48" y="6409.5" data-type-role="brick-text" font-size="17" fill="#57606a">documentation</text>
+  <rect x="36" y="6435.5" width="416" height="92" rx="6" fill="#ffffff" stroke="#8c959f"/>
+  <text x="48" y="6465.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">25 pages</text>
+  <text x="48" y="6491.5" data-type-role="brick-text" font-size="17" fill="#57606a">headless, CLI, settings, Agent SDK, Messages</text>
+  <text x="48" y="6513.5" data-type-role="brick-text" font-size="17" fill="#57606a">API, errors, streaming, models, security review</text>
+  <rect x="500" y="6121.5" width="420" height="158" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="512" y="6151.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Check · code, not a model</text>
+  <text x="512" y="6177.5" data-type-role="brick-text" font-size="17" fill="#57606a">reads HTTPS, four hosts in a closed list, a time and</text>
+  <text x="512" y="6199.5" data-type-role="brick-text" font-size="17" fill="#57606a">a size limit per source; compares the pins, the</text>
+  <text x="512" y="6221.5" data-type-role="brick-text" font-size="17" fill="#57606a">versions, the hash of a page, the list of an index;</text>
+  <text x="512" y="6243.5" data-type-role="brick-text" font-size="17" fill="#57606a">says up to date, behind or unreadable, never the</text>
+  <text x="512" y="6265.5" data-type-role="brick-text" font-size="17" fill="#57606a">text it read</text>
+  <rect x="846" y="6109.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="878" y="6127.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="500" y="6307.5" width="420" height="92" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="512" y="6337.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Readers in parallel (O.3e)</text>
+  <text x="512" y="6363.5" data-type-role="brick-text" font-size="17" fill="#57606a">a small model extracts what changed, as</text>
+  <text x="512" y="6385.5" data-type-role="brick-text" font-size="17" fill="#57606a">quotations the host checks</text>
+  <rect x="856" y="6295.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="883" y="6313.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
+  <rect x="956" y="6121.5" width="420" height="114" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="968" y="6151.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Register and record</text>
+  <text x="968" y="6177.5" data-type-role="brick-text" font-size="17" fill="#57606a">each source, the files that rely on it and what was</text>
+  <text x="968" y="6199.5" data-type-role="brick-text" font-size="17" fill="#57606a">read of it; the decision taken for each change; the</text>
+  <text x="968" y="6221.5" data-type-role="brick-text" font-size="17" fill="#57606a">two pins moved one at a time (1b.8)</text>
+  <rect x="1302" y="6109.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1334" y="6127.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="956" y="6263.5" width="420" height="114" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+  <text x="968" y="6293.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">First reading, inventory</text>
+  <text x="968" y="6319.5" data-type-role="brick-text" font-size="17" fill="#57606a">the 22 pages and the two indexes, never read yet;</text>
+  <text x="968" y="6341.5" data-type-role="brick-text" font-size="17" fill="#57606a">what Anthropic offers and the platform does not</text>
+  <text x="968" y="6363.5" data-type-role="brick-text" font-size="17" fill="#57606a">use; the SDLC playbook enters the register</text>
+  <rect x="1312" y="6251.5" width="54" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1339" y="6269.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
+  <polyline points="500,6149.5 466,6149.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <polyline points="956,6149.5 922,6149.5" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="24" y="6573.5" width="1352" height="92" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="36" y="6603.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">When a source moved · the maintainer, never the command</text>
+  <text x="36" y="6629.5" data-type-role="brick-text" font-size="17" fill="#57606a">1 · red: the weekly workflow, or the command by hand · 2 · read the difference, not the page · 3 · classify: mandatory, pertinent or does not apply, with its reason · 4 · decide; a</text>
+  <text x="36" y="6651.5" data-type-role="brick-text" font-size="17" fill="#57606a">pin moves alone, with the gate as its proof · 5 · record the decision and the reading</text>
+  <rect x="1302" y="6561.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1334" y="6579.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
 </svg>

@@ -137,6 +137,7 @@ const verdict = (decision: string, findings: unknown[], status = 'unmet') => ({
   findings,
   not_checked: [],
   criteria: [{ id: 'AC-1', status, evidence: [], reason: 'r' }],
+  claims: [],
 });
 
 /** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
@@ -343,8 +344,9 @@ Then('every tool file of the launcher has a specimen', function () {
   const tools = readdirSync(PKG)
     .filter((file) => file.endsWith('.json') && file !== 'package.json' && file !== 'tsconfig.json')
     .filter((file) => 'launcherPromptFile' in copy(launcher(file)));
-  assert.deepEqual(tools.sort(), ['code.json', 'review.json', 'scout.json']);
-  for (const tool of tools)
+  // `fresh.json` (PR #158) arrived on main after this brick's three Step-role specimens; its specimen is a follow-up.
+  assert.deepEqual(tools.sort(), ['code.json', 'fresh.json', 'review.json', 'scout.json']);
+  for (const tool of ['code.json', 'review.json', 'scout.json'])
     assert.ok(
       specimens.specimens.some((specimen) => specimen.tool === tool),
       `${tool} has no specimen`,

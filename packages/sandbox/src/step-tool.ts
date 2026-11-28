@@ -290,12 +290,12 @@ export function reviewBrief(
   brief: string,
   acceptance: readonly string[] | undefined,
   played: readonly CheckReport[],
-  claims: readonly GivenClaim[] = [],
+  claims?: readonly GivenClaim[],
   fresh?: Parameters<typeof renderFreshOutcomes>[0],
 ): string {
   const appended = [
     ...(acceptance ? [renderAcceptance(acceptance)] : []),
-    ...(claims.length > 0 ? [renderClaims(claims)] : []),
+    ...(claims !== undefined && claims.length > 0 ? [renderClaims(claims)] : []),
     ...(played.length > 0 ? [renderChecks(played, outputBound())] : []),
     ...(fresh === undefined ? [] : [renderFreshOutcomes(fresh)]),
   ];

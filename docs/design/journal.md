@@ -5099,4 +5099,14 @@ Décidé par le coordinateur : « la CI ne peut pas vérifier les rejeux » n'es
 
 Stryker 10.1.1 a été joué avec la configuration de la porte, restreint aux lignes nouvelles : `credential-shapes.ts`, la réécriture, la borne, le run et la garde de `specimen-tool.ts`, `deletedLines`. Les scénarios étaient ceux de ces fonctions : `prompt-specimens.feature`, et `specimen-results.feature`, `ports.feature` et `sequence.feature` de la livraison. Résultat : 154 mutants tués, 7 survivants, aucun sans couverture. Chacun des sept a reçu son scénario : un dossier personnel sous la racine, la borne à l'octet près par `evidenceRefusal`, le code du refus de taille, une seconde preuve dans le dossier déjà créé. Leurs sept mutations à la main sont tuées. Stryker n'a pas été rejoué après ces scénarios.
 
+### Fusion de `origin/main` (`42412933`, 28 novembre 2026)
+
+`origin/main` (vague 1 complète jusqu'à §128, PR #156–#162) est fusionnée dans `feat/prompt-specimens` :
+- `tools/deliver/src/infrastructure/git-repository.ts` abandonne `deletedLines` et prend le contrôle par préfixe d'octets exact de `origin/main` (`committedEntries`, `committedFile`, `onlyAppended`), qui couvre déjà les dossiers ; `packages/sandbox/specimens/evidence` reste dans `appendOnly` (`tools/deliver/deliver.json`) et `tools/deliver/features/specimen-results.feature` est réécrite contre ce contrôle (13/13 scénarios).
+- `packages/sandbox/src/credential-shapes.ts` est conservé à l'identique de `origin/main`.
+- `packages/sandbox/src/step-tool.ts` garde `reviewBrief` (portant aussi `claims` et `fresh`) et `runCheck` (portant `inputs`), employés par l'étape et le rejeu.
+- `packages/sandbox/specimens/results.jsonl` actualise les empreintes des trois enregistrements `owed` après les changements de `review.md`, `review-verdict.schema.json`, `build.md` et `checker.json` sur `origin/main` ; les verdicts scriptés de `prompt-specimens.ts` portent `claims: []`. `fresh.json` (PR #158) n'a pas encore de spécimen (point de suivi ouvert).
+- Cette section est renumérotée §129, le préfixe d'octets de `docs/design/journal.md` est vérifié identique à `origin/main`, et `docs/diagrams/architecture.svg` place « Prompt specimens · next » en colonne droite selon les règles de PR #162 (`architecture-loop.py` et rendu `rsvg-convert -w 1400` sans chevauchement).
+
+**Preuves sur l'arbre final.** `typecheck`, `format:check` et `arch` (478 modules, 0 violation) passent. `cucumber-js --profile replay` passe `packages/sandbox/features` (2 777/2 777), `tools/deliver/features` (876/876), `features/arch` et `features/descriptive` (951/951, dont `isolation-diagram.feature` 44/44). Stryker sur les lignes changées de `packages/sandbox/src/step-tool.ts` (lignes 289–349, 875–876) : 43 mutants, 43 tués, 0 survivant, 0 timeout (100 %) ; rejeu indépendant (`replayAll`) : 43/43 confirmés, 0 divergence.
 
