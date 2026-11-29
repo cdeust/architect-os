@@ -253,7 +253,8 @@ Given('the launcher copy holds a bundled Node which is {string}', function (kind
   const platform = process.platform === 'darwin' ? 'darwin-arm64' : 'linux-x64';
   writeFileSync(join(root, 'tools/runtime/node-bundle-pins'), `${PIN} ${platform} unused unused ${digest}\n`);
   if (kind === 'linked') symlinkSync(process.execPath, node);
-  else writeFileSync(node, kind === 'modified' ? contents + '# changed\n' : contents, { mode: 0o700 });
+  else if (kind !== 'missing node')
+    writeFileSync(node, kind === 'modified' ? contents + '# changed\n' : contents, { mode: 0o700 });
   if (kind !== 'missing npm') {
     const npm = join(root, '.aos-bundle', 'lib', 'node_modules', 'npm', 'bin');
     mkdirSync(npm, { recursive: true });

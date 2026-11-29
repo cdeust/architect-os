@@ -61,3 +61,17 @@ jobs:
             docs/examples/first-plan/define.json docs/examples/first-plan/proposal.json \
             docs/examples/first-plan/policy.json > result.json
           ./aos -- node -e 'const v=require("./result.json"); if(v.status!=="pending"||v.manifest.step!=="update-docs")process.exit(1)'
+
+          # The installer must reject a changed bundled binary before creating even its default root.
+          mkdir "$temp/home"
+          printf 'x' >> .aos-bundle/bin/node
+          if /usr/bin/env -i PATH=/usr/bin:/bin HOME="$temp/home" \
+            /bin/sh scripts/install-workstation > "$temp/stdout" 2> "$temp/stderr"; then
+            exit 1
+          else
+            test "$?" = 2
+          fi
+          test ! -s "$temp/stdout"
+          printf '%s\n' 'install-workstation: bundled Node is invalid for this platform; verify the archive checksum' > "$temp/expected"
+          cmp "$temp/expected" "$temp/stderr"
+          test ! -e "$temp/home/.architect-os-runtime"

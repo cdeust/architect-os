@@ -131,11 +131,12 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       And nothing was written under the runtime root of the launcher
 
       Examples:
-        | kind        |
-        | modified    |
-        | linked      |
-        | missing npm |
-        | linked npm  |
+        | kind         |
+        | modified     |
+        | linked       |
+        | missing node |
+        | missing npm  |
+        | linked npm   |
 
     Scenario: the committed list of trusted Node locations names absolute directories, each once, the runner's at the pin of .nvmrc
       Then each line of tools/runtime/node-locations is an absolute directory, given once, ending with a line end

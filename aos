@@ -53,13 +53,7 @@ esac
 checkout=$(CDPATH='' cd -P -- "$here" && pwd -P) || fail
 
 IFS= read -r pin <"$checkout/.nvmrc" || fail
-if [ -e "$checkout/.aos-bundle" ] || [ -L "$checkout/.aos-bundle" ]; then
-  # A release has a fixed, digest-pinned Node next to its trusted launcher.
-  # Never fall back to the system or the caller's PATH if that bundle is damaged.
-  node=$(/usr/bin/env -i PATH=/usr/bin:/bin /bin/sh "$checkout/tools/runtime/bundled-node.sh" "$checkout" "$pin" </dev/null 2>/dev/null) || refuse RUNTIME_NODE_UNSUPPORTED
-  PATH=${node%/*}:$PATH
-  export PATH
-else
+if [ ! -e "$checkout/.aos-bundle" ] && [ ! -L "$checkout/.aos-bundle" ]; then
   locations=$checkout/tools/runtime/node-locations
   [ -f "$locations" ] && [ -r "$locations" ] || fail
   node=
@@ -74,6 +68,12 @@ else
     fi
   done <"$locations"
   [ -n "$node" ] || refuse RUNTIME_NODE_MISSING
+else
+  # A release has a fixed, digest-pinned Node next to its trusted launcher.
+  # Never fall back to the system or the caller's PATH if that bundle is damaged.
+  node=$(/usr/bin/env -i PATH=/usr/bin:/bin /bin/sh "$checkout/tools/runtime/bundled-node.sh" "$checkout" "$pin" </dev/null 2>/dev/null) || refuse RUNTIME_NODE_UNSUPPORTED
+  PATH=${node%/*}:$PATH
+  export PATH
 fi
 version=$(/usr/bin/env -i PATH=/usr/bin:/bin "$node" --version </dev/null 2>/dev/null) || refuse RUNTIME_NODE_UNSUPPORTED
 [ "$version" = "v$pin" ] || refuse RUNTIME_NODE_UNSUPPORTED
