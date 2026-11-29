@@ -468,6 +468,7 @@ Then('the run of the Step {string} is the name of the admitted run', function (s
 
 Then('the run of the Step {string} is refused with {string}', function (step: string, code: string) {
   const f = fixture(this);
-  refusedWith(() => (f.store as FileStepStore).run(step), code);
-  refusedWith(() => f.runName!(step), code);
+  const expected = { name: 'StepStoreError', code, message: `${code}: étape non réservée : ${step}` };
+  assert.throws(() => (f.store as FileStepStore).run(step), expected);
+  assert.throws(() => f.runName!(step), expected);
 });
