@@ -53,6 +53,8 @@ Keep the runtime export for new shells. The runtime keeps private receipts, logs
 
 ## Configure your workflow
 
+For a new project, the [workstation guide](docs/workstation.md#prepare-a-project-for-step) shows how to install and prepare its local Step worktree in one command. The preview archive remains a Plan-only path.
+
 You only need the setup for the path you choose:
 
 - **Use the Claude Code plugin.** Run `/plugin install architect-os --marketplace cdeust/architect-os` inside Claude Code. Then run `/architect-os:verify /absolute/path/to/architect-os` to check your host. `/architect-os:plan-preview` stops before approval, without starting a Step. See the [plugin guide](docs/install-claude-code.md) for compatibility and the two-command install.

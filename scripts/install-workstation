@@ -8,10 +8,26 @@ fail() {
   exit 2
 }
 
-[ "$#" -eq 0 ] || fail 'usage: [ARCHITECT_OS_RUNTIME_ROOT=/existing/marked/root] sh scripts/install-workstation'
+project=
+step=
+case $# in
+  0) ;;
+  3)
+    [ "$1" = --project ] && [ -n "$2" ] && [ -n "$3" ] ||
+      fail 'usage: sh scripts/install-workstation [--project /absolute/project Step-name]'
+    project=$2
+    step=$3
+    ;;
+  *) fail 'usage: sh scripts/install-workstation [--project /absolute/project Step-name]' ;;
+esac
 here=$(CDPATH='' cd -P -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$here"
 [ -x ./aos ] && [ -f .nvmrc ] && [ -f package-lock.json ] || fail 'run this from a complete release archive'
+
+if [ -n "$project" ]; then
+  [ -e .git ] && [ ! -e .aos-bundle ] && [ ! -L .aos-bundle ] ||
+    fail 'project preparation requires the trusted source checkout, not the preview archive'
+fi
 
 IFS= read -r pinned < .nvmrc
 if [ ! -e .aos-bundle ] && [ ! -L .aos-bundle ]; then
@@ -52,6 +68,11 @@ actual=$(./aos -- node --version)
 [ "$actual" = "v$pinned" ] || fail "Node on PATH must be v$pinned (found $actual)"
 ./aos -- npm ci --ignore-scripts
 ./aos -- npm run typecheck
+prepared=
+if [ -n "$project" ]; then
+  prepared=$(./aos -- node scripts/prepare-project.mjs "$project" "$step")
+fi
 printf '\nArchitect OS is installed and type-checked.\n'
 printf 'Runtime root: %s\n' "$root"
 printf 'Set ARCHITECT_OS_RUNTIME_ROOT to that absolute path in later shells.\n'
+if [ -n "$prepared" ]; then printf '%s\n' "$prepared"; fi

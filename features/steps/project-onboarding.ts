@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { spawnSync, execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { After } from '@cucumber/cucumber';
+import { Given, ROOT, Then, When, stored } from './helpers.js';
+
+const step = 'demo-feature';
+const branch = 'step/' + step;
+const source = 'export const original = true;\n';
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-C', cwd, ...args], {
+    encoding: 'utf8',
+  }).trim();
+}
+
+Given('an external project checkout with a committed source file', function () {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'aos-project-')));
+  this.state['projectScratch'] = scratch;
+  const repo = join(scratch, 'third party');
+  mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  writeFileSync(join(repo, 'index.js'), source);
+  git(repo, 'add', 'index.js');
+  git(
+    repo,
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@invalid',
+    'commit',
+    '--no-gpg-sign',
+    '-qm',
+    'Initial',
+  );
+  this.state['projectRepo'] = repo;
+  this.state['projectCommit'] = git(repo, 'rev-parse', 'HEAD');
+});
+
+After(function () {
+  if (typeof this.state['projectScratch'] === 'string')
+    rmSync(this.state['projectScratch'], { recursive: true });
+});
+
+Given('the named Step branch already exists in the external project', function () {
+  git(stored<string>(this, 'projectRepo'), 'branch', branch);
+});
+
+Given("the external project's worktree parent is a symbolic link", function () {
+  const repo = stored<string>(this, 'projectRepo');
+  const outside = join(stored<string>(this, 'projectScratch'), 'outside');
+  mkdirSync(outside);
+  mkdirSync(join(repo, '.claude'));
+  symlinkSync(outside, join(repo, '.claude', 'worktrees'));
+});
+
+Given('the external project declares a Git filter', function () {
+  git(stored<string>(this, 'projectRepo'), 'config', 'filter.fixture.smudge', 'cat');
+});
+
+When('the Architect OS project provisioner prepares it', function () {
+  this.state['projectResult'] = spawnSync(
+    join(ROOT, 'aos'),
+    ['--', 'node', 'scripts/prepare-project.mjs', stored<string>(this, 'projectRepo'), step],
+    { cwd: ROOT, encoding: 'utf8', timeout: 20_000 },
+  );
+});
+
+Then('it creates a clean Step worktree with only the empty reflection ledger added', function () {
+  const repo = stored<string>(this, 'projectRepo');
+  const base = stored<string>(this, 'projectCommit');
+  const { status, stderr, stdout } = stored<{ status: number; stderr: string; stdout: string }>(
+    this,
+    'projectResult',
+  );
+  assert.equal(status, 0, stderr);
+  const worktree = join(repo, '.claude', 'worktrees', step);
+  const commit = git(worktree, 'rev-parse', 'HEAD');
+  assert.deepEqual(JSON.parse(stdout), {
+    status: 'prepared',
+    worktree,
+    branch,
+    base_commit: base,
+    prepared_commit: commit,
+    initialized_reflection: true,
+  });
+  assert.equal(git(worktree, 'branch', '--show-current'), branch);
+  assert.equal(git(worktree, 'status', '--porcelain'), '');
+  assert.equal(git(worktree, 'diff', '--name-status', base, 'HEAD'), 'A\treflection/errors.json');
+  assert.deepEqual(JSON.parse(readFileSync(join(worktree, 'reflection/errors.json'), 'utf8')), {
+    version: 1,
+    reflected: [],
+    provenance: [],
+    entries: [],
+  });
+});
+
+Then('project setup refuses {string} without creating a worktree', function (diagnostic: string) {
+  const repo = stored<string>(this, 'projectRepo');
+  const result = stored<{ status: number; stderr: string; stdout: string }>(this, 'projectResult');
+  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.stderr, 'prepare-project: ' + diagnostic + '\n');
+  assert.equal(result.stdout, '');
+  assert.equal(existsSync(join(repo, '.claude', 'worktrees', step)), false);
+});
+
+Then('the external checkout keeps its original commit and its original source file', function () {
+  const repo = stored<string>(this, 'projectRepo');
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), stored<string>(this, 'projectCommit'));
+  assert.equal(readFileSync(join(repo, 'index.js'), 'utf8'), source);
+});
+
+Given('the external project has a committed canonical reflection ledger', function () {
+  const repo = stored<string>(this, 'projectRepo');
+  const directory = join(repo, 'reflection');
+  mkdirSync(directory);
+  const content = readFileSync(join(ROOT, 'reflection/errors.json'), 'utf8');
+  writeFileSync(join(directory, 'errors.json'), content);
+  git(repo, 'add', 'reflection/errors.json');
+  git(
+    repo,
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@invalid',
+    'commit',
+    '--no-gpg-sign',
+    '-qm',
+    'Existing ledger',
+  );
+  this.state['projectCommit'] = git(repo, 'rev-parse', 'HEAD');
+  this.state['projectLedger'] = content;
+});
+
+Then('the new clean Step worktree reuses the original commit and reflection ledger', function () {
+  const repo = stored<string>(this, 'projectRepo');
+  const base = stored<string>(this, 'projectCommit');
+  const result = stored<{ status: number; stderr: string; stdout: string }>(this, 'projectResult');
+  assert.equal(result.status, 0, result.stderr);
+  const worktree = join(repo, '.claude', 'worktrees', step);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    status: 'prepared',
+    worktree,
+    branch,
+    base_commit: base,
+    prepared_commit: base,
+    initialized_reflection: false,
+  });
+  assert.equal(git(worktree, 'status', '--porcelain'), '');
+  assert.equal(readFileSync(join(worktree, 'reflection/errors.json'), 'utf8'), stored(this, 'projectLedger'));
+});

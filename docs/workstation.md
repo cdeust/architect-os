@@ -25,6 +25,20 @@ The [admission policy](../tools/runtime/admission.json) gives the current thresh
 
 `mkdir` refuses an existing path; do not replace it with `mkdir -p`. The parent directory must already exist. After installation, export the path printed by the installer in the shell where you will use Architect OS. To verify again without reinstalling dependencies, run `./aos -- npm run typecheck` from the installation.
 
+## Prepare a project for Step
+
+For a separate, trusted Git checkout, install and prepare a Step worktree in one command from the Architect OS **source checkout**:
+
+```sh
+sh scripts/install-workstation --project /absolute/path/to/project demo-feature
+```
+
+The last line reports the worktree path, base commit and prepared commit as JSON. The installer creates a new local `step/demo-feature` branch under the project's `.claude/worktrees/`. It preserves the source checkout's current branch, files and index. If the base commit has no reflection ledger, it adds the canonical empty `reflection/errors.json` in a single commit on the new branch. It never replaces an existing branch, worktree or ledger. It does not push, sign in, approve a Plan or issue a Step receipt.
+
+If the workstation runtime is already installed, export its physical path and run just the preparation from the same trusted launcher: `./aos -- node scripts/prepare-project.mjs /absolute/path/to/project demo-feature`. Use a new Step name instead of overwriting an existing branch. Project setup refuses partial clones, submodules, custom Git filters and a redirected worktree directory; it does not adopt these configurations automatically. If Git fails after creating the worktree, inspect it before removing it or retrying with a new name.
+
+This option needs a source checkout; the [preview bundle](preview-bundle.md) stops at Plan. Once prepared, use [Plan and the separate admission command](plan.md#issue-the-step-admission-receipt) before running Step.
+
 ## If the check stops
 
 - **`RUNTIME_NODE_MISSING` or `RUNTIME_NODE_UNSUPPORTED`:** check the first executable in the trusted location list and compare its version with `.nvmrc`. Changing only `PATH` does not fix the host check.
