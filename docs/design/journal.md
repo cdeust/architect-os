@@ -5203,4 +5203,3 @@ Stryker 10.1.1 a été joué avec la configuration de la porte, restreint aux li
 - Cette section est renumérotée §129, le préfixe d'octets de `docs/design/journal.md` est vérifié identique à `origin/main`, et `docs/diagrams/architecture.svg` place « Prompt specimens · next » en colonne droite selon les règles de PR #162 (`architecture-loop.py` et rendu `rsvg-convert -w 1400` sans chevauchement).
 
 **Preuves sur l'arbre final.** `typecheck`, `format:check` et `arch` (478 modules, 0 violation) passent. `cucumber-js --profile replay` passe `packages/sandbox/features` (2 777/2 777), `tools/deliver/features` (876/876), `features/arch` et `features/descriptive` (951/951, dont `isolation-diagram.feature` 44/44). Stryker sur les lignes changées de `packages/sandbox/src/step-tool.ts` (lignes 289–349, 875–876) : 43 mutants, 43 tués, 0 survivant, 0 timeout (100 %) ; rejeu indépendant (`replayAll`) : 43/43 confirmés, 0 divergence.
-
