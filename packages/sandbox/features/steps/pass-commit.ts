@@ -390,16 +390,18 @@ async function play(world: SandboxWorld, name: string, build: (worktree: string)
   const store = new FileStepStore(() => {
     mkdirSync(outputs.retained, { recursive: true });
     mkdirSync(outputs.streams, { recursive: true });
-    return outputs;
+    return { ...outputs, run: 'r0fixture' };
   });
+  const emptyErrorBase = `${JSON.stringify({ version: 1, reflected: [], provenance: [], entries: [] }, null, 2)}\n`;
   const deps: StepDependencies = {
     folderArguments: [folder],
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
-    readSource: () => undefined,
+    readSource: (path) => (path === 'reflection/errors.json' ? emptyErrorBase : undefined),
     readRunnerFile: () => undefined,
     writeFile: (path, content) => writeFileSync(path, content),
     store,
     streams: () => outputs.streams,
+    run: (stepName) => store.run(stepName),
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
     session,
     builder: new ClaudeBuilder(session),

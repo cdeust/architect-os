@@ -165,3 +165,6 @@ Feature: The StepStore port: what a Step retains, behind a port
     When the Step "store" is reserved in the step store
     Then the stream directory of the Step "store" is the one of the run
     And the stream directory of the Step "other" is refused with "STEP_NOT_RESERVED"
+
+    And the run of the Step "store" is the name of the admitted run
+    And the run of the Step "other" is refused with "STEP_NOT_RESERVED"

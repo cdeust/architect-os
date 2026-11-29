@@ -43,6 +43,24 @@ Feature: the descriptive files of the sessions: the build, review, scout and fre
       | no quotation copied character for character              |
       | no word that the host throws away what it does not find  |
 
+  Scenario: the committed reflection prompt says it changes nothing, that the host alone writes the base, reads data, and that what is not checked is thrown away
+    When I read the committed reflection prompt
+    Then the reflection prompt checks pass
+
+  Scenario Outline: a broken copy of the reflection prompt is rejected: <defect>
+    When I break a copy of the reflection prompt with <defect>
+    Then the reflection prompt checks fail
+
+    Examples:
+      | defect                                                  |
+      | an empty prompt                                         |
+      | blanks only                                             |
+      | no promise to change nothing                            |
+      | no word that the host alone writes the base             |
+      | no reading as data                                      |
+      | no word that the host throws away an unchecked proposal |
+      | no word that a person reads a check first               |
+
   Scenario: the committed verdict schema has exactly the verdicts, levels and required keys
     When I read the committed review verdict schema
     Then the review verdict schema checks pass

@@ -58,6 +58,30 @@ def install(archive_hash):
             dst.chmod(0o555)
 
 
+# What the Builder may never write in its worktree: the git metadata, the configurations of the clients, what the
+# host publishes of each Step (steps/) and the base of errors only the host writes (reflection/,
+# docs/design/orchestration-fable-5-2.md, §4). The same list as the denied writes of the SRT profile builder.
+RESERVED = (".git", ".claude", ".codex", "steps", "reflection")
+# A missing configuration directory is bound empty and read-only; a missing Step archive or base refuses the build:
+# the host prepares steps/ and reads the base before any session, so their absence is an anomaly.
+BOUND_EMPTY = (".claude", ".codex")
+
+
+def reserved_binds(work, empty):
+    binds = []
+    for name in RESERVED:
+        path = work / name
+        if path.is_symlink():
+            raise ValueError("reserved symlink")
+        if path.exists():
+            binds += ["--ro-bind", str(path), str(path)]
+        elif name in BOUND_EMPTY:
+            binds += ["--ro-bind", empty, str(path)]
+        else:
+            raise ValueError("reserved path missing")
+    return binds
+
+
 def build():
     if os.getuid() != 65534 or os.getgid() != 65534 or os.getgroups():
         raise ValueError("guest uid")
@@ -122,21 +146,9 @@ def build():
             str(prompt),
             str(prompt),
         ]
-        for name in (".git", ".claude", ".codex", "steps"):
-            path = work / name
-            if path.is_symlink():
-                raise ValueError("reserved symlink")
-            if path.exists():
-                command += ["--ro-bind", str(path), str(path)]
-            elif name in (".claude", ".codex"):
-                # A missing configuration directory must not become writable during the session.
-                command += [
-                    "--ro-bind",
-                    "/var/empty" if Path("/var/empty").is_dir() else str(KIT / "empty"),
-                    str(path),
-                ]
-            else:
-                raise ValueError("reserved path missing")
+        command += reserved_binds(
+            work, "/var/empty" if Path("/var/empty").is_dir() else str(KIT / "empty")
+        )
         command += [
             "--chdir",
             str(work),

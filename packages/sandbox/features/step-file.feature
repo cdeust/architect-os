@@ -240,6 +240,22 @@ Feature: step.json, the descriptive file of a step
       | a check limit of 7201 |
       | a non-integer check limit |
       | a check without a limit |
+      | a tag twice |
+      | nine tags |
+      | a tag with an upper-case letter |
+      | a tag of 33 characters |
+      | tags that is not a list |
+      | a reflection without a limit |
+      | a reflection effort not in the list |
+      | an unknown key in the reflection |
+
+  Scenario: two equal tags are refused, and the refusal says so
+    When I break a copy of the step file example with a tag twice
+    Then parsing the broken step file fails with "tags: duplicate tag"
+
+  Scenario: a step file may carry eight tags of 32 characters and the session of its reflection
+    When I parse the step file example with eight tags and a reflection
+    Then the step file keeps its eight tags and its reflection
 
   Scenario: A Step accepts only the supported model and effort for its builder
     Then the Step file binds the provider, model and effort of a subscription build

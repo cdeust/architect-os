@@ -32,6 +32,7 @@
         "${worktree}/.claude/settings.json",
         "${worktree}/.claude/settings.local.json",
         "${worktree}/steps",
+        "${worktree}/reflection",
         "${config}/settings.json",
         "/tmp/claude",
         "/private/tmp/claude",
@@ -99,7 +100,8 @@
           "Edit(/${repo}/.git/hooks/**)",
           "Edit(/${repo}/.git/config)",
           "Edit(/${worktree}/.claude/**)",
-          "Edit(/${worktree}/steps/**)"
+          "Edit(/${worktree}/steps/**)",
+          "Edit(/${worktree}/reflection/**)"
         ]
       }
     },

@@ -52,6 +52,8 @@ import {
   type StepDependencies,
   type ToolFile,
 } from '../../src/step-tool.js';
+import type { DataTable } from '@cucumber/cucumber';
+import { baseFromRows, written } from './error-base.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 interface Call {
@@ -176,7 +178,13 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
     calls: [],
-    behaviours: { 'code.json': {}, 'review.json': {}, 'scout.json': {}, 'fresh.json': {} },
+    behaviours: {
+      'code.json': {},
+      'review.json': {},
+      'scout.json': {},
+      'fresh.json': {},
+      'reflect.json': {},
+    },
     stage: inMemoryFreshStage('/the/run/tmp/fresh/demo'),
     staged: [],
     stageWrites: 0,
@@ -187,7 +195,10 @@ const newStepFolder = (world: SandboxWorld, name: string) => {
     checks: newPhase(),
     checkCalls: [],
     clock: 0,
-    source: new Map(),
+    // The committed base of errors: empty, so that every brief is the one it was before the base.
+    source: new Map([
+      ['reflection/errors.json', readFileSync(join(PKG, '..', '..', 'reflection', 'errors.json'), 'utf8')],
+    ]),
     published: new Map(),
     taken: new Set(),
     prepared: [],
@@ -444,6 +455,36 @@ Given('the step folder holds the questions of the scouts {string}', function (na
   }
 });
 
+Given('the step file of the step is tagged {string}', function (tags: string) {
+  const file = join(step(this).folder, 'step.json');
+  const policy = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  writeFileSync(file, JSON.stringify({ ...policy, tags: tags.split(' ') }));
+});
+
+Given('the worktree of the step holds a base of errors whose entries are:', function (table: DataTable) {
+  step(this).source.set('reflection/errors.json', written(baseFromRows(table.hashes())));
+});
+
+Given('the worktree of the step holds no base of errors', function () {
+  step(this).source.delete('reflection/errors.json');
+});
+
+Then(
+  'the published inputs of the step {string} are its brief, its step file and its question {string}, as read',
+  function (name: string, scout: string) {
+    const s = step(this);
+    const files = s.published.get(name)!;
+    assert.deepEqual(Object.keys(files).sort(), [
+      'brief.md',
+      'record.json',
+      `scout.${scout}.md`,
+      'step.json',
+    ]);
+    for (const file of ['brief.md', 'step.json', `scout.${scout}.md`])
+      assert.equal(files[file], readFileSync(join(s.folder, file), 'utf8'), file);
+  },
+);
+
 Given('the worktree of the step holds the file {string}:', function (path: string, content: string) {
   step(this).source.set(path, content);
 });
@@ -516,7 +557,7 @@ const start = (s: Step, args: string): Promise<void> => {
     mkdirSync(s.outputs.retained);
     for (const file of s.retainedBefore ?? []) writeFileSync(join(s.outputs.retained, file), 'there before');
     mkdirSync(s.outputs.streams);
-    return s.outputs;
+    return { ...s.outputs, run: 'r0fixture' };
   });
   const deps: StepDependencies = {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
@@ -526,6 +567,7 @@ const start = (s: Step, args: string): Promise<void> => {
     writeFile: (path, content) => writeFileSync(path, content),
     store,
     streams: (name) => store.streams(name),
+    run: (name) => store.run(name),
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
     check: async (command, limitSeconds, inputs) => {
       s.checkCalls.push({ command, limitSeconds, ...(inputs === undefined ? {} : { inputs }) });
@@ -604,7 +646,8 @@ const start = (s: Step, args: string): Promise<void> => {
     builder: s.fixtureBuilder ?? new ClaudeBuilder((...args) => deps.session(...args)),
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
       s.calls.push({ tool, argv, brief, limitSeconds });
-      const phase = tool === 'code.json' || tool === 'fresh.json' ? undefined : s.phases[tool];
+      const phase =
+        tool === 'code.json' || tool === 'fresh.json' || tool === 'reflect.json' ? undefined : s.phases[tool];
       const n = s.calls.filter((call) => call.tool === tool).length;
       const own = { ...s.behaviours[tool], ...phase?.behaviours.get(n) };
       if (phase !== undefined) {

@@ -57,16 +57,21 @@ const argumentSchema = () =>
     .max(300)
     .regex(/^[^\0\n\r]*$/);
 
+/** Un contrôle : un nom, un argv et une limite ; celui d'une étape, et celui qu'une erreur vue deux fois porte. */
+export const checkSchema = () =>
+  z.strictObject({
+    name: nameSchema(),
+    command: z.array(argumentSchema()).min(1).max(32),
+    limitSeconds: z.number().int().min(1).max(7200),
+  });
+
+/** Une étiquette de portée : celles d'une étape choisissent les entrées de la base d'erreurs qui la concernent. */
+export const tagSchema = () => z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+
 /** Les contrôles de l'étape (§13, O.3c) : au plus 8, chacun un nom (unique parmi eux), un argv et une limite. */
 const checksSchema = () =>
   z
-    .array(
-      z.strictObject({
-        name: nameSchema(),
-        command: z.array(argumentSchema()).min(1).max(32),
-        limitSeconds: z.number().int().min(1).max(7200),
-      }),
-    )
+    .array(checkSchema())
     .max(8)
     .refine((checks) => duplicated(checks).length === 0, {
       error: (issue) => `duplicate check name: ${duplicated(issue.input as { name: string }[]).join(', ')}`,
@@ -129,6 +134,14 @@ const stepPolicySchema = () =>
     freshInputs: freshInputsSchema().optional(),
     reviews: namedSessions('review'),
     parallel: z.number().int().min(1).max(8).default(2),
+    // Les étiquettes de l'étape (au plus 8, chacune une fois) et la session de réflexion (`npm run reflect`), qui lit
+    // l'étape si elle est refusée. Absentes des dossiers d'avant la base d'erreurs, qui restent rejouables.
+    tags: z
+      .array(tagSchema())
+      .max(8)
+      .refine((tags) => new Set(tags).size === tags.length, { error: 'duplicate tag' })
+      .optional(),
+    reflection: sessionSchema().optional(),
   });
 /**
  * Ce que Plan ajoute à la politique, et qu'une politique ne peut pas nommer : les tickets et les critères
