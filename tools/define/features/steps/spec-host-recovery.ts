@@ -106,6 +106,7 @@ Then('the Spec host verifies the {string} terminal projection', async function (
         plan_step: 'audit',
         prd_context: undefined,
         request_size: undefined,
+        cortex_enabled: false,
       });
       return json({ run_id: run });
     }

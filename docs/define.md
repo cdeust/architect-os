@@ -16,7 +16,7 @@ The data feeds the [Plan command](plan.md). The operator supplies launcher polic
 
 ## Drive Spec planning
 
-The admitted host library `runSpecPlanning` can drive a compatible pinned bundle over stdio with an injected model dispatcher and a private journal. Its terminal artifacts are `define.json` and `reviewed-plan.json`. Give those files to Plan for an independently reviewed preview. The replay uses controlled dispatchers. The plain checkpoint readers above can be run independently of this host library.
+The admitted host library `runSpecPlanning` can drive a compatible pinned bundle over stdio with an injected model dispatcher and a private journal. This host explicitly starts the producer with Cortex disabled and refuses older bundles that do not declare that capability; it does not supply or fabricate Cortex results. Its terminal artifacts are `define.json` and `reviewed-plan.json`. Give those files to Plan for an independently reviewed preview. The replay uses controlled dispatchers. The plain checkpoint readers above can be run independently of this host library.
 
 ## Recorded pilot
 

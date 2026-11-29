@@ -253,7 +253,13 @@ export async function driveSpec(
     host.save(state);
     const { feature_description, plan_step, prd_context, request_size } = config;
     state.run_id = runId(
-      await host.call('start_pipeline', { feature_description, plan_step, prd_context, request_size }),
+      await host.call('start_pipeline', {
+        feature_description,
+        plan_step,
+        prd_context,
+        request_size,
+        cortex_enabled: false,
+      }),
     );
     host.save(state);
   }

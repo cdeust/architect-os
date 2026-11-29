@@ -24,6 +24,10 @@ async function serve() {
       result = {
         tools: [
           {
+            name: 'start_pipeline',
+            inputSchema: { type: 'object', properties: { cortex_enabled: { type: 'boolean' } } },
+          },
+          {
             name: 'get_pipeline_state',
             inputSchema: { type: 'object', properties: { format: { type: 'string', enum: formats } } },
           },
@@ -35,7 +39,7 @@ async function serve() {
       let body;
       switch (name) {
         case 'start_pipeline':
-          appendFileSync('spec-started', 'started\n');
+          appendFileSync('spec-started', JSON.stringify(args) + '\n');
           body = { run_id };
           break;
         case 'get_pipeline_state': {

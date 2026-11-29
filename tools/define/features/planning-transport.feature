@@ -40,3 +40,6 @@ Feature: Host the pinned planning server over MCP stdio
       | projection       |
       | define_handoff_v1 |
       | reviewed_plan_v1  |
+
+  Scenario: An unconfigured memory service is not required by the reviewed planning host
+    Then the planning transport refuses a producer that cannot disable Cortex

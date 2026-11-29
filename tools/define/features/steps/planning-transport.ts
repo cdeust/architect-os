@@ -165,6 +165,7 @@ Then(
         });
       });
       assert.deepEqual(calls, ['authorize', 'invoke']);
+      assert.equal(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')).cortex_enabled, false);
       const result = JSON.parse(readFileSync(join(directory, 'submitted.ndjson'), 'utf8'));
       assert.deepEqual(result.responses, [
         { invocation_id: 'first', raw_text: 'checked', model_receipt: p.config.drafter.route },
@@ -222,3 +223,21 @@ Then(
     }
   },
 );
+
+Then('the planning transport refuses a producer that cannot disable Cortex', async () => {
+  const p = plugin();
+  try {
+    const edited = readFileSync(p.bundle, 'utf8').replace('cortex_enabled:', 'unknown_field:');
+    writeFileSync(p.bundle, edited);
+    p.config.bundle_sha256 = createHash('sha256').update(edited).digest('hex');
+    await assert.rejects(
+      withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+        call('start_pipeline', { cortex_enabled: false }),
+      ),
+      { message: 'SPEC_OPTIONAL_CORTEX_UNAVAILABLE' },
+    );
+    assert.equal(existsSync(join(p.home, 'spec-started')), false);
+  } finally {
+    p.dispose();
+  }
+});

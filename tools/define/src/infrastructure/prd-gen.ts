@@ -113,6 +113,10 @@ export async function withPlanningSpec<T>(
           !formats.includes('reviewed_plan_v1')
         )
           throw Error('SPEC_REVIEWED_PROJECTION_UNAVAILABLE');
+        const start = tools.find((tool) => tool.name === name);
+        const cortex = start?.inputSchema.properties?.['cortex_enabled'];
+        if (typeof cortex !== 'object' || cortex === null || !('type' in cortex) || cortex.type !== 'boolean')
+          throw Error('SPEC_OPTIONAL_CORTEX_UNAVAILABLE');
       }
       const response = await client.request(
         {
