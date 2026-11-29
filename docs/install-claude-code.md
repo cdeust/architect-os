@@ -5,10 +5,17 @@ This is a repository-hosted marketplace. It is not the Anthropic directory and i
 ## Install and verify
 
 1. Install the [Architect OS host](../README.md#quick-start) from a trusted revision. Keep the launcher outside any target worktree and export its admitted `ARCHITECT_OS_RUNTIME_ROOT` in the shell from which you start Claude Code.
-2. In Claude Code (tested on 2.1.332), run once the marketplace is on the default branch:
+2. In a Claude Code session (2.1.275 or later; tested on 2.1.332), run:
 
    ```text
    /plugin install architect-os --marketplace cdeust/architect-os
+   ```
+
+   To register and install separately from a terminal:
+
+   ```sh
+   claude plugin marketplace add cdeust/architect-os
+   claude plugin install architect-os@architect-os
    ```
 
    For a checked-out revision, use `claude plugin marketplace add /absolute/path/to/checkout`, then `claude plugin install architect-os@architect-os`. To test a review revision without cloning the marketplace, add it with `claude plugin marketplace add 'cdeust/architect-os#<reviewed-commit-sha>'`, then use the same install command. Use a separate Claude profile for this test. See the [Claude Code marketplace documentation](https://code.claude.com/docs/en/plugins/create-marketplace).
