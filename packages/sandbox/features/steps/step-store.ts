@@ -207,7 +207,18 @@ const artifacts = (): [StepArtifactKind, string | undefined, string, string][] =
   ],
   ['check', 'types', json(check(0)), json(check(null))],
   ['review.brief', undefined, 'Review it.\n', 'again'],
+  ['review.dimension', 'general', 'Review it with rubric.\n', 'again'],
   ['review.measure', 'general', json(measure()), json(measure({ stopped: true }))],
+  [
+    'review.replay',
+    'general',
+    json([
+      { finding: 1, command: ['npx', 'cucumber-js'], exitCode: 1, stopped: false, cut: false, output: '' },
+    ]),
+    json([
+      { finding: 2, command: ['npx', 'cucumber-js'], exitCode: 2, stopped: false, cut: false, output: '' },
+    ]),
+  ],
   ['review.verdict', 'general', json(verdict), json({ invalid: 'la session n’a pas abouti' })],
 ];
 
@@ -367,7 +378,9 @@ Then('every artifact of the Step is a file of mode 0600 named as npm run step na
     'fresh.measure.json',
     'fresh.runner.json',
     'review.brief.md',
+    'review.general.brief.md',
     'review.general.measure.json',
+    'review.general.replay.json',
     'review.general.verdict.json',
     'scout.files.facts.json',
     'scout.files.measure.json',

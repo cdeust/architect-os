@@ -1,6 +1,24 @@
 import { z } from 'zod';
 import { rejection } from './scout-facts.js';
 
+/**
+ * Les niveaux d'un constat. `correctness` : un défaut de fonctionnement, rendu avec le scénario qui échoue ; `rule` : un
+ * refus de la barre du dépôt ou d'un plancher de sécurité, qu'aucun scénario ne reproduit ; `contradiction` : une
+ * décision écrite contredite ; `proposal` : une préférence, qui ne bloque jamais.
+ */
+export function findingLevels() {
+  return ['correctness', 'rule', 'contradiction', 'proposal'] as const;
+}
+export type FindingLevel = ReturnType<typeof findingLevels>[number];
+
+/** Une ligne citée : 1 à 300 caractères, sans saut de ligne ni retour chariot. */
+const quoted = () =>
+  z
+    .string()
+    .min(1)
+    .max(300)
+    .regex(/^[^\r\n]*$/);
+
 /** Au plus dix lignes citées, chacune un fichier, une ligne et le texte d'une seule ligne que l'hôte y retrouve. */
 function proofs() {
   return z
@@ -8,11 +26,7 @@ function proofs() {
       z.strictObject({
         file: z.string().min(1).max(300),
         line: z.number().int().min(1),
-        quote: z
-          .string()
-          .min(1)
-          .max(300)
-          .regex(/^[^\r\n]*$/),
+        quote: quoted(),
       }),
     )
     .max(10);
@@ -23,11 +37,20 @@ export const ReviewVerdictSchema = z.strictObject({
   verdict: z.enum(['accept', 'request_changes']),
   findings: z.array(
     z.strictObject({
-      level: z.enum(['correctness', 'contradiction', 'proposal']),
+      level: z.enum(findingLevels()),
       file: z.string(),
       line: z.number().int(),
       quote: z.string(),
       reason: z.string(),
+      // Le scénario qui échoue : la ligne de son titre dans un fichier `.feature`, et l'étape qui échoue, telle qu'elle
+      // est écrite. Exigé d'un constat `correctness` ; l'hôte le cherche dans le worktree (`findingsReplays`).
+      scenario: z
+        .strictObject({
+          file: z.string().min(1).max(300),
+          line: z.number().int().min(1),
+          step: quoted(),
+        })
+        .optional(),
     }),
   ),
   not_checked: z.array(z.string()),
@@ -56,12 +79,12 @@ export type ReviewVerdict = z.infer<typeof ReviewVerdictSchema>;
 export const parseReviewVerdict = (raw: unknown): ReviewVerdict => ReviewVerdictSchema.parse(raw);
 
 /**
- * Un verdict qui contredit ses propres constats bloque : `accept` avec un constat de correction ou de contradiction,
+ * Un verdict qui contredit ses propres constats bloque : `accept` avec un constat qui n'est pas une proposition,
  * avec un critère d'acceptation qui n'est pas satisfait, ou avec un écart déclaré que la revue n'a pas vérifié.
  */
 export const blocks = (verdict: ReviewVerdict): boolean =>
   verdict.verdict === 'request_changes' ||
-  verdict.findings.some((finding) => finding.level === 'correctness' || finding.level === 'contradiction') ||
+  verdict.findings.some((finding) => finding.level !== 'proposal') ||
   verdict.criteria.some((criterion) => criterion.status !== 'met') ||
   verdict.claims.some((claim) => claim.status !== 'verified');
 
@@ -137,4 +160,116 @@ export function renderAcceptance(ids: readonly string[]): string {
     ...ids.map((id) => `- ${JSON.stringify(id)}`),
     '',
   ].join('\n');
+}
+
+/** Un scénario cité par un constat. */
+export type CitedScenario = NonNullable<ReviewVerdict['findings'][number]['scenario']>;
+
+/**
+ * Le titre d'un scénario Gherkin, et ce qui clôt son corps : le titre suivant, ou une règle, dont la description est un
+ * texte libre. Un fond ne suit un scénario qu'après une règle, et une étiquette précède un titre : ni l'un ni l'autre
+ * ne clôt un corps plus tôt.
+ */
+const scenarioTitle = (text: string): boolean =>
+  /^(Scenario|Scenario Outline|Scenario Template|Example):/.test(text);
+const bodyEnd = (text: string): boolean => scenarioTitle(text) || text.startsWith('Rule:');
+
+/**
+ * Pourquoi l'hôte ne retrouve pas un scénario cité, ou `undefined` s'il le retrouve : un fichier `.feature` du worktree
+ * (le chemin passe par la même garde que les citations), dont la ligne citée est le titre d'un scénario, et dont le
+ * corps porte l'étape citée, mot pour mot, une ligne à elle seule. Juger que l'étape échoue reste au relecteur ; l'hôte
+ * établit que le scénario existe.
+ */
+export function scenarioRejection(
+  scenario: CitedScenario,
+  read: (path: string) => string | undefined,
+): string | undefined {
+  if (!scenario.file.endsWith('.feature')) return 'pas un fichier .feature';
+  if (!/^(Given|When|Then|And|But|\*) \S/.test(scenario.step)) return 'pas une étape Gherkin';
+  const title = rejection({ file: scenario.file, line: scenario.line, quote: '' }, read);
+  if (title !== undefined) return title;
+  // Le fichier est lu : `rejection` l'a trouvé et la ligne y est.
+  const lines = (read(scenario.file) as string).split('\n').map((text) => text.trim());
+  if (!scenarioTitle(lines[scenario.line - 1] as string)) return 'pas un titre de scénario à cette ligne';
+  for (const text of lines.slice(scenario.line)) {
+    if (bodyEnd(text)) break;
+    if (text === scenario.step) return undefined;
+  }
+  return 'étape absente du scénario';
+}
+
+/** Ce que l'hôte sait pour juger les constats d'un verdict. */
+export interface FindingsContext {
+  /** Les niveaux que la grille de la revue admet ; tous, sans grille. */
+  readonly levels: readonly FindingLevel[];
+  readonly read: (path: string) => string | undefined;
+  /** Le chemin d'un fichier, relatif à la racine du worktree, tel que le système de fichiers le nomme ; `undefined` s'il n'y est pas. */
+  readonly locate: (path: string) => string | undefined;
+}
+
+/** Un scénario que l'hôte rejoue : le constat qui le cite (de 1), et le seul argument ajouté au lanceur, `fichier:ligne`. */
+export interface Replay {
+  readonly finding: number;
+  readonly target: string;
+}
+
+/**
+ * Un chemin que l'hôte passe au lanceur : des lettres, chiffres, `_`, `.`, `-` et `/`, sans `-` en tête ni segment `..`
+ * ni segment `.git` (quelle que soit la casse), fini par `.feature`. Ni deux-points, ni blanc, ni guillemet :
+ * l'argument `fichier:ligne` ne se lit que d'une façon, et aucun ne passe pour une option.
+ */
+function replayable(path: string): boolean {
+  return (
+    /^[A-Za-z0-9_][A-Za-z0-9_./-]*\.feature$/.test(path) &&
+    path.split('/').every((segment) => segment !== '..' && segment.toLowerCase() !== '.git')
+  );
+}
+
+/**
+ * Les constats d'un verdict, jugés sans lancer de processus : un refus par un nom, ou les scénarios cités à rejouer.
+ * Refusés : un niveau que la grille n'admet pas (`REVIEW_LEVEL_OUT_OF_DIMENSION`), un constat de correction sans scénario
+ * (`REVIEW_SCENARIO_REQUIRED`), un scénario que l'hôte ne retrouve pas ou ne sait pas nommer (`REVIEW_SCENARIO_NOT_FOUND`),
+ * un chemin qui ne peut pas devenir un argument sûr (`REVIEW_SCENARIO_UNSAFE`), et plus de `cap` scénarios à rejouer
+ * (`REVIEW_REPLAY_CAP`). Le cap est vérifié avant tout rejeu.
+ */
+export function findingsReplays(
+  verdict: ReviewVerdict,
+  context: FindingsContext,
+  cap: number,
+): { refused: string } | { replays: Replay[] } {
+  const replays: Replay[] = [];
+  for (const [index, finding] of verdict.findings.entries()) {
+    const at = `constat ${index + 1}`;
+    if (!context.levels.includes(finding.level))
+      return { refused: `${at} : REVIEW_LEVEL_OUT_OF_DIMENSION (${finding.level})` };
+    const { scenario } = finding;
+    if (scenario === undefined) {
+      if (finding.level === 'correctness') return { refused: `${at} : REVIEW_SCENARIO_REQUIRED` };
+      continue;
+    }
+    if (!replayable(scenario.file)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
+    const missing = scenarioRejection(scenario, context.read);
+    if (missing !== undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (${missing})` };
+    const located = context.locate(scenario.file);
+    if (located === undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé)` };
+    if (!replayable(located)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
+    replays.push({ finding: index + 1, target: `${located}:${scenario.line}` });
+  }
+  if (replays.length > cap) return { refused: `REVIEW_REPLAY_CAP (${replays.length} > ${cap})` };
+  return { replays };
+}
+
+/**
+ * Ce que l'hôte conclut du rejeu d'un scénario cité : `undefined` s'il a échoué (code non nul, sans arrêt) ; sinon un
+ * refus nommé. Réussi, il n'est pas le scénario qui échoue (`REVIEW_SCENARIO_PASSED`) ; arrêté par sa limite, fini sur un
+ * signal, ou jamais lancé faute de lanceur, il n'a pas été joué jusqu'au bout (`REVIEW_SCENARIO_NOT_RUN`).
+ */
+export function replayRefusal(
+  finding: number,
+  outcome: { exitCode: number | null; stopped: boolean } | undefined,
+): string | undefined {
+  const at = `constat ${finding}`;
+  if (outcome === undefined) return `${at} : REVIEW_SCENARIO_NOT_RUN (aucun lanceur)`;
+  if (outcome.stopped || outcome.exitCode === null) return `${at} : REVIEW_SCENARIO_NOT_RUN`;
+  return outcome.exitCode === 0 ? `${at} : REVIEW_SCENARIO_PASSED` : undefined;
 }

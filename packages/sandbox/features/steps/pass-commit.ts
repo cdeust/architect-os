@@ -397,6 +397,7 @@ async function play(world: SandboxWorld, name: string, build: (worktree: string)
     folderArguments: [folder],
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => (path === 'reflection/errors.json' ? emptyErrorBase : undefined),
+    locateSource: () => undefined,
     readRunnerFile: () => undefined,
     writeFile: (path, content) => writeFileSync(path, content),
     store,

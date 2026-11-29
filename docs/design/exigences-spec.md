@@ -105,7 +105,7 @@ Le diff sémantique de Spec dépendait de son graphe de code ; architect-os n'en
 - la porte joue les scénarios, la mutation et la garde d'architecture, ce qui n'en tient pas lieu ;
 - la revue de sécurité par Claude, qui arrive dans la CI par une autre PR (workspace claude-security-review), est une revue par un modèle, pas une analyse statique.
 
-Il faudrait un analyseur statique épinglé (par exemple CodeQL pour TypeScript, ou Semgrep avec des règles versionnées), lancé à chaque PR, dont un constat bloque, et une dimension de revue `security` dans `step.json`, prévue en O.3d.
+Il faudrait un analyseur statique épinglé (par exemple CodeQL pour TypeScript, ou Semgrep avec des règles versionnées), lancé à chaque PR, dont un constat bloque, et une dimension de revue `security` dans `step.json`. Cette dimension est construite le 27 novembre 2026 (journal §123) : une revue par un modèle avec sa grille, `rubrics/security.json` ; elle ne tient pas lieu de l'analyseur statique, qui reste à construire.
 
 ## 4. Conception de la troisième PR : ouvrir une pull request sur le dépôt cible (P2, P3, P4, P6)
 

@@ -69,6 +69,8 @@ Feature: The StepStore port: what a Step retains, behind a port
       | in-memory | of fresh check exiting with text        | fresh          | fresh-1 | a check exiting with "x"        | STEP_ARTIFACT_INVALID |
       | file      | of a verdict of an unknown verdict      | review.verdict | general | the JSON {"verdict":"maybe"}       | STEP_ARTIFACT_INVALID |
       | in-memory | of a verdict of an unknown verdict      | review.verdict | general | the JSON {"verdict":"maybe"}       | STEP_ARTIFACT_INVALID |
+      | file      | of a replay not a list                  | review.replay  | general | the JSON {}                        | STEP_ARTIFACT_INVALID |
+      | in-memory | of a replay not a list                  | review.replay  | general | the JSON {}                        | STEP_ARTIFACT_INVALID |
       | file      | of a kind of a session without its name | scout.facts    |         | the JSON {"invalid":"x"}        | STEP_ARTIFACT_INVALID |
       | in-memory | of a kind of a session without its name | scout.facts    |         | the JSON {"invalid":"x"}        | STEP_ARTIFACT_INVALID |
       | file      | of a kind one per Step with a name      | build.report   | x       | the text "report"               | STEP_ARTIFACT_INVALID |

@@ -657,3 +657,63 @@ Then('Step admission does not parse a review specimen with {string}', function (
   const { receipt, original } = reviewReplay(variant);
   assert.throws(() => requireStepAdmission(receipt, original), { name: 'ZodError' });
 });
+
+// O.3d: the proof of a review by dimension attests the rubric that review receives.
+function byDimension(): StepAdmissionSubject {
+  const base = subject();
+  return {
+    ...base,
+    step: {
+      ...base.step,
+      reviews: [
+        { ...base.step.reviews[0]!, name: 'secure', dimension: 'security' },
+        { ...base.step.reviews[0]!, name: 'whole', dimension: 'general' },
+      ],
+    },
+    launcher: { ...base.launcher, 'rubrics/security.json': 'Security rubric' },
+  };
+}
+
+Then('Step admission accepts a review by dimension whose proof attests its rubric', function () {
+  const original = byDimension();
+  const receipt = admittedFixture(original);
+  assert.equal(
+    receipt.payload.specimens.find((s) => s.role === 'review:secure')!.rubric_sha256,
+    sha('Security rubric'),
+  );
+  assert.equal('rubric_sha256' in receipt.payload.specimens.find((s) => s.role === 'review:whole')!, false);
+  assert.equal(requireStepAdmission(receipt, original), receipt.approved_sha256);
+});
+
+Then('Step admission refuses a review by dimension whose proof has {string}', function (discrepancy: string) {
+  const original = byDimension();
+  const receipt = admittedFixture(original);
+  const secure = receipt.payload.specimens.find((s) => s.role === 'review:secure')! as Record<
+    string,
+    unknown
+  >;
+  const whole = receipt.payload.specimens.find((s) => s.role === 'review:whole')! as Record<string, unknown>;
+  switch (discrepancy) {
+    case 'no rubric':
+      delete secure['rubric_sha256'];
+      break;
+    case 'another rubric':
+      secure['rubric_sha256'] = sha('Another rubric');
+      break;
+    case 'a rubric for a review without one': {
+      // In the order of the schema, on which the digest of the receipt is taken.
+      const { role, model, prompt_sha256, oracle_sha256, cases_sha256, results } = { ...whole };
+      for (const key of Object.keys(whole)) delete whole[key];
+      Object.assign(whole, { role, model, prompt_sha256, rubric_sha256: sha('Security rubric') });
+      Object.assign(whole, { oracle_sha256, cases_sha256, results });
+      break;
+    }
+    default:
+      assert.fail(discrepancy);
+  }
+  const payload = receipt.payload;
+  assert.throws(
+    () => requireStepAdmission({ ...receipt, approved_sha256: sha(JSON.stringify(payload)) }, original),
+    { message: 'STEP_ADMISSION_SPECIMENS_REQUIRED' },
+  );
+});

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ticketsSchema } from '@architect-os/contracts';
+import { reviewDimensionSchema } from './review-rubric.js';
 import { freshInputsMax } from './fresh-inputs.js';
 import { refusedPath } from './scout-facts.js';
 
@@ -29,20 +30,13 @@ const duplicated = (sessions: readonly { name: string }[]): string[] => [
   ),
 ];
 
+/** Une session nommée : un éclaireur, ou la base d'une revue. */
+const namedSession = () => sessionSchema().extend({ name: nameSchema() });
+
 /** Une liste de sessions nommées (revues ou éclaireurs), au plus 8, chaque nom une seule fois dans la liste. */
-const namedSessions = (kind: string) =>
+const namedSessions = <Item extends z.ZodType<{ name: string }>>(kind: string, item: Item) =>
   z
-    .array(
-      sessionSchema().extend({
-        name: nameSchema(),
-        ...(kind === 'review'
-          ? {
-              provider: z.literal('anthropic').optional(),
-              dimension: z.enum(['correctness', 'general']).optional(),
-            }
-          : {}),
-      }),
-    )
+    .array(item)
     .max(8)
     .refine((sessions) => duplicated(sessions).length === 0, {
       error: (issue) => `duplicate ${kind} name: ${duplicated(issue.input as { name: string }[]).join(', ')}`,
@@ -129,10 +123,26 @@ const stepPolicySchema = () =>
         effort: z.enum(['low', 'medium', 'high', 'xhigh']),
       }),
     ]),
-    scouts: namedSessions('scout'),
+    scouts: namedSessions('scout', namedSession()),
     checks: checksSchema(),
+    // Le rejeu des scénarios que citent les constats de correction (O.3d) : l'argv du lanceur, auquel l'hôte ajoute le
+    // seul argument `fichier:ligne`, la limite d'un rejeu et le nombre de rejeux qu'une revue peut demander.
+    replay: z
+      .strictObject({
+        command: z.array(argumentSchema()).min(1).max(32),
+        limitSeconds: z.number().int().min(1).max(7200),
+        maxPerReview: z.number().int().min(1).max(16),
+      })
+      .optional(),
     freshInputs: freshInputsSchema().optional(),
-    reviews: namedSessions('review'),
+    reviews: namedSessions(
+      'review',
+      namedSession().extend({
+        provider: z.literal('anthropic').optional(),
+        // La grille que la revue reçoit (`rubrics/<dimension>.json`) ; absente ou `general`, aucune.
+        dimension: reviewDimensionSchema().optional(),
+      }),
+    ),
     parallel: z.number().int().min(1).max(8).default(2),
     // Les étiquettes de l'étape (au plus 8, chacune une fois) et la session de réflexion (`npm run reflect`), qui lit
     // l'étape si elle est refusée. Absentes des dossiers d'avant la base d'erreurs, qui restent rejouables.

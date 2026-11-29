@@ -40,6 +40,11 @@ Feature: the review verdict contract
       | an empty evidence file       |
       | an evidence file of 301 characters |
       | eleven proofs for a criterion |
+      | a scenario without its step  |
+      | a scenario on line 0         |
+      | a scenario step on two lines |
+      | an empty scenario file       |
+      | an extra key in a scenario   |
       | a missing claims             |
       | an unknown claim status      |
       | a claim id that is not a claim id |
@@ -61,6 +66,7 @@ Feature: the review verdict contract
       | accept with a proposal only       | accept          | proposal                | false  |
       | accept with a correctness         | accept          | proposal,correctness    | true   |
       | accept with a contradiction       | accept          | contradiction           | true   |
+      | accept with a rule                | accept          | rule                    | true   |
       | request_changes                   | request_changes | proposal                | true   |
 
   Scenario: an evidence of 300 characters and ten proofs for a criterion parse
@@ -132,3 +138,83 @@ Feature: the review verdict contract
       - "AC-002"
       - "AC-001"
       """
+
+  Rule: the host finds the scenario that a correctness finding cites (O.3d)
+
+    Scenario Outline: the cited scenario <case>
+      Given the worktree feature "features/a.feature" of the verdict tests
+      Then the cited scenario "<file>" at line <line> with the step "<step>" is refused with: <reason>
+
+      Examples:
+        | case                                      | file               | line | step                            | reason                                 |
+        | is found by its title and its Then step   | features/a.feature | 3    | Then the sum is 3               | none                                   |
+        | is found by an And step                   | features/a.feature | 3    | And the log says Scenario: done | none                                   |
+        | is found by a But step                    | features/a.feature | 3    | But not the carry of Rule: one  | none                                   |
+        | is found by a star step past two keywords | features/a.feature | 3    | * it is logged                  | none                                   |
+        | is an outline found by its title          | features/a.feature | 9    | Then the sum is <sum>           | none                                   |
+        | is found by a Given step and past a table | features/a.feature | 16   | Then the list is sorted         | none                                   |
+        | is found by a Given step                  | features/a.feature | 16   | Given the list:                 | none                                   |
+        | is an indented example found by a When    | features/a.feature | 24   | When it is called twice         | none                                   |
+        | is a template found by its title          | features/a.feature | 27   | Then the template holds         | none                                   |
+        | is not a feature file                     | src/a.ts           | 1    | Then the sum is 3               | pas un fichier .feature                |
+        | has a step that is not Gherkin            | features/a.feature | 3    | the sum is 3                    | pas une étape Gherkin                  |
+        | has a step that only starts with Then     | features/a.feature | 3    | Thence the sum                  | pas une étape Gherkin                  |
+        | has a step without text                   | features/a.feature | 3    | Then                            | pas une étape Gherkin                  |
+        | has a keyword inside the step only        | features/a.feature | 3    | x Then the sum is 3             | pas une étape Gherkin                  |
+        | is in a file that is not there            | features/b.feature | 3    | Then the sum is 3               | fichier absent                         |
+        | is in a path into git                     | .git/a.feature     | 1    | Then the sum is 3               | chemin refusé                          |
+        | is past the end of the file               | features/a.feature | 40   | Then the sum is 3               | ligne absente                          |
+        | cites a step line as its title            | features/a.feature | 4    | Then the sum is 3               | pas un titre de scénario à cette ligne |
+        | cites a line that names Scenario inside   | features/a.feature | 5    | * it is logged                  | pas un titre de scénario à cette ligne |
+        | cites the step of the next scenario       | features/a.feature | 3    | Then the sum is <sum>           | étape absente du scénario              |
+        | cites a step that no scenario has         | features/a.feature | 3    | Given a calculator              | étape absente du scénario              |
+        | cites part of a step                      | features/a.feature | 3    | Then the sum                    | étape absente du scénario              |
+        | cites the description of a rule after it  | features/a.feature | 16   | Then the rule holds             | étape absente du scénario              |
+
+    Scenario Outline: the findings of a verdict <case>
+      Given the worktree feature "features/a.feature" of the verdict tests
+      Then the findings "<findings>" with the levels "<levels>" and a cap of <cap> give: <result>
+
+      Examples:
+        | case                                               | findings                          | levels                                  | cap | result                                                      |
+        | ask one replay for a found scenario                | correctness+scenario              | correctness,rule,contradiction,proposal | 1   | replay features/a.feature:3 for 1                            |
+        | ask a replay per cited scenario, in order          | proposal,correctness+scenario,proposal+scenario | correctness,proposal      | 2   | replay features/a.feature:3 for 2, features/a.feature:3 for 3 |
+        | ask none without a cited scenario                  | rule,proposal                     | correctness,rule,contradiction,proposal | 1   | no replay                                                   |
+        | are refused for a correctness finding without one  | proposal,correctness              | correctness,rule,contradiction,proposal | 1   | constat 2 : REVIEW_SCENARIO_REQUIRED                        |
+        | are refused for a level outside the rubric         | proposal,rule                     | correctness,proposal                    | 1   | constat 2 : REVIEW_LEVEL_OUT_OF_DIMENSION (rule)            |
+        | are refused for a scenario that is not there       | correctness+missing               | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
+        | are refused for a scenario cited by a proposal     | proposal+missing                  | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
+        | are refused for a scenario read but not located    | correctness+unlocated             | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé) |
+        | are refused for a path the disk names unsafely     | correctness+renamed               | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_UNSAFE                          |
+        | are refused past the cap, before any replay        | correctness+scenario,correctness+scenario | correctness,proposal            | 1   | REVIEW_REPLAY_CAP (2 > 1)                                   |
+        | ask replays up to the cap                          | correctness+scenario,correctness+scenario | correctness,proposal            | 2   | replay features/a.feature:3 for 1, features/a.feature:3 for 2 |
+
+    Scenario Outline: a cited path that cannot be one safe argument is refused before any read: <file>
+      Then the scenario file "<file>" is refused as unsafe before the worktree is read
+
+      Examples:
+        | file                       |
+        | features/a.feature:3       |
+        | features/a b.feature       |
+        | -x.feature                 |
+        | features/../a.feature      |
+        | features/.git/a.feature    |
+        | features/.GIT/a.feature    |
+        | features/a.feature;rm      |
+        | features/'a'.feature        |
+        | features/a.feat            |
+        | features/a.featurex        |
+        | /etc/a.feature             |
+        | features\a.feature         |
+
+    Scenario Outline: the replay of a cited scenario that <case>
+      Then the replay of finding 2 that ends with <outcome> is refused with: <reason>
+
+      Examples:
+        | case                         | outcome                  | reason                                         |
+        | failed is received           | the exit code 1          | none                                           |
+        | failed with 2 is received    | the exit code 2          | none                                           |
+        | passed is refused            | the exit code 0          | constat 2 : REVIEW_SCENARIO_PASSED             |
+        | was stopped is refused       | a stop at its limit      | constat 2 : REVIEW_SCENARIO_NOT_RUN            |
+        | ended on a signal is refused | a signal                 | constat 2 : REVIEW_SCENARIO_NOT_RUN            |
+        | had no runner is refused     | no runner                | constat 2 : REVIEW_SCENARIO_NOT_RUN (aucun lanceur) |

@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ticketsSchema } from '@architect-os/contracts';
+import { reviewDimensionSchema } from './review-rubric.js';
 import { codexModelSchema, type StepFile } from './step-file.js';
 import { freshInputsMax, freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
@@ -176,31 +177,58 @@ export function stepRecordSchema() {
       })
       .optional(),
     reviews: z.array(
-      z.strictObject({
-        name: z.string().regex(stepName()),
-        verdict: z.enum(['accept', 'request_changes', 'invalid']),
-        findings: seconds(),
-        // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
-        criteria: z
-          .array(
-            z.strictObject({
-              id: z.string().regex(/^AC-\d{1,9}$/),
-              status: z.enum(['met', 'unmet', 'not_established']),
-            }),
-          )
-          .min(1)
-          .optional(),
-        // Le statut de chaque écart déclaré qu'un verdict valide a rendu ; absent sans écart déclaré.
-        claims: z
-          .array(
-            z.strictObject({
-              id: z.string(),
-              status: z.enum(['verified', 'refuted', 'not_checked']),
-            }),
-          )
-          .min(1)
-          .optional(),
-      }),
+      z
+        .strictObject({
+          name: z.string().regex(stepName()),
+          // La dimension que `step.json` donne à la revue (O.3d) ; absente des revues qui n'en ont pas.
+          dimension: reviewDimensionSchema().optional(),
+          verdict: z.enum(['accept', 'request_changes', 'invalid']),
+          findings: seconds(),
+          // Le nombre de constats de chaque niveau d'un verdict valide, et combien citent un scénario que l'hôte a
+          // rejoué rouge ; seulement pour une revue qui a une dimension.
+          levels: z
+            .strictObject({
+              correctness: seconds(),
+              rule: seconds(),
+              contradiction: seconds(),
+              proposal: seconds(),
+            })
+            .optional(),
+          scenarios: seconds().optional(),
+          // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
+          criteria: z
+            .array(
+              z.strictObject({
+                id: z.string().regex(/^AC-\d{1,9}$/),
+                status: z.enum(['met', 'unmet', 'not_established']),
+              }),
+            )
+            .min(1)
+            .optional(),
+          // Le statut de chaque écart déclaré qu'un verdict valide a rendu ; absent sans écart déclaré.
+          claims: z
+            .array(
+              z.strictObject({
+                id: z.string(),
+                status: z.enum(['verified', 'refuted', 'not_checked']),
+              }),
+            )
+            .min(1)
+            .optional(),
+        })
+        .refine(
+          // Les comptes par niveau sont ceux des constats : leur somme est `findings`, et un scénario cité est celui
+          // d'un constat. Ils vont avec la dimension, et seulement avec un verdict valide.
+          ({ dimension, verdict, findings, levels, scenarios }) =>
+            levels === undefined
+              ? scenarios === undefined && (dimension === undefined || verdict === 'invalid')
+              : dimension !== undefined &&
+                verdict !== 'invalid' &&
+                // Stryker disable next-line ConditionalExpression: équivalent: un compte absent rend `scenarios <= findings` faux à la ligne suivante.
+                scenarios !== undefined &&
+                scenarios <= findings &&
+                Object.values(levels).reduce((sum, count) => sum + count, 0) === findings,
+        ),
     ),
     outcome: z.enum(['passed', 'refused']),
     // Les fichiers gardés sous `state/steps/<run>/<étape>/`, par leur empreinte : la réflexion ne lit que ceux-là.
