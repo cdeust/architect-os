@@ -92,29 +92,35 @@ const sessionFields = () => ({
 });
 
 const reviewSpecimen = () =>
-  z.strictObject({
-    ...sessionFields(),
-    tool: z.literal('review.json'),
-    /** Les critères d'acceptation que le verdict couvre, comme `acceptance` d'une étape. */
-    acceptance: z.array(criterionId()).min(1).optional(),
-    /** Les contrôles joués sous le profil `checker` avant la revue, comme ceux d'une étape : leur bloc suit le brief. */
-    checks: checksSchema().optional(),
-    expected: z.strictObject({
-      verdict: z.enum(['accept', 'request_changes']),
-      /** Chaque défaut est nommé par un constat de la revue sur son fichier, à une ligne de l'intervalle. */
-      defects: z
-        .array(
-          z.strictObject({
-            id: predicate('D'),
-            file: treeFile(),
-            lines: z.tuple([z.number().int().min(1), z.number().int().min(1)]),
-          }),
-        )
-        .min(1),
-      /** Le statut attendu de chaque critère, dans l'ordre de `acceptance`. */
-      criteria: z.array(z.strictObject({ id: criterionId(), status: criterionStatus() })).optional(),
-    }),
-  });
+  z
+    .strictObject({
+      ...sessionFields(),
+      tool: z.literal('review.json'),
+      /** Les critères d'acceptation que le verdict couvre, comme `acceptance` d'une étape. */
+      acceptance: z.array(criterionId()).min(1).optional(),
+      /** Les contrôles joués sous le profil `checker` avant la revue, comme ceux d'une étape : leur bloc suit le brief. */
+      checks: checksSchema().optional(),
+      expected: z.strictObject({
+        verdict: z.enum(['accept', 'request_changes']),
+        /** Chaque défaut est nommé par un constat de la revue sur son fichier, à une ligne de l'intervalle. */
+        defects: z
+          .array(
+            z.strictObject({
+              id: predicate('D'),
+              file: treeFile(),
+              lines: z.tuple([z.number().int().min(1), z.number().int().min(1)]),
+            }),
+          )
+          .min(1),
+        /** Le statut attendu de chaque critère, dans l'ordre de `acceptance`. */
+        criteria: z.array(z.strictObject({ id: criterionId(), status: criterionStatus() })).optional(),
+      }),
+    })
+    .refine(
+      (specimen) =>
+        JSON.stringify(specimen.acceptance) ===
+        JSON.stringify(specimen.expected.criteria?.map(({ id }) => id)),
+    );
 
 const scoutSpecimen = () =>
   z.strictObject({
@@ -158,11 +164,6 @@ const specimenUnion = () =>
   z.discriminatedUnion('tool', [reviewSpecimen(), scoutSpecimen(), buildSpecimen()]);
 export type Specimen = z.infer<ReturnType<typeof specimenUnion>>;
 
-/** Les critères attendus nomment exactement ceux de `acceptance`, dans l'ordre ; les deux ensemble, ou aucun. */
-const criteriaCover = (specimen: Specimen) =>
-  specimen.tool !== 'review.json' ||
-  JSON.stringify(specimen.acceptance) === JSON.stringify(specimen.expected.criteria?.map(({ id }) => id));
-
 const specimenSchema = () =>
   specimenUnion()
     // Aucun modèle ni prédicat nommé deux fois ; aucun intervalle renversé ; les critères couverts.
@@ -171,8 +172,7 @@ const specimenSchema = () =>
     .refine(
       (specimen) =>
         specimen.tool !== 'review.json' || specimen.expected.defects.every(({ lines: [a, b] }) => a <= b),
-    )
-    .refine(criteriaCover);
+    );
 
 export const specimensFileSchema = () =>
   z
@@ -370,13 +370,19 @@ function predicateIds(specimen: Specimen): string[] {
  */
 export function expectedOutcome(specimen: Specimen): Outcome {
   const findings = predicateIds(specimen);
-  if (specimen.tool !== 'review.json') return { verdict: 'pass', findings };
-  const { verdict, criteria } = specimen.expected;
-  return {
-    verdict: verdict === 'request_changes' ? 'refuse' : 'pass',
-    findings,
-    ...(criteria ? { criteria } : {}),
-  };
+  switch (specimen.tool) {
+    case 'review.json': {
+      const { verdict, criteria } = specimen.expected;
+      return {
+        verdict: verdict === 'request_changes' ? 'refuse' : 'pass',
+        findings,
+        ...(criteria ? { criteria } : {}),
+      };
+    }
+    case 'scout.json':
+    case 'code.json':
+      return { verdict: 'pass', findings };
+  }
 }
 
 /** Le texte que la session reçoit par `--json-schema` ; la construction n'en reçoit aucun. */
@@ -698,12 +704,16 @@ export function verifyEvidence(
       value.replayedAt,
       value.costUsd,
       value.durationSeconds,
-      ...(evaluated
-        ? [value.completed, value.observed.verdict, value.observed.findings, value.observed.criteria ?? null]
-        : // Stryker disable next-line ArrayDeclaration: équivalent: les deux côtés reçoivent le même tableau.
-          []),
     ]);
   if (compared(given) !== compared(record)) throw refuse();
+  const observation = (value: Replayed) =>
+    JSON.stringify([
+      value.completed,
+      value.observed.verdict,
+      value.observed.findings,
+      value.observed.criteria ?? null,
+    ]);
+  if (evaluated && observation(given) !== observation(record)) throw refuse();
   return true;
 }
 
@@ -828,10 +838,11 @@ function check(deps: SpecimenDependencies): number {
   const { specimens, results, binding } = loaded(deps);
   validateRecords(specimens, results);
   const verified = new Set<SpecimenRecord>();
+  const byId = new Map(specimens.specimens.map((specimen) => [specimen.id, specimen]));
   for (const record of results.records) {
     if (record.state !== 'replayed') continue;
     // Chaque enregistrement nomme un spécimen connu : `validateRecords` l'a établi.
-    const specimen = specimens.specimens.find(({ id }) => id === record.specimen)!;
+    const specimen = byId.get(record.specimen)!;
     const file = evidenceFile(record.run, record.specimen, record.model);
     if (verifyEvidence(record, specimen, binding(specimen), deps.readEvidence(file))) verified.add(record);
     else deps.stdout.write(`evidence-absent ${record.specimen} ${record.model} (evidence/${file})\n`);

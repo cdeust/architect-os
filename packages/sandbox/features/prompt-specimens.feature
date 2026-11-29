@@ -182,11 +182,13 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: a record that names a specimen or a model the specimens file does not hold is refused
       Given the committed specimens and results with a record for "ghost" on "claude-opus-5-5"
+      Then the direct specimen check also refuses with "SPECIMENS_RECORD_UNKNOWN ghost claude-opus-5-5"
       When I run the specimens command "check"
       Then the specimens command exits with 2 and says "SPECIMENS_RECORD_UNKNOWN ghost claude-opus-5-5"
 
     Scenario: a record on a model its specimen does not name is refused
       Given the committed specimens and results with a record for "review-anchor" on "claude-sonnet-5-5"
+      Then the direct specimen check also refuses with "SPECIMENS_RECORD_UNKNOWN review-anchor claude-sonnet-5-5"
       When I run the specimens command "check"
       Then the specimens command exits with 2 and says "SPECIMENS_RECORD_UNKNOWN review-anchor claude-sonnet-5-5"
 

@@ -27,6 +27,7 @@ import { factsSchema } from '../../src/scout-facts.js';
 import { reviewBrief, sourceReader } from '../../src/step-tool.js';
 import {
   bindingOf,
+  checkSpecimens,
   claudeCodePinOf,
   launcherFilesOf,
   expectedOutcome,
@@ -673,6 +674,11 @@ Given(
     scripted(this).files.set('results.jsonl', lines(file));
   },
 );
+
+Then('the direct specimen check also refuses with {string}', function (message: string) {
+  const results = parseResults(scripted(this).files.get('results.jsonl')!);
+  assert.throws(() => checkSpecimens(parsedSpecimens(), results, bind, () => false), { message });
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // The state of a specimen.
