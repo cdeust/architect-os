@@ -600,6 +600,7 @@ Feature: the prompts of the launcher, replayed on specimens
       When I open the specimen workspace on that commit with the change of "review-anchor"
       Then the specimen workspace root is the worktree "repo/.claude/worktrees/specimen" of its own repository, in the private folder of the specimen under the run
       And the commit of the specimen workspace has the tree of the base
+      And background Git maintenance is disabled in the disposable repository
       And the specimen workspace holds the committed file of the repository and the untracked "packages/sandbox/src/read-cited.ts" of the change
       And the repository of the launcher gained no worktree and no file
       And after dispose the folder of the specimen is gone

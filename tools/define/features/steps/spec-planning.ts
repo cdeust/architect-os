@@ -40,6 +40,7 @@ function harness(change: string) {
     reviewer: account(review, 2),
   });
   const host: SpecHost = {
+    async checkStartup() {},
     async call(tool, args) {
       if (tool === 'start_pipeline') return JSON.stringify({ run_id });
       if (tool === 'submit_action_result') {

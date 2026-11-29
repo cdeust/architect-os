@@ -1084,6 +1084,8 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
         git(checkout, ['read-tree', base], index);
         git(checkout, ['checkout-index', '-a', `--prefix=${repo}/`], index);
         git(repo, ['init', '-q']);
+        // No background maintenance may race removal of this disposable object store.
+        git(repo, ['config', '--local', 'maintenance.auto', 'false']);
         git(repo, ['add', '-A', '-f']);
         const identity = ['-c', 'user.name=architect-os', '-c', 'user.email=specimen@localhost'];
         git(repo, [...identity, 'commit', '-q', '-m', `specimen ${id} at ${base}`]);

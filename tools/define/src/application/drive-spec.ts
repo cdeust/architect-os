@@ -20,6 +20,7 @@ type Entry = SpecHostJournal['history'][number];
 type Batch = Extract<SpecHostAction, { kind: 'spawn_subagents' }>;
 
 export interface SpecHost {
+  checkStartup(): Promise<void>;
   call(tool: Tool, args: Record<string, unknown>): Promise<string>;
   authorize(account: SpecAccount): Promise<boolean>;
   invoke(
@@ -250,10 +251,18 @@ export async function driveSpec(
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
   const state: SpecHostJournal = existing ?? { version: 1, config_sha256: digest, history: [] };
   if (!existing) {
+    // Only an attempted start can leave a journal whose outcome is unknown.
+    await host.checkStartup();
     host.save(state);
     const { feature_description, plan_step, prd_context, request_size } = config;
     state.run_id = runId(
-      await host.call('start_pipeline', { feature_description, plan_step, prd_context, request_size }),
+      await host.call('start_pipeline', {
+        feature_description,
+        plan_step,
+        prd_context,
+        request_size,
+        cortex_enabled: false,
+      }),
     );
     host.save(state);
   }

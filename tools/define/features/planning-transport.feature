@@ -32,3 +32,42 @@ Feature: Host the pinned planning server over MCP stdio
   Scenario: A private admitted session journals its native dispatch and releases its lease
     Given a bound run for the runtime entry check
     Then native planning validates admission, routes the subscription turn and releases the session
+
+  Scenario Outline: A producer cannot start a reviewed workflow without both exact projections
+    Then the planning transport refuses a producer missing "<projection>" before starting its pipeline
+
+    Examples:
+      | projection       |
+      | define_handoff_v1 |
+      | reviewed_plan_v1  |
+
+  Scenario: An unconfigured memory service is not required by the reviewed planning host
+    Then the planning transport refuses a producer that cannot disable Cortex
+
+
+  Scenario Outline: Refuse ambiguous or incomplete producer capability metadata
+    Then the planning transport refuses "<metadata>" without starting the producer pipeline
+
+    Examples:
+      | metadata                   |
+      | absent projection tool     |
+      | absent projection properties |
+      | absent format              |
+      | null format                |
+      | scalar format              |
+      | format without enum        |
+      | scalar enum                |
+      | absent start tool          |
+      | absent start properties    |
+      | null Cortex schema         |
+      | scalar Cortex schema       |
+      | Cortex schema without type  |
+      | wrong Cortex type          |
+
+  Scenario: A rejected startup preflight leaves the same session reusable
+    Given a bound run for the runtime entry check
+    Then native planning can retry the same fresh session after a startup preflight refusal
+
+  Scenario: A lost startup response is not retried
+    Given a bound run for the runtime entry check
+    Then native planning records the start intent before sending the request and refuses to replay it

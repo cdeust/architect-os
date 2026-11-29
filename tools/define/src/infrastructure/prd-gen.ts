@@ -71,36 +71,63 @@ export async function withPlanningSpec<T>(
   home: string,
   temporary: string,
   config: SpecPlanningConfig,
-  use: (call: (tool: string, arguments_: Record<string, unknown>) => Promise<string>) => Promise<T>,
+  use: (
+    call: (tool: string, arguments_: Record<string, unknown>) => Promise<string>,
+    checkStartup: () => Promise<void>,
+  ) => Promise<T>,
 ): Promise<T> {
   let transport: StdioClientTransport | undefined;
   const client = new Client({ name: 'architect-os-planning', version: '0.1.0' });
+  const connect = async () => {
+    if (!transport) {
+      const plugin = realpathSync(root);
+      const bundle = pinnedBundle(plugin, config.bundle_sha256);
+      transport = new StdioClientTransport({
+        command: node,
+        args: [bundle],
+        cwd: home,
+        env: {
+          HOME: home,
+          USERPROFILE: home,
+          TMPDIR: temporary,
+          TMP: temporary,
+          TEMP: temporary,
+          PRD_GEN_SKILL_CONFIG: join(plugin, 'packages', 'skill', 'skill-config.json'),
+          PRD_GEN_PLAN_DRAFTER: routeEnv(config.drafter.route),
+          PRD_GEN_PLAN_REVIEWER: routeEnv(config.reviewer.route),
+          ...(config.panel_reviewer
+            ? { PRD_GEN_PLAN_PANEL_REVIEWER: routeEnv(config.panel_reviewer.route) }
+            : {}),
+        },
+        stderr: 'ignore',
+      });
+      await client.connect(transport);
+    }
+  };
+  const negotiateStartup = async () => {
+    await connect();
+    const { tools } = await client.listTools();
+    const projection = tools.find((tool) => tool.name === 'get_pipeline_state');
+    // SDK 1.32.2 ToolSchema validates each inputSchema.properties value as an object.
+    const format = projection?.inputSchema.properties?.['format'] as Record<string, unknown> | undefined;
+    const formats = format?.['enum'];
+    if (
+      !Array.isArray(formats) ||
+      !formats.includes('define_handoff_v1') ||
+      !formats.includes('reviewed_plan_v1')
+    )
+      throw Error('SPEC_REVIEWED_PROJECTION_UNAVAILABLE');
+    const start = tools.find((tool) => tool.name === 'start_pipeline');
+    const cortex = start?.inputSchema.properties?.['cortex_enabled'] as Record<string, unknown> | undefined;
+    if (cortex?.['type'] !== 'boolean') throw Error('SPEC_OPTIONAL_CORTEX_UNAVAILABLE');
+  };
+  let negotiation: Promise<void> | undefined;
+  // Reuse the checked connection after driveSpec durably records the start intent.
+  const checkStartup = () => (negotiation ??= negotiateStartup());
   try {
     return await use(async (name, args) => {
-      if (!transport) {
-        const plugin = realpathSync(root);
-        const bundle = pinnedBundle(plugin, config.bundle_sha256);
-        transport = new StdioClientTransport({
-          command: node,
-          args: [bundle],
-          cwd: home,
-          env: {
-            HOME: home,
-            USERPROFILE: home,
-            TMPDIR: temporary,
-            TMP: temporary,
-            TEMP: temporary,
-            PRD_GEN_SKILL_CONFIG: join(plugin, 'packages', 'skill', 'skill-config.json'),
-            PRD_GEN_PLAN_DRAFTER: routeEnv(config.drafter.route),
-            PRD_GEN_PLAN_REVIEWER: routeEnv(config.reviewer.route),
-            ...(config.panel_reviewer
-              ? { PRD_GEN_PLAN_PANEL_REVIEWER: routeEnv(config.panel_reviewer.route) }
-              : {}),
-          },
-          stderr: 'ignore',
-        });
-        await client.connect(transport);
-      }
+      if (name === 'start_pipeline') await checkStartup();
+      else await connect();
       const response = await client.request(
         {
           method: 'tools/call',
@@ -113,7 +140,7 @@ export async function withPlanningSpec<T>(
         throw Error(`SPEC_TOOL_REFUSED: ${name}`);
       }
       return part.text;
-    });
+    }, checkStartup);
   } finally {
     await transport?.close();
   }
