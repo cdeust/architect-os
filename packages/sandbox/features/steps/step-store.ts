@@ -307,7 +307,7 @@ Then('the artifacts at the bounds of the port are recorded and read back', funct
 });
 
 Then('an OAuth token at its least length is named as one', function () {
-  assert.throws(() => recorder(this).record('build.report', undefined, `sk-ant-oat${'o'.repeat(8)}`), {
+  assert.throws(() => recorder(this).record('build.report', undefined, `sk-ant-oat01-${'o'.repeat(8)}`), {
     message: 'STEP_ARTIFACT_CREDENTIAL: build.report.md contient la forme anthropic-oauth-token',
   });
 });

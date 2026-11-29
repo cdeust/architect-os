@@ -101,8 +101,8 @@ Feature: The StepStore port: what a Step retains, behind a port
 
     Examples:
       | adapter   | content                     | shape                 |
-      | file      | an Anthropic API key        | anthropic-key         |
-      | in-memory | an Anthropic API key        | anthropic-key         |
+      | file      | an Anthropic API key        | anthropic-api-key     |
+      | in-memory | an Anthropic API key        | anthropic-api-key     |
       | file      | an Anthropic OAuth token    | anthropic-oauth-token |
       | in-memory | an Anthropic OAuth token    | anthropic-oauth-token |
       | file      | a GitHub token              | github-token          |

@@ -1,23 +1,80 @@
-// Les formes des secrets que l'hôte reconnaît dans un texte qu'il garde : la seule liste du dépôt côté TypeScript. Les
-// mêmes que la garde des commentaires de la revue de CI (`.github/claude-review/comment-guard.py`, `KEY`), qu'un module
-// TypeScript ne peut pas importer : les préfixes des clés d'API et des jetons OAuth d'abonnement de la console Claude
-// (`sk-ant-`, `sk-ant-oat`) et des jetons de GitHub
+// Les formes de secrets que le dépôt reconnaît. Un seul fichier descriptif, `.github/claude-review/credential-shapes.json`,
+// les écrit ; ce module en est le lecteur TypeScript (la passe qui suit un refus, `refusal-brief.ts` ; le magasin des
+// étapes, `step-store.ts`, `step-tool.ts` ; la garde du dépôt, `features/steps/no-credential-shape.ts`), et la garde des
+// commentaires de la revue CI (`.github/claude-review/comment-guard.py`) en est le lecteur Python. Le fichier vit sous
+// `.github/claude-review/` parce que la revue CI n'extrait que ce dossier, au commit du run, et l'installe à côté de la
+// garde (`.github/workflows/claude-review.yml`). Sources des formes : les préfixes des clés et des jetons OAuth de la
+// console Claude (`sk-ant-`) et ceux des jetons de GitHub
 // (https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/).
+// `packages/sandbox/features/credential-shapes.feature` passe les mêmes copies et le même corpus par les deux lecteurs.
+import { readFileSync } from 'node:fs';
+import { findPackageJSON } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { z } from 'zod';
 
-/** Le nom d'une forme : il dit ce qui a été reconnu, jamais la valeur. */
-export type CredentialShape = 'anthropic-oauth-token' | 'anthropic-key' | 'github-token';
+export interface CredentialShape {
+  /** Le nom que le refus peut donner, sans jamais répéter le texte. */
+  readonly name: string;
+  readonly pattern: RegExp;
+}
 
 /**
- * Les formes, dans l'ordre où elles sont cherchées : la première qui reconnaît le texte le nomme, le jeton OAuth avant
- * la clé, dont il partage le préfixe.
+ * Le schéma du fichier. Un motif ne s'écrit qu'avec des lettres et des chiffres ASCII, `_`, `-`, `[`, `]`, `{`, `}` et
+ * `,` : sur cet alphabet, sans drapeau, `re` de Python et `RegExp` de JavaScript lisent la même chose (pas de `\d`, qui
+ * prend en Python les chiffres de toute écriture). La normalisation est nommée pour que les deux lecteurs refusent un
+ * fichier qui en demanderait une autre.
  */
-export const CREDENTIAL_SHAPES: readonly { readonly name: CredentialShape; readonly pattern: RegExp }[] = [
-  { name: 'anthropic-oauth-token', pattern: /sk-ant-oat[A-Za-z0-9_-]{8,}/ },
-  { name: 'anthropic-key', pattern: /sk-ant-[A-Za-z0-9_-]{8,}/ },
-  { name: 'github-token', pattern: /gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/ },
-];
+function shapesSchema() {
+  return z.strictObject({
+    normalisation: z.literal('remove-format-then-nfkc'),
+    shapes: z
+      .array(
+        z.strictObject({
+          name: z.string().regex(/^[a-z][a-z-]*$/),
+          pattern: z.string().regex(/^[A-Za-z0-9_{},[\]-]+$/),
+        }),
+      )
+      .min(1)
+      .refine((shapes) => new Set(shapes.map(({ name }) => name)).size === shapes.length),
+  });
+}
 
-/** Le nom de la première forme de secret que `text` contient, ou `undefined`. */
-export function findCredential(text: string): CredentialShape | undefined {
-  return CREDENTIAL_SHAPES.find(({ pattern }) => pattern.test(text))?.name;
+/** Les formes d'un contenu déjà lu en JSON, dans l'ordre du fichier ; lève si le schéma le refuse ou si un motif ne se compile pas. */
+export function parseCredentialShapes(raw: unknown): CredentialShape[] {
+  return shapesSchema()
+    .parse(raw)
+    .shapes.map(({ name, pattern }) => ({ name, pattern: new RegExp(pattern) }));
+}
+
+/**
+ * Le fichier committé, relatif au paquet du lanceur, pas au répertoire de travail.
+ * Le même package.json couvre src/ (tsx) et dist/src/ (sortie de tsc).
+ */
+export function credentialShapesFile(): string {
+  const packageRoot = dirname(findPackageJSON(import.meta.url)!);
+  return resolve(packageRoot, '..', '..', '.github', 'claude-review', 'credential-shapes.json');
+}
+
+/**
+ * Les formes d'un fichier. Une marque d'ordre est gardée, donc refusée par `JSON.parse`, comme par `json.load` de la
+ * garde. Un octet qui n'est pas de l'UTF-8 n'a pas à être refusé ici : chaque chaîne du fichier est tenue à l'ASCII.
+ */
+export function readCredentialShapes(path = credentialShapesFile()): CredentialShape[] {
+  const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(readFileSync(path));
+  return parseCredentialShapes(JSON.parse(text));
+}
+
+/** Les formes du fichier committé, lues au chargement du module : un fichier refusé ne laisse rien démarrer. */
+export const CREDENTIAL_SHAPES: readonly CredentialShape[] = readCredentialShapes();
+
+/**
+ * Le nom de la première forme que `text` porte tel qu'il se lit, ou `undefined`. Comme la garde : les caractères de
+ * format retirés (un caractère de largeur nulle ne coupe pas une clé), les formes de compatibilité repliées (NFKC).
+ */
+export function findCredential(
+  text: string,
+  shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
+): string | undefined {
+  const visible = text.replace(/\p{Cf}/gu, '').normalize('NFKC');
+  return shapes.find(({ pattern }) => pattern.test(visible))?.name;
 }

@@ -1571,7 +1571,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
 
       Examples:
         | file          | shape                       | name                  |
-        | brief.md      | an Anthropic API key        | anthropic-key         |
+        | brief.md      | an Anthropic API key        | anthropic-api-key     |
         | scout.files.md | an OAuth token of Anthropic | anthropic-oauth-token |
         | brief.md      | a GitHub token              | github-token          |
 
@@ -1590,7 +1590,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the build session writes the fixture "build-exact.jsonl" with its report replaced by an Anthropic API key
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
-      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: build.report.md contient la forme anthropic-key"
+      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: build.report.md contient la forme anthropic-api-key"
       And the step stderr does not hold an Anthropic API key
       And the sessions started were "code.json"
       And nothing was published under steps/
@@ -1640,7 +1640,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the review session 1 writes the fixture "review-request-changes.jsonl" with the reason of its first finding replaced by an Anthropic API key
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
-      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: review.quality.verdict.json contient la forme anthropic-key"
+      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_CREDENTIAL: review.quality.verdict.json contient la forme anthropic-api-key"
       And the step stderr does not hold an Anthropic API key
       And the sessions started were "code.json review.json"
       And nothing was published under steps/

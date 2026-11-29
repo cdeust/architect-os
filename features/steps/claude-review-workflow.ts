@@ -490,6 +490,8 @@ export const ACTIONS: Record<
     run: script(
       install('review-config/.github/claude-review', 'managed-settings.json', '0644'),
       install('review-config/.github/claude-review', 'comment-guard.py', '0755'),
+      // The shapes of a credential the guard reads beside itself (packages/sandbox/src/credential-shapes.ts reads the same file).
+      install('review-config/.github/claude-review', 'credential-shapes.json', '0644'),
       'rm -rf review-config',
     ),
     prompt: true,
