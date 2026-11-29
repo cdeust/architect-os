@@ -1,18 +1,18 @@
 # Architect OS
 
-Turn an approved software requirement into a pull request with a traceable record of what was built, reviewed and tested. Architect OS runs agents in isolated sessions. The host controls what they can access, keeps the evidence and decides whether a change can proceed.
+**From an approved requirement to a pull request you can audit.** Architect OS runs engineering agents in isolated sessions. You approve the work up front; the host keeps the patch, test results and review decisions, and stops the change if a required check fails.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Full architecture](#full-architecture) · [Evidence and limits](#evidence-and-limits)
+[Quick start](#quick-start) · [Configure your workflow](#configure-your-workflow) · [How it works](#how-it-works) · [Full architecture](#full-architecture) · [Evidence and limits](#evidence-and-limits)
 
 ## Quick start
 
-**Use the Claude Code plugin:** after installing the host below, run `/plugin install architect-os --marketplace cdeust/architect-os`. The [plugin guide](docs/install-claude-code.md) shows how to verify the host and prepare a Plan preview without starting a Step.
-
-**To use Architect OS without cloning:** extract a [versioned source archive](docs/install-artifact.md) and run `sh scripts/install-workstation`. Use the clone instructions below if you intend to contribute or run Git-based repository checks. Neither installation check requires a model account, API key, database or Docker.
+**Start with a local check.** You don't need a model account, API key, database or Docker to install Architect OS and verify that it compiles.
 
 ![Three setup stages: install the pinned Node, configure a private runtime root, then install dependencies and type-check through aos.](docs/diagrams/setup-overview.svg)
 
-### 1. Get the source and the pinned Node
+### 1. Get a trusted copy
+
+For development, Gate or Deliver, use a Git checkout:
 
 ```sh
 git clone https://github.com/cdeust/architect-os.git
@@ -20,38 +20,37 @@ cd architect-os
 cat .nvmrc
 ```
 
-Install the exact version printed by `.nvmrc`, with npm. Use the [official Node.js downloads](https://nodejs.org/en/download) and select the version, OS and architecture that match. On macOS, the Node installer places it in `/usr/local/bin`; a matching Homebrew installation also works. On Linux or Windows, do this in the Linux environment (WSL2 on Windows) and use a host location such as `/usr/local/bin`.
+Just trying it? Use a [versioned source archive](docs/install-artifact.md) instead. On **macOS or Linux** (**WSL2** on Windows), install the exact Node version printed by `.nvmrc`, with npm. See [where to install Node](docs/workstation.md); `nvm use` alone doesn't satisfy the host check. Allow more than **32 GiB free** on the runtime volume and **2 GiB free** on your home volume.
 
-`aos` checks the **first** installed Node in [its trusted location list](tools/runtime/node-locations), in order. `nvm use` alone only changes your shell's `PATH` and does not satisfy that check. Your shell's `node --version` should use the same pinned version for npm scripts.
+### 2. Install and verify
 
-### 2. Configure the workstation runtime once
-
-The runtime stores private logs, receipts and temporary files outside the checkout. Choose a local volume with **more than 32 GiB free** for the workstation runtime and **more than 2 GiB free** on your home volume. The current thresholds are in [the admission policy](tools/runtime/admission.json).
+For a new default setup, with no custom runtime configured:
 
 ```sh
-(umask 077; mkdir -p "$HOME/.local/state/architect-os-runtime")
-export ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.local/state/architect-os-runtime" && pwd -P)"
-(umask 077; set -C; printf 'architect-os-runtime-root/v2\nenvironment=workstation\n' > "$ARCHITECT_OS_RUNTIME_ROOT/.architect-os-runtime-root")
+sh scripts/install-workstation
 ```
 
-For later shells, repeat only the `export` or add it to your shell profile. Do not overwrite a marker. For a different volume, change the directory in both commands.
+Look for **`Architect OS is installed and type-checked.`** The installer creates a private runtime under `$HOME/.architect-os-runtime` if it doesn't exist, installs locked dependencies and compiles the project. It won't add a marker to an existing folder. If you need another disk, already have a runtime, or get a refusal, see the [workstation configuration guide](docs/workstation.md).
 
-### 3. Install and verify
+### 3. Keep the runtime setting
+
+Before running host commands or starting Claude Code, set the path printed by the installer. For the default setup:
 
 ```sh
-./aos -- npm ci --ignore-scripts
-./aos -- npm run typecheck
+export ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)"
 ```
 
-A zero exit status from both commands confirms dependency installation and compilation. On Linux/WSL2, install `bubblewrap`, `socat` and `ripgrep` before running sandbox tests. For the full test suite and its host dependencies, see [Testing](docs/testing.md). If you see `RUNTIME_NODE_MISSING` or `RUNTIME_NODE_UNSUPPORTED`, check the trusted location list before changing your shell's Node version.
+Repeat this in a new shell, or put it in your shell profile if you use this installation regularly. The runtime keeps private receipts, logs and temporary files outside the checkout.
 
-### Choose what to configure next
+## Configure your workflow
 
-| I want to…                                  | Setup                                                                                                                                                                                           |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Take an approved requirement through a Step | Install and sign in to Claude Code on the host for Claude sessions, including reviews. Follow [Define](docs/define.md) then [Plan and Step admission](docs/plan.md).                            |
-| Build with Codex Astra or Sol               | Provision the pinned Docker SBX tools, archive and request limits, then sign in using the [SBX setup](packages/sandbox/README.md#codex-in-docker-sbx). Step reviews still use Claude under SRT. |
-| Run the native MCP gateway                  | Follow [Run a local MCP gateway](docs/operating.md#run-a-local-mcp-gateway) to configure the broker key and start with an in-memory database.                                                   |
+You only need the setup for the path you choose:
+
+- **Use the Claude Code plugin.** Run `/plugin install architect-os --marketplace cdeust/architect-os` inside Claude Code. Then run `/architect-os:verify /absolute/path/to/architect-os` to check your host. `/architect-os:plan-preview` stops before approval, without starting a Step. See the [plugin guide](docs/install-claude-code.md) for compatibility and the two-command install.
+- **Run a supervised Step.** Install and sign in to Claude Code for Claude sessions and reviews. Start with [Define](docs/define.md), then [prepare and approve a Plan](docs/plan.md). For a Codex Astra or Sol builder, use the [SBX setup](packages/sandbox/README.md#codex-in-docker-sbx) to provision the pinned tools, archive and request limits. Claude reviews still use SRT.
+- **Connect another MCP client.** Follow the [local gateway guide](docs/operating.md#run-a-local-mcp-gateway) for a private broker key, a separate client token and an in-memory first run. The gateway and the Step loop are separate. You don't need the gateway to verify the host or use the plugin.
+
+Running the repository's sandbox tests? See [Testing](docs/testing.md) for prerequisites, including `bubblewrap`, `socat` and `ripgrep` on Linux/WSL2.
 
 ## How it works
 

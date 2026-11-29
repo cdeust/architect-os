@@ -21,7 +21,7 @@ Use a **trusted full commit SHA** that contains the installer, not the moving `m
    sh scripts/install-workstation
    ```
 
-   The installer creates `$HOME/.architect-os-runtime` with a private workstation marker if it does not exist. It never overwrites a marker or adopts an existing unmarked directory. To use a different volume, first [create and mark a runtime root](../README.md#2-configure-the-workstation-runtime-once), then export `ARCHITECT_OS_RUNTIME_ROOT` before running the installer. In either case, installation and compilation run through `./aos` with the normal admission checks.
+   The installer creates `$HOME/.architect-os-runtime` with a private workstation marker if it does not exist. It never overwrites a marker or adopts an existing unmarked directory. To use a different volume, first [create and mark a runtime root](workstation.md#use-a-different-disk-or-an-existing-runtime), then export `ARCHITECT_OS_RUNTIME_ROOT` before running the installer. In either case, installation and compilation run through `./aos` with the normal admission checks.
 
 3. In later shells, set `ARCHITECT_OS_RUNTIME_ROOT` to the physical path printed by the installer. To use this installation as a local MCP server, [configure and start the gateway](operating.md#run-a-local-mcp-gateway).
 
