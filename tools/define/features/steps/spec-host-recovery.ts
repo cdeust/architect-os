@@ -43,6 +43,7 @@ function fixture() {
   let state: SpecHostJournal | undefined;
   const files = new Map<string, string>();
   const host: SpecHost = {
+    async checkStartup() {},
     load: () => structuredClone(state),
     save(value) {
       state = structuredClone(value);

@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Then } from '@cucumber/cucumber';
+import { Then, type IWorld } from '@cucumber/cucumber';
 import { specPlanningConfig } from '@architect-os/contracts';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
 import { runSpecPlanning, type SubscriptionModelDispatcher } from '../../src/planning.js';
@@ -305,5 +305,108 @@ Then(
     } finally {
       p.dispose();
     }
+  },
+);
+
+type PlanningWorld = IWorld & { state: Record<string, unknown> };
+
+async function withStartupFixture(
+  context: PlanningWorld,
+  test: (
+    fixture: ReturnType<typeof plugin>,
+    sessionDirectory: string,
+    run: (resume?: boolean) => Promise<unknown>,
+  ) => Promise<void>,
+) {
+  const ctx = context.state['runtime fixture'] as { root: string; env: Record<string, string> };
+  mkdirSync(join(ctx.root, 'state'), { mode: 0o700 });
+  const prior = process.env;
+  const p = plugin();
+  const session = 'startup-check';
+  const dispatches: string[] = [];
+  const model: SubscriptionModelDispatcher = {
+    async authorize() {
+      dispatches.push('authorize');
+      return false;
+    },
+    async invoke() {
+      dispatches.push('invoke');
+      throw Error('UNEXPECTED_INVOKE');
+    },
+  };
+  try {
+    process.env = { ...prior, ...ctx.env };
+    await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) =>
+      runSpecPlanning(process.execPath, p.root, session, p.config, model, resume),
+    );
+    assert.deepEqual(dispatches, []);
+  } finally {
+    process.env = prior;
+    p.dispose();
+  }
+}
+
+function replacePinnedFixture(fixture: ReturnType<typeof plugin>, source: string) {
+  writeFileSync(fixture.bundle, source);
+  fixture.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
+}
+
+Then<PlanningWorld>(
+  'native planning can retry the same fresh session after a startup preflight refusal',
+  async function () {
+    await withStartupFixture(this, async (p, directory, run) => {
+      const fixture = readFileSync(p.bundle, 'utf8');
+      replacePinnedFixture(p, fixture.replace("'reviewed_plan_v1'", "'implementation_review_v1'"));
+      await assert.rejects(run(), { message: 'SPEC_REVIEWED_PROJECTION_UNAVAILABLE' });
+      assert.equal(existsSync(join(directory, 'spec-started')), false);
+      assert.equal(existsSync(join(directory, '.host.json')), false);
+      assert.ok(existsSync(join(directory, '.lease-1.done')));
+
+      // The repaired producer emits an immediate needs-attention outcome without a model turn.
+      replacePinnedFixture(
+        p,
+        fixture.replace(
+          "{ kind: 'spawn_subagents', purpose: 'draft', batch_id: 'batch', invocations: [invocation] }",
+          "{ kind: 'done', summary: '', outcome: { status: 'needs_attention', reasons: ['fixture complete'] } }",
+        ),
+      );
+      assert.deepEqual(await run(), {
+        status: 'needs_attention',
+        run_id: 'run_fixture_native',
+        action: {
+          kind: 'done',
+          summary: '',
+          outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
+        },
+      });
+      assert.equal(readFileSync(join(directory, 'tools-listed'), 'utf8'), 'listed\nlisted\n');
+      assert.equal(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')).cortex_enabled, false);
+    });
+  },
+);
+
+Then<PlanningWorld>(
+  'native planning records the start intent before sending the request and refuses to replay it',
+  async function () {
+    await withStartupFixture(this, async (p, directory, run) => {
+      replacePinnedFixture(
+        p,
+        readFileSync(p.bundle, 'utf8').replace(
+          '          body = { run_id };',
+          "          appendFileSync('intent-at-start', require('node:fs').readFileSync('.host.json'));\n          process.exit(0);",
+        ),
+      );
+      await assert.rejects(run(), /Connection closed/);
+      const intent = readFileSync(join(directory, 'intent-at-start'), 'utf8');
+      assert.equal(intent, readFileSync(join(directory, '.host.json'), 'utf8'));
+      assert.equal(JSON.parse(intent).run_id, undefined);
+      const start = readFileSync(join(directory, 'spec-started'), 'utf8');
+      assert.equal(JSON.parse(start).cortex_enabled, false);
+
+      await assert.rejects(run(true), { message: 'SPEC_START_OUTCOME_UNKNOWN' });
+      await assert.rejects(run(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+      assert.equal(readFileSync(join(directory, 'spec-started'), 'utf8'), start);
+      assert.equal(readFileSync(join(directory, 'tools-listed'), 'utf8'), 'listed\n');
+    });
   },
 );

@@ -63,3 +63,11 @@ Feature: Host the pinned planning server over MCP stdio
       | scalar Cortex schema       |
       | Cortex schema without type  |
       | wrong Cortex type          |
+
+  Scenario: A rejected startup preflight leaves the same session reusable
+    Given a bound run for the runtime entry check
+    Then native planning can retry the same fresh session after a startup preflight refusal
+
+  Scenario: A lost startup response is not retried
+    Given a bound run for the runtime entry check
+    Then native planning records the start intent before sending the request and refuses to replay it

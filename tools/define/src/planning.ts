@@ -24,18 +24,25 @@ export async function runSpecPlanning(
     privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning', session]),
   );
   try {
-    return await withPlanningSpec(node, specRoot, journal.home, process.env.TMPDIR!, config, (call) =>
-      driveSpec(
-        {
-          ...journal,
-          call,
-          authorize: (account) => model.authorize(account),
-          invoke: (invocation, account) => model.invoke(invocation, account),
-        },
-        config,
-        resume,
-        answer,
-      ),
+    return await withPlanningSpec(
+      node,
+      specRoot,
+      journal.home,
+      process.env.TMPDIR!,
+      config,
+      (call, checkStartup) =>
+        driveSpec(
+          {
+            ...journal,
+            call,
+            checkStartup,
+            authorize: (account) => model.authorize(account),
+            invoke: (invocation, account) => model.invoke(invocation, account),
+          },
+          config,
+          resume,
+          answer,
+        ),
     );
   } finally {
     journal.release();
