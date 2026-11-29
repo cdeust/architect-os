@@ -27,7 +27,7 @@ Use a **trusted full commit SHA** that contains the installer, not the moving `m
 
 To upgrade, extract a new trusted commit into a **separate** directory instead of overwriting the installed launcher. Keep the old directory until the new installation is verified. The runtime lives outside the launcher.
 
-**Scope.** The archive installs the launcher and its locked dependencies. It is not a self-contained offline binary. For contributing, Gate, or Deliver, use a Git checkout. Any Step target remains a separate, admitted Git worktree. A Claude marketplace plugin would be a client integration, not a substitute for installing the host runtime. No marketplace package is published by this installation.
+**Scope.** The archive installs the launcher and its locked dependencies. It is not a self-contained offline binary. For contributing, Gate, or Deliver, use a Git checkout. Any Step target remains a separate, admitted Git worktree. The [Claude Code plugin](install-claude-code.md) is a client integration, not a substitute for installing the host runtime. No marketplace package is published by this installation.
 
 ## Desktop app and marketplace distribution
 
@@ -35,4 +35,4 @@ An Architect OS source archive is **not** an Anthropic Claude Artifact. Anthropi
 
 **Proposed Desktop pilot:** an installable Artifact as an operator console over a separately installed engine. Start by proving it can display a real local run result through an explicitly configured, authenticated, read-only connection, without asking for full computer access. Do not grant the Artifact access to provider credentials, arbitrary shell commands or the engine's write paths. Loopback connectivity and authentication from the installed app are test criteria, not claims of compatibility.
 
-**Fallback:** a small [Claude Code marketplace plugin](https://code.claude.com/docs/en/plugin-marketplaces) first, then a [Codex marketplace plugin](https://developers.openai.com/plugins/build/plugins) if useful. Package client skills and MCP configuration, not the broker key, platform runtime or a privileged installer. A marketplace install must not bypass the existing host admission checks. Neither a native app nor a marketplace plugin is shipped in this change.
+**Marketplace:** the [Claude Code plugin](install-claude-code.md) verifies an existing host and prepares a local Plan preview. It does not carry the platform runtime, broker key or a privileged installer. The host admission checks are unchanged. An installable Claude Artifact and a Codex plugin are not shipped here.

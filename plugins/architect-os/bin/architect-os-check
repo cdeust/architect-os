@@ -1,0 +1,18 @@
+#!/bin/sh
+# Operator entry point. Never select or execute a launcher from the current project.
+set -eu
+if [ "$#" -ne 1 ]; then
+  printf '%s\n' 'Usage: architect-os-check /absolute/path/to/trusted/architect-os' >&2
+  exit 2
+fi
+case "$1" in
+  /*) ;;
+  *) printf '%s\n' 'Architect OS launcher path must be absolute.' >&2; exit 2 ;;
+esac
+CDPATH='' cd -P -- "$1" || exit 2
+if [ ! -f ./aos ] || [ ! -x ./aos ] || [ -L ./aos ]; then
+  printf '%s\n' 'Executable Architect OS launcher not found (symbolic links are not accepted).' >&2
+  exit 2
+fi
+./aos -- npm run typecheck
+exec ./aos -- npm run arch
