@@ -15,42 +15,47 @@ class StaticDiagram(ET.TreeBuilder):
         raise ValueError("document types are not part of the diagram")
 
 
-path = Path(sys.argv[1])
-assert path.is_file() and not path.is_symlink(), "expected a regular diagram file"
-root = ET.parse(path, parser=ET.XMLParser(target=StaticDiagram(insert_comments=True))).getroot()
-check_typography(root)
-# This illustration can name the runtime it depicts. Only static SVG drawing
-# primitives and same-document marker references belong in the README image.
-elements = {
-    f"{{{ns['s']}}}{name}"
-    for name in ("svg", "g", "title", "desc", "defs", "marker", "path", "rect", "text", "line", "polyline")
-}
-markers = {f"url(#{marker.attrib['id']})" for marker in root.findall("s:defs/s:marker", ns)}
-attributes = set(
-    "aria-label aria-labelledby data-components data-from data-to data-type-role id role viewBox width height x x1 x2 y y1 y2 rx "
-    "font-family font-size font-weight text-anchor transform d points fill stroke stroke-width "
-    "stroke-dasharray marker-end marker-start markerHeight markerWidth orient refX refY".split()
-)
-for node in root.iter():
-    if node.tag is ET.Comment:
-        continue
-    assert node.tag in elements, node.tag
-    assert node.attrib.keys() <= attributes, (node.tag, node.attrib.keys() - attributes)
-    # The components a group depicts (features/repository/diagram-components.feature): on a group only, and a list of
-    # component paths, nothing that a renderer could read as a reference.
-    if "data-components" in node.attrib:
-        assert node.tag == f"{{{ns['s']}}}g", (node.tag, "data-components")
-        assert re.fullmatch(r"[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?( [a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?)*", node.attrib["data-components"]), node.attrib["data-components"]
-    for key in ("fill", "stroke"):
-        if key in node.attrib:
-            assert re.fullmatch(r"none|#[0-9a-fA-F]{6}", node.attrib[key]), (key, node.attrib[key])
-    for key in ("marker-start", "marker-end"):
-        if key in node.attrib:
-            reference = node.attrib[key]
-            assert re.fullmatch(r"url\(#[A-Za-z_][\w.-]*\)", reference) and reference in markers, (key, reference)
+def read_static_diagram(path):
+    assert path.is_file() and not path.is_symlink(), "expected a regular diagram file"
+    root = ET.parse(path, parser=ET.XMLParser(target=StaticDiagram(insert_comments=True))).getroot()
+    elements = {
+        f"{{{ns['s']}}}{name}"
+        for name in ("svg", "g", "title", "desc", "defs", "marker", "path", "rect", "text", "line", "polyline")
+    }
+    markers = {f"url(#{marker.attrib['id']})" for marker in root.findall("s:defs/s:marker", ns)}
+    attributes = set(
+        "aria-label aria-labelledby data-components data-from data-to data-type-role id role viewBox width height x x1 x2 y y1 y2 rx "
+        "font-family font-size font-weight text-anchor transform d points fill stroke stroke-width "
+        "stroke-dasharray marker-end marker-start markerHeight markerWidth orient refX refY".split()
+    )
+    for node in root.iter():
+        if node.tag is ET.Comment:
+            continue
+        assert node.tag in elements, node.tag
+        assert node.attrib.keys() <= attributes, (node.tag, node.attrib.keys() - attributes)
+        # The components a group depicts (features/repository/diagram-components.feature): on a group only, and a list of
+        # component paths, nothing that a renderer could read as a reference.
+        if "data-components" in node.attrib:
+            assert node.tag == f"{{{ns['s']}}}g", (node.tag, "data-components")
+            assert re.fullmatch(r"[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?( [a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?)*", node.attrib["data-components"]), node.attrib["data-components"]
+        for key in ("fill", "stroke"):
+            if key in node.attrib:
+                assert re.fullmatch(r"none|#[0-9a-fA-F]{6}", node.attrib[key]), (key, node.attrib[key])
+        for key in ("marker-start", "marker-end"):
+            if key in node.attrib:
+                reference = node.attrib[key]
+                assert re.fullmatch(r"url\(#[A-Za-z_][\w.-]*\)", reference) and reference in markers, (key, reference)
 
-ids_in_image = [node.attrib['id'] for node in root.iter() if 'id' in node.attrib]
-assert len(ids_in_image) == len(set(ids_in_image)), "duplicate SVG id"
+    ids_in_image = [node.attrib['id'] for node in root.iter() if 'id' in node.attrib]
+    assert len(ids_in_image) == len(set(ids_in_image)), "duplicate SVG id"
+
+    return root
+
+
+root = read_static_diagram(Path(sys.argv[1]))
+check_typography(root)
+for overview in sys.argv[2:]:
+    read_static_diagram(Path(overview))
 
 # The first view traces calls. Only the isolation view draws the host and its two runtimes.
 gateway = root.find("s:g[@id='gateway-call']", ns)
@@ -173,6 +178,19 @@ for card, status in (("build-sbx-integration", "ready"), ("build-sbx-trial", "ne
 # misstate which process can hold the subscription credential.
 isolation = root.find(".//s:g[@id='runtime-isolation']", ns)
 assert isolation is not None, "missing runtime isolation diagram"
+
+# Section coordinates are local to this translated group. Checking only
+# sibling cards misses the collision between Delivery and Runtime isolation.
+isolation_band = next((group for group in root.findall("s:g", ns) if isolation in list(group)), None)
+assert isolation_band is not None, "missing isolation section placement"
+offset = re.fullmatch(r"translate\(0 ([\d.]+)\)", isolation_band.get("transform", ""))
+assert offset, "expected a vertical isolation section placement"
+delta = float(offset.group(1))
+section_start = float(isolation.find("s:line", ns).attrib["y1"]) + delta
+section_end = max(bounds(rect)[3] for rect in isolation.iter(f"{{{ns['s']}}}rect")) + delta
+next_divider = next(item for item in list(root)[list(root).index(isolation_band) + 1 :] if item.tag == f"{{{ns['s']}}}line")
+assert frames["loop-delivery"][3] + 24 <= section_start, "runtime isolation overlaps delivery"
+assert section_end + 24 <= float(next_divider.attrib["y1"]), "runtime isolation overlaps verification"
 
 
 def labeled_group(parent, group_id):

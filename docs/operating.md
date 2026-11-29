@@ -12,6 +12,30 @@ This page is for whoever runs the platform on a host: what the process needs, wh
 
 Native Windows is not planned. There is one means of isolation, `srt`: Docker is not one (design, decisions 21 and 22).
 
+## Run a local MCP gateway
+
+Complete the [workstation quick start](../README.md#quick-start) first. The gateway is separate from the Step loop and its Claude Code sign-in. This example uses an in-memory store: data is lost on restart.
+
+1. Save an Anthropic API key in `$HOME/.config/architect-os/broker/anthropic-key` as plain text, outside the checkout. Create the directory and the file privately, and enter the key with a trusted local editor. Do not put the key in a shell command or commit it.
+
+   ```sh
+   (umask 077; mkdir -p "$HOME/.config/architect-os/broker")
+   (umask 077; set -C; : > "$HOME/.config/architect-os/broker/anthropic-key")
+   ```
+
+   The second command refuses to overwrite an existing file. The file must have mode `0600` or otherwise deny all access to its group and others. The shipped broker configuration uses this path.
+
+2. From the checkout, with the runtime root still exported, create a separate client bearer token and start the gateway:
+
+   ```sh
+   TOKEN="$(openssl rand -base64 32)"
+   GATEWAY_TOKENS="$TOKEN=local" GATEWAY_PORT=8080 GATEWAY_QUOTA_PER_MINUTE=60 GATEWAY_PROFILE=owner \
+     BROKER_CONFIG="$PWD/modules/broker/broker.json" DATABASE_URL=memory \
+     ./aos -- node gateway/dist/src/serve.js
+   ```
+
+3. In your MCP client, use HTTP at `http://127.0.0.1:8080/mcp` with `Authorization: Bearer <client token>`, using the generated token, never the broker key. The gateway and broker ports (8080 and 8084 in this example) must be free. Stop the local process with Ctrl+C.
+
 ## Configuration
 
 Every variable is required unless said otherwise, and none has a default. A refusal names the variable and what is expected of it, never its value (`gateway/features/native-config.feature`). Nothing else of the environment reaches the children: `data` is given its database URL, the broker its configuration file.

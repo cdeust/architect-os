@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="360" viewBox="0 0 680 360" role="img" aria-labelledby="title desc" font-family="Arial">
+  <title id="title">From clone to first check</title>
+  <desc id="desc">Install the Node version named in .nvmrc. Mark a private runtime directory outside the checkout. Use aos to install dependencies and type-check.</desc>
+  <rect x="0.5" y="0.5" width="679" height="359" rx="20" fill="#F5F8FC" stroke="#C5D0DF"/>
+  <text x="28" y="34" font-size="20" font-weight="700" fill="#2F5885">WORKSTATION SETUP</text>
+  <text x="28" y="68" font-size="29" font-weight="700" fill="#172E48">From clone to first check</text>
+  <line x1="56" x2="56" y1="124" y2="192" stroke="#49719C" stroke-width="2"/>
+  <rect x="28" y="88" width="624" height="62" rx="12" fill="#FFFFFF" stroke="#C5D0DF"/>
+  <rect x="42" y="104" width="28" height="28" rx="8" fill="#224A73"/>
+  <text x="56" y="124" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">1</text>
+  <text x="86" y="113" font-size="21" font-weight="700" fill="#172E48">Install the pinned Node</text>
+  <text x="86" y="136" font-size="20" fill="#334F6D">Read .nvmrc and install Node with npm.</text>
+  <line x1="56" x2="56" y1="196" y2="264" stroke="#49719C" stroke-width="2"/>
+  <rect x="28" y="160" width="624" height="62" rx="12" fill="#FFFFFF" stroke="#C5D0DF"/>
+  <rect x="42" y="176" width="28" height="28" rx="8" fill="#224A73"/>
+  <text x="56" y="196" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">2</text>
+  <text x="86" y="185" font-size="21" font-weight="700" fill="#172E48">Configure the runtime</text>
+  <text x="86" y="208" font-size="20" fill="#334F6D">Mark a private directory outside the checkout.</text>
+  <rect x="28" y="232" width="624" height="62" rx="12" fill="#FFFFFF" stroke="#C5D0DF"/>
+  <rect x="42" y="248" width="28" height="28" rx="8" fill="#224A73"/>
+  <text x="56" y="268" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">3</text>
+  <text x="86" y="257" font-size="21" font-weight="700" fill="#172E48">Verify the install</text>
+  <text x="86" y="280" font-size="20" fill="#334F6D">Use aos to install dependencies and type-check.</text>
+  <text x="28" y="337" font-size="20" font-weight="700" fill="#2F5885">No model account, API key, database or Docker needed.</text>
+</svg>

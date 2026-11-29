@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="432" viewBox="0 0 680 432" role="img" aria-labelledby="title desc" font-family="Arial">
+  <title id="title">From requirement to pull request</title>
+  <desc id="desc">Define and Plan produce a scope. The host admits it before starting an isolated builder. Checks and read-only reviews verify the result. The gate keeps the evidence for a pull request or the host records why the Step was refused.</desc>
+  <rect x="0.5" y="0.5" width="679" height="431" rx="20" fill="#F5F8FC" stroke="#C5D0DF"/>
+  <text x="28" y="34" font-size="20" font-weight="700" fill="#2F5885">ORCHESTRATION LOOP</text>
+  <text x="28" y="68" font-size="29" font-weight="700" fill="#172E48">From requirement to pull request</text>
+  <line x1="56" x2="56" y1="124" y2="192" stroke="#49719C" stroke-width="2"/>
+  <rect x="28" y="88" width="624" height="62" rx="12" fill="#FFFFFF" stroke="#C5D0DF"/>
+  <rect x="42" y="104" width="28" height="28" rx="8" fill="#224A73"/>
+  <text x="56" y="124" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">1</text>
+  <text x="86" y="113" font-size="21" font-weight="700" fill="#172E48">Define and plan</text>
+  <text x="86" y="136" font-size="20" fill="#334F6D">Turn the requirement into a scoped, approved Step.</text>
+  <line x1="56" x2="56" y1="196" y2="264" stroke="#49719C" stroke-width="2"/>
+  <rect x="28" y="160" width="624" height="62" rx="12" fill="#FFFFFF" stroke="#C5D0DF"/>
+  <rect x="42" y="176" width="28" height="28" rx="8" fill="#224A73"/>
+  <text x="56" y="196" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">2</text>
+  <text x="86" y="185" font-size="21" font-weight="700" fill="#172E48">Admit and build</text>
+  <text x="86" y="208" font-size="20" fill="#334F6D">Verify the receipt, then build in a sandbox.</text>
+  <line x1="56" x2="56" y1="268" y2="336" stroke="#49719C" stroke-width="2"/>
+  <rect x="28" y="232" width="624" height="62" rx="12" fill="#FFFFFF" stroke="#C5D0DF"/>
+  <rect x="42" y="248" width="28" height="28" rx="8" fill="#224A73"/>
+  <text x="56" y="268" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">3</text>
+  <text x="86" y="257" font-size="21" font-weight="700" fill="#172E48">Check and review</text>
+  <text x="86" y="280" font-size="20" fill="#334F6D">Run model-free checks and read-only reviews.</text>
+  <rect x="28" y="304" width="624" height="62" rx="12" fill="#FFFFFF" stroke="#C5D0DF"/>
+  <rect x="42" y="320" width="28" height="28" rx="8" fill="#224A73"/>
+  <text x="56" y="340" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">4</text>
+  <text x="86" y="329" font-size="21" font-weight="700" fill="#172E48">Gate and deliver</text>
+  <text x="86" y="352" font-size="20" fill="#334F6D">Record the evidence, then open a PR or retain the refusal.</text>
+  <text x="28" y="409" font-size="20" font-weight="700" fill="#2F5885">The host controls credentials, Git and the evidence.</text>
+</svg>
