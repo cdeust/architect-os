@@ -1,0 +1,6 @@
+{
+  "step": {
+    "build": { "model": "example-only", "effort": "medium", "limitSeconds": 60 }
+  },
+  "scout_questions": {}
+}

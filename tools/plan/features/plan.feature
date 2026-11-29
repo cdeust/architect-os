@@ -1,4 +1,10 @@
 Feature: Prepare and explicitly approve one step from Define v1
+  Scenario: The public first Plan example yields a stable pending preview
+    Given a recorded delivery Plan input
+    And the Plan uses the bundled first Plan example
+    When I prepare the Plan twice
+    Then the Plan digest is stable and no Step folder exists
+    And the first Plan preview covers the documented criterion
   Scenario: Tickets affect the preview and approval but leave the operator policy intact
     Given a recorded delivery Plan input
     And the saved Define handoff contains ticket estimates

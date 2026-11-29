@@ -1,0 +1,6 @@
+{
+  "step": "update-docs",
+  "objective": "Add the supported platform list to the quick start.",
+  "verification": "Find the supported platform list and follow the setup link.",
+  "acceptance_ids": ["AC-001"]
+}

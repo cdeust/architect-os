@@ -1,0 +1,14 @@
+{
+  "handoff": {
+    "version": 1,
+    "run_id": "run_first_plan",
+    "requirements": [{ "id": "FR-001", "text": "Make the supported platforms easy to find." }],
+    "acceptance": [
+      {
+        "id": "AC-001",
+        "text": "The quick start names the supported platforms and links the setup guide.",
+        "requirement_ids": ["FR-001"]
+      }
+    ]
+  }
+}

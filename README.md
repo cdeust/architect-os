@@ -2,13 +2,13 @@
 
 **From an approved requirement to a pull request you can audit.** Architect OS runs engineering agents in isolated sessions. You approve the work up front; the host keeps the patch, test results and review decisions, and stops the change if a required check fails.
 
-[Quick start](#quick-start) · [Configure your workflow](#configure-your-workflow) · [How it works](#how-it-works) · [Full architecture](#full-architecture) · [Evidence and limits](#evidence-and-limits)
+[Quick start](#quick-start) · [First Plan preview](#3-try-a-plan-preview) · [Configure your workflow](#configure-your-workflow) · [How it works](#how-it-works) · [Full architecture](#full-architecture) · [Evidence and limits](#evidence-and-limits)
 
 ## Quick start
 
-**Start with a local check.** You don't need a model account, API key, database or Docker to install Architect OS and verify that it compiles.
+**Try a real Plan preview before connecting a model or your project.** Start with a local workstation install. You don't need a model account, API key, database or Docker for this path.
 
-![Three setup stages: install the pinned Node, configure a private runtime root, then install dependencies and type-check through aos.](docs/diagrams/setup-overview.svg)
+![Three setup stages: get a trusted copy and the pinned Node, run the workstation installer, and try a local Plan preview.](docs/diagrams/setup-overview.svg)
 
 ### 1. Get a trusted copy
 
@@ -32,7 +32,7 @@ sh scripts/install-workstation
 
 Look for **`Architect OS is installed and type-checked.`** The installer creates a private runtime under `$HOME/.architect-os-runtime` if it doesn't exist, installs locked dependencies and compiles the project. It won't add a marker to an existing folder. If you need another disk, already have a runtime, or get a refusal, see the [workstation configuration guide](docs/workstation.md).
 
-### 3. Keep the runtime setting
+### 3. Try a Plan preview
 
 Before running host commands or starting Claude Code, set the path printed by the installer. For the default setup:
 
@@ -40,7 +40,16 @@ Before running host commands or starting Claude Code, set the path printed by th
 export ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)"
 ```
 
-Repeat this in a new shell, or put it in your shell profile if you use this installation regularly. The runtime keeps private receipts, logs and temporary files outside the checkout.
+Then run the included example from the installation directory:
+
+```sh
+./aos -- npm run --silent plan -- prepare \
+  docs/examples/first-plan/define.json docs/examples/first-plan/proposal.json docs/examples/first-plan/policy.json
+```
+
+**Expected:** a JSON preview with `"status":"pending"`, a brief, a proposed Step and an approval fingerprint. This doesn't approve anything, start an agent or change your project. See [how to read the preview](docs/first-plan.md).
+
+Keep the runtime export for new shells. The runtime keeps private receipts, logs and temporary files outside the checkout.
 
 ## Configure your workflow
 
