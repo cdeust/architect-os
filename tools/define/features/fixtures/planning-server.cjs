@@ -5,6 +5,13 @@ function capabilitiesForTest() {
   return ['define_handoff_v1', 'reviewed_plan_v1'];
 }
 
+function schemaForTest() {
+  return {
+    projection: { type: 'object', properties: { format: { type: 'string', enum: capabilitiesForTest() } } },
+    start: { type: 'object', properties: { cortex_enabled: { type: 'boolean' } } },
+  };
+}
+
 async function serve() {
   let client;
   let submission;
@@ -20,16 +27,17 @@ async function serve() {
         serverInfo: { name: 'fixture', version: '1' },
       };
     } else if (method === 'tools/list') {
-      const formats = capabilitiesForTest();
+      appendFileSync('tools-listed', 'listed\n');
+      const schemas = schemaForTest();
       result = {
         tools: [
           {
             name: 'start_pipeline',
-            inputSchema: { type: 'object', properties: { cortex_enabled: { type: 'boolean' } } },
+            inputSchema: schemas.start,
           },
           {
             name: 'get_pipeline_state',
-            inputSchema: { type: 'object', properties: { format: { type: 'string', enum: formats } } },
+            inputSchema: schemas.projection,
           },
         ],
       };

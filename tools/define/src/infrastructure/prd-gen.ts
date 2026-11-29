@@ -104,9 +104,9 @@ export async function withPlanningSpec<T>(
       if (name === 'start_pipeline') {
         const { tools } = await client.listTools();
         const projection = tools.find((tool) => tool.name === 'get_pipeline_state');
-        const format = projection?.inputSchema.properties?.['format'];
-        const formats =
-          typeof format === 'object' && format !== null && 'enum' in format ? format.enum : undefined;
+        // SDK 1.32.2 ToolSchema validates each inputSchema.properties value as an object.
+        const format = projection?.inputSchema.properties?.['format'] as Record<string, unknown> | undefined;
+        const formats = format?.['enum'];
         if (
           !Array.isArray(formats) ||
           !formats.includes('define_handoff_v1') ||
@@ -114,9 +114,9 @@ export async function withPlanningSpec<T>(
         )
           throw Error('SPEC_REVIEWED_PROJECTION_UNAVAILABLE');
         const start = tools.find((tool) => tool.name === name);
-        const cortex = start?.inputSchema.properties?.['cortex_enabled'];
-        if (typeof cortex !== 'object' || cortex === null || !('type' in cortex) || cortex.type !== 'boolean')
-          throw Error('SPEC_OPTIONAL_CORTEX_UNAVAILABLE');
+        const cortex = start?.inputSchema.properties?.['cortex_enabled'] as
+          Record<string, unknown> | undefined;
+        if (cortex?.['type'] !== 'boolean') throw Error('SPEC_OPTIONAL_CORTEX_UNAVAILABLE');
       }
       const response = await client.request(
         {

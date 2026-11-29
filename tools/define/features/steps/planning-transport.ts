@@ -79,6 +79,7 @@ Then('the pinned planning server sees the intended request {string}', async (pan
       }
     });
     assert.equal(readFileSync(join(p.home, 'transport-closed'), 'utf8'), 'closed\n');
+    assert.equal(existsSync(join(p.home, 'tools-listed')), false);
   } finally {
     p.dispose();
   }
@@ -241,3 +242,68 @@ Then('the planning transport refuses a producer that cannot disable Cortex', asy
     p.dispose();
   }
 });
+
+const badMetadata = {
+  'absent projection tool': { search: "name: 'get_pipeline_state'", replacement: "name: 'other_state'" },
+  'absent projection properties': { projection: {} },
+  'absent format': { projection: { properties: {} } },
+  'null format': { projection: { properties: { format: null } }, sdkField: 'format' },
+  'scalar format': { projection: { properties: { format: 'string' } }, sdkField: 'format' },
+  'format without enum': { projection: { properties: { format: {} } } },
+  'scalar enum': { projection: { properties: { format: { enum: 'reviewed_plan_v1' } } } },
+  'absent start tool': { search: "name: 'start_pipeline'", replacement: "name: 'other_start'", cortex: true },
+  'absent start properties': { start: {}, cortex: true },
+  'null Cortex schema': { start: { properties: { cortex_enabled: null } }, sdkField: 'cortex_enabled' },
+  'scalar Cortex schema': {
+    start: { properties: { cortex_enabled: 'boolean' } },
+    sdkField: 'cortex_enabled',
+  },
+  'Cortex schema without type': { start: { properties: { cortex_enabled: {} } }, cortex: true },
+  'wrong Cortex type': { start: { properties: { cortex_enabled: { type: 'string' } } }, cortex: true },
+};
+
+Then(
+  'the planning transport refuses {string} without starting the producer pipeline',
+  async (name: string) => {
+    assert.ok(Object.hasOwn(badMetadata, name));
+    const variant = badMetadata[name as keyof typeof badMetadata];
+    const p = plugin();
+    try {
+      let source = readFileSync(p.bundle, 'utf8');
+      if ('search' in variant) source = source.replace(variant.search, variant.replacement);
+      else {
+        const key = 'projection' in variant ? 'projection' : 'start';
+        const value = 'projection' in variant ? variant.projection : variant.start;
+        source = source.replace(
+          `inputSchema: schemas.${key}`,
+          'inputSchema: ' + JSON.stringify({ type: 'object', ...value }),
+        );
+      }
+      writeFileSync(p.bundle, source);
+      p.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
+      await assert.rejects(
+        withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+          call('start_pipeline', { cortex_enabled: false }),
+        ),
+        (error: unknown) => {
+          assert.ok(error instanceof Error);
+          if ('sdkField' in variant) {
+            const [issue] = JSON.parse(error.message);
+            assert.deepEqual(issue.path.slice(-3), ['inputSchema', 'properties', variant.sdkField]);
+          } else
+            assert.equal(
+              error.message,
+              'cortex' in variant
+                ? 'SPEC_OPTIONAL_CORTEX_UNAVAILABLE'
+                : 'SPEC_REVIEWED_PROJECTION_UNAVAILABLE',
+            );
+          return true;
+        },
+      );
+      assert.equal(existsSync(join(p.home, 'tools-listed')), true);
+      assert.equal(existsSync(join(p.home, 'spec-started')), false);
+    } finally {
+      p.dispose();
+    }
+  },
+);

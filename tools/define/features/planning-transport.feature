@@ -43,3 +43,23 @@ Feature: Host the pinned planning server over MCP stdio
 
   Scenario: An unconfigured memory service is not required by the reviewed planning host
     Then the planning transport refuses a producer that cannot disable Cortex
+
+
+  Scenario Outline: Refuse ambiguous or incomplete producer capability metadata
+    Then the planning transport refuses "<metadata>" without starting the producer pipeline
+
+    Examples:
+      | metadata                   |
+      | absent projection tool     |
+      | absent projection properties |
+      | absent format              |
+      | null format                |
+      | scalar format              |
+      | format without enum        |
+      | scalar enum                |
+      | absent start tool          |
+      | absent start properties    |
+      | null Cortex schema         |
+      | scalar Cortex schema       |
+      | Cortex schema without type  |
+      | wrong Cortex type          |
