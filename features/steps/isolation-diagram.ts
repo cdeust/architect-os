@@ -43,13 +43,17 @@ type ListName = 'writes' | 'closes' | 'reaches';
 const REGENERATE = 'npm run diagram:isolation';
 
 Then(
-  'the README embeds the two overviews and links to the detailed diagrams',
+  'the README embeds the two overviews and a clickable full architecture',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
     const architecture = 'docs/diagrams/architecture.svg';
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
     const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
-    assert.deepEqual(images, overviews);
+    assert.deepEqual(images, [...overviews, architecture]);
+    assert.match(
+      readme,
+      /\[!\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)\]\(docs\/diagrams\/architecture\.svg\)/,
+    );
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\)/);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)/);
