@@ -524,6 +524,15 @@ Feature: the prompts of the launcher, replayed on specimens
       And the evidence of the build replay holds the file the predicate read
       And checking the written results reports "incomplete" for "build-anchor" with "1/3 rejeux"
 
+    Scenario: a build specimen without commands replays without starting a checker
+      Given the committed specimens and results
+      And the build specimen has no command and its own admission
+      And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
+      When I run the specimens command "replay build-anchor claude-sonnet-5-5"
+      Then the specimens command exits with 0
+      And the results gained one replay of "build-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "B1,U1", 0.25 USD, 30 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the build replay evidence contains no commands or checks, and no checker ran
+
     Scenario: a build that leaves the expected file without its text does not hold
       Given the committed specimens and results
       And a specimen admission for the build specimen

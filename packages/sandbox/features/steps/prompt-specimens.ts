@@ -1241,7 +1241,10 @@ Then(
     const added = written.slice(committedResults().length);
     assert.equal(added.indexOf('\n'), added.length - 1);
     const after = parseResults(written);
-    const specimen = committedSpecimen(id);
+    const fixture = fileOf(s, 'specimens.json', specimensText);
+    const specimen = specimensFileSchema()
+      .parse(JSON.parse(fixture))
+      .specimens.find((entry) => entry.id === id)!;
     const name = `${id}.${model}.json`;
     assert.deepEqual([...s.evidence.keys()], [`rScene1.${name}`]);
     assert.deepEqual(after.records.at(-1), {
@@ -1479,8 +1482,7 @@ Then('the folder of the specimen holds only what was there before', function () 
 // The narrow admission of a specimen.
 
 /** A specimen receipt for the committed build specimen, its fields hashed here, independently of the code. */
-function specimenReceipt(change: string = 'none'): Record<string, any> {
-  const specimen = committedSpecimen('build-anchor');
+function specimenReceipt(change = 'none', specimen = committedSpecimen('build-anchor')): Record<string, any> {
   const files = launcherFilesOf(specimen, launcher);
   const digests = Object.fromEntries(
     Object.keys(files)
@@ -1526,6 +1528,20 @@ Given(
     scripted(this).admission = specimenReceipt(change);
   },
 );
+
+Given('the build specimen has no command and its own admission', function () {
+  const s = scripted(this);
+  editSpecimens(s, SPECIMEN_EDITS['no command for the build']!);
+  s.admission = specimenReceipt('none', SPECIMEN_FORMS['the build specimen without command']!());
+});
+
+Then('the build replay evidence contains no commands or checks, and no checker ran', function () {
+  const s = scripted(this);
+  const evidence = JSON.parse(s.evidence.get('rScene1.build-anchor.claude-sonnet-5-5.json')!);
+  assert.deepEqual(evidence.commands, {});
+  assert.deepEqual(evidence.checks, []);
+  assert.deepEqual(s.checks, []);
+});
 
 Given('the build session writes {string} with {string}', function (file: string, text: string) {
   const s = scripted(this);
