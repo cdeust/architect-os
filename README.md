@@ -6,7 +6,7 @@ Turn an approved software requirement into a pull request with a traceable recor
 
 ## Quick start
 
-**Start here to verify the installation.** No model account, API key, database or Docker is needed for this check.
+**To use Architect OS without cloning:** extract a [versioned source archive](docs/install-artifact.md) and run `sh scripts/install-workstation`. Use the clone instructions below if you intend to contribute or run Git-based repository checks. Neither installation check requires a model account, API key, database or Docker.
 
 ![Three setup stages: install the pinned Node, configure a private runtime root, then install dependencies and type-check through aos.](docs/diagrams/setup-overview.svg)
 
@@ -55,7 +55,7 @@ A zero exit status from both commands confirms dependency installation and compi
 
 ![The host turns approved requirements into an admitted Step, isolates the builder and reviewers, checks the result, and delivers a pull request or records a refusal.](docs/diagrams/workflow-overview.svg)
 
-[Full architecture diagram](docs/diagrams/architecture.svg) · [Generated sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Technical reference](docs/technical-reference.md)
+[Full architecture diagram](docs/diagrams/architecture.svg) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
 
 The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree. Delivery opens a pull request, not a direct push to `main`.
 
@@ -63,6 +63,7 @@ The gateway and the Step loop are separate paths. The gateway authenticates MCP 
 
 - [What is proven and how to replay it](docs/technical-reference.md#what-is-proven-and-how-to-replay-it), with links to the tests for the gate, sandbox and native builders.
 - [What comes next](docs/technical-reference.md#what-comes-next) and [what is not proven](docs/technical-reference.md#what-is-not-proven). In particular, a production Step with a patch chosen by the subscription model and the first live prompt-specimen replays remain to be run.
+- [Operating and delivery](docs/technical-reference.md#operating-and-delivery-reference) and [CI setup](docs/infrastructure.md), including prerequisites and repository commands.
 - [Experiment journal](docs/design/journal.md) and [cost baseline](docs/technical-reference.md#cost-baseline-the-fixed-cost-of-a-sessions-context-on-short-fix-tasks).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

@@ -22,6 +22,7 @@ Feature: the documents cite paths that exist
       | docs/claude-code-watch.md |
       | docs/design.md            |
       | docs/infrastructure.md    |
+      | docs/install-artifact.md  |
       | docs/operating.md         |
       | docs/testing.md           |
       | docs/technical-reference.md |

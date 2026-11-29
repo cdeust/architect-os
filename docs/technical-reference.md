@@ -1,5 +1,7 @@
 # Architect OS technical reference
 
+[Architecture](#how-it-works) · [Integration with Spec](#orchestration-with-spec) · [Roadmap](#what-comes-next) · [Proof and replay](#what-is-proven-and-how-to-replay-it) · [Costs](#cost-baseline-the-fixed-cost-of-a-sessions-context-on-short-fix-tasks) · [Operating and delivery](#operating-and-delivery-reference) · [Repository layout](#layout)
+
 An MCP platform for agent work, built in public, and the method used to build it. Every Claude Code session the Step loop launches runs in its own sandbox, the gate checks scenario identities, mutation results for changed production lines and independent replay, and a desk, tried outside production, verifies the facts taken from the published literature.
 
 **Status.** [Define v1](define.md) and [Plan v1](plan.md) are available on `main`. An optional Define ticket graph carries Fibonacci estimates and prerequisites into the approved Step inputs and host record. The named producer checkout still needs the versioned projections. Repository commands enter through `./aos`. Under the marked runtime root, all five sandbox profiles use private session directories. The host keeps Step reports and journals under `state` and writes raw session streams under the admitted run. After Step verifies host admission, the Builder can write its worktree while Git metadata stays read-only. Gate locks the checkout while it runs and writes reports under `run/<run-id>/reports/`. Deliver checks the retained Linux verdict for the checkout and commit. Linux CI runs the scenarios, mutation tests and independent replay across multiple runners. The design is [`docs/design/platform-v3-srt.md`](design/platform-v3-srt.md). The experiment log, failures included, is [`docs/design/journal.md`](design/journal.md); the section numbers below (§) point into it.
@@ -229,6 +231,16 @@ Everything is in `baseline/`: tasks, harness, defect generator, raw data and ana
 ## Operating and delivery reference
 
 [Install and verify a workstation first](../README.md#quick-start). The commands below assume that the runtime root remains exported.
+
+The runtime marker names one of `workstation`, `hosted-runner` or `server`. Use a physical path; see the [admission policy](../tools/runtime/admission.json) for each environment's storage floors and [the hosted setup](infrastructure.md) for runner provisioning.
+
+Use a Git checkout for repository checks and delivery. These commands run verification or, for the last command, prepare a trial branch and wait for CI. Run it only when you intend to push that trial branch:
+
+```sh
+./aos -- npm run check
+./aos -- npm run gate
+./aos -- npm run deliver -- "$DELIVERY_NAME" --until ci
+```
 
 Run Gate from a committed worktree. Tracked edits stop startup, and untracked, unignored files prevent issuance of a delivery receipt. After an interrupted replay, use the original runtime root so Gate can restore its recorded change.
 
