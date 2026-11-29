@@ -126,6 +126,21 @@ Given('a recorded delivery Plan input', function (this: World) {
   });
 });
 
+Given('the Plan uses the bundled first Plan example', function (this: World) {
+  const item = scenario(this);
+  const example = join(process.cwd(), 'docs', 'examples', 'first-plan');
+  for (const key of ['define', 'proposal', 'policy'] as const) {
+    writeFileSync(item[key], readFileSync(join(example, `${key}.json`)));
+  }
+  item.folder = join(item.root, 'update-docs');
+});
+
+Then('the first Plan preview covers the documented criterion', function (this: World) {
+  const preview = scenario(this).preview;
+  assert.equal(preview?.manifest.step, 'update-docs');
+  assert.deepEqual(JSON.parse(preview!.files['step.json']!).acceptance, ['AC-001']);
+});
+
 After<World>(function () {
   const item = scenarios.get(this);
   if (item) rmSync(item.root, { recursive: true });
