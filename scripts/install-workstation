@@ -1,0 +1,52 @@
+#!/bin/sh
+# Install a trusted Architect OS archive (or checkout) as the current user.
+set -eu
+umask 077
+
+fail() {
+  printf 'install-workstation: %s\n' "$1" >&2
+  exit 2
+}
+
+[ "$#" -eq 0 ] || fail 'usage: [ARCHITECT_OS_RUNTIME_ROOT=/existing/marked/root] sh scripts/install-workstation'
+here=$(CDPATH='' cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+cd "$here"
+[ -x ./aos ] && [ -f .nvmrc ] && [ -f package-lock.json ] || fail 'run this from a complete release archive'
+
+IFS= read -r pinned < .nvmrc
+command -v node >/dev/null || fail "install Node v$pinned with npm and add it to PATH"
+command -v npm >/dev/null || fail 'npm is required'
+
+root=${ARCHITECT_OS_RUNTIME_ROOT-}
+if [ -z "$root" ]; then
+  [ -n "${HOME-}" ] || fail 'HOME is missing'
+  home=$(CDPATH='' cd -P -- "$HOME" && pwd -P) || fail 'HOME is unavailable'
+  # Use one private, direct child of HOME. Never mark an existing directory.
+  root=${home%/}/.architect-os-runtime
+  create=yes
+else
+  # The caller owns provisioning of any custom runtime. Let aos validate it.
+  create=no
+fi
+case $root in /*) ;; *) fail 'the runtime root must be an absolute path' ;; esac
+physical=$root
+if [ -d "$root" ]; then
+  physical=$(CDPATH='' cd -P -- "$root" && pwd -P) || fail 'runtime root is unavailable'
+fi
+case $physical/ in "$here/"*) fail 'the runtime root must be outside the launcher' ;; esac
+
+# Check the trusted Node and other prerequisites through aos itself. A custom
+# root is never created or modified here. The default marker is created only
+# by the process that successfully creates the default directory.
+if [ "$create" = yes ] && [ ! -e "$root" ] && [ ! -L "$root" ]; then
+  mkdir -- "$root" || fail 'could not create the private runtime directory'
+  (set -C; printf 'architect-os-runtime-root/v2\nenvironment=workstation\n' > "$root/.architect-os-runtime-root")
+fi
+export ARCHITECT_OS_RUNTIME_ROOT="$root"
+actual=$(./aos -- node --version)
+[ "$actual" = "v$pinned" ] || fail "Node on PATH must be v$pinned (found $actual)"
+./aos -- npm ci --ignore-scripts
+./aos -- npm run typecheck
+printf '\nArchitect OS is installed and type-checked.\n'
+printf 'Runtime root: %s\n' "$root"
+printf 'Set ARCHITECT_OS_RUNTIME_ROOT to that absolute path in later shells.\n'

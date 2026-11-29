@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 494" width="600" height="494" role="img" aria-labelledby="t d" font-family="Arial">
+  <title id="t">From requirement to pull request</title>
+  <desc id="d">Define and Plan produce a scope. The host admits it before starting an isolated builder. Checks and read-only reviews verify the result. The gate keeps the evidence for a pull request or the host records the reason for refusal.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="599" height="493" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="24" y="44" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">From requirement to pull request</text>
+  <text x="24" y="73" data-type-role="legend" font-size="17" fill="#57606a">The Step loop · the host holds credentials, Git and evidence</text>
+  <line x1="24" y1="88" x2="576" y2="88" stroke="#d0d7de"/>
+  <g role="group" aria-labelledby="phase-1">
+    <rect x="24" y="104" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="114" width="43" height="48" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+    <text x="55.5" y="144" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">1</text>
+    <text id="phase-1" x="94" y="132" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Define and plan</text>
+    <text x="94" y="155" data-type-role="brick-text" font-size="17" fill="#57606a">Turn the requirement into an approved Step.</text>
+  </g>
+  <path d="M55.5 172 V190" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <g role="group" aria-labelledby="phase-2">
+    <rect x="24" y="193" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="203" width="43" height="48" rx="6" fill="#fff8e1" stroke="#bf8700"/>
+    <text x="55.5" y="233" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">2</text>
+    <text id="phase-2" x="94" y="221" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Admit and build</text>
+    <text x="94" y="244" data-type-role="brick-text" font-size="17" fill="#57606a">The host checks admission; the builder writes in isolation.</text>
+  </g>
+  <path d="M55.5 261 V279" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <g role="group" aria-labelledby="phase-3">
+    <rect x="24" y="282" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="292" width="43" height="48" rx="6" fill="#fff8e1" stroke="#bf8700"/>
+    <text x="55.5" y="322" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">3</text>
+    <text id="phase-3" x="94" y="310" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Check and review</text>
+    <text x="94" y="333" data-type-role="brick-text" font-size="17" fill="#57606a">Run model-free checks and read-only reviews in isolation.</text>
+  </g>
+  <path d="M55.5 350 V368" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <g role="group" aria-labelledby="phase-4">
+    <rect x="24" y="371" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="381" width="43" height="48" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+    <text x="55.5" y="411" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">4</text>
+    <text id="phase-4" x="94" y="399" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Gate and deliver</text>
+    <text x="94" y="422" data-type-role="brick-text" font-size="17" fill="#57606a">Record the evidence, then open a PR or retain the refusal.</text>
+  </g>
+  <text x="24" y="474" data-type-role="legend" font-size="17" fill="#57606a">Grey: host phase · Amber: phase with an isolated session</text>
+</svg>

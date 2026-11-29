@@ -196,9 +196,9 @@ Feature: the image of the profiles is produced from the profile files, the hand-
 
   Rule: the README embeds the architecture and links to the generated profile details
 
-    Scenario: the README has one architecture diagram and a separate profile link
+    Scenario: the README has two small overviews and separately links to full-size reference diagrams
       Given the text of the committed file "README.md"
-      Then the README embeds just the architecture and links to the profile diagram
+      Then the README embeds the two overviews and links to the detailed diagrams
 
   Scenario: The README loop groups each capability with its phase and follows the numbered path
     Then each orchestration phase owns its cards and connects to the next phase
@@ -211,10 +211,12 @@ Feature: the image of the profiles is produced from the profile files, the hand-
       | a ready card without a green border            | ready card must have green border |
       | a ready card without an outer card frame       | outer card rect does not enclose  |
       | two ready cards overlapping in the same column | overlapping ready cards           |
+      | the isolation section placed over delivery     | runtime isolation overlaps delivery |
+      | the isolation section placed over verification | runtime isolation overlaps verification |
 
-  Scenario: The README puts the SBX builder with its proof and keeps only the open trial on the roadmap
+  Scenario: The linked reference puts the SBX builder with its proof and keeps only the open trial on the roadmap
     Given the text of the committed file "README.md"
-    Then the README puts the SBX builder with its proof and keeps only its open trial on the roadmap
+    Then the linked technical reference puts the SBX builder with its proof and keeps only its open trial on the roadmap
 
   Scenario: Text in the hand-drawn diagram uses its declared family and one size per role
     At the README width of 920 px the 1400-unit drawing uses Arial throughout.

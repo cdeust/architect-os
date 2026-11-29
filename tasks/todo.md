@@ -56,7 +56,7 @@ On 23 November, one live sign-in covered two native commands and one budgeted As
 
 ## Remaining work in order
 
-The ordered [orchestration roadmap](../README.md#what-comes-next) is the source of truth for all subsequent bricks. Within this brick the remaining checkpoints are below.
+The ordered [orchestration roadmap](../docs/technical-reference.md#what-comes-next) is the source of truth for all subsequent bricks. Within this brick the remaining checkpoints are below.
 
 - [x] Restrict profile writes and neighbour reads; put host and child session paths and the session npm cache under the admitted root.
 - [ ] Serialize each worktree’s Gate and restore interrupted mutations; move reports under its run and bind delivery to the commit's receipt.

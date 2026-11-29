@@ -22,8 +22,10 @@ Feature: the documents cite paths that exist
       | docs/claude-code-watch.md |
       | docs/design.md            |
       | docs/infrastructure.md    |
+      | docs/install-artifact.md  |
       | docs/operating.md         |
       | docs/testing.md           |
+      | docs/technical-reference.md |
 
   Scenario Outline: a copy of a document that cites a path that does not exist is refused: <citation>
     When a copy of the committed document "CLAUDE.md" also cites "<citation>"

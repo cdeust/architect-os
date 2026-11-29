@@ -124,7 +124,7 @@ const worldOf = (world: Parameters<typeof stored>[0]) => stored<World>(world, 'r
 Given('the committed facts of the README', function () {
   this.state['readmeFacts'] = {
     raw: JSON.parse(readFileSync(join(ROOT, 'docs', 'readme-facts.json'), 'utf8')),
-    readme: readFileSync(join(ROOT, 'README.md'), 'utf8'),
+    readme: readFileSync(join(ROOT, 'docs', 'technical-reference.md'), 'utf8'),
     tree: treeOf(ROOT),
   } satisfies World;
 });

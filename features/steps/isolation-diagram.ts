@@ -43,16 +43,21 @@ type ListName = 'writes' | 'closes' | 'reaches';
 const REGENERATE = 'npm run diagram:isolation';
 
 Then(
-  'the README embeds just the architecture and links to the profile diagram',
+  'the README embeds the two overviews and links to the detailed diagrams',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
     const architecture = 'docs/diagrams/architecture.svg';
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
-    assert.deepEqual(images, [architecture]);
+    const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
+    assert.deepEqual(images, overviews);
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\)/);
-    assert(statSync(join(ROOT, architecture)).isFile());
+    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)/);
+    for (const diagram of [...overviews, architecture]) assert(statSync(join(ROOT, diagram)).isFile());
     assert(statSync(join(ROOT, IMAGE_FILE)).isFile());
+    execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
+      cwd: ROOT,
+    });
   },
 );
 
@@ -500,6 +505,10 @@ function brokenLoopDiagram(original: string, mutation: string): string {
           '<rect x="269" y="1125" width="570" height="85"',
         ),
       );
+    case 'the isolation section placed over delivery':
+      return original.replace(/translate\(0 [\d.]+\)/, 'translate(0 2065.5)');
+    case 'the isolation section placed over verification':
+      return original.replace(/translate\(0 [\d.]+\)/, 'translate(0 2265.5)');
     default:
       throw new Error(`unknown broken loop mutation: ${mutation}`);
   }
@@ -528,10 +537,13 @@ Then(
 );
 
 Then(
-  'the README puts the SBX builder with its proof and keeps only its open trial on the roadmap',
+  'the linked technical reference puts the SBX builder with its proof and keeps only its open trial on the roadmap',
   function () {
     const readme = stored<string>(this, 'sourceText');
-    const sections = readme.split(/^## /m);
+    assert.match(readme, /\(docs\/technical-reference\.md#what-is-proven-and-how-to-replay-it\)/);
+    assert.match(readme, /\(docs\/technical-reference\.md#what-comes-next\)/);
+    const reference = readFileSync(join(ROOT, 'docs/technical-reference.md'), 'utf8');
+    const sections = reference.split(/^## /m);
     const roadmap = sections.find((section) => section.startsWith('What comes next\n'));
     const proof = sections.find((section) => section.startsWith('What is proven, and how to replay it\n'));
     assert.ok(roadmap && proof, 'expected the roadmap and proof sections');
@@ -549,7 +561,7 @@ Then(
     );
     const nativeProof = proof
       .split('\n')
-      .filter((row) => row.startsWith('|') && row.includes('(bench/sbx/native-builder.feature)'));
+      .filter((row) => row.startsWith('|') && row.includes('(../bench/sbx/native-builder.feature)'));
     assert.ok(nativeProof.length > 0, 'expected a proof row linking the native builder scenarios');
     for (const row of nativeProof)
       assert.ok(!row.split('|')[1]!.includes('`next`'), 'a native proof is marked next');
@@ -557,7 +569,7 @@ Then(
       nativeProof.some((row) => row.includes('Astra') && row.includes('Sol')),
       'the native proof names both models',
     );
-    const open = readme.slice(readme.indexOf('**Not yet shown.**'));
+    const open = reference.slice(reference.indexOf('**Not yet shown.**'));
     for (const text of ['real model chooses', 'Secret Service', 'monetary cost'])
       assert.ok(open.slice(0, 700).includes(text), `the open items omit: ${text}`);
   },

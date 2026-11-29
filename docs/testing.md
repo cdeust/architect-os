@@ -27,7 +27,9 @@ The loopback ports of the native gateway, gateway entry and broker scenarios are
 
 ## Running
 
-Configure a marked runtime root as in the [quick start](../README.md#quick-start). From the repository root:
+Configure a marked runtime root as in the [quick start](../README.md#quick-start). Use the pinned Node in `.nvmrc` and npm. Gate uses `/usr/bin/git` and `/usr/bin/python3` (Python 3.9 or newer, standard library only) for checkout locking and recovery. On Linux and WSL2, sandbox scenarios also need `bubblewrap`, `socat` and `ripgrep`; macOS uses its native sandbox. The hosted Ubuntu jobs install these tools from the signed Ubuntu archive and obtain PostgreSQL 17 from the signed PGDG archive when required. See [CI setup](infrastructure.md).
+
+From the repository root:
 
 ```bash
 ./aos -- npm test                         # full default suite, including typecheck
