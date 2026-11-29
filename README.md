@@ -6,6 +6,8 @@ Turn an approved software requirement into a pull request with a traceable recor
 
 ## Quick start
 
+**Use the Claude Code plugin:** after installing the host below, run `/plugin install architect-os --marketplace cdeust/architect-os`. The [plugin guide](docs/install-claude-code.md) shows how to verify the host and prepare a Plan preview without starting a Step.
+
 **To use Architect OS without cloning:** extract a [versioned source archive](docs/install-artifact.md) and run `sh scripts/install-workstation`. Use the clone instructions below if you intend to contribute or run Git-based repository checks. Neither installation check requires a model account, API key, database or Docker.
 
 ![Three setup stages: install the pinned Node, configure a private runtime root, then install dependencies and type-check through aos.](docs/diagrams/setup-overview.svg)
