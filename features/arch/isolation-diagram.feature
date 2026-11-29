@@ -196,9 +196,9 @@ Feature: the image of the profiles is produced from the profile files, the hand-
 
   Rule: the README embeds the architecture and links to the generated profile details
 
-    Scenario: the README has two small overviews and separately links to full-size reference diagrams
+    Scenario: the README shows the two overviews and the full-size architecture inline
       Given the text of the committed file "README.md"
-      Then the README embeds the two overviews and links to the detailed diagrams
+      Then the README embeds the two overviews and a clickable full architecture
 
   Scenario: The README loop groups each capability with its phase and follows the numbered path
     Then each orchestration phase owns its cards and connects to the next phase

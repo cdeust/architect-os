@@ -2,7 +2,7 @@
 
 Turn an approved software requirement into a pull request with a traceable record of what was built, reviewed and tested. Architect OS runs agents in isolated sessions. The host controls what they can access, keeps the evidence and decides whether a change can proceed.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Evidence and limits](#evidence-and-limits)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Full architecture](#full-architecture) · [Evidence and limits](#evidence-and-limits)
 
 ## Quick start
 
@@ -57,9 +57,13 @@ A zero exit status from both commands confirms dependency installation and compi
 
 ![The host turns approved requirements into an admitted Step, isolates the builder and reviewers, checks the result, and delivers a pull request or records a refusal.](docs/diagrams/workflow-overview.svg)
 
-[Full architecture diagram](docs/diagrams/architecture.svg) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
-
 The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree. Delivery opens a pull request, not a direct push to `main`.
+
+## Full architecture
+
+[![Full Architect OS architecture: Define, Plan, Step, Gate and Delivery, runtime isolation, the native gateway, the evidence desk, and Anthropic Watch.](docs/diagrams/architecture.svg)](docs/diagrams/architecture.svg)
+
+[Open the full-size diagram](docs/diagrams/architecture.svg) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
 
 ## Evidence and limits
 
