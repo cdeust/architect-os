@@ -450,9 +450,14 @@ Then('each orchestration phase owns its cards and connects to the next phase', f
 });
 
 function mutateLoopCard(svg: string, ariaLabel: string, transform: (card: string) => string): string {
-  const marker = `<g role="group" aria-label="${ariaLabel}">`;
-  const start = svg.indexOf(marker);
-  assert.notEqual(start, -1, `card not found: ${ariaLabel}`);
+  const matching = [...svg.matchAll(/<g\s+([^>]+)>/g)].filter((tag) => {
+    const attributes = new Map(
+      [...tag[1]!.matchAll(/([^\s=]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]),
+    );
+    return attributes.get('role') === 'group' && attributes.get('aria-label') === ariaLabel;
+  });
+  assert.equal(matching.length, 1, `expected exactly one card: ${ariaLabel}`);
+  const start = matching[0]!.index;
   const end = svg.indexOf('</g>', start);
   assert.notEqual(end, -1, `card closing tag not found: ${ariaLabel}`);
   const card = svg.slice(start, end + 4);
