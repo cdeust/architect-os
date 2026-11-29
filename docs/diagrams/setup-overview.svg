@@ -31,5 +31,5 @@
     <text id="phase-3" x="94" y="310" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Verify the install</text>
     <text x="94" y="333" data-type-role="brick-text" font-size="17" fill="#57606a">Use aos to install dependencies and type-check.</text>
   </g>
-  <text x="24" y="385" data-type-role="legend" font-size="17" fill="#57606a">No model account, API key, database or Docker needed.</text>
+  <text x="24" y="385" data-type-role="legend" font-size="17" fill="#57606a">No model account, API key or database needed.</text>
 </svg>
