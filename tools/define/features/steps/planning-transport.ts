@@ -198,3 +198,27 @@ Then('the planning transport starts a pinned bundle that exits and reports no to
     p.dispose();
   }
 });
+
+Then(
+  'the planning transport refuses a producer missing {string} before starting its pipeline',
+  async (projection: string) => {
+    const p = plugin();
+    try {
+      const edited = readFileSync(p.bundle, 'utf8').replace(
+        "'" + projection + "'",
+        "'implementation_review_v1'",
+      );
+      writeFileSync(p.bundle, edited);
+      p.config.bundle_sha256 = createHash('sha256').update(edited).digest('hex');
+      await assert.rejects(
+        withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+          call('start_pipeline', {}),
+        ),
+        { message: 'SPEC_REVIEWED_PROJECTION_UNAVAILABLE' },
+      );
+      assert.equal(existsSync(join(p.home, 'spec-started')), false);
+    } finally {
+      p.dispose();
+    }
+  },
+);

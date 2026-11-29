@@ -32,3 +32,11 @@ Feature: Host the pinned planning server over MCP stdio
   Scenario: A private admitted session journals its native dispatch and releases its lease
     Given a bound run for the runtime entry check
     Then native planning validates admission, routes the subscription turn and releases the session
+
+  Scenario Outline: A producer cannot start a reviewed workflow without both exact projections
+    Then the planning transport refuses a producer missing "<projection>" before starting its pipeline
+
+    Examples:
+      | projection       |
+      | define_handoff_v1 |
+      | reviewed_plan_v1  |

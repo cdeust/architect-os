@@ -1,6 +1,10 @@
 const { appendFileSync } = require('node:fs');
 const { createInterface } = require('node:readline');
 
+function capabilitiesForTest() {
+  return ['define_handoff_v1', 'reviewed_plan_v1'];
+}
+
 async function serve() {
   let client;
   let submission;
@@ -15,12 +19,23 @@ async function serve() {
         capabilities: { tools: {} },
         serverInfo: { name: 'fixture', version: '1' },
       };
+    } else if (method === 'tools/list') {
+      const formats = capabilitiesForTest();
+      result = {
+        tools: [
+          {
+            name: 'get_pipeline_state',
+            inputSchema: { type: 'object', properties: { format: { type: 'string', enum: formats } } },
+          },
+        ],
+      };
     } else {
       const { name, arguments: args } = params;
       const run_id = 'run_fixture_native';
       let body;
       switch (name) {
         case 'start_pipeline':
+          appendFileSync('spec-started', 'started\n');
           body = { run_id };
           break;
         case 'get_pipeline_state': {

@@ -2272,3 +2272,10 @@ When('I judge an evidence text that holds a key of Anthropic', function () {
 Then('the evidence refusal is {string}', function (refusal: string) {
   assert.equal(stored(this, 'refusal'), refusal);
 });
+
+Then('background Git maintenance is disabled in the disposable repository', function () {
+  assert.equal(
+    gitInFixture(opened(this).root, ['config', '--local', '--get', 'maintenance.auto']).trim(),
+    'false',
+  );
+});

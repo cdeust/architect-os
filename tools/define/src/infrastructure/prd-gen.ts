@@ -101,6 +101,19 @@ export async function withPlanningSpec<T>(
         });
         await client.connect(transport);
       }
+      if (name === 'start_pipeline') {
+        const { tools } = await client.listTools();
+        const projection = tools.find((tool) => tool.name === 'get_pipeline_state');
+        const format = projection?.inputSchema.properties?.['format'];
+        const formats =
+          typeof format === 'object' && format !== null && 'enum' in format ? format.enum : undefined;
+        if (
+          !Array.isArray(formats) ||
+          !formats.includes('define_handoff_v1') ||
+          !formats.includes('reviewed_plan_v1')
+        )
+          throw Error('SPEC_REVIEWED_PROJECTION_UNAVAILABLE');
+      }
       const response = await client.request(
         {
           method: 'tools/call',
