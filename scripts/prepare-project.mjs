@@ -25,9 +25,9 @@ function prepare(path, name) {
   require(repo !== launcher &&
     !repo.startsWith(launcher + sep) &&
     !launcher.startsWith(repo + sep), 'the project and launcher must be separate checkouts');
-  require(lstatSync(join(launcher, '.git'), {
+  require(!lstatSync(join(launcher, '.aos-bundle'), {
     throwIfNoEntry: false,
-  }), 'use a trusted Git checkout as launcher');
+  }), 'project preparation is unavailable in the preview archive');
   require(lstatSync(join(repo, '.git'), {
     throwIfNoEntry: false,
   })?.isDirectory(), 'select the root of a normal Git checkout');
