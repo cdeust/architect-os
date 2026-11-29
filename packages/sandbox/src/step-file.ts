@@ -63,7 +63,7 @@ export const checkSchema = () =>
 export const tagSchema = () => z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 
 /** Les contrôles de l'étape (§13, O.3c) : au plus 8, chacun un nom (unique parmi eux), un argv et une limite. */
-const checksSchema = () =>
+export const checksSchema = () =>
   z
     .array(checkSchema())
     .max(8)

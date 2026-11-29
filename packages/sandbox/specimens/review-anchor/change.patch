@@ -1,0 +1,13 @@
+diff --git a/packages/sandbox/src/read-cited.ts b/packages/sandbox/src/read-cited.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/sandbox/src/read-cited.ts
+@@ -0,0 +1,8 @@
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++
++/** The text of a file a scout cites, from the root of the worktree; undefined when the path is refused or unreadable. */
++export function readCited(root: string, path: string): string | undefined {
++  if (path.startsWith('/') || path.startsWith('.git/') || path.split('/').includes('..')) return undefined;
++  return readFileSync(join(root, path), 'utf8');
++}

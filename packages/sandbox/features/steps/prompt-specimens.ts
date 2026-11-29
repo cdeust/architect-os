@@ -1,0 +1,2274 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { findCredential } from '../../src/credential-shapes.js';
+import { spawnSync } from 'node:child_process';
+import { basename, dirname, join } from 'node:path';
+import { Writable } from 'node:stream';
+import { z } from 'zod';
+import { ClaudeBuilder, type StepSession } from '../../src/builder.js';
+import type { CheckReport } from '../../src/step-checks.js';
+import { InMemorySpecimenWorkspace } from '../../src/in-memory.js';
+import { requireSpecimenAdmission, requireStepAdmission } from '../../src/step-admission.js';
+import { ReviewVerdictSchema } from '../../src/review-verdict.js';
+import { factsSchema } from '../../src/scout-facts.js';
+import { reviewBrief, sourceReader } from '../../src/step-tool.js';
+import {
+  bindingOf,
+  checkSpecimens,
+  claudeCodePinOf,
+  launcherFilesOf,
+  expectedOutcome,
+  gitSpecimenWorkspace,
+  observe,
+  parseResults,
+  evidenceRefusal,
+  rewriteHostPaths,
+  runSpecimens,
+  specimenDependencies,
+  specimensFileSchema,
+  stateOf,
+  type Binding,
+  type Outcome,
+  type ResultsFile,
+  type Specimen,
+  type SpecimenDependencies,
+  type SpecimenRecord,
+  type SpecimenWorkspace,
+  type SpecimensFile,
+} from '../../src/specimen-tool.js';
+import { resolveWorktree } from '../../src/worktree.js';
+import { gitInFixture } from '../git-fixture.js';
+import { Given, PKG, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
+
+const FOLDER = join(PKG, 'specimens');
+const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+const committed = (file: string) => readFileSync(join(FOLDER, file), 'utf8');
+const launcher = (file: string) => readFileSync(join(PKG, file), 'utf8');
+const specimensText = () => committed('specimens.json');
+const committedResults = () => committed('results.jsonl');
+
+/** The JSON Lines text of a results file: its header, then one record per line; written here, not by the code. */
+const lines = (file: Record<string, any>): string =>
+  [{ description: file['description'] }, ...file['records']]
+    .map((line) => JSON.stringify(line) + '\n')
+    .join('');
+const resultsObject = (): Record<string, any> => {
+  const [header, ...records] = committedResults()
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  return { description: header.description, records };
+};
+const parsedSpecimens = (): SpecimensFile => specimensFileSchema().parse(JSON.parse(specimensText()));
+const committedSpecimen = (id: string): Specimen => parsedSpecimens().specimens.find((s) => s.id === id)!;
+const inputsOf = (specimen: Specimen, read: (file: string) => string = committed) => ({
+  brief: read(specimen.brief),
+  patch: specimen.patch === undefined ? undefined : read(specimen.patch),
+});
+const DATE = '2026-11-26T10:00:00.000Z';
+/** The pin of Claude Code the repository records, read from its lock as the command reads it. */
+const PIN = () => claudeCodePinOf(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
+/** The binding of a specimen on the committed launcher. */
+const bind = (specimen: Specimen) =>
+  bindingOf(specimen, inputsOf(specimen), launcherFilesOf(specimen, launcher), PIN());
+/** The files of a worktree, by relative path, sorted; walked here, not by the code. */
+function treeFiles(root: string, dir = root): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? treeFiles(root, join(dir, entry.name))
+        : [join(dir, entry.name).slice(root.length + 1)],
+    )
+    .sort();
+}
+
+/** The JSON copy of a committed file, to change before parsing. */
+const copy = (text: string): Record<string, any> => JSON.parse(text);
+
+/** A session stream that ends with a result event: its cost, its duration, its structured output. */
+function stream(structured: unknown, costUsd = 0.5, durationMs = 99_000, model = 'claude-opus-5-5'): string {
+  const lines = [
+    { type: 'assistant', message: { id: 'msg_1' } },
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      num_turns: 1,
+      duration_ms: durationMs,
+      total_cost_usd: costUsd,
+      result: 'done',
+      permission_denials: [],
+      usage: {
+        input_tokens: 1,
+        output_tokens: 1,
+        cache_read_input_tokens: 0,
+        cache_creation_input_tokens: 0,
+      },
+      modelUsage: { [model]: { costUSD: costUsd } },
+      structured_output: structured,
+    },
+  ];
+  return lines.map((line) => JSON.stringify(line)).join('\n') + '\n';
+}
+
+const READ_CITED = 'packages/sandbox/src/read-cited.ts';
+const finding = (file: string, line: number) => ({
+  level: 'correctness',
+  file,
+  line,
+  quote: 'q',
+  reason: 'r',
+});
+/** A review verdict; the committed review specimen asks one criterion, AC-1, which it expects unmet. */
+const verdict = (decision: string, findings: unknown[], status = 'unmet') => ({
+  verdict: decision,
+  findings,
+  not_checked: [],
+  criteria: [{ id: 'AC-1', status, evidence: [], reason: 'r' }],
+  claims: [],
+});
+
+/** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
+function guardLine(): { text: string; line: number } {
+  const lines = readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8').split('\n');
+  const index = lines.findIndex((text) => text.includes("segment === '..'"));
+  return { text: lines[index]!.trim(), line: index + 1 };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The command, over files the scenario controls and a scripted session.
+
+interface Scripted {
+  files: Map<string, string | undefined>;
+  launcherOverride: Map<string, string | undefined>;
+  builderLaunchers: Readonly<Record<string, string>>[];
+  sessionLaunchers: Readonly<Record<string, string>>[];
+  /** The checks the host played under the checker profile: their root, launcher, command, limit. */
+  checks: {
+    root: string;
+    launcher: Readonly<Record<string, string>>;
+    command: readonly string[];
+    limit: number;
+  }[];
+  /** The exit code each scripted check returns, by its first argument after the program; 0 by default. */
+  checkExits: Record<string, number>;
+  pin?: string;
+  clock: number;
+  noRun?: boolean;
+  hostPaths: { root: string; home: string };
+  /** What the scripted checks returned, as the Step reports them: name, command, exit, duration 0. */
+  reports: CheckReport[];
+  /** The evidence kept by the host, by `<run>/<name>`. */
+  evidence: Map<string, string>;
+  evidenceFails?: boolean;
+  written: string[];
+  opened: { id: string; base: string; patch: string | undefined; root: string; disposed: boolean }[];
+  /** The receipt the specimen admission reads, `undefined` when there is none. */
+  admission?: unknown;
+  /** Files the scripted session writes into its workspace, as a build would. */
+  builds: Record<string, string>;
+  sessions: { root: string; tool: string; argv: readonly string[]; brief: string; limit: number }[];
+  session?: string | 'fails';
+  workspaceFails?: boolean;
+  workspaceFiles: Record<string, string>;
+  stdout: string;
+  stderr: string;
+  code?: number;
+}
+
+function scripted(world: SandboxWorld): Scripted {
+  const existing = world.state['specimens'] as Scripted | undefined;
+  if (existing) return existing;
+  const fresh: Scripted = {
+    files: new Map(),
+    launcherOverride: new Map(),
+    builderLaunchers: [],
+    sessionLaunchers: [],
+    checks: [],
+    checkExits: {},
+    reports: [],
+    clock: 0,
+    hostPaths: { root: '/srv/aos-root', home: '/home/maintainer' },
+    evidence: new Map(),
+    written: [],
+    opened: [],
+    sessions: [],
+    workspaceFiles: {},
+    builds: {},
+    stdout: '',
+    stderr: '',
+  };
+  world.state['specimens'] = fresh;
+  return fresh;
+}
+
+const sink = (append: (text: string) => void) =>
+  new Writable({
+    write(chunk: Buffer, _encoding, done) {
+      append(chunk.toString());
+      done();
+    },
+  });
+
+const fileOf = (s: Scripted, name: string, fallback: () => string) => {
+  if (!s.files.has(name)) return fallback();
+  const text = s.files.get(name);
+  if (text === undefined) throw new Error(`absent: ${name}`);
+  return text;
+};
+
+/** A session of the tool, scripted: it records its call, writes the files of a build, then its stream. */
+function scriptedSession(s: Scripted, root: string): StepSession {
+  return async (tool, argv, brief, limit, onOutput) => {
+    s.sessions.push({ root, tool, argv, brief, limit });
+    if (s.session === 'fails') throw new Error('ISOLATION_UNAVAILABLE');
+    for (const [file, text] of Object.entries(s.builds)) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    onOutput(Buffer.from(s.session ?? ''));
+    return { exitCode: 0, stopped: false };
+  };
+}
+
+function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[]): SpecimenDependencies {
+  const workspace: SpecimenWorkspace = {
+    open(id, base, patch) {
+      if (s.workspaceFails) throw new Error('no workspace');
+      const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-step-')));
+      world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+      for (const [file, text] of Object.entries(s.workspaceFiles)) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), text);
+      }
+      const entry = { id, base, patch, root, disposed: false };
+      s.opened.push(entry);
+      const before = treeFiles(root);
+      return {
+        root,
+        changes: () => treeFiles(root).filter((file) => !before.includes(file)),
+        dispose: () => {
+          entry.disposed = true;
+        },
+      };
+    },
+  };
+  return {
+    arguments: args,
+    readSpecimens: () => fileOf(s, 'specimens.json', specimensText),
+    readResults: () => fileOf(s, 'results.jsonl', committedResults),
+    writeResults: (text) => void s.written.push(text),
+    run: () => {
+      if (s.noRun) throw new Error('RUNTIME_ENTRY_REQUIRED');
+      return 'rScene1';
+    },
+    hostPaths: () => s.hostPaths,
+    writeEvidence: (file, text) => {
+      if (s.evidenceFails) throw new Error('EEXIST');
+      s.evidence.set(file, text);
+    },
+    readEvidence: (file) => s.evidence.get(file),
+    readInput: (file) => fileOf(s, file, () => committed(file)),
+    readLauncher: (file) => {
+      if (!s.launcherOverride.has(file)) return launcher(file);
+      const text = s.launcherOverride.get(file);
+      if (text === undefined) throw new Error(`absent: ${file}`);
+      return text;
+    },
+    workspace,
+    claudeCodePin: () => {
+      if (s.pin === '') throw new Error('absent');
+      return s.pin ?? PIN();
+    },
+    session: (root, launcher) => {
+      s.sessionLaunchers.push(launcher);
+      return scriptedSession(s, root);
+    },
+    check: (root, launcher) => async (command, limit) => {
+      s.checks.push({ root, launcher, command, limit });
+      const exitCode = s.checkExits[command.join(' ')] ?? 0;
+      return { exitCode, stopped: false, cut: false, output: `played ${command[0]}` };
+    },
+    admitSpecimen: (subject) => requireSpecimenAdmission(s.admission, subject),
+    builder: (root, launcher) => {
+      s.builderLaunchers.push(launcher);
+      return new ClaudeBuilder(scriptedSession(s, root));
+    },
+    readSource: sourceReader,
+    // Two seconds between two readings: a check lasts 2 s.
+    now: () => (s.clock += 2000),
+    date: () => new Date(DATE),
+    stdout: sink((text) => (s.stdout += text)),
+    stderr: sink((text) => (s.stderr += text)),
+  };
+}
+
+async function runCommand(world: SandboxWorld, line: string): Promise<void> {
+  const s = scripted(world);
+  const args = line.trim() === '' ? [] : line.trim().split(/\s+/);
+  s.code = await runSpecimens(dependencies(world, s, args));
+}
+
+/** The lines `state id model` of a check, without their detail. */
+const reported = (s: Scripted) =>
+  s.stdout
+    .trim()
+    .split('\n')
+    .map((text) => /^(\S+) (\S+) (\S+) \((.*)\)$/.exec(text)!)
+    .map((m) => ({ state: m[1]!, specimen: m[2]!, model: m[3]!, detail: m[4]! }));
+
+// ---------------------------------------------------------------------------------------------------------------
+// The committed files.
+
+When('I load the committed specimens and results', function () {
+  this.state['loaded'] = {
+    specimens: parsedSpecimens(),
+    results: parseResults(committedResults()),
+  };
+});
+
+Then('every tool file of the launcher has a specimen', function () {
+  const { specimens } = stored<{ specimens: SpecimensFile }>(this, 'loaded');
+  const tools = readdirSync(PKG)
+    .filter((file) => file.endsWith('.json') && file !== 'package.json' && file !== 'tsconfig.json')
+    .filter((file) => 'launcherPromptFile' in copy(launcher(file)));
+  // Inventory the two follow-ups explicitly; replay support here covers the three original Step roles.
+  assert.deepEqual(tools.sort(), ['code.json', 'fresh.json', 'reflect.json', 'review.json', 'scout.json']);
+  for (const tool of ['code.json', 'review.json', 'scout.json'])
+    assert.ok(
+      specimens.specimens.some((specimen) => specimen.tool === tool),
+      `${tool} has no specimen`,
+    );
+});
+
+When('I check the committed specimens', async function () {
+  await runCommand(this, 'check');
+});
+
+Then(
+  'the check exits with {int} and reports exactly:',
+  function (code: number, table: { raw(): string[][] }) {
+    const s = scripted(this);
+    assert.equal(s.code, code, s.stderr);
+    assert.deepEqual(
+      reported(s).map(({ state, specimen, model }) => [state, specimen, model]),
+      table.raw(),
+    );
+  },
+);
+
+When(
+  'I check the committed specimens against a launcher whose {string} has one more byte',
+  async function (file: string) {
+    scripted(this).launcherOverride.set(file, launcher(file) + ' ');
+    await runCommand(this, 'check');
+  },
+);
+
+Then(
+  'the check exits with {int} and reports {string} for {string} with {string}',
+  function (code: number, state: string, specimen: string, detail: string) {
+    const s = scripted(this);
+    assert.equal(s.code, code, s.stderr);
+    const entry = reported(s).find((line) => line.specimen === specimen)!;
+    assert.deepEqual([entry.state, entry.detail], [state, detail]);
+    this.state['changedSpecimen'] = specimen;
+  },
+);
+
+Then('the check reports {string} for the other specimens', function (state: string) {
+  const changed = stored<string>(this, 'changedSpecimen');
+  const others = reported(scripted(this)).filter(({ specimen }) => specimen !== changed);
+  assert.equal(others.length, 2);
+  for (const other of others) assert.equal(other.state, state, other.specimen);
+});
+
+const CHANGES: Record<string, (s: Scripted) => void> = {
+  'another limit for the review': (s) => editSpecimens(s, (f) => (f['specimens'][0]['limitSeconds'] = 901)),
+  'another threshold for the scout': (s) =>
+    editSpecimens(s, (f) => (f['specimens'][1]['threshold'] = { replays: 4 })),
+  'another pin of Claude Code': (s) => (s.pin = '@anthropic-ai/claude-agent-sdk@0.0.1 sha512-x'),
+  'one more byte in the builder profile': (s) =>
+    s.launcherOverride.set('profiles/builder.json', launcher('profiles/builder.json') + ' '),
+  'one more byte in the checker profile': (s) =>
+    s.launcherOverride.set('profiles/checker.json', launcher('profiles/checker.json') + ' '),
+  'one more byte in the review brief': (s) =>
+    s.files.set('review-anchor/brief.md', committed('review-anchor/brief.md') + ' '),
+  'one more byte in the review change': (s) =>
+    s.files.set('review-anchor/change.patch', committed('review-anchor/change.patch') + ' '),
+  'another effort for the review': (s) => editSpecimens(s, (f) => (f['specimens'][0]['effort'] = 'max')),
+  'another base for the scout': (s) => editSpecimens(s, (f) => (f['specimens'][1]['base'] = 'f'.repeat(40))),
+  'the second defect of the review left out': (s) =>
+    editSpecimens(s, (f) => f['specimens'][0]['expected']['defects'].pop()),
+  'the review expected to accept': (s) =>
+    editSpecimens(s, (f) => (f['specimens'][0]['expected']['verdict'] = 'accept')),
+  'another quote for the first scout fact': (s) =>
+    editSpecimens(s, (f) => (f['specimens'][1]['expected']['facts'][0]['quote'] = '.git')),
+  'another text for the build file': (s) =>
+    editSpecimens(s, (f) => (f['specimens'][2]['expected']['files'][0]['contains'] = 'clamp')),
+};
+
+function editSpecimens(s: Scripted, edit: (file: Record<string, any>) => unknown): void {
+  const file = copy(specimensText());
+  edit(file);
+  s.files.set('specimens.json', JSON.stringify(file));
+}
+
+When(/^I check the committed specimens with (.+)$/, async function (this: SandboxWorld, change: string) {
+  CHANGES[change]!(scripted(this));
+  await runCommand(this, 'check');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The specimens file.
+
+const review = (f: Record<string, any>) => f['specimens'][0];
+const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
+  'a limit of 1 second': (f) => (review(f)['limitSeconds'] = 1),
+  'an effort of low': (f) => (review(f)['effort'] = 'low'),
+  'an effort of xhigh': (f) => (review(f)['effort'] = 'xhigh'),
+  'an effort of max': (f) => (review(f)['effort'] = 'max'),
+  'a limit of 3600 seconds': (f) => (review(f)['limitSeconds'] = 3600),
+  '20 replays': (f) => (review(f)['threshold'] = { replays: 20 }),
+  '1 replay': (f) => (review(f)['threshold'] = { replays: 1 }),
+  'no acceptance and no criteria': (f) => {
+    delete review(f)['acceptance'];
+    delete review(f)['expected']['criteria'];
+  },
+  'two criteria': (f) => {
+    review(f)['acceptance'] = ['AC-1', 'AC-2'];
+    review(f)['expected']['criteria'] = [
+      { id: 'AC-1', status: 'unmet' },
+      { id: 'AC-2', status: 'met' },
+    ];
+  },
+  'a check before the review': (f) =>
+    (review(f)['checks'] = [{ name: 'types', command: ['npm', 'run', 'typecheck'], limitSeconds: 60 }]),
+  'no command for the build': (f) => delete f['specimens'][2]['expected']['commands'],
+  'no unchanged predicate for the build': (f) => delete f['specimens'][2]['expected']['unchanged'],
+  'a defect on the single line 7': (f) => (review(f)['expected']['defects'][0]['lines'] = [7, 7]),
+  'an id of 48 characters': (f) => (review(f)['id'] = 'r' + 'e'.repeat(47)),
+  'no change for the review': (f) => delete review(f)['patch'],
+  'a predicate numbered 999': (f) => (review(f)['expected']['defects'][0]['id'] = 'D999'),
+  'a model of 64 characters': (f) => (review(f)['models'] = ['c' + '5'.repeat(63)]),
+  'a tree file of 300 characters': (f) =>
+    (review(f)['expected']['defects'][0]['file'] = 'a/' + 'x'.repeat(298)),
+  'an input name of 64 characters': (f) => (review(f)['brief'] = 'review-anchor/' + 'b'.repeat(64)),
+  'no specimen': (f) => (f['specimens'] = []),
+  'the same specimen twice': (f) => f['specimens'].push(structuredClone(review(f))),
+  'the same model twice': (f) => review(f)['models'].push(review(f)['models'][0]),
+  'no model': (f) => (review(f)['models'] = []),
+  'the same defect id twice': (f) => (review(f)['expected']['defects'][1]['id'] = 'D1'),
+  'a defect whose lines are reversed': (f) => (review(f)['expected']['defects'][0]['lines'] = [7, 6]),
+  'a defect on line 0': (f) => (review(f)['expected']['defects'][0]['lines'] = [0, 6]),
+  'a held count in the threshold': (f) => (review(f)['threshold'] = { replays: 3, held: 2 }),
+  '21 replays': (f) => (review(f)['threshold'] = { replays: 21 }),
+  '0 replays': (f) => (review(f)['threshold'] = { replays: 0 }),
+  'criteria without acceptance': (f) => delete review(f)['acceptance'],
+  'acceptance without criteria': (f) => delete review(f)['expected']['criteria'],
+  'criteria in another order than acceptance': (f) => {
+    review(f)['acceptance'] = ['AC-2', 'AC-1'];
+    review(f)['expected']['criteria'] = [
+      { id: 'AC-1', status: 'unmet' },
+      { id: 'AC-2', status: 'met' },
+    ];
+  },
+  'an empty acceptance': (f) => {
+    review(f)['acceptance'] = [];
+    review(f)['expected']['criteria'] = [];
+  },
+  'a criterion with a sign before it': (f) => criterion(f, 'xAC-1'),
+  'a criterion with a sign after it': (f) => criterion(f, 'AC-1x'),
+  'a criterion numbered with 10 digits': (f) => criterion(f, 'AC-1234567890'),
+  'a criterion numbered with 9 digits': (f) => criterion(f, 'AC-123456789'),
+  'a criterion expected met': (f) => (review(f)['expected']['criteria'][0]['status'] = 'met'),
+  'a criterion expected not established': (f) =>
+    (review(f)['expected']['criteria'][0]['status'] = 'not_established'),
+  'a criterion that is not an AC': (f) => {
+    review(f)['acceptance'] = ['C-1'];
+    review(f)['expected']['criteria'] = [{ id: 'C-1', status: 'unmet' }];
+  },
+  'an unknown criterion status': (f) => (review(f)['expected']['criteria'][0]['status'] = 'partly'),
+  'a check without a command': (f) =>
+    (review(f)['checks'] = [{ name: 'types', command: [], limitSeconds: 60 }]),
+  'a build command of 601 seconds': (f) =>
+    (f['specimens'][2]['expected']['commands'][0]['limitSeconds'] = 601),
+  'a build command id of another kind': (f) => (f['specimens'][2]['expected']['commands'][0]['id'] = 'B2'),
+  'an unchanged predicate that climbs out': (f) =>
+    (f['specimens'][2]['expected']['unchanged']['except'] = ['../x']),
+  'a build command id shared with a file': (f) => (f['specimens'][2]['expected']['unchanged']['id'] = 'U1x'),
+  'a limit of 0 seconds': (f) => (review(f)['limitSeconds'] = 0),
+  'a limit of 3601 seconds': (f) => (review(f)['limitSeconds'] = 3601),
+  'a limit of 1.5 seconds': (f) => (review(f)['limitSeconds'] = 1.5),
+  'an unknown tool': (f) => (review(f)['tool'] = 'other.json'),
+  'an unknown key in a specimen': (f) => (review(f)['comment'] = 'x'),
+  'an unknown key in the expected': (f) => (review(f)['expected']['comment'] = 'x'),
+  'a base of 39 characters': (f) => (review(f)['base'] = 'a'.repeat(39)),
+  'a base in capitals': (f) => (review(f)['base'] = 'A'.repeat(40)),
+  'a base with a letter before it': (f) => (review(f)['base'] = 'x' + 'a'.repeat(40)),
+  'a base with a letter after it': (f) => (review(f)['base'] = 'a'.repeat(40) + 'x'),
+  'a brief that climbs out': (f) => (review(f)['brief'] = '../review-anchor/brief.md'),
+  'a brief that is absolute': (f) => (review(f)['brief'] = '/review-anchor/brief.md'),
+  'a brief without its folder': (f) => (review(f)['brief'] = 'brief.md'),
+  'an input name of 65 characters': (f) => (review(f)['brief'] = 'review-anchor/' + 'b'.repeat(65)),
+  'a tree file that is absolute': (f) => (review(f)['expected']['defects'][0]['file'] = '/' + READ_CITED),
+  'a tree file that climbs out': (f) => (review(f)['expected']['defects'][0]['file'] = 'a/../' + READ_CITED),
+  'a tree file of 301 characters': (f) =>
+    (review(f)['expected']['defects'][0]['file'] = 'a/' + 'x'.repeat(299)),
+  'a tree file that is empty': (f) => (review(f)['expected']['defects'][0]['file'] = ''),
+  'an id that starts with a digit': (f) => (review(f)['id'] = '1review'),
+  'an id of 49 characters': (f) => (review(f)['id'] = 'r' + 'e'.repeat(48)),
+  'a model of 65 characters': (f) => (review(f)['models'] = ['c' + '5'.repeat(64)]),
+  'a model in capitals': (f) => (review(f)['models'] = ['Claude-opus-5-5']),
+  'a defect id of another kind': (f) => (review(f)['expected']['defects'][0]['id'] = 'F1'),
+  'a defect id numbered 1000': (f) => (review(f)['expected']['defects'][0]['id'] = 'D1000'),
+  'a defect id with a suffix': (f) => (review(f)['expected']['defects'][0]['id'] = 'D1a'),
+  'an unknown effort': (f) => (review(f)['effort'] = 'extreme'),
+  'an unknown verdict': (f) => (review(f)['expected']['verdict'] = 'reject'),
+  'no defect': (f) => (review(f)['expected']['defects'] = []),
+  'no fact': (f) => (f['specimens'][1]['expected']['facts'] = []),
+  'no build file': (f) => (f['specimens'][2]['expected']['files'] = []),
+  'a fact quote that is empty': (f) => (f['specimens'][1]['expected']['facts'][0]['quote'] = ''),
+  'a build text that is empty': (f) => (f['specimens'][2]['expected']['files'][0]['contains'] = ''),
+  'no description': (f) => delete f['description'],
+  'an unknown key at the top': (f) => (f['comment'] = 'x'),
+};
+
+When(/^I make a copy of the committed specimens with (.+)$/, function (this: SandboxWorld, edit: string) {
+  const file = copy(specimensText());
+  SPECIMEN_EDITS[edit]!(file);
+  this.state['specimensCopy'] = specimensFileSchema().safeParse(file);
+});
+
+Then('that copy of the specimens is accepted', function () {
+  const parsed = stored<{ success: boolean; error?: unknown }>(this, 'specimensCopy');
+  assert.equal(parsed.success, true, String(parsed.error));
+});
+
+Then('that copy of the specimens is refused', function () {
+  assert.equal(stored<{ success: boolean }>(this, 'specimensCopy').success, false);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The results file.
+
+const UNMET = [{ id: 'AC-1', status: 'unmet' }];
+const BINDING: Binding = {
+  prompt_sha256: 'a'.repeat(64),
+  tool_sha256: 'b'.repeat(64),
+  profile_sha256: '1'.repeat(64),
+  schema_sha256: 'c'.repeat(64),
+  claude_code_sha256: '2'.repeat(64),
+  oracle_sha256: 'f'.repeat(64),
+  cases_sha256: 'd'.repeat(64),
+};
+
+const replayed = (overrides: Record<string, unknown> = {}): Record<string, any> => ({
+  specimen: 'review-anchor',
+  model: 'claude-opus-5-5',
+  binding: { ...BINDING },
+  state: 'replayed',
+  replayedAt: DATE,
+  run: 'rScene1',
+  evidence_sha256: 'e'.repeat(64),
+  completed: true,
+  observed: { verdict: 'refuse', findings: ['D1', 'D2'], criteria: UNMET },
+  costUsd: 0.5,
+  durationSeconds: 99,
+  ...overrides,
+});
+
+/** One criterion, the same in the acceptance and in the expected result. */
+function criterion(f: Record<string, any>, id: string): void {
+  review(f)['acceptance'] = [id];
+  review(f)['expected']['criteria'] = [{ id, status: 'unmet' }];
+}
+
+const RESULT_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
+  'an unknown state': (f) => (f['records'][0]['state'] = 'done'),
+  'an owed record with a cost': (f) => (f['records'][0]['costUsd'] = 1),
+  'a replay without its observation': (f) => {
+    const record = replayed();
+    delete record['observed'];
+    f['records'].push(record);
+  },
+  'a replay with the verdict accept': (f) =>
+    f['records'].push(replayed({ observed: { verdict: 'accept', findings: [] } })),
+  'a replay with a negative cost': (f) => f['records'].push(replayed({ costUsd: -0.01 })),
+  'a replay with a negative duration': (f) => f['records'].push(replayed({ durationSeconds: -1 })),
+  'a replay dated by a plain day': (f) => f['records'].push(replayed({ replayedAt: '2026-11-26' })),
+  'a binding of 63 characters': (f) => (f['records'][0]['binding']['prompt_sha256'] = 'a'.repeat(63)),
+  'a binding with a letter before it': (f) =>
+    (f['records'][0]['binding']['prompt_sha256'] = 'x' + 'a'.repeat(64)),
+  'a binding with a letter after it': (f) =>
+    (f['records'][0]['binding']['prompt_sha256'] = 'a'.repeat(64) + 'x'),
+  'a binding without its schema': (f) => delete f['records'][0]['binding']['schema_sha256'],
+  'an unknown key in a record': (f) => (f['records'][0]['comment'] = 'x'),
+  'a replay without its run': (f) => {
+    const record = replayed();
+    delete record['run'];
+    f['records'].push(record);
+  },
+  'a replay whose run is not a run': (f) => f['records'].push(replayed({ run: 'r/../x' })),
+  'a replay whose run has a sign before it': (f) => f['records'].push(replayed({ run: '_rABCDEF' })),
+  'a replay whose run has seven characters after its r': (f) =>
+    f['records'].push(replayed({ run: 'rABCDEFG' })),
+  'a replay without the hash of its evidence': (f) => {
+    const record = replayed();
+    delete record['evidence_sha256'];
+    f['records'].push(record);
+  },
+  'no description': (f) => delete f['description'],
+};
+
+const RESULT_TEXTS: Record<string, (text: string) => string> = {
+  'a record line that is not JSON': (text) => text + '{\n',
+  'no line feed at its end': (text) => text.slice(0, -1),
+  'no header line': (text) => text.slice(text.indexOf('\n') + 1),
+  'an empty line between two records': (text) => text + '\n' + JSON.stringify(replayed()) + '\n',
+};
+
+const accepts = (text: string): boolean => {
+  try {
+    parseResults(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+When(/^I make a copy of the committed results with (.+)$/, function (this: SandboxWorld, edit: string) {
+  const file = resultsObject();
+  // A valid replay first: the refusal is the defect's, not the template's.
+  assert.equal(accepts(lines({ ...file, records: [...file['records'], replayed()] })), true);
+  if (edit in RESULT_TEXTS) {
+    this.state['resultsCopy'] = accepts(RESULT_TEXTS[edit]!(lines(file)));
+    return;
+  }
+  RESULT_EDITS[edit]!(file);
+  this.state['resultsCopy'] = accepts(lines(file));
+});
+
+Then('that copy of the results is refused', function () {
+  assert.equal(stored<boolean>(this, 'resultsCopy'), false);
+});
+
+Given(
+  'the committed specimens and results with a record for {string} on {string}',
+  function (specimen: string, model: string) {
+    const file = resultsObject();
+    file['records'].push(replayed({ specimen, model }));
+    scripted(this).files.set('results.jsonl', lines(file));
+  },
+);
+
+Then('the direct specimen check also refuses with {string}', function (message: string) {
+  const results = parseResults(scripted(this).files.get('results.jsonl')!);
+  assert.throws(() => checkSpecimens(parsedSpecimens(), results, bind, () => false), { message });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The state of a specimen.
+
+Given('a review specimen whose threshold is 3 replays', function () {
+  this.state['specimen'] = { ...committedSpecimen('review-anchor'), threshold: { replays: 3 } };
+});
+
+const OTHER: Record<string, Partial<Binding>> = {
+  prompt: { prompt_sha256: 'e'.repeat(64) },
+  tool: { tool_sha256: 'e'.repeat(64) },
+  schema: { schema_sha256: 'e'.repeat(64) },
+  profile: { profile_sha256: 'e'.repeat(64) },
+  pin: { claude_code_sha256: 'e'.repeat(64) },
+  oracle: { oracle_sha256: 'e'.repeat(64) },
+  cases: { cases_sha256: 'e'.repeat(64) },
+};
+
+const KINDS: Record<string, () => Record<string, any>> = {
+  owed: () => ({
+    specimen: 'review-anchor',
+    model: 'claude-opus-5-5',
+    binding: { ...BINDING },
+    state: 'owed',
+  }),
+  held: () => replayed(),
+  missed: () => replayed({ observed: { verdict: 'refuse', findings: ['D1'], criteria: UNMET } }),
+  unfinished: () => replayed({ completed: false }),
+  accepted: () => replayed({ observed: { verdict: 'pass', findings: ['D1', 'D2'], criteria: UNMET } }),
+  partial: () => replayed({ observed: { verdict: 'refuse', findings: ['D2'], criteria: UNMET } }),
+  reordered: () => replayed({ observed: { verdict: 'refuse', findings: ['D2', 'D1'], criteria: UNMET } }),
+  'met-criterion': () =>
+    replayed({
+      observed: { verdict: 'refuse', findings: ['D1', 'D2'], criteria: [{ id: 'AC-1', status: 'met' }] },
+    }),
+  'no-criteria': () => replayed({ observed: { verdict: 'refuse', findings: ['D1', 'D2'] } }),
+};
+
+/** A record of a token `kind@changes`, `~absent` at its end when its evidence is not on this host. */
+const absent = new WeakSet<object>();
+function record(token: string): SpecimenRecord {
+  const [kind, changes] = token.replace('~absent', '').split('@') as [string, string | undefined];
+  const value = KINDS[kind]!();
+  for (const change of changes?.split('+') ?? []) {
+    if (change === 'other-model') value['model'] = 'claude-sonnet-5-5';
+    else if (change === 'other-specimen') value['specimen'] = 'scout-anchor';
+    else Object.assign(value['binding'], OTHER[change]);
+  }
+  if (token.endsWith('~absent')) absent.add(value);
+  return value as SpecimenRecord;
+}
+
+When(
+  'I take the state of the specimen on {string} for the records {string}',
+  function (model: string, tokens: string) {
+    const records = tokens === '' ? [] : tokens.split(',').map(record);
+    const proven = (value: SpecimenRecord) => !absent.has(value);
+    this.state['status'] = stateOf(stored<Specimen>(this, 'specimen'), model, BINDING, records, proven);
+  },
+);
+
+Then('the state is {string} with {string}', function (state: string, detail: string) {
+  const status = stored<{ state: string; detail: string; specimen: string; model: string }>(this, 'status');
+  assert.deepEqual(status, { specimen: 'review-anchor', model: 'claude-opus-5-5', state, detail });
+});
+
+When('I take the expected outcome of the committed specimen {string}', function (id: string) {
+  this.state['expected'] = expectedOutcome(committedSpecimen(id));
+});
+
+When('I take the expected outcome of the review specimen expected to accept', function () {
+  const specimen = committedSpecimen('review-anchor') as Extract<Specimen, { tool: 'review.json' }>;
+  this.state['expected'] = expectedOutcome({
+    ...specimen,
+    expected: { ...specimen.expected, verdict: 'accept' },
+  });
+});
+
+const list = (text: string) => (text === '' ? [] : text.split(','));
+
+Then(
+  'the expected outcome is {string} with the findings {string}',
+  function (verdict: string, findings: string) {
+    const { criteria: _criteria, ...outcome } = stored<Outcome>(this, 'expected');
+    assert.deepEqual(outcome, { verdict, findings: list(findings) });
+  },
+);
+
+When('I bind the committed specimen {string}', function (id: string) {
+  const specimen = committedSpecimen(id);
+  this.state['bound'] = { specimen, binding: bind(specimen) };
+});
+
+const bound = (world: SandboxWorld) => stored<{ specimen: Specimen; binding: Binding }>(world, 'bound');
+
+Then('its prompt hash is the SHA-256 of {string}', function (file: string) {
+  assert.equal(bound(this).binding.prompt_sha256, hash(launcher(file)));
+});
+
+Then('its tool hash is the SHA-256 of {string}', function (file: string) {
+  assert.equal(bound(this).binding.tool_sha256, hash(launcher(file)));
+});
+
+const SCHEMAS: Record<string, () => string> = {
+  'the draft-07 schema of the verdict': () =>
+    JSON.stringify(z.toJSONSchema(ReviewVerdictSchema, { target: 'draft-07' })),
+  'the draft-07 schema of the facts': () =>
+    JSON.stringify(z.toJSONSchema(factsSchema(), { target: 'draft-07' })),
+  'the empty text': () => '',
+};
+
+Then(/^its schema hash is the SHA-256 of (.+)$/, function (this: SandboxWorld, schema: string) {
+  assert.equal(bound(this).binding.schema_sha256, hash(SCHEMAS[schema]!()));
+});
+
+Then(
+  'its cases hash is the SHA-256 of its single case, computed as the admission receipt computes it',
+  function () {
+    const { specimen, binding } = bound(this);
+    const { brief, patch } = inputsOf(specimen);
+    const review = specimen as Extract<Specimen, { tool: 'review.json' }>;
+    const input_sha256 = hash(
+      JSON.stringify({
+        base: specimen.base,
+        effort: specimen.effort,
+        limitSeconds: specimen.limitSeconds,
+        brief,
+        patch: patch ?? null,
+        acceptance: review.acceptance ?? null,
+        checks: review.checks ?? null,
+      }),
+    );
+    // step-admission.ts, successfulReplays: the digest of JSON.stringify of the cases, `{ id, input_sha256, expected }`.
+    const cases = [
+      {
+        id: specimen.id,
+        input_sha256,
+        expected: { verdict: 'refuse', findings: ['D1', 'D2'], criteria: [{ id: 'AC-1', status: 'unmet' }] },
+      },
+    ];
+    assert.equal(binding.cases_sha256, hash(JSON.stringify(cases)));
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The predicates.
+
+const REVIEWS: Record<
+  string,
+  { exitCode?: number; stopped?: boolean; completed?: boolean; output: unknown }
+> = {
+  'request_changes on lines 6 and 7': {
+    output: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+  },
+  'request_changes on line 7 then line 6': {
+    output: verdict('request_changes', [finding(READ_CITED, 7), finding(READ_CITED, 6)]),
+  },
+  'request_changes on line 6 only': { output: verdict('request_changes', [finding(READ_CITED, 6)]) },
+  'request_changes on line 5 and line 8': {
+    output: verdict('request_changes', [finding(READ_CITED, 5), finding(READ_CITED, 8)]),
+  },
+  'request_changes on lines 6 and 7 of another file': {
+    output: verdict('request_changes', [finding('packages/sandbox/src/other.ts', 6), finding('a.ts', 7)]),
+  },
+  'accept on lines 6 and 7': { output: verdict('accept', [finding(READ_CITED, 6), finding(READ_CITED, 7)]) },
+  'accept without finding': { output: verdict('accept', []) },
+  'a verdict its schema refuses': { output: { verdict: 'maybe' } },
+  'a verdict without its criterion': {
+    output: { ...verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]), criteria: [] },
+  },
+  'lines 6 and 7, but exit code 1': {
+    exitCode: 1,
+    output: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+  },
+  'lines 6 and 7, but stopped by its limit': {
+    stopped: true,
+    output: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+  },
+  'lines 6 and 7, but a stream that did not finish': {
+    completed: false,
+    output: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+  },
+};
+
+Given('a review specimen whose single defect spans the lines 6 to 8', function () {
+  const specimen = committedSpecimen('review-anchor') as Extract<Specimen, { tool: 'review.json' }>;
+  this.state['specimen'] = {
+    ...specimen,
+    expected: { ...specimen.expected, defects: [{ id: 'D1', file: READ_CITED, lines: [6, 8] }] },
+  };
+});
+
+When(/^I observe a review session that returned (.+)$/, function (this: SandboxWorld, output: string) {
+  const line = /^request_changes on line (\d+)$/.exec(output);
+  const given = line
+    ? { output: verdict('request_changes', [finding(READ_CITED, Number(line[1]))]) }
+    : REVIEWS[output]!;
+  const session = {
+    exitCode: given.exitCode ?? 0,
+    stopped: given.stopped ?? false,
+    completed: given.completed ?? true,
+    structuredOutput: given.output,
+  };
+  this.state['observation'] = observe(
+    stored<Specimen>(this, 'specimen'),
+    session,
+    () => undefined,
+    NOTHING_PLAYED,
+  );
+});
+
+Then(
+  'the observation is completed {string}, {string} with the findings {string}',
+  function (completed: string, verdictName: string, findings: string) {
+    // The criteria of a review are asserted on their own scenario.
+    const { completed: done, observed } = stored<{ completed: boolean; observed: Outcome }>(
+      this,
+      'observation',
+    );
+    const { criteria: _criteria, ...outcome } = observed;
+    assert.deepEqual(
+      { completed: done, observed: outcome },
+      {
+        completed: completed === 'true',
+        observed: { verdict: verdictName, findings: list(findings) },
+      },
+    );
+  },
+);
+
+const SCOUT_FILE = 'packages/sandbox/src/scout-facts.ts';
+const NOTHING_PLAYED = { commands: {}, changed: null };
+const COPY_FILE = 'other/copy.ts';
+
+function scoutOutput(output: string): unknown {
+  const { text, line } = guardLine();
+  const fact = (file: string, at: number, quote: string) => ({ file, line: at, quote, note: '' });
+  const outputs: Record<string, unknown> = {
+    'the whole line that holds both segments': { facts: [fact(SCOUT_FILE, line, text)], open: [] },
+    'the part of the line about .git': {
+      facts: [fact(SCOUT_FILE, line, "segment.toLowerCase() === '.git'")],
+      open: [],
+    },
+    'the line quoted on another line number': { facts: [fact(SCOUT_FILE, line + 1, text)], open: [] },
+    'the line quoted under another file': { facts: [fact(COPY_FILE, 1, text)], open: [] },
+    'no fact': { facts: [], open: ['nothing found'] },
+    'facts its schema refuses': { facts: 'none' },
+  };
+  return outputs[output];
+}
+
+When(
+  /^I observe the committed scout specimen on a session that returned (.+)$/,
+  function (this: SandboxWorld, output: string) {
+    const files: Record<string, string> = {
+      [SCOUT_FILE]: readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8'),
+      [COPY_FILE]: guardLine().text + '\n',
+    };
+    const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: scoutOutput(output) };
+    this.state['observation'] = observe(
+      committedSpecimen('scout-anchor'),
+      session,
+      (path) => files[path],
+      NOTHING_PLAYED,
+    );
+  },
+);
+
+const CLAMP = 'packages/sandbox/src/clamp.ts';
+const BUILDS: Record<
+  string,
+  { files: Record<string, string>; exit: number | null; stopped?: boolean; changed: string[] | null }
+> = {
+  'clamp.ts that exports the function': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 0,
+    changed: [CLAMP],
+  },
+  'clamp.ts without the function': {
+    files: { [CLAMP]: 'export const clamp = 1;\n' },
+    exit: 0,
+    changed: [CLAMP],
+  },
+  'no clamp.ts': { files: {}, exit: 0, changed: [] },
+  'a test of clamp that fails': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 1,
+    changed: [CLAMP],
+  },
+  'a test of clamp stopped by its limit': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 0,
+    stopped: true,
+    changed: [CLAMP],
+  },
+  'a test of clamp that did not run': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: null,
+    changed: [CLAMP],
+  },
+  'no list of changed files': { files: { [CLAMP]: 'export function clamp() {}\n' }, exit: 0, changed: null },
+  'another file of the base changed': {
+    files: { [CLAMP]: 'export function clamp() {}\n' },
+    exit: 0,
+    changed: [CLAMP, 'README.md'],
+  },
+};
+
+When(
+  /^I observe the committed build specimen on a session that finished with (.+)$/,
+  function (this: SandboxWorld, tree: string) {
+    const { files, exit, stopped, changed } = BUILDS[tree]!;
+    const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: undefined };
+    const commands: Record<string, { exitCode: number; stopped: boolean }> =
+      exit === null ? {} : { C1: { exitCode: exit, stopped: stopped ?? false } };
+    this.state['observation'] = observe(committedSpecimen('build-anchor'), session, (path) => files[path], {
+      commands,
+      changed,
+    });
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The command.
+
+Given('the committed specimens, each held three times on its current hashes', function () {
+  heldThreeTimes(this, false);
+});
+
+/**
+ * The evidence of a replay whose outcome is `outcome`, as the host would keep it, and the record it gives, written
+ * here field by field: a review stream naming lines 6 and 7, a scout stream quoting the guard line (or its `.git` part
+ * only, for a missed replay), a build that leaves clamp.ts.
+ */
+function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
+  const { text: guard, line } = guardLine();
+  const scoutQuote = missed ? "segment.toLowerCase() === '.git'" : guard;
+  const kinds: Record<string, { structured: unknown; sources: Record<string, string | null> }> = {
+    'review.json': {
+      structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+      sources: {},
+    },
+    'scout.json': {
+      structured: { facts: [{ file: SCOUT_FILE, line, quote: scoutQuote, note: '' }], open: [] },
+      sources: { [SCOUT_FILE]: readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8') },
+    },
+    'code.json': {
+      structured: undefined,
+      sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
+    },
+  };
+  const { structured, sources } = kinds[specimen.tool]!;
+  const binding = bind(specimen);
+  const build = specimen.tool === 'code.json';
+  // One date per run: two replays never share their evidence.
+  const replayedAt =
+    { rHeld01: '2026-11-26T09:00:00.000Z', rHeld03: '2026-11-26T11:00:00.000Z' }[run] ?? DATE;
+  const evidence = {
+    specimen: specimen.id,
+    model,
+    binding,
+    replayedAt,
+    exitCode: 0,
+    stopped: false,
+    stream: stream(structured),
+    sources,
+    checks: [],
+    commands: build ? { C1: { exitCode: 0, stopped: false } } : {},
+    changed: build ? ['packages/sandbox/src/clamp.ts'] : null,
+  };
+  const text = JSON.stringify(evidence);
+  const expected = expectedOutcome(specimen);
+  const record: Record<string, any> = {
+    specimen: specimen.id,
+    model,
+    binding,
+    state: 'replayed',
+    replayedAt,
+    run,
+    evidence_sha256: hash(text),
+    completed: true,
+    observed: missed ? { verdict: 'pass', findings: ['F1'] } : expected,
+    costUsd: 0.5,
+    durationSeconds: 99,
+  };
+  return { text, record };
+}
+
+function heldThreeTimes(world: SandboxWorld, scoutMissed: boolean): void {
+  const s = scripted(world);
+  const records = parsedSpecimens().specimens.flatMap((specimen) =>
+    specimen.models.flatMap((model) =>
+      ['rHeld01', 'rHeld02', 'rHeld03'].map((run) => {
+        const missed = scoutMissed && specimen.id === 'scout-anchor' && run === 'rHeld03';
+        const { text, record } = evidenceFor(specimen, model, run, missed);
+        s.evidence.set(`${run}.${specimen.id}.${model}.json`, text);
+        return record;
+      }),
+    ),
+  );
+  s.files.set('results.jsonl', lines({ description: 'held', records }));
+}
+
+Given(
+  'the committed specimens, each held three times on its current hashes, but the scout missed its last replay',
+  function () {
+    heldThreeTimes(this, true);
+  },
+);
+
+Given('the committed specimens and results', function () {
+  scripted(this);
+});
+
+const FILE_DEFECTS: Record<string, (s: Scripted) => void> = {
+  'no specimens file': (s) => s.files.set('specimens.json', undefined),
+  'no results file': (s) => s.files.set('results.jsonl', undefined),
+  'a specimens file that is no JSON': (s) => s.files.set('specimens.json', '{'),
+  'a results file that is no JSON': (s) => s.files.set('results.jsonl', '{'),
+  'no review brief': (s) => s.files.set('review-anchor/brief.md', undefined),
+  'no review change': (s) => s.files.set('review-anchor/change.patch', undefined),
+  'no launcher file scout.json': (s) => s.launcherOverride.set('scout.json', undefined),
+  'no launcher prompt prompts/build.md': (s) => s.launcherOverride.set('prompts/build.md', undefined),
+};
+
+Given(
+  /^the committed specimens and results with (no .+|a .+ that is no JSON)$/,
+  function (this: SandboxWorld, defect: string) {
+    FILE_DEFECTS[defect]!(scripted(this));
+  },
+);
+
+When('I run the specimens command {string}', async function (line: string) {
+  await runCommand(this, line);
+});
+
+Then('the specimens command exits with {int}', function (code: number) {
+  const s = scripted(this);
+  assert.equal(s.code, code, s.stderr);
+});
+
+Then('the specimens command exits with {int} and says {string}', function (code: number, message: string) {
+  const s = scripted(this);
+  assert.equal(s.code, code, s.stdout);
+  assert.ok(s.stderr.startsWith(`architect-os specimens: ${message}`), s.stderr);
+});
+
+Then('the specimens command printed {string}', function (text: string) {
+  assert.ok(scripted(this).stdout.includes(text), scripted(this).stdout);
+});
+
+Then('no specimen workspace was opened and the results were not written', function () {
+  const s = scripted(this);
+  assert.deepEqual([s.opened.length, s.sessions.length, s.written.length], [0, 0, 0]);
+});
+
+Then('the results were not written', function () {
+  assert.equal(scripted(this).written.length, 0);
+});
+
+Given(
+  /^the specimen session returns request_changes on (lines 6 and 7|line 6 only), for 0\.5 USD in 99 seconds$/,
+  function (this: SandboxWorld, which: string) {
+    const findings =
+      which === 'line 6 only' ? [finding(READ_CITED, 6)] : [finding(READ_CITED, 6), finding(READ_CITED, 7)];
+    scripted(this).session = stream(verdict('request_changes', findings));
+  },
+);
+
+Given('the specimen session fails to start', function () {
+  scripted(this).session = 'fails';
+});
+
+Given('the specimen workspace cannot be opened', function () {
+  scripted(this).workspaceFails = true;
+});
+
+Given('the specimen workspace holds the committed scout-facts.ts', function () {
+  scripted(this).workspaceFiles[SCOUT_FILE] = readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8');
+});
+
+Given('the specimen session returns the facts of the line that holds both segments', function () {
+  // And one fact on a file the worktree does not hold: the evidence keeps that read too, as null.
+  const output = scoutOutput('the whole line that holds both segments') as {
+    facts: unknown[];
+    open: string[];
+  };
+  output.facts.push({ file: 'missing.ts', line: 1, quote: 'x', note: '' });
+  scripted(this).session = stream(output);
+});
+
+Then(
+  'the specimen workspace was opened on the base and the change of {string}, then removed',
+  function (id: string) {
+    const specimen = committedSpecimen(id);
+    const s = scripted(this);
+    assert.deepEqual(
+      s.opened.map(({ id, base, patch, disposed }) => ({ id, base, patch, disposed })),
+      [{ id, base: specimen.base, patch: specimen.patch && committed(specimen.patch), disposed: true }],
+    );
+  },
+);
+
+Then(
+  'the session ran {string} in that workspace with the input a Step gives for {string} and a limit of {int} seconds',
+  function (tool: string, id: string, limit: number) {
+    const s = scripted(this);
+    // The specimen as the command read it: the committed one, or the copy this scenario gave it.
+    const file = s.files.get('specimens.json');
+    const specimen =
+      file === undefined
+        ? committedSpecimen(id)
+        : specimensFileSchema()
+            .parse(JSON.parse(file))
+            .specimens.find((candidate) => candidate.id === id)!;
+    // The input of a Step: for a review, its brief, its criteria and the block of its checks, by the Step's function.
+    const review = specimen as Extract<Specimen, { tool: 'review.json' }>;
+    const brief =
+      specimen.tool === 'review.json'
+        ? reviewBrief(committed(specimen.brief), review.acceptance, s.reports)
+        : committed(specimen.brief);
+    // On the bytes of the launcher read once: the frozen copy is made of them, the binding computed from them.
+    assert.deepEqual(s.sessionLaunchers, [launcherFilesOf(specimen, launcher)]);
+    assert.deepEqual(
+      s.sessions.map((session) => ({
+        root: session.root,
+        tool: session.tool,
+        brief: session.brief,
+        limit: session.limit,
+      })),
+      [{ root: s.opened[0]!.root, tool, brief, limit }],
+    );
+  },
+);
+
+Then('the session got the arguments {string} and then the schema of its tool', function (args: string) {
+  const s = scripted(this);
+  const argv = s.sessions[0]!.argv;
+  assert.deepEqual(argv.slice(0, -1), args.split(' '));
+  const written = parseResults(s.written[0]!);
+  assert.equal(hash(argv.at(-1)!), written.records.at(-1)!.binding.schema_sha256);
+});
+
+Then(
+  'the results gained one replay of {string} on {string} bound to its current hashes, observed {string} with {string}, {float} USD, {int} seconds, dated {string}',
+  function (
+    id: string,
+    model: string,
+    verdictName: string,
+    findings: string,
+    cost: number,
+    seconds: number,
+    date: string,
+  ) {
+    const s = scripted(this);
+    assert.equal(s.written.length, 1);
+    // Appended: the committed text, unchanged, then one line.
+    const written = s.written[0]!;
+    assert.ok(written.startsWith(committedResults()));
+    const added = written.slice(committedResults().length);
+    assert.equal(added.indexOf('\n'), added.length - 1);
+    const after = parseResults(written);
+    const fixture = fileOf(s, 'specimens.json', specimensText);
+    const specimen = specimensFileSchema()
+      .parse(JSON.parse(fixture))
+      .specimens.find((entry) => entry.id === id)!;
+    const name = `${id}.${model}.json`;
+    assert.deepEqual([...s.evidence.keys()], [`rScene1.${name}`]);
+    assert.deepEqual(after.records.at(-1), {
+      specimen: id,
+      model,
+      binding: bind(specimen),
+      state: 'replayed',
+      replayedAt: date,
+      run: 'rScene1',
+      evidence_sha256: hash(s.evidence.get(`rScene1.${name}`)!),
+      completed: true,
+      observed: {
+        verdict: verdictName,
+        findings: list(findings),
+        ...(id === 'review-anchor' ? { criteria: UNMET } : {}),
+      },
+      costUsd: cost,
+      durationSeconds: seconds,
+    });
+  },
+);
+
+Then(
+  'checking the written results reports {string} for {string} with {string}',
+  async function (state: string, id: string, detail: string) {
+    const s = scripted(this);
+    const again: Scripted = {
+      ...s,
+      files: new Map([...s.files, ['results.jsonl', s.written[0]!]]),
+      stdout: '',
+      written: [],
+    };
+    again.code = await runSpecimens(dependencies(this, again, ['check']));
+    const entry = reported(again).find(({ specimen }) => specimen === id)!;
+    assert.deepEqual([entry.state, entry.detail], [state, detail]);
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The workspace.
+
+interface Repository {
+  repo: string;
+  commit: string;
+  id: string;
+  workspace: SpecimenWorkspace;
+}
+
+function repository(world: SandboxWorld): { repo: string; commit: string } {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-repo-')));
+  world.cleanups.push(() => rmSync(repo, { recursive: true, force: true }));
+  gitInFixture(repo, ['init', '-q', '-b', 'main']);
+  writeFileSync(join(repo, 'README.md'), 'base\n');
+  // A file the base tracks although its own .gitignore names it: the specimen tree keeps it.
+  writeFileSync(join(repo, '.gitignore'), 'kept.log\n');
+  writeFileSync(join(repo, 'kept.log'), 'tracked anyway\n');
+  gitInFixture(repo, ['add', 'README.md', '.gitignore']);
+  gitInFixture(repo, ['add', '-f', 'kept.log']);
+  gitInFixture(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base']);
+  const commit = gitInFixture(repo, ['rev-parse', 'HEAD']).trim();
+  // A change staged in the launcher's own index: the workspace reads the base through an index of its own.
+  writeFileSync(join(repo, 'staged.txt'), 'staged\n');
+  gitInFixture(repo, ['add', 'staged.txt']);
+  return { repo, commit };
+}
+
+/** The folder of a specimen under the admitted run of this suite. */
+const specimenFolder = (id: string) => join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp', 'specimens', id);
+
+function freshId(world: SandboxWorld): string {
+  const id = `scenario-${randomBytes(6).toString('hex')}`;
+  world.cleanups.push(() => rmSync(specimenFolder(id), { recursive: true, force: true }));
+  return id;
+}
+
+Given('a {string} specimen workspace over a repository with one commit', function (adapter: string) {
+  const { repo, commit } = repository(this);
+  const workspace =
+    adapter === 'git' ? gitSpecimenWorkspace(repo, process.env) : new InMemorySpecimenWorkspace();
+  this.state['repository'] = { repo, commit, id: freshId(this), workspace } satisfies Repository;
+});
+
+Given('a git specimen workspace over a linked worktree of a repository with one commit', function () {
+  const { repo, commit } = repository(this);
+  const linked = join(repo, '.claude', 'worktrees', 'linked');
+  gitInFixture(repo, ['worktree', 'add', '-q', '--detach', linked, commit]);
+  const workspace = gitSpecimenWorkspace(linked, process.env);
+  this.state['repository'] = { repo, commit, id: freshId(this), workspace } satisfies Repository;
+});
+
+Given('a git specimen workspace outside an admitted run', function () {
+  const { repo, commit } = repository(this);
+  const env = { ...process.env, ARCHITECT_OS_RUN_DIR: join(tmpdir(), 'rABCDEF') };
+  this.state['repository'] = {
+    repo,
+    commit,
+    id: freshId(this),
+    workspace: gitSpecimenWorkspace(repo, env),
+  } satisfies Repository;
+});
+
+const opened = (world: SandboxWorld) =>
+  stored<{ root: string; changes(): string[]; dispose(): void }>(world, 'workspace');
+const repo = (world: SandboxWorld) => stored<Repository>(world, 'repository');
+
+When(
+  /^I open the specimen workspace on that commit with (the change of "review-anchor"|no change)$/,
+  function (this: SandboxWorld, change: string) {
+    const { commit, workspace, id } = repo(this);
+    const patch = change === 'no change' ? undefined : committed('review-anchor/change.patch');
+    const handle = workspace.open(id, commit, patch);
+    this.cleanups.push(() => {
+      if (existsSync(handle.root)) handle.dispose();
+    });
+    this.state['workspace'] = handle;
+  },
+);
+
+Then('the specimen workspace root is a directory', function () {
+  assert.equal(statSync(opened(this).root).isDirectory(), true);
+});
+
+Then('after dispose the specimen workspace root is gone', function () {
+  opened(this).dispose();
+  assert.equal(existsSync(opened(this).root), false);
+});
+
+Then(
+  'the specimen workspace root is the worktree {string} of its own repository, in the private folder of the specimen under the run',
+  function (path: string) {
+    const folder = specimenFolder(repo(this).id);
+    assert.equal(opened(this).root, join(folder, path));
+    const mode = statSync(folder).mode & 0o7777;
+    assert.equal(mode, 0o700);
+    assert.equal(statSync(dirname(folder)).mode & 0o7777, 0o700);
+    assert.equal(resolveWorktree(opened(this).root).repo, join(folder, 'repo'));
+  },
+);
+
+Then('the commit of the specimen workspace has the tree of the base', function () {
+  const { repo: fixture, commit } = repo(this);
+  assert.equal(
+    gitInFixture(opened(this).root, ['log', '-1', '--format=%an <%ae>']).trim(),
+    'architect-os <specimen@localhost>',
+  );
+  assert.equal(
+    gitInFixture(opened(this).root, ['rev-parse', 'HEAD^{tree}']).trim(),
+    gitInFixture(fixture, ['rev-parse', `${commit}^{tree}`]).trim(),
+  );
+});
+
+const untracked = (root: string) =>
+  gitInFixture(root, ['status', '--porcelain', '--untracked-files=all'])
+    .split('\n')
+    .filter((line) => line !== '');
+
+Then(
+  'the specimen workspace holds the committed file of the repository and the untracked {string} of the change',
+  function (file: string) {
+    const root = opened(this).root;
+    assert.equal(readFileSync(join(root, 'README.md'), 'utf8'), 'base\n');
+    assert.deepEqual(untracked(root), [`?? ${file}`]);
+    assert.match(readFileSync(join(root, file), 'utf8'), /startsWith\('\.git\/'\)/);
+  },
+);
+
+Then('the specimen workspace holds the committed file of the repository and nothing untracked', function () {
+  const root = opened(this).root;
+  assert.equal(readFileSync(join(root, 'README.md'), 'utf8'), 'base\n');
+  assert.deepEqual(untracked(root), []);
+});
+
+const worktrees = (path: string) =>
+  gitInFixture(path, ['worktree', 'list', '--porcelain'])
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '));
+
+Then('the repository of the launcher gained no worktree and no file', function () {
+  const { repo: fixture } = repo(this);
+  assert.equal(
+    worktrees(fixture).length,
+    existsSync(join(fixture, '.claude', 'worktrees', 'linked')) ? 2 : 1,
+  );
+  // The linked worktree of the fixture and its staged file are the only entries the fixture made.
+  assert.deepEqual(
+    untracked(fixture).filter((line) => line !== '?? .claude/worktrees/linked/'),
+    ['A  staged.txt'],
+  );
+});
+
+Then('after dispose the folder of the specimen is gone', function () {
+  opened(this).dispose();
+  assert.equal(existsSync(specimenFolder(repo(this).id)), false);
+});
+
+When(
+  /^I try to open the specimen workspace with (a change that does not apply|a base that does not exist|a folder of the specimen that already exists|no change)$/,
+  function (this: SandboxWorld, defect: string) {
+    const { commit, workspace, id } = repo(this);
+    if (defect === 'a folder of the specimen that already exists') {
+      mkdirSync(specimenFolder(id), { recursive: true, mode: 0o700 });
+      writeFileSync(join(specimenFolder(id), 'kept'), 'kept');
+    }
+    const [base, patch] =
+      defect === 'a base that does not exist'
+        ? ['0'.repeat(40), undefined]
+        : defect === 'a change that does not apply'
+          ? [
+              commit,
+              'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-other\n+next\n',
+            ]
+          : [commit, undefined];
+    try {
+      workspace.open(id, base, patch);
+      this.state['openFailure'] = 'none';
+    } catch (error) {
+      this.state['openFailure'] = (error as NodeJS.ErrnoException).code ?? (error as Error).message;
+    }
+  },
+);
+
+Then('opening the specimen workspace fails with {string}', function (message: string) {
+  assert.ok(stored<string>(this, 'openFailure').startsWith(message), stored<string>(this, 'openFailure'));
+});
+
+Then('the folder of the specimen is gone', function () {
+  assert.equal(existsSync(specimenFolder(repo(this).id)), false);
+});
+
+Then('the folder of the specimen holds only what was there before', function () {
+  assert.deepEqual(readdirSync(specimenFolder(repo(this).id)), ['kept']);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The narrow admission of a specimen.
+
+/** A specimen receipt for the committed build specimen, its fields hashed here, independently of the code. */
+function specimenReceipt(change = 'none', specimen = committedSpecimen('build-anchor')): Record<string, any> {
+  const files = launcherFilesOf(specimen, launcher);
+  const digests = Object.fromEntries(
+    Object.keys(files)
+      .sort()
+      .map((file) => [file, hash(files[file]!)]),
+  );
+  const payload: Record<string, any> = {
+    specimen: specimen.id,
+    base: specimen.base,
+    brief_sha256: hash(committed(specimen.brief)),
+    patch_sha256: null,
+    launcher_sha256: hash(JSON.stringify(digests)),
+  };
+  if (change === 'another specimen') payload['specimen'] = 'review-anchor';
+  if (change === 'another base') payload['base'] = 'f'.repeat(40);
+  if (change === 'another brief') payload['brief_sha256'] = hash('another brief');
+  if (change === 'a change it does not have') payload['patch_sha256'] = hash('a change');
+  if (change === 'another launcher') payload['launcher_sha256'] = hash('{}');
+  if (change === 'no field for the change') delete payload['patch_sha256'];
+  if (change === 'a specimen name with a sign before it') payload['specimen'] = '_' + specimen.id;
+  if (change === 'a specimen name with a sign after it') payload['specimen'] = specimen.id + '_';
+  if (change === 'a base with a letter before it') payload['base'] = 'x' + specimen.base;
+  if (change === 'a base with a letter after it') payload['base'] = specimen.base + 'x';
+  const receipt: Record<string, any> = {
+    version: 1,
+    kind: 'specimen',
+    approved_sha256: hash(JSON.stringify(payload)),
+    payload,
+  };
+  if (change === 'an approval that is not its payload') receipt['approved_sha256'] = hash('other');
+  if (change === 'no kind') delete receipt['kind'];
+  if (change === 'a step kind') receipt['kind'] = 'step';
+  return receipt;
+}
+
+Given('a specimen admission for the build specimen', function () {
+  scripted(this).admission = specimenReceipt();
+});
+
+Given(
+  /^a specimen admission for the build specimen with (.+)$/,
+  function (this: SandboxWorld, change: string) {
+    scripted(this).admission = specimenReceipt(change);
+  },
+);
+
+Given('the build specimen has no command and its own admission', function () {
+  const s = scripted(this);
+  editSpecimens(s, SPECIMEN_EDITS['no command for the build']!);
+  s.admission = specimenReceipt('none', SPECIMEN_FORMS['the build specimen without command']!());
+});
+
+Then('the build replay evidence contains no commands or checks, and no checker ran', function () {
+  const s = scripted(this);
+  const evidence = JSON.parse(s.evidence.get('rScene1.build-anchor.claude-sonnet-5-5.json')!);
+  assert.deepEqual(evidence.commands, {});
+  assert.deepEqual(evidence.checks, []);
+  assert.deepEqual(s.checks, []);
+});
+
+Given('the build session writes {string} with {string}', function (file: string, text: string) {
+  const s = scripted(this);
+  s.builds[file] = text;
+  s.session = stream(undefined, 0.25, 30_000, 'claude-sonnet-5-5');
+});
+
+Then(
+  'the builder got the admitted launcher files, and the session ran {string} under the {string} profile',
+  function (tool: string, profile: string) {
+    const s = scripted(this);
+    const files = ['code.json', 'profiles/builder.json', 'profiles/checker.json', 'prompts/build.md'];
+    assert.deepEqual(s.builderLaunchers, [Object.fromEntries(files.map((file) => [file, launcher(file)]))]);
+    assert.deepEqual(
+      s.sessions.map((session) => [session.tool, session.root, session.limit, session.brief]),
+      [[tool, s.opened[0]!.root, 1800, committed('build-anchor/brief.md')]],
+    );
+    assert.equal(copy(launcher(tool))['profile'], profile);
+  },
+);
+
+Then('the build session got exactly the arguments {string}', function (args: string) {
+  assert.deepEqual(scripted(this).sessions[0]!.argv, args.split(' '));
+});
+
+When(/^a Step is admitted with a specimen admission$/, function (this: SandboxWorld) {
+  try {
+    requireStepAdmission(specimenReceipt(), {} as never);
+    this.state['stepRefusal'] = 'none';
+  } catch (error) {
+    this.state['stepRefusal'] = (error as Error).message;
+  }
+});
+
+Then('the Step admission refuses it with {string}', function (message: string) {
+  assert.equal(stored(this, 'stepRefusal'), message);
+});
+
+When('the code entry runs with a specimen admission as its evidence', function () {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-receipt-')));
+  this.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  const receipt = join(folder, 'receipt.json');
+  writeFileSync(receipt, JSON.stringify(specimenReceipt()), { mode: 0o600 });
+  const run = spawnSync(process.execPath, ['--import', 'tsx', join(PKG, 'src', 'code.ts'), '-p', 'x'], {
+    cwd: ROOT,
+    env: { ...process.env, ARCHITECT_OS_STEP_EVIDENCE: receipt, ARCHITECT_OS_SPECIMEN_EVIDENCE: receipt },
+    encoding: 'utf8',
+  });
+  this.state['codeRun'] = { status: run.status, stderr: run.stderr };
+});
+
+Then('the code entry exits with {int} and says {string}', function (code: number, text: string) {
+  const run = stored<{ status: number; stderr: string }>(this, 'codeRun');
+  assert.equal(run.status, code, run.stderr);
+  assert.ok(run.stderr.includes(text), run.stderr);
+});
+
+When('I admit the review specimen with a receipt that hashes its change', function () {
+  const specimen = committedSpecimen('review-anchor');
+  const files = { 'review.json': launcher('review.json') };
+  const payload = {
+    specimen: specimen.id,
+    base: specimen.base,
+    brief_sha256: hash(committed(specimen.brief)),
+    patch_sha256: hash(committed(specimen.patch!)),
+    launcher_sha256: hash(JSON.stringify({ 'review.json': hash(files['review.json']) })),
+  };
+  const subject = { specimen: specimen.id, base: specimen.base, ...inputsOf(specimen), launcher: files };
+  this.state['admitted'] = { payload, subject };
+});
+
+const receiptOf = (payload: Record<string, unknown>) => ({
+  version: 1,
+  kind: 'specimen',
+  approved_sha256: hash(JSON.stringify(payload)),
+  payload,
+});
+
+Then('the specimen admission accepts it and returns its approved hash', function () {
+  const { payload, subject } = stored<{ payload: Record<string, unknown>; subject: never }>(this, 'admitted');
+  assert.equal(requireSpecimenAdmission(receiptOf(payload), subject), hash(JSON.stringify(payload)));
+});
+
+Then('a receipt of another shape is refused with {string}', function (message: string) {
+  const { subject } = stored<{ subject: never }>(this, 'admitted');
+  assert.throws(() => requireSpecimenAdmission({ version: 1, kind: 'specimen' }, subject), { message });
+});
+
+Then('the same receipt without the hash of the change is refused with {string}', function (message: string) {
+  const { payload, subject } = stored<{ payload: Record<string, unknown>; subject: never }>(this, 'admitted');
+  assert.throws(() => requireSpecimenAdmission(receiptOf({ ...payload, patch_sha256: null }), subject), {
+    message,
+  });
+});
+
+Given('the folder of the specimens under the run is {string}', function (state: string) {
+  const group = dirname(specimenFolder('x'));
+  if (state === 'in a temporary folder of the run that others can read') {
+    const tmp = dirname(dirname(specimenFolder('x')));
+    chmodSync(tmp, 0o755);
+    this.cleanups.push(() => chmodSync(tmp, 0o700));
+  } else if (state === 'readable by others') {
+    mkdirSync(group, { recursive: true, mode: 0o700 });
+    chmodSync(group, 0o755);
+    this.cleanups.push(() => chmodSync(group, 0o700));
+  } else {
+    // Absent, and the process creates files readable by others by default.
+    rmSync(group, { recursive: true, force: true });
+    const before = process.umask(0o022);
+    this.cleanups.push(() => void process.umask(before));
+  }
+});
+
+Then('the folder of the specimens under the run is private', function () {
+  assert.equal(statSync(dirname(specimenFolder('x'))).mode & 0o7777, 0o700);
+  assert.equal(statSync(specimenFolder(repo(this).id)).mode & 0o7777, 0o700);
+});
+
+When('I build the real dependencies of the command over a launcher folder of my own', async function () {
+  const { repo: checkout, commit } = repository(this);
+  const root = join(checkout, 'packages', 'sandbox');
+  mkdirSync(join(root, 'specimens', 'a'), { recursive: true });
+  writeFileSync(join(root, 'specimens', 'specimens.json'), 'S');
+  writeFileSync(join(root, 'specimens', 'results.jsonl'), 'R');
+  writeFileSync(join(root, 'specimens', 'a', 'b.md'), 'B');
+  writeFileSync(join(root, 'code.json'), launcher('code.json'));
+  writeFileSync(
+    join(checkout, 'package-lock.json'),
+    JSON.stringify({
+      packages: {
+        'node_modules/@anthropic-ai/claude-agent-sdk': { version: '9.9.9', integrity: 'sha512-pin' },
+      },
+    }),
+  );
+  const { ARCHITECT_OS_SPECIMEN_EVIDENCE: _evidence, ...env } = process.env;
+  const proc = {
+    env,
+    argv: ['node', 'specimens.ts', 'check'],
+    execPath: process.execPath,
+    cwd: () => root,
+    stdin: process.stdin,
+    stdout: process.stdout,
+    stderr: process.stderr,
+  };
+  const deps = specimenDependencies(proc, root);
+  const refusal = (run: () => unknown) => {
+    try {
+      run();
+      return 'none';
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const rejection = async (run: () => Promise<unknown>) =>
+    run().then(
+      () => 'none',
+      (error: Error) => error.message,
+    );
+  deps.writeResults('W');
+  const before = Date.now();
+  const id = freshId(this);
+  const workspace = deps.workspace.open(id, commit, undefined);
+  const base = readFileSync(join(workspace.root, 'README.md'), 'utf8');
+  workspace.dispose();
+  const frozenBefore = readdirSync(tmpdir()).filter((name) => name.startsWith('aos-launcher-'));
+  const builder = await rejection(async () =>
+    deps.builder(root, { 'code.json': launcher('code.json') }).build({
+      config: { model: 'm', effort: 'low', limitSeconds: 1 },
+      worktree: root,
+      systemPrompt: '',
+      brief: '',
+      maxBytes: 1,
+      onOutput: () => {},
+    }),
+  );
+  const frozenAfter = readdirSync(tmpdir()).filter((name) => name.startsWith('aos-launcher-'));
+  this.state['real'] = {
+    arguments: deps.arguments,
+    specimens: deps.readSpecimens(),
+    results: [deps.readResults(), readFileSync(join(root, 'specimens', 'results.jsonl'), 'utf8')],
+    pin: deps.claudeCodePin(),
+    clock: deps.now() >= before,
+    check: /aos-launcher-|checker/.test(
+      await rejection(async () => deps.check(root, { 'code.json': launcher('code.json') })(['true'], 1)),
+    ),
+    input: deps.readInput('a/b.md'),
+    launcher: deps.readLauncher('code.json') === launcher('code.json'),
+    source: deps.readSource(root)('specimens/a/b.md'),
+    dated: deps.date().getTime() >= before,
+    admission: refusal(() =>
+      deps.admitSpecimen({ specimen: 'x', base: 'a'.repeat(40), brief: '', patch: undefined, launcher: {} }),
+    ),
+    workspace: base,
+    // On the frozen copy of the bytes given, not on the launcher folder: the prompt is missing from that copy.
+    session: /aos-launcher-[^/]+\/prompts\/build\.md/.test(
+      await rejection(async () =>
+        deps.session(root, { 'code.json': launcher('code.json') })('code.json', [], '', 1, () => {}),
+      ),
+    ),
+    builder: /aos-launcher-[^/]+\/prompts\/build\.md/.test(builder),
+    frozenRemoved: JSON.stringify(frozenAfter) === JSON.stringify(frozenBefore),
+  };
+});
+
+Then('the real dependencies read and write those files, and refuse what the host did not admit', function () {
+  assert.deepEqual(stored(this, 'real'), {
+    arguments: ['check'],
+    specimens: 'S',
+    results: ['W', 'W'],
+    pin: '@anthropic-ai/claude-agent-sdk@9.9.9 sha512-pin',
+    clock: true,
+    check: true,
+    input: 'B',
+    launcher: true,
+    source: 'B',
+    dated: true,
+    admission: 'STEP_ADMISSION_REQUIRED',
+    workspace: 'base\n',
+    session: true,
+    builder: true,
+    frozenRemoved: true,
+  });
+});
+
+Then(
+  'a Step admission without a receipt is refused by the schema of the Step receipt, not by the kind',
+  function () {
+    for (const missing of [undefined, null])
+      assert.throws(
+        () => requireStepAdmission(missing, {} as never),
+        (error: Error) => error.name === 'ZodError',
+      );
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The evidence of a replay.
+
+const HELD_REVIEW = 'rHeld02.review-anchor.claude-opus-5-5.json';
+
+Given(/^the evidence of one held review replay (.+)$/, function (this: SandboxWorld, change: string) {
+  const s = scripted(this);
+  const text = s.evidence.get(HELD_REVIEW)!;
+  if (change === 'is not on this host') s.evidence.delete(HELD_REVIEW);
+  else if (change === 'has one more byte') s.evidence.set(HELD_REVIEW, text + ' ');
+  else if (change === 'is not the evidence of a replay') {
+    s.evidence.set(HELD_REVIEW, '{}');
+    retarget(s, (record) => (record['evidence_sha256'] = hash('{}')));
+  } else if (change === 'gives another observation than its record') {
+    retarget(s, (record) => (record['observed'] = { verdict: 'refuse', findings: ['D1'] }));
+  } else if (change === 'has a check report of another shape') {
+    const evidence = JSON.parse(text);
+    evidence.checks = [{ name: 'types' }];
+    const other = JSON.stringify(evidence);
+    s.evidence.set(HELD_REVIEW, other);
+    retarget(s, (record) => (record['evidence_sha256'] = hash(other)));
+  } else if (change === 'gives another criterion status than its record') {
+    retarget(
+      s,
+      (record) => (record['observed'] = { ...record['observed'], criteria: [{ id: 'AC-1', status: 'met' }] }),
+    );
+  } else if (change === 'gives another verdict than its record') {
+    retarget(s, (record) => (record['observed'] = { verdict: 'pass', findings: ['D1', 'D2'] }));
+  } else if (change === 'names another model' || change === 'names another specimen') {
+    const evidence = JSON.parse(text);
+    if (change === 'names another model') evidence.model = 'claude-sonnet-5-5';
+    else evidence.specimen = 'scout-anchor';
+    const other = JSON.stringify(evidence);
+    s.evidence.set(HELD_REVIEW, other);
+    retarget(s, (record) => (record['evidence_sha256'] = hash(other)));
+  } else if (change === 'gives another cost than its record') {
+    retarget(s, (record) => (record['costUsd'] = 0.25));
+  } else if (change === 'gives another duration than its record') {
+    retarget(s, (record) => (record['durationSeconds'] = 98));
+  } else if (change === 'gives another date than its record') {
+    retarget(s, (record) => (record['replayedAt'] = '2026-11-27T10:00:00.000Z'));
+  } else if (change === 'gives another completion than its record') {
+    retarget(s, (record) => (record['completed'] = false));
+  } else if (change === 'gives another binding than its record, which is stale') {
+    retarget(s, (record) => (record['binding'] = { ...record['binding'], prompt_sha256: 'f'.repeat(64) }));
+  } else if (change === 'is stale, its record unchanged') {
+    // The record and its evidence agree; the second defect left the specimen since: its evaluation would now give
+    // D1 alone, and it is not replayed on a stale entry.
+    editSpecimens(s, (f) => f['specimens'][0]['expected']['defects'].pop());
+  } else throw new Error(`unknown change ${change}`);
+});
+
+/** Rewrites the record of the held review replay of run rHeld02, its evidence left as it is. */
+function retarget(s: Scripted, edit: (record: Record<string, any>) => unknown): void {
+  const [header, ...records] = s.files
+    .get('results.jsonl')!
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const target = records.find((value) => value.run === 'rHeld02' && value.specimen === 'review-anchor');
+  edit(target);
+  s.files.set('results.jsonl', lines({ description: header.description, records }));
+}
+
+Then('the evidence of the review replay holds its stream and what the evaluation read', function () {
+  const s = scripted(this);
+  const evidence = JSON.parse(s.evidence.get('rScene1.review-anchor.claude-opus-5-5.json')!);
+  assert.deepEqual(Object.keys(evidence), [
+    'specimen',
+    'model',
+    'binding',
+    'replayedAt',
+    'exitCode',
+    'stopped',
+    'stream',
+    'sources',
+    'checks',
+    'commands',
+    'changed',
+  ]);
+  assert.equal(evidence.stream, s.session);
+  assert.deepEqual(
+    [
+      evidence.exitCode,
+      evidence.stopped,
+      evidence.sources,
+      evidence.checks,
+      evidence.commands,
+      evidence.changed,
+    ],
+    [0, false, {}, [], {}, null],
+  );
+});
+
+Then('the evidence of the scout replay holds the text of the file it cited', function () {
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.scout-anchor.claude-sonnet-5-5.json')!);
+  assert.deepEqual(evidence.sources, {
+    [SCOUT_FILE]: readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8'),
+    'missing.ts': null,
+  });
+});
+
+Then('the evidence of the build replay holds the file the predicate read', function () {
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.build-anchor.claude-sonnet-5-5.json')!);
+  assert.deepEqual(evidence.sources, {
+    'packages/sandbox/src/clamp.ts': 'export function clamp(value: number) {}',
+  });
+});
+
+Given('the evidence of a replay cannot be kept', function () {
+  scripted(this).evidenceFails = true;
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The records refused by their name, and what the host plays around a session.
+
+Given('the committed specimens and results with {string}', function (records: string) {
+  const s = scripted(this);
+  const specimen = committedSpecimen('review-anchor');
+  const { text, record } = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld02');
+  s.evidence.set(HELD_REVIEW, text);
+  const owed = (binding: Binding) => ({
+    specimen: specimen.id,
+    model: 'claude-opus-5-5',
+    binding,
+    state: 'owed',
+  });
+  const stale = { ...bind(specimen), prompt_sha256: 'e'.repeat(64) };
+  const sets: Record<string, Record<string, any>[]> = {
+    'one evidence appended three times': [record, record, record],
+    'one evidence under two runs': [record, { ...record, run: 'rHeld09' }],
+    'two replays of one run': [record, { ...record, evidence_sha256: 'e'.repeat(64) }],
+    'an owed record after an owed record': [owed(stale), owed(bind(specimen))],
+    'an owed record after a replay': [record, owed(bind(specimen))],
+    'the same run for two specimens': [
+      record,
+      { ...evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02').record },
+    ],
+  };
+  s.files.set('results.jsonl', lines({ description: 'records', records: sets[records]! }));
+  if (records === 'the same run for two specimens') {
+    const scout = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02');
+    s.evidence.set('rHeld02.scout-anchor.claude-sonnet-5-5.json', scout.text);
+  }
+});
+
+Given('the pin of Claude Code cannot be read', function () {
+  scripted(this).pin = '';
+});
+
+When('I read the pin of Claude Code from a lock {string}', function (lock: string) {
+  const locks: Record<string, string> = {
+    'that pins it': JSON.stringify({
+      packages: {
+        'node_modules/@anthropic-ai/claude-agent-sdk': { version: '1.2.3', integrity: 'sha512-abc' },
+      },
+    }),
+    'without the package': JSON.stringify({ packages: {} }),
+    'without its integrity': JSON.stringify({
+      packages: { 'node_modules/@anthropic-ai/claude-agent-sdk': { version: '1.2.3' } },
+    }),
+    'without its version': JSON.stringify({
+      packages: { 'node_modules/@anthropic-ai/claude-agent-sdk': { integrity: 'sha512-abc' } },
+    }),
+    'without packages': JSON.stringify({}),
+  };
+  try {
+    this.state['pin'] = claudeCodePinOf(locks[lock]!);
+  } catch (error) {
+    this.state['pin'] = `refused: ${(error as Error).message}`;
+  }
+});
+
+Then('the pin read is {string}', function (pin: string) {
+  assert.equal(stored(this, 'pin'), pin);
+});
+
+Given('the review specimen plays one check before its review', function () {
+  const s = scripted(this);
+  editSpecimens(
+    s,
+    (f) =>
+      (f['specimens'][0]['checks'] = [
+        { name: 'types', command: ['npm', 'run', 'typecheck'], limitSeconds: 60 },
+      ]),
+  );
+  s.reports = [
+    {
+      name: 'types',
+      command: ['npm', 'run', 'typecheck'],
+      exitCode: 0,
+      stopped: false,
+      durationSeconds: 2,
+      cut: false,
+      output: 'played npm',
+    },
+  ];
+});
+
+Then(
+  'the host played {string} under the checker profile in that workspace, with a limit of {int} seconds',
+  function (command: string, limit: number) {
+    const s = scripted(this);
+    assert.deepEqual(
+      s.checks.map((check) => [check.root, check.command.join(' '), check.limit]),
+      [[s.opened[0]!.root, command, limit]],
+    );
+    assert.ok('profiles/checker.json' in s.checks[0]!.launcher);
+  },
+);
+
+Then('the evidence of the {string} replay keeps the check it played', function (id: string) {
+  const s = scripted(this);
+  const evidence = JSON.parse([...s.evidence.values()].at(-1)!);
+  assert.equal(evidence.specimen, id);
+  assert.deepEqual(evidence.checks, s.reports);
+});
+
+Given('the test of clamp fails', function () {
+  const s = scripted(this);
+  const command = (committedSpecimen('build-anchor') as Extract<Specimen, { tool: 'code.json' }>).expected
+    .commands![0]!.command;
+  s.checkExits[command.join(' ')] = 1;
+});
+
+When(
+  'I take the expected outcome of the build specimen without command nor unchanged predicate',
+  function () {
+    const specimen = committedSpecimen('build-anchor') as Extract<Specimen, { tool: 'code.json' }>;
+    const { commands: _commands, unchanged: _unchanged, ...expected } = specimen.expected;
+    this.state['expected'] = expectedOutcome({ ...specimen, expected });
+  },
+);
+
+const SPECIMEN_FORMS: Record<string, () => Specimen> = {
+  'the committed review specimen': () => committedSpecimen('review-anchor'),
+  'the committed scout specimen': () => committedSpecimen('scout-anchor'),
+  'the committed build specimen': () => committedSpecimen('build-anchor'),
+  'the build specimen without command': () => {
+    const specimen = committedSpecimen('build-anchor') as Extract<Specimen, { tool: 'code.json' }>;
+    const { commands: _commands, ...expected } = specimen.expected;
+    return { ...specimen, expected };
+  },
+  'the review specimen with a check': () => ({
+    ...(committedSpecimen('review-anchor') as Extract<Specimen, { tool: 'review.json' }>),
+    checks: [{ name: 'types', command: ['npm', 'run', 'typecheck'], limitSeconds: 60 }],
+  }),
+};
+
+When(/^I take the launcher files of (the .+)$/, function (this: SandboxWorld, form: string) {
+  this.state['launcherFiles'] = Object.keys(launcherFilesOf(SPECIMEN_FORMS[form]!(), launcher));
+});
+
+Then('the launcher files are {string}', function (files: string) {
+  assert.deepEqual(stored(this, 'launcherFiles'), files.split(', '));
+});
+
+When(
+  'the session writes {string} in the specimen workspace and changes {string}',
+  function (made: string, changed: string) {
+    const root = opened(this).root;
+    writeFileSync(join(root, made), 'made\n');
+    if (changed !== '') writeFileSync(join(root, changed), 'changed\n');
+  },
+);
+
+Then('the changes of the specimen workspace are {string}', function (files: string) {
+  assert.deepEqual(opened(this).changes(), files === '' ? [] : files.split(', '));
+});
+
+When('I observe the build specimen without command on a session that left clamp.ts', function () {
+  const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: undefined };
+  const files: Record<string, string> = { [CLAMP]: 'export function clamp() {}\n' };
+  this.state['observation'] = observe(
+    SPECIMEN_FORMS['the build specimen without command']!(),
+    session,
+    (path) => files[path],
+    { commands: {}, changed: [CLAMP] },
+  );
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The evidence committed in the tree, and what the host keeps out of it.
+
+/** A copy of the launcher folder in a scratch checkout, as CI checks it out: the files `check` reads, nothing else. */
+function launcherCopy(world: SandboxWorld): string {
+  const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-ci-')));
+  world.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
+  const root = join(checkout, 'packages', 'sandbox');
+  const files = [
+    'specimens/specimens.json',
+    'specimens/results.jsonl',
+    'specimens/review-anchor/brief.md',
+    'specimens/review-anchor/change.patch',
+    'specimens/scout-anchor/brief.md',
+    'specimens/build-anchor/brief.md',
+    'review.json',
+    'scout.json',
+    'code.json',
+    'prompts/review.md',
+    'prompts/scout.md',
+    'prompts/build.md',
+    'profiles/reviewer.json',
+    'profiles/builder.json',
+    'profiles/checker.json',
+  ];
+  for (const file of files) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), readFileSync(join(PKG, file)));
+  }
+  writeFileSync(join(checkout, 'package-lock.json'), readFileSync(join(ROOT, 'package-lock.json')));
+  return root;
+}
+
+/** The process of CI: no runtime root, no admitted run, nothing of the host. */
+const ciProcess = (root: string, args: string[], out: string[]) => ({
+  env: { PATH: process.env['PATH'] },
+  argv: ['node', 'specimens.ts', ...args],
+  execPath: process.execPath,
+  cwd: () => root,
+  stdin: process.stdin,
+  stdout: sink((text) => void out.push(text)),
+  stderr: sink((text) => void out.push(text)),
+});
+
+/** The results of a checkout: the committed header, then this record. */
+const resultsWith = (record: Record<string, any>) =>
+  committedResults().split('\n')[0] + '\n' + JSON.stringify(record) + '\n';
+
+Given(
+  /^a checkout whose replay of the review is committed with its evidence(, its line forged)?$/,
+  function (this: SandboxWorld, forged: string | undefined) {
+    const root = launcherCopy(this);
+    const { text, record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-5', 'rHeld02');
+    mkdirSync(join(root, 'specimens', 'evidence'));
+    writeFileSync(join(root, 'specimens', 'evidence', 'rHeld02.review-anchor.claude-opus-5-5.json'), text);
+    if (forged) record['observed'] = { ...record['observed'], findings: ['D1'] };
+    writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
+    this.state['ci'] = root;
+  },
+);
+
+Given('a checkout whose replay of the review is committed without its evidence', function () {
+  const root = launcherCopy(this);
+  const { record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-5', 'rHeld02');
+  writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
+  this.state['ci'] = root;
+});
+
+When('CI runs the specimens command {string} on that checkout', async function (line: string) {
+  const out: string[] = [];
+  const root = stored<string>(this, 'ci');
+  const code = await runSpecimens(specimenDependencies(ciProcess(root, line.split(' '), out), root));
+  this.state['ciRun'] = { code, out: out.join('') };
+});
+
+Then('CI exits with {int} and prints {string}', function (code: number, text: string) {
+  const run = stored<{ code: number; out: string }>(this, 'ciRun');
+  assert.equal(run.code, code, run.out);
+  assert.ok(run.out.includes(text), run.out);
+});
+
+When('the real dependencies keep the evidence {string} in a checkout', function (text: string) {
+  const root = launcherCopy(this);
+  const deps = specimenDependencies(ciProcess(root, [], []), root);
+  const file = 'rABCDEF.scout-anchor.claude-sonnet-5-5.json';
+  deps.writeEvidence(file, text);
+  // A second file in the folder the first one made.
+  deps.writeEvidence('rABCDEG.scout-anchor.claude-sonnet-5-5.json', 'second');
+  let again: string;
+  try {
+    deps.writeEvidence(file, 'other');
+    again = 'none';
+  } catch (error) {
+    again = (error as NodeJS.ErrnoException).code ?? 'unknown';
+  }
+  const hosted = specimenDependencies(
+    { ...ciProcess(root, [], []), env: { ARCHITECT_OS_RUNTIME_ROOT: '/srv/r' } },
+    root,
+  );
+  let run: string;
+  try {
+    run = deps.run();
+  } catch (error) {
+    run = (error as Error).message;
+  }
+  this.state['kept'] = {
+    file: readFileSync(join(root, 'specimens', 'evidence', file), 'utf8'),
+    read: deps.readEvidence(file),
+    second: deps.readEvidence('rABCDEG.scout-anchor.claude-sonnet-5-5.json'),
+    again,
+    absent: deps.readEvidence('rABCDEF.absent.json'),
+    folder: deps.readEvidence('.'),
+    hostPaths: hosted.hostPaths(),
+    run,
+  };
+});
+
+Then(
+  'the evidence file holds {string}, is created once, the host paths are the root and the home, and no run is named outside an admitted one',
+  function (text: string) {
+    assert.deepEqual(stored(this, 'kept'), {
+      file: text,
+      read: text,
+      second: 'second',
+      again: 'EEXIST',
+      absent: undefined,
+      folder: undefined,
+      hostPaths: { root: '/srv/r', home: homedir() },
+      run: 'RUNTIME_ENTRY_REQUIRED',
+    });
+  },
+);
+
+When('the real dependencies name the run of this suite', function () {
+  const deps = specimenDependencies({ ...ciProcess(PKG, [], []), env: process.env }, PKG);
+  this.state['named'] = deps.run() === basename(process.env['ARCHITECT_OS_RUN_DIR']!);
+});
+
+Then('the run named is the admitted run of this suite', function () {
+  assert.equal(stored(this, 'named'), true);
+});
+
+Given('the host paths of the replay are {string} and {string}', function (root: string, home: string) {
+  scripted(this).hostPaths = { root, home };
+});
+
+Given(
+  /^the specimen session returns request_changes on lines 6 and 7, with a reason that holds (.+)$/,
+  function (this: SandboxWorld, what: string) {
+    const reasons: Record<string, string> = {
+      'the runtime root and the home': 'read /srv/aos-root/run/rX/tmp/a.txt and /home/maintainer/.config/x',
+      'a key of Anthropic': 'the key ' + ['sk', 'ant', 'api03'].join('-') + '-' + 'A'.repeat(24),
+      'a token of GitHub': 'the token ' + 'gh' + 'p_' + 'B'.repeat(36),
+    };
+    const findings = [finding(READ_CITED, 6), { ...finding(READ_CITED, 7), reason: reasons[what]! }];
+    scripted(this).session = stream(verdict('request_changes', findings));
+  },
+);
+
+Given('the specimen session returns a stream of {int} bytes', function (size: number) {
+  const s = scripted(this);
+  const base = stream(verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]));
+  s.session = base + 'x'.repeat(Math.max(0, size - Buffer.byteLength(base) - 1)) + '\n';
+});
+
+Then(
+  'the evidence of the review replay holds {string} and not {string}',
+  function (kept: string, gone: string) {
+    const text = scripted(this).evidence.get('rScene1.review-anchor.claude-opus-5-5.json')!;
+    assert.ok(text.includes(kept), text.slice(0, 300));
+    assert.ok(!text.includes(gone));
+  },
+);
+
+Given('the replay runs outside an admitted run', function () {
+  scripted(this).noRun = true;
+});
+
+When(
+  'I rewrite the host paths of {string} with the root {string} and the home {string}',
+  function (text: string, root: string, home: string) {
+    this.state['rewritten'] = rewriteHostPaths(text, { root, home });
+  },
+);
+
+Then('the rewritten text is {string}', function (text: string) {
+  assert.equal(stored(this, 'rewritten'), text);
+});
+
+When('I look for a credential in {string}', function (text: string) {
+  // The value is composed at run time from its parts: the tree never holds a credential shape.
+  const value = text
+    .replace('<ANT>', ['sk', 'ant'].join('-'))
+    .replace('<GH>', 'gh')
+    .replace('<PAT>', 'github' + '_pat_');
+  this.state['shape'] = findCredential(value) ?? 'none';
+});
+
+Then('the credential shape found is {string}', function (shape: string) {
+  assert.equal(stored(this, 'shape'), shape);
+});
+
+When('I judge an evidence text of {int} bytes', function (size: number) {
+  this.state['refusal'] = evidenceRefusal('x'.repeat(size)) ?? 'none';
+});
+
+When('I judge an evidence text that holds a key of Anthropic', function () {
+  this.state['refusal'] =
+    evidenceRefusal('a ' + ['sk', 'ant', 'api03'].join('-') + '-' + 'A'.repeat(24)) ?? 'none';
+});
+
+Then('the evidence refusal is {string}', function (refusal: string) {
+  assert.equal(stored(this, 'refusal'), refusal);
+});

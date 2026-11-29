@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import { PassThrough } from 'node:stream';
 import {
   SandboxError,
@@ -6,6 +9,7 @@ import {
   type SandboxRequest,
   type SandboxRunner,
 } from './port.js';
+import type { SpecimenWorkspace } from './specimen-tool.js';
 
 /**
  * Adaptateur en mémoire du port, pour les tests des appelants : un écho de stdin vers stdout, quel que soit
@@ -43,6 +47,32 @@ export class InMemorySandboxRunner implements SandboxRunner {
         finish({ code: null, signal: 'SIGTERM' });
         return exited;
       },
+    };
+  }
+}
+
+/** Les fichiers d'un dossier, par chemin relatif ; l'ordre ne compte pas : l'évaluation lit l'ensemble. */
+function filesUnder(root: string): string[] {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? walk(join(dir, entry.name)) : [relative(root, join(dir, entry.name))],
+    );
+  return walk(root);
+}
+
+/**
+ * Adaptateur en mémoire du worktree d'un spécimen (`specimen-tool.ts`), pour les tests de la commande : un dossier
+ * temporaire vide, retiré par `dispose`. Il n'extrait aucun commit et n'applique aucun changement : tout fichier que la
+ * session y laisse est un changement.
+ */
+export class InMemorySpecimenWorkspace implements SpecimenWorkspace {
+  open(_id: string, _base: string, _patch: string | undefined) {
+    // Stryker disable next-line StringLiteral: équivalent: le préfixe ne fait que nommer un dossier temporaire neuf.
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-')));
+    return {
+      root,
+      changes: () => filesUnder(root),
+      dispose: () => rmSync(root, { recursive: true }),
     };
   }
 }

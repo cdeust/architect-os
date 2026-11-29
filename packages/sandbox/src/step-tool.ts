@@ -44,7 +44,7 @@ import {
   replayRefusal,
   parseReviewVerdict,
   renderAcceptance,
-  ReviewVerdictSchema,
+  verdictJsonSchema,
   type FindingLevel,
 } from './review-verdict.js';
 import { parseRubric, renderRubric, rubricDimension, rubricFile, type Rubric } from './review-rubric.js';
@@ -168,9 +168,6 @@ export interface StepDependencies {
 class Refusal extends Error {}
 
 export const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-json'];
-
-/** Le schéma du verdict pour `--json-schema` : Claude Code 2.1.325 refuse le `$schema` 2020-12 (mesuré). */
-const verdictSchema = () => JSON.stringify(z.toJSONSchema(ReviewVerdictSchema, { target: 'draft-07' }));
 
 const issues = (error: z.ZodError): string =>
   error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
@@ -305,6 +302,27 @@ async function play(
   return { measure: { ...measure, report, structuredOutput: _structured }, exitCode, stopped };
 }
 
+/**
+ * Ce qu'une revue reçoit : le brief, puis les critères d'acceptation que son verdict couvre, puis le bloc des contrôles
+ * joués. Une étape et le rejeu d'un spécimen le composent par cette seule fonction.
+ */
+export function reviewBrief(
+  brief: string,
+  acceptance: readonly string[] | undefined,
+  played: readonly CheckReport[],
+  claims?: readonly GivenClaim[],
+  fresh?: Parameters<typeof renderFreshOutcomes>[0],
+  errors?: string,
+): string {
+  return withBlocks(brief, [
+    errors,
+    acceptance ? renderAcceptance(acceptance) : undefined,
+    claims && claims.length > 0 ? renderClaims(claims) : undefined,
+    played.length > 0 ? renderChecks(played, outputBound()) : undefined,
+    fresh === undefined ? undefined : renderFreshOutcomes(fresh),
+  ]);
+}
+
 /** La borne, en octets, de la sortie gardée d'un contrôle ; celle de `outputTail` et celle que le bloc des revues annonce. */
 const outputBound = () => 4000;
 
@@ -322,17 +340,31 @@ async function playCheck(
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   inputs?: string,
 ): Promise<CheckReport> {
-  const before = deps.now();
-  const outcome = await deps.check(config.command, config.limitSeconds, inputs);
-  const durationSeconds = Math.round((deps.now() - before) / 1000);
-  const { exitCode, stopped, cut, output } = outcome;
+  const report = await runCheck(deps.check, deps.now, config, inputs);
+  const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
     outputs,
     kind,
     config.name,
-    json({ command: config.command, exitCode, stopped, durationSeconds, cut, output }),
+    json({ command, exitCode, stopped, durationSeconds, cut, output }),
   );
+  return report;
+}
+
+/**
+ * Un contrôle joué, sa durée mesurée en secondes entières : ce qu'une étape et le rejeu d'un spécimen en gardent, et
+ * ce que le bloc des revues rend (`renderChecks`).
+ */
+export async function runCheck(
+  check: StepCheck,
+  now: () => number,
+  config: CheckConfig,
+  inputs?: string,
+): Promise<CheckReport> {
+  const before = now();
+  const { exitCode, stopped, cut, output } = await check(config.command, config.limitSeconds, inputs);
+  const durationSeconds = Math.round((now() - before) / 1000);
   return { name: config.name, command: config.command, exitCode, stopped, durationSeconds, cut, output };
 }
 
@@ -380,7 +412,7 @@ async function review(
     { role: 'review', name: config.name },
     'review.json',
     config,
-    ['--json-schema', verdictSchema()],
+    ['--json-schema', verdictJsonSchema()],
     brief,
   );
   const recordedReplays: {
@@ -741,6 +773,10 @@ function readBase(deps: StepDependencies): { base: ErrorBase; text: string } {
   return { base, text };
 }
 
+/** Le brief de la construction, les erreurs de sa phase, puis les faits vérifiés. */
+export const buildBrief = (brief: string, verified: readonly Fact[], errors?: string): string =>
+  withBlocks(brief, [errors, verified.length === 0 ? undefined : renderFacts(verified)]);
+
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
 function recorded(
   role: RecordedSession['role'],
@@ -883,8 +919,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     let admission_sha256: string;
     try {
       admission_sha256 = deps.admit({ name, worktree, tree, inputs, step, launcher });
-    } catch {
-      throw new Refusal('STEP_ADMISSION_REQUIRED');
+    } catch (error) {
+      // Un reçu de spécimen est refusé par son nom ; tout autre refus de l'admission reste STEP_ADMISSION_REQUIRED.
+      const kind = error instanceof Error && error.message === 'STEP_ADMISSION_SPECIMEN_KIND';
+      throw new Refusal(kind ? 'STEP_ADMISSION_SPECIMEN_KIND' : 'STEP_ADMISSION_REQUIRED');
     }
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
@@ -908,10 +946,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
-    const forBuild = withBlocks(brief, [
-      errors('build'),
-      verifiedFacts.length === 0 ? undefined : renderFacts(verifiedFacts),
-    ]);
+    const forBuild = buildBrief(brief, verifiedFacts, errors('build'));
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -979,13 +1014,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         : undefined;
     // Une phase d'entrées inventées qui ne passe pas arrête l'étape comme un contrôle : aucune revue.
     const verified = built && checked && (fresh === undefined || reasonsOf(fresh).length === 0);
-    const forReviews = withBlocks(brief, [
-      errors('review'),
-      step.acceptance ? renderAcceptance(step.acceptance) : undefined,
-      given.length > 0 ? renderClaims(given) : undefined,
-      played.length > 0 ? renderChecks(played, outputBound()) : undefined,
-      fresh === undefined ? undefined : renderFreshOutcomes(fresh.played),
-    ]);
+    const forReviews = reviewBrief(brief, step.acceptance, played, given, fresh?.played, errors('review'));
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
       acceptance: step.acceptance ?? [],
@@ -1298,7 +1327,7 @@ const sourceLocator =
     return undefined;
   };
 
-const sourceReader =
+export const sourceReader =
   (cwd: string) =>
   (path: string): string | undefined => {
     try {

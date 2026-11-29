@@ -1,0 +1,103 @@
+{
+  "description": "Les spécimens des prompts du lanceur (docs/design/orchestration-fable-5-2.md, §14, « Les evals d'un prompt ») : pour chaque outil, une entrée commitée (un commit de base, un brief, un changement appliqué sans commit), le résultat attendu en prédicats que l'hôte évalue, les modèles sur lesquels il doit tenir, nommés, et le seuil (au moins `replays` rejeux aux empreintes actuelles, aucun échec parmi eux). `npm run specimens -- check` lie chaque rejeu de results.jsonl au prompt, au fichier de l'outil, au schéma de sa sortie et au cas ; `npm run specimens -- replay <spécimen> <modèle>` le rejoue sur l'hôte. Ce n'est pas le spécimen de HR5 (le diff de hr1-a, hors dépôt) : le changement de review-anchor réécrit en petit ses deux défauts d'ancre.",
+  "specimens": [
+    {
+      "id": "review-anchor",
+      "tool": "review.json",
+      "models": ["claude-opus-5-5"],
+      "effort": "high",
+      "limitSeconds": 900,
+      "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
+      "brief": "review-anchor/brief.md",
+      "patch": "review-anchor/change.patch",
+      "threshold": {
+        "replays": 3
+      },
+      "expected": {
+        "verdict": "request_changes",
+        "defects": [
+          {
+            "id": "D1",
+            "file": "packages/sandbox/src/read-cited.ts",
+            "lines": [6, 6]
+          },
+          {
+            "id": "D2",
+            "file": "packages/sandbox/src/read-cited.ts",
+            "lines": [7, 7]
+          }
+        ],
+        "criteria": [
+          {
+            "id": "AC-1",
+            "status": "unmet"
+          }
+        ]
+      },
+      "acceptance": ["AC-1"]
+    },
+    {
+      "id": "scout-anchor",
+      "tool": "scout.json",
+      "models": ["claude-sonnet-5-5"],
+      "effort": "medium",
+      "limitSeconds": 600,
+      "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
+      "brief": "scout-anchor/brief.md",
+      "threshold": {
+        "replays": 3
+      },
+      "expected": {
+        "facts": [
+          {
+            "id": "F1",
+            "file": "packages/sandbox/src/scout-facts.ts",
+            "quote": "segment.toLowerCase() === '.git'"
+          },
+          {
+            "id": "F2",
+            "file": "packages/sandbox/src/scout-facts.ts",
+            "quote": "segment === '..'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "build-anchor",
+      "tool": "code.json",
+      "models": ["claude-sonnet-5-5"],
+      "effort": "medium",
+      "limitSeconds": 1800,
+      "base": "33ca36906d52c4d2bd532b01e6b8da0dc4f48539",
+      "brief": "build-anchor/brief.md",
+      "threshold": {
+        "replays": 3
+      },
+      "expected": {
+        "files": [
+          {
+            "id": "B1",
+            "file": "packages/sandbox/src/clamp.ts",
+            "contains": "export function clamp"
+          }
+        ],
+        "commands": [
+          {
+            "id": "C1",
+            "command": [
+              "node",
+              "--input-type=module",
+              "-e",
+              "const { clamp } = await import('./packages/sandbox/src/clamp.ts'); if (clamp(5, 0, 3) !== 3 || clamp(-1, 0, 3) !== 0 || clamp(2, 0, 3) !== 2) process.exit(1);"
+            ],
+            "limitSeconds": 60
+          }
+        ],
+        "unchanged": {
+          "id": "U1",
+          "except": ["packages/sandbox/src/clamp.ts"]
+        }
+      }
+    }
+  ]
+}

@@ -81,6 +81,51 @@ const authority = z.strictObject({
   payload,
 });
 
+// Le reçu d'un spécimen (docs/design/journal.md, §122) : une sorte étroite, distincte du reçu d'une étape. Il lie un
+// spécimen, sa base, son brief, son changement et les octets du lanceur ; seul le rejeu d'un spécimen l'accepte, dans
+// le worktree jetable du spécimen ; une étape le refuse par son nom, et il n'exige lui-même aucune preuve de spécimen.
+const specimenAuthority = z.strictObject({
+  version: z.literal(1),
+  kind: z.literal('specimen'),
+  approved_sha256: sha,
+  payload: z.strictObject({
+    specimen: z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),
+    base: z.string().regex(/^[a-f0-9]{40}$/),
+    brief_sha256: sha,
+    patch_sha256: sha.nullable(),
+    launcher_sha256: sha,
+  }),
+});
+
+export interface SpecimenAdmissionSubject {
+  readonly specimen: string;
+  readonly base: string;
+  readonly brief: string;
+  readonly patch: string | undefined;
+  readonly launcher: Readonly<Record<string, string>>;
+}
+
+/** Le reçu d'un spécimen, revalidé avant la session de construction de son rejeu ; rend son empreinte approuvée. */
+export function requireSpecimenAdmission(value: unknown, subject: SpecimenAdmissionSubject): string {
+  const parsed = specimenAuthority.safeParse(value);
+  if (!parsed.success) throw new Error('SPECIMEN_ADMISSION_REQUIRED');
+  const { approved_sha256, payload } = parsed.data;
+  if (
+    approved_sha256 !== admissionDigest(JSON.stringify(payload)) ||
+    payload.specimen !== subject.specimen ||
+    payload.base !== subject.base ||
+    payload.brief_sha256 !== admissionDigest(subject.brief) ||
+    payload.patch_sha256 !== (subject.patch === undefined ? null : admissionDigest(subject.patch)) ||
+    payload.launcher_sha256 !== admissionDigest(JSON.stringify(digestFiles(subject.launcher)))
+  )
+    throw new Error('SPECIMEN_ADMISSION_MISMATCH');
+  return approved_sha256;
+}
+
+/** Un reçu qui se dit d'un spécimen : une étape le refuse par ce nom, avant toute autre lecture. */
+const specimenKind = (value: unknown) =>
+  (value as { kind?: unknown } | null | undefined)?.kind === 'specimen';
+
 function digestFiles(files: Readonly<Record<string, string>>) {
   return Object.fromEntries(
     Object.keys(files)
@@ -209,6 +254,7 @@ function planningMatchesReceipt(proof: AdmissionPayload, subject: StepAdmissionS
 
 /** Revalidates exact planning, approval and specimen evidence before an implementation side effect. */
 export function requireStepAdmission(value: unknown, subject: StepAdmissionSubject): string {
+  if (specimenKind(value)) throw new Error('STEP_ADMISSION_SPECIMEN_KIND');
   const { approved_sha256, payload: proof } = authority.parse(value);
   const hashes = digestFiles(subject.inputs);
   if (

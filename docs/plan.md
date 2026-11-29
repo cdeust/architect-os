@@ -72,7 +72,7 @@ It then creates `<step>-<approved_sha256>.json`, mode 0600, in `~/.config/archit
 
 The receipt is unsigned. The separation rests on two facts. Every srt profile denies the sessions `~/.config/architect-os`. Only the issuer module can seal a receipt: `step-admission.ts` only reads and checks it, and the dependency rule allows no other importer.
 
-The specimen file is an array in the receipt's `specimens` form. The issuer checks its coverage and replay results. It cannot establish that a host replay produced them. That provenance belongs to the prompt specimens brick, which is still pending. Step folders in `main` have no relaunch pass. A relaunch bound to a refused record therefore has no receipt case yet.
+The specimen file is an array in the receipt's `specimens` form. The issuer checks its coverage and replay results. It cannot establish that a host replay produced them: the launcher prompts now have committed specimens and a check bound to their hashes (`packages/sandbox/specimens/`), while the first real replays and wiring their provenance into `npm run admit` remain pending. Step folders in `main` have no relaunch pass. A relaunch bound to a refused record therefore has no receipt case yet.
 
 ## Recorded Define-to-Plan replay
 
