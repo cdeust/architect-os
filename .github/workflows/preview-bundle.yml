@@ -1,0 +1,63 @@
+name: Preview bundle smoke
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/preview-bundle.yml
+      - .nvmrc
+      - aos
+      - tools/runtime/**
+      - scripts/build-preview-bundle
+      - scripts/install-workstation
+      - docs/examples/first-plan/**
+      - tools/plan/**
+
+permissions:
+  contents: read
+
+jobs:
+  preview-bundle:
+    name: Preview bundle (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: macos-26
+            target: darwin-arm64
+          - image: ubuntu-24.04
+            target: linux-x64
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - run: sh tools/runtime/provision-hosted.sh
+
+      - name: Build, verify and try an archive with its own Node
+        env:
+          AOS_TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          temp="$(mktemp -d)"
+          sh scripts/build-preview-bundle "$AOS_TARGET" "$temp"
+          cd "$temp"
+          if [ -x /usr/bin/sha256sum ]; then
+            /usr/bin/sha256sum -c ./*.sha256
+          else
+            /usr/bin/shasum -a 256 -c ./*.sha256
+          fi
+          /usr/bin/tar -xzf ./*.tar.gz
+          cd architect-os-preview-*/
+          export PATH=/usr/bin:/bin
+          export npm_config_audit=false npm_config_fund=false
+          sh scripts/install-workstation
+          case "$(./aos -- node -p 'process.execPath')" in
+            "$(pwd -P)/.aos-bundle/bin/node") ;;
+            *) exit 1 ;;
+          esac
+          ./aos -- npm run --silent plan -- prepare \
+            docs/examples/first-plan/define.json docs/examples/first-plan/proposal.json \
+            docs/examples/first-plan/policy.json > result.json
+          ./aos -- node -e 'const v=require("./result.json"); if(v.status!=="pending"||v.manifest.step!=="update-docs")process.exit(1)'

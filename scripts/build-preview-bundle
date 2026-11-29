@@ -1,0 +1,64 @@
+#!/bin/sh
+# Build a release candidate from committed sources. No install or release publication here.
+set -eu
+umask 077
+fail() { printf 'build-preview-bundle: %s\n' "$1" >&2; exit 2; }
+[ "$#" -eq 2 ] || fail 'usage: sh scripts/build-preview-bundle darwin-arm64|linux-x64 /absolute/output-directory'
+target=$1
+case "$target" in darwin-arm64|linux-x64) ;; *) fail 'unsupported target' ;; esac
+case "$2" in /*) ;; *) fail 'use an absolute output directory' ;; esac
+out=$(CDPATH='' cd -P -- "$2" && pwd -P) || fail 'output directory does not exist'
+repo=$(CDPATH='' cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+cd "$repo"
+git diff --quiet HEAD -- || fail 'commit tracked changes before building'
+rev=$(git rev-parse --verify HEAD)
+name=architect-os-preview-$rev-$target
+[ ! -e "$out/$name.tar.gz" ] && [ ! -e "$out/$name.tar.gz.sha256" ] || fail 'output already exists'
+IFS= read -r version <.nvmrc
+row=$(/usr/bin/awk -v version="$version" -v target="$target" '
+  $1 == version && $2 == target { if (++n == 1) row = $3 " " $4 " " $5 }
+  END { if (n != 1) exit 1; print row }
+' tools/runtime/node-bundle-pins) || fail 'no digest pins for this release'
+set -f
+set -- $row
+set +f
+[ "$#" -eq 3 ] || fail 'invalid digest pins'
+archive=$1
+archive_hash=$2
+node_hash=$3
+case "$archive" in
+  "node-v$version-$target.tar.gz"|"node-v$version-$target.tar.xz") ;;
+  *) fail 'unexpected upstream archive name' ;;
+esac
+sha256() {
+  if [ -x /usr/bin/sha256sum ]; then
+    /usr/bin/sha256sum < "$1"
+  else
+    /usr/bin/shasum -a 256 < "$1"
+  fi
+}
+tmp=$(mktemp -d "$out/.aos-build.XXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+pkg=$tmp/$name
+mkdir "$pkg" "$pkg/.aos-bundle"
+git archive --format=tar "$rev" > "$tmp/source.tar"
+tar -xf "$tmp/source.tar" -C "$pkg"
+curl -q --proto '=https' --fail --silent --show-error --connect-timeout 20 --max-time 180 \
+  --output "$tmp/upstream" "https://nodejs.org/dist/v$version/$archive"
+sum=$(sha256 "$tmp/upstream")
+[ "${sum%% *}" = "$archive_hash" ] || fail 'upstream archive SHA-256 mismatch'
+# Extract only after authenticating the complete upstream archive.
+tar -xf "$tmp/upstream" --strip-components 1 -C "$pkg/.aos-bundle"
+[ -f "$pkg/.aos-bundle/bin/node" ] && [ ! -L "$pkg/.aos-bundle/bin/node" ] || fail 'invalid upstream node'
+sum=$(sha256 "$pkg/.aos-bundle/bin/node")
+[ "${sum%% *}" = "$node_hash" ] || fail 'upstream Node binary SHA-256 mismatch'
+[ -x "$pkg/.aos-bundle/bin/npm" ] && [ -f "$pkg/.aos-bundle/LICENSE" ] || fail 'upstream npm or license missing'
+printf 'revision=%s\ntarget=%s\nnode=%s\n' "$rev" "$target" "$version" > "$pkg/BUNDLE-INFO"
+tar -czf "$tmp/$name.tar.gz" -C "$tmp" "$name"
+sum=$(sha256 "$tmp/$name.tar.gz")
+printf '%s  %s\n' "${sum%% *}" "$name.tar.gz" > "$tmp/$name.tar.gz.sha256"
+# The two destination files are never overwritten, including on concurrent builds.
+ln -- "$tmp/$name.tar.gz" "$out/$name.tar.gz"
+ln -- "$tmp/$name.tar.gz.sha256" "$out/$name.tar.gz.sha256"
+printf '%s\n' "$out/$name.tar.gz"

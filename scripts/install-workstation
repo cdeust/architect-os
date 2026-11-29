@@ -14,8 +14,13 @@ cd "$here"
 [ -x ./aos ] && [ -f .nvmrc ] && [ -f package-lock.json ] || fail 'run this from a complete release archive'
 
 IFS= read -r pinned < .nvmrc
-command -v node >/dev/null || fail "install Node v$pinned with npm and add it to PATH"
-command -v npm >/dev/null || fail 'npm is required'
+if [ ! -e .aos-bundle ] && [ ! -L .aos-bundle ]; then
+  command -v node >/dev/null || fail "install Node v$pinned with npm and add it to PATH"
+  command -v npm >/dev/null || fail 'npm is required'
+else
+  /usr/bin/env -i PATH=/usr/bin:/bin /bin/sh tools/runtime/bundled-node.sh "$here" "$pinned" >/dev/null ||
+    fail 'bundled Node is invalid for this platform; verify the archive checksum'
+fi
 
 root=${ARCHITECT_OS_RUNTIME_ROOT-}
 if [ -z "$root" ]; then

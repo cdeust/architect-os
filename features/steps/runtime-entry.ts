@@ -2,6 +2,7 @@
 // the launcher that holds only what the admission needs, with no node_modules and no dist. spawnSync and spawn:
 // node_modules/@types/node/child_process.d.ts.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
   cpSync,
@@ -33,6 +34,8 @@ const LAUNCHER_FILES = [
   'tools/runtime/package.json',
   'tools/runtime/admission.json',
   'tools/runtime/node-locations',
+  'tools/runtime/bundled-node.sh',
+  'tools/runtime/node-bundle-pins',
   'tools/runtime/src',
 ];
 const NODE_LOCATIONS = 'tools/runtime/node-locations';
@@ -238,6 +241,41 @@ Given(
     setFloors(launcher(this).copy, root, home);
   },
 );
+
+Given('the launcher copy holds a bundled Node which is {string}', function (kind: string) {
+  const root = launcher(this).copy;
+  const bin = join(root, '.aos-bundle', 'bin');
+  const node = join(bin, 'node');
+  mkdirSync(bin, { recursive: true });
+  const witness = join(launcher(this).work, 'bundle-entered');
+  const contents = `#!/bin/sh\nprintf 'entered\\n' >> '${witness}'\nexec '${process.execPath}' "$@"\n`;
+  const digest = createHash('sha256').update(contents).digest('hex');
+  const platform = process.platform === 'darwin' ? 'darwin-arm64' : 'linux-x64';
+  writeFileSync(join(root, 'tools/runtime/node-bundle-pins'), `${PIN} ${platform} unused unused ${digest}\n`);
+  if (kind === 'linked') symlinkSync(process.execPath, node);
+  else writeFileSync(node, kind === 'modified' ? contents + '# changed\n' : contents, { mode: 0o700 });
+  if (kind !== 'missing npm') {
+    const npm = join(root, '.aos-bundle', 'lib', 'node_modules', 'npm', 'bin');
+    mkdirSync(npm, { recursive: true });
+    writeFileSync(join(npm, 'npm-cli.js'), '#!/bin/sh\nexit 99\n', { mode: 0o700 });
+    symlinkSync(
+      kind === 'linked npm' ? process.execPath : '../lib/node_modules/npm/bin/npm-cli.js',
+      join(bin, 'npm'),
+    );
+  }
+  this.state['bundleWitness'] = witness;
+});
+
+Then('the admitted command used the pinned bundled Node', function () {
+  const outcome = result(this);
+  assert.equal(outcome.status, 0);
+  assert.equal(outcome.stdout, `v${PIN}\n`);
+  assert.ok(existsSync(stored<string>(this, 'bundleWitness')));
+});
+
+Then('the bundled Node was never executed', function () {
+  assert.equal(existsSync(stored<string>(this, 'bundleWitness')), false);
+});
 
 Given('no trusted location of the launcher copy holds a node', function () {
   writeFileSync(join(launcher(this).copy, NODE_LOCATIONS), `${scratch(this, 'empty bin')}\n`);

@@ -28,6 +28,7 @@ Feature: the documents cite paths that exist
       | docs/testing.md           |
       | docs/workstation.md         |
       | docs/first-plan.md         |
+      | docs/preview-bundle.md     |
       | docs/technical-reference.md |
 
   Scenario Outline: a copy of a document that cites a path that does not exist is refused: <citation>
