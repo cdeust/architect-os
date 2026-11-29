@@ -22,6 +22,7 @@ Feature: GitHub workflows
       | gate-lane.yml              |
       | mutation-full.yml          |
       | pipeline-after-merge.yml   |
+      | preview-bundle.yml         |
       | watch.yml                |
 
   Scenario: the native lane preserves separate runner jobs and permissions

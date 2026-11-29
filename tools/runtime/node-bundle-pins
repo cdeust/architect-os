@@ -1,0 +1,5 @@
+# version target upstream-archive archive-sha256 node-sha256
+# Node.js SHASUMS256.txt.sig verified with Node release key 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356
+# Node.js release-keys source commit 481637f813e912c4aa3622d7964ab426c97b8e8d.
+26.11.1 darwin-arm64 node-v26.11.1-darwin-arm64.tar.gz d916511b55965e91be7a88e17f88d895b6793ceaba3e6c9b194aefe51c2c65ac 72661776a737f5bbd7bc66af9dc5a5ef324819a53df518fdc7143127927c1378
+26.11.1 linux-x64 node-v26.11.1-linux-x64.tar.xz 3883bfc73f9a680ca4eab04b196068aaaab1373ffa77d8fc1a4408222495b651 5a7b8a3cf5ccb57d297519754fd73238f64cf560afd0ef19a2f9bf7384cbb657

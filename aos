@@ -18,9 +18,10 @@
 #
 # Node is a host prerequisite, taken from a trusted location, never from the caller's PATH: the first directory of
 # tools/runtime/node-locations (where an installer or the runner puts Node) that holds an executable `node`, which
-# must report the version of .nvmrc. It runs the admission, and the listing of the npm settings below. Other programs
+# must report the version of .nvmrc. A packaged release instead selects its exact digest-pinned binary,
+# prepended to PATH only in that release. It runs admission and the listing of npm settings below. Other programs
 # are started by absolute path: /usr/bin/env and /bin/sh, on macOS and on Linux. PROGRAM is looked up in the caller's
-# PATH, unchanged.
+# PATH (prefixed by the verified runtime bin directory only in a packaged release).
 set -u
 umask 077
 
@@ -51,21 +52,29 @@ case $0 in
 esac
 checkout=$(CDPATH='' cd -P -- "$here" && pwd -P) || fail
 
-locations=$checkout/tools/runtime/node-locations
-[ -f "$locations" ] && [ -r "$locations" ] || fail
-node=
-while IFS= read -r location; do
-  case $location in
-    /*) ;;
-    *) fail ;;
-  esac
-  if [ -f "$location/node" ] && [ -x "$location/node" ]; then
-    node=$location/node
-    break
-  fi
-done <"$locations"
-[ -n "$node" ] || refuse RUNTIME_NODE_MISSING
 IFS= read -r pin <"$checkout/.nvmrc" || fail
+if [ ! -e "$checkout/.aos-bundle" ] && [ ! -L "$checkout/.aos-bundle" ]; then
+  locations=$checkout/tools/runtime/node-locations
+  [ -f "$locations" ] && [ -r "$locations" ] || fail
+  node=
+  while IFS= read -r location; do
+    case $location in
+      /*) ;;
+      *) fail ;;
+    esac
+    if [ -f "$location/node" ] && [ -x "$location/node" ]; then
+      node=$location/node
+      break
+    fi
+  done <"$locations"
+  [ -n "$node" ] || refuse RUNTIME_NODE_MISSING
+else
+  # A release has a fixed, digest-pinned Node next to its trusted launcher.
+  # Never fall back to the system or the caller's PATH if that bundle is damaged.
+  node=$(/usr/bin/env -i PATH=/usr/bin:/bin /bin/sh "$checkout/tools/runtime/bundled-node.sh" "$checkout" "$pin" </dev/null 2>/dev/null) || refuse RUNTIME_NODE_UNSUPPORTED
+  PATH=${node%/*}:$PATH
+  export PATH
+fi
 version=$(/usr/bin/env -i PATH=/usr/bin:/bin "$node" --version </dev/null 2>/dev/null) || refuse RUNTIME_NODE_UNSUPPORTED
 [ "$version" = "v$pin" ] || refuse RUNTIME_NODE_UNSUPPORTED
 

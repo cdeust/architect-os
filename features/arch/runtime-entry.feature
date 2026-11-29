@@ -116,6 +116,28 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
 
   Rule: the Node of the admission comes from a trusted location, never from the caller's PATH
 
+    Scenario: a release uses the pinned bundled Node with no trusted system Node available
+      Given no trusted location of the launcher copy holds a node
+      And the launcher copy holds a bundled Node which is "valid"
+      When the launcher copy runs "node --version" from the working directory
+      Then the admitted command used the pinned bundled Node
+
+    Scenario Outline: a broken bundle is refused before execution and cannot fall back to a trusted system Node
+      Given the launcher copy holds a bundled Node which is "<kind>"
+      When the launcher copy runs "npm run gate" from the working directory
+      Then the launcher exits 2 with "aos: RUNTIME_NODE_UNSUPPORTED" alone on stderr
+      And the bundled Node was never executed
+      And the spy npm was never entered
+      And nothing was written under the runtime root of the launcher
+
+      Examples:
+        | kind         |
+        | modified     |
+        | linked       |
+        | missing node |
+        | missing npm  |
+        | linked npm   |
+
     Scenario: the committed list of trusted Node locations names absolute directories, each once, the runner's at the pin of .nvmrc
       Then each line of tools/runtime/node-locations is an absolute directory, given once, ending with a line end
       And each location of tools/runtime/node-locations in the runner's tool cache names the version of .nvmrc
