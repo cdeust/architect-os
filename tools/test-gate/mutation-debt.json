@@ -1753,11 +1753,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 19,
+        "line": 23,
         "column": 49
       },
       "end": {
-        "line": 19,
+        "line": 23,
         "column": 86
       },
       "mutator": "StringLiteral",
@@ -1767,11 +1767,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 20,
+        "line": 24,
         "column": 9
       },
       "end": {
-        "line": 20,
+        "line": 24,
         "column": 37
       },
       "mutator": "ConditionalExpression",
@@ -1781,11 +1781,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 20,
+        "line": 24,
         "column": 62
       },
       "end": {
-        "line": 20,
+        "line": 24,
         "column": 81
       },
       "mutator": "StringLiteral",
@@ -1795,11 +1795,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 20,
+        "line": 24,
         "column": 83
       },
       "end": {
-        "line": 20,
+        "line": 24,
         "column": 94
       },
       "mutator": "StringLiteral",
@@ -1809,11 +1809,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 28,
+        "line": 32,
         "column": 13
       },
       "end": {
-        "line": 28,
+        "line": 32,
         "column": 20
       },
       "mutator": "ConditionalExpression",
@@ -1823,11 +1823,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 29,
+        "line": 33,
         "column": 19
       },
       "end": {
-        "line": 29,
+        "line": 33,
         "column": 23
       },
       "mutator": "BooleanLiteral",
@@ -1837,11 +1837,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 31,
+        "line": 35,
         "column": 9
       },
       "end": {
-        "line": 31,
+        "line": 35,
         "column": 22
       },
       "mutator": "CallExpression",
@@ -1851,11 +1851,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 35,
+        "line": 39,
         "column": 24
       },
       "end": {
-        "line": 35,
+        "line": 39,
         "column": 38
       },
       "mutator": "ObjectLiteral",
@@ -1865,11 +1865,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 35,
+        "line": 39,
         "column": 31
       },
       "end": {
-        "line": 35,
+        "line": 39,
         "column": 36
       },
       "mutator": "BooleanLiteral",
@@ -1879,11 +1879,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 43,
+        "line": 47,
         "column": 16
       },
       "end": {
-        "line": 43,
+        "line": 47,
         "column": 49
       },
       "mutator": "ObjectLiteral",
@@ -1893,11 +1893,11 @@
     {
       "file": "packages/sandbox/src/in-memory.ts",
       "start": {
-        "line": 43,
+        "line": 47,
         "column": 38
       },
       "end": {
-        "line": 43,
+        "line": 47,
         "column": 47
       },
       "mutator": "StringLiteral",
