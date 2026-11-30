@@ -31,6 +31,7 @@ import { measureSession } from './measure.js';
 import { criteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
+import { freshInputsMax, receiveFreshInputs, renderFreshRequest } from './fresh-inputs.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import { findCredential } from './credential-shapes.js';
 import { checkPrivateDirectory } from './state-journal.js';
@@ -160,8 +161,20 @@ const buildSpecimen = () =>
 
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 
+const freshSpecimen = () =>
+  z.strictObject({
+    ...sessionFields(),
+    tool: z.literal('fresh.json'),
+    /** Le nombre d'entrées que l'hôte demande, comme `freshInputs.count` d'une étape. */
+    count: z.number().int().min(1).max(freshInputsMax()),
+    expected: z.strictObject({
+      /** Chaque entrée attendue : une entrée que l'hôte a reçue vise ce fichier du worktree. */
+      inputs: z.array(z.strictObject({ id: predicate('I'), target: treeFile() })).min(1),
+    }),
+  });
+
 const specimenUnion = () =>
-  z.discriminatedUnion('tool', [reviewSpecimen(), scoutSpecimen(), buildSpecimen()]);
+  z.discriminatedUnion('tool', [reviewSpecimen(), scoutSpecimen(), buildSpecimen(), freshSpecimen()]);
 export type Specimen = z.infer<ReturnType<typeof specimenUnion>>;
 
 const specimenSchema = () =>
@@ -356,6 +369,7 @@ function rewriteStrings(value: unknown, rewrite: (text: string) => string): unkn
 function predicateIds(specimen: Specimen): string[] {
   if (specimen.tool === 'review.json') return specimen.expected.defects.map(({ id }) => id);
   if (specimen.tool === 'scout.json') return specimen.expected.facts.map(({ id }) => id);
+  if (specimen.tool === 'fresh.json') return specimen.expected.inputs.map(({ id }) => id);
   const { files, commands, unchanged } = specimen.expected;
   return [
     ...files.map(({ id }) => id),
@@ -381,14 +395,22 @@ export function expectedOutcome(specimen: Specimen): Outcome {
     }
     case 'scout.json':
     case 'code.json':
+    case 'fresh.json':
       return { verdict: 'pass', findings };
   }
 }
 
-/** Le texte que la session reçoit par `--json-schema` ; la construction n'en reçoit aucun. */
-function sessionSchema(tool: ToolFile): string {
+/** Le fichier du lanceur qui porte le schéma de la sortie des entrées inventées, celui qu'une étape passe. */
+const FRESH_SCHEMA = 'prompts/fresh-inputs.schema.json';
+
+/**
+ * Le texte que la session reçoit par `--json-schema` ; la construction n'en reçoit aucun. La session des entrées reçoit,
+ * comme dans une étape, le fichier admis du lanceur, relu en JSON compact.
+ */
+function sessionSchema(tool: ToolFile, launcher: Readonly<Record<string, string>>): string {
   if (tool === 'review.json') return verdictJsonSchema();
   if (tool === 'scout.json') return factsJsonSchema();
+  if (tool === 'fresh.json') return JSON.stringify(JSON.parse(launcher[FRESH_SCHEMA]!));
   return '';
 }
 
@@ -415,6 +437,7 @@ export function launcherFilesOf(
   const files: Record<string, string> = { [specimen.tool]: text };
   const named = [tool.launcherPromptFile, `profiles/${tool.profile}.json`];
   if (usesChecker(specimen)) named.push('profiles/checker.json');
+  if (specimen.tool === 'fresh.json') named.push(FRESH_SCHEMA);
   for (const file of named) files[file] = readLauncher(file);
   return files;
 }
@@ -468,7 +491,7 @@ export function bindingOf(
     prompt_sha256: sha256(launcher[tool.launcherPromptFile]!),
     tool_sha256: sha256(toolText),
     profile_sha256: sha256(JSON.stringify(profiles)),
-    schema_sha256: sha256(sessionSchema(specimen.tool)),
+    schema_sha256: sha256(sessionSchema(specimen.tool, launcher)),
     claude_code_sha256: sha256(pin),
     oracle_sha256: sha256(
       JSON.stringify({ tool: specimen.tool, expected: specimen.expected, threshold: specimen.threshold }),
@@ -615,6 +638,16 @@ export function observe(
     ];
     return { completed: true, observed: { verdict: 'pass', findings: met } };
   }
+  if (specimen.tool === 'fresh.json') {
+    // Reçues comme une étape les reçoit : une sortie que le schéma refuse, plus d'entrées que demandé, ou une cible qui
+    // n'est pas un fichier du worktree refuse toutes les entrées.
+    const received = receiveFreshInputs(session.structuredOutput, specimen.count, read);
+    if (typeof received === 'string') return failed;
+    const findings = specimen.expected.inputs
+      .filter(({ target }) => received.inputs.some((input) => input.target === target))
+      .map(({ id }) => id);
+    return { completed: true, observed: { verdict: 'pass', findings } };
+  }
   try {
     if (specimen.tool === 'review.json') {
       const verdict = parseReviewVerdict(session.structuredOutput);
@@ -734,7 +767,7 @@ export interface SpecimenWorkspace {
     id: string,
     base: string,
     patch: string | undefined,
-  ): { readonly root: string; changes(): string[]; dispose(): void };
+  ): { readonly root: string; readonly commit: string; changes(): string[]; dispose(): void };
 }
 
 export interface SpecimenDependencies {
@@ -924,7 +957,7 @@ async function playSession(
   root: string,
 ): Promise<Session> {
   const argv = ['-p', '--verbose', '--output-format', 'stream-json', '--model', model];
-  argv.push('--effort', specimen.effort, '--json-schema', sessionSchema(specimen.tool));
+  argv.push('--effort', specimen.effort, '--json-schema', sessionSchema(specimen.tool, launcher));
   const chunks: Buffer[] = [];
   const { exitCode, stopped } = await deps.session(root, launcher)(
     specimen.tool,
@@ -953,9 +986,9 @@ async function playAll(
   model: string,
   given: SpecimenInputs,
   launcher: Readonly<Record<string, string>>,
-  root: string,
-  changes: () => string[],
+  workspace: { readonly root: string; readonly commit: string; changes(): string[] },
 ): Promise<{ session: Session; checks: CheckReport[] } & Played> {
+  const { root } = workspace;
   const checker = () => deps.check(root, launcher);
   if (specimen.tool === 'code.json') {
     const session = await playBuild(deps, specimen, model, given, launcher, root);
@@ -964,7 +997,14 @@ async function playAll(
       const { exitCode, stopped } = await checker()(command, limitSeconds);
       commands[id] = { exitCode, stopped };
     }
-    return { session, checks: [], commands, changed: changes() };
+    return { session, checks: [], commands, changed: workspace.changes() };
+  }
+  if (specimen.tool === 'fresh.json') {
+    // Le brief qu'une étape donne à la session des entrées : le sien, suivi de la demande de l'hôte, liée au commit dont
+    // le changement part.
+    const brief = `${given.brief.trimEnd()}\n\n${renderFreshRequest(specimen.count, workspace.commit)}`;
+    const session = await playSession(deps, specimen, model, brief, launcher, root);
+    return { session, checks: [], commands: {}, changed: null };
   }
   const checks: CheckReport[] = [];
   const { acceptance, checks: configs } = reviewOf(specimen);
@@ -1004,9 +1044,7 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   let played: Awaited<ReturnType<typeof playAll>>;
   const sources: Record<string, string | null> = {};
   try {
-    played = await playAll(deps, specimen, model, given, launcher, workspace.root, () =>
-      workspace.changes(),
-    ).catch(() => {
+    played = await playAll(deps, specimen, model, given, launcher, workspace).catch(() => {
       throw new Unreadable('SPECIMEN_SESSION_FAILED');
     });
     // L'évaluation lit le worktree avant son retrait ; la preuve garde chaque lecture, pour la rejouer sans lui.
@@ -1137,6 +1175,7 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
         const baseline = changes();
         return {
           root: realpathSync(root),
+          commit: git(root, ['rev-parse', 'HEAD']).trim(),
           changes: () => changes().filter((file) => !baseline.includes(file)),
           dispose,
         };

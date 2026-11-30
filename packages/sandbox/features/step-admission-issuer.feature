@@ -25,6 +25,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | an operator proof with its roles in another order            |
       | an operator proof with its keys in another order             |
       | an owed build specimen for another model beside the held one |
+      | a Step that invents fresh inputs                             |
 
   Scenario: The production host reads the launcher Step reads and writes where Step looks
     Then the production admission host reads the launcher of this package and the Step authority directory

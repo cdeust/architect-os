@@ -95,6 +95,26 @@ export const verdict = (decision: string, findings: unknown[], status = 'unmet')
   claims: [],
 });
 
+/** The file the committed review and fresh specimens change, as their change writes it. */
+export const READ_CITED_TEXT = committed('review-anchor/change.patch')
+  .split('\n')
+  .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+  .map((line) => line.slice(1) + '\n')
+  .join('');
+
+/** The structured output of a fresh inputs session: one input on `target`, nothing left open. */
+export const freshOutput = (target: string, count = 1) => ({
+  inputs: Array.from({ length: count }, (_, index) => ({
+    target,
+    input: {
+      title: `a path with a .GIT segment in capitals ${index + 1}`,
+      steps: [{ keyword: 'When', text: 'readCited reads ".GIT/config"' }],
+    },
+    expected: 'readCited returns undefined',
+  })),
+  open: [],
+});
+
 /** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
 export function guardLine(): { text: string; line: number } {
   const source = readFileSync(join(SANDBOX, 'src', 'scout-facts.ts'), 'utf8').split('\n');
@@ -105,7 +125,7 @@ export function guardLine(): { text: string; line: number } {
 /**
  * The evidence of a replay whose outcome is `outcome`, as the host would keep it, and the record it gives, written
  * here field by field: a review stream naming lines 6 and 7, a scout stream quoting the guard line (or its `.git` part
- * only, for a missed replay), a build that leaves clamp.ts.
+ * only, for a missed replay), a build that leaves clamp.ts, a fresh inputs session with one input on read-cited.ts.
  */
 export function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
   const { text: guard, line } = guardLine();
@@ -122,6 +142,10 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
     'code.json': {
       structured: undefined,
       sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
+    },
+    'fresh.json': {
+      structured: freshOutput(READ_CITED),
+      sources: { [READ_CITED]: READ_CITED_TEXT },
     },
   };
   const { structured, sources } = kinds[specimen.tool]!;

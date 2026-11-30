@@ -196,6 +196,23 @@ const variants: Record<string, (item: Issuance) => void> = {
           : value;
     item.request.specimens = reorder(item.request.specimens);
   },
+  'a Step that invents fresh inputs': (item) => {
+    const step = restep(
+      item,
+      (step) =>
+        (step['freshInputs'] = {
+          enabled: true,
+          count: 2,
+          model: 'claude-sonnet-5-5',
+          effort: 'medium',
+          limitSeconds: 600,
+          runner: { command: ['npx', 'cucumber-js'], limitSeconds: 60 },
+          runnerFiles: ['cucumber.mjs'],
+        }),
+    );
+    item.request.specimens = provenProof(step, item.held.specimens());
+    assert.ok((item.request.specimens as Specimen[]).some(({ role }) => role === 'fresh'));
+  },
   'an owed build specimen for another model beside the held one': (item) =>
     rewrite(item, 'specimens.json', (file) => {
       const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
