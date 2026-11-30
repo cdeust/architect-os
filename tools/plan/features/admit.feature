@@ -49,23 +49,41 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
 
     Examples:
-      | failure                             |
-      | an unnamed error                    |
-      | a code with a tail                  |
-      | a code with a head                  |
-      | a code without a name               |
-      | a thrown string                     |
-      | a plain object with a code message  |
+      | failure                            |
+      | an unnamed error                   |
+      | a code with a tail                 |
+      | a code with a head                 |
+      | a code without a name              |
+      | a thrown string                    |
+      | a plain object with a code message |
 
   Scenario Outline: Invocations of the wrong shape are refused: <shape>
     When the host runs admit with "<shape>"
     Then admit prints its usage before the issuer
 
     Examples:
-      | shape            |
-      | six arguments    |
-      | eight arguments  |
-      | an empty argument |
+      | shape                                    |
+      | six arguments                            |
+      | eight arguments                          |
+      | an empty argument                        |
+      | the specimen form without a specimen     |
+      | the specimen form with an empty specimen |
+      | the specimen form with two specimens     |
+      | two arguments of another form            |
+
+  Scenario: admit specimen asks the issuer of the specimen receipt for that specimen alone, and prints its receipt
+    When the host runs admit with "the specimen form"
+    Then admit asked the specimen issuer for "build-anchor" alone and prints its receipt
+
+  Scenario: A refusal of the specimen issuer keeps its name
+    Given the issuer refuses with "ADMIT_SPECIMEN_NOT_BUILD"
+    When the host runs admit with "the specimen form"
+    Then admit exits with 2 and the diagnostic "ADMIT_SPECIMEN_NOT_BUILD"
+
+  Scenario: An unexpected failure of the specimen issuer attests nothing
+    Given the issuer fails with "an unnamed error"
+    When the host runs admit with "the specimen form"
+    Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
 
   Scenario: The admit entry only hands the process to runAdmit
     When the admit entry runs without arguments

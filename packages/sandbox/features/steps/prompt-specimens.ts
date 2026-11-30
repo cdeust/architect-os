@@ -52,6 +52,19 @@ import {
 import { resolveWorktree } from '../../src/worktree.js';
 import { gitInFixture } from '../git-fixture.js';
 import { Given, PKG, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
+import {
+  DATE,
+  PIN,
+  READ_CITED,
+  SCOUT_FILE,
+  bind,
+  evidenceFor,
+  finding,
+  guardLine,
+  lines,
+  stream,
+  verdict,
+} from './specimen-fixture.js';
 
 const FOLDER = join(PKG, 'specimens');
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -60,11 +73,6 @@ const launcher = (file: string) => readFileSync(join(PKG, file), 'utf8');
 const specimensText = () => committed('specimens.json');
 const committedResults = () => committed('results.jsonl');
 
-/** The JSON Lines text of a results file: its header, then one record per line; written here, not by the code. */
-const lines = (file: Record<string, any>): string =>
-  [{ description: file['description'] }, ...file['records']]
-    .map((line) => JSON.stringify(line) + '\n')
-    .join('');
 const resultsObject = (): Record<string, any> => {
   const [header, ...records] = committedResults()
     .trimEnd()
@@ -78,12 +86,6 @@ const inputsOf = (specimen: Specimen, read: (file: string) => string = committed
   brief: read(specimen.brief),
   patch: specimen.patch === undefined ? undefined : read(specimen.patch),
 });
-const DATE = '2026-11-26T10:00:00.000Z';
-/** The pin of Claude Code the repository records, read from its lock as the command reads it. */
-const PIN = () => claudeCodePinOf(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
-/** The binding of a specimen on the committed launcher. */
-const bind = (specimen: Specimen) =>
-  bindingOf(specimen, inputsOf(specimen), launcherFilesOf(specimen, launcher), PIN());
 /** The files of a worktree, by relative path, sorted; walked here, not by the code. */
 function treeFiles(root: string, dir = root): string[] {
   return readdirSync(dir, { withFileTypes: true })
@@ -97,56 +99,6 @@ function treeFiles(root: string, dir = root): string[] {
 
 /** The JSON copy of a committed file, to change before parsing. */
 const copy = (text: string): Record<string, any> => JSON.parse(text);
-
-/** A session stream that ends with a result event: its cost, its duration, its structured output. */
-function stream(structured: unknown, costUsd = 0.5, durationMs = 99_000, model = 'claude-opus-5-5'): string {
-  const lines = [
-    { type: 'assistant', message: { id: 'msg_1' } },
-    {
-      type: 'result',
-      subtype: 'success',
-      is_error: false,
-      num_turns: 1,
-      duration_ms: durationMs,
-      total_cost_usd: costUsd,
-      result: 'done',
-      permission_denials: [],
-      usage: {
-        input_tokens: 1,
-        output_tokens: 1,
-        cache_read_input_tokens: 0,
-        cache_creation_input_tokens: 0,
-      },
-      modelUsage: { [model]: { costUSD: costUsd } },
-      structured_output: structured,
-    },
-  ];
-  return lines.map((line) => JSON.stringify(line)).join('\n') + '\n';
-}
-
-const READ_CITED = 'packages/sandbox/src/read-cited.ts';
-const finding = (file: string, line: number) => ({
-  level: 'correctness',
-  file,
-  line,
-  quote: 'q',
-  reason: 'r',
-});
-/** A review verdict; the committed review specimen asks one criterion, AC-1, which it expects unmet. */
-const verdict = (decision: string, findings: unknown[], status = 'unmet') => ({
-  verdict: decision,
-  findings,
-  not_checked: [],
-  criteria: [{ id: 'AC-1', status, evidence: [], reason: 'r' }],
-  claims: [],
-});
-
-/** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
-function guardLine(): { text: string; line: number } {
-  const lines = readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8').split('\n');
-  const index = lines.findIndex((text) => text.includes("segment === '..'"));
-  return { text: lines[index]!.trim(), line: index + 1 };
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The command, over files the scenario controls and a scripted session.
@@ -909,7 +861,6 @@ Then(
   },
 );
 
-const SCOUT_FILE = 'packages/sandbox/src/scout-facts.ts';
 const NOTHING_PLAYED = { commands: {}, changed: null };
 const COPY_FILE = 'other/copy.ts';
 
@@ -1007,65 +958,6 @@ When(
 Given('the committed specimens, each held three times on its current hashes', function () {
   heldThreeTimes(this, false);
 });
-
-/**
- * The evidence of a replay whose outcome is `outcome`, as the host would keep it, and the record it gives, written
- * here field by field: a review stream naming lines 6 and 7, a scout stream quoting the guard line (or its `.git` part
- * only, for a missed replay), a build that leaves clamp.ts.
- */
-function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
-  const { text: guard, line } = guardLine();
-  const scoutQuote = missed ? "segment.toLowerCase() === '.git'" : guard;
-  const kinds: Record<string, { structured: unknown; sources: Record<string, string | null> }> = {
-    'review.json': {
-      structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
-      sources: {},
-    },
-    'scout.json': {
-      structured: { facts: [{ file: SCOUT_FILE, line, quote: scoutQuote, note: '' }], open: [] },
-      sources: { [SCOUT_FILE]: readFileSync(join(PKG, 'src', 'scout-facts.ts'), 'utf8') },
-    },
-    'code.json': {
-      structured: undefined,
-      sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
-    },
-  };
-  const { structured, sources } = kinds[specimen.tool]!;
-  const binding = bind(specimen);
-  const build = specimen.tool === 'code.json';
-  // One date per run: two replays never share their evidence.
-  const replayedAt =
-    { rHeld01: '2026-11-26T09:00:00.000Z', rHeld03: '2026-11-26T11:00:00.000Z' }[run] ?? DATE;
-  const evidence = {
-    specimen: specimen.id,
-    model,
-    binding,
-    replayedAt,
-    exitCode: 0,
-    stopped: false,
-    stream: stream(structured),
-    sources,
-    checks: [],
-    commands: build ? { C1: { exitCode: 0, stopped: false } } : {},
-    changed: build ? ['packages/sandbox/src/clamp.ts'] : null,
-  };
-  const text = JSON.stringify(evidence);
-  const expected = expectedOutcome(specimen);
-  const record: Record<string, any> = {
-    specimen: specimen.id,
-    model,
-    binding,
-    state: 'replayed',
-    replayedAt,
-    run,
-    evidence_sha256: hash(text),
-    completed: true,
-    observed: missed ? { verdict: 'pass', findings: ['F1'] } : expected,
-    costUsd: 0.5,
-    durationSeconds: 99,
-  };
-  return { text, record };
-}
 
 function heldThreeTimes(world: SandboxWorld, scoutMissed: boolean): void {
   const s = scripted(world);

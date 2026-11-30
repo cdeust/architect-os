@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, join } from 'node:path';
 import { mock } from 'node:test';
 import {
+  issueSpecimenAdmission,
   issueStepAdmission,
   productionAdmissionHost,
   type AdmissionHost,
@@ -28,14 +29,17 @@ import {
 } from '../../src/step-admission-issuer.js';
 import {
   readStepAdmission,
+  requireSpecimenAdmission,
   requireStepAdmission,
   stepAdmissionAuthority,
   type StepAdmissionSubject,
 } from '../../src/step-admission.js';
+import { launcherFilesOf, specimenDependencies, specimensCommitted } from '../../src/specimen-tool.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
-import { measuredSpecimens } from './admission-fixture.js';
+import { gitInFixture } from '../git-fixture.js';
+import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
 
@@ -48,6 +52,8 @@ interface Issuance {
   authority: string;
   request: AdmissionRequest & { plan: ApprovedPlan; specimens: unknown };
   host: AdmissionHost;
+  /** The specimens of the launcher, held for the models of the Step. */
+  held: HeldSpecimens;
   issued?: IssuedAdmission;
   refusal?: string;
   restore: (() => void)[];
@@ -66,7 +72,7 @@ Given('an approved Step folder for a clean linked worktree with measured specime
   mkdirSync(folder, { recursive: true });
   const step = {
     build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-    scouts: [{ name: 'history', model: 'claude-haiku-5', effort: 'low', limitSeconds: 300 }],
+    scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
     reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
     acceptance: ['AC-001'],
   };
@@ -106,26 +112,56 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     },
   };
   const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
-  const launcher = launcherFiles(readLauncher, parseStepFile(step));
   const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
+  const held = heldSpecimens();
   this.state['issuance'] = {
     root,
     repo: join(repoRoot, 'repo'),
     worktree,
     authority,
-    request: { plan, specimens: measuredSpecimens(parseStepFile(step), launcher), folder, worktree },
+    request: { plan, specimens: provenProof(parseStepFile(step), held.specimens()), folder, worktree },
     host: {
       readLauncher,
       launcherRoot: PKG,
+      specimens: held.sources,
+      specimensCommitted: () => true,
       fingerprint: (path) => fingerprintTree(path),
       authority: () => authority,
       uid: () => process.getuid!(),
     },
+    held,
     restore: [],
   } satisfies Issuance;
 });
 
-type Specimen = ReturnType<typeof measuredSpecimens>[number];
+type Specimen = ReturnType<typeof provenProof>[number];
+
+/** The step file of the folder, changed by `edit`, approved again. */
+function restep(item: Issuance, edit: (step: Record<string, any>) => void) {
+  const path = join(item.request.folder, 'step.json');
+  const step = JSON.parse(readFileSync(path, 'utf8'));
+  edit(step);
+  const text = JSON.stringify(step, null, 2) + '\n';
+  writeFileSync(path, text);
+  reapprove(item, { 'step.json': hash(text) });
+  return parseStepFile(step);
+}
+
+/** The held specimens rewritten by `edit`, as JSON, and nothing else. */
+function rewrite(item: Issuance, name: string, edit: (value: any) => unknown) {
+  const value = JSON.parse(item.held.files.get(name)!);
+  edit(value);
+  item.held.files.set(name, JSON.stringify(value));
+}
+
+/** The results file of the held specimens, each record changed by `edit`. */
+function rewriteRecords(item: Issuance, edit: (record: Record<string, any>) => Record<string, any>) {
+  const [header, ...records] = item.held.files.get('results.jsonl')!.trimEnd().split('\n');
+  item.held.files.set(
+    'results.jsonl',
+    [header, ...records.map((line) => JSON.stringify(edit(JSON.parse(line))))].join('\n') + '\n',
+  );
+}
 
 /** The manifest with these file digests, in this order, and the approval of that manifest. */
 function reapprove(item: Issuance, files: Record<string, string>, order?: readonly string[]) {
@@ -145,6 +181,26 @@ const variants: Record<string, (item: Issuance) => void> = {
   },
   'file digests listed in reverse order': (item) =>
     reapprove(item, {}, ['step.json', 'scout.history.md', 'brief.md']),
+  'an operator proof with its roles in another order': (item) =>
+    (item.request.specimens as Specimen[]).reverse(),
+  'an operator proof with its keys in another order': (item) => {
+    const reorder = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map(reorder)
+        : value !== null && typeof value === 'object'
+          ? Object.fromEntries(
+              Object.keys(value)
+                .reverse()
+                .map((key) => [key, reorder((value as Record<string, unknown>)[key])]),
+            )
+          : value;
+    item.request.specimens = reorder(item.request.specimens);
+  },
+  'an owed build specimen for another model beside the held one': (item) =>
+    rewrite(item, 'specimens.json', (file) => {
+      const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
+      file.specimens.push({ ...build, id: 'build-other', models: ['claude-haiku-5'] });
+    }),
 };
 
 Given('the approved folder is varied by {string}', function (variant: string) {
@@ -173,8 +229,105 @@ function failing(
   });
 }
 
+/** The build role of the Step runs this model, which the build specimen also names, beside its held one. */
+function buildOn(item: Issuance, model: string) {
+  const step = restep(item, (step) => (step['build']['model'] = model));
+  rewrite(item, 'specimens.json', (file) => {
+    const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
+    build.models = ['claude-sonnet-5-5', model];
+  });
+  item.request.specimens = provenProof(step, item.held.specimens());
+}
+
 const changes: Record<string, (item: Issuance) => void> = {
   'no specimens': (item) => (item.request.specimens = undefined),
+  'a forged results line': (item) =>
+    rewriteRecords(item, (record) =>
+      record['specimen'] === 'scout-anchor' && record['run'] === 'rHeld02'
+        ? { ...record, costUsd: 0.25 }
+        : record,
+    ),
+  'evidence with one changed byte': (item) => {
+    const name = 'evidence/rHeld02.build-anchor.claude-sonnet-5-5.json';
+    item.held.files.set(name, item.held.files.get(name)!.replace('"exitCode":0', '"exitCode":1'));
+  },
+  'an unreadable results file': (item) => item.held.files.delete('results.jsonl'),
+  'a stale prompt hash': (item) => {
+    const read = item.host.readLauncher;
+    Object.assign(item.host, {
+      readLauncher: (file: string) => (file === 'prompts/build.md' ? read(file) + ' ' : read(file)),
+    });
+  },
+  'a replay line relabelled for the model of the build role': (item) => {
+    buildOn(item, 'claude-opus-5-5');
+    rewriteRecords(item, (record) =>
+      record['specimen'] === 'build-anchor' ? { ...record, model: 'claude-opus-5-5' } : record,
+    );
+    for (const run of ['rHeld01', 'rHeld02', 'rHeld03']) {
+      const from = `evidence/${run}.build-anchor.claude-sonnet-5-5.json`;
+      item.held.files.set(`evidence/${run}.build-anchor.claude-opus-5-5.json`, item.held.files.get(from)!);
+      item.held.files.delete(from);
+    }
+  },
+  'replays held only for another model than the build role': (item) => buildOn(item, 'claude-opus-5-5'),
+  // The proof the operator declares stays the one of the held model: the derivation refuses first.
+  'a build model no specimen names': (item) =>
+    void restep(item, (step) => (step['build']['model'] = 'claude-haiku-5')),
+  'a review by dimension': (item) => {
+    restep(item, (step) => (step['reviews'][0]['dimension'] = 'security'));
+  },
+  'an OpenAI build': (item) => {
+    restep(
+      item,
+      (step) =>
+        (step['build'] = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 }),
+    );
+  },
+  'uncommitted specimens': (item) => Object.assign(item.host, { specimensCommitted: () => false }),
+  'a held review specimen without criteria': (item) => {
+    // Held anew on the hashes of the specimen without criteria.
+    const regenerated = heldSpecimens({}, (file) => {
+      const review = file.specimens.find((specimen) => specimen['id'] === 'review-anchor')!;
+      delete review['acceptance'];
+      delete review['expected']['criteria'];
+    });
+    Object.assign(item, { held: regenerated });
+    Object.assign(item.host, { specimens: regenerated.sources });
+  },
+  nothing: () => undefined,
+  'a build specimen with a change': (item) =>
+    rewrite(item, 'specimens.json', (file) => {
+      file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor').patch =
+        'review-anchor/change.patch';
+    }),
+  'an unreadable specimens file': (item) => item.held.files.delete('specimens.json'),
+  'a specimens file refused by its schema': (item) =>
+    rewrite(item, 'specimens.json', (file) => (file.specimens[0].tool = 'other.json')),
+  'a missing brief of the build specimen': (item) =>
+    rewrite(item, 'specimens.json', (file) => {
+      file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor').brief =
+        'build-anchor/absent.md';
+    }),
+  'a missing change of the build specimen': (item) =>
+    rewrite(item, 'specimens.json', (file) => {
+      file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor').patch =
+        'build-anchor/absent.patch';
+    }),
+  'a missing build prompt': (item) => {
+    const read = item.host.readLauncher;
+    Object.assign(item.host, {
+      readLauncher: (file: string) => {
+        if (file === 'prompts/build.md') throw new Error('missing launcher file');
+        return read(file);
+      },
+    });
+  },
+  'an authority inside the launcher checkout': (item) =>
+    Object.assign(item.host, { authority: () => join(PKG, '..', '..', '.authority') }),
+  'a duplicated role in place of another': (item) => {
+    const specimens = item.request.specimens as Specimen[];
+    specimens[1] = mutable(specimens[0]!);
+  },
   'an empty specimen list': (item) => (item.request.specimens = []),
   'a missing build specimen': (item) =>
     (item.request.specimens = (item.request.specimens as Specimen[]).filter(({ role }) => role !== 'build')),
@@ -480,7 +633,8 @@ Then(
     assert.equal(item.refusal, code);
     const first = stored<IssuedAdmission>(this, 'firstIssued');
     assert.deepEqual(readFileSync(first.path), stored<Buffer>(this, 'firstBytes'));
-    assert.deepEqual(readdirSync(item.authority), [`delivery-${first.approved_sha256}.json`]);
+    const name = (this.state['firstName'] as string | undefined) ?? `delivery-${first.approved_sha256}.json`;
+    assert.deepEqual(readdirSync(item.authority), [name]);
   },
 );
 
@@ -515,6 +669,24 @@ Then(
       assert.equal(host.authority(), stepAdmissionAuthority());
       assert.equal(host.authority(), join(home, '.config', 'architect-os', 'step-admission'));
       assert.equal(host.readLauncher('code.json'), readFileSync(join(PKG, 'code.json'), 'utf8'));
+      assert.equal(host.launcherRoot, PKG);
+      // The specimens it derives the proof from are those of this launcher, committed in its checkout.
+      assert.equal(
+        host.specimens.readSpecimens(),
+        readFileSync(join(PKG, 'specimens', 'specimens.json'), 'utf8'),
+      );
+      assert.equal(host.specimensCommitted(), specimensCommitted(PKG));
+      // Another launcher root is read whole: its tools, its specimens, outside any repository.
+      const other = join(home, 'launcher');
+      mkdirSync(join(other, 'specimens'), { recursive: true });
+      writeFileSync(join(other, 'code.json'), 'tool');
+      writeFileSync(join(other, 'specimens', 'specimens.json'), 'specimens');
+      const elsewhere = productionAdmissionHost(other);
+      assert.deepEqual(
+        [elsewhere.launcherRoot, elsewhere.readLauncher('code.json'), elsewhere.specimens.readSpecimens()],
+        [other, 'tool', 'specimens'],
+      );
+      assert.equal(elsewhere.specimensCommitted(), false);
       assert.equal(host.uid(), process.getuid!());
       // A host without an effective user identity has none to give.
       const getuid = process.getuid;
@@ -530,5 +702,178 @@ Then(
       info.mock.restore();
       syncBuiltinESMExports();
     }
+  },
+);
+
+Then('the receipt carries the proof derived from the held replays of the launcher', function () {
+  const item = issuance(this);
+  const receipt = JSON.parse(readFileSync(item.issued!.path, 'utf8'));
+  const step = parseStepFile(JSON.parse(readFileSync(join(item.request.folder, 'step.json'), 'utf8')));
+  assert.deepEqual(receipt.payload.specimens, provenProof(step, item.held.specimens()));
+  // Exactly as derived: the roles in the order of the Step, each key in the order of the receipt.
+  assert.equal(JSON.stringify(receipt.payload.specimens), JSON.stringify(item.request.specimens));
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Whether the specimens of a launcher checkout are the committed ones.
+
+const SPECIMENS = join('packages', 'sandbox', 'specimens');
+
+Given('a launcher checkout whose specimens are committed', function () {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-checkout-')));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, SPECIMENS, 'evidence'), { recursive: true });
+  writeFileSync(join(root, SPECIMENS, 'results.jsonl'), '{"description":"held"}\n');
+  writeFileSync(join(root, SPECIMENS, 'evidence', 'r0000001.build-anchor.m.json'), '{}');
+  writeFileSync(join(root, '.gitignore'), '*.ignored\n');
+  writeFileSync(join(root, 'README.md'), 'launcher\n');
+  gitInFixture(root, ['init', '-q']);
+  gitInFixture(root, ['add', '-A']);
+  gitInFixture(root, [
+    '-c',
+    'user.name=fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'specimens',
+  ]);
+  this.state['launcherCheckout'] = root;
+});
+
+When('the launcher checkout has {string}', function (state: string) {
+  const root = stored<string>(this, 'launcherCheckout');
+  const results = join(root, SPECIMENS, 'results.jsonl');
+  const states: Record<string, () => void> = {
+    'nothing else': () => undefined,
+    'a changed results line': () => writeFileSync(results, '{"description":"forged"}\n'),
+    'an untracked evidence file': () =>
+      writeFileSync(join(root, SPECIMENS, 'evidence', 'r0000002.build-anchor.m.json'), '{}'),
+    'an ignored evidence file': () =>
+      writeFileSync(join(root, SPECIMENS, 'evidence', 'r0000002.build-anchor.m.json.ignored'), '{}'),
+    'a staged results line': () => {
+      writeFileSync(results, '{"description":"staged"}\n');
+      gitInFixture(root, ['add', '-A']);
+    },
+    'a changed file outside the specimens': () => writeFileSync(join(root, 'README.md'), 'changed\n'),
+    'no repository': () => rmSync(join(root, '.git'), { recursive: true, force: true }),
+  };
+  states[state]!();
+});
+
+Then('its specimens are committed: {string}', function (committed: string) {
+  const root = stored<string>(this, 'launcherCheckout');
+  assert.equal(specimensCommitted(join(root, 'packages', 'sandbox')), committed === 'yes');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The narrow receipt of the build specimen.
+
+function issueSpecimen(item: Issuance, id: string): void {
+  try {
+    item.issued = issueSpecimenAdmission(id, item.host);
+    item.refusal = undefined;
+  } catch (error) {
+    item.refusal = (error as Error).message;
+  } finally {
+    while (item.restore.length > 0) item.restore.pop()!();
+  }
+}
+
+When('the host issues the specimen admission receipt for {string}', function (id: string) {
+  issueSpecimen(issuance(this), id);
+});
+
+When('the host issues the specimen admission receipt for {string} again', function (id: string) {
+  const item = issuance(this);
+  this.state['firstIssued'] = item.issued;
+  this.state['firstBytes'] = readFileSync(item.issued!.path);
+  this.state['firstName'] = `specimen.${id}-${item.issued!.approved_sha256}.json`;
+  issueSpecimen(item, id);
+});
+
+Then(
+  'the specimen receipt is a private file named for {string} and its approved digest',
+  function (id: string) {
+    const item = issuance(this);
+    assert.equal(item.refusal, undefined);
+    const { path, approved_sha256 } = item.issued!;
+    assert.equal(path, join(item.authority, `specimen.${id}-${approved_sha256}.json`));
+    const file = lstatSync(path);
+    assert.ok(file.isFile());
+    assert.equal(file.mode & 0o777, 0o600);
+    assert.equal(file.nlink, 1);
+    assert.equal(lstatSync(item.authority).mode & 0o777, 0o700);
+    assert.deepEqual(readdirSync(item.authority), [`specimen.${id}-${approved_sha256}.json`]);
+    const receipt = JSON.parse(readFileSync(path, 'utf8'));
+    assert.deepEqual(Object.keys(receipt), ['version', 'kind', 'approved_sha256', 'payload']);
+    assert.deepEqual([receipt.version, receipt.kind], [1, 'specimen']);
+    assert.equal(approved_sha256, hash(JSON.stringify(receipt.payload)));
+    assert.ok(readFileSync(path, 'utf8').endsWith('}\n'));
+  },
+);
+
+/** What the replay of a specimen gives `requireSpecimenAdmission`: its inputs and its launcher bytes. */
+function specimenSubject(item: Issuance, id: string) {
+  const specimen = item.held.specimens().find((candidate) => candidate.id === id)!;
+  return {
+    specimen: id,
+    base: specimen.base,
+    brief: item.held.sources.readInput(specimen.brief),
+    patch: specimen.patch === undefined ? undefined : item.held.sources.readInput(specimen.patch),
+    launcher: launcherFilesOf(specimen, (file) => readFileSync(join(PKG, file), 'utf8')),
+  };
+}
+
+Then('the replay of {string} accepts the issued specimen receipt', function (id: string) {
+  const item = issuance(this);
+  assert.equal(item.refusal, undefined);
+  const receipt = readStepAdmission(item.issued!.path, join(PKG, '..', '..'), item.authority);
+  assert.equal(requireSpecimenAdmission(receipt, specimenSubject(item, id)), item.issued!.approved_sha256);
+  // Another specimen, or the same without its change, is refused.
+  assert.throws(
+    () => requireSpecimenAdmission(receipt, { ...specimenSubject(item, id), specimen: 'other-anchor' }),
+    { message: 'SPECIMEN_ADMISSION_MISMATCH' },
+  );
+});
+
+Then('Step refuses the issued specimen receipt with {string}', function (code: string) {
+  const item = issuance(this);
+  const receipt = readStepAdmission(item.issued!.path, item.worktree, item.authority);
+  assert.throws(() => requireStepAdmission(receipt, subjectOf(item)), { message: code });
+});
+
+Given('the authority of the issuance is the one of a scenario home', function () {
+  const item = issuance(this);
+  const home = join(item.root, 'home');
+  mkdirSync(home);
+  const user = os.userInfo();
+  const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
+  syncBuiltinESMExports();
+  this.cleanups.push(() => {
+    info.mock.restore();
+    syncBuiltinESMExports();
+  });
+  Object.assign(item, { authority: stepAdmissionAuthority() });
+  Object.assign(item.host, { authority: stepAdmissionAuthority });
+});
+
+Then(
+  'the replay dependencies of this launcher admit {string} with the issued receipt as their specimen evidence',
+  function (id: string) {
+    const item = issuance(this);
+    assert.equal(item.refusal, undefined);
+    const deps = specimenDependencies({
+      env: { ARCHITECT_OS_SPECIMEN_EVIDENCE: item.issued!.path },
+      argv: [process.execPath, 'specimens'],
+      execPath: process.execPath,
+      cwd: () => PKG,
+      stdin: process.stdin,
+      stdout: process.stdout,
+      stderr: process.stderr,
+    });
+    assert.equal(deps.admitSpecimen(specimenSubject(item, id)), item.issued!.approved_sha256);
   },
 );

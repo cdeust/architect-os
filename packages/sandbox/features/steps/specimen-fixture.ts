@@ -1,0 +1,262 @@
+// Held specimens over the committed launcher, as a host replay would have recorded them: the evidence of each replay
+// written field by field here (never by the replay code), the record it gives, and the proof of specimens the admission
+// derives from them, computed here from the bindings. Shared by the specimen command, the issuer and the root
+// end-to-end scenarios (journal, §140).
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import {
+  bindingOf,
+  claudeCodePinOf,
+  expectedOutcome,
+  launcherFilesOf,
+  specimenCase,
+  specimensFileSchema,
+  type Specimen,
+  type SpecimenSources,
+} from '../../src/specimen-tool.js';
+import type { StepFile } from '../../src/step-file.js';
+
+const SANDBOX = join(import.meta.dirname, '..', '..');
+const CHECKOUT = join(SANDBOX, '..', '..');
+const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+const committed = (file: string) => readFileSync(join(SANDBOX, 'specimens', file), 'utf8');
+const launcher = (file: string) => readFileSync(join(SANDBOX, file), 'utf8');
+
+export const DATE = '2026-11-26T10:00:00.000Z';
+export const READ_CITED = 'packages/sandbox/src/read-cited.ts';
+export const SCOUT_FILE = 'packages/sandbox/src/scout-facts.ts';
+/** The pin of Claude Code the repository records, read from its lock as the command reads it. */
+export const PIN = () => claudeCodePinOf(readFileSync(join(CHECKOUT, 'package-lock.json'), 'utf8'));
+
+/** The binding of a specimen on the committed launcher and inputs. */
+export const bind = (specimen: Specimen) =>
+  bindingOf(
+    specimen,
+    {
+      brief: committed(specimen.brief),
+      patch: specimen.patch === undefined ? undefined : committed(specimen.patch),
+    },
+    launcherFilesOf(specimen, launcher),
+    PIN(),
+  );
+
+/** The JSON Lines text of a results file: its header, then one record per line; written here, not by the code. */
+export const lines = (file: Record<string, any>): string =>
+  [{ description: file['description'] }, ...file['records']]
+    .map((line) => JSON.stringify(line) + '\n')
+    .join('');
+
+/** A session stream that ends with a result event: its cost, its duration, its structured output. */
+export function stream(
+  structured: unknown,
+  costUsd = 0.5,
+  durationMs = 99_000,
+  model = 'claude-opus-5-5',
+): string {
+  const events = [
+    { type: 'assistant', message: { id: 'msg_1' } },
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      num_turns: 1,
+      duration_ms: durationMs,
+      total_cost_usd: costUsd,
+      result: 'done',
+      permission_denials: [],
+      usage: {
+        input_tokens: 1,
+        output_tokens: 1,
+        cache_read_input_tokens: 0,
+        cache_creation_input_tokens: 0,
+      },
+      modelUsage: { [model]: { costUSD: costUsd } },
+      structured_output: structured,
+    },
+  ];
+  return events.map((line) => JSON.stringify(line)).join('\n') + '\n';
+}
+
+export const finding = (file: string, line: number) => ({
+  level: 'correctness',
+  file,
+  line,
+  quote: 'q',
+  reason: 'r',
+});
+
+/** A review verdict; the committed review specimen asks one criterion, AC-1, which it expects unmet. */
+export const verdict = (decision: string, findings: unknown[], status = 'unmet') => ({
+  verdict: decision,
+  findings,
+  not_checked: [],
+  criteria: [{ id: 'AC-1', status, evidence: [], reason: 'r' }],
+  claims: [],
+});
+
+/** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
+export function guardLine(): { text: string; line: number } {
+  const source = readFileSync(join(SANDBOX, 'src', 'scout-facts.ts'), 'utf8').split('\n');
+  const index = source.findIndex((text) => text.includes("segment === '..'"));
+  return { text: source[index]!.trim(), line: index + 1 };
+}
+
+/**
+ * The evidence of a replay whose outcome is `outcome`, as the host would keep it, and the record it gives, written
+ * here field by field: a review stream naming lines 6 and 7, a scout stream quoting the guard line (or its `.git` part
+ * only, for a missed replay), a build that leaves clamp.ts.
+ */
+export function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
+  const { text: guard, line } = guardLine();
+  const scoutQuote = missed ? "segment.toLowerCase() === '.git'" : guard;
+  const kinds: Record<string, { structured: unknown; sources: Record<string, string | null> }> = {
+    'review.json': {
+      structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+      sources: {},
+    },
+    'scout.json': {
+      structured: { facts: [{ file: SCOUT_FILE, line, quote: scoutQuote, note: '' }], open: [] },
+      sources: { [SCOUT_FILE]: readFileSync(join(SANDBOX, 'src', 'scout-facts.ts'), 'utf8') },
+    },
+    'code.json': {
+      structured: undefined,
+      sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
+    },
+  };
+  const { structured, sources } = kinds[specimen.tool]!;
+  const binding = bind(specimen);
+  const build = specimen.tool === 'code.json';
+  // One date per run: two replays never share their evidence.
+  const replayedAt =
+    { rHeld01: '2026-11-26T09:00:00.000Z', rHeld03: '2026-11-26T11:00:00.000Z' }[run] ?? DATE;
+  const evidence = {
+    specimen: specimen.id,
+    model,
+    binding,
+    replayedAt,
+    exitCode: 0,
+    stopped: false,
+    stream: stream(structured),
+    sources,
+    checks: [],
+    commands: build ? { C1: { exitCode: 0, stopped: false } } : {},
+    changed: build ? ['packages/sandbox/src/clamp.ts'] : null,
+  };
+  const text = JSON.stringify(evidence);
+  const expected = expectedOutcome(specimen);
+  const record: Record<string, any> = {
+    specimen: specimen.id,
+    model,
+    binding,
+    state: 'replayed',
+    replayedAt,
+    run,
+    evidence_sha256: hash(text),
+    completed: true,
+    observed: missed ? { verdict: 'pass', findings: ['F1'] } : expected,
+    costUsd: 0.5,
+    durationSeconds: 99,
+  };
+  return { text, record };
+}
+
+/** The files of `specimens/` a scenario controls, by path relative to it; inputs not listed are the committed ones. */
+export interface HeldSpecimens {
+  readonly files: Map<string, string>;
+  /** What the admission host reads of them, and the pin. */
+  readonly sources: Omit<SpecimenSources, 'readLauncher'>;
+  /** The specimens file as written, parsed. */
+  readonly specimens: () => Specimen[];
+}
+
+/**
+ * The committed specimens, the models of each replaced by `models` where it names them, then changed by `edit`, each
+ * held three times on its current hashes for each of its models.
+ */
+export function heldSpecimens(
+  models: Readonly<Record<string, readonly string[]>> = {},
+  edit: (file: { specimens: Record<string, any>[] }) => void = () => undefined,
+): HeldSpecimens {
+  const file = JSON.parse(committed('specimens.json')) as { specimens: Record<string, any>[] };
+  for (const specimen of file.specimens) specimen['models'] = models[specimen['id']] ?? specimen['models'];
+  edit(file);
+  const files = new Map<string, string>([['specimens.json', JSON.stringify(file, null, 2) + '\n']]);
+  const specimens = () => specimensFileSchema().parse(JSON.parse(files.get('specimens.json')!)).specimens;
+  const records = specimens().flatMap((specimen) =>
+    specimen.models.flatMap((model) =>
+      ['rHeld01', 'rHeld02', 'rHeld03'].map((run) => {
+        const { text, record } = evidenceFor(specimen, model, run);
+        files.set(`evidence/${run}.${specimen.id}.${model}.json`, text);
+        return record;
+      }),
+    ),
+  );
+  files.set('results.jsonl', lines({ description: 'held', records }));
+  const read = (name: string) => {
+    const text = files.get(name);
+    if (text === undefined) throw new Error(`no ${name}`);
+    return text;
+  };
+  return {
+    files,
+    specimens,
+    sources: {
+      readSpecimens: () => read('specimens.json'),
+      readResults: () => read('results.jsonl'),
+      readEvidence: (name) => files.get(`evidence/${name}`),
+      readInput: (name) => files.get(name) ?? committed(name),
+      claudeCodePin: PIN,
+    },
+  };
+}
+
+/** Writes the scenario's files of `specimens/` under the launcher root `root`, over the committed inputs. */
+export function writeHeldSpecimens(held: HeldSpecimens, root: string): void {
+  const folder = join(root, 'specimens');
+  for (const specimen of held.specimens())
+    for (const input of [specimen.brief, specimen.patch])
+      if (input !== undefined) {
+        mkdirSync(dirname(join(folder, input)), { recursive: true });
+        writeFileSync(join(folder, input), committed(input));
+      }
+  for (const [name, text] of held.files) {
+    mkdirSync(dirname(join(folder, name)), { recursive: true });
+    writeFileSync(join(folder, name), text);
+  }
+}
+
+/**
+ * The proof of specimens the admission derives for a Step from held specimens, computed here: for each role, every
+ * specimen of its tool that names its model, its case and expected outcome observed as expected, the prompt hash of its
+ * binding, the hash of its oracles and of its cases.
+ */
+export function provenProof(step: StepFile, specimens: readonly Specimen[]) {
+  const proof = (role: string, tool: string, model: string) => {
+    const named = specimens.filter((specimen) => specimen.tool === tool && specimen.models.includes(model));
+    const cases = named.map((specimen) =>
+      specimenCase(specimen, {
+        brief: committed(specimen.brief),
+        patch: specimen.patch === undefined ? undefined : committed(specimen.patch),
+      }),
+    );
+    // The case the proof carries is the one the binding hashed.
+    for (const [index, specimen] of named.entries())
+      if (hash(JSON.stringify([cases[index]])) !== bind(specimen).cases_sha256)
+        throw new Error(`the case of ${specimen.id} is not the one its binding hashed`);
+    return {
+      role,
+      model: { provider: 'anthropic', model },
+      prompt_sha256: bind(named[0]!).prompt_sha256,
+      oracle_sha256: hash(JSON.stringify(named.map((specimen) => bind(specimen).oracle_sha256))),
+      cases_sha256: hash(JSON.stringify(cases)),
+      results: cases.map((kase) => ({ ...kase, observed: kase.expected })),
+    };
+  };
+  return [
+    proof('build', 'code.json', step.build.model),
+    ...step.scouts.map(({ name, model }) => proof('scout:' + name, 'scout.json', model)),
+    ...step.reviews.map(({ name, model }) => proof('review:' + name, 'review.json', model)),
+    ...(step.freshInputs?.enabled ? [proof('fresh', 'fresh.json', step.freshInputs.model)] : []),
+  ];
+}

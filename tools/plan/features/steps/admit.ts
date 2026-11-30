@@ -25,6 +25,8 @@ interface Sources {
 }
 interface Admission {
   requests: AdmissionRequest[];
+  /** The specimens the issuer of a specimen receipt was asked for. */
+  specimens: string[];
   failure?: () => never;
   code?: number;
   out: string;
@@ -38,9 +40,11 @@ const sources = (world: World) => {
   return value;
 };
 const admission = (world: World): Admission => {
-  world.state['admission'] ??= { requests: [], out: '', err: '' };
+  world.state['admission'] ??= { requests: [], specimens: [], out: '', err: '' };
   return world.state['admission'] as Admission;
 };
+const USAGE =
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit specimen <specimen>\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -168,6 +172,21 @@ When('the host runs admit with {string}', function (this: World, change: string)
     case 'an empty argument':
       set(6, '');
       break;
+    case 'the specimen form without a specimen':
+      args = ['specimen'];
+      break;
+    case 'the specimen form with an empty specimen':
+      args = ['specimen', ''];
+      break;
+    case 'the specimen form with two specimens':
+      args = ['specimen', 'build-anchor', 'scout-anchor'];
+      break;
+    case 'two arguments of another form':
+      args = ['receipt', 'build-anchor'];
+      break;
+    case 'the specimen form':
+      args = ['specimen', 'build-anchor'];
+      break;
     default:
       throw new Error(change);
   }
@@ -179,6 +198,11 @@ When('the host runs admit with {string}', function (this: World, change: string)
     },
     (request) => {
       state.requests.push(request);
+      if (state.failure) state.failure();
+      return ISSUED;
+    },
+    (specimen) => {
+      state.specimens.push(specimen);
       if (state.failure) state.failure();
       return ISSUED;
     },
@@ -196,11 +220,16 @@ Then('admit refuses with {string} before the issuer', function (this: World, cod
 Then('admit prints its usage before the issuer', function (this: World) {
   const state = admission(this);
   assert.deepEqual(
-    { code: state.code, out: state.out, err: state.err, calls: state.requests.length },
+    {
+      code: state.code,
+      out: state.out,
+      err: state.err,
+      calls: state.requests.length + state.specimens.length,
+    },
     {
       code: 2,
       out: '',
-      err: 'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree>\n',
+      err: USAGE,
       calls: 0,
     },
   );
@@ -211,7 +240,12 @@ Then(
   function (this: World, code: number, diagnostic: string) {
     const state = admission(this);
     assert.deepEqual(
-      { code: state.code, out: state.out, err: state.err, calls: state.requests.length },
+      {
+        code: state.code,
+        out: state.out,
+        err: state.err,
+        calls: state.requests.length + state.specimens.length,
+      },
       { code, out: '', err: `architect-os admit: ${diagnostic}\n`, calls: 1 },
     );
   },
@@ -280,6 +314,18 @@ When('the admit entry runs without arguments', async function (this: World) {
 Then('the admit entry printed its usage and set the exit code 2', function (this: World) {
   assert.deepEqual(this.state['admitEntry'], {
     code: 2,
-    err: 'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree>\n',
+    err: USAGE,
   });
 });
+
+Then(
+  'admit asked the specimen issuer for {string} alone and prints its receipt',
+  function (this: World, id: string) {
+    const state = admission(this);
+    assert.deepEqual(
+      { code: state.code, err: state.err, specimens: state.specimens, requests: state.requests.length },
+      { code: 0, err: '', specimens: [id], requests: 0 },
+    );
+    assert.equal(state.out, JSON.stringify({ status: 'issued', specimen: id, ...ISSUED }) + '\n');
+  },
+);

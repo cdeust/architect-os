@@ -19,7 +19,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
@@ -426,20 +426,11 @@ export interface SpecimenInputs {
 }
 
 /**
- * Les empreintes auxquelles un rejeu est lié : le prompt que l'outil nomme, le fichier de l'outil, ses profils srt, le
- * schéma de la sortie, l'épinglage de Claude Code (`pin`), l'oracle (les prédicats et le seuil : un prédicat relâché
- * demande un rejeu, même si ses identifiants restent), et `cases_sha256`, calculé comme le reçu d'admission le recalcule
- * (`successfulReplays`) sur le cas unique du spécimen : son identifiant, l'empreinte de ses entrées (commit, effort,
- * limite, brief, changement, critères, contrôles) et l'attendu.
+ * Le cas unique d'un spécimen, à la forme d'un cas du reçu d'admission : son identifiant, l'empreinte de ses entrées
+ * (commit, effort, limite, brief, changement, critères, contrôles) et l'attendu. `bindingOf` en prend `cases_sha256`, et
+ * la preuve que l'admission dérive des rejeux tenus le porte tel quel (`specimen-provenance.ts`).
  */
-export function bindingOf(
-  specimen: Specimen,
-  inputs: SpecimenInputs,
-  launcher: Readonly<Record<string, string>>,
-  pin: string,
-): Binding {
-  const toolText = launcher[specimen.tool]!;
-  const tool = parseTool(JSON.parse(toolText));
+export function specimenCase(specimen: Specimen, inputs: SpecimenInputs) {
   const input_sha256 = sha256(
     JSON.stringify({
       base: specimen.base,
@@ -451,7 +442,24 @@ export function bindingOf(
       checks: reviewOf(specimen).checks ?? null,
     }),
   );
-  const cases = [{ id: specimen.id, input_sha256, expected: expectedOutcome(specimen) }];
+  return { id: specimen.id, input_sha256, expected: expectedOutcome(specimen) };
+}
+
+/**
+ * Les empreintes auxquelles un rejeu est lié : le prompt que l'outil nomme, le fichier de l'outil, ses profils srt, le
+ * schéma de la sortie, l'épinglage de Claude Code (`pin`), l'oracle (les prédicats et le seuil : un prédicat relâché
+ * demande un rejeu, même si ses identifiants restent), et `cases_sha256`, calculé comme le reçu d'admission le recalcule
+ * (`successfulReplays`) sur le cas unique du spécimen (`specimenCase`).
+ */
+export function bindingOf(
+  specimen: Specimen,
+  inputs: SpecimenInputs,
+  launcher: Readonly<Record<string, string>>,
+  pin: string,
+): Binding {
+  const toolText = launcher[specimen.tool]!;
+  const tool = parseTool(JSON.parse(toolText));
+  const cases = [specimenCase(specimen, inputs)];
   // Dans l'ordre où `launcherFilesOf` les lit : le profil de l'outil, puis `checker`.
   const profiles = Object.keys(launcher)
     .filter((file) => file.startsWith('profiles/'))
@@ -770,7 +778,13 @@ export interface SpecimenDependencies {
 /** Un fichier illisible, ou un programme qui échoue : l'issue 3. */
 class Unreadable extends Error {}
 
-function loaded(deps: SpecimenDependencies) {
+/** Ce que la vérification des rejeux lit : les fichiers des spécimens, ceux du lanceur, et l'épinglage. */
+export type SpecimenSources = Pick<
+  SpecimenDependencies,
+  'readSpecimens' | 'readResults' | 'readEvidence' | 'readInput' | 'readLauncher' | 'claudeCodePin'
+>;
+
+function loaded(deps: SpecimenSources) {
   const parse = <T>(schema: z.ZodType<T>, read: () => string, name: string): T => {
     let text: string;
     try {
@@ -834,20 +848,42 @@ function loaded(deps: SpecimenDependencies) {
 const line = (status: SpecimenStatus) =>
   `${status.state} ${status.specimen} ${status.model} (${status.detail})\n`;
 
-function check(deps: SpecimenDependencies): number {
-  const { specimens, results, binding } = loaded(deps);
+/** Ce que la vérification établit : l'état de chaque spécimen pour chaque modèle, et ce dont il se calcule. */
+export interface VerifiedSpecimens {
+  readonly specimens: SpecimensFile;
+  readonly statuses: readonly SpecimenStatus[];
+  /** Chaque rejeu dont la preuve manque à l'arbre : `<spécimen> <modèle> (evidence/<fichier>)`, dans l'ordre. */
+  readonly absent: readonly string[];
+  readonly binding: (specimen: Specimen) => Binding;
+  readonly inputs: (specimen: Specimen) => SpecimenInputs;
+}
+
+/**
+ * La vérification de `check`, sans rien écrire : chaque rejeu reconstruit de sa preuve, puis l'état de chaque spécimen
+ * pour chaque modèle. Lève un `SpecimenRefusal` pour un fichier refusé, une ligne forgée ou une preuve qui ne redonne
+ * pas son enregistrement, une autre erreur pour un fichier illisible. L'admission dérive sa preuve de ce résultat.
+ */
+export function verifySpecimens(sources: SpecimenSources): VerifiedSpecimens {
+  const { specimens, results, binding, inputs } = loaded(sources);
   validateRecords(specimens, results);
   const verified = new Set<SpecimenRecord>();
+  const absent: string[] = [];
   const byId = new Map(specimens.specimens.map((specimen) => [specimen.id, specimen]));
   for (const record of results.records) {
     if (record.state !== 'replayed') continue;
     // Chaque enregistrement nomme un spécimen connu : `validateRecords` l'a établi.
     const specimen = byId.get(record.specimen)!;
     const file = evidenceFile(record.run, record.specimen, record.model);
-    if (verifyEvidence(record, specimen, binding(specimen), deps.readEvidence(file))) verified.add(record);
-    else deps.stdout.write(`evidence-absent ${record.specimen} ${record.model} (evidence/${file})\n`);
+    if (verifyEvidence(record, specimen, binding(specimen), sources.readEvidence(file))) verified.add(record);
+    else absent.push(`${record.specimen} ${record.model} (evidence/${file})`);
   }
   const statuses = checkSpecimens(specimens, results, binding, (record) => verified.has(record));
+  return { specimens, statuses, absent, binding: (specimen) => binding(specimen), inputs };
+}
+
+function check(deps: SpecimenDependencies): number {
+  const { statuses, absent } = verifySpecimens(deps);
+  for (const missing of absent) deps.stdout.write(`evidence-absent ${missing}\n`);
   for (const status of statuses) deps.stdout.write(line(status));
   return statuses.every(({ state }) => state === 'held') ? 0 : 1;
 }
@@ -1148,6 +1184,50 @@ async function onFrozen<T>(
 }
 
 /**
+ * Les fichiers que la vérification lit sous la racine du lanceur `root` (`packages/sandbox`) : `specimens/`, ses
+ * entrées et ses preuves commitées, lues sans rien de l'hôte ; les fichiers du lanceur ; l'épinglage de Claude Code au
+ * verrou du checkout.
+ */
+export function specimenSources(root = PKG): SpecimenSources {
+  const folder = join(root, 'specimens');
+  const evidence = join(folder, 'evidence');
+  return {
+    readSpecimens: () => readFileSync(join(folder, 'specimens.json'), 'utf8'),
+    readResults: () => readFileSync(join(folder, 'results.jsonl'), 'utf8'),
+    readEvidence: (file) => {
+      const path = join(evidence, file);
+      return existsSync(path) && lstatSync(path).isFile() ? readFileSync(path, 'utf8') : undefined;
+    },
+    readInput: (file) => readFileSync(join(folder, file), 'utf8'),
+    readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
+    claudeCodePin: () =>
+      claudeCodePinOf(String(readFileSync(join(resolve(root, '..', '..'), 'package-lock.json')))),
+  };
+}
+
+/**
+ * Les fichiers de `specimens/` sont ceux du commit du checkout du lanceur : aucun changé, nouveau, ni écarté par une
+ * règle d'exclusion. Une preuve et sa ligne cohérentes entre elles, mais jamais commitées, ne prouvent donc rien à
+ * l'admission. Faux hors d'un dépôt git, ou si git échoue.
+ */
+export function specimensCommitted(root = PKG): boolean {
+  const checkout = resolve(root, '..', '..');
+  try {
+    const status = [
+      'status',
+      '--porcelain',
+      '-z',
+      '--untracked-files=all',
+      '--ignored=matching',
+      '--ignore-submodules=all',
+    ];
+    return git(checkout, [...status, '--', relative(checkout, join(root, 'specimens'))]) === '';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Les dépendances réelles : les fichiers du lanceur, un worktree sous le run admis, chaque session et chaque contrôle
  * sous srt sur une copie figée des octets lus (`freezeStepLauncher`), comme une étape ; la preuve commitée sous
  * `specimens/evidence/`, lue sans rien de l'hôte, comme en CI. Un rejeu demande un run admis (`RUNTIME_ENTRY_REQUIRED`).
@@ -1158,9 +1238,8 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
   const checkout = resolve(root, '..', '..');
   const evidence = join(folder, 'evidence');
   return {
+    ...specimenSources(root),
     arguments: proc.argv.slice(2),
-    readSpecimens: () => readFileSync(join(folder, 'specimens.json'), 'utf8'),
-    readResults: () => readFileSync(results, 'utf8'),
     writeResults: (text) => writeFileSync(results, text),
     run: () => {
       if (!hasAdmittedRun(proc.env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
@@ -1171,13 +1250,6 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
       mkdirSync(evidence, { recursive: true });
       writeFileSync(join(evidence, file), text, { flag: 'wx' });
     },
-    readEvidence: (file) => {
-      const path = join(evidence, file);
-      return existsSync(path) && lstatSync(path).isFile() ? readFileSync(path, 'utf8') : undefined;
-    },
-    readInput: (file) => readFileSync(join(folder, file), 'utf8'),
-    readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
-    claudeCodePin: () => claudeCodePinOf(String(readFileSync(join(checkout, 'package-lock.json')))),
     workspace: gitSpecimenWorkspace(checkout, proc.env),
     session: (cwd, launcher) => (tool, argv, brief, limitSeconds, onOutput) =>
       onFrozen(launcher, cwd, (dir) =>

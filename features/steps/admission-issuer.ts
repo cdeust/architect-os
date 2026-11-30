@@ -1,22 +1,122 @@
-// The end-to-end path of the Step admission receipt (journal, §125): `npm run admit` issues it for the folder Plan
-// materialized, into the authority directory of a scenario home, and the production Step host reads and checks it
-// with its own subject. The sessions never start: the scenario stops the Step right after its admission.
+// The end-to-end path of the Step admission receipt (journal, §125 and §140): `npm run admit` issues it for the folder
+// Plan materialized, into the authority directory of a scenario home, from the specimen replays committed in a launcher
+// checkout, and the production Step host reads and checks it with its own subject. The sessions never start: the
+// scenario stops the Step right after its admission.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { PassThrough } from 'node:stream';
-import { Then, When } from '@cucumber/cucumber';
+import { Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit } from '../../tools/plan/src/main.js';
+import {
+  issueSpecimenAdmission,
+  issueStepAdmission,
+  productionAdmissionHost,
+} from '../../packages/sandbox/src/step-admission-issuer.js';
+import { stepAdmissionAuthority } from '../../packages/sandbox/src/step-admission.js';
 import { parseStepFile } from '../../packages/sandbox/src/step-file.js';
-import { launcherFiles, runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
-import { measuredSpecimens } from '../../packages/sandbox/features/steps/admission-fixture.js';
+import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
+import {
+  heldSpecimens,
+  provenProof,
+  writeHeldSpecimens,
+} from '../../packages/sandbox/features/steps/specimen-fixture.js';
 import { repoOf } from '../../packages/sandbox/features/steps/runner.js';
 import type { ArchitectWorld } from '../support/world.js';
 
 const SANDBOX = join(import.meta.dirname, '..', '..', 'packages', 'sandbox');
+const CHECKOUT = join(SANDBOX, '..', '..');
+
+/** A home of the scenario: the host authority directory of the admission lives under it, never under the real one. */
+function scenarioHome(world: ArchitectWorld): string {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-home-')));
+  const user = os.userInfo();
+  const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
+  syncBuiltinESMExports();
+  world.cleanups.push(() => {
+    info.mock.restore();
+    syncBuiltinESMExports();
+    rmSync(home, { recursive: true, force: true });
+  });
+  return home;
+}
+
+/** Git on the launcher checkout of the scenario, without any configuration of the machine. */
+function launcherGit(root: string, args: readonly string[]): void {
+  execFileSync('/usr/bin/git', args, {
+    cwd: root,
+    stdio: 'pipe',
+    env: {
+      PATH: process.env['PATH'] ?? '',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_SYSTEM: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      LC_ALL: 'C',
+    },
+  });
+}
+
+function commitLauncher(root: string, message: string, add = true): void {
+  if (add) launcherGit(root, ['add', '-A']);
+  launcherGit(root, [
+    '-c',
+    'user.name=fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    message,
+  ]);
+}
+
+interface Launcher {
+  /** The root of the launcher checkout, a repository of its own. */
+  checkout: string;
+  /** Its `packages/sandbox`, which the admission host reads. */
+  sandbox: string;
+}
+
+/**
+ * A launcher checkout of the scenario: the tools, prompts, profiles, rubrics and isolation assets of this launcher,
+ * byte for byte, the lock of its dependencies, and specimens held for the build model of the materialized Plan,
+ * committed. The production Step host reads this package: the bytes the receipt binds are the ones it reads.
+ */
+Given('a launcher checkout whose specimens hold for the materialized Plan', function (this: ArchitectWorld) {
+  const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-')));
+  this.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
+  const sandbox = join(checkout, 'packages', 'sandbox');
+  mkdirSync(sandbox, { recursive: true });
+  for (const name of readdirSync(SANDBOX))
+    if (name.endsWith('.json')) copyFileSync(join(SANDBOX, name), join(sandbox, name));
+  for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx'])
+    cpSync(join(SANDBOX, folder), join(sandbox, folder), { recursive: true });
+  copyFileSync(join(CHECKOUT, 'package-lock.json'), join(checkout, 'package-lock.json'));
+  const folder = this.state['planFolder'] as string;
+  const model = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8'))).build.model;
+  writeHeldSpecimens(heldSpecimens({ 'build-anchor': [model] }), sandbox);
+  launcherGit(checkout, ['init', '-q']);
+  commitLauncher(checkout, 'launcher');
+  this.state['launcher'] = { checkout, sandbox } satisfies Launcher;
+  this.state['buildModel'] = model;
+});
 
 interface Issued {
   worktree: string;
@@ -25,34 +125,46 @@ interface Issued {
   approved_sha256: string;
 }
 
-When(
-  'the host runs npm run admit for the materialized Plan on a clean linked worktree with measured specimens',
-  function (this: ArchitectWorld) {
-    const sources = this.state['planSources'] as {
-      root: string;
-      define: string;
-      proposal: string;
-      policy: string;
-      decision: string;
-    };
-    const folder = this.state['planFolder'] as string;
-    const { worktree } = repoOf(this);
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-home-')));
-    const user = os.userInfo();
-    const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
-    syncBuiltinESMExports();
-    this.cleanups.push(() => {
-      info.mock.restore();
-      syncBuiltinESMExports();
-      rmSync(home, { recursive: true, force: true });
-    });
-    const step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
-    const launcher = launcherFiles((file) => readFileSync(join(SANDBOX, file), 'utf8'), step);
-    const specimens = join(sources.root, 'specimens.json');
-    writeFileSync(specimens, JSON.stringify(measuredSpecimens(step, launcher)));
-    let out = '';
-    let err = '';
-    const code = runAdmit({
+interface PlanSources {
+  root: string;
+  define: string;
+  proposal: string;
+  policy: string;
+  decision: string;
+}
+
+interface AdmitRun {
+  code: number;
+  out: string;
+  err: string;
+  home: string;
+  worktree: string;
+  folder: string;
+}
+
+/**
+ * `npm run admit` on the materialized Plan and a clean linked worktree, the operator's specimens file being the proof
+ * derived from the held replays (or `declared`), issued from the launcher checkout of the scenario, or from this
+ * launcher when there is none: what it printed and its code.
+ */
+function admit(world: ArchitectWorld, declared?: unknown): AdmitRun {
+  const sources = world.state['planSources'] as PlanSources;
+  const folder = world.state['planFolder'] as string;
+  const { worktree } = repoOf(world);
+  const home = scenarioHome(world);
+  const step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
+  const specimens = join(sources.root, 'specimens.json');
+  const launcher = world.state['launcher'] as Launcher | undefined;
+  writeFileSync(
+    specimens,
+    JSON.stringify(
+      declared ?? provenProof(step, heldSpecimens({ 'build-anchor': [step.build.model] }).specimens()),
+    ),
+  );
+  let out = '';
+  let err = '';
+  const code = runAdmit(
+    {
       argv: [
         process.execPath,
         'admit',
@@ -66,7 +178,21 @@ When(
       ],
       stdout: { write: (text) => (out += text) },
       stderr: { write: (text) => (err += text) },
-    });
+    },
+    ...(launcher === undefined
+      ? []
+      : [
+          (request: Parameters<typeof issueStepAdmission>[0]) =>
+            issueStepAdmission(request, productionAdmissionHost(launcher.sandbox)),
+        ]),
+  );
+  return { code, out, err, home, worktree, folder };
+}
+
+When(
+  'the host runs npm run admit for the materialized Plan on a clean linked worktree with measured specimens',
+  function (this: ArchitectWorld) {
+    const { code, out, err, home, worktree, folder } = admit(this);
     assert.equal(code, 0, err);
     const issued = JSON.parse(out) as { status: string; step: string; path: string; approved_sha256: string };
     assert.equal(issued.status, 'issued');
@@ -75,6 +201,144 @@ When(
       join(home, '.config', 'architect-os', 'step-admission', `delivery-${issued.approved_sha256}.json`),
     );
     this.state['issuedAdmission'] = { worktree, folder, ...issued } satisfies Issued;
+  },
+);
+
+/** What an attack changes, then commits, in the launcher checkout of the scenario; or the operator's file. */
+const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unknown> = {
+  'a forged results line': (_world, { checkout, sandbox }) => {
+    const path = join(sandbox, 'specimens', 'results.jsonl');
+    const [header, ...records] = readFileSync(path, 'utf8').trimEnd().split('\n');
+    const forged = records.map((line) => {
+      const record = JSON.parse(line);
+      return JSON.stringify(record.run === 'rHeld02' ? { ...record, durationSeconds: 1 } : record);
+    });
+    writeFileSync(path, [header, ...forged].join('\n') + '\n');
+    commitLauncher(checkout, 'forge a line');
+  },
+  'evidence with one changed byte': (world, { checkout, sandbox }) => {
+    const model = world.state['buildModel'] as string;
+    const path = join(sandbox, 'specimens', 'evidence', `rHeld03.build-anchor.${model}.json`);
+    writeFileSync(path, readFileSync(path, 'utf8').replace('"exitCode":0', '"exitCode":1'));
+    commitLauncher(checkout, 'change one byte');
+  },
+  'a stale prompt hash': (_world, { checkout, sandbox }) => {
+    const path = join(sandbox, 'prompts', 'build.md');
+    writeFileSync(path, readFileSync(path, 'utf8') + 'One more rule.\n');
+    commitLauncher(checkout, 'change the build prompt without a replay');
+  },
+  'a replay recorded for another model than the build role': (world, { checkout, sandbox }) => {
+    // The specimen names the build model of the Step and another; the replays of the other are relabelled for it.
+    const model = world.state['buildModel'] as string;
+    const held = heldSpecimens({ 'build-anchor': ['claude-sonnet-5-5'] });
+    rmSync(join(sandbox, 'specimens', 'evidence'), { recursive: true });
+    writeHeldSpecimens(held, sandbox);
+    const specimensPath = join(sandbox, 'specimens', 'specimens.json');
+    const file = JSON.parse(readFileSync(specimensPath, 'utf8'));
+    file.specimens.find((s: { id: string }) => s.id === 'build-anchor').models = ['claude-sonnet-5-5', model];
+    writeFileSync(specimensPath, JSON.stringify(file, null, 2) + '\n');
+    const results = join(sandbox, 'specimens', 'results.jsonl');
+    writeFileSync(
+      results,
+      readFileSync(results, 'utf8').replaceAll(
+        '"model":"claude-sonnet-5-5","binding"',
+        `"model":"${model}","binding"`,
+      ),
+    );
+    const evidence = join(sandbox, 'specimens', 'evidence');
+    for (const name of readdirSync(evidence))
+      if (name.includes('.build-anchor.'))
+        renameSync(join(evidence, name), join(evidence, name.replace('claude-sonnet-5-5', model)));
+    commitLauncher(checkout, 'relabel replays of another model');
+  },
+  'replays held only for another model than the build role': (world, { checkout, sandbox }) => {
+    const model = world.state['buildModel'] as string;
+    rmSync(join(sandbox, 'specimens', 'evidence'), { recursive: true });
+    writeHeldSpecimens(heldSpecimens({ 'build-anchor': ['claude-sonnet-5-5'] }), sandbox);
+    const specimensPath = join(sandbox, 'specimens', 'specimens.json');
+    const file = JSON.parse(readFileSync(specimensPath, 'utf8'));
+    file.specimens.find((s: { id: string }) => s.id === 'build-anchor').models = ['claude-sonnet-5-5', model];
+    writeFileSync(specimensPath, JSON.stringify(file, null, 2) + '\n');
+    commitLauncher(checkout, 'hold another model');
+  },
+  'held replays that were never committed': (_world, { checkout }) => {
+    launcherGit(checkout, ['rm', '-rq', '--cached', 'packages/sandbox/specimens/evidence']);
+    commitLauncher(checkout, 'drop the evidence from the commit, keep it on disk', false);
+  },
+  'an operator file that disagrees with the held replays': (world) => {
+    const folder = world.state['planFolder'] as string;
+    const step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
+    const declared = provenProof(step, heldSpecimens({ 'build-anchor': [step.build.model] }).specimens());
+    declared[0]!.results[0]!.observed = { verdict: 'refuse', findings: [] } as never;
+    return declared;
+  },
+};
+
+When(
+  'the launcher checkout carries {string} and the host runs npm run admit',
+  function (this: ArchitectWorld, attack: string) {
+    const declared = ATTACKS[attack]!(this, this.state['launcher'] as Launcher);
+    this.state['admitRun'] = admit(this, declared);
+  },
+);
+
+When(
+  'the host runs npm run admit on the specimens committed in this repository',
+  function (this: ArchitectWorld) {
+    this.state['admitRun'] = admit(this);
+  },
+);
+
+Then(
+  'npm run admit refuses with {string} and writes no receipt',
+  function (this: ArchitectWorld, code: string) {
+    const run = this.state['admitRun'] as AdmitRun;
+    assert.deepEqual(
+      { code: run.code, out: run.out, err: run.err },
+      { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+    );
+    const authority = join(run.home, '.config', 'architect-os', 'step-admission');
+    assert.ok(!existsSync(authority) || readdirSync(authority).length === 0);
+  },
+);
+
+When(
+  'the host runs npm run admit specimen for the build specimen of the launcher checkout',
+  function (this: ArchitectWorld) {
+    const launcher = this.state['launcher'] as Launcher;
+    const home = scenarioHome(this);
+    let out = '';
+    let err = '';
+    const code = runAdmit(
+      {
+        argv: [process.execPath, 'admit', 'specimen', 'build-anchor'],
+        stdout: { write: (text) => (out += text) },
+        stderr: { write: (text) => (err += text) },
+      },
+      () => {
+        throw new Error('no Step receipt is asked for');
+      },
+      (id) => issueSpecimenAdmission(id, productionAdmissionHost(launcher.sandbox)),
+    );
+    assert.equal(code, 0, err);
+    const issued = JSON.parse(out) as {
+      status: string;
+      specimen: string;
+      path: string;
+      approved_sha256: string;
+    };
+    assert.deepEqual([issued.status, issued.specimen], ['issued', 'build-anchor']);
+    assert.equal(
+      issued.path,
+      join(stepAdmissionAuthority(), `specimen.build-anchor-${issued.approved_sha256}.json`),
+    );
+    assert.ok(issued.path.startsWith(home + '/'));
+    const { worktree } = repoOf(this);
+    this.state['issuedAdmission'] = {
+      worktree,
+      folder: this.state['planFolder'] as string,
+      ...issued,
+    } satisfies Issued;
   },
 );
 

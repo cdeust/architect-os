@@ -1,13 +1,16 @@
 Feature: The production issuer writes a Step admission receipt only for what it verified
   The issuer (journal, §125) attests the approved Plan, the bytes of the Step folder, the clean tree of the linked
   worktree, the launcher bytes, both independent reviews and a specimen proof for every role. It writes one new private
-  file in the host authority directory, never another, and Step revalidates it.
+  file in the host authority directory, never another, and Step revalidates it. The specimen proof is derived from the
+  committed replays of the launcher that the specimen check holds, and the operator's file must agree with it (journal,
+  §140). The same issuer writes the narrow receipt of the build specimen, which only that replay accepts.
 
   Scenario: The issued receipt is private, new, and admitted by the Step authority reader and checker
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host issues the Step admission receipt
     Then the receipt is a private file named for its Step and approved digest in a private authority directory
     And the Step authority reads the issued receipt and admits the exact subject
+    And the receipt carries the proof derived from the held replays of the launcher
 
   Scenario Outline: Folder bytes that Step reads the same way are admitted: <variant>
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -16,9 +19,12 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     Then the Step authority reads the issued receipt and admits the exact subject
 
     Examples:
-      | variant                                    |
-      | a brief that begins with a byte order mark |
-      | file digests listed in reverse order       |
+      | variant                                                      |
+      | a brief that begins with a byte order mark                   |
+      | file digests listed in reverse order                         |
+      | an operator proof with its roles in another order            |
+      | an operator proof with its keys in another order             |
+      | an owed build specimen for another model beside the held one |
 
   Scenario: The production host reads the launcher Step reads and writes where Step looks
     Then the production admission host reads the launcher of this package and the Step authority directory
@@ -29,12 +35,12 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     Then Step refuses the issued receipt for a subject with "<change>"
 
     Examples:
-      | change            |
-      | another brief     |
-      | another tree      |
-      | another launcher  |
-      | another worktree  |
-      | another question  |
+      | change           |
+      | another brief    |
+      | another tree     |
+      | another launcher |
+      | another worktree |
+      | another question |
 
   Scenario: The issuer never overwrites a receipt
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -55,54 +61,127 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     Then the issuer refuses with "<code>" and writes no receipt
 
     Examples:
-      | change                                | code                       |
-      | no specimens                          | ADMIT_SPECIMENS_REQUIRED   |
-      | an empty specimen list                | ADMIT_SPECIMENS_REQUIRED   |
-      | a missing build specimen              | ADMIT_SPECIMENS_REQUIRED   |
-      | an extra specimen                     | ADMIT_SPECIMENS_REQUIRED   |
-      | a specimen for another prompt         | ADMIT_SPECIMENS_REQUIRED   |
-      | a specimen for another model          | ADMIT_SPECIMENS_REQUIRED   |
-      | a specimen for another provider       | ADMIT_SPECIMENS_REQUIRED   |
-      | a failed replay                       | ADMIT_SPECIMENS_REQUIRED   |
-      | a review specimen without criteria    | ADMIT_SPECIMENS_REQUIRED   |
-      | a folder of another name              | ADMIT_FOLDER_INVALID       |
-      | a Step name Step refuses              | ADMIT_FOLDER_INVALID       |
-      | a relative folder                     | ADMIT_FOLDER_INVALID       |
-      | a changed brief                       | ADMIT_INPUTS_MISMATCH      |
-      | a missing brief                       | ADMIT_STEP_REFUSED         |
-      | a brief that is a directory           | ADMIT_STEP_REFUSED         |
-      | a brief that is a named pipe          | ADMIT_STEP_REFUSED         |
-      | a brief that is not UTF-8             | ADMIT_STEP_REFUSED         |
-      | a missing step file                   | ADMIT_STEP_REFUSED         |
-      | a step file refused by its schema     | ADMIT_STEP_REFUSED         |
-      | a missing scout question              | ADMIT_STEP_REFUSED         |
-      | an approved file the folder lacks     | ADMIT_INPUTS_MISMATCH      |
-      | a folder file the manifest omits      | ADMIT_INPUTS_MISMATCH      |
-      | a blank brief                         | ADMIT_STEP_REFUSED         |
-      | a blank scout question                | ADMIT_STEP_REFUSED         |
-      | a correctness review on the Anthropic builder | ADMIT_STEP_REFUSED |
-      | a launcher inside the worktree        | ADMIT_LAUNCHER_INSIDE_WORKTREE |
-      | the main checkout                     | ADMIT_WORKTREE_INVALID     |
-      | a directory inside the worktree       | ADMIT_WORKTREE_INVALID     |
-      | a relative worktree                   | ADMIT_WORKTREE_INVALID     |
-      | a failing fingerprint                 | ADMIT_WORKTREE_INVALID     |
-      | a dirty worktree                      | ADMIT_TREE_DIRTY           |
-      | a missing launcher file               | ADMIT_LAUNCHER_UNREADABLE  |
-      | a Plan digest other than the manifest | ADMIT_EVIDENCE_MISMATCH    |
-      | an approval of another manifest       | ADMIT_EVIDENCE_MISMATCH    |
-      | a Define review by one provider       | ADMIT_EVIDENCE_MISMATCH    |
-      | a Plan review by one model            | ADMIT_EVIDENCE_MISMATCH    |
-      | a Plan bound to another Define        | ADMIT_EVIDENCE_MISMATCH    |
-      | a shared authority directory          | ADMIT_AUTHORITY_UNSAFE     |
-      | an authority inside the worktree      | ADMIT_AUTHORITY_UNSAFE     |
-      | a relative authority                  | ADMIT_AUTHORITY_UNSAFE     |
-      | an authority that is a file           | ADMIT_AUTHORITY_UNSAFE     |
-      | an authority that is a link           | ADMIT_AUTHORITY_UNSAFE     |
-      | an authority under a linked parent    | ADMIT_AUTHORITY_UNSAFE     |
-      | an authority of another owner         | ADMIT_AUTHORITY_UNSAFE     |
-      | no user identity                      | ADMIT_AUTHORITY_UNSAFE     |
-      | an authority closed to writing        | ADMIT_AUTHORITY_UNSAFE     |
-      | a failed write                        | ADMIT_RECEIPT_WRITE_FAILED |
-      | a failed write and a failed cleanup   | ADMIT_RECEIPT_WRITE_FAILED |
-      | a failed link                         | ADMIT_RECEIPT_WRITE_FAILED |
-      | a temporary name that outlives its link | ADMIT_RECEIPT_WRITE_FAILED |
+      | change                                                   | code                           |
+      | no specimens                                             | ADMIT_SPECIMENS_REQUIRED       |
+      | an empty specimen list                                   | ADMIT_SPECIMENS_REQUIRED       |
+      | a missing build specimen                                 | ADMIT_SPECIMENS_DISAGREE       |
+      | an extra specimen                                        | ADMIT_SPECIMENS_DISAGREE       |
+      | a specimen for another prompt                            | ADMIT_SPECIMENS_DISAGREE       |
+      | a specimen for another model                             | ADMIT_SPECIMENS_DISAGREE       |
+      | a specimen for another provider                          | ADMIT_SPECIMENS_DISAGREE       |
+      | a failed replay                                          | ADMIT_SPECIMENS_DISAGREE       |
+      | a review specimen without criteria                       | ADMIT_SPECIMENS_DISAGREE       |
+      | a duplicated role in place of another                    | ADMIT_SPECIMENS_DISAGREE       |
+      | a forged results line                                    | ADMIT_SPECIMENS_REFUSED        |
+      | evidence with one changed byte                           | ADMIT_SPECIMENS_REFUSED        |
+      | an unreadable results file                               | ADMIT_SPECIMENS_REFUSED        |
+      | a replay line relabelled for the model of the build role | ADMIT_SPECIMENS_REFUSED        |
+      | a stale prompt hash                                      | ADMIT_SPECIMENS_NOT_HELD       |
+      | replays held only for another model than the build role  | ADMIT_SPECIMENS_NOT_HELD       |
+      | a build model no specimen names                          | ADMIT_SPECIMENS_NOT_HELD       |
+      | a review by dimension                                    | ADMIT_SPECIMENS_NOT_HELD       |
+      | an OpenAI build                                          | ADMIT_SPECIMENS_NOT_HELD       |
+      | uncommitted specimens                                    | ADMIT_SPECIMENS_UNCOMMITTED    |
+      | a held review specimen without criteria                  | ADMIT_SPECIMENS_REQUIRED       |
+      | a folder of another name                                 | ADMIT_FOLDER_INVALID           |
+      | a Step name Step refuses                                 | ADMIT_FOLDER_INVALID           |
+      | a relative folder                                        | ADMIT_FOLDER_INVALID           |
+      | a changed brief                                          | ADMIT_INPUTS_MISMATCH          |
+      | a missing brief                                          | ADMIT_STEP_REFUSED             |
+      | a brief that is a directory                              | ADMIT_STEP_REFUSED             |
+      | a brief that is a named pipe                             | ADMIT_STEP_REFUSED             |
+      | a brief that is not UTF-8                                | ADMIT_STEP_REFUSED             |
+      | a missing step file                                      | ADMIT_STEP_REFUSED             |
+      | a step file refused by its schema                        | ADMIT_STEP_REFUSED             |
+      | a missing scout question                                 | ADMIT_STEP_REFUSED             |
+      | an approved file the folder lacks                        | ADMIT_INPUTS_MISMATCH          |
+      | a folder file the manifest omits                         | ADMIT_INPUTS_MISMATCH          |
+      | a blank brief                                            | ADMIT_STEP_REFUSED             |
+      | a blank scout question                                   | ADMIT_STEP_REFUSED             |
+      | a correctness review on the Anthropic builder            | ADMIT_STEP_REFUSED             |
+      | a launcher inside the worktree                           | ADMIT_LAUNCHER_INSIDE_WORKTREE |
+      | the main checkout                                        | ADMIT_WORKTREE_INVALID         |
+      | a directory inside the worktree                          | ADMIT_WORKTREE_INVALID         |
+      | a relative worktree                                      | ADMIT_WORKTREE_INVALID         |
+      | a failing fingerprint                                    | ADMIT_WORKTREE_INVALID         |
+      | a dirty worktree                                         | ADMIT_TREE_DIRTY               |
+      | a missing launcher file                                  | ADMIT_LAUNCHER_UNREADABLE      |
+      | a Plan digest other than the manifest                    | ADMIT_EVIDENCE_MISMATCH        |
+      | an approval of another manifest                          | ADMIT_EVIDENCE_MISMATCH        |
+      | a Define review by one provider                          | ADMIT_EVIDENCE_MISMATCH        |
+      | a Plan review by one model                               | ADMIT_EVIDENCE_MISMATCH        |
+      | a Plan bound to another Define                           | ADMIT_EVIDENCE_MISMATCH        |
+      | a shared authority directory                             | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority inside the worktree                         | ADMIT_AUTHORITY_UNSAFE         |
+      | a relative authority                                     | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority that is a file                              | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority that is a link                              | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority under a linked parent                       | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority of another owner                            | ADMIT_AUTHORITY_UNSAFE         |
+      | no user identity                                         | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority closed to writing                           | ADMIT_AUTHORITY_UNSAFE         |
+      | a failed write                                           | ADMIT_RECEIPT_WRITE_FAILED     |
+      | a failed write and a failed cleanup                      | ADMIT_RECEIPT_WRITE_FAILED     |
+      | a failed link                                            | ADMIT_RECEIPT_WRITE_FAILED     |
+      | a temporary name that outlives its link                  | ADMIT_RECEIPT_WRITE_FAILED     |
+
+  Scenario Outline: The specimens of a launcher checkout count as committed only when git sees nothing else: <state>
+    Given a launcher checkout whose specimens are committed
+    When the launcher checkout has "<state>"
+    Then its specimens are committed: "<committed>"
+
+    Examples:
+      | state                                | committed |
+      | nothing else                         | yes       |
+      | a changed results line               | no        |
+      | an untracked evidence file           | no        |
+      | an ignored evidence file             | no        |
+      | a staged results line                | no        |
+      | a changed file outside the specimens | yes       |
+      | no repository                        | no        |
+
+  Scenario: The receipt of the build specimen is private, new, and accepted by the replay of that specimen alone
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    When the host issues the specimen admission receipt for "build-anchor"
+    Then the specimen receipt is a private file named for "build-anchor" and its approved digest
+    And the replay of "build-anchor" accepts the issued specimen receipt
+    And Step refuses the issued specimen receipt with "STEP_ADMISSION_SPECIMEN_KIND"
+
+  Scenario: The receipt of a build specimen with a change binds the change
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "a build specimen with a change"
+    When the host issues the specimen admission receipt for "build-anchor"
+    Then the replay of "build-anchor" accepts the issued specimen receipt
+
+  Scenario: The replay dependencies read the issued specimen receipt from the host authority directory
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the authority of the issuance is the one of a scenario home
+    When the host issues the specimen admission receipt for "build-anchor"
+    Then the replay dependencies of this launcher admit "build-anchor" with the issued receipt as their specimen evidence
+
+  Scenario: The issuer never overwrites a specimen receipt
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    When the host issues the specimen admission receipt for "build-anchor"
+    And the host issues the specimen admission receipt for "build-anchor" again
+    Then the second issuance is refused with "ADMIT_RECEIPT_EXISTS" and the first receipt is unchanged
+
+  Scenario Outline: Every refusal of the specimen issuer is named and writes nothing: <change>
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "<change>"
+    When the host issues the specimen admission receipt for "<specimen>"
+    Then the issuer refuses with "<code>" and writes no receipt
+
+    Examples:
+      | change                                    | specimen      | code                        |
+      | nothing                                   | other-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
+      | nothing                                   | scout-anchor  | ADMIT_SPECIMEN_NOT_BUILD    |
+      | nothing                                   | review-anchor | ADMIT_SPECIMEN_NOT_BUILD    |
+      | an unreadable specimens file              | build-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
+      | a specimens file refused by its schema    | build-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
+      | uncommitted specimens                     | build-anchor  | ADMIT_SPECIMENS_UNCOMMITTED |
+      | a missing brief of the build specimen     | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
+      | a missing change of the build specimen    | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
+      | a missing build prompt                    | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
+      | a shared authority directory              | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
+      | an authority inside the launcher checkout | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
+      | a failed link                             | build-anchor  | ADMIT_RECEIPT_WRITE_FAILED  |

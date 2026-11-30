@@ -149,22 +149,41 @@ export interface StepAdmissionSubject {
   readonly plan_review?: z.infer<typeof independence>;
 }
 
-function promptSubjects(subject: StepAdmissionSubject) {
-  const promptSha = (tool: string) => {
+/**
+ * Ce qu'une preuve de prompt doit attester pour un rôle que l'étape lance : l'outil du lanceur qui le joue, son
+ * fournisseur et son modèle, l'empreinte du prompt que le lanceur lui donnera et, pour une revue par dimension, celle de
+ * sa grille.
+ */
+export interface PromptRoute {
+  readonly role: string;
+  readonly tool: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly prompt_sha256: string;
+  readonly rubric_sha256?: string;
+}
+
+/** Les rôles que l'étape lance, dans l'ordre : la construction, les éclaireurs, les revues, la session des entrées. */
+export function promptRoutes(subject: StepAdmissionSubject): PromptRoute[] {
+  const route = (role: string, tool: string, model: string, provider = 'anthropic') => {
     const definition = parseTool(JSON.parse(subject.launcher[tool]!));
-    return admissionDigest(subject.launcher[definition.launcherPromptFile]!);
+    return {
+      role,
+      tool,
+      provider,
+      model,
+      prompt_sha256: admissionDigest(subject.launcher[definition.launcherPromptFile]!),
+    };
   };
-  const required: { role: string; model: string; prompt_sha256: string; rubric_sha256?: string }[] = [
-    { role: 'build', model: subject.step.build.model, prompt_sha256: promptSha('code.json') },
+  const required: PromptRoute[] = [
+    route('build', 'code.json', subject.step.build.model, subject.step.build.provider),
   ];
   for (const { name, model } of subject.step.scouts)
-    required.push({ role: 'scout:' + name, model, prompt_sha256: promptSha('scout.json') });
+    required.push(route('scout:' + name, 'scout.json', model));
   for (const { name, model, dimension } of subject.step.reviews) {
     const rubric = rubricDimension(dimension);
     required.push({
-      role: 'review:' + name,
-      model,
-      prompt_sha256: promptSha('review.json'),
+      ...route('review:' + name, 'review.json', model),
       ...(rubric === undefined
         ? {}
         : { rubric_sha256: admissionDigest(subject.launcher[rubricFile(rubric)]!) }),
@@ -172,8 +191,7 @@ function promptSubjects(subject: StepAdmissionSubject) {
   }
   // La session qui invente les entrées a son prompt prouvé comme les autres, quand l'étape l'allume.
   const fresh = subject.step.freshInputs;
-  if (fresh?.enabled)
-    required.push({ role: 'fresh', model: fresh.model, prompt_sha256: promptSha('fresh.json') });
+  if (fresh?.enabled) required.push(route('fresh', 'fresh.json', fresh.model));
   return required;
 }
 
@@ -264,7 +282,7 @@ export function requireStepAdmission(value: unknown, subject: StepAdmissionSubje
     !manifestApprovesStep(proof, subject, hashes) ||
     !executionMatchesReceipt(proof, subject, hashes) ||
     !planningMatchesReceipt(proof, subject) ||
-    proof.specimens.length !== promptSubjects(subject).length
+    proof.specimens.length !== promptRoutes(subject).length
   )
     throw new Error('STEP_ADMISSION_EVIDENCE_MISMATCH');
   if (!specimensAttest(proof.specimens, subject)) throw new Error('STEP_ADMISSION_SPECIMENS_REQUIRED');
@@ -290,7 +308,7 @@ export function parseSpecimens(value: unknown): Specimens {
  * jugement pour l'émetteur et pour Step.
  */
 export function specimensAttest(specimens: Specimens, subject: StepAdmissionSubject): boolean {
-  const required = promptSubjects(subject);
+  const required = promptRoutes(subject);
   const byRole = new Map(specimens.map((item) => [item.role, item]));
   return (
     specimens.length === required.length &&
@@ -298,8 +316,7 @@ export function specimensAttest(specimens: Specimens, subject: StepAdmissionSubj
       const evaluated = byRole.get(route.role);
       return (
         evaluated !== undefined &&
-        evaluated.model.provider ===
-          (route.role === 'build' ? (subject.step.build.provider ?? 'anthropic') : 'anthropic') &&
+        evaluated.model.provider === route.provider &&
         evaluated.model.model === route.model &&
         evaluated.prompt_sha256 === route.prompt_sha256 &&
         evaluated.rubric_sha256 === route.rubric_sha256 &&
