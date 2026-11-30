@@ -48,6 +48,22 @@ Given('a broker over that upstream with the key {string}', async function (key: 
   this.cleanups.push(() => started.broker.close());
 });
 
+Given(
+  'a broker over that upstream with the key {string} and a budget of {int} requests per token',
+  async function (key: string, requests: number) {
+    const s = scenario(this);
+    const file = keyFile(key);
+    this.cleanups.push(file.remove);
+    s.key = key;
+    s.keyPath = file.file;
+    const committed = testConfig(must(s.upstream, 'an upstream').url, file.file);
+    const config = { ...committed, bounds: { ...committed.bounds, requestsPerToken: requests } };
+    const started = await startTestBroker(config);
+    Object.assign(s, { broker: started.broker, client: started.client, usage: started.usage });
+    this.cleanups.push(() => started.broker.close());
+  },
+);
+
 /** The OAuth token of a scenario, composed at run time: the committed tree holds no credential shape. */
 const OAUTH_TOKEN = `${['sk', 'ant', 'oat01'].join('-')}-token-of-the-scenario`;
 
@@ -275,4 +291,55 @@ Given('the key file of the broker is {}', function (change: string) {
   else if (change === 'readable by its group') chmodSync(path, 0o640);
   else if (change === 'emptied') writeFileSync(path, '\n');
   else assert.fail(`no key file change named "${change}"`);
+});
+
+Then('the broker refuses it by its bound {string}', function (code: string) {
+  const answer = lastAnswer(this);
+  assert.deepEqual(
+    [answer.status, JSON.parse(answer.body)],
+    [
+      403,
+      {
+        type: 'error',
+        error: { type: 'permission_error', message: `refused by the bound of the key: ${code}` },
+      },
+    ],
+  );
+});
+
+Then('the upstream of the broker received {int} requests', function (count: number) {
+  assert.equal(upstreamRequests(this).length, count);
+});
+
+Then('the broker answers the statuses {string}', function (statuses: string) {
+  assert.deepEqual(
+    scenario(this).answers.map((answer) => answer.status),
+    statuses.split(',').map(Number),
+  );
+});
+
+Then('the gateway got the usage records with the error types {string}', async function (types: string) {
+  const records = (await usage(this)) as Record<string, unknown>[];
+  assert.deepEqual(
+    records.map((record) => record['error_type'] ?? '-'),
+    types.split(','),
+  );
+});
+
+Then('the message of the refusal of the broker is {string}', function (message: string) {
+  assert.equal((JSON.parse(lastAnswer(this).body) as { error: { message: string } }).error.message, message);
+});
+
+When(
+  'the worker posts to {string} with the token {string} the body:',
+  async function (path: string, token: string, body: string) {
+    await post(this, 'POST', path, { 'x-api-key': token, 'content-type': 'application/json' }, body);
+  },
+);
+
+Then('the upstream received one POST to {string} with the body:', function (url: string, body: string) {
+  assert.deepEqual(
+    upstreamRequests(this).map(({ method, url, body }) => ({ method, url, body })),
+    [{ method: 'POST', url, body }],
+  );
 });

@@ -64,6 +64,12 @@ export interface RelayOptions {
   /** The message of the 503 when the credential cannot be read; it never carries the cause. */
   readonly credentialUnavailable: string;
   readonly authorize: (key: string) => Grant | null;
+  /**
+   * What the key may still spend, asked of a body the policy admitted, before the credential is read: the code of a
+   * refusal (403, recorded with that code as its `error_type`), or null to relay it. The broker bounds its task tokens
+   * with it; the proxy of 1a.0 has none. Synchronous, so that a count it keeps is taken in the same turn as its check.
+   */
+  readonly bound?: (key: string, path: string, body: Readonly<Record<string, unknown>>) => string | null;
   readonly onUsage: (record: UsageRecord) => void;
   /** The port on 127.0.0.1; 0, the default, is a free one. */
   readonly port?: number;
@@ -340,6 +346,19 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         error_type: 'refused_by_policy',
       });
       return fail(res, 403, 'permission_error', `refused by the auth proxy: ${admitted.refusal}`);
+    }
+    const bound =
+      options.bound?.(String(key), path, JSON.parse(admitted.body.toString()) as Record<string, unknown>) ??
+      null;
+    if (bound !== null) {
+      log({
+        at: new Date().toISOString(),
+        status: 403,
+        ...grant,
+        route: path.split('?')[0],
+        error_type: bound,
+      });
+      return fail(res, 403, 'permission_error', `refused by the bound of the key: ${bound}`);
     }
     let credential: Credential;
     try {

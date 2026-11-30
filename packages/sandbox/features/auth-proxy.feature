@@ -127,6 +127,7 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       | case                | body                                                                                                                | reason                         |
       | mcp_servers         | {"mcp_servers":[{"url":"https://evil.example"}]}                                                                    | field refused: mcp_servers     |
       | an unknown field    | {"model":"m","x":1}                                                                                                 | field refused: x               |
+      | a repeated field    | {"model":"m","system":"s","model":"n"}                                                                              | field repeated: model          |
       | server web_fetch    | {"tools":[{"name":"a"},{"type":"web_fetch_20250910","name":"f"}]}                                                   | tool type refused: web_fetch   |
       | an image by URL     | {"messages":[{"content":[{"type":"text"},{"type":"image","source":{"type":"url","url":"https://evil.example"}}]}]}  | source type refused: url       |
       | a document by file  | {"messages":[{"content":[{"type":"document","source":{"type":"file","file_id":"f"}}]}]}                             | source type refused: file      |

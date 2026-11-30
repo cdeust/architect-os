@@ -26,6 +26,7 @@ const REQUESTS: Record<string, object> = {
     messages: [{ role: 'user', content: '1' }],
   },
   'no max_tokens': { model: MODEL, messages: [{ role: 'user', content: '1' }] },
+  'an empty conversation': { model: MODEL, max_tokens: 1, messages: [] },
 };
 
 interface Live {
