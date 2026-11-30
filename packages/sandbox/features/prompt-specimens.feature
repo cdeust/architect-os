@@ -153,6 +153,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | a defect id of another kind               |
         | a defect id numbered 1000                 |
         | a fresh specimen that asks 0 input        |
+        | a fresh specimen that asks 1.5 inputs     |
         | a fresh specimen that asks 17 inputs      |
         | a fresh specimen without its count        |
         | a fresh specimen that expects no input    |
@@ -368,6 +369,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Examples:
         | output                                         | completed | verdict | findings |
         | one input on read-cited.ts                     | true      | pass    | I1       |
+        | two inputs, the second on read-cited.ts        | true      | pass    | I1       |
         | four inputs on read-cited.ts                   | true      | pass    | I1       |
         | one input on another file of the worktree      | true      | pass    |          |
         | five inputs, one more than it asks             | false     | refuse  |          |
@@ -633,6 +635,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given a "<adapter>" specimen workspace over a repository with one commit
       When I open the specimen workspace on that commit with the change of "review-anchor"
       Then the specimen workspace root is a directory
+      And the specimen workspace names a commit its change starts from
       And the changes of the specimen workspace are ""
       When the session writes "made.txt" in the specimen workspace and changes ""
       Then the changes of the specimen workspace are "made.txt"

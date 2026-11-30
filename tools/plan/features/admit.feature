@@ -75,6 +75,10 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit with "the specimen form"
     Then admit asked the specimen issuer for "build-anchor" alone and prints its receipt
 
+  Scenario: The production specimen issuer refuses a specimen the launcher does not hold, and writes nothing
+    When the host runs admit specimen "ghost-anchor" with the production issuers
+    Then admit exits with 2, says "ADMIT_SPECIMEN_UNKNOWN" and prints nothing
+
   Scenario: A refusal of the specimen issuer keeps its name
     Given the issuer refuses with "ADMIT_SPECIMEN_NOT_BUILD"
     When the host runs admit with "the specimen form"

@@ -103,9 +103,9 @@ export const READ_CITED_TEXT = committed('review-anchor/change.patch')
   .join('');
 
 /** The structured output of a fresh inputs session: one input on `target`, nothing left open. */
-export const freshOutput = (target: string, count = 1) => ({
-  inputs: Array.from({ length: count }, (_, index) => ({
-    target,
+export const freshOutput = (target: string | readonly string[], count = 1) => ({
+  inputs: Array.from({ length: typeof target === 'string' ? count : target.length }, (_, index) => ({
+    target: typeof target === 'string' ? target : target[index]!,
     input: {
       title: `a path with a .GIT segment in capitals ${index + 1}`,
       steps: [{ keyword: 'When', text: 'readCited reads ".GIT/config"' }],

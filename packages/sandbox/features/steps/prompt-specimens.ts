@@ -517,6 +517,7 @@ const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a defect id numbered 1000': (f) => (review(f)['expected']['defects'][0]['id'] = 'D1000'),
   'a fresh specimen that asks 0 input': (f) => (fresh(f)['count'] = 0),
   'a fresh specimen that asks 17 inputs': (f) => (fresh(f)['count'] = 17),
+  'a fresh specimen that asks 1.5 inputs': (f) => (fresh(f)['count'] = 1.5),
   'a fresh specimen without its count': (f) => delete fresh(f)['count'],
   'a fresh specimen that expects no input': (f) => (fresh(f)['expected']['inputs'] = []),
   'a fresh input id of another kind': (f) => (fresh(f)['expected']['inputs'][0]['id'] = 'D1'),
@@ -1095,6 +1096,7 @@ Given('the specimen session returns one fresh input on read-cited.ts', function 
 const FRESH_OUTPUTS: Record<string, unknown> = {
   'one input on read-cited.ts': freshOutput(READ_CITED),
   'four inputs on read-cited.ts': freshOutput(READ_CITED, 4),
+  'two inputs, the second on read-cited.ts': freshOutput([SCOUT_FILE, READ_CITED]),
   'one input on another file of the worktree': freshOutput(SCOUT_FILE),
   'five inputs, one more than it asks': freshOutput(READ_CITED, 5),
   'one input on a file the worktree does not hold': freshOutput('packages/sandbox/src/absent.ts'),
@@ -1311,7 +1313,7 @@ Given('a git specimen workspace outside an admitted run', function () {
 });
 
 const opened = (world: SandboxWorld) =>
-  stored<{ root: string; changes(): string[]; dispose(): void }>(world, 'workspace');
+  stored<{ root: string; commit: string; changes(): string[]; dispose(): void }>(world, 'workspace');
 const repo = (world: SandboxWorld) => stored<Repository>(world, 'repository');
 
 When(
@@ -1329,6 +1331,10 @@ When(
 
 Then('the specimen workspace root is a directory', function () {
   assert.equal(statSync(opened(this).root).isDirectory(), true);
+});
+
+Then('the specimen workspace names a commit its change starts from', function () {
+  assert.match(opened(this).commit, /^[0-9a-f]{40}$/);
 });
 
 Then('after dispose the specimen workspace root is gone', function () {
@@ -1354,6 +1360,8 @@ Then('the commit of the specimen workspace has the tree of the base', function (
     gitInFixture(opened(this).root, ['log', '-1', '--format=%an <%ae>']).trim(),
     'architect-os <specimen@localhost>',
   );
+  // The commit a fresh inputs session is told the change starts from is the head of the workspace.
+  assert.equal(opened(this).commit, gitInFixture(opened(this).root, ['rev-parse', 'HEAD']).trim());
   assert.equal(
     gitInFixture(opened(this).root, ['rev-parse', 'HEAD^{tree}']).trim(),
     gitInFixture(fixture, ['rev-parse', `${commit}^{tree}`]).trim(),

@@ -258,24 +258,15 @@ function writeNew(path: string, text: string): void {
   if (failure) refuse(failure);
 }
 
-/** La valeur, ses clés triées à chaque niveau : deux preuves égales s'écrivent alors de même. */
-function sortedKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortedKeys);
-  if (value !== null && typeof value === 'object')
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, sortedKeys((value as Record<string, unknown>)[key])]),
-    );
-  return value;
-}
-
-/** La preuve déclarée est la preuve dérivée, rôle par rôle, à l'ordre des rôles et des clés près. */
+/**
+ * La preuve déclarée est la preuve dérivée, rôle par rôle, à l'ordre des rôles près. Les deux sont lues par le schéma
+ * du reçu (`parseSpecimens`), qui écrit leurs clés dans son ordre : l'ordre des clés du fichier ne compte pas.
+ */
 function agrees(declared: Specimens, derived: Specimens): boolean {
-  const byRole = new Map(declared.map((proof) => [proof.role, JSON.stringify(sortedKeys(proof))]));
+  const byRole = new Map(declared.map((proof) => [proof.role, JSON.stringify(proof)]));
   return (
     declared.length === derived.length &&
-    derived.every((proof) => byRole.get(proof.role) === JSON.stringify(sortedKeys(proof)))
+    parseSpecimens(derived).every((proof) => byRole.get(proof.role) === JSON.stringify(proof))
   );
 }
 

@@ -19,7 +19,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
@@ -1250,17 +1250,11 @@ export function specimenSources(root = PKG): SpecimenSources {
  * l'admission. Faux hors d'un dépôt git, ou si git échoue.
  */
 export function specimensCommitted(root = PKG): boolean {
-  const checkout = resolve(root, '..', '..');
   try {
-    const status = [
-      'status',
-      '--porcelain',
-      '-z',
-      '--untracked-files=all',
-      '--ignored=matching',
-      '--ignore-submodules=all',
-    ];
-    return git(checkout, [...status, '--', relative(checkout, join(root, 'specimens'))]) === '';
+    // Ce qui compte est un changement : un sous-module changé en est un (`none`, posé sur la ligne de commande, qu'un
+    // `.gitmodules` de l'arbre ne change pas), un fichier écarté par une règle aussi (`--ignored=matching`).
+    const status = ['status', '--porcelain', '--ignored=matching', '--ignore-submodules=none'];
+    return git(root, [...status, '--', 'specimens']) === '';
   } catch {
     return false;
   }

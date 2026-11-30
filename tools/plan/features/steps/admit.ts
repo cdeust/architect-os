@@ -329,3 +329,20 @@ Then(
     assert.equal(state.out, JSON.stringify({ status: 'issued', specimen: id, ...ISSUED }) + '\n');
   },
 );
+
+When('the host runs admit specimen {string} with the production issuers', function (this: World, id: string) {
+  const state = admission(this);
+  state.code = runAdmit({
+    argv: [process.execPath, 'admit', 'specimen', id],
+    stdout: { write: (text) => (state.out += text) },
+    stderr: { write: (text) => (state.err += text) },
+  });
+});
+
+Then('admit exits with 2, says {string} and prints nothing', function (this: World, code: string) {
+  const state = admission(this);
+  assert.deepEqual(
+    { code: state.code, out: state.out, err: state.err },
+    { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+  );
+});

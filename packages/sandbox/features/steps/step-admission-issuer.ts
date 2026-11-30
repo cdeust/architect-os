@@ -287,6 +287,11 @@ const changes: Record<string, (item: Issuance) => void> = {
     }
   },
   'replays held only for another model than the build role': (item) => buildOn(item, 'claude-opus-5-5'),
+  'an owed build specimen for the build model beside the held one': (item) =>
+    rewrite(item, 'specimens.json', (file) => {
+      const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
+      file.specimens.push({ ...build, id: 'build-other' });
+    }),
   // The proof the operator declares stays the one of the held model: the derivation refuses first.
   'a build model no specimen names': (item) =>
     void restep(item, (step) => (step['build']['model'] = 'claude-haiku-5')),
@@ -339,8 +344,12 @@ const changes: Record<string, (item: Issuance) => void> = {
       },
     });
   },
-  'an authority inside the launcher checkout': (item) =>
-    Object.assign(item.host, { authority: () => join(PKG, '..', '..', '.authority') }),
+  'an authority inside the launcher checkout': (item) => {
+    // Refused before it is made; a mutant that let it through would leave it in the checkout, removed here.
+    const inside = join(PKG, '..', '..', `.authority-${process.pid}`);
+    item.restore.push(() => rmSync(inside, { recursive: true, force: true }));
+    Object.assign(item.host, { authority: () => inside });
+  },
   'a duplicated role in place of another': (item) => {
     const specimens = item.request.specimens as Specimen[];
     specimens[1] = mutable(specimens[0]!);
@@ -775,6 +784,8 @@ When('the launcher checkout has {string}', function (state: string) {
       gitInFixture(root, ['add', '-A']);
     },
     'a changed file outside the specimens': () => writeFileSync(join(root, 'README.md'), 'changed\n'),
+    'a changed launcher file beside the specimens': () =>
+      writeFileSync(join(root, 'packages', 'sandbox', 'code.json'), '{}'),
     'no repository': () => rmSync(join(root, '.git'), { recursive: true, force: true }),
   };
   states[state]!();
