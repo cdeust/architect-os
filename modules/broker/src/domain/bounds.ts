@@ -34,10 +34,6 @@ export class SpendBound {
     this.withoutMaxTokens = bounds.routesWithoutMaxTokens.map((route) => new RegExp(route));
   }
 
-  get requestsPerToken(): number {
-    return this.bounds.requestsPerToken;
-  }
-
   refusalOf(path: string, body: Readonly<Record<string, unknown>>): BoundRefusal | null {
     const model = body['model'];
     if (typeof model !== 'string' || !this.bounds.models.includes(model)) return 'MODEL_NOT_ALLOWED';
