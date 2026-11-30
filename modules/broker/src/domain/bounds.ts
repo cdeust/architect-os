@@ -35,8 +35,8 @@ export class SpendBound {
   }
 
   refusalOf(path: string, body: Readonly<Record<string, unknown>>): BoundRefusal | null {
-    const model = body['model'];
-    if (typeof model !== 'string' || !this.bounds.models.includes(model)) return 'MODEL_NOT_ALLOWED';
+    // A value that is not a string is in no list of strings: `includes` compares without converting.
+    if (!this.bounds.models.includes(body['model'] as string)) return 'MODEL_NOT_ALLOWED';
     const maxTokens = body['max_tokens'];
     if (maxTokens === undefined)
       return this.withoutMaxTokens.some((route) => route.test(path)) ? null : 'MAX_TOKENS_MISSING';
