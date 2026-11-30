@@ -105,6 +105,7 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
         command,
         environment: selected.name,
         reserve: selected.reserve,
+        outputs: policy.outputs,
         root: { ...rootObservation, inode: state.inode },
         home: homeObservation,
       });

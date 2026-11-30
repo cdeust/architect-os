@@ -28,7 +28,16 @@ Given('a runtime admission policy for the scenarios', function (table: DataTable
       review: 'step 4',
     };
   }
-  this.state['policy'] = { version: 1, environments } as AdmissionPolicy;
+  this.state['policy'] = {
+    version: 2,
+    environments,
+    outputs: {
+      maxBytesPerChannel: 4096n,
+      status: 'provisional',
+      basis: 'a bound of these scenarios',
+      review: 'step 4',
+    },
+  } as AdmissionPolicy;
 });
 
 Given('there is no valid runtime admission policy', function () {

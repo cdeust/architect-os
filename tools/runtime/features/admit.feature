@@ -45,18 +45,21 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       And the runtime receipt of the admission, also in "/mnt/aos/run/r000001/admission.json", is:
         """
         {
-          "schema": "architect-os-runtime-receipt/v1",
+          "schema": "architect-os-runtime-receipt/v2",
           "run": "r000001",
           "admittedAt": "2026-11-19T10:00:00.000Z",
           "command": "npm",
           "environment": "workstation",
           "policy": {
-            "version": 1,
+            "version": 2,
             "status": "provisional"
           },
           "floors": {
             "rootBytes": "1000",
             "homeBytes": "500"
+          },
+          "outputs": {
+            "maxBytesPerChannel": "4096"
           },
           "observations": {
             "root": {

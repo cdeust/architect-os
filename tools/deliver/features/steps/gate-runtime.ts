@@ -22,7 +22,7 @@ export function gateRuntime(world: DeliverWorld) {
   const observed = { device: String(owner.dev), inode: String(owner.ino) };
   const receipt =
     JSON.stringify({
-      schema: 'architect-os-runtime-receipt/v1',
+      schema: 'architect-os-runtime-receipt/v2',
       run: name,
       environment: 'hosted-runner',
       observations: { root: observed },

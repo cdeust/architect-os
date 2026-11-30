@@ -37,6 +37,17 @@ Then(
   },
 );
 
+Then(
+  'the runtime output bound is {string} bytes per channel, provisional, with a basis, and a review that names step 4',
+  function (bytes: string) {
+    const { outputs } = accepted(this);
+    assert.equal(outputs.maxBytesPerChannel, BigInt(bytes));
+    assert.equal(outputs.status, 'provisional');
+    assert.ok(outputs.basis.trim() !== '');
+    assert.match(outputs.review, /step 4/);
+  },
+);
+
 Then('every runtime reserve is provisional, with a basis, and a review that names step 4', function () {
   const policy = accepted(this);
   assert.deepEqual(Object.keys(policy.environments), [...ENVIRONMENTS]);
