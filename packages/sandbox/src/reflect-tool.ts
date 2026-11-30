@@ -16,7 +16,7 @@ import {
   readErrorBase,
   serializeErrorBase,
 } from './error-base.js';
-import { measureSession } from './measure.js';
+import { measureSession, sessionCost } from './measure.js';
 import {
   applyReflection,
   keptFor,
@@ -125,7 +125,8 @@ export async function runReflect(deps: ReflectDependencies): Promise<number> {
       (chunk) => chunks.push(Buffer.from(chunk)),
     );
     const measure = measureSession(Buffer.concat(chunks).toString());
-    const cost = { costUsd: measure.costUsd, costByModel: measure.costByModel };
+    // Sans résultat lu, le coût de la session est inconnu : `null`, jamais zéro.
+    const cost = { costUsd: sessionCost(measure), costByModel: measure.costByModel };
     const refused = (reason: string) => {
       deps.stdout.write(json({ outcome: 'invalid', step, reason, ...cost }));
       return 1;
@@ -135,7 +136,7 @@ export async function runReflect(deps: ReflectDependencies): Promise<number> {
     if (!reflection.success) return refused('REFLECTION_OUTPUT_REFUSED');
     const applied = applyReflection(
       base,
-      { step, promptSha256, model: session.model, costUsd: measure.costUsd },
+      { step, promptSha256, model: session.model, costUsd: cost.costUsd },
       sources,
       reflection.data,
     );
