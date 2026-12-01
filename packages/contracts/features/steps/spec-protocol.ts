@@ -88,13 +88,13 @@ Then('the Spec host answer rejects {string}', function (change: string) {
   assert.equal(specHostAnswer.safeParse({ ...answer, ...invalid[change] }).success, false);
 });
 
-function journal(phase: string, model = route.model) {
+function journal(phase: string, model = route.model, session = 'session-1') {
   const first = invocation('first', 'medium');
   const batch = { kind: 'spawn_subagents', purpose: 'draft', batch_id: 'drafts', invocations: [first] };
   const receipt = {
     invocation_id: first.invocation_id,
     raw_text: ' Plan. ',
-    model_receipt: { ...route, model },
+    model_receipt: { ...route, model, session_id: session },
   };
   const result = { kind: 'subagent_batch_result', batch_id: batch.batch_id, responses: [receipt] };
   return {
@@ -123,6 +123,36 @@ Then('the saved Spec journal preserves phase {string} and its full record', func
 
 Then('a Spec journal receipt rejects model {string}', function (model: string) {
   assert.equal(specHostJournal.safeParse(journal('dispatching', model)).success, false);
+});
+
+const sessions: Record<string, string> = {
+  'an empty session': '',
+  'a space in the session': 'session 1',
+  'a session of 129 characters': 'a'.repeat(129),
+  'a delete character': 'session\x7f',
+  'a non-ASCII session': 'sessión',
+  'a line feed after the session': 'session\n',
+  'an exclamation mark': '!',
+  'a tilde': '~',
+  'a session of 128 characters': 'a'.repeat(128),
+  'a UUID': '0b7c2f3e-6f3d-4a39-9d55-0d9c4f6d1e2a',
+};
+
+Then('a Spec receipt with {string} is {string}', function (name: string, outcome: string) {
+  assert.ok(Object.hasOwn(sessions, name));
+  const saved = journal('submitting', route.model, sessions[name]);
+  const result = saved.history[0]!.result!;
+  const accepted = outcome === 'accepted';
+  assert.equal(specHostJournal.safeParse(saved).success, accepted);
+  assert.equal(specHostResult.safeParse(result).success, accepted);
+});
+
+Then('a Spec receipt with an unrecognized field is rejected', function () {
+  const saved = journal('submitting');
+  const result = saved.history[0]!.result!;
+  Object.assign(result.responses[0]!.model_receipt, { account: 'drafter' });
+  assert.equal(specHostResult.safeParse(result).success, false);
+  assert.equal(specHostJournal.safeParse(saved).success, false);
 });
 
 const config = {
@@ -159,6 +189,7 @@ Then(
     const shapes: Record<string, object> = {
       'missing outcome': {},
       'missing route': { raw_text: 'ok' },
+      'missing session': { raw_text: 'ok', model_receipt: route },
       'missing text': { model_receipt: route },
       'blank text': { raw_text: '  ', model_receipt: route },
       'blank error': { error: ' ' },

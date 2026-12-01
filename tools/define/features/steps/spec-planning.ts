@@ -93,6 +93,7 @@ function harness(change: string) {
         account: change === 'wrong receipt' ? 'different' : identity.account,
         billing: identity.billing,
         text: 'synthetic result',
+        session_id: 'synthetic-session',
       };
     },
     load: () => structuredClone(state),
@@ -229,26 +230,66 @@ Then('Spec planning allows a new prompt on the same batch identifier', async fun
   assert.equal(calls(), 4);
 });
 
-Then('Spec planning distinguishes an independent panel from a conflicting route', function () {
-  const { config } = harness('panel');
-  const panel = { provider: 'anthropic', model: 'panel-reviewer' };
-  const accepts = (route: typeof panel) =>
-    specPlanningConfig.safeParse({
-      ...config,
-      panel_reviewer: account(route, 2),
-    }).success;
-  for (const route of [
-    { ...review, provider: author.provider },
-    { ...review, model: author.model },
-  ]) {
-    assert.equal(specPlanningConfig.safeParse({ ...config, reviewer: account(route, 2) }).success, false);
-  }
-  assert.equal(accepts(panel), true);
-  assert.equal(accepts({ ...panel, provider: author.provider }), false);
-  assert.equal(accepts({ ...panel, model: author.model }), false);
-  assert.equal(accepts({ ...panel, model: review.model }), false);
-  assert.equal(accepts({ ...panel, provider: review.provider }), true);
-});
+Then(
+  "a Spec planning request whose {string} uses the drafter's provider is {string}",
+  function (role: string, outcome: string) {
+    independence(role, (route) => ({ ...route, provider: author.provider }), outcome);
+  },
+);
+
+Then(
+  "a Spec planning request whose {string} uses the reviewer's provider is {string}",
+  function (role: string, outcome: string) {
+    independence(role, (route) => ({ ...route, provider: review.provider }), outcome);
+  },
+);
+
+Then(
+  "a Spec planning request whose {string} uses the drafter's model is {string}",
+  function (role: string, outcome: string) {
+    independence(role, (route) => ({ ...route, model: author.model }), outcome);
+  },
+);
+
+Then(
+  "a Spec planning request whose {string} uses the reviewer's model is {string}",
+  function (role: string, outcome: string) {
+    independence(role, (route) => ({ ...route, model: review.model }), outcome);
+  },
+);
+
+Then(
+  'a Spec planning request whose {string} uses a model of its own is {string}',
+  function (role: string, outcome: string) {
+    independence(role, (route) => route, outcome);
+  },
+);
+
+Then(
+  'a Spec planning request whose {string} uses one provider is {string}',
+  function (role: string, outcome: string) {
+    assert.equal(role, 'every role');
+    const claude = (model: string) => account({ provider: 'anthropic', model }, 2);
+    const request = {
+      ...harness('one provider').config,
+      drafter: claude('claude-sonnet-5-5'),
+      reviewer: claude('claude-opus-5-5'),
+      panel_reviewer: claude('claude-haiku-4-5'),
+    };
+    assert.equal(specPlanningConfig.safeParse(request).success, outcome === 'accepted');
+  },
+);
+
+/** The request with the `role` route changed; the panel starts from a model of its own, of a third provider. */
+function independence(role: string, change: (route: typeof author) => typeof author, outcome: string) {
+  const { config } = harness('independence');
+  const request =
+    role === 'reviewer'
+      ? { ...config, reviewer: account(change(review), 2) }
+      : { ...config, panel_reviewer: account(change({ provider: 'anthropic', model: 'panel-reviewer' }), 2) };
+  assert.ok(role === 'reviewer' || role === 'panel');
+  assert.equal(specPlanningConfig.safeParse(request).success, outcome === 'accepted');
+}
 
 Then(
   'Spec planning processes artifact path {string} as {string}',

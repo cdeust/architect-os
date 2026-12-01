@@ -139,7 +139,13 @@ Then(
         assert.deepEqual(account, p.config.drafter);
         assert.equal(inv.prompt, 'Write a proposal');
         calls.push('invoke');
-        return { account: account.account, billing: account.billing, route: account.route, text: 'checked' };
+        return {
+          account: account.account,
+          billing: account.billing,
+          route: account.route,
+          text: 'checked',
+          session_id: 'session-1',
+        };
       },
     };
     const session = 'A1_test-2';
@@ -169,7 +175,11 @@ Then(
       assert.equal(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')).cortex_enabled, false);
       const result = JSON.parse(readFileSync(join(directory, 'submitted.ndjson'), 'utf8'));
       assert.deepEqual(result.responses, [
-        { invocation_id: 'first', raw_text: 'checked', model_receipt: p.config.drafter.route },
+        {
+          invocation_id: 'first',
+          raw_text: 'checked',
+          model_receipt: { ...p.config.drafter.route, session_id: 'session-1' },
+        },
       ]);
       assert.ok(existsSync(join(directory, '.lease-1.done')));
       await assert.rejects(run(session), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });

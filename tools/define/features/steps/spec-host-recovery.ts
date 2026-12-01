@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
 import { Then } from '@cucumber/cucumber';
-import { specHostJournal, specPlanningConfig, type SpecHostJournal } from '@architect-os/contracts';
+import {
+  specHostJournal,
+  specPlanningConfig,
+  type SpecHostJournal,
+  type SpecHostResult,
+} from '@architect-os/contracts';
 import { actionDigest, driveSpec, type SpecHost } from '../../src/application/drive-spec.js';
 
 const run = 'run_host_bound';
@@ -301,7 +306,11 @@ Then('the Spec host checks {string} before accepting a native result', async fun
     };
   const action = batch('turn');
   if (change === 'changed model') action.invocations[0]!.model = 'wrong';
-  const normal = { invocation_id: 'turn', raw_text: 'a result', model_receipt: author };
+  const normal = {
+    invocation_id: 'turn',
+    raw_text: 'a result',
+    model_receipt: { ...author, session_id: 'author-session' },
+  };
   const resumed = ['recover complete turn', 'missing receipt'].includes(change);
   if (resumed)
     host.save({
@@ -322,7 +331,7 @@ Then('the Spec host checks {string} before accepting a native result', async fun
           receipts: [
             {
               ...normal,
-              model_receipt: policy.drafter.route,
+              model_receipt: { ...policy.drafter.route, session_id: 'author-session' },
               invocation_id: change === 'missing receipt' ? 'other' : 'turn',
             },
           ],
@@ -356,6 +365,7 @@ Then('the Spec host checks {string} before accepting a native result', async fun
         provider: change === 'native provider' ? 'google' : 'openai',
         model: change === 'native model' ? 'other' : author.model,
       },
+      session_id: 'author-session',
     };
   };
   const drive = driveSpec(host, policy, resumed);
@@ -464,8 +474,16 @@ Then('the Spec host audits the {string} mixed batch', async function (change: st
     run_id: run,
     history: [],
   };
-  const first = { invocation_id: 'first', raw_text: 'first', model_receipt: policy.drafter.route };
-  const other = { invocation_id: 'second', raw_text: 'second', model_receipt: panel.route };
+  const first = {
+    invocation_id: 'first',
+    raw_text: 'first',
+    model_receipt: { ...policy.drafter.route, session_id: 'session-author' },
+  };
+  const other = {
+    invocation_id: 'second',
+    raw_text: 'second',
+    model_receipt: { ...panel.route, session_id: 'session-panel' },
+  };
   if (replay)
     state.history.push({
       phase: 'dispatching',
@@ -520,7 +538,8 @@ Then('the Spec host audits the {string} mixed batch', async function (change: st
   host.authorize = async (a) => change !== 'unauthenticated author' || a.account !== author.provider;
   host.invoke = async (i, a) => {
     ++turns;
-    return { route: a.route, account: a.account, billing: a.billing, text: i.invocation_id };
+    const session_id = a.route.model === panel.route.model ? 'session-panel' : 'session-author';
+    return { route: a.route, account: a.account, billing: a.billing, text: i.invocation_id, session_id };
   };
   const drive = driveSpec(host, policy, true);
   if (change === 'ambiguous earlier batch') {
@@ -586,7 +605,11 @@ Then(
       model: reviewer.model,
       model_route: reviewer,
     });
-    const accepted = { invocation_id: 'one', raw_text: '  useful result  ', model_receipt: { ...author } };
+    const accepted = {
+      invocation_id: 'one',
+      raw_text: '  useful result  ',
+      model_receipt: { ...author, session_id: 'author-session' },
+    };
     const refused = { invocation_id: 'two', error: 'SPEC_NATIVE_RECEIPT_REFUSED' };
     const recorded = [refused, accepted];
     const denied = action.invocations.map(({ invocation_id }) => ({
@@ -608,7 +631,7 @@ Then(
     if (change === 'wrong route model') firstInvocation.model_route = { ...author, model: 'alternate' };
     if (change === 'wrong requested model') firstInvocation.model = 'alternate';
     if (change === 'saved changed response route')
-      Object.assign(result.responses[0]!, { model_receipt: reviewer });
+      Object.assign(result.responses[0]!, { model_receipt: { ...reviewer, session_id: 'author-session' } });
     if (change === 'saved changed native text')
       Object.assign(result.responses[0]!, { raw_text: 'rewritten' });
     if (change === 'saved reordered responses') result.responses.reverse();
@@ -659,6 +682,7 @@ Then(
           billing: account.billing,
           route: account.route,
           text: accepted.raw_text,
+          session_id: 'author-session',
         };
       };
     }
@@ -734,3 +758,84 @@ Then('a stored invocation identifier alone cannot be submitted on recovery', asy
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// A Claude-only run: one provider, two models; the host holds Spec's session rule on every receipt.
+const sonnet = { provider: 'anthropic', model: 'claude-sonnet-5-5' };
+const opus = { provider: 'anthropic', model: 'claude-opus-5-5' };
+const owner = (route: typeof sonnet) => ({ route, account: 'owner', billing: 'subscription', quota: 3 });
+const sessionTurn = (invocation_id: string, route: typeof sonnet) => ({
+  invocation_id,
+  subagent_type: 'architect',
+  description: invocation_id,
+  prompt: 'Answer.',
+  model: route.model,
+  model_route: route,
+  isolation: 'none',
+});
+const sessionActions = [
+  {
+    kind: 'spawn_subagents',
+    purpose: 'draft',
+    batch_id: 'draft',
+    invocations: [sessionTurn('d1', sonnet), sessionTurn('d2', sonnet)],
+  },
+  { kind: 'spawn_subagents', purpose: 'judge', batch_id: 'judge', invocations: [sessionTurn('j1', opus)] },
+  { kind: 'failed', step: 'plan', reason: 'end of the fixture' },
+];
+const sessions: Record<string, Record<string, string>> = {
+  'separate sessions': { d1: 'draft-1', d2: 'draft-2', j1: 'review-1' },
+  'one draft session for two drafts': { d1: 'draft-1', d2: 'draft-1', j1: 'review-1' },
+  "the review in the drafter's session": { d1: 'draft-1', d2: 'draft-2', j1: 'draft-2' },
+  'the review after refused drafts': { j1: 'review-1' },
+  'an empty review session': { d1: 'draft-1', d2: 'draft-2', j1: '' },
+};
+
+Then(
+  'a Claude-only run with {string} submits the drafts as {string} and the review as {string}',
+  async function (name: string, drafts: string, review: string) {
+    assert.ok(Object.hasOwn(sessions, name));
+    const session = sessions[name]!;
+    const { host, config: recovery } = fixture();
+    const config = specPlanningConfig.parse({ ...recovery, drafter: owner(sonnet), reviewer: owner(opus) });
+    const submitted: SpecHostResult[] = [];
+    host.call = async (tool, args) => {
+      if (tool === 'start_pipeline') return json({ run_id: run });
+      if (tool === 'submit_action_result') {
+        submitted.push(args['result'] as SpecHostResult);
+        return json({ run_id: run });
+      }
+      const action = sessionActions[submitted.length]!;
+      const turns = action.invocations?.length ?? 1;
+      return json(page(action, 0, turns, turns));
+    };
+    host.authorize = async () => true;
+    host.invoke = async (invocation, account) => {
+      const session_id = session[invocation.invocation_id];
+      if (session_id === undefined) throw Error('offline');
+      return {
+        text: invocation.invocation_id,
+        route: account.route,
+        account: 'owner',
+        billing: 'subscription',
+        session_id,
+      };
+    };
+    assert.equal((await driveSpec(host, config, false)).status, 'failed');
+    const outcome = (invocation_id: string, route: typeof sonnet, accepted: string) =>
+      accepted === 'accepted'
+        ? {
+            invocation_id,
+            raw_text: invocation_id,
+            model_receipt: { ...route, session_id: session[invocation_id] },
+          }
+        : { invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' };
+    assert.deepEqual(submitted, [
+      {
+        kind: 'subagent_batch_result',
+        batch_id: 'draft',
+        responses: [outcome('d1', sonnet, drafts), outcome('d2', sonnet, drafts)],
+      },
+      { kind: 'subagent_batch_result', batch_id: 'judge', responses: [outcome('j1', opus, review)] },
+    ]);
+  },
+);

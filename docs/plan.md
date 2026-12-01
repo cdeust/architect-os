@@ -60,7 +60,7 @@ Only a reviewed Plan can be admitted. Run the issuer from the trusted launcher c
 
 `npm run admit` is a separate entry: `npm run step` never calls it, and a dependency rule lets only the issuing adapter of Plan import the issuer. Before it writes anything, the issuer:
 
-- re-derives the manifest from the three sources as `plan prepare` does, and requires the reviewed Plan (`ADMIT_INPUT_INVALID`, `ADMIT_REVIEWED_PLAN_REQUIRED`). Both reviews must use a different provider and model from their drafters.
+- re-derives the manifest from the three sources as `plan prepare` does, and requires the reviewed Plan (`ADMIT_INPUT_INVALID`, `ADMIT_REVIEWED_PLAN_REQUIRED`). Each review must be by another model than its draft; the provider may be the same (owner decision of 30 November 2026, journal §144).
 - requires the decision for that exact approval digest (`ADMIT_NOT_APPROVED`).
 - requires a folder named for the Step and outside every Git checkout (`ADMIT_FOLDER_INVALID`). Step's own pre-session reader must accept it: no blank brief or scout question, no `STEP_CORRECTNESS_PROVIDER` (`ADMIT_STEP_REFUSED`). Its `brief.md`, `step.json` and scout questions must carry the approved digests (`ADMIT_INPUTS_MISMATCH`).
 - requires the canonical root of a linked worktree whose tree is clean, and takes its fingerprint (`ADMIT_WORKTREE_INVALID`, `ADMIT_TREE_DIRTY`).

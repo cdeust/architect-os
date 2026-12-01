@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   parseReviewedPlanReply,
   specActionPage,
+  specReceipt,
   specRunId,
   type SpecAccount,
   type SpecHostAction,
@@ -11,6 +12,7 @@ import {
   type SpecHostResult,
   type SpecInvocation,
   type SpecPlanningConfig,
+  type SpecReceipt,
   type SpecRoute,
 } from '@architect-os/contracts';
 import { reviewedProposal } from './verified-proposal.js';
@@ -31,6 +33,8 @@ export interface SpecHost {
     route: SpecRoute;
     account: string;
     billing: 'subscription';
+    /** The session the reply was answered in, as the session reported it. */
+    session_id: string;
   }>;
   load(): SpecHostJournal | undefined;
   save(state: SpecHostJournal): void;
@@ -104,6 +108,18 @@ function authorizedAccounts(config: SpecPlanningConfig) {
     limits.set(key, account.quota);
   }
   return { accounts, limits };
+}
+
+/** Spec's `sharesSession`: a session of the run that already answered under another model cannot answer again. */
+function servedAnotherModel(state: SpecHostJournal, { session_id, model }: SpecReceipt) {
+  return state.history.some(({ receipts }) =>
+    receipts.some(
+      (prior) =>
+        'model_receipt' in prior &&
+        prior.model_receipt.session_id === session_id &&
+        prior.model_receipt.model !== model,
+    ),
+  );
 }
 
 function quotaRefusals(action: Batch) {
@@ -196,17 +212,20 @@ async function dispatchBatch(
     const response = await Promise.resolve()
       .then(() => host.invoke(invocation, account))
       .then((reply) => {
+        const receipt = { ...reply.route, session_id: reply.session_id };
         if (
           reply.account !== account.account ||
           reply.billing !== account.billing ||
           !matches(reply.route, account.route) ||
-          !reply.text.trim()
+          !reply.text.trim() ||
+          !specReceipt.safeParse(receipt).success ||
+          servedAnotherModel(state, receipt)
         )
           return { invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' };
         return {
           invocation_id: invocation.invocation_id,
           raw_text: reply.text,
-          model_receipt: reply.route,
+          model_receipt: receipt,
         };
       })
       .catch(() => ({ invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' }));
