@@ -298,7 +298,13 @@ async function play(
     structuredOutput: _structured,
     ...measure
   } = measureSession(Buffer.concat(chunks).toString());
-  retain(deps, outputs, `${session.role}.measure`, session.name, json({ ...measure, exitCode, stopped }));
+  retain(
+    deps,
+    outputs,
+    `${session.role}.measure`,
+    session.name,
+    json({ ...measure, costUsd: sessionCost(measure), exitCode, stopped }),
+  );
   return { measure: { ...measure, report, structuredOutput: _structured }, exitCode, stopped };
 }
 
@@ -980,7 +986,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       undefined,
       json({
         ...metrics,
-        costUsd: build.provider === 'openai' ? null : metrics.costUsd,
+        costUsd: build.provider === 'openai' ? null : sessionCost(metrics),
         exitCode: build.exitCode,
         stopped: build.stopped,
       }),
