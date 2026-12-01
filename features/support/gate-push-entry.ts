@@ -9,7 +9,7 @@ import { join } from 'node:path';
 export const SOURCE = '.github/workflows/gate.yml';
 export const PRODUCED = '.github/workflows/gate-push.yml';
 
-/** Everything of the push entry before its jobs: its name, its trigger, its permissions, and no concurrency key. */
+/** Everything of the push entry before its jobs: its name, its triggers, its permissions, and no concurrency key. */
 const HEAD = `# GENERATED from .github/workflows/gate.yml by \`npm run workflow:gate-push\` (features/support/gate-push-entry.ts).
 # Do not edit: change gate.yml, then run the command. features/descriptive/gate-concurrency.feature requires this
 # file to equal what the command writes.
@@ -31,6 +31,14 @@ on:
       # branches as it is, by a push, until main took pull requests only (26 November 2026, docs/infrastructure.md,
       # "How a pull request reaches main"). feat/gate-1a is not listed: it would run the same commit a second time.
       - sentinel/gate-1a-*
+  # The merge commit of the resolver (pipeline-after-merge.yml, job \`test\`): its merge, made with GITHUB_TOKEN,
+  # starts no push run. A dispatched run judges main's head, and each job refuses unless that head is this commit.
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The merge commit of main to judge
+        required: true
+        type: string
 
 permissions:
   contents: read

@@ -424,7 +424,12 @@ Then('neither the merge resolver nor the ruleset of main names the security revi
 
 Then('the merge resolver reads a verdict only from a comment of claude[bot]', function () {
   const resolver = readFileSync(join(ROOT, '.github/workflows/pipeline-after-merge.yml'), 'utf8');
-  assert.ok(resolver.includes(`if user.get("login") != "claude[bot]" or user.get("type") != "Bot":\n`));
+  // claude[bot] by its login, id and type (features/descriptive/workflows.feature runs the resolver on accounts that
+  // resemble it): a comment of the security review, posted by another identity, is never read.
+  assert.ok(resolver.includes('CLAUDE = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}\n'));
+  assert.ok(
+    resolver.includes('                  if not _is(user, CLAUDE):\n                      continue\n'),
+  );
 });
 
 /**

@@ -116,11 +116,49 @@ export const GATE_ENTRIES: Record<string, (on: Record<string, unknown>, file: st
   },
   'gate-push.yml': (on, file) => {
     assert.ok(
-      isDeepStrictEqual(on, { push: { branches: ['main', 'sentinel/gate-1a-*'] } }),
-      `${file} is triggered by a push to main or to a trial branch alone`,
+      isDeepStrictEqual(on, {
+        push: { branches: ['main', 'sentinel/gate-1a-*'] },
+        workflow_dispatch: DISPATCH,
+      }),
+      `${file} is triggered by a push to main or to a trial branch, or by a dispatch that names its commit, alone`,
     );
   },
 };
+
+/**
+ * The dispatch of the push entry: the resolver of pipeline-after-merge.yml (job `test`) gives it the merge commit it
+ * made with GITHUB_TOKEN, which starts no push run. One input, required: the commit the run must judge.
+ */
+const DISPATCH = {
+  inputs: { sha: { description: 'The merge commit of main to judge', required: true, type: 'string' } },
+};
+
+/**
+ * The step that follows the checkout in each job of the gate that has steps: a dispatched run judges main's head as it
+ * is when the run starts, so it refuses unless that head is the commit the dispatch names. It reads the input through
+ * its environment, and has no condition (a step of the plan job has none): it does nothing on another event.
+ */
+export const DISPATCH_GUARD = {
+  name: 'Refuse a dispatch for another commit',
+  env: { DISPATCHED_SHA: '${{ inputs.sha }}' },
+  run:
+    'case "$GITHUB_EVENT_NAME" in\n' +
+    '  workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;\n' +
+    'esac\n',
+};
+
+function assertDispatchGuarded(doc: Workflow, file: string): void {
+  for (const [id, job] of Object.entries(doc.jobs)) {
+    if (job.uses !== undefined) continue;
+    // Right after the provisioning of the runtime root, which follows the checkout (the rule of hosted admission).
+    const at = job.steps.findIndex((step) => step.run === provision);
+    assert.ok(at !== -1, `the job ${id} of ${file} does not provision its runtime root`);
+    assert.ok(
+      isDeepStrictEqual(job.steps[at + 1], DISPATCH_GUARD),
+      `the job ${id} of ${file} does not refuse a dispatch for another commit after its checkout`,
+    );
+  }
+}
 
 /**
  * The runner images a job may name: each with its version. A label such as `ubuntu-latest` moves to another image
@@ -312,6 +350,7 @@ function assertGate(text: string, file: string): void {
     '$' + "{{ always() && steps.admission.outcome == 'success' && steps.exports.outcome == 'success' }}",
     'the reports are uploaded on another condition',
   );
+  assertDispatchGuarded(doc, file);
   for (const [id, job] of Object.entries(doc.jobs)) {
     assert.equal(job.permissions, undefined, `the job ${id} sets its own permissions`);
     assert.equal(job.secrets, undefined, `the job ${id} receives secrets`);
@@ -752,7 +791,13 @@ Then('a gate workflow triggered by pull_request_target is rejected', function ()
 const PUSH_ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
   'triggered by pull_request too': (yaml) => yaml.replace(/^on:\n/m, 'on:\n  pull_request:\n'),
   'triggered by pull_request_target': (yaml) => yaml.replace(/^on:\n/m, 'on:\n  pull_request_target:\n'),
-  'triggered by workflow_dispatch too': (yaml) => yaml.replace(/^on:\n/m, 'on:\n  workflow_dispatch:\n'),
+  'dispatched without the commit it judges': (yaml) =>
+    yaml.replace(/^ {2}workflow_dispatch:\n(?: {4,}.*\n)+/m, '  workflow_dispatch:\n'),
+  'dispatched with the commit optional': (yaml) =>
+    yaml.replace('        required: true\n', '        required: false\n'),
+  'dispatched with a second input': (yaml) =>
+    yaml.replace('        type: string\n', '        type: string\n      ref:\n        type: string\n'),
+  'dispatched no more': (yaml) => yaml.replace(/^ {2}workflow_dispatch:\n(?: {4,}.*\n)+/m, ''),
   'pushed from every branch': (yaml) => yaml.replace(/^ {2}push:\n(?: {4,}.*\n)+/m, '  push:\n'),
   'pushed from another branch': (yaml) => yaml.replace('      - main\n', '      - main\n      - feat/x\n'),
   'without the trial branches of the delivery': (yaml) => yaml.replace('      - sentinel/gate-1a-*\n', ''),
@@ -768,9 +813,73 @@ Then('a push entry of the gate {} is rejected', function (kind: string) {
   workflow(broken);
   assert.throws(
     () => assertGate(broken, file(this)),
-    /is triggered by a push to main or to a trial branch alone/,
+    /is triggered by a push to main or to a trial branch, or by a dispatch that names its commit, alone/,
   );
 });
+
+const GUARD_BREAKS: Record<string, (yaml: string) => string> = {
+  'without the refusal of a dispatch in one job': (yaml) => {
+    const at = yaml.indexOf('      - name: Refuse a dispatch for another commit\n');
+    const end = yaml.indexOf('      - name:', at + 10);
+    return yaml.slice(0, at) + yaml.slice(end);
+  },
+  'whose refusal of a dispatch does not compare the commit': (yaml) =>
+    yaml.replace(' && test "$DISPATCHED_SHA" = "$GITHUB_SHA"', ''),
+  'whose refusal of a dispatch accepts another branch': (yaml) =>
+    yaml.replace('test "$GITHUB_REF" = refs/heads/main && ', ''),
+  'whose refusal of a dispatch is skipped': (yaml) =>
+    yaml.replace(
+      '      - name: Refuse a dispatch for another commit\n',
+      "      - name: Refuse a dispatch for another commit\n        if: github.event_name == 'push'\n",
+    ),
+};
+
+Then('a copy of the gate {} is rejected', function (kind: string) {
+  const breakIt = GUARD_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken gate named "${kind}"`);
+  const broken = breakIt(text(this));
+  assert.notEqual(broken, text(this));
+  workflow(broken);
+  assert.throws(() => assertGate(broken, file(this)), /does not refuse a dispatch for another commit/);
+});
+
+/** Runs the refusal of a dispatch of the committed entry, as a step of GitHub runs it (bash -e), in a repository. */
+Then(
+  'its refusal of a dispatch, for the event {string} on {string} naming {string} at {string}, ends {string}',
+  function (event: string, ref: string, named: string, head: string, outcome: string) {
+    const doc = workflow(text(this));
+    const step = doc.jobs['gate-linux-plan']?.steps.find(
+      (candidate) => candidate.name === DISPATCH_GUARD.name,
+    );
+    assert.ok(step?.run !== undefined, 'no refusal of a dispatch in the plan job');
+    const dir = mkdtempSync(join(tmpdir(), 'dispatch-guard-'));
+    try {
+      const git = (...args: string[]) =>
+        spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+          cwd: dir,
+          encoding: 'utf8',
+        });
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', 'one');
+      const sha = git('rev-parse', 'HEAD').stdout.trim();
+      const name = (value: string) => (value === 'HEAD' ? sha : value === 'other' ? 'a'.repeat(40) : value);
+      const run = spawnSync('bash', ['-e', '-c', step.run], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env['PATH'] ?? '',
+          GITHUB_EVENT_NAME: event,
+          GITHUB_REF: ref,
+          GITHUB_SHA: name(head),
+          DISPATCHED_SHA: name(named),
+        },
+      });
+      assert.equal(run.status === 0 ? 'green' : 'red', outcome, run.stderr);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 Then('a gate workflow that uses a secret is rejected', function () {
   const broken = text(this).replace('${{ github.token }}', '${{ secrets.GITHUB_TOKEN }}');
