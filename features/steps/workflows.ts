@@ -1001,7 +1001,9 @@ Then('two payloads in a hosted job receive distinct matching admission receipts'
     };
     const first = launch();
     assert.notEqual(launch(), first);
-    assert.equal(JSON.parse(readFileSync(join(first, 'admission.json'), 'utf8')).run, basename(first));
+    // The first command has ended: the second admission retired its run, after the record of its end.
+    const record = JSON.parse(readFileSync(join(root, 'state', 'runs', `${basename(first)}.json`), 'utf8'));
+    assert.equal(record.run, basename(first));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
