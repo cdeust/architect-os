@@ -233,8 +233,8 @@
   <text x="868" y="1435" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Prompt specimens</text>
   <rect x="1277" y="1415" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
   <text x="1312" y="1434" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="1463" data-type-role="brick-text" font-size="17" fill="#57606a">Specimens bound to prompt hashes, model by name;</text>
-  <text x="868" y="1487" data-type-role="brick-text" font-size="17" fill="#57606a">the first real replays are owed on the host.</text>
+  <text x="868" y="1463" data-type-role="brick-text" font-size="17" fill="#57606a">Four held by real replays; next: specimens</text>
+  <text x="868" y="1487" data-type-role="brick-text" font-size="17" fill="#57606a">for a review by dimension and a Codex build.</text>
 </g>
 </g>
 <g id="loop-build" role="group" aria-labelledby="phase-build">

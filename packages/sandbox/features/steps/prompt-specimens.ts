@@ -75,6 +75,8 @@ const committed = (file: string) => readFileSync(join(FOLDER, file), 'utf8');
 const launcher = (file: string) => readFileSync(join(PKG, file), 'utf8');
 const specimensText = () => committed('specimens.json');
 const committedResults = () => committed('results.jsonl');
+const committedEvidence = (file: string) =>
+  existsSync(join(FOLDER, 'evidence', file)) ? committed(join('evidence', file)) : undefined;
 
 const resultsObject = (): Record<string, any> => {
   const [header, ...records] = committedResults()
@@ -236,7 +238,8 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
       if (s.evidenceFails) throw new Error('EEXIST');
       s.evidence.set(file, text);
     },
-    readEvidence: (file) => s.evidence.get(file),
+    // The evidence the scenario wrote, else the committed one, read as CI reads it from the tree.
+    readEvidence: (file) => s.evidence.get(file) ?? committedEvidence(file),
     readInput: (file) => fileOf(s, file, () => committed(file)),
     readLauncher: (file) => {
       if (!s.launcherOverride.has(file)) return launcher(file);
@@ -1030,6 +1033,14 @@ Given('the committed specimens and results', function () {
   scripted(this);
 });
 
+// The results before any replay: the description and the owed record of each specimen, so that a scenario sees what one
+// replay does from the start (incomplete at 1 of 3), whatever replays the repository has committed since.
+Given('the committed specimens, with only the owed results they started from', function () {
+  const lines = committedResults().trimEnd().split('\n');
+  const owed = lines.filter((line, index) => index === 0 || JSON.parse(line).state === 'owed');
+  scripted(this).files.set('results.jsonl', `${owed.join('\n')}\n`);
+});
+
 const FILE_DEFECTS: Record<string, (s: Scripted) => void> = {
   'no specimens file': (s) => s.files.set('specimens.json', undefined),
   'no results file': (s) => s.files.set('results.jsonl', undefined),
@@ -1209,10 +1220,11 @@ Then(
   ) {
     const s = scripted(this);
     assert.equal(s.written.length, 1);
-    // Appended: the committed text, unchanged, then one line.
+    // Appended: the results the scenario started from, unchanged, then one line.
     const written = s.written[0]!;
-    assert.ok(written.startsWith(committedResults()));
-    const added = written.slice(committedResults().length);
+    const before = fileOf(s, 'results.jsonl', committedResults);
+    assert.ok(written.startsWith(before));
+    const added = written.slice(before.length);
     assert.equal(added.indexOf('\n'), added.length - 1);
     const after = parseResults(written);
     const fixture = fileOf(s, 'specimens.json', specimensText);

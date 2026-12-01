@@ -41,7 +41,17 @@ Feature: usage reading and command credential (host side)
     Given a credential command that prints "zz-secret not json"
     Then reading the credential is refused with "^credential is not JSON$"
     Given a credential command that prints "zz-secret" and exits with code 3
-    Then reading the credential is refused with "^credential command failed$"
+    Then reading the credential is refused with "^credential command exited with code 3$"
+
+  Scenario Outline: commandCredential names why the command gave no credential, never with its output: <case>
+    Given a credential command <command>
+    Then reading the credential is refused with "<reason>"
+
+    Examples:
+      | case                                     | command                                                        | reason                                                  |
+      | the keychain did not return the item     | that prints "zz-secret" and exits with code 44                 | ^credential command exited with code 44$                |
+      | a command that ends on a signal          | that prints "zz-secret" then kills itself with "SIGKILL"       | ^credential command ended by signal SIGKILL$            |
+      | a command that cannot be started         | that does not exist                                            | ^credential command not started: ENOENT$                |
 
   Scenario Outline: commandCredential reads <case>
     Given a credential command that prints the JSON '<json>'
@@ -65,7 +75,7 @@ Feature: usage reading and command credential (host side)
     Given a credential command with no argv
     Then reading the credential is refused with "^credential command empty$"
     Given a credential command that prints a valid credential padded to 65537 bytes
-    Then reading the credential is refused with "^credential command failed$"
+    Then reading the credential is refused with "^credential command output over 64 KiB$"
 
   Scenario Outline: on a clock at 1000 ms and a 60000 ms margin, a credential expiring at <expiresAt> is <verdict>
     Given a credential command that prints the access token "a" expiring at <expiresAt> ms, read with the clock at 1000 ms
