@@ -45,11 +45,19 @@ const alive = (pid: number): boolean => {
   }
 };
 
-/** Whether `ipcs -m` lists the shared memory segment `id` (its own column on macOS and on Linux). */
-const segmentListed = (id: string): boolean =>
-  execFileSync('ipcs', ['-m'], { encoding: 'utf8' })
+/**
+ * The shared memory ids that `ipcs -m` lists: the second field of a segment's line on both systems, `m <id> <key> ...`
+ * on macOS, `<key> <shmid> <owner> ...` on Linux (util-linux). Only that field: an id equal to another column (bytes,
+ * nattch, a pid) is not listed by it.
+ */
+export const segmentIds = (text: string): string[] =>
+  text
     .split('\n')
-    .some((line) => line.trim().split(/\s+/).includes(id));
+    .map((line) => line.trim().split(/\s+/)[1] ?? '')
+    .filter((id) => /^\d+$/.test(id));
+
+const segmentListed = (id: string): boolean =>
+  segmentIds(execFileSync('ipcs', ['-m'], { encoding: 'utf8' })).includes(id);
 
 /** The directory of the real PostgreSQL binaries, as the support code finds it (../support/pg-server.ts). */
 function realBinaries(): string {
@@ -83,12 +91,14 @@ function script(path: string, body: string): void {
   chmodSync(path, 0o755);
 }
 
-type Fake = 'stops' | 'refuses to stop' | 'initdb fails';
+type Fake = 'stops' | 'refuses to stop' | 'initdb fails' | 'initdb hangs' | 'slow start';
 
 /**
  * Fake initdb, pg_ctl and createdb, for the branches that need no PostgreSQL: the "server" is a `sleep` whose pid
  * pg_ctl start writes on the first line of postmaster.pid, as a postmaster does, and in a list outside every server
- * directory, from which the cleanup kills every one, whatever the scenario removed.
+ * directory, from which the cleanup kills every one, whatever the scenario removed. Each fake writes the pid of its
+ * parent, the watchdog, to `watch.pid`. A hung initdb is a `sleep` with a second `sleep` of its group behind it, both
+ * in the list; a slow start waits 2 s, after `starting` is written, before its server.
  */
 function fakeBinaries(world: ArchitectWorld, root: string, fake: Fake): string {
   const bin = join(root, 'bin');
@@ -106,12 +116,27 @@ function fakeBinaries(world: ArchitectWorld, root: string, fake: Fake): string {
       }
     }
   });
+  const watch = `echo $PPID > '${join(root, 'watch.pid')}'`;
+  const initdb: Record<string, string> = {
+    'initdb fails': "echo 'fake initdb: refused' >&2\nexit 1",
+    'initdb hangs': [
+      // Two more members of its group: one records the SIGTERM it gets, one ignores it and only SIGKILL ends it.
+      `sh -c 'trap "echo term >> ${join(root, 'term')}; exit 0" TERM; while :; do sleep 1; done' </dev/null >/dev/null 2>&1 &`,
+      `echo $! >> '${servers}'`,
+      `sh -c 'trap "" TERM; while :; do sleep 1; done' </dev/null >/dev/null 2>&1 &`,
+      `echo $! >> '${servers}'`,
+      `echo $$ >> '${servers}'`,
+      'exec sleep 300',
+    ].join('\n'),
+  };
   script(
     join(bin, 'initdb'),
-    fake === 'initdb fails'
-      ? "echo 'fake initdb: refused' >&2\nexit 1"
-      : 'while [ $# -gt 0 ]; do case $1 in -D) D=$2; shift 2;; *) shift;; esac; done\nmkdir -p "$D"',
+    `${watch}\n${
+      initdb[fake] ??
+      'while [ $# -gt 0 ]; do case $1 in -D) D=$2; shift 2;; *) shift;; esac; done\nmkdir -p "$D"'
+    }`,
   );
+  const slow = fake === 'slow start' ? `touch '${join(root, 'starting')}'; sleep 2; ` : '';
   const stop =
     fake === 'refuses to stop'
       ? "echo 'fake pg_ctl: will not stop' >&2; exit 1"
@@ -119,10 +144,11 @@ function fakeBinaries(world: ArchitectWorld, root: string, fake: Fake): string {
   script(
     join(bin, 'pg_ctl'),
     [
+      watch,
       'for last; do :; done',
       'while [ $# -gt 0 ]; do case $1 in -D) D=$2; shift 2;; *) shift;; esac; done',
       'case $last in',
-      `  start) sleep 300 </dev/null >/dev/null 2>&1 & echo $! > "$D/postmaster.pid"; echo $! >> '${servers}' ;;`,
+      `  start) ${slow}sleep 300 </dev/null >/dev/null 2>&1 & echo $! > "$D/postmaster.pid"; echo $! >> '${servers}' ;;`,
       `  stop) ${stop} ;;`,
       'esac',
     ].join('\n'),
@@ -164,16 +190,19 @@ function slowStartBinaries(root: string): string {
 
 // A test process as Stryker runs one: it loads the support code itself and starts its own server, so whatever the
 // support code spawns descends from it. Its options come from its environment, an event loop held from 60 ms after
-// the call if one is asked. It prints one line, the server or the failure, then waits.
+// the call if one is asked. It prints one line, the server or the failure, then waits; SIGTERM ends its run.
 const TEST_PROCESS = [
   "import { register } from 'tsx/esm/api';",
   'register();',
-  "const { startServer } = await import('./features/support/pg-server.ts');",
+  "const support = await import('./features/support/pg-server.ts');",
+  // The end of a run: AfterAll's disposal of the servers a watchdog left (./postgres.ts), then the exit.
+  "process.on('SIGTERM', () => { try { support.disposeAbandoned?.(); } finally { process.exit(0); } });",
   "const options = JSON.parse(process.env.AOS_PG_TEST_OPTIONS ?? '{}');",
   "const hold = Number(process.env.AOS_PG_TEST_HOLD_MS ?? '0');",
-  'const starting = startServer(options);',
-  'if (hold > 0) setTimeout(() => { const s = Date.now(); while (Date.now() - s < hold) {} }, 60);',
   "const say = (value) => process.stdout.write(JSON.stringify(value) + '\\n');",
+  "if (process.env.AOS_PG_TEST_ANNOUNCE === '1') say({ asking: true });",
+  'const starting = support.startServer(options);',
+  'if (hold > 0) setTimeout(() => { const s = Date.now(); while (Date.now() - s < hold) {} }, 60);',
   'try {',
   '  const server = await starting;',
   "  say({ dir: server.dir, pgCtl: server.bin('pg_ctl') });",
@@ -259,13 +288,32 @@ const FAULTS: Record<string, { fake: Fake; options?: (root: string) => object; h
     fake: 'stops',
     options: (root) => ({ watchdog: fakeWatchdog(root, 'process.exit(3);') }),
   },
-  'a watchdog that never connects': {
+  'a watchdog that ends without a report': {
     fake: 'stops',
-    options: (root) => ({ watchdog: fakeWatchdog(root, 'process.exit(0);'), connectWithinMs: 500 }),
+    options: (root) => ({ watchdog: fakeWatchdog(root, 'process.exit(0);') }),
   },
   'an initdb that fails': { fake: 'initdb fails' },
-  'its event loop held for 1000 ms while the watchdog connects': { fake: 'stops', holdMs: 1_000 },
+  'an initdb that hangs, bound to 1 second': {
+    fake: 'initdb hangs',
+    options: () => ({ initdbWithinMs: 1_000, readyWithinMs: 5_000 }),
+  },
+  'its event loop held for 1000 ms while the watchdog reports': { fake: 'stops', holdMs: 1_000 },
 };
+
+/** A launcher as ../support/pg-watchdog.mjs `launch` is, that stays alive 3 s after it started the real watch. */
+function lingeringLauncher(root: string): string {
+  const watchdog = fileURLToPath(new URL('../support/pg-watchdog.mjs', import.meta.url));
+  return fakeWatchdog(
+    root,
+    [
+      "import { spawn } from 'node:child_process';",
+      `spawn(process.execPath, [${JSON.stringify(watchdog)}, 'watch', process.argv[3], String(process.pid)], {`,
+      "  detached: true, stdio: ['ignore', 'ignore', 'ignore', 3],",
+      '}).unref();',
+      'setTimeout(() => process.exit(0), 3000);',
+    ].join('\n'),
+  );
+}
 
 function fakeWatchdog(root: string, body: string): string {
   const path = join(root, 'fake-watchdog.mjs');
@@ -305,8 +353,233 @@ Then('the test process reports the failure {word} naming its directory', functio
   this.state['failedDir'] = dir;
 });
 
-Then('the directory of the failed start is kept', function () {
-  assert.equal(existsSync(stored<string>(this, 'failedDir')), true);
+Then('the test process reports the failure {word} and made no directory', function (code: string) {
+  const started = stored<Started>(this, 'started');
+  assert.ok(started.failed !== undefined, `the start did not fail: ${JSON.stringify(started)}`);
+  assert.equal(started.failed.code, code, started.failed.message);
+  assert.equal(started.failed.dir, null, started.failed.message);
+  assert.deepEqual(serverDirectories(stored<string>(this, 'root')), []);
+});
+
+const pidsIn = (path: string): number[] =>
+  existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean).map(Number) : [];
+
+Then(
+  'within 5 seconds the hung initdb, the rest of its group, the watchdog and the directory are gone',
+  { timeout: 10_000 },
+  async function () {
+    const root = stored<string>(this, 'root');
+    const dir = stored<string>(this, 'failedDir');
+    const hung = pidsIn(join(root, 'fake-servers'));
+    const watch = pidsIn(join(root, 'watch.pid'));
+    assert.equal(hung.length, 3, 'the fake initdb did not record its group');
+    assert.equal(watch.length, 1, 'the fake initdb did not record its watchdog');
+    const left = () => [...hung, ...watch].filter(alive);
+    const deadline = Date.now() + 5_000;
+    while ((left().length > 0 || existsSync(dir)) && Date.now() < deadline) await sleep(100);
+    assert.deepEqual(left(), [], 'processes of the start are still running');
+    assert.equal(existsSync(dir), false, `${dir} still exists`);
+    assert.match(readFileSync(join(root, 'term'), 'utf8'), /term/, 'its group was not sent SIGTERM first');
+  },
+);
+
+/** The processes whose command line names `text`, other than the one asking (`pgrep -f`, exit 1: none). */
+function processesNaming(text: string): number[] {
+  try {
+    return execFileSync('pgrep', ['-f', text], { encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean)
+      .map(Number)
+      .filter((pid) => pid !== process.pid);
+  } catch {
+    return [];
+  }
+}
+
+Given('a test process that starts a fake server', function () {
+  const root = scenarioRoot(this);
+  const bin = fakeBinaries(this, root, 'stops');
+  spawnOwner(this, root, { PG_BIN: bin });
+});
+
+Given('a test process whose launcher lingers 3 seconds after it starts the watchdog', function () {
+  const root = scenarioRoot(this);
+  const bin = fakeBinaries(this, root, 'stops');
+  const options = { watchdog: lingeringLauncher(root) };
+  spawnOwner(this, root, { PG_BIN: bin, AOS_PG_TEST_OPTIONS: JSON.stringify(options) });
+});
+
+When(
+  'the test process is killed with its descendants and its group while its watchdog is still a child of the launcher',
+  { timeout: 30_000 },
+  async function () {
+    const owner = stored<ChildProcess>(this, 'owner');
+    const deadline = Date.now() + 25_000;
+    const watchUnderOwner = () =>
+      descendants(owner.pid as number).some((child) => command(child).includes('pg-watchdog.mjs watch'));
+    while (!watchUnderOwner()) {
+      assert.ok(Date.now() < deadline, 'the watchdog never ran under the launcher');
+      assert.equal(owner.exitCode, null, 'the test process ended');
+      await sleep(10);
+    }
+    // Long enough for a watchdog that did not wait to leave the launcher to make its directory and run initdb.
+    await sleep(500);
+    assert.ok(watchUnderOwner(), 'the launcher ended before the kill');
+    await killTree(owner);
+  },
+);
+
+/** The command line of a process, or '' once it is gone. */
+function command(pid: number): string {
+  try {
+    return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
+  } catch {
+    return '';
+  }
+}
+
+Given('a test process that announces it asks for a fake server', function () {
+  const root = scenarioRoot(this);
+  const bin = fakeBinaries(this, root, 'stops');
+  this.state['announced'] = firstLine(spawnOwner(this, root, { PG_BIN: bin, AOS_PG_TEST_ANNOUNCE: '1' }));
+});
+
+When(
+  'the test process is killed with its descendants and its group as soon as it asks for its server',
+  { timeout: 30_000 },
+  async function () {
+    const announced = await stored<Promise<{ asking?: boolean }>>(this, 'announced');
+    assert.equal(announced.asking, true, `the test process printed ${JSON.stringify(announced)}`);
+    await killTree(stored<ChildProcess>(this, 'owner'));
+  },
+);
+
+/** Kills a process with its descendants, the list first, then its group: node_modules/tree-kill/index.js. */
+async function killTree(owner: ChildProcess): Promise<void> {
+  const pid = owner.pid as number;
+  const exited = once(owner, 'exit');
+  for (const target of [...descendants(pid), pid]) {
+    try {
+      process.kill(target, 'SIGKILL');
+    } catch {
+      // gone since the list was made
+    }
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // no member of the group is left
+  }
+  await exited;
+}
+
+When(
+  'the test process is killed with its descendants and its group as soon as its launcher runs',
+  { timeout: 30_000 },
+  async function () {
+    const owner = stored<ChildProcess>(this, 'owner');
+    const pid = owner.pid as number;
+    const exited = once(owner, 'exit');
+    const command = (child: number): string => {
+      try {
+        return execFileSync('ps', ['-o', 'command=', '-p', String(child)], { encoding: 'utf8' });
+      } catch {
+        return '';
+      }
+    };
+    const deadline = Date.now() + 25_000;
+    while (!descendants(pid).some((child) => command(child).includes('pg-watchdog.mjs launch'))) {
+      assert.ok(Date.now() < deadline, 'the launcher of the watchdog never ran');
+      assert.equal(owner.exitCode, null, 'the test process ended');
+      await sleep(2);
+    }
+    for (const target of [...descendants(pid), pid]) {
+      try {
+        process.kill(target, 'SIGKILL');
+      } catch {
+        // gone since the list was made
+      }
+    }
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // no member of the group is left
+    }
+    await exited;
+  },
+);
+
+Then(
+  'within 5 seconds no server directory is left and no process of its start runs',
+  { timeout: 10_000 },
+  async function () {
+    const root = stored<string>(this, 'root');
+    const deadline = Date.now() + 5_000;
+    const left = () => [...serverDirectories(root), ...processesNaming(root).map(String)];
+    while (left().length > 0 && Date.now() < deadline) await sleep(100);
+    assert.deepEqual(left(), [], 'a server directory or a process of the start is left');
+  },
+);
+
+Given(
+  'a test process whose watchdog is killed while its pg_ctl starts a fake server',
+  { timeout: 60_000 },
+  async function () {
+    const root = scenarioRoot(this);
+    const bin = fakeBinaries(this, root, 'slow start');
+    const owner = spawnOwner(this, root, { PG_BIN: bin });
+    const line = firstLine(owner);
+    const deadline = Date.now() + 50_000;
+    while (!existsSync(join(root, 'starting'))) {
+      assert.ok(Date.now() < deadline, 'the fake pg_ctl never started');
+      await sleep(10);
+    }
+    const [watch] = pidsIn(join(root, 'watch.pid'));
+    assert.ok(watch !== undefined, 'the fake pg_ctl did not record its watchdog');
+    process.kill(watch, 'SIGKILL');
+    this.state['started'] = await line;
+  },
+);
+
+When('its fake server has started and the test process ends its run', { timeout: 20_000 }, async function () {
+  const dir = stored<string>(this, 'failedDir');
+  const deadline = Date.now() + 10_000;
+  while (!(Number(pidFile(dir)[0]) > 0)) {
+    assert.ok(Date.now() < deadline, 'the fake server never started');
+    await sleep(50);
+  }
+  this.state['serverPid'] = Number(pidFile(dir)[0]);
+  const owner = stored<ChildProcess>(this, 'owner');
+  const exited = once(owner, 'exit');
+  owner.kill('SIGTERM');
+  await exited;
+});
+
+Then(
+  'within 5 seconds its fake server is gone and its directory is removed',
+  { timeout: 10_000 },
+  async function () {
+    const pid = stored<number>(this, 'serverPid');
+    const dir = stored<string>(this, 'failedDir');
+    const deadline = Date.now() + 5_000;
+    while ((alive(pid) || existsSync(dir)) && Date.now() < deadline) await sleep(100);
+    assert.equal(alive(pid), false, `the fake server ${pid} is still running`);
+    assert.equal(existsSync(dir), false, `${dir} still exists`);
+  },
+);
+
+// `ipcs -m` as each system prints it, recorded: macOS (this machine, 1 December 2026) and Linux (util-linux, the
+// ubuntu-24.04 runners of the gate). The text is given by the scenario.
+Given('a recorded `ipcs -m` of {word}:', function (system: string, text: string) {
+  this.state['ipcs'] = { system, text };
+});
+
+Then('its shared memory ids are {string}', function (ids: string) {
+  const { text } = stored<{ text: string }>(this, 'ipcs');
+  assert.deepEqual(
+    segmentIds(text),
+    ids.split(',').map((id) => id.trim()),
+  );
 });
 
 Then('the failure holds what initdb wrote', function () {
@@ -504,10 +777,10 @@ Given('a directory {string} holding a data directory {string}', function (dirSpe
   this.state['guard'] = { bin, dir, data };
 });
 
-When('the watchdog is run on it', { timeout: 20_000 }, async function () {
+When('the watchdog is asked to dispose of it', { timeout: 20_000 }, async function () {
   const { bin, dir, data } = stored<{ bin: string; dir: string; data: string }>(this, 'guard');
   const watchdog = fileURLToPath(new URL('../support/pg-watchdog.mjs', import.meta.url));
-  const child = spawn(process.execPath, [watchdog, 'watch', bin, data, dir], {
+  const child = spawn(process.execPath, [watchdog, 'dispose', bin, data, dir], {
     cwd: stored<string>(this, 'root'),
     stdio: 'ignore',
   });
@@ -530,9 +803,7 @@ Given('a shared server whose start fails with {word}', async function (code: str
   const support = await import('../support/pg-server.js');
   let calls = 0;
   const failure = () =>
-    code === 'Error'
-      ? new Error('scenario')
-      : new support.ServerStartError(code as never, '/nowhere', 'scenario');
+    code === 'Error' ? new Error('scenario') : new support.ServerStartError(code as never, null, 'scenario');
   this.state['shared'] = support.shareServer(async () => {
     calls += 1;
     throw failure();

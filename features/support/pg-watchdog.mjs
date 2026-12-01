@@ -1,163 +1,227 @@
 // Watchdog of a disposable PostgreSQL server (features/support/pg-server.ts). Usage:
-//   node pg-watchdog.mjs launch  <bin dir> <data dir> <temp dir>   starts the watch below, then ends
-//   node pg-watchdog.mjs watch   <bin dir> <data dir> <temp dir>   connects to its owner, starts the server, reports
-//   node pg-watchdog.mjs dispose <bin dir> <data dir> <temp dir>   stops the server, removes the directory once it is gone
+//   node pg-watchdog.mjs launch  <bin dir>                    starts the watch below on its own fd 3, then ends
+//   node pg-watchdog.mjs watch   <bin dir> <launcher pid>      makes the directory, starts the server, reports on fd 3
+//   node pg-watchdog.mjs dispose <bin dir> <data dir> <temp dir>  stops the server, removes the directory once it is gone
 // Exit codes: 0 the directory is removed (or the launcher started the watch), 1 a server still runs in it and the
 // directory is kept, 2 refused (not a disposable server directory, or an unknown mode).
 //
 // The server's lifetime is bound to the process that asked for it: Stryker kills its test-runner workers, so the
 // AfterAll hook never runs, and each orphan server keeps one SysV shared memory segment (macOS: kern.sysv.shmmni=32).
 //
-// The watch owns the whole life of the server. It runs initdb and `pg_ctl start -w` itself and reports the outcome to
-// its owner, one line of JSON on the connection below: {"ready":true}, or {"failed":<code>,"message":<what failed>}.
-// So no initdb, pg_ctl or postmaster ever descends from the test process. Stryker kills a worker with every process
-// that descends from it, found by parent (node_modules/tree-kill/index.js: `pgrep -P` on macOS, `ps --ppid` on Linux),
-// and a replay run is killed with its process group. While `pg_ctl start -w` runs, the postmaster is the child of
-// pg_ctl: until 1 December 2026 pg_ctl was the test process's child, the kill took the starting postmaster with it, and
-// its SysV segment stayed behind with nothing left to reclaim it (review of fix/pg-watchdog-tree-kill, N2).
+// The watch owns the whole life of the server, its directory included: it makes the directory, runs initdb and
+// `pg_ctl start -w` itself, and reports to its owner, one line of JSON each on the channel below: {"dir":<path>}, then
+// {"ready":true} or {"failed":<code>,"message":<what failed>}. So nothing of the server descends from the test process.
+// Stryker kills a worker with every process that descends from it, found by parent (node_modules/tree-kill/index.js:
+// `pgrep -P` on macOS, `ps --ppid` on Linux), and a replay run is killed with its process group. Until 1 December 2026
+// the test process ran pg_ctl, the starting postmaster was its descendant, and the kill left its segment behind.
 //
-// How the watch knows its owner is gone: it holds a connection to a Unix socket the owner listens on, in the
-// directory of the server, and the owner writes nothing on it. The kernel closes the owner's end when the owner ends,
-// however it ends, and the watch sees its connection close. No process identifier is polled. A close during the start
-// does not interrupt it: the watch waits for initdb or pg_ctl to give their own result, never starts the server once
-// the owner is gone, and then disposes of what the start left.
+// The channel is a socket pair: the owner spawns the launcher with a pipe on fd 3, the launcher hands its end to the
+// watch as the watch's fd 3, and ends (child_process stdio: node_modules/@types/node/child_process.d.ts). The owner
+// holds the other end and writes nothing on it; the kernel closes it when the owner ends, however it ends, and the
+// watch sees the close. Nothing is made on disk before the watch exists and has left the owner's descendants: it makes
+// the directory only once its parent is no longer the launcher, so a kill before that leaves nothing, and nothing the
+// watch starts is ever a descendant of the owner.
 //
-// Why the watch survives the kill of its owner: `launch` starts it detached (a session and a group of its own) and
-// ends, so the watch has lost its parent before the owner goes on, and no walk from the owner finds it; initdb and
-// pg_ctl are its children, in its group.
+// Every command the watch runs (initdb, pg_ctl) runs in a process group of its own, under a bound: past it the group
+// gets SIGTERM, so that a backend releases its segment, then SIGKILL after KILL_GRACE_MS. A close of the owner during
+// the start does not interrupt it: the watch waits for the command's own result, or for its bound, never starts the
+// server once the owner is gone, and then disposes of what the start left.
 //
 // What supervises the watch: nothing. A watch killed by a hand of its own (SIGKILL by a person or a cleanup tool)
-// leaves its server running and its directory in place (docs/testing.md, `@postgres`).
+// leaves its server and directory to the AfterAll of its owner (pg-server.ts, stopServerSync and disposeAbandoned), and
+// to nobody if the owner dies too (docs/testing.md, `@postgres`).
 //
 // Plain JavaScript on purpose: it is spawned with `node`, with nothing to compile or load.
-import { execFile, spawn } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
-import { connect } from 'node:net';
-import { userInfo } from 'node:os';
-import { basename, isAbsolute, join, normalize } from 'node:path';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { Socket } from 'node:net';
+import { tmpdir, userInfo } from 'node:os';
+import { basename, isAbsolute, join, normalize, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
-// How long pg_ctl waits for the server to accept connections (pg_ctl -t, its default made explicit), how long a server
-// is given to stop, and how often a stop is tried again.
+// The bounds of a start, whose sum (DETACH_WITHIN_MS + INITDB_WITHIN_MS + START_WITHIN_S + START_BACKSTOP_MS) is the
+// 115 s the owner waits (pg-server.ts, READY_WITHIN_MS): how long the watch waits to leave the launcher, how long
+// initdb is given (AOS_PG_INITDB_WITHIN_MS may set it), how long pg_ctl waits for the server to accept connections
+// (pg_ctl -t), and the bound past pg_ctl's own after which its group is signalled.
+const DETACH_WITHIN_MS = 5_000;
+const INITDB_WITHIN_MS = 40_000;
 const START_WITHIN_S = 60;
+const START_BACKSTOP_MS = 10_000;
+// How long a server is given to stop, how often a stop is tried again, and the grace between SIGTERM and SIGKILL.
 const STOP_WITHIN_MS = 60_000;
 const EVERY_MS = 250;
-// The socket of the owner, in the directory of the server (features/support/pg-server.ts, OWNER_SOCKET).
-const OWNER_SOCKET = 'owner.sock';
+const KILL_GRACE_MS = 2_000;
 // The most of a failed command's output that a report carries.
 const REPORT_TAIL = 2_000;
 // macOS: without a locale, postmaster becomes multithreaded at startup and `pg_ctl start` fails ("set LC_ALL").
 const ENV = { ...process.env, LC_ALL: 'C' };
-const run = promisify(execFile);
 
-const [mode, bin, data, dir] = process.argv.slice(2);
-// Never act on a directory that is not a disposable server directory: an absolute, normalised path whose last
-// segment is one of mkdtemp's `aos-pg-`, the data directory directly under it, binaries named by an absolute path.
-const disposable =
-  Boolean(bin && data && dir) &&
-  isAbsolute(bin) &&
-  isAbsolute(dir) &&
-  normalize(dir) === dir &&
-  basename(dir).startsWith('aos-pg-') &&
-  data === join(dir, 'data');
-if (!disposable) process.exit(2);
+const [mode, bin, ...rest] = process.argv.slice(2);
+if (!bin || !isAbsolute(bin)) process.exit(2);
 const pgCtl = join(bin, 'pg_ctl');
 
 if (mode === 'launch') {
-  // child_process.spawn options detached and stdio, subprocess.unref(): node_modules/@types/node/child_process.d.ts.
-  spawn(process.execPath, [fileURLToPath(import.meta.url), 'watch', bin, data, dir], {
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'watch', bin, String(process.pid)], {
     detached: true,
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'ignore', 3],
   }).unref();
 } else if (mode === 'watch') {
-  watch();
+  watch(Number(rest[0]));
 } else if (mode === 'dispose') {
-  process.exit(await dispose());
+  const [data, dir] = rest;
+  // Never act on a directory that is not a disposable server directory: an absolute, normalised path whose last
+  // segment is one of mkdtemp's `aos-pg-`, and the data directory directly under it.
+  const disposable =
+    Boolean(data && dir) &&
+    isAbsolute(dir) &&
+    normalize(dir) === dir &&
+    basename(dir).startsWith('aos-pg-') &&
+    data === join(dir, 'data');
+  if (!disposable) process.exit(2);
+  process.exit(await dispose(dir));
 } else {
   process.exit(2);
 }
 
-function watch() {
+function watch(launcher) {
   let ownerGone = false;
-  let starting = Promise.resolve();
-  // net.connect(path), 'connect', 'close' (emitted after an error too): node_modules/@types/node/net.d.ts. An owner
-  // already gone refuses the connection: a close before any start, and nothing to start.
-  const owner = connect(join(dir, OWNER_SOCKET));
+  let dir = null;
+  // net.Socket({ fd }), 'close' after 'end': node_modules/@types/node/net.d.ts.
+  const owner = new Socket({ fd: 3, readable: true, writable: true });
+  const say = (value) => {
+    if (!ownerGone) owner.write(`${JSON.stringify(value)}\n`);
+  };
+  const starting = (async () => {
+    if (!(await detached(launcher, () => ownerGone)))
+      return say({ failed: 'WATCHDOG_NOT_DETACHED', message: '' });
+    if (ownerGone) return;
+    dir = resolve(mkdtempSync(join(tmpdir(), 'aos-pg-')));
+    say({ dir });
+    const report = await start(dir, () => ownerGone);
+    if (report !== null) say(report);
+  })().catch((error) => say({ failed: 'WATCHDOG_FAILED', message: String(error?.message ?? error) }));
   owner.on('error', () => {});
-  owner.once('connect', () => {
-    starting = start(() => ownerGone).then((report) => {
-      if (report !== null && !ownerGone) owner.write(`${JSON.stringify(report)}\n`);
-    });
-  });
+  owner.resume();
   owner.once('close', async () => {
     ownerGone = true;
     await starting;
-    process.exit(await dispose());
+    process.exit(dir === null ? 0 : await dispose(dir));
   });
 }
 
-/** initdb, then `pg_ctl start -w`, each awaited to its own end; null when the owner left before the server started. */
-async function start(gone) {
-  try {
-    await run(
-      join(bin, 'initdb'),
-      ['-D', data, '-U', userInfo().username, '--auth=trust', '-E', 'UTF8', '--no-locale'],
-      { env: ENV },
-    );
-  } catch (error) {
-    return { failed: 'INITDB_FAILED', message: tail(error) };
+/** Whether this process has left its launcher (its parent is another), within DETACH_WITHIN_MS. */
+async function detached(launcher, gone) {
+  const since = Date.now();
+  while (process.ppid === launcher) {
+    if (gone() || Date.now() - since > DETACH_WITHIN_MS) return false;
+    await sleep(10);
   }
+  return true;
+}
+
+/** initdb, then `pg_ctl start -w`, each to its own end or its bound; null when the owner left before the start. */
+async function start(dir, gone) {
+  const data = join(dir, 'data');
+  const initdbWithinMs = Number(process.env.AOS_PG_INITDB_WITHIN_MS) || INITDB_WITHIN_MS;
+  // -N: no fsync of a cluster that is thrown away.
+  const initdb = await runBounded(
+    join(bin, 'initdb'),
+    ['-D', data, '-U', userInfo().username, '--auth=trust', '-E', 'UTF8', '--no-locale', '-N'],
+    initdbWithinMs,
+  );
+  if (initdb.timedOut) {
+    return {
+      failed: 'INITDB_TIMED_OUT',
+      message: `initdb did not end within ${initdbWithinMs} ms: its group was signalled`,
+    };
+  }
+  if (initdb.code !== 0) return { failed: 'INITDB_FAILED', message: initdb.stderr };
   if (gone()) return null;
   const log = join(dir, 'postgres.log');
-  try {
-    // Local connections only, trusted: no TCP socket is ever opened (listen_addresses='').
-    await run(
-      pgCtl,
-      [
-        '-D',
-        data,
-        '-w',
-        '-t',
-        String(START_WITHIN_S),
-        '-l',
-        log,
-        '-o',
-        `-c listen_addresses='' -c unix_socket_directories='${dir}' -c fsync=off`,
-        'start',
-      ],
-      { env: ENV },
-    );
-  } catch (error) {
-    return { failed: 'PG_CTL_START_FAILED', message: `${tail(error)}\n${logTail(log)}`.trim() };
+  // Local connections only, trusted: no TCP socket is ever opened (listen_addresses='').
+  const options = `-c listen_addresses='' -c unix_socket_directories='${dir}' -c fsync=off`;
+  const started = await runBounded(
+    pgCtl,
+    ['-D', data, '-w', '-t', String(START_WITHIN_S), '-l', log, '-o', options, 'start'],
+    START_WITHIN_S * 1_000 + START_BACKSTOP_MS,
+  );
+  // pg_ctl's own bound (-t) and ours are both a time, not a failure of the server: a next start may hold.
+  if (started.timedOut || /did not start in time/.test(started.stderr)) {
+    return { failed: 'PG_CTL_TIMED_OUT', message: `${started.stderr}\n${logTail(log)}`.trim() };
   }
+  if (started.code !== 0)
+    return { failed: 'PG_CTL_START_FAILED', message: `${started.stderr}\n${logTail(log)}`.trim() };
   return { ready: true };
+}
+
+/**
+ * Runs a command in a process group of its own (spawn detached: setsid) to its end, or past `withinMs` signals the
+ * whole group, SIGTERM then SIGKILL after KILL_GRACE_MS, and resolves only once both were sent.
+ */
+function runBounded(file, args, withinMs) {
+  return new Promise((done) => {
+    const child = spawn(file, args, { env: ENV, detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    let timedOut = false;
+    let closed = false;
+    let killed = false;
+    let code = null;
+    const finish = () => {
+      if (closed && (!timedOut || killed)) done({ code, stderr: stderr.trim(), timedOut });
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      signalGroup(child.pid, 'SIGTERM');
+      setTimeout(() => {
+        signalGroup(child.pid, 'SIGKILL');
+        killed = true;
+        finish();
+      }, KILL_GRACE_MS);
+    }, withinMs);
+    child.stderr.setEncoding('utf8').on('data', (chunk) => {
+      stderr = (stderr + chunk).slice(-REPORT_TAIL);
+    });
+    child.once('error', (error) => {
+      stderr = String(error.message);
+    });
+    child.once('close', (exit) => {
+      clearTimeout(timer);
+      code = exit;
+      closed = true;
+      finish();
+    });
+  });
+}
+
+function signalGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    // the group is gone
+  }
 }
 
 /**
  * Stops the server of the directory until its process has ended, and removes the directory only then. A server that
  * does not stop within STOP_WITHIN_MS keeps its directory: removing it would leave a server nobody can find. Called
- * once no start is running: a directory without postmaster.pid then holds no server.
+ * once no start of the watch is running: a directory without postmaster.pid then holds no server.
  */
-async function dispose() {
+async function dispose(dir) {
+  const data = join(dir, 'data');
   const since = Date.now();
   let seen = null;
   for (;;) {
-    seen = serverPid() ?? seen;
-    if (seen === null || !alive(seen)) return remove();
-    try {
-      await run(pgCtl, ['-D', data, '-m', 'immediate', '-w', 'stop'], { env: ENV });
-    } catch {
-      // not stopped, or stopped by another hand: the next look tells
-    }
-    if (!alive(seen)) return remove();
+    seen = serverPid(data) ?? seen;
+    if (seen === null || !alive(seen)) return remove(dir);
+    await runBounded(pgCtl, ['-D', data, '-m', 'immediate', '-w', 'stop'], STOP_WITHIN_MS);
+    if (!alive(seen)) return remove(dir);
     if (Date.now() - since > STOP_WITHIN_MS) return 1;
     await sleep(EVERY_MS);
   }
 }
 
-function remove() {
+function remove(dir) {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     return 0;
@@ -167,7 +231,7 @@ function remove() {
 }
 
 /** The pid on the first line of postmaster.pid (PostgreSQL documentation, "The Database Cluster"), or null. */
-function serverPid() {
+function serverPid(data) {
   try {
     const pid = Number(readFileSync(join(data, 'postmaster.pid'), 'utf8').split('\n')[0]);
     return Number.isInteger(pid) && pid > 0 ? pid : null;
@@ -183,12 +247,6 @@ function alive(pid) {
   } catch (error) {
     return error.code === 'EPERM';
   }
-}
-
-/** The end of what a failed command wrote (execFile's error carries stderr): node_modules/@types/node/child_process.d.ts. */
-function tail(error) {
-  const text = String(error?.stderr || error?.message || error).trim();
-  return text.slice(-REPORT_TAIL);
 }
 
 function logTail(log) {

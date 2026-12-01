@@ -1,21 +1,22 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer, type Socket } from 'node:net';
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir, userInfo } from 'node:os';
+import type { Socket } from 'node:net';
+import { existsSync, realpathSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BINARIES = ['initdb', 'pg_ctl', 'createdb'] as const;
 const WATCHDOG = fileURLToPath(new URL('./pg-watchdog.mjs', import.meta.url));
-// The socket of the owner in the directory of a server (./pg-watchdog.mjs, OWNER_SOCKET).
-const OWNER_SOCKET = 'owner.sock';
-// How long the watchdog is given to connect, and to report its start: more than initdb and pg_ctl's own bound
-// (./pg-watchdog.mjs, START_WITHIN_S), less than the 120 s of the hook that asks for a server (./postgres.ts).
-const CONNECT_WITHIN_MS = 30_000;
-const READY_WITHIN_MS = 100_000;
-// The connections of the watchdogs of this process: a reference, so that none is collected and closed before it ends.
+// One deadline for the whole start, counted from the spawn of the launcher: the sum of the watchdog's own bounds
+// (./pg-watchdog.mjs: DETACH_WITHIN_MS + INITDB_WITHIN_MS + START_WITHIN_S + START_BACKSTOP_MS). The hook that asks for
+// a server (./postgres.ts) allows it and createdb.
+const READY_WITHIN_MS = 115_000;
+// The channels of the watchdogs of this process: a reference, so that none is collected and closed before it ends.
 const held: Socket[] = [];
+// The servers whose watchdog ended during their start: nobody else will stop them (disposeAbandoned).
+const abandoned: { readonly dir: string; readonly binDir: string }[] = [];
+const TIMEOUT = Symbol('timeout');
 
 export interface Server {
   readonly dir: string;
@@ -28,34 +29,53 @@ export interface Server {
 export interface StartOptions {
   readonly binDir?: string;
   readonly watchdog?: string;
-  readonly connectWithinMs?: number;
   readonly readyWithinMs?: number;
+  readonly initdbWithinMs?: number;
 }
 
 /**
  * Why a start failed. INITDB_FAILED and PG_CTL_START_FAILED are the server's own failures, reported by the watchdog:
- * the next start would fail the same way. The others are failures of the watch around it, and a next start may hold.
+ * the next start would fail the same way. The others are failures of the watch around it, or a time (initdb's bound,
+ * pg_ctl's -t or ours, the owner's deadline), and a next start may hold.
  */
 export type StartFailure =
   | 'WATCHDOG_LAUNCH_FAILED'
-  | 'WATCHDOG_NOT_CONNECTED'
   | 'WATCHDOG_ENDED'
+  | 'WATCHDOG_NOT_DETACHED'
+  | 'WATCHDOG_FAILED'
   | 'WATCHDOG_REPORT_INVALID'
   | 'NOT_READY_IN_TIME'
   | 'INITDB_FAILED'
-  | 'PG_CTL_START_FAILED';
+  | 'INITDB_TIMED_OUT'
+  | 'PG_CTL_START_FAILED'
+  | 'PG_CTL_TIMED_OUT';
 
 const SERVER_FAILURES: ReadonlySet<StartFailure> = new Set(['INITDB_FAILED', 'PG_CTL_START_FAILED']);
+const REPORTED: ReadonlySet<string> = new Set([
+  'WATCHDOG_NOT_DETACHED',
+  'WATCHDOG_FAILED',
+  'INITDB_FAILED',
+  'INITDB_TIMED_OUT',
+  'PG_CTL_START_FAILED',
+  'PG_CTL_TIMED_OUT',
+]);
+
+/** What becomes of the directory after a failure, as the code and the directory say. */
+function fate(code: StartFailure, dir: string | null): string {
+  if (dir === null) return 'No directory was made.';
+  if (code === 'WATCHDOG_ENDED') {
+    return `The watchdog ended during the start: ${dir} and any server started in it are left to disposeAbandoned (AfterAll of this process).`;
+  }
+  return `The watchdog stops any server left in ${dir} and removes the directory once none runs in it, else keeps it.`;
+}
 
 export class ServerStartError extends Error {
   constructor(
     readonly code: StartFailure,
-    readonly dir: string,
+    readonly dir: string | null,
     detail: string,
   ) {
-    super(
-      `@postgres ${code}: ${detail}. Directory ${dir}: the watchdog removes it once no server runs in it, else keeps it.`,
-    );
+    super(`@postgres ${code}: ${detail}. ${fate(code, dir)}`);
   }
 
   /** The server itself failed to start, not the watch around it. */
@@ -83,10 +103,10 @@ function binaryDirectory(): string {
 
 /**
  * Starts a disposable server whose lifetime is bound to this process. A detached watchdog (./pg-watchdog.mjs) owns the
- * whole life of the server: it runs initdb and pg_ctl itself, so nothing of the server descends from this process,
- * reports the outcome over a connection this process holds, and, once this process is gone, however it ended, stops
- * the server and removes its directory when no server runs in it any more. After the launcher is spawned this
- * process never removes the directory itself: a failure names it.
+ * whole life of the server: it makes its directory, runs initdb and pg_ctl itself, so nothing of the server descends
+ * from this process, reports on a channel this process holds (a socket pair on the launcher's fd 3, handed to the
+ * watch), and, once this process is gone, however it ended, stops the server and removes its directory when no
+ * server runs in it any more. This process makes nothing on disk and removes nothing: a failure names the directory.
  */
 export async function startServer(options: StartOptions = {}): Promise<Server> {
   const binDir = options.binDir ?? binaryDirectory();
@@ -94,112 +114,104 @@ export async function startServer(options: StartOptions = {}): Promise<Server> {
   for (const name of BINARIES) {
     if (!existsSync(bin(name))) throw new Error(`@postgres: ${bin(name)} not found (PG_BIN=${binDir})`);
   }
-  const dir = mkdtempSync(join(tmpdir(), 'aos-pg-'));
-  const data = join(dir, 'data');
-  // net.createServer, server.listen(path), events.once with a signal: node_modules/@types/node/net.d.ts, events.d.ts.
-  const listener = createServer();
-  try {
-    listener.listen(join(dir, OWNER_SOCKET));
-    await once(listener, 'listening');
-  } catch (error) {
-    // Nothing was spawned: the directory is this process's alone.
-    listener.close();
-    rmSync(dir, { recursive: true, force: true });
-    throw error;
-  }
-  // The wait for the watchdog's connection is armed before the watchdog exists, with no await in between: a
-  // connection accepted while this process is busy is never emitted without a listener (review, N1).
-  const connectWithinMs = options.connectWithinMs ?? CONNECT_WITHIN_MS;
-  const connected = once(listener, 'connection', { signal: AbortSignal.timeout(connectWithinMs) });
-  connected.catch(() => {});
-  const launcher = spawn(process.execPath, [options.watchdog ?? WATCHDOG, 'launch', binDir, data, dir], {
-    stdio: 'ignore',
-    env: PG_ENV,
+  const withinMs = options.readyWithinMs ?? READY_WITHIN_MS;
+  const deadline = Date.now() + withinMs;
+  const env =
+    options.initdbWithinMs === undefined
+      ? PG_ENV
+      : { ...PG_ENV, AOS_PG_INITDB_WITHIN_MS: String(options.initdbWithinMs) };
+  // stdio 'pipe' at index 3: a socket pair, readable and writable from here (child_process.d.ts, subprocess.stdio).
+  const launcher = spawn(process.execPath, [options.watchdog ?? WATCHDOG, 'launch', binDir], {
+    stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
+    env,
   });
+  const channel = launcher.stdio[3] as Socket;
+  // Read from now on: a line written while this process is busy waits in the stream.
+  const lines = lineReader(channel);
+  let dir: string | null = null;
+  const fail = (code: StartFailure, detail: string) => new ServerStartError(code, dir, detail);
   try {
     const [code] = (await once(launcher, 'exit')) as [number | null];
-    if (code !== 0) {
-      throw new ServerStartError(
-        'WATCHDOG_LAUNCH_FAILED',
-        dir,
-        `the launcher of the watchdog ended with ${code}`,
-      );
+    if (code !== 0) throw fail('WATCHDOG_LAUNCH_FAILED', `the launcher of the watchdog ended with ${code}`);
+    for (;;) {
+      const line = await lines.next(deadline);
+      if (line === TIMEOUT)
+        throw fail('NOT_READY_IN_TIME', `the watchdog did not report within ${withinMs} ms`);
+      if (line === null) {
+        if (dir !== null) abandoned.push({ dir, binDir });
+        throw fail('WATCHDOG_ENDED', 'the channel of the watchdog closed before it reported');
+      }
+      const value = parse(line);
+      if (dir === null && typeof value.dir === 'string') {
+        dir = value.dir;
+        continue;
+      }
+      if (dir !== null && value.ready === true) break;
+      if (typeof value.failed === 'string' && REPORTED.has(value.failed)) {
+        throw fail(value.failed as StartFailure, String(value.message ?? ''));
+      }
+      throw fail('WATCHDOG_REPORT_INVALID', `the watchdog reported ${JSON.stringify(line)}`);
     }
-    const watched = await connected.then(
-      ([socket]) => socket as Socket,
-      () => {
-        throw new ServerStartError(
-          'WATCHDOG_NOT_CONNECTED',
-          dir,
-          `the watchdog did not connect within ${connectWithinMs} ms`,
-        );
-      },
-    );
-    watched.on('error', () => {});
-    held.push(watched);
-    try {
-      await report(watched, dir, options.readyWithinMs ?? READY_WITHIN_MS);
-    } catch (error) {
-      // The close tells the watchdog to dispose of what its start left.
-      watched.destroy();
-      throw error;
-    }
-    // Held for the life of this process, and keeping nothing alive: only the end of the process closes it.
-    watched.unref();
-  } finally {
-    listener.close();
+  } catch (error) {
+    // The close tells the watchdog to dispose of what its start left.
+    channel.destroy();
+    throw error;
   }
+  // Held for the life of this process, and keeping nothing alive: only the end of the process closes it.
+  held.push(channel.unref());
   return { dir, socketDir: dir, bin, user: userInfo().username };
 }
 
-/** The first line the watchdog writes: {"ready":true}, or {"failed":<code>,"message":<what failed>}. */
-function report(socket: Socket, dir: string, withinMs: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let text = '';
-    const end = (error?: ServerStartError) => {
-      clearTimeout(timer);
-      socket.off('data', onData).off('close', onClose);
-      if (error === undefined) resolve();
-      else reject(error);
-    };
-    const timer = setTimeout(
-      () =>
-        end(
-          new ServerStartError('NOT_READY_IN_TIME', dir, `the watchdog did not report within ${withinMs} ms`),
-        ),
-      withinMs,
-    );
-    const onClose = () =>
-      end(
-        new ServerStartError('WATCHDOG_ENDED', dir, 'the watchdog closed its connection before it reported'),
-      );
-    const onData = (chunk: string) => {
-      text += chunk;
-      const newline = text.indexOf('\n');
-      if (newline < 0) return;
-      end(outcome(text.slice(0, newline), dir));
-    };
-    socket.setEncoding('utf8').on('data', onData).once('close', onClose);
-  });
+function parse(line: string): { dir?: unknown; ready?: unknown; failed?: unknown; message?: unknown } {
+  try {
+    const value: unknown = JSON.parse(line);
+    return typeof value === 'object' && value !== null ? value : {};
+  } catch {
+    return {};
+  }
 }
 
-function outcome(line: string, dir: string): ServerStartError | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    parsed = undefined;
-  }
-  const value = (parsed ?? {}) as { ready?: unknown; failed?: unknown; message?: unknown };
-  if (value.ready === true) return undefined;
-  if (value.failed === 'INITDB_FAILED' || value.failed === 'PG_CTL_START_FAILED') {
-    return new ServerStartError(value.failed, dir, String(value.message ?? ''));
-  }
-  return new ServerStartError(
-    'WATCHDOG_REPORT_INVALID',
-    dir,
-    `the watchdog reported ${JSON.stringify(line)}`,
-  );
+/** The lines of a stream, each awaited until a deadline: the line, null once the stream closed, or TIMEOUT. */
+function lineReader(stream: Socket): { next: (deadline: number) => Promise<string | null | typeof TIMEOUT> } {
+  let text = '';
+  let closed = false;
+  const waiting: (() => void)[] = [];
+  const wake = () => {
+    for (const resume of waiting.splice(0)) resume();
+  };
+  stream
+    .setEncoding('utf8')
+    .on('data', (chunk: string) => {
+      text += chunk;
+      wake();
+    })
+    .on('error', () => {})
+    .once('close', () => {
+      closed = true;
+      wake();
+    });
+  return {
+    async next(deadline) {
+      for (;;) {
+        const newline = text.indexOf('\n');
+        if (newline >= 0) {
+          const line = text.slice(0, newline);
+          text = text.slice(newline + 1);
+          return line;
+        }
+        if (closed) return null;
+        const left = deadline - Date.now();
+        if (left <= 0) return TIMEOUT;
+        await new Promise<void>((resume) => {
+          const timer = setTimeout(resume, left);
+          waiting.push(() => {
+            clearTimeout(timer);
+            resume();
+          });
+        });
+      }
+    },
+  };
 }
 
 /**
@@ -238,6 +250,27 @@ export function stopServerSync(server: Server): void {
     const status = (error as { status?: number | null }).status;
     throw new Error(
       `@postgres: the server of ${server.dir} did not stop (dispose exit ${status}): its directory is kept`,
+    );
+  }
+}
+
+/**
+ * Stops the servers whose watchdog ended during their start (WATCHDOG_ENDED), by the same rule (./postgres.ts,
+ * AfterAll). Bound: a server whose pg_ctl is still starting when this runs, without its postmaster.pid yet, is not
+ * seen, and its directory is removed under it; pg_ctl gives up within START_WITHIN_S (./pg-watchdog.mjs).
+ */
+export function disposeAbandoned(): void {
+  const kept: string[] = [];
+  for (const { dir, binDir } of abandoned.splice(0)) {
+    try {
+      stopServerSync({ dir, socketDir: dir, user: '', bin: (name) => join(binDir, name) });
+    } catch {
+      kept.push(dir);
+    }
+  }
+  if (kept.length > 0) {
+    throw new Error(
+      `@postgres: servers left by a watchdog that ended did not stop; directories kept: ${kept.join(', ')}`,
     );
   }
 }

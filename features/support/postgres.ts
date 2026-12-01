@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { After, AfterAll, Before } from '@cucumber/cucumber';
-import { PG_ENV, shareServer, startServer, stopServerSync } from './pg-server.js';
+import { disposeAbandoned, PG_ENV, shareServer, startServer, stopServerSync } from './pg-server.js';
 import type { ArchitectWorld } from './world.js';
 
 // Before / After / AfterAll with { tags, timeout }: lib/support_code_library_builder/types.d.ts.
@@ -14,7 +14,8 @@ const run = promisify(execFile);
 const shared = shareServer(() => startServer());
 let databases = 0;
 
-Before({ tags: '@postgres', timeout: 120_000 }, async function (this: ArchitectWorld) {
+// 130 s: the one deadline of a start (./pg-server.ts, READY_WITHIN_MS, 115 s), then createdb.
+Before({ tags: '@postgres', timeout: 130_000 }, async function (this: ArchitectWorld) {
   const server = await shared.get();
   const name = `scenario_${process.pid}_${++databases}`;
   await run(server.bin('createdb'), ['-h', server.socketDir, '-U', server.user, name], { env: PG_ENV });
@@ -25,7 +26,11 @@ After({ timeout: 30_000 }, async function (this: ArchitectWorld) {
   for (const cleanup of this.cleanups.splice(0).reverse()) await cleanup();
 });
 
-AfterAll({ timeout: 90_000 }, async () => {
+AfterAll({ timeout: 150_000 }, async () => {
   const server = await shared.started();
-  if (server !== undefined) stopServerSync(server);
+  try {
+    if (server !== undefined) stopServerSync(server);
+  } finally {
+    disposeAbandoned();
+  }
 });
