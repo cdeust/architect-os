@@ -32,8 +32,9 @@ function observed(stream: string) {
  * is the operator's `session_limit_seconds`. The reply is the session's result; the served model and the session are
  * those the stream names, one each, never taken from the request. Only a Claude subscription account is served.
  */
-export function claudeSessions(session: StepSession, limitSeconds: number): SubscriptionModelDispatcher {
-  return {
+export const claudeSessions =
+  (session: StepSession) =>
+  (limitSeconds: number): SubscriptionModelDispatcher => ({
     authorize: async (account: SpecAccount) => account.route.provider === 'anthropic',
     async invoke(invocation: SpecInvocation, account: SpecAccount) {
       if (account.route.provider !== 'anthropic') throw Error('SPEC_PROVIDER_UNSUPPORTED');
@@ -63,5 +64,4 @@ export function claudeSessions(session: StepSession, limitSeconds: number): Subs
         session_id,
       };
     },
-  };
-}
+  });

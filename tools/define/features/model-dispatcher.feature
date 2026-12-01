@@ -2,8 +2,9 @@ Feature: The dispatcher of Spec's model requests
 
   The port through which the planning host spends a model turn: `authorize` before a batch, `invoke` for one request.
   Two adapters, as for the Builder port (packages/sandbox/features/builder.feature): recorded answers in memory, and
-  Claude sessions through `spec.json`, here over a session that replays the committed streams of packages/sandbox/fixtures
-  (no subscription).
+  Claude sessions through `spec.json`, here over a session that replays committed streams: those of
+  packages/sandbox/fixtures, and those the real specimen replays recorded under srt behind the host auth proxy
+  (packages/sandbox/specimens/evidence). No subscription.
 
   Scenario Outline: The <adapter> dispatcher answers with the model and the session the session names
     Given the "<adapter>" dispatcher whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"
@@ -16,6 +17,18 @@ Feature: The dispatcher of Spec's model requests
       | Claude  | claude-sonnet-5-5 |
       | memory  | claude-opus-5-5   |
       | Claude  | claude-opus-5-5   |
+
+  Scenario Outline: The Claude dispatcher reads the served model and the session of a real session: <evidence>
+    Given the Claude dispatcher over the stream of the committed replay "<evidence>"
+    When it answers a request for "<model>" on the Claude account "owner"
+    Then the reply is the replay's result from anthropic "<model>" in the replay's one session
+
+    Examples:
+      | evidence                                         | model             |
+      | r5VEcuu.review-anchor.claude-opus-5-5.json       | claude-opus-5-5   |
+      | r252tQQ.build-anchor.claude-sonnet-5-5.json      | claude-sonnet-5-5 |
+      | rXLHvdf.scout-anchor.claude-sonnet-5-5.json      | claude-sonnet-5-5 |
+      | rJEQkQ3.fresh-anchor.claude-sonnet-5-5.json      | claude-sonnet-5-5 |
 
   Scenario Outline: The <adapter> dispatcher serves only a Claude subscription account
     Given the "<adapter>" dispatcher whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"

@@ -34,17 +34,19 @@ const request = (model: string, effort?: string) =>
  * The Claude adapter over a session that writes the committed streams of packages/sandbox/fixtures, in order, with the
  * given exit, as the Claude row of the Builder port contract does (packages/sandbox/features/steps/builder.ts).
  */
-function claude(world: World, files: readonly string[], exitCode: number, stopped: boolean) {
+function claude(world: World, files: readonly string[], exitCode: number, stopped: boolean, given?: string) {
   const calls: unknown[] = [];
-  const stream = files
-    .map((file) => readFileSync(new URL(`../../../../packages/sandbox/fixtures/${file}`, import.meta.url)))
-    .join('\n');
+  const stream =
+    given ??
+    files
+      .map((file) => readFileSync(new URL(`../../../../packages/sandbox/fixtures/${file}`, import.meta.url)))
+      .join('\n');
   const session: StepSession = async (tool, argv, brief, limitSeconds, onOutput) => {
     calls.push({ tool, argv: [...argv], brief, limitSeconds });
     onOutput(Buffer.from(stream));
     return { exitCode, stopped };
   };
-  const make = (limitSeconds: number) => claudeSessions(session, limitSeconds);
+  const make = claudeSessions(session);
   world.state['dispatcher'] = { make, dispatcher: make(600), calls } satisfies Fixture;
 }
 
@@ -149,5 +151,46 @@ Then(
     assert.deepEqual(fixture(this).calls, [
       { tool, argv: argv.split(' '), brief: 'Write the plan as JSON.', limitSeconds },
     ]);
+  },
+);
+
+/** The stream of a committed specimen replay: a real session of the pinned Claude Code under srt, behind the proxy. */
+Given(
+  'the Claude dispatcher over the stream of the committed replay {string}',
+  function (this: World, file: string) {
+    const evidence = JSON.parse(
+      readFileSync(
+        new URL(`../../../../packages/sandbox/specimens/evidence/${file}`, import.meta.url),
+        'utf8',
+      ),
+    ) as { stream: string };
+    const events = evidence.stream
+      .split('\n')
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line) as { type?: string; result?: string; session_id?: string });
+    this.state['replay'] = {
+      result: events.find((event) => event.type === 'result')!.result,
+      sessions: [
+        ...new Set(events.flatMap((event) => (event.session_id === undefined ? [] : [event.session_id]))),
+      ],
+    };
+    claude(this, [], 0, false, evidence.stream);
+  },
+);
+
+Then(
+  "the reply is the replay's result from anthropic {string} in the replay's one session",
+  function (this: World, model: string) {
+    const f = fixture(this);
+    const replay = this.state['replay'] as { result: string; sessions: string[] };
+    assert.equal(f.refusal, undefined);
+    assert.equal(replay.sessions.length, 1);
+    assert.deepEqual(f.reply, {
+      text: replay.result,
+      route: { provider: 'anthropic', model },
+      account: 'owner',
+      billing: 'subscription',
+      session_id: replay.sessions[0],
+    });
   },
 );
