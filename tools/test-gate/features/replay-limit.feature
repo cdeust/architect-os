@@ -161,7 +161,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
 
   Scenario: the workspace replaces a receipt by a rename and leaves no temporary file
     Given a gate repository
-    Then the workspace replaces a receipt, leaving no temporary file
+    Then the workspace replaces a receipt, leaving no temporary file and no open descriptor
 
   Scenario Outline: the workspace that cannot replace a receipt, when <obstacle>, keeps the old one whole
     Given a gate repository
@@ -172,6 +172,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
       | the directory refuses a new file                 | EACCES |
       | a directory holds the name of the temporary file | EEXIST |
       | a link holds the name of the temporary file      | EEXIST |
+      | a dangling link holds the name of the temporary file | EEXIST |
       | a directory holds the name of the receipt        | EISDIR |
 
   Scenario: a replay that stops on an error leaves the receipt of the runs it made

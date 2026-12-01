@@ -473,14 +473,17 @@ Then('no temporary file is left in the reports of the gate repository', function
   assert.deepEqual(temporaryFiles(repo.path('reports')), []);
 });
 
-Then('the workspace replaces a receipt, leaving no temporary file', function () {
+Then('the workspace replaces a receipt, leaving no temporary file and no open descriptor', function () {
   const repo = repository(this);
   const workspace = repo.workspace();
+  // The descriptors of this process (/dev/fd on macOS and Linux): `replace` opens one per call and must close it.
+  const descriptors = readdirSync('/dev/fd').length;
   workspace.replace('reports/receipt/receipt.json', 'first\n');
   assert.equal(repo.read('reports/receipt/receipt.json'), 'first\n');
   workspace.replace('reports/receipt/receipt.json', 'second\n');
   assert.equal(repo.read('reports/receipt/receipt.json'), 'second\n');
   assert.deepEqual(temporaryFiles(repo.path('reports/receipt')), []);
+  assert.equal(readdirSync('/dev/fd').length, descriptors);
 });
 
 Then(
@@ -496,7 +499,7 @@ Then(
     workspace.replace(path, 'old\n');
     // What the call finds at the temporary name before it runs: it did not create it, so it neither writes through it
     // nor removes it.
-    let planted: 'directory' | 'link' | null = null;
+    let planted: 'directory' | 'link' | 'dangling' | null = null;
     if (obstacle === 'the directory refuses a new file') {
       chmodSync(directory, 0o500);
     } else if (obstacle === 'a directory holds the name of the temporary file') {
@@ -507,6 +510,9 @@ Then(
       writeFileSync(outside, 'outside\n');
       symlinkSync(outside, temporary);
       planted = 'link';
+    } else if (obstacle === 'a dangling link holds the name of the temporary file') {
+      symlinkSync(outside, temporary);
+      planted = 'dangling';
     } else {
       assert.equal(obstacle, 'a directory holds the name of the receipt');
       rmSync(file);
@@ -530,6 +536,11 @@ Then(
       assert.ok(lstatSync(temporary).isSymbolicLink());
       assert.equal(readlinkSync(temporary), outside);
       assert.equal(readFileSync(outside, 'utf8'), 'outside\n');
+    }
+    if (planted === 'dangling') {
+      assert.ok(lstatSync(temporary).isSymbolicLink());
+      assert.equal(readlinkSync(temporary), outside);
+      assert.equal(existsSync(outside), false);
     }
     const left = readdirSync(directory).filter((name) => name.endsWith('.tmp'));
     assert.deepEqual(left, planted === null ? [] : [basename(temporary)]);
