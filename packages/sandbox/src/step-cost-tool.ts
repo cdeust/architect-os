@@ -90,10 +90,7 @@ export function runStepCost(deps: StepCostDependencies): number {
 
 /** Un fichier d'un dossier d'étape : son texte, `undefined` s'il manque. */
 function readOptional(path: string): string | undefined {
-  return lstatSync(path, { throwIfNoEntry: false }) === undefined
-    ? undefined
-    : // Stryker disable next-line StringLiteral: équivalent: un Buffer donne le même JSON (`JSON.parse` le lit en texte) et la même empreinte.
-      readFileSync(path, 'utf8');
+  return lstatSync(path, { throwIfNoEntry: false }) === undefined ? undefined : readFileSync(path, 'utf8');
 }
 
 /** Les dossiers réels de `steps/` : les dossiers seulement (un fichier que git ignore à côté n'est pas une étape). */
