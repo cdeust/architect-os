@@ -74,8 +74,14 @@ Feature: Replay admission rejects invalid selection before the independent runne
   Scenario: discovery requires the same original scenario and Gherkin failure step
     Then discovery cannot substitute another original identity or failing step
 
+  Scenario: two RuntimeError mutants whose discovery names the same scenario share its control
+    Then the control of a discovered candidate runs once for two mutants
+
   Scenario: discovery honors the smaller command limit
     Then discovery stops a delayed child at the requested limit
+
+  Scenario: a discovery whose first failure comes after ten seconds is not stopped before the limit of the command
+    Then discovery lets a child that answers after 10200 ms end within 20000 ms
 
   Scenario: a non-zero exit with fully successful steps supplies no discovery witness
     When the replay child returns "non-zero exit after completion"

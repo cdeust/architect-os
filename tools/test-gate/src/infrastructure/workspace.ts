@@ -11,6 +11,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -160,6 +161,39 @@ export class Workspace {
     const file = this.path(path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
+  }
+
+  /**
+   * `write`, atomically: the text goes to a file of its own in the directory of the target, then over the target by a
+   * rename, so a reader and a process that is killed see the old text or the new, never a part. The file of its own,
+   * `<target>.<pid>.tmp`, is created exclusively: a name already taken, by a file, a link (dangling or not) or a
+   * directory, is a refusal (`EEXIST`) that writes nothing through it and removes nothing. A failure after the open (a
+   * write that fails, a rename that fails) leaves the target as it was and removes the temporary file this call created,
+   * and only that one. A process killed between the write and the
+   * rename leaves its temporary file; another process has another pid, and a later call of the same pid in that
+   * directory is refused until it is removed. For the receipts a run rewrites as it goes; every other writer keeps
+   * `write`.
+   */
+  replace(path: string, text: string): void {
+    const file = this.path(path);
+    mkdirSync(dirname(file), { recursive: true });
+    const temporary = `${file}.${process.pid}.tmp`;
+    let created = false;
+    try {
+      // The exclusive open first, then the write to its descriptor: a write that fails after the open (EFBIG, ENOSPC)
+      // still finds `created` set, so the temporary file it left is removed.
+      const descriptor = openSync(temporary, 'wx');
+      created = true;
+      try {
+        writeFileSync(descriptor, text);
+      } finally {
+        closeSync(descriptor);
+      }
+      renameSync(temporary, file);
+    } catch (error) {
+      if (created) rmSync(temporary);
+      throw error;
+    }
   }
 
   append(path: string, text: string): void {
