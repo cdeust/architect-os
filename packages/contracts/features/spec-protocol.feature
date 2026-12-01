@@ -48,7 +48,7 @@ Feature: Spec planning host wire protocol
         "kind": "subagent_batch_result",
         "batch_id": "drafts",
         "responses": [
-          {"invocation_id":"first","raw_text":"é","model_receipt":{"provider":"google","model":"gemini-1.5"}},
+          {"invocation_id":"first","raw_text":"é","model_receipt":{"provider":"google","model":"gemini-1.5","session_id":"s-1"}},
           {"invocation_id":"second","error":"refused"}
         ]
       }
@@ -96,6 +96,25 @@ Feature: Spec planning host wire protocol
       | !draft |
       | draft! |
 
+  Scenario Outline: A receipt names the session it answered in, as Spec bounds it
+    Then a Spec receipt with "<session>" is "<outcome>"
+
+    Examples:
+      | session                        | outcome  |
+      | an empty session               | rejected |
+      | a space in the session         | rejected |
+      | a session of 129 characters    | rejected |
+      | a delete character             | rejected |
+      | a non-ASCII session            | rejected |
+      | a line feed after the session  | rejected |
+      | an exclamation mark            | accepted |
+      | a tilde                        | accepted |
+      | a session of 128 characters    | accepted |
+      | a UUID                         | accepted |
+
+  Scenario: A receipt carries the route and the session, nothing else
+    Then a Spec receipt with an unrecognized field is rejected
+
   Scenario Outline: Keep the producer's PRD context and request size while normalizing its description
     Then a Spec request preserves "<context>" and "<size>" and trims its description
 
@@ -121,6 +140,19 @@ Feature: Spec planning host wire protocol
       | prd_context         | unknown     |
       | request_size        | unbounded   |
 
+  Scenario Outline: Bound each model session of a planning run
+    Then a Spec request takes a session limit of <limit> seconds as "<outcome>"
+
+    Examples:
+      | limit | outcome  |
+      | -1    | rejected |
+      | 0     | rejected |
+      | 1     | accepted |
+      | 7201  | accepted |
+
+  Scenario: A planning request names its session limit as a whole number of seconds
+    Then a Spec request without a session limit is rejected
+
   Scenario Outline: Decode the same exclusive native outcome in a journal and a submitted response
     Then the Spec wire result and persisted receipts both reject the "<case>" native outcome
 
@@ -128,6 +160,7 @@ Feature: Spec planning host wire protocol
       | case              |
       | missing outcome   |
       | missing route     |
+      | missing session   |
       | missing text      |
       | blank text        |
       | blank error       |

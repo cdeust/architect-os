@@ -461,6 +461,18 @@ Then('Step admission refuses a specimen with {string}', function (discrepancy: s
   });
 });
 
+Then(
+  "Step admission admits a receipt whose reviews are by their drafters' provider and other models",
+  function () {
+    const original = subject();
+    const receipt = admittedFixture(original);
+    const proof = receipt.payload;
+    for (const { review } of [proof.define, proof.plan]) review.reviewer.provider = review.drafter.provider;
+    receipt.approved_sha256 = sha(JSON.stringify(proof));
+    assert.equal(requireStepAdmission(receipt, original), receipt.approved_sha256);
+  },
+);
+
 Then('Step admission rejects receipt discrepancy {string}', function (discrepancy: string) {
   const original = subject();
   const receipt = admittedFixture(original);
@@ -481,10 +493,6 @@ Then('Step admission rejects receipt discrepancy {string}', function (discrepanc
       break;
     case 'different Define for Plan':
       proof.plan.define_sha256 = sha('other Define');
-      break;
-    case 'shared review provider':
-      review.reviewer.provider = review.drafter.provider;
-      schemaError = true;
       break;
     case 'shared review model':
       review.reviewer.model = review.drafter.model;

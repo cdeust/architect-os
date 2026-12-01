@@ -1,0 +1,41 @@
+Feature: npm run plan:spec drives Spec planning through the dispatcher port
+
+  The command runs over the stand-in Spec bundle of the planning transport scenarios and the in-memory dispatcher;
+  the entry gives it the Claude dispatcher. The stand-in asks its draft of an OpenAI route, which the dispatcher does
+  not serve: the run ends as the producer decides, without a model turn. A reviewed run is resumed from a journal the
+  host itself wrote through the recovery harness of spec-host-recovery; a reviewed run from the start is proven against
+  the real Spec bundle only (docs/define.md, Drive Spec planning).
+
+  Scenario: A run that does not end reviewed prints the producer's outcome and exits 1
+    Given a bound run for the runtime entry check
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
+    And the dispatcher was made for the operator's 600 seconds and was asked no model turn
+
+  Scenario: A resume of a reviewed run prints the outcome and the paths of its two files without the producer
+    Given a bound run for the runtime entry check
+    And a planning session whose host journal holds a run the producer passed
+    When the operator resumes that planning session with plan:spec
+    Then plan:spec exits with 0 and prints the reviewed outcome with the paths of define.json and reviewed-plan.json
+
+  Scenario Outline: plan:spec refuses by name before any model turn: <case>
+    Given a bound run for the runtime entry check
+    When the operator runs plan:spec with "<case>"
+    Then plan:spec exits with <code>, prints nothing and names "<message>"
+
+    Examples:
+      | case                       | code | message                                                                                        |
+      | no argument                | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | an unknown mode            | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | an empty session name      | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | an empty plugin root       | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | no request                 | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | an extra argument          | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | a missing request file     | 2    | SPEC_REQUEST_INVALID                                                                           |
+      | a request that is not JSON | 2    | SPEC_REQUEST_INVALID                                                                           |
+      | a request of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
+      | an answer of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
+      | a substituted bundle       | 2    | SPEC_BUNDLE_MISMATCH                                                                           |
+      | a resume without a journal | 2    | SPEC_RUN_JOURNAL_MISMATCH                                                                      |
+      | no admitted run            | 2    | RUNTIME_ENTRY_REQUIRED                                                                         |
+      | a bundle that exits        | 3    | SPEC_PLANNING_FAILED                                                                           |

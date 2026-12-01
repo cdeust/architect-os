@@ -97,6 +97,24 @@ When('I break a copy of the committed reflect.json with {}', function (defect: s
   this.state['broken'] = broken;
 });
 
+When('I load the committed spec.json', function () {
+  this.state['tool'] = loadTool(join(PKG, 'spec.json'));
+});
+
+When('I break a copy of the committed spec.json with {}', function (defect: string) {
+  const breakIt = DEFECTS[defect];
+  assert.ok(breakIt, `no defect named "${defect}"`);
+  const broken = committed('spec.json');
+  breakIt(broken);
+  this.state['broken'] = broken;
+});
+
+Then('the spec.json auth proxy and command are those of review.json', function () {
+  const { description: _spec, launcherPromptFile: _specPrompt, ...spec } = committed('spec.json');
+  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
+  assert.deepEqual(spec, review);
+});
+
 Then('the reflect.json auth proxy and command are those of review.json', function () {
   const { description: _reflect, launcherPromptFile: _reflectPrompt, ...reflect } = committed('reflect.json');
   const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
