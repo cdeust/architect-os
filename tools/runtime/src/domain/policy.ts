@@ -1,5 +1,7 @@
 // The admission policy, as decoded from tools/runtime/admission.json (the decoder is
-// src/infrastructure/policy-file.ts). Three named environments, each with two floors in bytes.
+// src/infrastructure/policy-file.ts). Three named environments, each with two floors in bytes; the bound of each output
+// channel of a session; how long what runs leave is kept.
+import type { Retention } from '#runtime/domain/retention.js';
 
 /** The environments an installer may name in the marker of a root: exactly these, no default. */
 export const ENVIRONMENTS = ['workstation', 'hosted-runner', 'server'] as const;
@@ -33,10 +35,18 @@ export interface OutputBound {
   readonly review: string;
 }
 
+/** How long what runs leave is kept (src/domain/retention.ts), with why. */
+export interface RetentionPolicy extends Retention {
+  readonly status: ReserveStatus;
+  readonly basis: string;
+  readonly review: string;
+}
+
 export interface AdmissionPolicy {
   readonly version: typeof POLICY_VERSION;
   readonly environments: Readonly<Record<EnvironmentName, Reserve>>;
   readonly outputs: OutputBound;
+  readonly retention: RetentionPolicy;
 }
 
 /** The reserve of a name read from a marker; a name outside the closed list has none. */

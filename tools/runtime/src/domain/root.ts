@@ -29,6 +29,8 @@ export const SHARED_DIRECTORIES: readonly Below[] = [
   ['cache', 'xdg'],
   ['cache', 'node'],
   ['state'],
+  ['state', 'runs'],
+  ['state', 'caches'],
 ];
 
 /** The directories of a run, below `run/<id>`, made in this order once the run is allocated. */

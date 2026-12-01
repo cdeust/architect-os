@@ -213,7 +213,51 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
     Scenario: independent launches overlapping on a freshly marked root all dispatch, each with its own run and its receipt
       When 6 launches of the launcher copy start together on the runtime root, each running the probe
       Then each launch exits with the status of the probe, in its own run directly under the runtime root
-      And each of those runs holds a receipt that names it
+      And each of those runs holds a receipt that names it, or was retired with the record of its end
+
+  Rule: the owner of a run holds it while its command lives; the next admission retires it once released, and nothing else
+
+    # expected because: « Au démarrage, l'hôte retire les exécutions dont le processus propriétaire n'existe plus » (orchestration-fable-5-2.md §14)
+    Scenario: a run whose command ended is retired by the next admission, after the record of its end
+      When a launch of the launcher copy prints its run and ends
+      And another launch of the launcher copy runs
+      Then the ended run is retired, and the record of its end names it with the bytes it left
+      And the later run is in place, held by its owner
+
+    # expected because: the owner is held by a descriptor the kernel tracks, not by a pid: a process that inherited it keeps the run whatever the command did, and the run goes once the last holder ends, whatever pid is reused since
+    Scenario: a background process that inherited the owner keeps the run after its command ended, until it ends too
+      When a launch of the launcher copy leaves a background process that inherited its owner, and ends
+      And another launch of the launcher copy runs
+      Then the ended run is kept, and no record of its end exists
+      When the background process that holds the owner ends
+      And another launch of the launcher copy runs
+      Then the ended run is retired, and the record of its end names it with the bytes it left
+
+    # expected because: « le retrait ne prend que l'identifiant créé par l'hôte » and never follows a link: a link planted in an ended run is removed as itself, and what it pointed to outside the root stays
+    Scenario: links planted in an ended run toward a directory and a file outside the root are removed, and their targets stay
+      When a launch of the launcher copy prints its run and ends
+      And the ended run holds a link to a directory outside the root and a link to a file outside the root
+      And another launch of the launcher copy runs
+      Then the ended run is retired, and the record of its end names it with the bytes it left
+      And what the links pointed to, outside the root, is intact
+
+    # expected because: a run without provenance is kept, whatever its age: one admitted before owners existed has no owner
+    Scenario: a run admitted before owners existed is kept
+      Given the runtime root holds a run admitted before owners existed, with its receipt
+      When another launch of the launcher copy runs
+      Then the ended run is kept, and no record of its end exists
+
+    # expected because: an owner that is not the FIFO the entry made gives no provenance: the run is kept
+    Scenario Outline: an ended run whose owner was replaced by <kind> is kept
+      When a launch of the launcher copy prints its run and ends
+      And the owner of the ended run is replaced by <kind>
+      And another launch of the launcher copy runs
+      Then the ended run is kept, and no record of its end exists
+
+      Examples:
+        | kind           |
+        | a regular file |
+        | a link         |
 
   Rule: the settings of npm the launcher controls have one value each, whatever spelling the caller gave them
 

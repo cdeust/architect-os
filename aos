@@ -5,8 +5,8 @@
 # The one setting is ARCHITECT_OS_RUNTIME_ROOT: an existing physical directory, marked once by its installer
 # (<root>/.architect-os-runtime-root, which names the environment); no default, nothing created in its place. This
 # script checks the grammar, the setting and the host Node, runs the admission (tools/runtime/src/cli.ts) with plain
-# Node, from source, in a clean environment and without stdin, then sets the closed list of locations below and
-# replaces itself with PROGRAM: cwd, argv, stdin, the streams and the exit status are PROGRAM's. Everything it and
+# Node, from source, in a clean environment and without stdin, makes and holds the owner of the run, then sets the
+# closed list of locations below and replaces itself with PROGRAM: cwd, argv, stdin, the streams and the exit status are PROGRAM's. Everything it and
 # PROGRAM create is private to the account (umask 077).
 #
 # PROGRAM is a word that does not begin with `-`. Refusals come in a fixed order: the grammar (USAGE), the setting
@@ -20,7 +20,7 @@
 # tools/runtime/node-locations (where an installer or the runner puts Node) that holds an executable `node`, which
 # must report the version of .nvmrc. A packaged release instead selects its exact digest-pinned binary,
 # prepended to PATH only in that release. It runs admission and the listing of npm settings below. Other programs
-# are started by absolute path: /usr/bin/env and /bin/sh, on macOS and on Linux. PROGRAM is looked up in the caller's
+# are started by absolute path: /usr/bin/env, /bin/sh, /usr/bin/mkfifo and /bin/mv, on macOS and on Linux. PROGRAM is looked up in the caller's
 # PATH (prefixed by the verified runtime bin directory only in a packaged release).
 set -u
 umask 077
@@ -113,6 +113,15 @@ case $run in
   *) fail ;;
 esac
 dir=$root/run/$run
+
+# The owner of the run: a FIFO this shell holds open on descriptor 9, which PROGRAM inherits through the exec below. The
+# kernel keeps it held while PROGRAM, or any process that inherited the descriptor, lives, and releases it when the last
+# of them ends, whatever pid is reused since; a later admission retires the run then (tools/runtime/src/application/
+# sweep.ts). It is made under another name, held, and only then renamed: a run whose owner is visible is always held
+# until its command ends. Descriptor 9 of the caller, if any, is not given to PROGRAM.
+/usr/bin/mkfifo "$dir/owner.new" </dev/null || fail
+exec 9<>"$dir/owner.new" || fail
+/bin/mv "$dir/owner.new" "$dir/owner" </dev/null || fail
 
 # The delivery (tools/deliver) gives git and the client of the forge the XDG_CONFIG_HOME of the caller, where their
 # identity is configured, not the one of the run: it is handed over here, `set:<value>` or `unset`, whatever was

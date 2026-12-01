@@ -48,6 +48,18 @@ Then(
   },
 );
 
+Then(
+  'the runtime retention keeps step states {string} seconds, and the caches npm {string}, xdg {string} and node {string} seconds, provisional, with a basis, and a review that names step 4',
+  function (state: string, npm: string, xdg: string, node: string) {
+    const { retention } = accepted(this);
+    assert.equal(retention.stateSeconds, BigInt(state));
+    assert.deepEqual(retention.cacheSeconds, { npm: BigInt(npm), xdg: BigInt(xdg), node: BigInt(node) });
+    assert.equal(retention.status, 'provisional');
+    assert.ok(retention.basis.trim() !== '');
+    assert.match(retention.review, /step 4/);
+  },
+);
+
 Then('every runtime reserve is provisional, with a basis, and a review that names step 4', function () {
   const policy = accepted(this);
   assert.deepEqual(Object.keys(policy.environments), [...ENVIRONMENTS]);

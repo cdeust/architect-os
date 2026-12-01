@@ -1,6 +1,6 @@
 // The strict decoder of tools/runtime/admission.json. Built-ins only, because it runs before any install: no schema
 // library. Every key is required and no other is accepted; a floor is a canonical positive decimal string of bytes
-// (no sign, no zero, no leading zero, no fraction, no exponent, no space), read as a bigint. A refusal names the first
+// (no sign, no zero, no leading zero, no fraction, no exponent, no space), read as a bigint; so is a duration, in seconds. A refusal names the first
 // offending field, as a path from the top of the file.
 import {
   ENVIRONMENTS,
@@ -8,7 +8,9 @@ import {
   type AdmissionPolicy,
   type OutputBound,
   type Reserve,
+  type RetentionPolicy,
 } from '#runtime/domain/policy.js';
+import { CACHE_NAMES } from '#runtime/domain/retention.js';
 
 /** A refusal carries no policy, so that its reader takes `policy` from either without a test of its own. */
 export type DecodedPolicy =
@@ -16,7 +18,8 @@ export type DecodedPolicy =
   | { readonly ok: false; readonly field: string; readonly policy?: undefined };
 
 const CANONICAL_BYTES = /^[1-9][0-9]*$/;
-const TOP_KEYS = ['description', 'version', 'environments', 'outputs'];
+const TOP_KEYS = ['description', 'version', 'environments', 'outputs', 'retention'];
+const RETENTION_KEYS = ['stateSeconds', 'cacheSeconds', 'status', 'basis', 'review'];
 const RESERVE_KEYS = ['rootFloorBytes', 'homeFloorBytes', 'status', 'basis', 'review'];
 const OUTPUT_KEYS = ['maxBytesPerChannel', 'status', 'basis', 'review'];
 
@@ -68,6 +71,22 @@ function outputs(value: unknown): OutputBound {
   return { maxBytesPerChannel, status: 'provisional', basis, review };
 }
 
+function retention(value: unknown): RetentionPolicy {
+  const row = record(value, '$.retention', RETENTION_KEYS);
+  const stateSeconds = bytes(row['stateSeconds'], '$.retention.stateSeconds');
+  const caches = record(row['cacheSeconds'], '$.retention.cacheSeconds', CACHE_NAMES);
+  const [npm, xdg, node] = CACHE_NAMES;
+  const cacheSeconds = {
+    [npm]: bytes(caches[npm], `$.retention.cacheSeconds.${npm}`),
+    [xdg]: bytes(caches[xdg], `$.retention.cacheSeconds.${xdg}`),
+    [node]: bytes(caches[node], `$.retention.cacheSeconds.${node}`),
+  };
+  if (row['status'] !== 'provisional') throw new Offending('$.retention.status');
+  const basis = text(row['basis'], '$.retention.basis');
+  const review = text(row['review'], '$.retention.review');
+  return { stateSeconds, cacheSeconds, status: 'provisional', basis, review };
+}
+
 function policyOf(value: unknown): AdmissionPolicy {
   const top = record(value, '$', TOP_KEYS);
   text(top['description'], '$.description');
@@ -82,6 +101,7 @@ function policyOf(value: unknown): AdmissionPolicy {
       [server]: reserve(rows[server], `$.environments.${server}`),
     },
     outputs: outputs(top['outputs']),
+    retention: retention(top['retention']),
   };
 }
 

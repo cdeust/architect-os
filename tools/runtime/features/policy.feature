@@ -11,6 +11,7 @@ Feature: The admission policy tools/runtime/admission.json (a descriptive file: 
     And the runtime reserve of "server" has a root floor of "68719476736" bytes and a home floor of "17179869184" bytes
     And every runtime reserve is provisional, with a basis, and a review that names step 4
     And the runtime output bound is "67108864" bytes per channel, provisional, with a basis, and a review that names step 4
+    And the runtime retention keeps step states "2592000" seconds, and the caches npm "2592000", xdg "2592000" and node "604800" seconds, provisional, with a basis, and a review that names step 4
 
   Scenario Outline: a copy of the runtime admission policy with <path> set to <value> is rejected at <field>
     Given a copy of the committed runtime admission policy
@@ -29,6 +30,18 @@ Feature: The admission policy tools/runtime/admission.json (a descriptive file: 
       | outputs.status                               | "measured"    | $.outputs.status                              |
       | outputs.basis                                | " "           | $.outputs.basis                               |
       | outputs.review                               | 1             | $.outputs.review                              |
+      | retention                                    | null          | $.retention                                   |
+      | retention.extra                              | 1             | $.retention.extra                             |
+      | retention.stateSeconds                       | "0"           | $.retention.stateSeconds                      |
+      | retention.stateSeconds                       | 2592000       | $.retention.stateSeconds                      |
+      | retention.cacheSeconds                       | []            | $.retention.cacheSeconds                      |
+      | retention.cacheSeconds.yarn                  | "1"           | $.retention.cacheSeconds.yarn                 |
+      | retention.cacheSeconds.npm                   | "1.5"         | $.retention.cacheSeconds.npm                  |
+      | retention.cacheSeconds.xdg                   | "-1"          | $.retention.cacheSeconds.xdg                  |
+      | retention.cacheSeconds.node                  | "01"          | $.retention.cacheSeconds.node                 |
+      | retention.status                             | "measured"    | $.retention.status                            |
+      | retention.basis                              | ""            | $.retention.basis                             |
+      | retention.review                             | " "           | $.retention.review                            |
       | description                                  | ""            | $.description                                 |
       | description                                  | " "           | $.description                                 |
       | description                                  | 1             | $.description                                 |
@@ -81,6 +94,15 @@ Feature: The admission policy tools/runtime/admission.json (a descriptive file: 
       | outputs.status                          | $.outputs.status                            |
       | outputs.basis                           | $.outputs.basis                             |
       | outputs.review                          | $.outputs.review                            |
+      | retention                               | $.retention                                 |
+      | retention.stateSeconds                  | $.retention.stateSeconds                    |
+      | retention.cacheSeconds                  | $.retention.cacheSeconds                    |
+      | retention.cacheSeconds.npm              | $.retention.cacheSeconds.npm                |
+      | retention.cacheSeconds.xdg              | $.retention.cacheSeconds.xdg                |
+      | retention.cacheSeconds.node             | $.retention.cacheSeconds.node               |
+      | retention.status                        | $.retention.status                          |
+      | retention.basis                         | $.retention.basis                           |
+      | retention.review                        | $.retention.review                          |
 
   Scenario Outline: a copy of the runtime admission policy without <missing> and with <path> set to <value> is rejected at the missing key, judged before any value
     Given a copy of the committed runtime admission policy

@@ -30,6 +30,8 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
         | /mnt/aos/cache/xdg                                |
         | /mnt/aos/cache/node                               |
         | /mnt/aos/state                                    |
+        | /mnt/aos/state/runs                               |
+        | /mnt/aos/state/caches                             |
         | /mnt/aos/run/r000001                              |
         | /mnt/aos/run/r000001/tmp                          |
         | /mnt/aos/run/r000001/npm-logs                     |
@@ -75,6 +77,13 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
         }
 
         """
+
+    # expected because: « Au démarrage, l'hôte retire les exécutions dont le processus propriétaire n'existe plus » (§14): the admission sweeps before it measures, then records the creation of the caches it makes
+    Scenario: an admission retires a released run before it measures, and records the creation of the caches it makes
+      Given the janitor of the admission at "/mnt/aos" holds the released run "rended1" and the directories of the records
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission admits the run "r000001"
+      And the janitor of the admission retired "/mnt/aos/run/rended1" and recorded the creation of the caches "npm xdg node"
 
     Scenario: the shared directories found in place are kept, and a second admission allocates another run beside the first
       Given the memory runtime path "/mnt/aos/run/rkept01" is a directory on device 7
