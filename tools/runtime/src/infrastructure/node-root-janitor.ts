@@ -52,9 +52,14 @@ function sameRoot(root: string, identity: DirectoryIdentity): boolean {
   return top?.isDirectory() === true && top.dev === identity.device && top.ino === identity.inode;
 }
 
-const ownAccount = (stats: BigIntStats): boolean => stats.uid === BigInt(process.getuid!());
-
 export class NodeRootJanitor implements RootJanitor {
+  private readonly account: bigint;
+
+  /** `account`: the user an owner FIFO must belong to; this process's by default, another one in a scenario. */
+  constructor(account: number = process.getuid!()) {
+    this.account = BigInt(account);
+  }
+
   names(root: string, device: bigint, below: Below): readonly string[] | undefined {
     const path = pathOf(root, below);
     if (path === undefined) return undefined;
@@ -72,7 +77,12 @@ export class NodeRootJanitor implements RootJanitor {
     if (path === undefined) return 'unknown';
     try {
       const stats = entry(path);
-      if (stats?.isFIFO() !== true || stats.dev !== device || !ownAccount(stats) || !physical(dirname(path)))
+      if (
+        stats?.isFIFO() !== true ||
+        stats.dev !== device ||
+        stats.uid !== this.account ||
+        !physical(dirname(path))
+      )
         return 'unknown';
       // A FIFO opened for writing without blocking: it opens when a process holds it for reading, and fails with
       // ENXIO when none does. Nothing is written; the descriptor is closed at once.

@@ -31,6 +31,7 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     Then the code tool fails with the sandbox error "OUTPUT_TOO_LARGE" "OUTPUT_TOO_LARGE: sortie de la session au-delà de 4096 octets"
     And the sandbox was stopped
     And the host was given exactly the admitted output bound on <channel>
+    And both streams of the host are still open, and take a line after the session
     And the proxy was revoked then closed
 
     Examples:
@@ -46,6 +47,7 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     Then the code tool exits with 0
     And the drain was scheduled once for 5000 milliseconds
     And the code tool stdout is "kept "
+    And both streams of the host are still open, and take a line after the session
 
   Scenario: in a terminal, the session runs in the terminal and a signal exit gives 1
     Given a code tool session with the session token "tok" and the arguments "-c"

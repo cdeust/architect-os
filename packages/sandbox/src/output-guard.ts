@@ -69,9 +69,8 @@ export function outputGuard(secrets: readonly string[], maxBytes: number): Outpu
       given += out.length;
       return out;
     }
+    // Plus rien n'est donné ensuite : `push` et `end` le vérifient avant tout.
     overflowed = true;
-    held = Buffer.alloc(0);
-    given = maxBytes;
     return out.subarray(0, room);
   };
 

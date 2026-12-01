@@ -53,6 +53,7 @@ function start(world: RuntimeWorld, adapter: string): void {
       identity: { device: stats.dev, inode: stats.ino },
       janitor: new NodeRootJanitor(),
     } satisfies JanitorFixture;
+    world.state['janitorOtherAccount'] = new NodeRootJanitor(process.getuid!() + 1);
   } else {
     assert.equal(adapter, 'memory');
     const identity = { device: 7n, inode: 2n };
@@ -249,3 +250,37 @@ Then('every operation of the janitor refuses the path {string}', function (path:
   assert.equal(f.janitor.rename(f.root, f.identity, below, ['run', 'r9']), false);
   assert.equal(f.janitor.rename(f.root, f.identity, ['run', 'r1'], below), false);
 });
+
+Then(
+  "with another device than the root's, every operation of the janitor refuses {string}",
+  function (path: string) {
+    const f = fixture(this);
+    const below = split(path);
+    const other = f.identity.device + 1n;
+    const elsewhere = { device: other, inode: f.identity.inode };
+    assert.equal(f.janitor.names(f.root, other, below), undefined);
+    assert.equal(f.janitor.owner(f.root, other, [...below, 'owner']), 'unknown');
+    assert.equal(f.janitor.size(f.root, other, below), undefined);
+    assert.equal(f.janitor.read(f.root, other, [...below, 'a'], 10), undefined);
+    assert.equal(f.janitor.create(f.root, other, ['state', 'runs', 'x.json'], 'x'), 'failed');
+    assert.equal(f.janitor.remove(f.root, elsewhere, below, []), false);
+    assert.equal(f.janitor.rename(f.root, elsewhere, below, ['run', 'r2']), false);
+    // The owner, on the right device, is released: only the device refused it.
+    assert.equal(f.janitor.owner(f.root, f.identity.device, [...below, 'owner']), 'released');
+  },
+);
+
+Then(
+  'nothing of the janitor goes through the link {string} to {string}',
+  function (link: string, name: string) {
+    const f = fixture(this);
+    const device = f.identity.device;
+    assert.equal(f.janitor.names(f.root, device, [link]), undefined);
+    assert.equal(f.janitor.read(f.root, device, [link, name], 10), undefined);
+    assert.equal(f.janitor.create(f.root, device, [link, 'new.json'], 'x'), 'failed');
+    assert.equal(f.janitor.size(f.root, device, [link]), undefined);
+    assert.equal(f.janitor.remove(f.root, f.identity, [link, name], []), false);
+    assert.equal(f.janitor.rename(f.root, f.identity, [link, name], ['moved.json']), false);
+    assert.equal(f.janitor.owner(f.root, device, [link, name]), 'unknown');
+  },
+);

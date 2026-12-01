@@ -101,6 +101,14 @@ export class MemoryRootJanitor implements RootJanitor {
     return true;
   }
 
+  /** Whether an ancestor of `path` below the root is a link. */
+  private throughLink(path: string): boolean {
+    const parts = path.slice(this.root.length + 1).split('/');
+    for (let depth = 1; depth < parts.length; depth++)
+      if (this.nodes.get(`${this.root}/${parts.slice(0, depth).join('/')}`)?.kind === 'link') return true;
+    return false;
+  }
+
   private children(path: string): string[] {
     const prefix = `${path}/`;
     return [...this.nodes.keys()]
@@ -176,7 +184,8 @@ export class MemoryRootJanitor implements RootJanitor {
 
   private removeEntry(path: string, device: bigint, last: readonly string[]): boolean {
     const node = this.nodes.get(path);
-    if (node === undefined) return true;
+    // Nothing there: removed, unless the path goes through a link, which the host would follow to find something.
+    if (node === undefined) return !this.throughLink(path);
     if (!this.physical(path)) return false;
     if (this.stuck.has(path)) return false;
     if (node.kind === 'directory') {

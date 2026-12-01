@@ -9,7 +9,6 @@ import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Readable, Transform, Writable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
@@ -127,11 +126,25 @@ async function piped(
       overflowed = true;
       void sandbox.stop();
     });
+  /**
+   * Une sortie, par son garde, vers le flux de l'hôte, qui n'est ici ni fermé ni détruit : il est à l'hôte, qui y écrit
+   * encore après la session (`pipe`, pas `pipeline`, qui détruit tous les flux sur une erreur). Résolu quand le garde a
+   * tout donné, ou quand la sortie est fermée avant sa fin (la vidange plus bas).
+   */
+  const channel = (source: Readable, host: Writable): Promise<void> => {
+    const guard = guarded();
+    source.pipe(guard).pipe(host, { end: false });
+    return new Promise((done) => {
+      guard.once('end', done);
+      // Une sortie en erreur ou détruite avant sa fin ne donne plus rien ; ce que le garde gardait n'est pas donné.
+      source.on('error', () => undefined);
+      source.once('close', () => {
+        if (!source.readableEnded) done();
+      });
+    });
+  };
   deps.stdin.pipe(sandbox.stdin);
-  const channels = [
-    pipeline(sandbox.stdout, guarded(), deps.stdout, { end: false }),
-    pipeline(sandbox.stderr, guarded(), deps.stderr, { end: false }),
-  ];
+  const channels = [channel(sandbox.stdout, deps.stdout), channel(sandbox.stderr, deps.stderr)];
   const exit = await sandbox.exited;
   // Les deux canaux sont vidés jusqu'à leur fin, ce que le garde garde encore compris, avant que l'issue soit rendue ;
   // un descendant sorti du groupe qui les tiendrait ouverts ne retient pas l'hôte au-delà de `DRAIN_MS` : ils sont

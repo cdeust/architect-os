@@ -141,3 +141,36 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     When the janitor removes "run/r1", "admission.json" last
     Then the janitor removal failed
     And the root holds the file "run/r1/admission.json" reading "{}"
+
+  Scenario Outline: <adapter>: given another device than the root's, every operation refuses, and nothing is removed
+    Given a root janitor of the <adapter> over a root holding the file "run/r1/a" reading "x"
+    And that root holds the directory "state/runs"
+    And that root holds an owner FIFO "run/r1/owner" that a process lets go
+    Then with another device than the root's, every operation of the janitor refuses "run/r1"
+    And the root holds the file "run/r1/a" reading "x"
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  Scenario Outline: <adapter>: below a link to a directory, nothing is read, created, counted or removed through it
+    Given a root janitor of the <adapter> over a root holding the file "real/a.json" reading "x"
+    And that root holds a link "state" to the directory "real"
+    Then nothing of the janitor goes through the link "state" to "a.json"
+    And the root holds the file "real/a.json" reading "x"
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  Scenario Outline: <adapter>: an owner FIFO of another account is unknown
+    Given a root janitor of the <adapter> over a root holding the directory "run/r1"
+    And that root holds an owner FIFO "run/r1/owner" of another account, that nobody holds
+    Then the janitor finds the owner "run/r1/owner" unknown
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |

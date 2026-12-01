@@ -1,8 +1,11 @@
 // The admission of a run (docs/design/orchestration-fable-5-2.md §14, « Un seul lieu d'écriture »), in a fixed order so
 // that a refusal is reproducible: the setting, the policy, the root, its marker, the environment the marker names, the
-// two filesystems, the shared directories as they are found, and only then a write. Every refusal comes before the
-// first write but one, a setup that fails once it has begun: it dispatches nothing, and the run this admission
-// allocated is removed when it is still the one it made (the port's `discardRun`); no other run, no shared directory.
+// sweep of what the runtime recorded (application/sweep.ts, which never refuses), the two filesystems, the shared
+// directories as they are found, and only then the writes of the setup. The sweep is the one thing that may write or
+// remove before a refusal: it runs once the root is proven the marked one, and before the floors, so that a root filled
+// by abandoned runs is not refused for ever. A setup that fails once it has begun dispatches nothing, and the run this
+// admission allocated is removed when it is still the one it made (the port's `discardRun`); no other run, no shared
+// directory.
 import { absentCaches, recordCaches, sweep } from '#runtime/application/sweep.js';
 import type { RootJanitor } from '#runtime/domain/janitor.js';
 import { readMarker, type MarkerReading } from '#runtime/domain/marker.js';

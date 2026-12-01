@@ -245,6 +245,17 @@ Then('the drain was scheduled once for {int} milliseconds', function (ms: number
   );
 });
 
+Then('both streams of the host are still open, and take a line after the session', async function () {
+  const s = session(this);
+  for (const stream of [s.deps.stdout, s.deps.stderr]) {
+    assert.equal(stream.destroyed, false);
+    assert.equal(stream.writableEnded, false);
+    await new Promise<void>((done, fail) =>
+      stream.write('after\n', (error) => (error ? fail(error) : done())),
+    );
+  }
+});
+
 Then('the sandbox was stopped', function () {
   assert.equal(session(this).stopped, true);
 });
