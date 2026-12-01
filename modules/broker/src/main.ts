@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import type { Readable, Writable } from 'node:stream';
 import type { Relay } from '@architect-os/sandbox';
 import { BrokerService } from './application/broker-service.js';
+import { RequestCounts, SpendBound } from './domain/bounds.js';
 import { TokenTable } from './domain/tokens.js';
 import { loadBrokerConfig, type BrokerConfig } from './infrastructure/config.js';
 import { readKeyFile } from './infrastructure/key-file.js';
@@ -29,13 +30,20 @@ export async function start(
   port = config.port,
 ): Promise<StartedBroker> {
   readKeyFile(config.keyFile);
-  const service = new BrokerService(new TokenTable());
+  const service = new BrokerService(
+    new TokenTable(),
+    new SpendBound(config.bounds),
+    new RequestCounts(config.bounds.requestsPerToken),
+  );
   // The channel opens after the listener, which reports each answer on it: no answer is relayed before a token is
   // granted, and a token is granted over the channel.
   let channel: Awaited<ReturnType<typeof openChannel>>;
   const relay = await startBrokerRelay(
     config,
-    (key) => service.authorize(key),
+    {
+      authorize: (key) => service.authorize(key),
+      bound: (key, path, body) => service.admit(key, path, body),
+    },
     (record) => channel.notify(record),
     port,
   );

@@ -46,7 +46,7 @@ const DRIVER = [
   'sys.exit(ns["main"]())',
 ].join('\n');
 
-function runResolver(workflow: string, refusal: string): Ended {
+function runResolver(workflow: string, refusal: string, driver = DRIVER, pullRequest = ''): Ended {
   const dir = mkdtempSync(join(tmpdir(), 'after-merge-'));
   try {
     const event = join(dir, 'event.json');
@@ -55,7 +55,7 @@ function runResolver(workflow: string, refusal: string): Ended {
     writeFileSync(event, '{}');
     writeFileSync(output, '');
     writeFileSync(source, resolverSource(workflow));
-    const run = spawnSync('python3', ['-c', DRIVER, source], {
+    const run = spawnSync('python3', ['-c', driver, source], {
       encoding: 'utf8',
       env: {
         PATH: process.env['PATH'] ?? '',
@@ -65,6 +65,7 @@ function runResolver(workflow: string, refusal: string): Ended {
         GH_TOKEN: 't',
         GITHUB_OUTPUT: output,
         REFUSAL: refusal,
+        PULL_REQUEST: pullRequest,
       },
     });
     return { code: run.status, out: run.stdout, err: run.stderr, outputs: readFileSync(output, 'utf8') };
@@ -110,6 +111,46 @@ Then('its only job after the resolver runs for a pull request number alone', fun
   const closer = text(this).split('\n  close-issues:\n')[1]?.split('\n    runs-on:')[0];
   assert.ok(closer?.includes("needs.resolve.outputs.pr_number != ''"), 'close-issues runs without a number');
   assert.equal(text(this).match(/^ {4}needs:/gm)?.length, 1);
+});
+
+/**
+ * Runs main() of the resolver with the real resolve() and its checks of the pull request, on a source run and a pull
+ * request given here: the two readers of the event are replaced, and the client of GitHub refuses every call with a
+ * named failure, so a pull request that passes its checks of state ends at the first call (the read of the review),
+ * and no call leaves the host.
+ */
+const PR_DRIVER = [
+  'import json, os, sys',
+  'ns = {"__name__": "resolver_scenario"}',
+  'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
+  'class NoAPI:',
+  '    def __init__(self, _token):',
+  '        pass',
+  '    def request(self, *_):',
+  '        raise ns["PostMergeError"]("the scenario answers no call of GitHub")',
+  '    def records(self, *_):',
+  '        raise ns["PostMergeError"]("the scenario answers no call of GitHub")',
+  'ns["GitHub"] = NoAPI',
+  'ns["_source_run"] = lambda *_: {"head_sha": "0" * 40}',
+  'ns["_pull_request"] = lambda *_: (7, {"number": 7, **json.loads(os.environ["PULL_REQUEST"])})',
+  'sys.exit(ns["main"]())',
+].join('\n');
+
+When('its resolver meets the pull request {string}', function (pullRequest: string) {
+  this.state['resolver'] = { refusal: '', ended: runResolver(text(this), '', PR_DRIVER, pullRequest) };
+});
+
+Then('the resolver of that pull request waits with the notice {string}', function (notice: string) {
+  assert.deepEqual(ended(this).ended, {
+    code: 0,
+    out: `::notice title=Merge not made::${notice}\n`,
+    err: '',
+    outputs: '',
+  });
+});
+
+Then('the resolver of that pull request fails with {string}', function (refusal: string) {
+  assert.deepEqual(ended(this).ended, { code: 1, out: '', err: `post-merge: ${refusal}\n`, outputs: '' });
 });
 
 const WAITS = 'WAITING = ("merge held:", "PR head advanced after testing")';

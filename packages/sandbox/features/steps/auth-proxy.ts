@@ -1,12 +1,19 @@
 import { StateJournal } from '../../src/state-journal.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer, request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http';
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type Server,
+} from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { startAuthProxy, type AuthProxy, type CredentialSource } from '../../src/auth-proxy.js';
+import { holdRequest } from '../held-request.js';
 import { Given, Then, When, assertMatches, stored, type SandboxWorld } from './helpers.js';
 
 /** Faux amont : enregistre méthode, chemin et en-têtes, répond en SSE avec un `usage`. */
@@ -40,6 +47,8 @@ interface ProxyScenario {
   response?: { status: number; text: string; headers?: IncomingHttpHeaders };
   /** What the host credential was asked with, call by call: the token just refused, or null for none. */
   asked?: (string | null)[];
+  /** Sends the body of a request whose headers went first, and keeps its answer. */
+  held?: () => Promise<void>;
 }
 const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
 const running = (s: ProxyScenario): AuthProxy => {
@@ -176,6 +185,20 @@ Given(
       asked.push(refused ?? null);
       if (refused !== undefined) throw new Error('the keychain is locked');
       return { accessToken: first };
+    });
+  },
+);
+
+Given(
+  'the proxy is restarted with the host credential {string}, renewed to {string} by a reading that revokes the session token',
+  async function (first: string, renewed: string) {
+    const s = scenario(this);
+    const asked: (string | null)[] = (s.asked = []);
+    await restartWith(this, async (refused) => {
+      asked.push(refused ?? null);
+      if (refused !== first) return { accessToken: first };
+      running(s).revoke();
+      return { accessToken: renewed };
     });
   },
 );
@@ -505,3 +528,73 @@ Given('the usage log can no longer be written', function () {
   rmSync(file, { force: true });
   mkdirSync(file);
 });
+
+Given(
+  'the proxy is restarted with a host credential whose reading revokes the session token',
+  async function () {
+    const s = scenario(this);
+    await restartWith(this, async () => {
+      running(s).revoke();
+      return { accessToken: 'host-credential' };
+    });
+  },
+);
+
+/** Answer of node:http, kept as the proxy response of the scenario. */
+const keep = (s: ProxyScenario, res: IncomingMessage, done: () => void) => {
+  let text = '';
+  res.on('data', (c: Buffer) => (text += c.toString()));
+  res.on('end', () => {
+    s.response = { status: res.statusCode ?? 0, text, headers: res.headers };
+    done();
+  });
+};
+
+/** The headers go first, and the body waits (`../held-request.ts`): the relay has judged the key at its entry. */
+When(
+  'I send through the proxy the headers of {string} to {string} and wait for the proxy to ask for the body',
+  async function (body: string, path: string) {
+    const s = scenario(this);
+    const headers = { 'x-api-key': s.token, 'content-type': 'application/json' };
+    const held = await holdRequest(running(s).port, path, headers, body);
+    s.held = async () => {
+      const answer = await held.send();
+      s.response = { status: answer.status, text: answer.body, headers: answer.headers };
+    };
+  },
+);
+
+When('I send through the proxy the body I held', async function () {
+  const held = scenario(this).held;
+  assert.ok(held, 'no request is held');
+  await held();
+});
+
+/** A body whose `marker` stands for bytes given in hexadecimal: bytes a quoted step text cannot carry. */
+When(
+  'I POST through the proxy {string} the body {string} where {string} is the bytes {string}',
+  async function (path: string, text: string, marker: string, hex: string) {
+    const s = scenario(this);
+    const [before, after] = text.split(marker) as [string, string];
+    const body = Buffer.concat([
+      Buffer.from(before),
+      Buffer.from(hex.replaceAll(' ', ''), 'hex'),
+      Buffer.from(after),
+    ]);
+    await new Promise<void>((done, failed) => {
+      const req = httpRequest(
+        {
+          host: '127.0.0.1',
+          port: running(s).port,
+          path,
+          method: 'POST',
+          headers: { 'x-api-key': s.token, 'content-type': 'application/json' },
+          agent: false,
+        },
+        (res) => keep(s, res, done),
+      );
+      req.on('error', failed);
+      req.end(body);
+    });
+  },
+);

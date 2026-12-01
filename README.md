@@ -65,7 +65,7 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ![The host turns approved requirements into an admitted Step, isolates the builder and reviewers, checks the result, and delivers a pull request or records a refusal.](docs/diagrams/workflow-overview.svg)
 
-The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree. Delivery opens a pull request, not a direct push to `main`.
+The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key, and it bounds each task token to a closed list of models, a ceiling of `max_tokens` and a number of requests. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree. Delivery opens a pull request, not a direct push to `main`.
 
 ## Full architecture
 

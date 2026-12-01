@@ -409,3 +409,35 @@ Then('a copy where {word} is {} is rejected', function (field: string, value: st
   const copy = { ...scenario(this).raw, [field]: JSON.parse(value) as unknown };
   assert.throws(() => parseBrokerConfig(copy));
 });
+
+Then('a copy where the bound {word} is {} is rejected', function (field: string, value: string) {
+  const raw = scenario(this).raw;
+  const copy = { ...raw, bounds: { ...(raw['bounds'] as object), [field]: JSON.parse(value) as unknown } };
+  assert.throws(() => parseBrokerConfig(copy));
+});
+
+Then('a copy where the bound {word} is {} is accepted with it', function (field: string, value: string) {
+  const raw = scenario(this).raw;
+  const copy = { ...raw, bounds: { ...(raw['bounds'] as object), [field]: JSON.parse(value) as unknown } };
+  assert.deepEqual((parseBrokerConfig(copy).bounds as Record<string, unknown>)[field], JSON.parse(value));
+});
+
+Then('a copy without its bound is rejected', function () {
+  const { bounds: _bounds, ...copy } = scenario(this).raw;
+  assert.throws(() => parseBrokerConfig(copy));
+});
+
+Then(
+  'its bound admits the models {string}, a ceiling of {int}, {int} requests per token',
+  function (models: string, ceiling: number, requests: number) {
+    const bounds = parseBrokerConfig(scenario(this).raw).bounds;
+    assert.deepEqual(
+      [bounds.models, bounds.maxTokens, bounds.requestsPerToken],
+      [models.split(','), ceiling, requests],
+    );
+  },
+);
+
+Then('its bound asks no max_tokens on the routes {string}', function (route: string) {
+  assert.deepEqual(parseBrokerConfig(scenario(this).raw).bounds.routesWithoutMaxTokens, [route]);
+});
