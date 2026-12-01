@@ -143,6 +143,21 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     Given a gate repository
     Then the replay reports each run it starts, as it ended, and only those
 
+  Scenario: a local replay that starts no run still leaves the receipt of its report, with no run
+    Given a gate repository
+    And the gate repository holds the fixture specs "green.feature, second.feature"
+    And the gate repository can run the fixture suite with cucumber-js
+    And the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
+    And the gate head is committed
+    And the gate configuration declares the replay
+    And the gate mutation report is the fixture "survivor"
+    And the gate mutation report keeps only the mutants ""
+    And the gate replay limit file is the fixture of the gate configuration
+    And the gate repository holds the receipt of runs of an earlier replay
+    When the gate replays every mutant of the mutation report
+    Then the gate exits with 0
+    And the local replay left the receipt of its report with no run
+
   Scenario: a replay that stops on an error leaves the receipt of the runs it made
     Given a gate repository
     Then a replay that throws after two runs leaves the receipt of those runs

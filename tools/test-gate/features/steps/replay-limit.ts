@@ -432,3 +432,16 @@ Then('a replay that throws after two runs leaves the receipt of those runs', asy
   );
   assert.equal(repo.read(file), source);
 });
+
+Then('the local replay left the receipt of its report with no run', function () {
+  const repo = repository(this);
+  const record = JSON.parse(repo.read('reports/mutation/replay.json')) as {
+    report: string;
+    mutants: unknown[];
+  };
+  assert.deepEqual(record.mutants, []);
+  assert.deepEqual(JSON.parse(repo.read('reports/mutation/replay-runs.json')), {
+    report: record.report,
+    runs: [],
+  });
+});
