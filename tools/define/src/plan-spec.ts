@@ -35,7 +35,8 @@ export async function runPlanSpec(
   let request: ReturnType<typeof specPlanningConfig.parse>;
   let answer: ReturnType<typeof specHostAnswer.parse> | undefined;
   try {
-    const read = (file: string): unknown => JSON.parse(readFileSync(resolve(file), 'utf8'));
+    // The bytes as JSON.parse reads them: a Buffer is read as its UTF-8 string, so no encoding is named.
+    const read = (file: string): unknown => JSON.parse(String(readFileSync(resolve(file))));
     request = specPlanningConfig.parse(read(requestFile));
     answer = answerFile === undefined ? undefined : specHostAnswer.parse(read(answerFile));
   } catch {
