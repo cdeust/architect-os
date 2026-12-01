@@ -230,10 +230,10 @@ export function cleanSingleton(control: RunResult): control is CleanSingleton {
   return unclean(control, 1) === null;
 }
 
-/** The divergence a run on the original that is not a clean pass makes under `label`, or null when it passed cleanly. */
-function originalDivergence(label: string, original: RunResult, scenarios: number): string | null {
+/** The divergence a run on the original that is not a clean pass makes after `prefix`, or null when it passed cleanly. */
+function originalDivergence(prefix: string, original: RunResult, scenarios: number): string | null {
   const why = unclean(original, scenarios)?.why;
-  return why === undefined ? null : `${label} : ${why}`;
+  return why === undefined ? null : `${prefix} : ${why}`;
 }
 
 /**
