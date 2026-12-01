@@ -89,6 +89,7 @@ async function serve() {
             drafter: process.env.PRD_GEN_PLAN_DRAFTER,
             reviewer: process.env.PRD_GEN_PLAN_REVIEWER,
             panel: process.env.PRD_GEN_PLAN_PANEL_REVIEWER,
+            verdict_cap: process.env.PRD_GEN_PLAN_VERDICT_CAP,
           };
       }
       const text = { type: 'text', text: JSON.stringify(body) };

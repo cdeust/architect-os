@@ -39,6 +39,7 @@ function plugin() {
     feature_description: 'Test a native planning turn',
     plan_step: 'delivery',
     session_limit_seconds: 600,
+    verdict_cap: 30,
     drafter: account('openai', 'fixture-author'),
     reviewer: account('google', 'fixture-reviewer'),
   });
@@ -75,6 +76,7 @@ Then('the pinned planning server sees the intended request {string}', async (pan
           skill: join(p.root, 'packages/skill/skill-config.json'),
           drafter: 'openai/fixture-author',
           reviewer: 'google/fixture-reviewer',
+          verdict_cap: '30',
           ...(panel === 'with panel' ? { panel: 'anthropic/fixture-panel' } : {}),
         });
       }
