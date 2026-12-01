@@ -229,8 +229,8 @@ export function recordedRun({
 
 /**
  * The record of the runs of a replay, for the next measure of replay-limit.json: `onRun` keeps each run as it ends and
- * hands the whole list to `write`, so a replay that throws or is cut off by its job still leaves what it ran. It is
- * recorded, never judged.
+ * hands the whole list to `write`, so a replay that throws, or is cut off by its job, keeps on disk what it ran (that
+ * the upload of a job cut off carries it is unobserved). It is recorded, never judged.
  */
 export function runRecorder(write: (runs: readonly ReturnType<typeof recordedRun>[]) => void) {
   const runs: ReturnType<typeof recordedRun>[] = [];

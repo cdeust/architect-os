@@ -233,9 +233,10 @@ async function replayCommand(
   }
   workspace.remove(settings.work);
   const runner = new CucumberRunner(root, settings.profile, workspace.path(settings.work));
-  // The duration of each run, beside the record, rewritten as each ends, in place (a kill mid-write leaves a truncated
-  // file; see hosted-gate.ts): recorded, never judged.
-  const save = (runs: readonly object[]) => workspace.write(timings, jsonText({ report: reportHash, runs }));
+  // The duration of each run, beside the record, replaced atomically as each ends (a kill leaves the old receipt or the
+  // new, never a part): recorded, never judged.
+  const save = (runs: readonly object[]) =>
+    workspace.replace(timings, jsonText({ report: reportHash, runs }));
   save([]);
   const recorder = runRecorder(save);
   const mutants = await replayAll(due, workspace, runner, settings.limitMs, { onRun: recorder.onRun });

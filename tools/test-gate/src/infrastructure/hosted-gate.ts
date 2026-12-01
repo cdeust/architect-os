@@ -147,12 +147,11 @@ export async function runHostedGate(
       const work = workspace.path(replay.work);
       workspace.remove(work);
       const timings: { file: string; id: string; status: string; elapsedMs: number }[] = [];
-      // The receipt of timings is rewritten as each mutant and each run ends: a lane that throws leaves, on disk, what
-      // it measured. That the upload of a job stopped at its timeout carries it is unobserved. `Workspace.write` writes
-      // in place: a kill between the truncation and the write leaves a truncated file, a window of microseconds per
-      // write. Recorded, never judged.
+      // The receipt of timings is replaced atomically as each mutant and each run ends (a rename over the old one: a
+      // kill leaves the old receipt or the new, never a part). A lane that throws, or is killed, leaves on disk what it
+      // measured; that the upload of a job stopped at its timeout carries it is unobserved. Recorded, never judged.
       const save = (runs: readonly object[]) =>
-        workspace.write(
+        workspace.replace(
           timingReceipt(lane),
           jsonText({ producer, manifest: manifestHash, report: nativeHash, mutants: timings, runs }),
         );

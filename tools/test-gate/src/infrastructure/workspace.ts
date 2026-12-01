@@ -11,6 +11,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -160,6 +161,25 @@ export class Workspace {
     const file = this.path(path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
+  }
+
+  /**
+   * `write`, atomically: the text goes to a file of its own in the directory of the target, then over the target by a
+   * rename, so a reader and a process that is killed see the old text or the new, never a part. A failed write leaves
+   * the target as it was and no temporary file. For the receipts a run rewrites as it goes; every other writer keeps
+   * `write`.
+   */
+  replace(path: string, text: string): void {
+    const file = this.path(path);
+    mkdirSync(dirname(file), { recursive: true });
+    const temporary = `${file}.${process.pid}.tmp`;
+    try {
+      writeFileSync(temporary, text);
+      renameSync(temporary, file);
+    } catch (error) {
+      rmSync(temporary, { force: true, recursive: true });
+      throw error;
+    }
   }
 
   append(path: string, text: string): void {

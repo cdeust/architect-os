@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { MutantRecord } from '../../src/domain/mutation.js';
 import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
@@ -445,3 +455,63 @@ Then('the local replay left the receipt of its report with no run', function () 
     runs: [],
   });
 });
+
+function temporaryFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return temporaryFiles(path);
+    return entry.name.endsWith('.tmp') ? [path] : [];
+  });
+}
+
+Then('no temporary file is left in the reports of the gate repository', function () {
+  const repo = repository(this);
+  assert.ok(repo.exists('reports'));
+  assert.deepEqual(temporaryFiles(repo.path('reports')), []);
+});
+
+Then('the workspace replaces a receipt, leaving no temporary file', function () {
+  const repo = repository(this);
+  const workspace = repo.workspace();
+  workspace.replace('reports/receipt/receipt.json', 'first\n');
+  assert.equal(repo.read('reports/receipt/receipt.json'), 'first\n');
+  workspace.replace('reports/receipt/receipt.json', 'second\n');
+  assert.equal(repo.read('reports/receipt/receipt.json'), 'second\n');
+  assert.deepEqual(temporaryFiles(repo.path('reports/receipt')), []);
+});
+
+Then(
+  'the workspace fails to replace a receipt when {string}, leaving the old receipt whole and no temporary file',
+  function (obstacle: string) {
+    const repo = repository(this);
+    const workspace = repo.workspace();
+    const path = 'reports/receipt/receipt.json';
+    const file = workspace.path(path);
+    const directory = dirname(file);
+    const temporary = `${file}.${process.pid}.tmp`;
+    workspace.replace(path, 'old\n');
+    let code: string;
+    if (obstacle === 'the directory refuses a new file') {
+      chmodSync(directory, 0o500);
+      code = 'EACCES';
+    } else if (obstacle === 'a directory holds the name of the temporary file') {
+      mkdirSync(temporary);
+      writeFileSync(join(temporary, 'inside'), 'x');
+      code = 'EISDIR';
+    } else {
+      assert.equal(obstacle, 'a directory holds the name of the receipt');
+      rmSync(file);
+      mkdirSync(file);
+      code = 'EISDIR';
+    }
+    try {
+      assert.throws(() => workspace.replace(path, 'new\n'), { code });
+    } finally {
+      chmodSync(directory, 0o700);
+    }
+    if (obstacle === 'a directory holds the name of the receipt') assert.ok(statSync(file).isDirectory());
+    else assert.equal(repo.read(path), 'old\n');
+    assert.deepEqual(temporaryFiles(directory), []);
+    assert.equal(existsSync(temporary), false);
+  },
+);

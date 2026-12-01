@@ -138,6 +138,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     When the gate replays every mutant of the mutation report
     Then the gate output starts with "rejeu : "
     And the local replay records every run it started beside its record, both naming the same report
+    And no temporary file is left in the reports of the gate repository
 
   Scenario: the replay reports each run it starts, as it ended, and no other
     Given a gate repository
@@ -157,6 +158,20 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     When the gate replays every mutant of the mutation report
     Then the gate exits with 0
     And the local replay left the receipt of its report with no run
+
+  Scenario: the workspace replaces a receipt by a rename and leaves no temporary file
+    Given a gate repository
+    Then the workspace replaces a receipt, leaving no temporary file
+
+  Scenario Outline: the workspace that cannot replace a receipt, when <obstacle>, keeps the old one whole
+    Given a gate repository
+    Then the workspace fails to replace a receipt when "<obstacle>", leaving the old receipt whole and no temporary file
+
+    Examples:
+      | obstacle                                           |
+      | the directory refuses a new file                   |
+      | a directory holds the name of the temporary file   |
+      | a directory holds the name of the receipt          |
 
   Scenario: a replay that stops on an error leaves the receipt of the runs it made
     Given a gate repository
@@ -190,6 +205,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     And the gate head is committed
     When the hosted mutation chains complete independently in "changed lines" mode
     Then the receipt of timings of each lane records every run of the suite and no verdict reads it
+    And no temporary file is left in the reports of the gate repository
     And the hosted judge is green on the same lanes
     Given the gate replay limit file states 600000 ms of limit and a longest run of 480000 ms on 1 scenario
     Then the hosted judge is red on the suite size of every lane, and writes no record
