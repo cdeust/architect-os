@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileException } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
 import type { StateJournal } from './state-journal.js';
@@ -475,6 +475,18 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
 }
 
 /**
+ * Pourquoi la commande de l'identifiant n'a rien rendu, sans sa sortie : la sortie trop longue, un programme qui n'a
+ * pas démarré (le code de `spawn`), un signal (la limite de temps en est un), ou le code de sortie. `security` sort par
+ * 44 quand le trousseau ne lui rend pas l'élément : absent, ou caché au processus par une sandbox (journal, §142).
+ */
+function commandFailure(error: ExecFileException): string {
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'output over 64 KiB';
+  if (typeof error.code === 'string') return `not started: ${error.code}`;
+  if (error.signal) return `ended by signal ${error.signal}`;
+  return `exited with code ${error.code}`;
+}
+
+/**
  * Lit l'identifiant comme Claude Code sur l'hôte : la commande du trousseau rend le JSON
  * `{ claudeAiOauth: { accessToken, expiresAt } }`. Relu quand l'expiration approche, et quand le jeton gardé est
  * celui que l'amont vient de refuser ; rien n'est écrit.
@@ -493,7 +505,7 @@ export function commandCredential(
       const [command, ...args] = argv;
       if (command === undefined) return reject(new Error('credential command empty'));
       execFile(command, args, { timeout: 10_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
-        if (error) return reject(new Error('credential command failed'));
+        if (error) return reject(new Error(`credential command ${commandFailure(error)}`));
         try {
           const oauth = (
             JSON.parse(stdout) as { claudeAiOauth?: { accessToken?: unknown; expiresAt?: unknown } }
