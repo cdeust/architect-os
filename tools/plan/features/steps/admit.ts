@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { mock } from 'node:test';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { AdmissionRequest, IssuedAdmission } from '@architect-os/sandbox/step-admission-issuer';
 import { runAdmit } from '../../src/main.js';
+import { launcherIssuers } from '../../src/infrastructure/admission.js';
+
+const SANDBOX = join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'sandbox');
 
 interface World {
   state: Record<string, unknown>;
+  cleanups: (() => void)[];
 }
 interface Sources {
   root: string;
@@ -25,6 +40,8 @@ interface Sources {
 }
 interface Admission {
   requests: AdmissionRequest[];
+  /** The specimens the issuer of a specimen receipt was asked for. */
+  specimens: string[];
   failure?: () => never;
   code?: number;
   out: string;
@@ -38,9 +55,11 @@ const sources = (world: World) => {
   return value;
 };
 const admission = (world: World): Admission => {
-  world.state['admission'] ??= { requests: [], out: '', err: '' };
+  world.state['admission'] ??= { requests: [], specimens: [], out: '', err: '' };
   return world.state['admission'] as Admission;
 };
+const USAGE =
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit specimen <specimen>\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -168,6 +187,21 @@ When('the host runs admit with {string}', function (this: World, change: string)
     case 'an empty argument':
       set(6, '');
       break;
+    case 'the specimen form without a specimen':
+      args = ['specimen'];
+      break;
+    case 'the specimen form with an empty specimen':
+      args = ['specimen', ''];
+      break;
+    case 'the specimen form with two specimens':
+      args = ['specimen', 'build-anchor', 'scout-anchor'];
+      break;
+    case 'two arguments of another form':
+      args = ['receipt', 'build-anchor'];
+      break;
+    case 'the specimen form':
+      args = ['specimen', 'build-anchor'];
+      break;
     default:
       throw new Error(change);
   }
@@ -179,6 +213,11 @@ When('the host runs admit with {string}', function (this: World, change: string)
     },
     (request) => {
       state.requests.push(request);
+      if (state.failure) state.failure();
+      return ISSUED;
+    },
+    (specimen) => {
+      state.specimens.push(specimen);
       if (state.failure) state.failure();
       return ISSUED;
     },
@@ -196,11 +235,16 @@ Then('admit refuses with {string} before the issuer', function (this: World, cod
 Then('admit prints its usage before the issuer', function (this: World) {
   const state = admission(this);
   assert.deepEqual(
-    { code: state.code, out: state.out, err: state.err, calls: state.requests.length },
+    {
+      code: state.code,
+      out: state.out,
+      err: state.err,
+      calls: state.requests.length + state.specimens.length,
+    },
     {
       code: 2,
       out: '',
-      err: 'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree>\n',
+      err: USAGE,
       calls: 0,
     },
   );
@@ -211,7 +255,12 @@ Then(
   function (this: World, code: number, diagnostic: string) {
     const state = admission(this);
     assert.deepEqual(
-      { code: state.code, out: state.out, err: state.err, calls: state.requests.length },
+      {
+        code: state.code,
+        out: state.out,
+        err: state.err,
+        calls: state.requests.length + state.specimens.length,
+      },
       { code, out: '', err: `architect-os admit: ${diagnostic}\n`, calls: 1 },
     );
   },
@@ -280,6 +329,56 @@ When('the admit entry runs without arguments', async function (this: World) {
 Then('the admit entry printed its usage and set the exit code 2', function (this: World) {
   assert.deepEqual(this.state['admitEntry'], {
     code: 2,
-    err: 'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree>\n',
+    err: USAGE,
   });
+});
+
+Then(
+  'admit asked the specimen issuer for {string} alone and prints its receipt',
+  function (this: World, id: string) {
+    const state = admission(this);
+    assert.deepEqual(
+      { code: state.code, err: state.err, specimens: state.specimens, requests: state.requests.length },
+      { code: 0, err: '', specimens: [id], requests: 0 },
+    );
+    assert.equal(state.out, JSON.stringify({ status: 'issued', specimen: id, ...ISSUED }) + '\n');
+  },
+);
+
+/** A launcher root of the scenario outside any repository: the specimens file of this package, never committed. */
+function launcherRoot(world: World): string {
+  const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-launcher-')));
+  world.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
+  const sandbox = join(checkout, 'packages', 'sandbox');
+  mkdirSync(join(sandbox, 'specimens'), { recursive: true });
+  writeFileSync(
+    join(sandbox, 'specimens', 'specimens.json'),
+    readFileSync(join(SANDBOX, 'specimens', 'specimens.json')),
+  );
+  return sandbox;
+}
+
+When(
+  'the host runs admit specimen {string} with the production issuers on a launcher that is not a git checkout',
+  function (this: World, id: string) {
+    const state = admission(this);
+    const issuers = launcherIssuers(launcherRoot(this));
+    state.code = runAdmit(
+      {
+        argv: [process.execPath, 'admit', 'specimen', id],
+        stdout: { write: (text) => (state.out += text) },
+        stderr: { write: (text) => (state.err += text) },
+      },
+      issuers.step,
+      issuers.specimen,
+    );
+  },
+);
+
+Then('admit exits with 2, says {string} and prints nothing', function (this: World, code: string) {
+  const state = admission(this);
+  assert.deepEqual(
+    { code: state.code, out: state.out, err: state.err },
+    { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+  );
 });

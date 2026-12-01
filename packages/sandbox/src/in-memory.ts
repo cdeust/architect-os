@@ -71,6 +71,8 @@ export class InMemorySpecimenWorkspace implements SpecimenWorkspace {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-specimen-')));
     return {
       root,
+      // Aucun dépôt : le commit dont le changement part n'est que nommé.
+      commit: '0'.repeat(40),
       changes: () => filesUnder(root),
       dispose: () => rmSync(root, { recursive: true }),
     };
