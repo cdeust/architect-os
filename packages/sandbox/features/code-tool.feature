@@ -55,7 +55,7 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     Given a code tool session with the session token "tok" and the arguments "-p x"
     And the host credential cannot be read
     When I run the code tool
-    Then the code tool fails with the sandbox error "ISOLATION_UNAVAILABLE" "ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible : se connecter avec claude sur l'hôte"
+    Then the code tool fails with the sandbox error "ISOLATION_UNAVAILABLE" "ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible (keychain locked) : se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau"
     And no proxy was started
 
   Scenario: the process dependencies come from code.json, the environment and the arguments

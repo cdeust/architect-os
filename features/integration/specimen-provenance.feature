@@ -14,7 +14,7 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
     And the operator records an approval of the preview
     And I materialize the Plan
 
-  Scenario: The specimens this repository commits are owed: no Step is admitted on them
+  Scenario: The replays this repository commits hold for the models of its specimens only: a Plan whose build model none names is not admitted
     Given a launcher checkout that commits the specimens of this repository
     When the launcher checkout carries "nothing more" and the host runs npm run admit
     Then npm run admit refuses with "ADMIT_SPECIMENS_NOT_HELD" and writes no receipt
