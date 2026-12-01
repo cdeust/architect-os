@@ -723,20 +723,22 @@
   <text x="36" y="5300.5" data-type-role="brick-text" font-size="17" fill="#57606a">restriction on user namespaces lowered, one namespace created. The action starts only when both steps succeeded, and</text>
   <text x="36" y="5322.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code scrubs the environment of its subprocesses. Every job of every workflow names its image, never a -latest label.</text>
   <text x="36" y="5344.5" data-type-role="brick-text" font-size="17" fill="#57606a">claude-review runs action v1.0.290 in its official mode, without a shell; a comment-guard hook refuses mentions, a misplaced</text>
-  <text x="36" y="5366.5" data-type-role="brick-text" font-size="17" fill="#57606a">verdict and credentials, and the verdict closes its tracking comment. The security review is advisory; a job without a model posts it.</text>
+  <text x="36" y="5366.5" data-type-role="brick-text" font-size="17" fill="#57606a">verdict and credentials. A review stopped by the rate limit runs again, 3 times at most; the security review advises only.</text>
   <text x="36" y="5388.5" data-type-role="brick-text" font-size="17" fill="#cf222e">The subscription token is a repository secret: a same-repository pull request that rewrites a workflow receives it. Next: files of main only.</text>
   <rect x="1228" y="5210.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="1260" y="5228.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
   <rect x="1302" y="5210.5" width="64" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
   <text x="1334" y="5228.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
   </g>
-  <g role="group" aria-label="main takes pull requests only · ready">
+  <g role="group" aria-label="main takes pull requests only · ready · next">
   <rect x="24" y="5420.5" width="1352" height="92" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="36" y="5450.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">main takes pull requests only: docs/design/ruleset-main.json and pipeline-after-merge.yml</text>
-  <text x="36" y="5476.5" data-type-role="brick-text" font-size="17" fill="#57606a">The ruleset requires a pull request and the checks gate-linux and gate-macos, with no bypass actor. The resolver merges a pull</text>
-  <text x="36" y="5498.5" data-type-role="brick-text" font-size="17" fill="#57606a">request when the gate of its head is green and the Claude review of that head approves; the security review advises only.</text>
-  <rect x="1302" y="5408.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="1334" y="5426.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <text x="36" y="5476.5" data-type-role="brick-text" font-size="17" fill="#57606a">The ruleset requires a pull request, gate-linux and gate-macos, no bypass. The resolver merges, its head pinned, on a green gate</text>
+  <text x="36" y="5498.5" data-type-role="brick-text" font-size="17" fill="#57606a">and the Claude verdict of that head, then dispatches gate-push on the merge. Next: Codex, once a verdict is bound to a commit.</text>
+  <rect x="1228" y="5408.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1260" y="5426.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="1302" y="5408.5" width="64" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="1334" y="5426.5" data-type-role="badge" font-size="17" font-weight="600" fill="#0969da" text-anchor="middle">next</text>
   </g>
   <line x1="24" y1="5548.5" x2="1376" y2="5548.5" stroke="#d0d7de"/>
   <text x="24" y="5582.5" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">5 · Facts from the literature, and what the platform holds of Anthropic</text>

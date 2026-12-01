@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
-import { Then, When, stored } from './helpers.js';
+import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
  * The two workflows copied from cdeust/Cortex, as far as this repository proves them: the resolver of
@@ -46,9 +46,18 @@ const DRIVER = [
   'sys.exit(ns["main"]())',
 ].join('\n');
 
-function runResolver(workflow: string, refusal: string, driver = DRIVER, pullRequest = ''): Ended {
+function runResolver(
+  workflow: string,
+  refusal: string,
+  driver = DRIVER,
+  pullRequest = '',
+  answers: Record<string, unknown> = {},
+  calls?: string[],
+): Ended {
   const dir = mkdtempSync(join(tmpdir(), 'after-merge-'));
   try {
+    const called = join(dir, 'calls');
+    writeFileSync(called, '');
     const event = join(dir, 'event.json');
     const output = join(dir, 'output');
     const source = join(dir, 'resolver.py');
@@ -66,8 +75,11 @@ function runResolver(workflow: string, refusal: string, driver = DRIVER, pullReq
         GITHUB_OUTPUT: output,
         REFUSAL: refusal,
         PULL_REQUEST: pullRequest,
+        ANSWERS: JSON.stringify(answers),
+        CALLS: called,
       },
     });
+    calls?.push(...readFileSync(called, 'utf8').split('\n').filter(Boolean));
     return { code: run.status, out: run.stdout, err: run.stderr, outputs: readFileSync(output, 'utf8') };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -107,10 +119,94 @@ Then('the held merges its resolver can raise are:', function (table: DataTable) 
   );
 });
 
-Then('its only job after the resolver runs for a pull request number alone', function () {
-  const closer = text(this).split('\n  close-issues:\n')[1]?.split('\n    runs-on:')[0];
-  assert.ok(closer?.includes("needs.resolve.outputs.pr_number != ''"), 'close-issues runs without a number');
-  assert.equal(text(this).match(/^ {4}needs:/gm)?.length, 1);
+/**
+ * The jobs after the resolver: close-issues, on the number of the pull request it merged, and test, which dispatches
+ * the push entry of the gate on the merge commit when the resolver says the commit is to be tested. A resolver that
+ * waits writes no output, so neither runs.
+ */
+function assertAfterResolver(workflow: string): void {
+  const job = (name: string) => workflow.split(`\n  ${name}:\n`)[1]?.split('\n    runs-on:')[0] ?? '';
+  assert.ok(
+    job('close-issues').includes("needs.resolve.outputs.pr_number != ''"),
+    'close-issues runs without a number',
+  );
+  assert.ok(job('test').includes("needs.resolve.outputs.run_tests == 'true'"), 'test runs without run_tests');
+  assert.equal(workflow.match(/^ {4}needs:/gm)?.length, 2, 'another job runs after the resolver');
+  assert.equal(
+    workflow.match(/^ {4}needs: resolve$/gm)?.length,
+    2,
+    'a job after the resolver needs another job',
+  );
+}
+
+Then('its jobs after the resolver run on what the resolver wrote, and on nothing else', function () {
+  assertAfterResolver(text(this));
+});
+
+/** The job test of pipeline-after-merge.yml, as GitHub would run it: one dispatch of gate-push.yml on main. */
+const TEST_JOB = [
+  '    permissions:',
+  '      actions: write',
+  '    steps:',
+  '      - name: Dispatch the gate on the merge commit',
+  '        env:',
+  '          GH_TOKEN: ${{ github.token }}',
+  '          TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}',
+  '        run: |',
+  '          set -euo pipefail',
+  "          printf '%s' \"$TESTED_SHA\" | grep -Eqx '[0-9a-f]{40}'",
+  '          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/gate-push.yml/dispatches" -f ref=main -f "inputs[sha]=$TESTED_SHA"',
+  '',
+].join('\n');
+
+function assertDispatchesTheGate(workflow: string): void {
+  assertAfterResolver(workflow);
+  const job = workflow.split('\n  test:\n')[1]?.split('\n  # ')[0] ?? '';
+  assert.ok(
+    job.endsWith(TEST_JOB),
+    'the job test does not dispatch gate-push.yml on main with the merge commit alone',
+  );
+  // Every workflow the resolver names in a lookup is a file of this repository: a lookup of pipeline.yml, which
+  // does not exist, answered 404 on the one path that read it (an already merged pull request).
+  for (const [, named] of workflow.matchAll(/actions\/workflows\/([^/"]+)\/runs/g))
+    assert.ok(
+      existsSync(join(ROOT, '.github/workflows', named as string)),
+      `the resolver names ${named}, not a workflow`,
+    );
+}
+
+Then(
+  'its job test dispatches the push entry of the gate on the merge commit, with no other permission',
+  function () {
+    assertDispatchesTheGate(text(this));
+  },
+);
+
+const AFTER_BREAKS: Record<string, (yaml: string) => string> = {
+  'without the job test': (yaml) =>
+    yaml.replace(/\n {2}test:\n[\s\S]*?(?=\n {2}# GitHub does not close)/, '\n'),
+  'whose test runs whatever the resolver wrote': (yaml) =>
+    yaml.replace("\n      && needs.resolve.outputs.run_tests == 'true'", ''),
+  'whose test dispatches the pull-request entry': (yaml) =>
+    yaml.replace('actions/workflows/gate-push.yml/dispatches', 'actions/workflows/gate.yml/dispatches'),
+  'whose test dispatches another branch': (yaml) => yaml.replace('-f ref=main', '-f "ref=$GITHUB_HEAD_REF"'),
+  'whose test can write the contents': (yaml) =>
+    yaml.replace(
+      '    permissions:\n      actions: write\n    steps:',
+      '    permissions:\n      actions: write\n      contents: write\n    steps:',
+    ),
+  'whose test takes the commit unchecked': (yaml) =>
+    yaml.replace("          printf '%s' \"$TESTED_SHA\" | grep -Eqx '[0-9a-f]{40}'\n", ''),
+  'that looks up pipeline.yml': (yaml) =>
+    yaml.replace('actions/workflows/gate-push.yml/runs', 'actions/workflows/pipeline.yml/runs'),
+};
+
+Then('a copy of pipeline-after-merge.yml {} is rejected', function (kind: string) {
+  const breakIt = AFTER_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken resolver named "${kind}"`);
+  const broken = breakIt(text(this));
+  assert.notEqual(broken, text(this));
+  assert.throws(() => assertDispatchesTheGate(broken));
 });
 
 /**
@@ -187,4 +283,213 @@ Then('a review workflow without the link of the run is rejected', function () {
   const broken = text(this).replace(RUN_LINK, '');
   assert.notEqual(broken, text(this));
   assert.throws(() => assertVerdictLinksItsRun(broken));
+});
+
+/**
+ * Runs main() of the resolver with the real resolve(), on a pull request and a source run given here, and a client of
+ * GitHub that answers each call from a table (method and path, query included) and records it; a call the table does
+ * not hold is a named failure.
+ */
+const SCRIPTED_DRIVER = [
+  'import json, os, sys',
+  'ns = {"__name__": "resolver_scenario"}',
+  'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
+  'answers = json.loads(os.environ["ANSWERS"])',
+  'class Scripted:',
+  '    records = ns["GitHub"].records',
+  '    def __init__(self, _token):',
+  '        pass',
+  '    def request(self, method, path, body=None):',
+  '        with open(os.environ["CALLS"], "a") as calls:',
+  '            calls.write(json.dumps([method, path, body], separators=(",", ":")) + "\\n")',
+  '        key = method + " " + path',
+  '        if key not in answers:',
+  '            raise ns["PostMergeError"]("the scenario answers no " + key)',
+  '        return answers[key]',
+  'ns["GitHub"] = Scripted',
+  'ns["_source_run"] = lambda *_: {"head_sha": "1" * 40}',
+  'ns["_pull_request"] = lambda *_: (7, json.loads(os.environ["PULL_REQUEST"]))',
+  'sys.exit(ns["main"]())',
+].join('\n');
+
+const HEAD = '1'.repeat(40);
+const OLDER = '2'.repeat(40);
+const MERGED = '3'.repeat(40);
+const page = (path: string) => `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=1`;
+const OPEN_PR = {
+  number: 7,
+  state: 'open',
+  draft: false,
+  title: 'a change',
+  labels: [],
+  user: { login: 'someone', type: 'User' },
+  head: { sha: HEAD, repo: { full_name: 'o/r' } },
+  base: { ref: 'main', repo: { full_name: 'o/r' } },
+};
+const MERGED_PR = { ...OPEN_PR, state: 'closed', merged: true, merge_commit_sha: MERGED };
+const CLAUDE = { login: 'claude[bot]', id: 209825114, type: 'Bot' };
+const verdict = (user: object, run: number, word: string) => ({
+  user,
+  updated_at: '2026-12-01T10:00:00Z',
+  body: `Review.\n[View job run](https://github.com/o/r/actions/runs/${run})\nVerdict: ${word}\n`,
+});
+
+/** The answers of GitHub for a pull request whose head has one review run, 11, and the comments and reviews given. */
+function reviewed(comments: object[], reviews: object[], runHead = HEAD): Record<string, unknown> {
+  return {
+    [page(`/actions/workflows/claude-review.yml/runs?head_sha=${HEAD}`)]: {
+      workflow_runs: [{ id: 11, head_sha: runHead, conclusion: 'success' }],
+    },
+    [page('/actions/runs/11/jobs')]: {
+      jobs: [{ name: 'Claude review', steps: [{ name: 'PR Review', conclusion: 'success' }] }],
+    },
+    [page('/issues/7/comments')]: comments,
+    [page('/pulls/7/reviews')]: reviews,
+    [page('/pulls/7/commits')]: [],
+    'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
+    'GET /repos/o/r/pulls/7': { ...OPEN_PR, merged: true, merge_commit_sha: MERGED },
+  };
+}
+
+const gatePushRuns = (runs: object[]) => ({
+  [page(`/actions/workflows/gate-push.yml/runs?branch=main&head_sha=${MERGED}`)]: { workflow_runs: runs },
+  'GET /repos/o/r/pulls/7': MERGED_PR,
+});
+const mainRun = (
+  event: string,
+  path = '.github/workflows/gate-push.yml',
+  status = 'completed',
+  conclusion: string | null = 'success',
+) => ({ event, path, head_sha: MERGED, head_branch: 'main', status, conclusion });
+
+const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> }> = {
+  'Claude approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'approve')], []),
+  },
+  'Claude blocks this head': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'block')], []),
+  },
+  'an account named claude[bot] with another id approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict({ ...CLAUDE, id: 1 }, 11, 'approve')], []),
+  },
+  'a user named claude[bot] approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict({ ...CLAUDE, type: 'User' }, 11, 'approve')], []),
+  },
+  'Claude approves in a run of an older head': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'approve')], [], OLDER),
+  },
+  'a merged pull request whose commit no gate run judged': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([]),
+  },
+  'a merged pull request whose commit a dispatched gate run judged': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([mainRun('workflow_dispatch')]),
+  },
+  'a merged pull request whose commit a pushed gate run judged': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([mainRun('push')]),
+  },
+  'a merged pull request whose commit a pushed gate run judged red': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([mainRun('push', undefined, 'completed', 'failure')]),
+  },
+  'a merged pull request whose only dispatched gate run failed': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([mainRun('workflow_dispatch', undefined, 'completed', 'failure')]),
+  },
+  'a merged pull request whose dispatched gate run is in progress': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([mainRun('workflow_dispatch', undefined, 'in_progress', null)]),
+  },
+  'a merged pull request whose commit only a run of another file judged': {
+    pr: MERGED_PR,
+    answers: gatePushRuns([mainRun('push', '.github/workflows/pipeline.yml')]),
+  },
+};
+
+function meet(workflow: string, situation: string, calls: string[]): Ended {
+  const given = SITUATIONS[situation];
+  assert.ok(given !== undefined, `no situation named "${situation}"`);
+  return runResolver(workflow, '', SCRIPTED_DRIVER, JSON.stringify(given.pr), given.answers, calls);
+}
+
+When('its resolver meets a pull request where {string}', function (situation: string) {
+  const calls: string[] = [];
+  this.state['resolver'] = { refusal: '', ended: meet(text(this), situation, calls) };
+  this.state['calls'] = calls;
+});
+
+Then('the resolver merges nothing', function () {
+  const calls = stored<string[]>(this, 'calls');
+  assert.ok(!calls.some((call) => call.startsWith('["PUT"')), `a merge was asked: ${calls.join(' ')}`);
+});
+
+/** The merge asked for pins the head checked: GitHub refuses it when the head moved (the REST --match-head-commit). */
+function assertPinnedMerge(result: Ended, calls: string[]): void {
+  const merges = calls.filter((call) => call.startsWith('["PUT"'));
+  assert.deepEqual(merges, [
+    JSON.stringify(['PUT', '/repos/o/r/pulls/7/merge', { sha: HEAD, merge_method: 'squash' }]),
+  ]);
+  assert.equal(result.code, 0, result.err);
+}
+
+Then(
+  'the resolver merges with the head it checked pinned, and asks for the test of the merge commit',
+  function () {
+    const { ended: result } = ended(this);
+    assertPinnedMerge(result, stored<string[]>(this, 'calls'));
+    assert.equal(
+      result.outputs,
+      `tested_sha=${MERGED}\nrun_tests=true\npr_number=7\nreason=Test the confirmed protected merge commit\n`,
+    );
+  },
+);
+
+Then(
+  'the resolver of the merged pull request asks for the test of its commit: {string}',
+  function (wanted: string) {
+    const { ended: result } = ended(this);
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.outputs, new RegExp(`^tested_sha=${MERGED}\nrun_tests=${wanted}\n`));
+  },
+);
+
+const RESOLVER_BREAKS: Record<string, [(yaml: string) => string, string]> = {
+  'that reads Claude by its login alone': [
+    (yaml) => yaml.replace('if not _is(user, CLAUDE):', 'if user.get("login") != "claude[bot]":'),
+    'an account named claude[bot] with another id approves this head',
+  ],
+  'that reads Claude without its type': [
+    (yaml) =>
+      yaml.replace(
+        'CLAUDE = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}',
+        'CLAUDE = {"login": "claude[bot]", "id": 209825114}',
+      ),
+    'a user named claude[bot] approves this head',
+  ],
+};
+
+Then('a copy of its resolver {string} does not end as the committed one does', function (kind: string) {
+  const entry = RESOLVER_BREAKS[kind];
+  assert.ok(entry !== undefined, `no broken resolver named "${kind}"`);
+  const [breakIt, situation] = entry;
+  const broken = breakIt(text(this));
+  assert.notEqual(broken, text(this));
+  const committed = meet(text(this), situation, []);
+  const copied = meet(broken, situation, []);
+  assert.notDeepEqual(copied, committed);
+});
+
+Then('a copy of its resolver whose merge does not pin the head is rejected', function () {
+  const broken = text(this).replace('{"sha": head, "merge_method": "squash"}', '{"merge_method": "squash"}');
+  assert.notEqual(broken, text(this));
+  const calls: string[] = [];
+  const result = meet(broken, 'Claude approves this head', calls);
+  assert.throws(() => assertPinnedMerge(result, calls));
 });

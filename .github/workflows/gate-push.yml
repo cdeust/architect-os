@@ -19,6 +19,14 @@ on:
       # branches as it is, by a push, until main took pull requests only (26 November 2026, docs/infrastructure.md,
       # "How a pull request reaches main"). feat/gate-1a is not listed: it would run the same commit a second time.
       - sentinel/gate-1a-*
+  # The merge commit of the resolver (pipeline-after-merge.yml, job `test`): its merge, made with GITHUB_TOKEN,
+  # starts no push run. A dispatched run judges main's head, and each job refuses unless that head is this commit.
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The merge commit of main to judge
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -43,6 +51,18 @@ jobs:
 
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Refuse a dispatch for another commit
+        # gate-push.yml alone is dispatched (pipeline-after-merge.yml, job `test`), on main, with the merge commit it
+        # must judge. GitHub gives a dispatched run the head of the branch at that moment, so the run refuses unless
+        # that head is the commit named: a green check is never given to another commit. It does nothing on another
+        # event, and has no condition, since a step of the plan job has none.
+        env:
+          DISPATCHED_SHA: ${{ inputs.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;
+          esac
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -123,6 +143,18 @@ jobs:
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
 
+      - name: Refuse a dispatch for another commit
+        # gate-push.yml alone is dispatched (pipeline-after-merge.yml, job `test`), on main, with the merge commit it
+        # must judge. GitHub gives a dispatched run the head of the branch at that moment, so the run refuses unless
+        # that head is the commit named: a green check is never given to another commit. It does nothing on another
+        # event, and has no condition, since a step of the plan job has none.
+        env:
+          DISPATCHED_SHA: ${{ inputs.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;
+          esac
+
       - name: Point the destination of the gate at the first parent of the commit this event judges
         # tools/test-gate/src/domain/destination.ts: the gate takes as first parent the reference `destination` of
         # tools/test-gate/gate.json. In CI the head is the commit GitHub judges (its merge commit for a pull request,
@@ -194,6 +226,18 @@ jobs:
 
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Refuse a dispatch for another commit
+        # gate-push.yml alone is dispatched (pipeline-after-merge.yml, job `test`), on main, with the merge commit it
+        # must judge. GitHub gives a dispatched run the head of the branch at that moment, so the run refuses unless
+        # that head is the commit named: a green check is never given to another commit. It does nothing on another
+        # event, and has no condition, since a step of the plan job has none.
+        env:
+          DISPATCHED_SHA: ${{ inputs.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;
+          esac
 
       - name: Point the destination of the gate at the first parent of the commit this event judges
         # tools/test-gate/src/domain/destination.ts: the gate takes as first parent the reference `destination` of
@@ -270,7 +314,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload base for the next run
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gate-base-linux
@@ -293,6 +337,18 @@ jobs:
 
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Refuse a dispatch for another commit
+        # gate-push.yml alone is dispatched (pipeline-after-merge.yml, job `test`), on main, with the merge commit it
+        # must judge. GitHub gives a dispatched run the head of the branch at that moment, so the run refuses unless
+        # that head is the commit named: a green check is never given to another commit. It does nothing on another
+        # event, and has no condition, since a step of the plan job has none.
+        env:
+          DISPATCHED_SHA: ${{ inputs.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;
+          esac
 
       - name: Point the destination of the gate at the first parent of the commit this event judges
         # tools/test-gate/src/domain/destination.ts: the gate takes as first parent the reference `destination` of
@@ -355,7 +411,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload base for the next run
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gate-base-macos

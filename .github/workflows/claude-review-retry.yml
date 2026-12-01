@@ -1,0 +1,42 @@
+name: Claude review retry
+
+# A Claude review that failed on the rate limit of its credential is run again, a bounded number of times, and the
+# wait is written on the head of the pull request as a commit status (scripts/ci_review_retry.py). Nothing else ran
+# such a review again: claude-review.yml runs on pull-request events only, and the resolver of
+# pipeline-after-merge.yml is woken by a successful review alone (docs/infrastructure.md, "The Claude review").
+# The bound is GitHub's `run_attempt` of the review run, which no pull request writes. A schedule runs from the
+# default branch only, with this file and the script as they are there.
+on:
+  schedule:
+    # source: operational cadence, every two hours at minute 17 (off the hour, when GitHub's schedules crowd).
+    - cron: '17 */2 * * *'
+
+permissions: {}
+
+jobs:
+  retry:
+    name: Claude review retry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10 # source: operational cap; a few API calls per open pull request.
+    permissions:
+      contents: read
+      # Read the review runs and their jobs, and run the failed jobs again.
+      actions: write
+      # Read the annotation of the failed job, where the category of the failure is written.
+      checks: read
+      # List the open pull requests.
+      pull-requests: read
+      # Write the wait on the head.
+      statuses: write
+    steps:
+      - name: Checkout trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run again the reviews that failed on the rate limit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci_review_retry.py

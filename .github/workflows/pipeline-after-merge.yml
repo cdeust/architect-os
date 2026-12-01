@@ -3,9 +3,11 @@ name: Pipeline after merge
 # The resolver of architect-os: Cortex's (cdeust/Cortex .github/workflows/pipeline-post-merge.yml,
 # jobs resolve and close-issues) with this repository's workflow (gate.yml, name gate) and job
 # names (gate-linux, gate-macos); where its messages say Pipeline, read gate. It merges a pull
-# request into main when its gate succeeded and the Claude review of the same head approves
-# (Cortex ADR-1121). The review and the gate finish in either order: each completion wakes it
-# (ADR-1127). GitHub runs a workflow_run workflow from the default branch only.
+# request into main, its head pinned, when its gate succeeded and the Claude review of the same
+# head approves (Cortex ADR-1121), Claude known by its account id and type; then the job test
+# dispatches the gate on the merge commit. No Codex verdict is read (docs/infrastructure.md). The review and the gate
+# finish in either order: each completion wakes it (ADR-1127). GitHub runs a workflow_run
+# workflow from the default branch only.
 on:
   workflow_run:
     workflows: [gate, PR Review]
@@ -297,14 +299,23 @@ jobs:
               return number, pr
 
 
+          # The push entry of the gate, which judges a commit of main: started by a push of a person's merge, or
+          # dispatched by the job `test` below for a merge of this resolver, which starts no push run (a merge made
+          # with GITHUB_TOKEN creates no run; workflow_dispatch is the exception, docs.github.com, "GITHUB_TOKEN").
+          GATE_PUSH = ".github/workflows/gate-push.yml"
+
+
           def _push_covers_commit(push, sha):
               if not (
-                  push.get("event") == "push"
+                  push.get("event") in ("push", "workflow_dispatch")
                   and push.get("head_sha") == sha
-                  and push.get("path") == ".github/workflows/pipeline.yml"
+                  and push.get("path") == GATE_PUSH
                   and push.get("head_branch") == "main"
               ):
                   return False
+              # A push run judged this commit whatever it concluded. A dispatched run that failed may have been
+              # refused for another commit (its head is main's head when it started), so it covers nothing.
+              judged = ("success", "failure") if push.get("event") == "push" else ("success",)
               return push.get("status") in (
                   "queued",
                   "in_progress",
@@ -313,7 +324,7 @@ jobs:
                   "requested",
               ) or (
                   push.get("status") == "completed"
-                  and push.get("conclusion") in ("success", "failure")
+                  and push.get("conclusion") in judged
               )
 
 
@@ -321,14 +332,29 @@ jobs:
               # Human merges normally have a push run already. Observe once; a
               # not-yet-visible push can cause duplicate tests, never skipped tests.
               pushes = api.records(
-                  f"/repos/{repository}/actions/workflows/pipeline.yml/runs?event=push&head_sha={sha}",
+                  f"/repos/{repository}/actions/workflows/gate-push.yml/runs?branch=main&head_sha={sha}",
                   "workflow_runs",
               )
               return any(_push_covers_commit(push, sha) for push in pushes)
 
 
+          # The reviewer, named by its account id and type as GitHub reports them; a login alone can be imitated by
+          # an account whose name merely resembles it. source: GET /users/claude%5Bbot%5D (id 209825114), read on
+          # 1 December 2026. No verdict of Codex is read: none is bound to a commit (docs/infrastructure.md).
+          CLAUDE = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}
+
+
+          def _is(user, account):
+              user = user or {}
+              return all(user.get(key) == value for key, value in account.items())
+
+
           def _ran_the_review(run, prefix, api):
-              """True when this run's `Claude review` job executed the `PR Review` step."""
+              """True when this run's `Claude review` job executed the `PR Review` step.
+
+              Necessary, not sufficient: the action ends its step in success when it skips itself (a pull request
+              that changes claude-review.yml), so a run counts as a review only once a verdict links it (below).
+              """
               jobs = api.records(f"{prefix}/actions/runs/{run['id']}/jobs", "jobs")
               return any(
                   job.get("name") == "Claude review"
@@ -364,7 +390,7 @@ jobs:
               for comment in api.records(f"{prefix}/issues/{number}/comments"):
                   user = comment.get("user") or {}
                   body = comment.get("body") or ""
-                  if user.get("login") != "claude[bot]" or user.get("type") != "Bot":
+                  if not _is(user, CLAUDE):
                       continue
                   if not any(re.search(re.escape(link) + r"(?!\d)", body) for link in links):
                       continue
@@ -455,6 +481,9 @@ jobs:
                   print("post-merge: low-risk dependency update, no review required")
               else:
                   _review_approves(pr["number"], head, repository, api)
+              # `sha` pins the head: GitHub refuses the merge when the head is no longer this commit, so a push
+              # between the checks above and this call merges nothing (the REST form of --match-head-commit).
+              # source: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
               result = api.request(
                   "PUT",
                   merge_path,
@@ -561,6 +590,35 @@ jobs:
           if __name__ == "__main__":
               sys.exit(main())
           PY
+
+  # The test of the merge commit: a merge made with GITHUB_TOKEN starts no push run, so without this job the commit
+  # that lands on main is never judged by the gate and publishes no base for the next run. It dispatches the push
+  # entry of the gate on main with the merge commit as its input; that run refuses to judge when main's head is no
+  # longer that commit (the step "Refuse a dispatch for another commit" of each job of the gate), so a merge that
+  # follows quickly is judged by its own dispatch, and this one is red, never green for another commit. That red run
+  # is recorded on the newer head (a dispatched run's head is main's head when it starts), next to the newer head's
+  # own run; the earlier commit is then judged only as the first parent of the newer one.
+  # One REST call, the endpoint the permission actions: write covers (POST .../dispatches), and no read before it.
+  # workflow_dispatch is the one event a GITHUB_TOKEN call starts a run for (docs.github.com, "GITHUB_TOKEN").
+  test:
+    needs: resolve
+    if: >-
+      github.event_name == 'workflow_run'
+      && needs.resolve.result == 'success'
+      && needs.resolve.outputs.run_tests == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # source: operational cap; one API call.
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the gate on the merge commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TESTED_SHA" | grep -Eqx '[0-9a-f]{40}'
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/gate-push.yml/dispatches" -f ref=main -f "inputs[sha]=$TESTED_SHA"
 
   # GitHub does not close the issues a PR names with a closing keyword when the
   # merge is made with the workflow's GITHUB_TOKEN (the resolver's PUT): the 8 such
