@@ -219,6 +219,14 @@ export interface ReplayOptions {
   readonly onRun?: (run: ReplayRun) => void;
 }
 
+/** A run as the receipts of timings record it: its duration in whole milliseconds, under `elapsedMs`. */
+export function recordedRun({
+  ms,
+  ...run
+}: ReplayRun): Omit<ReplayRun, 'ms'> & { readonly elapsedMs: number } {
+  return { ...run, elapsedMs: Math.round(ms) };
+}
+
 /** What a run was for: the discovery of a candidate, a control, the mutant, or the fresh control that follows it. */
 export type RunKind = 'discovery' | 'control' | 'mutant' | 'recheck';
 

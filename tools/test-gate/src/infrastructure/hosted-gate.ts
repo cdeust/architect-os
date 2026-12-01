@@ -20,7 +20,7 @@ import { mutationLots } from './mutation-inventory.js';
 import { requireNativeMutationReport } from './mutation-report.js';
 import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { verifyMutationCatalog } from './mutation-catalog.js';
-import { CucumberRunner, replayAll, sha256, type ReplayRun } from './replay.js';
+import { CucumberRunner, replayAll, recordedRun, sha256 } from './replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { Workspace } from './workspace.js';
 
@@ -147,7 +147,7 @@ export async function runHostedGate(
       const work = workspace.path(replay.work);
       workspace.remove(work);
       const timings: { file: string; id: string; status: string; elapsedMs: number }[] = [];
-      const runs: (Omit<ReplayRun, 'ms'> & { elapsedMs: number })[] = [];
+      const runs: ReturnType<typeof recordedRun>[] = [];
       const entries = await replayAll(
         cases,
         workspace,
@@ -159,8 +159,8 @@ export async function runHostedGate(
             timings.push({ file, id, status, elapsedMs: Math.round(elapsedMs) });
           },
           // What each run of the suite cost, for the next refresh of replay-limit.json; nothing reads it to judge.
-          onRun: ({ ms, ...run }) => {
-            runs.push({ ...run, elapsedMs: Math.round(ms) });
+          onRun: (run) => {
+            runs.push(recordedRun(run));
           },
         },
       );

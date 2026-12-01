@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { parseArguments } from '../domain/arguments.js';
 import type { BaseInput } from '../domain/count.js';
 import {
@@ -33,7 +34,7 @@ import { GitRepository } from './git.js';
 import { compileFeature } from './gherkin.js';
 import { jsonText } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
-import { CucumberRunner, replayAll, sha256 } from './replay.js';
+import { CucumberRunner, recordedRun, replayAll, sha256 } from './replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
 import { Workspace } from './workspace.js';
@@ -161,6 +162,8 @@ async function replayCommand(
   const sharded = mode === 1 || mode === 2 || mode === 'collect';
   const target = mode === 1 || mode === 2 ? replayShardPath(mode) : settings.record;
   workspace.remove(target);
+  const timings = join(dirname(target), 'timings.json');
+  workspace.remove(timings);
   const bytes = workspace.readBytes(config.reports.mutation);
   const text =
     bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -229,8 +232,15 @@ async function replayCommand(
   }
   workspace.remove(settings.work);
   const runner = new CucumberRunner(root, settings.profile, workspace.path(settings.work));
-  const mutants = await replayAll(due, workspace, runner, settings.limitMs);
+  // The duration of each run, beside the record, for the next measure of replay-limit.json: recorded, never judged.
+  const runs: ReturnType<typeof recordedRun>[] = [];
+  const mutants = await replayAll(due, workspace, runner, settings.limitMs, {
+    onRun: (run) => {
+      runs.push(recordedRun(run));
+    },
+  });
   workspace.write(target, jsonText({ report: reportHash, mutants }));
+  workspace.write(timings, jsonText({ report: reportHash, runs }));
   const divergent = mutants.filter((entry) => entry.divergence !== null);
   const wrongCanary = canary === undefined ? [] : canaryViolations(canary, report);
   out.write(

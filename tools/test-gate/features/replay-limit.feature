@@ -1,10 +1,10 @@
-Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, and the gate is red before the suite outgrows it
+Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, and the gate is red when the number of scenarios carries the projected run past the alarm
   `replay.limitMs` of gate.json bounds the controls, the discoveries and the runs without a control of the replay. A run
   of the whole suite takes from 344 s to more than 600 s on a hosted runner (run 46603466474 was stopped at 600 s), so
   the limit is stated in tools/test-gate/replay-limit.json with the runs it comes from, and the gate projects the
   duration of a run from the number of scenarios of the suite: red when the projection passes a fraction of the limit.
   The projection compares counts, never durations: it gives the same answer on any runner. The duration of every run
-  the replay starts is recorded in timings.json, for the next measure; nothing that judges reads it.
+  the replay starts is recorded in timings.json, in a lane and in the local replay, for the next measure; nothing that judges reads it.
 
   Scenario: the replay limit file committed with the gate loads, repeats the limit of gate.json and names its runs
     Given the committed replay limit file
@@ -115,6 +115,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     And <setup>
     When the gate replays every mutant of the mutation report
     Then the gate refuses the replay limit file before any run, saying "<reason>"
+    And a refused local replay leaves no receipt of timings
 
     Examples:
       | fault                                 | setup                                                                                          | reason                       |
@@ -134,6 +135,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     And the gate replay limit file is the fixture of the gate configuration
     When the gate replays every mutant of the mutation report
     Then the gate output starts with "rejeu : "
+    And the local replay records every run it started beside its record, and the record is the same
 
   Scenario: the replay reports each run it starts, as it ended, and no other
     Given a gate repository

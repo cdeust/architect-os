@@ -222,7 +222,7 @@ Then(
           assert.equal(typeof run['timedOut'], 'boolean');
           assert.equal(typeof run['file'], 'string');
           assert.equal(typeof run['id'], 'string');
-          assert.equal(run['limitMs'] === 600_000 || (run['limitMs'] as number) > 0, true);
+          if (run['kind'] !== 'mutant') assert.equal(run['limitMs'], 600_000);
         }
         // A run past its limit, written in the receipt, changes no verdict: it is read by nobody who judges.
         for (const run of timings.runs) Object.assign(run, { elapsedMs: 10 ** 9, timedOut: true });
@@ -335,4 +335,41 @@ Then('the replay reports each run it starts, as it ended, and only those', async
     [null],
   );
   assert.equal(repo.read(file), source);
+});
+
+Then(
+  'the local replay records every run it started beside its record, and the record is the same',
+  function () {
+    const repo = repository(this);
+    const record = JSON.parse(repo.read('reports/mutation/replay.json')) as { report: string };
+    const timings = JSON.parse(repo.read('reports/mutation/timings.json')) as {
+      report: string;
+      runs: Record<string, unknown>[];
+    };
+    assert.deepEqual(Object.keys(timings).sort(), ['report', 'runs']);
+    assert.equal(timings.report, record.report);
+    assert.ok(timings.runs.length > 0);
+    for (const run of timings.runs) {
+      assert.deepEqual(Object.keys(run).sort(), [
+        'elapsedMs',
+        'file',
+        'id',
+        'kind',
+        'limitMs',
+        'scenarios',
+        'timedOut',
+      ]);
+      assert.ok(['discovery', 'control', 'mutant', 'recheck'].includes(run['kind'] as string));
+      assert.ok(Number.isSafeInteger(run['elapsedMs']) && (run['elapsedMs'] as number) >= 0);
+      assert.ok(Number.isSafeInteger(run['scenarios']) && (run['scenarios'] as number) > 0);
+      // A control and a run without one are bounded by the limit of the gate; a mutant with a control, by its control.
+      if (run['kind'] !== 'mutant') assert.equal(run['limitMs'], 600_000);
+      assert.ok(Number.isSafeInteger(run['limitMs']));
+      assert.equal(typeof run['timedOut'], 'boolean');
+    }
+  },
+);
+
+Then('a refused local replay leaves no receipt of timings', function () {
+  assert.equal(repository(this).exists('reports/mutation/timings.json'), false);
 });
