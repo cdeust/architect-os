@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
+import type { HeldAnswer } from '../../../../packages/sandbox/features/held-request.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -119,20 +120,43 @@ const ANSWERS: Record<UpstreamAnswer, { status: number; type: string; body: stri
   },
 };
 
-/** A local HTTP upstream that records every request and answers as told. */
+/** What the API answers to a key it refuses. */
+const REFUSAL = JSON.stringify({
+  type: 'error',
+  error: { type: 'authentication_error', message: 'invalid x-api-key' },
+});
+
+/**
+ * A local HTTP upstream that records every request and answers as told. `refuse` names a key it answers 401 to, and
+ * holds that answer until `release`: the scenario acts while the request is at the upstream. `received` resolves once
+ * that many requests have arrived.
+ */
 export async function fakeUpstream(): Promise<{
   url: string;
   requests: UpstreamRequest[];
   answer: (kind: UpstreamAnswer) => void;
+  refuse: (key: string) => void;
+  release: () => void;
+  received: (count: number) => Promise<void>;
   close: () => Promise<void>;
 }> {
   const requests: UpstreamRequest[] = [];
   let kind: UpstreamAnswer = 'json';
+  let refused: string | undefined;
+  let release: () => void = () => undefined;
+  let released: Promise<void> = Promise.resolve();
+  let arrived: () => void = () => undefined;
   const server: Server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
     req.on('end', () => {
       requests.push({ method: String(req.method), url: String(req.url), headers: req.headers, body });
+      arrived();
+      // No key is refused until `refuse` names one: a request without `x-api-key` (a bearer) is not that key.
+      if (refused !== undefined && req.headers['x-api-key'] === refused)
+        return void released.then(() =>
+          res.writeHead(401, { 'content-type': 'application/json' }).end(REFUSAL),
+        );
       const answer = ANSWERS[kind];
       res.writeHead(answer.status, { 'content-type': answer.type }).end(answer.body);
     });
@@ -142,6 +166,14 @@ export async function fakeUpstream(): Promise<{
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     requests,
     answer: (next) => (kind = next),
+    refuse: (key) => {
+      refused = key;
+      released = new Promise<void>((done) => (release = done));
+    },
+    release: () => release(),
+    received: async (count) => {
+      while (requests.length < count) await new Promise<void>((next) => (arrived = next));
+    },
     close: () =>
       new Promise<void>((closed) => {
         server.closeAllConnections();
@@ -165,12 +197,8 @@ export async function startTestBroker(config: BrokerConfig, port = 0) {
   return { broker: await started, ...gateway };
 }
 
-/** An answer of the broker's listener: status, headers and body. */
-export interface Answer {
-  readonly status: number;
-  readonly headers: IncomingHttpHeaders;
-  readonly body: string;
-}
+/** An answer of the broker's listener: status, headers and body; the same shape for a held request. */
+export type Answer = HeldAnswer;
 
 /** Sends one request to the broker's listener. */
 export const send = (

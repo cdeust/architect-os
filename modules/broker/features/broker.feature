@@ -14,15 +14,15 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
 
   Scenario: a granted token is relayed with the key of the file in x-api-key, and nothing else of the caller's
     Given the gateway grants the token "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to the task "task-1" called by "call-1"
-    When the worker posts '{"model":"m","max_tokens":1}' to "/v1/messages?beta=true" with the token "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages?beta=true" with the token "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     Then the broker answers 200 with the body of the upstream
-    And the upstream received one POST to "/v1/messages?beta=true" with the body '{"model":"m","max_tokens":1}'
+    And the upstream received one POST to "/v1/messages?beta=true" with the body '{"model":"claude-haiku-5-5","max_tokens":1}'
     And the upstream request carried the key "sk-test-key-of-the-scenario" in x-api-key and no authorization
 
   Scenario Outline: one usage record per answer, sent to the gateway with its task and parent: <answer>
     Given the gateway grants the token "tok_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" to the task "task-2" called by "call-2"
     And the fake upstream answers <answer>
-    When the worker posts '{"model":"m"}' to "/v1/messages" with the token "tok_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     Then the gateway got one usage record matching:
       """
       <record>
@@ -38,7 +38,7 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
 
   Scenario: a token granted without a parent gives records without a parent
     Given the gateway grants the token "tok_cccccccccccccccccccccccccccccccccccc" to the task "task-3"
-    When the worker posts '{"model":"m"}' to "/v1/messages" with the token "tok_cccccccccccccccccccccccccccccccccccc"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_cccccccccccccccccccccccccccccccccccc"
     Then the gateway got one usage record matching:
       """
       {"status":200,"task":"task-3","route":"/v1/messages"}
@@ -47,7 +47,7 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
 
   Scenario Outline: no spending without a granted token in x-api-key (401): <case>
     Given the gateway grants the token "tok_dddddddddddddddddddddddddddddddddddd" to the task "task-4" called by "call-4"
-    When the worker posts '{"model":"m"}' to "/v1/messages" with the headers "<headers>"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the headers "<headers>"
     Then the broker answers 401 "authentication_error"
     And the upstream of the broker received no request
     And the gateway got no usage record
@@ -63,7 +63,7 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
     Given the gateway grants the token "tok_ffffffffffffffffffffffffffffffffffff" to the task "task-5" called by "call-5"
     When the gateway revokes the token "tok_ffffffffffffffffffffffffffffffffffff"
     Then the broker answered the revocation with '{"revoked":true}'
-    When the worker posts '{"model":"m"}' to "/v1/messages" with the token "tok_ffffffffffffffffffffffffffffffffffff"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_ffffffffffffffffffffffffffffffffffff"
     Then the broker answers 401 "authentication_error"
     And the upstream of the broker received no request
     When the gateway revokes the token "tok_ffffffffffffffffffffffffffffffffffff"
@@ -73,7 +73,7 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
     Given the gateway grants the token "tok_gggggggggggggggggggggggggggggggggggg" to the task "task-6" called by "call-6"
     When the gateway grants the token "tok_gggggggggggggggggggggggggggggggggggg" to the task "task-7" called by "call-7"
     Then the grant is refused with '{"error":"token already granted"}'
-    When the worker posts '{"model":"m"}' to "/v1/messages" with the token "tok_gggggggggggggggggggggggggggggggggggg"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_gggggggggggggggggggggggggggggggggggg"
     Then the gateway got one usage record matching:
       """
       {"task":"task-6","parent":"call-6"}
@@ -82,7 +82,7 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
   Scenario Outline: a grant outside the contract is refused and grants nothing: <case>
     When the gateway calls token_grant with '<arguments>'
     Then the grant is refused by the schema
-    When the worker posts '{"model":"m"}' to "/v1/messages" with the token "tok_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
     Then the broker answers 401 "authentication_error"
 
     Examples:
@@ -121,7 +121,7 @@ Feature: the broker, sole holder of the API key (docs/design/platform-v3-srt.md,
   Scenario Outline: a key file that cannot be read stops the spending (503), without its cause: <change>
     Given the gateway grants the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk" to the task "task-10" called by "call-10"
     And the key file of the broker is <change>
-    When the worker posts '{"model":"m"}' to "/v1/messages" with the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
     Then the broker answers 503 with exactly:
       """
       {"type":"error","error":{"type":"api_error","message":"broker key unavailable: see the key file of the broker"}}

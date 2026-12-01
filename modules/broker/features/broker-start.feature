@@ -121,6 +121,45 @@ Feature: starting the broker, its process, its descriptive file
       | a scheme in another case | scheme is "Bearer"                       |
       | an empty scheme          | scheme is ""                             |
 
+  Scenario: the committed bound of a task token: four models, a ceiling, a budget, count_tokens without max_tokens
+    Given the committed broker.json
+    Then its bound admits the models "claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5,claude-fable-5-2", a ceiling of 128000, 200 requests per token
+    And its bound asks no max_tokens on the routes "^/v1/messages/count_tokens(\?[^#]*)?$"
+
+  Scenario: a copy of broker.json without its bound is rejected: no broker relays without one
+    Given the committed broker.json
+    Then a copy without its bound is rejected
+
+  Scenario Outline: a broken bound in a copy of broker.json is rejected: <case>
+    Given the committed broker.json
+    Then a copy where the bound <field> is <value> is rejected
+
+    Examples:
+      | case                         | field                  | value             |
+      | no model                     | models                 | []                |
+      | an empty model               | models                 | [""]              |
+      | a model that is not a string | models                 | [1]               |
+      | a ceiling of 0               | maxTokens              | 0                 |
+      | a negative ceiling           | maxTokens              | -1                |
+      | a ceiling not whole          | maxTokens              | 1.5               |
+      | a ceiling as a string        | maxTokens              | "128000"          |
+      | a budget of 0                | requestsPerToken       | 0                 |
+      | a budget not whole           | requestsPerToken       | 2.5               |
+      | a relative route             | routesWithoutMaxTokens | ["/v1/messages"]  |
+      | a one-character route        | routesWithoutMaxTokens | ["^"]             |
+      | an unknown field             | perTask                | 1                 |
+
+  Scenario Outline: the smallest bound a copy may give is accepted: <field> <value>
+    Given the committed broker.json
+    Then a copy where the bound <field> is <value> is accepted with it
+
+    Examples:
+      | field                  | value |
+      | maxTokens              | 1     |
+      | requestsPerToken       | 1     |
+      | routesWithoutMaxTokens | []    |
+      | models                 | ["m"] |
+
   Scenario: a copy of broker.json that names a beta is accepted, and relays with it
     Given the committed broker.json
     Then a copy where betas is ["a-beta-2026-01-01"] is accepted with the betas ["a-beta-2026-01-01"]
