@@ -152,7 +152,8 @@ export async function fakeUpstream(): Promise<{
     req.on('end', () => {
       requests.push({ method: String(req.method), url: String(req.url), headers: req.headers, body });
       arrived();
-      if (req.headers['x-api-key'] === refused)
+      // No key is refused until `refuse` names one: a request without `x-api-key` (a bearer) is not that key.
+      if (refused !== undefined && req.headers['x-api-key'] === refused)
         return void released.then(() =>
           res.writeHead(401, { 'content-type': 'application/json' }).end(REFUSAL),
         );
