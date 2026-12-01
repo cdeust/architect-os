@@ -15,6 +15,7 @@ Feature: GitHub workflows
       | bench-sandbox.yml          |
       | broker-live.yml            |
       | claude-review.yml          |
+      | claude-review-retry.yml    |
       | claude-security-review.yml |
       | claude.yml                 |
       | gate.yml                   |
@@ -195,11 +196,43 @@ Feature: GitHub workflows
       | kind                                       |
       | triggered by pull_request too              |
       | triggered by pull_request_target           |
-      | triggered by workflow_dispatch too         |
+      | dispatched without the commit it judges    |
+      | dispatched with the commit optional        |
+      | dispatched with a second input             |
+      | dispatched no more                         |
       | pushed from every branch                   |
       | pushed from another branch                 |
       | without the trial branches of the delivery |
       | without main                               |
+
+  # The resolver merges with GITHUB_TOKEN, which starts no push run; it dispatches gate-push.yml on main with the merge
+  # commit (pipeline-after-merge.yml, job test). GitHub gives a dispatched run the head of main when it starts, so each
+  # job of the gate refuses unless that head is the commit named: a green check is never given to another commit.
+  Scenario Outline: a copy of <file> <kind> is rejected
+    Given the committed workflow "<file>"
+    Then a copy of the gate <kind> is rejected
+
+    Examples:
+      | file          | kind                                                     |
+      | gate.yml      | without the refusal of a dispatch in one job             |
+      | gate-push.yml | without the refusal of a dispatch in one job             |
+      | gate-push.yml | whose refusal of a dispatch does not compare the commit  |
+      | gate-push.yml | whose refusal of a dispatch accepts another branch       |
+      | gate-push.yml | whose refusal of a dispatch is skipped                   |
+
+  Scenario Outline: the refusal of a dispatch of gate-push.yml, for <event> on <ref> naming <named> while the head is <head>, ends <outcome>
+    Given the committed workflow "gate-push.yml"
+    Then its refusal of a dispatch, for the event "<event>" on "<ref>" naming "<named>" at "<head>", ends "<outcome>"
+
+    Examples:
+      | event             | ref                   | named | head  | outcome |
+      | workflow_dispatch | refs/heads/main       | HEAD  | HEAD  | green   |
+      | workflow_dispatch | refs/heads/main       | other | HEAD  | red     |
+      | workflow_dispatch | refs/heads/main       | other | other | red     |
+      | workflow_dispatch | refs/heads/feat/x     | HEAD  | HEAD  | red     |
+      | workflow_dispatch | refs/heads/main       |       | HEAD  | red     |
+      | push              | refs/heads/main       |       | HEAD  | green   |
+      | pull_request      | refs/pull/7/merge     |       | HEAD  | green   |
 
   Scenario Outline: a merge that waits ends the resolver of pipeline-after-merge.yml green: <refusal>
     Given the committed workflow "pipeline-after-merge.yml"
@@ -263,7 +296,76 @@ Feature: GitHub workflows
 
   Scenario: no job of pipeline-after-merge.yml runs after a resolver that waits
     Given the committed workflow "pipeline-after-merge.yml"
-    Then its only job after the resolver runs for a pull request number alone
+    Then its jobs after the resolver run on what the resolver wrote, and on nothing else
+
+  # The merge rule of main: the gate green and the Claude verdict of the exact head, Claude known by its account id and
+  # type, not by a login an account can resemble. No Codex verdict is read: Codex binds no approval to a commit
+  # (docs/infrastructure.md, "The Codex verdict").
+  Scenario Outline: the resolver of pipeline-after-merge.yml holds the merge when <situation>
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver meets a pull request where "<situation>"
+    Then the resolver of that pull request waits with the notice "<notice>"
+    And the resolver merges nothing
+
+    Examples:
+      | situation                                                              | notice                                                   |
+      | Claude blocks this head                                                | merge held: Claude review verdict is block               |
+      | an account named claude[bot] with another id approves this head        | merge held: Claude has not posted a verdict on this head |
+      | a user named claude[bot] approves this head                            | merge held: Claude has not posted a verdict on this head |
+      | Claude approves in a run of an older head                              | merge held: no Claude review ran on this head            |
+
+  Scenario: the resolver of pipeline-after-merge.yml merges with the head pinned, and asks for the test of the merge commit
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver meets a pull request where "Claude approves this head"
+    Then the resolver merges with the head it checked pinned, and asks for the test of the merge commit
+
+  Scenario: a copy of pipeline-after-merge.yml whose merge does not pin the head is rejected
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of its resolver whose merge does not pin the head is rejected
+
+  Scenario Outline: a copy of the resolver of pipeline-after-merge.yml <kind> is rejected
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of its resolver "<kind>" does not end as the committed one does
+
+    Examples:
+      | kind                                    |
+      | that reads Claude by its login alone    |
+      | that reads Claude without its type      |
+
+  # A merge made with GITHUB_TOKEN starts no push run: the resolver asks for the test of the merge commit unless a run
+  # of the push entry, pushed or dispatched, already judges it; the job test dispatches gate-push.yml on main.
+  Scenario Outline: the resolver of pipeline-after-merge.yml meets <situation>, and asks for its test: <wanted>
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver meets a pull request where "<situation>"
+    Then the resolver of the merged pull request asks for the test of its commit: "<wanted>"
+
+    Examples:
+      | situation                                                           | wanted |
+      | a merged pull request whose commit no gate run judged               | true   |
+      | a merged pull request whose commit a dispatched gate run judged     | false  |
+      | a merged pull request whose commit a pushed gate run judged         | false  |
+      | a merged pull request whose commit a pushed gate run judged red     | false  |
+      | a merged pull request whose only dispatched gate run failed         | true   |
+      | a merged pull request whose dispatched gate run is in progress      | false  |
+      | a merged pull request whose commit only a run of another file judged | true  |
+
+  Scenario: the job test of pipeline-after-merge.yml dispatches the push entry of the gate on the merge commit
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then its job test dispatches the push entry of the gate on the merge commit, with no other permission
+
+  Scenario Outline: a copy of pipeline-after-merge.yml <kind> is rejected
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of pipeline-after-merge.yml <kind> is rejected
+
+    Examples:
+      | kind                                        |
+      | without the job test                        |
+      | whose test runs whatever the resolver wrote |
+      | whose test dispatches the pull-request entry |
+      | whose test dispatches another branch        |
+      | whose test can write the contents           |
+      | whose test takes the commit unchecked       |
+      | that looks up pipeline.yml                  |
 
   Scenario: a copy of pipeline-after-merge.yml where a held merge is a failure is rejected
     Given the committed workflow "pipeline-after-merge.yml"

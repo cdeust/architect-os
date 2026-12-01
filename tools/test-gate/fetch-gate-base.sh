@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restore the executed pickle count from a successful main push of the exact first parent (§7.2).
+# Restore the executed pickle count from a successful main run (push, or the resolver's dispatch) of the exact first parent (§7.2).
 set -eu
 case "$1" in linux|macos) ;; *) exit 2 ;; esac
 artifact=gate-base-$1
@@ -19,8 +19,12 @@ recorded=$(git ls-tree --name-only "$parent" -- "$workflow")
 if [ -z "$recorded" ]; then workflow=.github/workflows/gate.yml; fi
 repository="repos/$GITHUB_REPOSITORY/actions"
 # A repository-wide query also works before the new filename is registered on the default branch.
-pages=$(gh api --paginate --slurp "$repository/runs?branch=main&event=push&status=success&head_sha=$parent&per_page=100")
-run=$(printf '%s\n' "$pages" | jq -er --arg workflow "$workflow" --arg sha "$parent" --arg repo "$GITHUB_REPOSITORY" '
+# A commit of main is judged by a push run (a person's merge) or by a run the resolver dispatched for its own merge
+# (pipeline-after-merge.yml, job `test`): one query per event, each held to the filter it asked for.
+best=none
+for event in push workflow_dispatch; do
+pages=$(gh api --paginate --slurp "$repository/runs?branch=main&event=$event&status=success&head_sha=$parent&per_page=100")
+found=$(printf '%s\n' "$pages" | jq -er --arg workflow "$workflow" --arg sha "$parent" --arg repo "$GITHUB_REPOSITORY" --arg event "$event" '
   def id: if type == "number" and (tostring | test("^[1-9][0-9]*$")) then . else error("invalid run id") end;
   if type != "array" or length == 0 or any(.[]; (.workflow_runs | type) != "array")
   then error("invalid run list") end |
@@ -30,10 +34,13 @@ run=$(printf '%s\n' "$pages" | jq -er --arg workflow "$workflow" --arg sha "$par
      any($runs[]; (.path | type) != "string" or .path == "")
   then error("incomplete or invalid run list") end |
   [$runs[] |
-    if .head_sha != $sha or .head_branch != "main" or .event != "push" or .status != "completed" or
+    if .head_sha != $sha or .head_branch != "main" or .event != $event or .status != "completed" or
        .conclusion != "success" or .head_repository.full_name != $repo
     then error("run does not match the base query") end |
     select(.path == $workflow) | .id] | max // "none"')
+if [ "$found" != none ] && { [ "$best" = none ] || [ "$found" -gt "$best" ]; }; then best=$found; fi
+done
+run=$best
 if [ "$run" = none ]; then echo "base: no green main push of $workflow for $parent"; exit 0; fi
 
 metadata=$(gh api "$repository/runs/$run/artifacts?name=$artifact&per_page=1")
