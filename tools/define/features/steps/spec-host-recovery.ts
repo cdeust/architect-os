@@ -43,6 +43,7 @@ function fixture() {
   let state: SpecHostJournal | undefined;
   const files = new Map<string, string>();
   const host: SpecHost = {
+    async checkStartup() {},
     load: () => structuredClone(state),
     save(value) {
       state = structuredClone(value);
@@ -106,6 +107,7 @@ Then('the Spec host verifies the {string} terminal projection', async function (
         plan_step: 'audit',
         prd_context: undefined,
         request_size: undefined,
+        cortex_enabled: false,
       });
       return json({ run_id: run });
     }

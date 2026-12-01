@@ -12,6 +12,16 @@ export const BrokerConfigSchema = z.strictObject({
     bodyFields: z.array(z.string().min(1)).min(1),
     maxBodyBytes: z.number().int().positive(),
   }),
+  /**
+   * What a task token may spend (src/domain/bounds.ts): a fuse against the abuse of a credential, not a cost cap. Each
+   * field is required, so that no broker relays without its bound.
+   */
+  bounds: z.strictObject({
+    models: z.array(z.string().min(1)).min(1),
+    maxTokens: z.number().int().positive(),
+    requestsPerToken: z.number().int().positive(),
+    routesWithoutMaxTokens: z.array(z.string().min(2).startsWith('^')),
+  }),
   /** The one listener, on 127.0.0.1; the worker profile allows this port only. */
   port: z.number().int().min(1024).max(65535),
   /** `${home}` alone is resolved. */

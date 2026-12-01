@@ -1,6 +1,17 @@
 const { appendFileSync } = require('node:fs');
 const { createInterface } = require('node:readline');
 
+function capabilitiesForTest() {
+  return ['define_handoff_v1', 'reviewed_plan_v1'];
+}
+
+function schemaForTest() {
+  return {
+    projection: { type: 'object', properties: { format: { type: 'string', enum: capabilitiesForTest() } } },
+    start: { type: 'object', properties: { cortex_enabled: { type: 'boolean' } } },
+  };
+}
+
 async function serve() {
   let client;
   let submission;
@@ -15,12 +26,28 @@ async function serve() {
         capabilities: { tools: {} },
         serverInfo: { name: 'fixture', version: '1' },
       };
+    } else if (method === 'tools/list') {
+      appendFileSync('tools-listed', 'listed\n');
+      const schemas = schemaForTest();
+      result = {
+        tools: [
+          {
+            name: 'start_pipeline',
+            inputSchema: schemas.start,
+          },
+          {
+            name: 'get_pipeline_state',
+            inputSchema: schemas.projection,
+          },
+        ],
+      };
     } else {
       const { name, arguments: args } = params;
       const run_id = 'run_fixture_native';
       let body;
       switch (name) {
         case 'start_pipeline':
+          appendFileSync('spec-started', JSON.stringify(args) + '\n');
           body = { run_id };
           break;
         case 'get_pipeline_state': {

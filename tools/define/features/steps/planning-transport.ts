@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Then } from '@cucumber/cucumber';
+import { Then, type IWorld } from '@cucumber/cucumber';
 import { specPlanningConfig } from '@architect-os/contracts';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
 import { runSpecPlanning, type SubscriptionModelDispatcher } from '../../src/planning.js';
@@ -79,6 +79,7 @@ Then('the pinned planning server sees the intended request {string}', async (pan
       }
     });
     assert.equal(readFileSync(join(p.home, 'transport-closed'), 'utf8'), 'closed\n');
+    assert.equal(existsSync(join(p.home, 'tools-listed')), false);
   } finally {
     p.dispose();
   }
@@ -165,6 +166,7 @@ Then(
         });
       });
       assert.deepEqual(calls, ['authorize', 'invoke']);
+      assert.equal(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')).cortex_enabled, false);
       const result = JSON.parse(readFileSync(join(directory, 'submitted.ndjson'), 'utf8'));
       assert.deepEqual(result.responses, [
         { invocation_id: 'first', raw_text: 'checked', model_receipt: p.config.drafter.route },
@@ -198,3 +200,213 @@ Then('the planning transport starts a pinned bundle that exits and reports no to
     p.dispose();
   }
 });
+
+Then(
+  'the planning transport refuses a producer missing {string} before starting its pipeline',
+  async (projection: string) => {
+    const p = plugin();
+    try {
+      const edited = readFileSync(p.bundle, 'utf8').replace(
+        "'" + projection + "'",
+        "'implementation_review_v1'",
+      );
+      writeFileSync(p.bundle, edited);
+      p.config.bundle_sha256 = createHash('sha256').update(edited).digest('hex');
+      await assert.rejects(
+        withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+          call('start_pipeline', {}),
+        ),
+        { message: 'SPEC_REVIEWED_PROJECTION_UNAVAILABLE' },
+      );
+      assert.equal(existsSync(join(p.home, 'spec-started')), false);
+    } finally {
+      p.dispose();
+    }
+  },
+);
+
+Then('the planning transport refuses a producer that cannot disable Cortex', async () => {
+  const p = plugin();
+  try {
+    const edited = readFileSync(p.bundle, 'utf8').replace('cortex_enabled:', 'unknown_field:');
+    writeFileSync(p.bundle, edited);
+    p.config.bundle_sha256 = createHash('sha256').update(edited).digest('hex');
+    await assert.rejects(
+      withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+        call('start_pipeline', { cortex_enabled: false }),
+      ),
+      { message: 'SPEC_OPTIONAL_CORTEX_UNAVAILABLE' },
+    );
+    assert.equal(existsSync(join(p.home, 'spec-started')), false);
+  } finally {
+    p.dispose();
+  }
+});
+
+const badMetadata = {
+  'absent projection tool': { search: "name: 'get_pipeline_state'", replacement: "name: 'other_state'" },
+  'absent projection properties': { projection: {} },
+  'absent format': { projection: { properties: {} } },
+  'null format': { projection: { properties: { format: null } }, sdkField: 'format' },
+  'scalar format': { projection: { properties: { format: 'string' } }, sdkField: 'format' },
+  'format without enum': { projection: { properties: { format: {} } } },
+  'scalar enum': { projection: { properties: { format: { enum: 'reviewed_plan_v1' } } } },
+  'absent start tool': { search: "name: 'start_pipeline'", replacement: "name: 'other_start'", cortex: true },
+  'absent start properties': { start: {}, cortex: true },
+  'null Cortex schema': { start: { properties: { cortex_enabled: null } }, sdkField: 'cortex_enabled' },
+  'scalar Cortex schema': {
+    start: { properties: { cortex_enabled: 'boolean' } },
+    sdkField: 'cortex_enabled',
+  },
+  'Cortex schema without type': { start: { properties: { cortex_enabled: {} } }, cortex: true },
+  'wrong Cortex type': { start: { properties: { cortex_enabled: { type: 'string' } } }, cortex: true },
+};
+
+Then(
+  'the planning transport refuses {string} without starting the producer pipeline',
+  async (name: string) => {
+    assert.ok(Object.hasOwn(badMetadata, name));
+    const variant = badMetadata[name as keyof typeof badMetadata];
+    const p = plugin();
+    try {
+      let source = readFileSync(p.bundle, 'utf8');
+      if ('search' in variant) source = source.replace(variant.search, variant.replacement);
+      else {
+        const key = 'projection' in variant ? 'projection' : 'start';
+        const value = 'projection' in variant ? variant.projection : variant.start;
+        source = source.replace(
+          `inputSchema: schemas.${key}`,
+          'inputSchema: ' + JSON.stringify({ type: 'object', ...value }),
+        );
+      }
+      writeFileSync(p.bundle, source);
+      p.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
+      await assert.rejects(
+        withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
+          call('start_pipeline', { cortex_enabled: false }),
+        ),
+        (error: unknown) => {
+          assert.ok(error instanceof Error);
+          if ('sdkField' in variant) {
+            const [issue] = JSON.parse(error.message);
+            assert.deepEqual(issue.path.slice(-3), ['inputSchema', 'properties', variant.sdkField]);
+          } else
+            assert.equal(
+              error.message,
+              'cortex' in variant
+                ? 'SPEC_OPTIONAL_CORTEX_UNAVAILABLE'
+                : 'SPEC_REVIEWED_PROJECTION_UNAVAILABLE',
+            );
+          return true;
+        },
+      );
+      assert.equal(existsSync(join(p.home, 'tools-listed')), true);
+      assert.equal(existsSync(join(p.home, 'spec-started')), false);
+    } finally {
+      p.dispose();
+    }
+  },
+);
+
+type PlanningWorld = IWorld & { state: Record<string, unknown> };
+
+async function withStartupFixture(
+  context: PlanningWorld,
+  test: (
+    fixture: ReturnType<typeof plugin>,
+    sessionDirectory: string,
+    run: (resume?: boolean) => Promise<unknown>,
+  ) => Promise<void>,
+) {
+  const ctx = context.state['runtime fixture'] as { root: string; env: Record<string, string> };
+  mkdirSync(join(ctx.root, 'state'), { mode: 0o700 });
+  const prior = process.env;
+  const p = plugin();
+  const session = 'startup-check';
+  const dispatches: string[] = [];
+  const model: SubscriptionModelDispatcher = {
+    async authorize() {
+      dispatches.push('authorize');
+      return false;
+    },
+    async invoke() {
+      dispatches.push('invoke');
+      throw Error('UNEXPECTED_INVOKE');
+    },
+  };
+  try {
+    process.env = { ...prior, ...ctx.env };
+    await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) =>
+      runSpecPlanning(process.execPath, p.root, session, p.config, model, resume),
+    );
+    assert.deepEqual(dispatches, []);
+  } finally {
+    process.env = prior;
+    p.dispose();
+  }
+}
+
+function replacePinnedFixture(fixture: ReturnType<typeof plugin>, source: string) {
+  writeFileSync(fixture.bundle, source);
+  fixture.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
+}
+
+Then<PlanningWorld>(
+  'native planning can retry the same fresh session after a startup preflight refusal',
+  async function () {
+    await withStartupFixture(this, async (p, directory, run) => {
+      const fixture = readFileSync(p.bundle, 'utf8');
+      replacePinnedFixture(p, fixture.replace("'reviewed_plan_v1'", "'implementation_review_v1'"));
+      await assert.rejects(run(), { message: 'SPEC_REVIEWED_PROJECTION_UNAVAILABLE' });
+      assert.equal(existsSync(join(directory, 'spec-started')), false);
+      assert.equal(existsSync(join(directory, '.host.json')), false);
+      assert.ok(existsSync(join(directory, '.lease-1.done')));
+
+      // The repaired producer emits an immediate needs-attention outcome without a model turn.
+      replacePinnedFixture(
+        p,
+        fixture.replace(
+          "{ kind: 'spawn_subagents', purpose: 'draft', batch_id: 'batch', invocations: [invocation] }",
+          "{ kind: 'done', summary: '', outcome: { status: 'needs_attention', reasons: ['fixture complete'] } }",
+        ),
+      );
+      assert.deepEqual(await run(), {
+        status: 'needs_attention',
+        run_id: 'run_fixture_native',
+        action: {
+          kind: 'done',
+          summary: '',
+          outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
+        },
+      });
+      assert.equal(readFileSync(join(directory, 'tools-listed'), 'utf8'), 'listed\nlisted\n');
+      assert.equal(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')).cortex_enabled, false);
+    });
+  },
+);
+
+Then<PlanningWorld>(
+  'native planning records the start intent before sending the request and refuses to replay it',
+  async function () {
+    await withStartupFixture(this, async (p, directory, run) => {
+      replacePinnedFixture(
+        p,
+        readFileSync(p.bundle, 'utf8').replace(
+          '          body = { run_id };',
+          "          appendFileSync('intent-at-start', require('node:fs').readFileSync('.host.json'));\n          process.exit(0);",
+        ),
+      );
+      await assert.rejects(run(), /Connection closed/);
+      const intent = readFileSync(join(directory, 'intent-at-start'), 'utf8');
+      assert.equal(intent, readFileSync(join(directory, '.host.json'), 'utf8'));
+      assert.equal(JSON.parse(intent).run_id, undefined);
+      const start = readFileSync(join(directory, 'spec-started'), 'utf8');
+      assert.equal(JSON.parse(start).cortex_enabled, false);
+
+      await assert.rejects(run(true), { message: 'SPEC_START_OUTCOME_UNKNOWN' });
+      await assert.rejects(run(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+      assert.equal(readFileSync(join(directory, 'spec-started'), 'utf8'), start);
+      assert.equal(readFileSync(join(directory, 'tools-listed'), 'utf8'), 'listed\n');
+    });
+  },
+);

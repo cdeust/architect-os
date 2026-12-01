@@ -10,3 +10,4 @@ scripts/gate.sh
 .claude/worktrees/
 /reports/
 /.stryker-tmp/
+__pycache__/

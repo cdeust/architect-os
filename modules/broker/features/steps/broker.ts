@@ -3,6 +3,8 @@ import { chmodSync, rmSync, writeFileSync } from 'node:fs';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { UsageRecordSchema } from '@architect-os/contracts';
 import type { StartedBroker } from '../../src/main.js';
+import type { BrokerConfig } from '../../src/infrastructure/config.js';
+import { holdRequest, type Held } from '../../../../packages/sandbox/features/held-request.js';
 import {
   fakeUpstream,
   keyFile,
@@ -24,6 +26,10 @@ class BrokerScenario {
   answers: Answer[] = [];
   tokens: string[] = [];
   toolResult: { isError?: boolean; text: string } | undefined;
+  /** A request whose headers are sent and whose body is held. */
+  held: Held | undefined;
+  /** A request the upstream has received and not answered yet. */
+  atUpstream: Promise<Answer> | undefined;
 }
 const scenario = (world: BrokerWorld) => slot(world, 'broker', () => new BrokerScenario());
 const must = <T>(value: T | undefined, what: string): T => {
@@ -37,16 +43,45 @@ Given('a fake upstream answering a JSON message', async function () {
   this.cleanups.push(() => upstream.close());
 });
 
-Given('a broker over that upstream with the key {string}', async function (key: string) {
-  const s = scenario(this);
+/** Starts a broker over the upstream of the scenario, its key in a file of its own, from the committed configuration as `change` alters it. */
+async function startBroker(
+  world: BrokerWorld,
+  key: string,
+  change: (committed: BrokerConfig) => BrokerConfig = (committed) => committed,
+): Promise<void> {
+  const s = scenario(world);
   const file = keyFile(key);
-  this.cleanups.push(file.remove);
+  world.cleanups.push(file.remove);
   s.key = key;
   s.keyPath = file.file;
-  const started = await startTestBroker(testConfig(must(s.upstream, 'an upstream').url, file.file));
+  const started = await startTestBroker(change(testConfig(must(s.upstream, 'an upstream').url, file.file)));
   Object.assign(s, { broker: started.broker, client: started.client, usage: started.usage });
-  this.cleanups.push(() => started.broker.close());
+  world.cleanups.push(() => started.broker.close());
+}
+
+Given('a broker over that upstream with the key {string}', async function (key: string) {
+  await startBroker(this, key);
 });
+
+Given(
+  'a broker over that upstream with the key {string} and a budget of {int} requests per token',
+  async function (key: string, requests: number) {
+    await startBroker(this, key, (committed) => ({
+      ...committed,
+      bounds: { ...committed.bounds, requestsPerToken: requests },
+    }));
+  },
+);
+
+Given(
+  'a broker over that upstream with the key {string} and no route without max_tokens',
+  async function (key: string) {
+    await startBroker(this, key, (committed) => ({
+      ...committed,
+      bounds: { ...committed.bounds, routesWithoutMaxTokens: [] },
+    }));
+  },
+);
 
 /** The OAuth token of a scenario, composed at run time: the committed tree holds no credential shape. */
 const OAUTH_TOKEN = `${['sk', 'ant', 'oat01'].join('-')}-token-of-the-scenario`;
@@ -54,19 +89,7 @@ const OAUTH_TOKEN = `${['sk', 'ant', 'oat01'].join('-')}-token-of-the-scenario`;
 Given(
   'a broker over that upstream that sends the OAuth token of the scenario as a bearer',
   async function () {
-    const key = OAUTH_TOKEN;
-    const s = scenario(this);
-    const file = keyFile(key);
-    this.cleanups.push(file.remove);
-    s.key = key;
-    s.keyPath = file.file;
-    const config = {
-      ...testConfig(must(s.upstream, 'an upstream').url, file.file),
-      scheme: 'bearer' as const,
-    };
-    const started = await startTestBroker(config);
-    Object.assign(s, { broker: started.broker, client: started.client, usage: started.usage });
-    this.cleanups.push(() => started.broker.close());
+    await startBroker(this, OAUTH_TOKEN, (committed) => ({ ...committed, scheme: 'bearer' as const }));
   },
 );
 
@@ -269,10 +292,131 @@ Then('no usage record and no answer holds the key, the token or the content', as
   assert.ok(!JSON.stringify(await usage(this)).includes('SECRET-CONTENT'), 'content in a usage record');
 });
 
+/** The key a renewed key file holds: it contains the first, so the scenarios that look for a leaked key see both. */
+const renewedKey = (key: string) => `${key}-renewed`;
+
 Given('the key file of the broker is {}', function (change: string) {
-  const path = scenario(this).keyPath;
+  const s = scenario(this);
+  const path = s.keyPath;
   if (change === 'removed') rmSync(path);
+  // The mode at creation: a key file readable by its group is refused (src/infrastructure/key-file.ts).
+  else if (change === 'written again') writeFileSync(path, s.key, { mode: 0o600 });
   else if (change === 'readable by its group') chmodSync(path, 0o640);
   else if (change === 'emptied') writeFileSync(path, '\n');
+  // Another key in the same file: what the relay reads again once the upstream refused the first.
+  else if (change === 'renewed') writeFileSync(path, renewedKey(s.key), { mode: 0o600 });
   else assert.fail(`no key file change named "${change}"`);
 });
+
+Then('the broker refuses it by its bound {string}', function (code: string) {
+  const answer = lastAnswer(this);
+  assert.deepEqual(
+    [answer.status, JSON.parse(answer.body)],
+    [
+      403,
+      {
+        type: 'error',
+        error: { type: 'permission_error', message: `refused by the bound of the key: ${code}` },
+      },
+    ],
+  );
+});
+
+Then('the upstream of the broker received {int} requests', function (count: number) {
+  assert.equal(upstreamRequests(this).length, count);
+});
+
+Then('the broker answers the statuses {string}', function (statuses: string) {
+  assert.deepEqual(
+    scenario(this).answers.map((answer) => answer.status),
+    statuses.split(',').map(Number),
+  );
+});
+
+Then('the gateway got the usage records with the error types {string}', async function (types: string) {
+  const records = (await usage(this)) as Record<string, unknown>[];
+  assert.deepEqual(
+    records.map((record) => record['error_type'] ?? '-'),
+    types.split(','),
+  );
+});
+
+Then('the message of the refusal of the broker is {string}', function (message: string) {
+  assert.equal((JSON.parse(lastAnswer(this).body) as { error: { message: string } }).error.message, message);
+});
+
+When(
+  'the worker posts to {string} with the token {string} the body:',
+  async function (path: string, token: string, body: string) {
+    await post(this, 'POST', path, { 'x-api-key': token, 'content-type': 'application/json' }, body);
+  },
+);
+
+Then('the upstream received one POST to {string} with the body:', function (url: string, body: string) {
+  assert.deepEqual(
+    upstreamRequests(this).map(({ method, url, body }) => ({ method, url, body })),
+    [{ method: 'POST', url, body }],
+  );
+});
+
+When(
+  'the worker sends the headers of {string} to {string} with the token {string} and waits for the broker to ask for the body',
+  async function (body: string, path: string, token: string) {
+    scenario(this).held = await holdRequest(
+      port(this),
+      path,
+      { 'x-api-key': token, 'content-type': 'application/json' },
+      body,
+    );
+  },
+);
+
+When('the worker sends the body it held', async function () {
+  scenario(this).answers.push(await must(scenario(this).held, 'a held request').send());
+});
+
+Given('the fake upstream refuses the key {string} and holds its answer', function (key: string) {
+  must(scenario(this).upstream, 'an upstream').refuse(key);
+});
+
+When(
+  'the worker posts {string} to {string} with the token {string} and the upstream has received it',
+  async function (body: string, path: string, token: string) {
+    const s = scenario(this);
+    const upstream = must(s.upstream, 'an upstream');
+    const next = upstream.requests.length + 1;
+    s.atUpstream = send(
+      port(this),
+      'POST',
+      path,
+      { 'x-api-key': token, 'content-type': 'application/json' },
+      body,
+    );
+    await upstream.received(next);
+  },
+);
+
+When('the fake upstream gives the answer it held', async function () {
+  const s = scenario(this);
+  must(s.upstream, 'an upstream').release();
+  s.answers.push(await must(s.atUpstream, 'a request at the upstream'));
+});
+
+Then('the upstream requests carried the keys of the file, the first then the renewed one', function () {
+  const key = scenario(this).key;
+  assert.deepEqual(
+    upstreamRequests(this).map((request) => request.headers['x-api-key']),
+    [key, renewedKey(key)],
+  );
+});
+
+Then(
+  'the gateway got the usage records {string}, each a status and its task',
+  async function (expected: string) {
+    const records = (await usage(this)) as Record<string, unknown>[];
+    assert.deepEqual(
+      records.map((record) => `${String(record['status'])}:${String(record['task'])}`),
+      expected.split(','),
+    );
+  },
+);
