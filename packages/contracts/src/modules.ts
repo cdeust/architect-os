@@ -52,14 +52,14 @@ export const ModuleManifestSchema = z
     tools: z.array(ModuleToolSchema).min(1),
     agent: ModuleAgentSchema.nullable(),
     /**
-     * none, or the domains it asks to reach. Declared only: nothing reads it, and it grants nothing; every module runs
+     * none, or the domains it asks to reach. Declared only: validated at load, read by nothing after, and it grants nothing; every module runs
      * under the profile `module`, whose network admits the callback of the gateway alone (packages/sandbox/profiles/module.json).
      */
     egress: z.union([z.literal('none'), z.array(z.string().min(1)).min(1)]),
     writes_tables: z.array(TableNameSchema),
     /** The tables its data operations may read, as DATA_OPS declares them (`reads`); checked by the gateway at each one. */
     reads_tables: z.array(TableNameSchema),
-    /** Declared only: nothing reads it, and it grants no access to another domain. */
+    /** Declared only: validated at load, read by nothing after, and it grants no access to another domain. */
     reads_domains: z.array(z.string().min(1)),
     calls_allowed: z.array(ModuleNameSchema),
     /** The deadline of a call to it: the shortest of this and the deadline of its parent wins. */
