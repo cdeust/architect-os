@@ -76,3 +76,13 @@ Feature: usage, from the broker through the gateway to data (docs/design/platfor
       [{"task":"task-1","layer":"broker","model":"claude-test","requests":1}]
       """
     And the usage state of the gateway is '{"data":"up","lost":1,"refused":0}'
+
+  Scenario: the budget of a token outlives the outage of data: granted again at its return, the token gets no fresh budget
+    Given the broker bounding a token to 1 requests, the gateway and data over MCP, the gateway probing data every 20 ms
+    And the gateway opens the task "task-1" with the token "tok_dddddddddddddddddddddddddddddddddddd"
+    And data is gone
+    When the worker of "tok_dddddddddddddddddddddddddddddddddddd" posts to the broker, which answers 200
+    Then the gateway turns data down and loses 1 record
+    And the worker of "tok_dddddddddddddddddddddddddddddddddddd" posting to the broker is answered 401
+    When data is back, empty
+    Then once data is up, the worker of "tok_dddddddddddddddddddddddddddddddddddd" posting to the broker is refused by its bound "TOKEN_BUDGET_SPENT"
