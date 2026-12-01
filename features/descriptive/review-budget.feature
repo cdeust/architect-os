@@ -24,6 +24,7 @@ Feature: the budget of the Claude review counts every review, and no run the act
       | three runs reviewed whose comments hold the lines of the skip                             | 4 | true  |
       | three runs whose log holds the warning of the skip and not its exit                       | 4 | true  |
       | three runs whose job log is gone                                                          | 4 | true  |
+      | three runs whose job log is not UTF-8                                                     | 4 | true  |
       | three runs whose job log read times out                                                   | 4 | true  |
       | three runs skipped by the action whose job log is too large to read                       | 4 | true  |
       | three runs whose action step failed                          | 1     | false |

@@ -155,8 +155,9 @@ def skipped_itself(gh: Gh, repo: str, job: int) -> bool:
     """True only when the job's log shows the self-skip and nothing of a run past it."""
     try:
         log = gh([f"repos/{repo}/actions/jobs/{job}/logs"])
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        # Gone (past retention), refused or too slow: in doubt, the run counts.
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        # Gone (past retention), refused, too slow, or not text (gh_api decodes its
+        # output as UTF-8): in doubt, the run counts.
         return False
     if len(log) > MAX_LOG_CHARS:
         return False
