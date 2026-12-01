@@ -228,13 +228,13 @@
   <text x="283" y="1504" data-type-role="brick-text" font-size="17" fill="#57606a">The host rereads the source. Only verified facts enter</text>
   <text x="283" y="1528" data-type-role="brick-text" font-size="17" fill="#57606a">the Builder brief.</text>
 </g>
-<g role="group" aria-label="Prompt specimens · next">
-  <rect x="854" y="1407" width="505" height="89" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>
+<g role="group" aria-label="Prompt specimens · ready">
+  <rect x="854" y="1407" width="505" height="89" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
   <text x="868" y="1435" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Prompt specimens</text>
-  <rect x="1277" y="1415" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-  <text x="1312" y="1434" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
+  <rect x="1277" y="1415" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1312" y="1434" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
   <text x="868" y="1463" data-type-role="brick-text" font-size="17" fill="#57606a">Specimens bound to prompt hashes, model by name;</text>
-  <text x="868" y="1487" data-type-role="brick-text" font-size="17" fill="#57606a">the first real replays are owed on the host.</text>
+  <text x="868" y="1487" data-type-role="brick-text" font-size="17" fill="#57606a">three real replays held for each, committed.</text>
 </g>
 </g>
 <g id="loop-build" role="group" aria-labelledby="phase-build">

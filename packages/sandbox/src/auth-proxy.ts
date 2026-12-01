@@ -477,7 +477,7 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
 /**
  * Pourquoi la commande de l'identifiant n'a rien rendu, sans sa sortie : la sortie trop longue, un programme qui n'a
  * pas démarré (le code de `spawn`), un signal (la limite de temps en est un), ou le code de sortie. `security` sort par
- * 44 quand le trousseau ne lui rend pas l'élément : absent, ou caché au processus par une sandbox (journal, §142).
+ * 44 quand le trousseau ne lui rend pas l'élément : absent, ou caché au processus par une sandbox (journal, §145).
  */
 function commandFailure(error: ExecFileException): string {
   if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'output over 64 KiB';
