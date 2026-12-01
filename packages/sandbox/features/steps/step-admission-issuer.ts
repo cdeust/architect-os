@@ -180,6 +180,10 @@ function reapprove(item: Issuance, files: Record<string, string>, order?: readon
 }
 
 const variants: Record<string, (item: Issuance) => void> = {
+  "reviews by their drafters' provider": (item) => {
+    for (const { review } of [item.request.plan.define, item.request.plan.plan])
+      Object.assign(review.reviewer, { provider: review.drafter.provider });
+  },
   'a brief that begins with a byte order mark': (item) => {
     const text = '\uFEFF# Approved plan inputs\n\nDeliver the verified commit.\n';
     writeFileSync(join(item.request.folder, 'brief.md'), text);
@@ -463,8 +467,8 @@ const changes: Record<string, (item: Issuance) => void> = {
     Object.assign(item.request.plan.plan, { sha256: hash('another proposal') }),
   'an approval of another manifest': (item) =>
     Object.assign(item.request.plan, { approval_sha256: hash('another manifest') }),
-  'a Define review by one provider': (item) =>
-    Object.assign(item.request.plan.define.review.reviewer, { provider: 'openai' }),
+  'a Define review by one model': (item) =>
+    Object.assign(item.request.plan.define.review.reviewer, { model: 'define-author' }),
   'a Plan review by one model': (item) =>
     Object.assign(item.request.plan.plan.review.reviewer, { model: 'plan-author' }),
   'a Plan bound to another Define': (item) =>

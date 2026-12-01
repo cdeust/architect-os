@@ -88,13 +88,13 @@ Then('the Spec host answer rejects {string}', function (change: string) {
   assert.equal(specHostAnswer.safeParse({ ...answer, ...invalid[change] }).success, false);
 });
 
-function journal(phase: string, model = route.model) {
+function journal(phase: string, model = route.model, session = 'session-1') {
   const first = invocation('first', 'medium');
   const batch = { kind: 'spawn_subagents', purpose: 'draft', batch_id: 'drafts', invocations: [first] };
   const receipt = {
     invocation_id: first.invocation_id,
     raw_text: ' Plan. ',
-    model_receipt: { ...route, model },
+    model_receipt: { ...route, model, session_id: session },
   };
   const result = { kind: 'subagent_batch_result', batch_id: batch.batch_id, responses: [receipt] };
   return {
@@ -125,10 +125,41 @@ Then('a Spec journal receipt rejects model {string}', function (model: string) {
   assert.equal(specHostJournal.safeParse(journal('dispatching', model)).success, false);
 });
 
+const sessions: Record<string, string> = {
+  'an empty session': '',
+  'a space in the session': 'session 1',
+  'a session of 129 characters': 'a'.repeat(129),
+  'a delete character': 'session\x7f',
+  'a non-ASCII session': 'sessión',
+  'a line feed after the session': 'session\n',
+  'an exclamation mark': '!',
+  'a tilde': '~',
+  'a session of 128 characters': 'a'.repeat(128),
+  'a UUID': '0b7c2f3e-6f3d-4a39-9d55-0d9c4f6d1e2a',
+};
+
+Then('a Spec receipt with {string} is {string}', function (name: string, outcome: string) {
+  assert.ok(Object.hasOwn(sessions, name));
+  const saved = journal('submitting', route.model, sessions[name]);
+  const result = saved.history[0]!.result!;
+  const accepted = outcome === 'accepted';
+  assert.equal(specHostJournal.safeParse(saved).success, accepted);
+  assert.equal(specHostResult.safeParse(result).success, accepted);
+});
+
+Then('a Spec receipt with an unrecognized field is rejected', function () {
+  const saved = journal('submitting');
+  const result = saved.history[0]!.result!;
+  Object.assign(result.responses[0]!.model_receipt, { account: 'drafter' });
+  assert.equal(specHostResult.safeParse(result).success, false);
+  assert.equal(specHostJournal.safeParse(saved).success, false);
+});
+
 const config = {
   bundle_sha256: digest,
   feature_description: '  Plan delivery.  ',
   plan_step: 'draft-2',
+  session_limit_seconds: 600,
   drafter: { route, account: 'drafter', billing: 'subscription', quota: 2 },
   reviewer: {
     route: { provider: 'google', model: 'gemini-2' },
@@ -149,6 +180,20 @@ Then(
   },
 );
 
+Then(
+  'a Spec request takes a session limit of {int} seconds as {string}',
+  function (limit: number, outcome: string) {
+    const parsed = specPlanningConfig.safeParse({ ...config, session_limit_seconds: limit });
+    assert.equal(parsed.success, outcome === 'accepted');
+  },
+);
+
+Then('a Spec request without a session limit is rejected', function () {
+  const { session_limit_seconds: _limit, ...request } = config;
+  assert.equal(specPlanningConfig.safeParse(request).success, false);
+  assert.equal(specPlanningConfig.safeParse({ ...config, session_limit_seconds: 1.5 }).success, false);
+});
+
 Then('a Spec request rejects field {string} with value {string}', function (field: string, value: string) {
   assert.equal(specPlanningConfig.safeParse({ ...config, [field]: value }).success, false);
 });
@@ -159,6 +204,7 @@ Then(
     const shapes: Record<string, object> = {
       'missing outcome': {},
       'missing route': { raw_text: 'ok' },
+      'missing session': { raw_text: 'ok', model_receipt: route },
       'missing text': { model_receipt: route },
       'blank text': { raw_text: '  ', model_receipt: route },
       'blank error': { error: ' ' },

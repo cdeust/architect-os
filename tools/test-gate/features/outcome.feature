@@ -78,6 +78,10 @@ Feature: Test gate, rule 2: one attempt, at least one step, every step PASSED
 
       - aucune
 
+      ### Règle 8, fichiers scellés
+
+      - aucune
+
       ## Mutation
 
       - fichiers du périmètre : 0

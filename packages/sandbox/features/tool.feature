@@ -137,3 +137,26 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | a usage log in the old host home |
       | a usage log above persistent state |
       | no launcher prompt file                    |
+
+  Scenario: spec.json loads against the strict schema: reviewer profile, the prompt of the Spec planning sessions, the same command and proxy as review.json
+    When I load the committed spec.json
+    Then the tool profile is "reviewer"
+    And the tool launcher prompt file is "prompts/spec.md"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the spec.json auth proxy and command are those of review.json
+
+  Scenario Outline: rejects a broken copy of spec.json with <defect>
+    When I break a copy of the committed spec.json with <defect>
+    Then parsing the broken code.json fails
+
+    Examples:
+      | defect                                     |
+      | a misspelt key                             |
+      | an empty command                           |
+      | a plain-http upstream                      |
+      | an unanchored route                        |
+      | no body field                              |
+      | an absolute launcher prompt file           |
+      | a launcher prompt file outside the package |
+      | a usage log above persistent state         |
+      | no launcher prompt file                    |

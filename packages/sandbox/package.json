@@ -42,6 +42,14 @@
     "./step-admission-issuer": {
       "types": "./dist/src/step-admission-issuer.d.ts",
       "default": "./src/step-admission-issuer.ts"
+    },
+    "./step-tool": {
+      "types": "./dist/src/step-tool.d.ts",
+      "default": "./src/step-tool.ts"
+    },
+    "./measure": {
+      "types": "./dist/src/measure.d.ts",
+      "default": "./src/measure.ts"
     }
   },
   "dependencies": {

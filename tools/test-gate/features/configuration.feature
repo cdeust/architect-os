@@ -40,6 +40,11 @@ Feature: Test gate configuration and command line
     Then a copy of the committed gate configuration with "canary" set to 'absent' loads
     And a copy of the committed gate configuration with "replay" set to 'absent' loads
 
+  Scenario: rule 8 is optional in a configuration, and the committed one seals the journal of the design
+    Then a copy of the committed gate configuration with "sealed" set to 'absent' loads
+    And a copy of the committed gate configuration with "sealed" set to '["docs/design/journal.md", "a"]' loads
+    And the committed gate configuration seals "docs/design/journal.md, docs/design/journal"
+
   Scenario Outline: a broken copy of the committed configuration is rejected: <path> = <value>
     Then a copy of the committed gate configuration with "<path>" set to '<value>' is rejected with:
       """
@@ -75,6 +80,10 @@ Feature: Test gate configuration and command line
       | destination           | "refs/remotes/origin/a..b" | hors schéma : ✖ a reference name   → at destination |
       | destination           | "refs/remotes/origin/main/" | hors schéma : ✖ a reference name   → at destination |
       | destination           | "refs/remotes/origin/main.lock" | hors schéma : ✖ a reference name   → at destination |
+      | sealed                | "journal.md" | hors schéma : ✖ Invalid input: expected array, received string   → at sealed |
+      | sealed                | [""]        | hors schéma : ✖ Too small: expected string to have >=1 characters   → at sealed[0] |
+      | sealed                | ["/journal"] | hors schéma : ✖ a path without a slash at either end   → at sealed[0] |
+      | sealed                | ["journal/"] | hors schéma : ✖ a path without a slash at either end   → at sealed[0] |
 
   Scenario: a configuration that is not JSON is refused by the command line
     Given a gate repository

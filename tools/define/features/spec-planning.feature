@@ -27,8 +27,19 @@ Feature: Host the Spec planning profile before implementation
   Scenario: Allow a producer to correct a rejected section under the same identifier
     Then Spec planning allows a new prompt on the same batch identifier
 
-  Scenario: Require an independent panel reviewer for the approved routes
-    Then Spec planning distinguishes an independent panel from a conflicting route
+  Scenario Outline: Each reviewer uses another model, whatever its provider
+    Then a Spec planning request whose "<role>" uses <route> is "<outcome>"
+
+    Examples:
+      | role     | route                  | outcome  |
+      | reviewer | the drafter's provider | accepted |
+      | reviewer | the drafter's model    | refused  |
+      | panel    | a model of its own     | accepted |
+      | panel    | the drafter's provider | accepted |
+      | panel    | the reviewer's provider | accepted |
+      | panel    | the drafter's model    | refused  |
+      | panel    | the reviewer's model   | refused  |
+      | every role | one provider         | accepted |
 
   Scenario Outline: Write producer artifacts only inside this run
     Then Spec planning processes artifact path "<path>" as "<outcome>"

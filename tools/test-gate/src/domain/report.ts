@@ -10,6 +10,7 @@ const RULES: readonly (readonly [RuleNumber, string])[] = [
   [5, 'Règle 5, mutation'],
   [6, 'Règle 6, dette de mutation'],
   [7, "Règle 7, contrôle de l'outil de mutation (canari, rejeu des verdicts)"],
+  [8, 'Règle 8, fichiers scellés'],
 ];
 
 function list(items: readonly string[], none = '- aucun'): string[] {
