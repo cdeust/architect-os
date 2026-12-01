@@ -436,10 +436,13 @@ jobs:
 
 
           def _merge_open_pr(pr, merge_path, head, api, repository):
-              require(
-                  pr.get("state") == "open" and pr.get("draft") is False,
-                  "PR is closed or draft",
-              )
+              # Closed and not merged (a merged PR never reaches here): nothing will wake
+              # the resolver to merge it, so this is a failure, not a wait.
+              require(pr.get("state") == "open", "PR is closed")
+              # A draft waits: marking it ready runs its review (claude-review.yml,
+              # ready_for_review), whose completion wakes the resolver again.
+              require(pr.get("draft") is not True, "merge held: PR is a draft")
+              require(pr.get("draft") is False, "PR draft state is not a boolean")
               require("do not merge" not in pr.get("title", "").lower(), "PR title holds merge")
               require(
                   not any(
@@ -508,8 +511,9 @@ jobs:
 
 
           # A merge that waits is not a failure of main: the review or the Pipeline of
-          # this head is not there yet, or a newer head has its own run. The run that
-          # brings the missing part wakes the resolver again (ADR-1127), so these end
+          # this head is not there yet, the PR is still a draft, or a newer head has its
+          # own run. The run that brings the missing part (for a draft, the review that
+          # marking it ready starts) wakes the resolver again (ADR-1127), so these end
           # green with a notice instead of a red run on the default branch (ADR-1128).
           WAITING = ("merge held:", "PR head advanced after testing")
 

@@ -24,12 +24,15 @@ function namesContainerTool(text: string): boolean {
 
 /**
  * Whether the rule reads the file. Left out: Markdown, in any case and anywhere (under `steps/`, the texts given to a
- * session, `brief.md` and `scout.<name>.md`, among them), the files under a `results` directory, and under `steps/` the
- * records (`record.json`). Every `step.json` is read: the step tool runs its `checks[].command`.
+ * session, `brief.md` and `scout.<name>.md`, among them), the files under a `results` directory, under `steps/` the
+ * records (`record.json`), and the evidence of the specimen replays (`packages/sandbox/specimens/evidence/`), the stream
+ * of a session and what it read, written by the host and hashed byte for byte by its line of `results.jsonl`. Every
+ * `step.json` is read: the step tool runs its `checks[].command`.
  */
 function isRead(path: string): boolean {
   const parts = path.split('/');
   if (/\.md$/i.test(path) || parts.includes('results')) return false;
+  if (path.startsWith('packages/sandbox/specimens/evidence/')) return false;
   return !(parts[0] === 'steps' && parts[parts.length - 1] === 'record.json');
 }
 

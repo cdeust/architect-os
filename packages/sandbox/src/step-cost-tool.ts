@@ -1,4 +1,4 @@
-// `npm run step:cost [-- <racine du dépôt>]` : le registre des coûts des étapes publiées (journal §143). L'hôte lit
+// `npm run step:cost [-- <racine du dépôt>]` : le registre des coûts des étapes publiées (journal §148). L'hôte lit
 // `steps/<nom>/step.json` et `record.json` de chaque dossier, et la base d'erreurs `reflection/errors.json`, tels que le
 // commit `HEAD` les enregistre (committed-tree.ts), jamais le disque ni l'index, et imprime une ligne JSON ; il n'écrit
 // rien. `costRegister` compte ; ce fichier ne fait que lire et dire. `step-cost.ts` ne fait que lui passer le processus.

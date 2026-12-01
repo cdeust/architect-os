@@ -1,5 +1,5 @@
 // Ce que le commit `HEAD` d'un dépôt enregistre sous des chemins donnés, lu dans son magasin d'objets et jamais sur le
-// disque ni dans l'index (journal §143) : une seule liste de l'arbre du commit (`ls-tree`), un seul processus git, donc
+// disque ni dans l'index (journal §148) : une seule liste de l'arbre du commit (`ls-tree`), un seul processus git, donc
 // un seul instantané ; puis les blobs par leur empreinte, tous par un seul `cat-file --batch`. Chaque appel passe par
 // `hostGit` (tree-fingerprint.ts), avec les options et l'environnement fermés (git-closed.ts). Ce fichier ne lance
 // aucun processus lui-même. Lecteurs : l'admission (`committedSpecimenSources`), le registre des coûts (`step:cost`)

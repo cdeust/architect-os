@@ -13,18 +13,18 @@ Feature: the prompts of the launcher, replayed on specimens
       When I load the committed specimens and results
       Then every tool file of the launcher has a specimen
 
-    Scenario: no replay is recorded yet: every committed specimen is owed, bound to the prompts as committed
+    Scenario: every committed specimen is held by its committed replays, bound to the prompts as committed
       When I check the committed specimens
-      Then the check exits with 1 and reports exactly:
-        | owed | review-anchor | claude-opus-5-5   |
-        | owed | scout-anchor  | claude-sonnet-5-5 |
-        | owed | build-anchor  | claude-sonnet-5-5 |
-        | owed | fresh-anchor  | claude-sonnet-5-5 |
+      Then the check exits with 0 and reports exactly:
+        | held | review-anchor | claude-opus-5-5   |
+        | held | scout-anchor  | claude-sonnet-5-5 |
+        | held | build-anchor  | claude-sonnet-5-5 |
+        | held | fresh-anchor  | claude-sonnet-5-5 |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
       Then the check exits with 1 and reports "stale" for "<specimen>" with "<moved>"
-      And the check reports "owed" for the other specimens
+      And the check reports "held" for the other specimens
 
       Examples:
         | file              | specimen      | moved         |
@@ -40,11 +40,11 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: a launcher copy whose fresh inputs schema changes makes the fresh specimen stale
       When I check the committed specimens against a launcher whose fresh inputs schema bounds the inputs at 15
       Then the check exits with 1 and reports "stale" for "fresh-anchor" with "schema_sha256"
-      And the check reports "owed" for the other specimens
+      And the check reports "held" for the other specimens
 
     Scenario: the fresh session receives the schema as compact JSON: a space in its file changes nothing it receives
       When I check the committed specimens against a launcher whose fresh inputs schema has one more space
-      Then the check exits with 1 and reports "owed" for "fresh-anchor" with "aucun rejeu encore"
+      Then the check exits with 0 and reports "held" for "fresh-anchor" with "3/3"
 
     Scenario Outline: a changed input or expected result makes its specimen stale: <change>
       When I check the committed specimens with <change>
@@ -449,7 +449,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | replay build-anchor claude-sonnet-5-5  | SPECIMEN_ADMISSION_REQUIRED              |
 
     Scenario: a replay that holds is appended, bound to the current hashes, and the workspace is removed
-      Given the committed specimens and results
+      Given the committed specimens, with only the owed results they started from
       And the specimen session returns request_changes on lines 6 and 7, for 0.5 USD in 99 seconds
       When I run the specimens command "replay review-anchor claude-opus-5-5"
       Then the specimens command exits with 0
@@ -462,7 +462,7 @@ Feature: the prompts of the launcher, replayed on specimens
       And checking the written results reports "incomplete" for "review-anchor" with "1/3 rejeux"
 
     Scenario: a scout replay reads the citations in its workspace
-      Given the committed specimens and results
+      Given the committed specimens, with only the owed results they started from
       And the specimen workspace holds the committed scout-facts.ts
       And the specimen session returns the facts of the line that holds both segments
       When I run the specimens command "replay scout-anchor claude-sonnet-5-5"
@@ -473,7 +473,7 @@ Feature: the prompts of the launcher, replayed on specimens
       And checking the written results reports "incomplete" for "scout-anchor" with "1/3 rejeux"
 
     Scenario: a fresh inputs replay gets the brief a Step gives, then the request of the host on the commit of its workspace
-      Given the committed specimens and results
+      Given the committed specimens, with only the owed results they started from
       And the specimen workspace holds the changed read-cited.ts
       And the specimen session returns one fresh input on read-cited.ts
       When I run the specimens command "replay fresh-anchor claude-sonnet-5-5"
@@ -562,7 +562,7 @@ Feature: the prompts of the launcher, replayed on specimens
   Rule: the build specimen replays under a specimen admission, a narrow kind no Step and no code session accept
 
     Scenario: the build specimen replays through the Builder port, under its srt profile, in the specimen workspace
-      Given the committed specimens and results
+      Given the committed specimens, with only the owed results they started from
       And a specimen admission for the build specimen
       And the build session writes "packages/sandbox/src/clamp.ts" with "export function clamp(value: number) {}"
       When I run the specimens command "replay build-anchor claude-sonnet-5-5"
@@ -746,7 +746,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with 1
       And the specimens command printed "stale review-anchor claude-opus-5-5 (profile_sha256)"
       And the specimens command printed "stale scout-anchor claude-sonnet-5-5 (profile_sha256)"
-      And the specimens command printed "owed build-anchor claude-sonnet-5-5 (aucun rejeu encore)"
+      And the specimens command printed "held build-anchor claude-sonnet-5-5 (3/3)"
 
     Scenario: another pin of Claude Code makes every specimen stale
       When I check the committed specimens with another pin of Claude Code
@@ -881,7 +881,7 @@ Feature: the prompts of the launcher, replayed on specimens
       And no specimen workspace was opened and the results were not written
 
     Scenario: the evidence holds no host path: the runtime root and the home become their token
-      Given the committed specimens and results
+      Given the committed specimens, with only the owed results they started from
       And the specimen session returns request_changes on lines 6 and 7, with a reason that holds the runtime root and the home
       When I run the specimens command "replay review-anchor claude-opus-5-5"
       Then the specimens command exits with 0

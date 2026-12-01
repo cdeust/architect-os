@@ -10,7 +10,9 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
     git stores for it;
   - left out, because nothing in the repository runs them (no script of the two package.json files and no workflow
     gives one to a shell or an interpreter): the Markdown files, the files under a results directory, and under steps/
-    the texts given to a session (brief.md, scout.<name>.md) and the records (record.json); every step.json is read,
+    the texts given to a session (brief.md, scout.<name>.md) and the records (record.json), and the evidence of the
+    specimen replays (packages/sandbox/specimens/evidence/: the stream of a session and what it read, hashed byte for byte
+    by its line of results.jsonl, which a word cannot be removed from); every step.json is read,
     because it is the input the step tool runs (its checks[].command): its copy under steps/ is never run in place,
     since a published name is refused, but it can be run again from a copy;
   - the list is closed in both directions: a file outside it that holds a word is refused, and a listed file that is not
@@ -116,6 +118,7 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | file under a results folder | bench/results/new.jsonl       |
         | record of a step            | steps/new/record.json         |
         | text given to a session     | steps/new/scout.q.md          |
+        | evidence of a replay        | packages/sandbox/specimens/evidence/rNew.scout-anchor.claude-sonnet-5-5.json |
 
     Scenario Outline: a step.json that holds a word is refused for its own path
       When the file "<path>" is added holding "{\"checks\":[{\"command\":[\"docker\",\"info\"]}]}"
