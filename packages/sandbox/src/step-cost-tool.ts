@@ -99,6 +99,7 @@ export function stepCostDependencies(proc: {
   return {
     folderArguments: proc.argv.slice(2),
     cwd: proc.cwd(),
+    // Stryker disable next-line ArrayDeclaration: équivalent: committedSteps ne retient que steps/ et la base d'erreurs est prise par ERROR_BASE_PATH ; la portée ne borne que la longueur de la liste lue.
     committed: (root) => committedTree(root, ['steps', ERROR_BASE_PATH]),
     stdout: proc.stdout,
     stderr: proc.stderr,

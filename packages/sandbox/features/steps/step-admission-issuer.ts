@@ -833,6 +833,11 @@ When('the launcher checkout has {string}', function (state: string) {
       symlinkSync(`../../../../${basename(outside)}`, results);
       commitAllInFixture(root, 'results as a link');
     },
+    // The commit is read under the specimens alone: a link the package commits beside them is not an entry of theirs.
+    'a link committed beside the specimens': () => {
+      symlinkSync('specimens/results.jsonl', join(root, 'packages', 'sandbox', 'results-link.jsonl'));
+      commitAllInFixture(root, 'a link beside the specimens');
+    },
     'a specimens folder committed as a link to an excluded folder': () => {
       mkdirSync(join(root, 'outside'));
       writeFileSync(join(root, 'outside', 'results.jsonl'), '{"description":"forged"}\n');
