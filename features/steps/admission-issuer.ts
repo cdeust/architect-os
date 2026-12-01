@@ -99,12 +99,9 @@ interface Launcher {
 
 /**
  * A launcher checkout of the scenario: the tools, prompts, profiles, rubrics and isolation assets of this launcher,
- * byte for byte, the lock of its dependencies, and specimens held for the build model of the materialized Plan,
- * committed. The production Step host reads this package: the bytes the receipt binds are the ones it reads.
- */
-/**
- * A launcher checkout of the scenario, its `packages/sandbox` written by `specimens` after the launcher files, then
- * committed; the build model of the materialized Plan.
+ * byte for byte, and the lock of its dependencies, its `packages/sandbox` then written by `specimens`, then committed;
+ * the build model of the materialized Plan. The production Step host reads this package: the bytes the receipt binds
+ * are the ones it reads.
  */
 function launcherCheckout(world: ArchitectWorld, specimens: (sandbox: string, model: string) => void): void {
   const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-')));
@@ -320,6 +317,14 @@ const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unk
   'nothing more': () => undefined,
   'a launcher that is not a git checkout': (_world, { checkout }) =>
     rmSync(join(checkout, '.git'), { recursive: true, force: true }),
+  'a recorded submodule under the specimens': (_world, { checkout, sandbox }) => {
+    const inner = join(sandbox, 'specimens', 'sub');
+    mkdirSync(inner);
+    writeFileSync(join(inner, 'results.jsonl'), '{"description":"inner"}\n');
+    launcherGit(inner, ['init', '-q']);
+    commitLauncher(inner, 'a repository of its own');
+    commitLauncher(checkout, 'record it as a submodule under the specimens');
+  },
   'a stale tool hash': (_world, { checkout, sandbox }) => {
     writeFileSync(join(sandbox, 'code.json'), readFileSync(join(sandbox, 'code.json'), 'utf8') + ' ');
     commitLauncher(checkout, 'change the build tool without a replay');

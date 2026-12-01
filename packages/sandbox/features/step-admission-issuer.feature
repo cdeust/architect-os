@@ -145,7 +145,8 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a changed launcher file beside the specimens | yes       |
       | no repository                                | no        |
       | a results line hidden by assume-unchanged    | yes       |
-      | a changed submodule under the specimens      | no        |
+      | a changed submodule under the specimens      | yes       |
+      | an untracked repository under the specimens  | no        |
 
   Scenario Outline: Admission reads the specimens of a launcher checkout from its commit, never from its disk: <state>
     Given a launcher checkout whose specimens are committed

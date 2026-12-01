@@ -1296,9 +1296,11 @@ export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'rea
  */
 export function specimensCommitted(root = PKG): boolean {
   try {
-    // Ce qui compte est un changement : un sous-module changé en est un (`none`, posé sur la ligne de commande, qu'un
-    // `.gitmodules` de l'arbre ne change pas), un fichier écarté par une règle aussi (`--ignored=matching`).
-    const status = ['status', '--porcelain', '--ignored=matching', '--ignore-submodules=none'];
+    // Ce qui compte est un changement, un fichier écarté par une règle compris (`--ignored=matching`). Git n'entre dans
+    // aucun dépôt imbriqué (`--ignore-submodules=all` sur la ligne de commande, comme chaque `status` de l'hôte, qu'un
+    // `.gitmodules` de l'arbre ne change pas) : un sous-module enregistré est refusé par la lecture du commit, qui ne
+    // lit que des fichiers ordinaires, et un dépôt imbriqué non suivi reste visible ici comme non suivi.
+    const status = ['status', '--porcelain', '--ignored=matching', '--ignore-submodules=all'];
     return git(root, [...status, '--', 'specimens']) === '';
   } catch {
     return false;

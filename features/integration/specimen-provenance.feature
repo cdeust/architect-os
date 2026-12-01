@@ -30,6 +30,7 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
       | evidence with one changed byte                                    | ADMIT_SPECIMENS_REFUSED     |
       | a stale prompt hash                                               | ADMIT_SPECIMENS_NOT_HELD    |
       | a launcher that is not a git checkout                             | ADMIT_SPECIMENS_UNCOMMITTED |
+      | a recorded submodule under the specimens                          | ADMIT_SPECIMENS_REFUSED     |
       | a stale tool hash                                                 | ADMIT_SPECIMENS_NOT_HELD    |
       | a stale profile hash                                              | ADMIT_SPECIMENS_NOT_HELD    |
       | held replays hidden from git by assume-unchanged                  | ADMIT_SPECIMENS_NOT_HELD    |

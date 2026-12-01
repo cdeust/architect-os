@@ -853,6 +853,13 @@ When('the launcher checkout has {string}', function (state: string) {
       commitAll(root, 'specimens as a link');
     },
     'a submodule under the specimens': () => void submoduleUnderSpecimens(root),
+    'an untracked repository under the specimens': () => {
+      const inner = join(root, SPECIMENS, 'nested');
+      mkdirSync(inner);
+      writeFileSync(join(inner, 'results.jsonl'), '{"description":"nested"}\n');
+      gitInFixture(inner, ['init', '-q']);
+    },
+    // git stays out of a recorded submodule (`--ignore-submodules=all`): the commit read refuses it instead.
     'a changed submodule under the specimens': () => {
       const inner = submoduleUnderSpecimens(root);
       writeFileSync(join(inner, 'results.jsonl'), '{"description":"forged"}\n');
