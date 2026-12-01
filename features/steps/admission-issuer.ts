@@ -25,8 +25,8 @@ import { mock } from 'node:test';
 import { PassThrough } from 'node:stream';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit } from '../../tools/plan/src/main.js';
+import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
 import {
-  issueSpecimenAdmission,
   issueStepAdmission,
   productionAdmissionHost,
   type AdmissionHost,
@@ -102,9 +102,13 @@ interface Launcher {
  * byte for byte, the lock of its dependencies, and specimens held for the build model of the materialized Plan,
  * committed. The production Step host reads this package: the bytes the receipt binds are the ones it reads.
  */
-Given('a launcher checkout whose specimens hold for the materialized Plan', function (this: ArchitectWorld) {
+/**
+ * A launcher checkout of the scenario, its `packages/sandbox` written by `specimens` after the launcher files, then
+ * committed; the build model of the materialized Plan.
+ */
+function launcherCheckout(world: ArchitectWorld, specimens: (sandbox: string, model: string) => void): void {
   const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-')));
-  this.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
+  world.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
   const sandbox = join(checkout, 'packages', 'sandbox');
   mkdirSync(sandbox, { recursive: true });
   for (const name of readdirSync(SANDBOX))
@@ -112,13 +116,25 @@ Given('a launcher checkout whose specimens hold for the materialized Plan', func
   for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx'])
     cpSync(join(SANDBOX, folder), join(sandbox, folder), { recursive: true });
   copyFileSync(join(CHECKOUT, 'package-lock.json'), join(checkout, 'package-lock.json'));
-  const folder = this.state['planFolder'] as string;
+  const folder = world.state['planFolder'] as string;
   const model = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8'))).build.model;
-  writeHeldSpecimens(heldSpecimens({ 'build-anchor': [model] }), sandbox);
+  specimens(sandbox, model);
   launcherGit(checkout, ['init', '-q']);
   commitLauncher(checkout, 'launcher');
-  this.state['launcher'] = { checkout, sandbox } satisfies Launcher;
-  this.state['buildModel'] = model;
+  world.state['launcher'] = { checkout, sandbox } satisfies Launcher;
+  world.state['buildModel'] = model;
+}
+
+Given('a launcher checkout whose specimens hold for the materialized Plan', function (this: ArchitectWorld) {
+  launcherCheckout(this, (sandbox, model) =>
+    writeHeldSpecimens(heldSpecimens({ 'build-anchor': [model] }), sandbox),
+  );
+});
+
+Given('a launcher checkout that commits the specimens of this repository', function (this: ArchitectWorld) {
+  launcherCheckout(this, (sandbox) =>
+    cpSync(join(SANDBOX, 'specimens'), join(sandbox, 'specimens'), { recursive: true }),
+  );
 });
 
 interface Issued {
@@ -158,6 +174,7 @@ function admit(world: ArchitectWorld, declared?: unknown): AdmitRun {
   const step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
   const specimens = join(sources.root, 'specimens.json');
   const launcher = world.state['launcher'] as Launcher | undefined;
+  assert.ok(launcher, 'a launcher checkout of the scenario is required');
   writeFileSync(
     specimens,
     JSON.stringify(
@@ -182,15 +199,14 @@ function admit(world: ArchitectWorld, declared?: unknown): AdmitRun {
       stdout: { write: (text) => (out += text) },
       stderr: { write: (text) => (err += text) },
     },
-    ...(launcher === undefined
-      ? []
-      : [
-          (request: Parameters<typeof issueStepAdmission>[0]) =>
-            issueStepAdmission(request, {
-              ...productionAdmissionHost(launcher.sandbox),
-              ...(world.state['hostOverride'] as Partial<AdmissionHost> | undefined),
-            }),
-        ]),
+    // Always the launcher checkout of the scenario, never this repository read from the working directory.
+    world.state['hostOverride'] === undefined
+      ? launcherIssuers(launcher.sandbox).step
+      : (request) =>
+          issueStepAdmission(request, {
+            ...productionAdmissionHost(launcher.sandbox),
+            ...(world.state['hostOverride'] as Partial<AdmissionHost>),
+          }),
   );
   return { code, out, err, home, worktree, folder };
 }
@@ -301,6 +317,9 @@ const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unk
       },
     } satisfies Partial<AdmissionHost>;
   },
+  'nothing more': () => undefined,
+  'a launcher that is not a git checkout': (_world, { checkout }) =>
+    rmSync(join(checkout, '.git'), { recursive: true, force: true }),
   'a stale tool hash': (_world, { checkout, sandbox }) => {
     writeFileSync(join(sandbox, 'code.json'), readFileSync(join(sandbox, 'code.json'), 'utf8') + ' ');
     commitLauncher(checkout, 'change the build tool without a replay');
@@ -345,13 +364,6 @@ When(
   },
 );
 
-When(
-  'the host runs npm run admit on the specimens committed in this repository',
-  function (this: ArchitectWorld) {
-    this.state['admitRun'] = admit(this);
-  },
-);
-
 Then(
   'npm run admit refuses with {string} and writes no receipt',
   function (this: ArchitectWorld, code: string) {
@@ -381,7 +393,7 @@ When(
       () => {
         throw new Error('no Step receipt is asked for');
       },
-      (id) => issueSpecimenAdmission(id, productionAdmissionHost(launcher.sandbox)),
+      launcherIssuers(launcher.sandbox).specimen,
     );
     assert.equal(code, 0, err);
     const issued = JSON.parse(out) as {
@@ -521,5 +533,27 @@ Then(
         prepared: 0,
       },
     );
+  },
+);
+
+When(
+  'the host runs npm run admit specimen {string} on the launcher checkout',
+  function (this: ArchitectWorld, id: string) {
+    const launcher = this.state['launcher'] as Launcher;
+    const home = scenarioHome(this);
+    let out = '';
+    let err = '';
+    const issuers = launcherIssuers(launcher.sandbox);
+    const code = runAdmit(
+      {
+        argv: [process.execPath, 'admit', 'specimen', id],
+        stdout: { write: (text) => (out += text) },
+        stderr: { write: (text) => (err += text) },
+      },
+      issuers.step,
+      issuers.specimen,
+    );
+    const folder = this.state['planFolder'] as string;
+    this.state['admitRun'] = { code, out, err, home, worktree: '', folder } satisfies AdmitRun;
   },
 );

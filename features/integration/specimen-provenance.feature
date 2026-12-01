@@ -14,8 +14,9 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
     And the operator records an approval of the preview
     And I materialize the Plan
 
-  Scenario: The specimens committed in this repository are owed: no Step is admitted on them
-    When the host runs npm run admit on the specimens committed in this repository
+  Scenario: The specimens this repository commits are owed: no Step is admitted on them
+    Given a launcher checkout that commits the specimens of this repository
+    When the launcher checkout carries "nothing more" and the host runs npm run admit
     Then npm run admit refuses with "ADMIT_SPECIMENS_NOT_HELD" and writes no receipt
 
   Scenario Outline: An attack on the provenance of the specimens is refused by name: <attack>
@@ -28,6 +29,7 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
       | a forged results line                                             | ADMIT_SPECIMENS_REFUSED     |
       | evidence with one changed byte                                    | ADMIT_SPECIMENS_REFUSED     |
       | a stale prompt hash                                               | ADMIT_SPECIMENS_NOT_HELD    |
+      | a launcher that is not a git checkout                             | ADMIT_SPECIMENS_UNCOMMITTED |
       | a stale tool hash                                                 | ADMIT_SPECIMENS_NOT_HELD    |
       | a stale profile hash                                              | ADMIT_SPECIMENS_NOT_HELD    |
       | held replays hidden from git by assume-unchanged                  | ADMIT_SPECIMENS_NOT_HELD    |
@@ -44,3 +46,8 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
     Given a launcher checkout whose specimens hold for the materialized Plan
     When the host runs npm run admit specimen for the build specimen of the launcher checkout
     Then the production Step host refuses the materialized folder with "STEP_ADMISSION_SPECIMEN_KIND"
+
+  Scenario: npm run admit specimen refuses a specimen the committed launcher does not hold, and writes nothing
+    Given a launcher checkout whose specimens hold for the materialized Plan
+    When the host runs npm run admit specimen "ghost-anchor" on the launcher checkout
+    Then npm run admit refuses with "ADMIT_SPECIMEN_UNKNOWN" and writes no receipt

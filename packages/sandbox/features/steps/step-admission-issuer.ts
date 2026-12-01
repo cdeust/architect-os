@@ -707,12 +707,19 @@ Then(
       assert.equal(host.authority(), join(home, '.config', 'architect-os', 'step-admission'));
       assert.equal(host.readLauncher('code.json'), readFileSync(join(PKG, 'code.json'), 'utf8'));
       assert.equal(host.launcherRoot, PKG);
-      // The specimens it derives the proof from are those of this launcher, committed in its checkout.
-      assert.equal(
-        host.specimens().readSpecimens(),
-        gitInFixture(PKG, ['show', 'HEAD:./specimens/specimens.json']),
-      );
-      assert.equal(host.specimensCommitted(), specimensCommitted(PKG));
+      // A launcher checkout of its own: its specimens are read from its commit, and its disk matches that commit.
+      const checkout = join(home, 'checkout');
+      const sandbox = join(checkout, 'packages', 'sandbox');
+      mkdirSync(join(sandbox, 'specimens'), { recursive: true });
+      writeFileSync(join(sandbox, 'specimens', 'specimens.json'), 'committed specimens');
+      gitInFixture(checkout, ['init', '-q']);
+      commitAll(checkout, 'a launcher');
+      writeFileSync(join(sandbox, 'specimens', 'specimens.json'), 'specimens on disk');
+      const committed = productionAdmissionHost(sandbox);
+      assert.equal(committed.specimens().readSpecimens(), 'committed specimens');
+      assert.equal(committed.specimensCommitted(), false);
+      gitInFixture(checkout, ['checkout', '--', '.']);
+      assert.equal(committed.specimensCommitted(), true);
       // Another launcher root is read whole: its tools, its specimens, outside any repository.
       const other = join(home, 'launcher');
       mkdirSync(join(other, 'specimens'), { recursive: true });

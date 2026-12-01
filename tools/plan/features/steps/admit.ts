@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { mock } from 'node:test';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { AdmissionRequest, IssuedAdmission } from '@architect-os/sandbox/step-admission-issuer';
 import { runAdmit } from '../../src/main.js';
+import { launcherIssuers } from '../../src/infrastructure/admission.js';
+
+const SANDBOX = join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'sandbox');
 
 interface World {
   state: Record<string, unknown>;
+  cleanups: (() => void)[];
 }
 interface Sources {
   root: string;
@@ -330,14 +345,35 @@ Then(
   },
 );
 
-When('the host runs admit specimen {string} with the production issuers', function (this: World, id: string) {
-  const state = admission(this);
-  state.code = runAdmit({
-    argv: [process.execPath, 'admit', 'specimen', id],
-    stdout: { write: (text) => (state.out += text) },
-    stderr: { write: (text) => (state.err += text) },
-  });
-});
+/** A launcher root of the scenario outside any repository: the specimens file of this package, never committed. */
+function launcherRoot(world: World): string {
+  const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-launcher-')));
+  world.cleanups.push(() => rmSync(checkout, { recursive: true, force: true }));
+  const sandbox = join(checkout, 'packages', 'sandbox');
+  mkdirSync(join(sandbox, 'specimens'), { recursive: true });
+  writeFileSync(
+    join(sandbox, 'specimens', 'specimens.json'),
+    readFileSync(join(SANDBOX, 'specimens', 'specimens.json')),
+  );
+  return sandbox;
+}
+
+When(
+  'the host runs admit specimen {string} with the production issuers on a launcher that is not a git checkout',
+  function (this: World, id: string) {
+    const state = admission(this);
+    const issuers = launcherIssuers(launcherRoot(this));
+    state.code = runAdmit(
+      {
+        argv: [process.execPath, 'admit', 'specimen', id],
+        stdout: { write: (text) => (state.out += text) },
+        stderr: { write: (text) => (state.err += text) },
+      },
+      issuers.step,
+      issuers.specimen,
+    );
+  },
+);
 
 Then('admit exits with 2, says {string} and prints nothing', function (this: World, code: string) {
   const state = admission(this);
