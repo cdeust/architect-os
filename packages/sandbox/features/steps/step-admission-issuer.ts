@@ -311,6 +311,15 @@ const changes: Record<string, (item: Issuance) => void> = {
         (step['build'] = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 }),
     );
   },
+  'an OpenAI build whose model a held build specimen names': (item) => {
+    // Held for the Codex model too: only the provider of the route tells that no Claude Code replay proves it.
+    Object.assign(item, { held: heldSpecimens({ 'build-anchor': ['claude-sonnet-5-5', 'gpt-6.2-sol'] }) });
+    restep(
+      item,
+      (step) =>
+        (step['build'] = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 }),
+    );
+  },
   'uncommitted specimens': (item) => Object.assign(item.host, { specimensCommitted: () => false }),
   'a held review specimen without criteria': (item) => {
     // Held anew on the hashes of the specimen without criteria.
@@ -871,8 +880,16 @@ When('the launcher checkout has {string}', function (state: string) {
 Then('admission reads {string} as its committed results', function (expected: string) {
   const root = stored<string>(this, 'launcherCheckout');
   const sandbox = join(root, 'packages', 'sandbox');
-  if (expected === 'nothing') {
-    assert.throws(() => committedSpecimenSources(sandbox));
+  if (expected !== 'the committed text') {
+    assert.throws(
+      () => committedSpecimenSources(sandbox),
+      (error: Error) => {
+        // A refusal of an entry names its path; one of git or of the decoder is no such refusal.
+        if (expected === 'nothing') return !/ is not a file admission reads$/.test(error.message);
+        assert.equal(error.message, `specimens: ${expected} is not a file admission reads`);
+        return true;
+      },
+    );
     return;
   }
   assert.equal(expected, 'the committed text');

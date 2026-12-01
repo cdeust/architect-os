@@ -1262,14 +1262,18 @@ export function specimenSources(root = PKG): SpecimenSources {
  */
 export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'readLauncher'> {
   const files = new Map<string, string>();
-  const listing = git(root, ['ls-tree', '-r', '-l', '-z', 'HEAD', '--', 'specimens']);
+  // Une entrée par chemin : son mode, sa taille sans remplissage, son objet, une tabulation, son chemin. Un mode de
+  // fichier ordinaire n'est porté que par un blob : un lien (120000) et un sous-module (160000) sont refusés par lui.
+  const format = '--format=%(objectmode) %(objectsize) %(objectname)%x09%(path)';
+  const listing = git(root, ['ls-tree', '-r', '-z', format, 'HEAD', '--', 'specimens']);
   for (const entry of listing.split('\0').filter((line) => line !== '')) {
     const tab = entry.indexOf('\t');
-    const [mode, type, object, size] = entry.slice(0, tab).split(/ +/);
-    if (!(mode === '100644' || mode === '100755') || type !== 'blob' || Number(size) > EVIDENCE_MAX_BYTES)
-      throw new Error(`specimens: ${entry.slice(tab + 1)} is not a file admission reads`);
+    const path = entry.slice(tab + 1);
+    const [mode, size, object] = entry.slice(0, tab).split(' ');
+    if (!(mode === '100644' || mode === '100755') || Number(size) > EVIDENCE_MAX_BYTES)
+      throw new Error(`specimens: ${path} is not a file admission reads`);
     const bytes = gitBytes(root, ['cat-file', 'blob', object!]);
-    files.set(entry.slice(tab + 1), new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    files.set(path, new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   }
   const read = (path: string) => {
     const text = files.get(`specimens/${path}`);
