@@ -12,7 +12,7 @@ import {
 } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
-import { refusalOf, type RequestPolicy } from './request-policy.js';
+import { admittedBody, type RequestPolicy } from './request-policy.js';
 
 /**
  * Proxy d'authentification de l'outil 1a.0, natif, hors sandbox, sur 127.0.0.1. Seul détenteur de l'identifiant
@@ -49,7 +49,10 @@ export interface Grant {
  * caller presents a key in `x-api-key`, `authorize` resolves it (401 otherwise); only the listed routes pass, in POST
  * (403 otherwise), with a body the policy admits (403 otherwise), to the fixed upstream, with the credential in place
  * of the key. One usage record per answered request, handed to `onUsage` with the grant; a record it cannot take (it
- * throws) stops the relay: 503 with that cause, to every authorized caller, until restart.
+ * throws) stops the relay: 503 with that cause, to every authorized caller, until restart. Once the body is read and the
+ * credential is read, the standing of the key is checked again, then `bound` is asked, then the request leaves, in one
+ * turn with no await between them: a key revoked, or a relay stopped, while the body or the credential was read sends
+ * nothing, and a request that takes from the budget leaves in the turn it takes.
  */
 export interface RelayOptions {
   readonly upstream: string;
@@ -65,9 +68,11 @@ export interface RelayOptions {
   readonly credentialUnavailable: string;
   readonly authorize: (key: string) => Grant | null;
   /**
-   * What the key may still spend, asked of a body the policy admitted, before the credential is read: the code of a
-   * refusal (403, recorded with that code as its `error_type`), or null to relay it. The broker bounds its task tokens
-   * with it; the proxy of 1a.0 has none. Synchronous, so that a count it keeps is taken in the same turn as its check.
+   * What the key may still spend, asked of the body as the policy read it, after the credential is read, in the turn
+   * of the send: the code of a refusal (403, recorded with that code as its `error_type`), or null to relay it. The
+   * broker bounds its task tokens with it; the proxy of 1a.0 has none. Synchronous, so that a count it keeps is taken in
+   * the turn of its check and of the send: an await added between this call and the send would let a count be taken
+   * for a request that never leaves.
    */
   readonly bound?: (key: string, path: string, body: Readonly<Record<string, unknown>>) => string | null;
   readonly onUsage: (record: UsageRecord) => void;
@@ -149,15 +154,36 @@ async function readBody(req: IncomingMessage, limit: number): Promise<Buffer | n
   return size > limit ? null : Buffer.concat(chunks);
 }
 
-/** Le corps admis par la politique, ou la raison du refus. */
+/**
+ * Strict UTF-8, the byte order mark kept: a byte sequence that is not UTF-8 throws a TypeError instead of becoming
+ * U+FFFD, and a leading BOM stays in the text, where `JSON.parse` refuses it (options `fatal` and `ignoreBOM`:
+ * node_modules/@types/node/util.d.ts, `TextDecoderOptions`; https://nodejs.org/docs/latest-v26.x/api/util.html,
+ * « new TextDecoder([encoding[, options]]) » and « textDecoder.decode([input[, options]]) »). The policy judges the
+ * text these bytes are, and the upstream receives these bytes: one decoding, which loses nothing.
+ */
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+/**
+ * The body the policy admitted, its bytes and what the policy read of them, or the reason of the refusal. A body sent
+ * with a `content-encoding` (gzip…) is refused before it is read: the policy judges the text the upstream would read,
+ * and an encoded body is not that text.
+ */
 async function admit(
   req: IncomingMessage,
   policy: RequestPolicy,
-): Promise<{ body: Buffer } | { refusal: string }> {
-  const body = await readBody(req, policy.maxBodyBytes);
-  if (body === null) return { refusal: 'body too large' };
-  const refusal = refusalOf(body.toString('utf8'), policy);
-  return refusal === null ? { body } : { refusal };
+): Promise<{ bytes: Buffer; body: Readonly<Record<string, unknown>> } | { refusal: string }> {
+  const encoding = req.headers['content-encoding'];
+  if (encoding !== undefined && encoding !== 'identity') return { refusal: 'content-encoding refused' };
+  const bytes = await readBody(req, policy.maxBodyBytes);
+  if (bytes === null) return { refusal: 'body too large' };
+  let text: string;
+  try {
+    text = UTF8.decode(bytes);
+  } catch {
+    return { refusal: 'body is not UTF-8' };
+  }
+  const admitted = admittedBody(text, policy);
+  return 'refusal' in admitted ? admitted : { bytes, body: admitted.body };
 }
 
 const fail = (res: ServerResponse, status: number, type: string, message: string): void => {
@@ -330,9 +356,16 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     // Claude Code sous --bare n'envoie qu'une clé d'API, dans x-api-key : c'est là que l'appelant présente son jeton.
     const key = req.headers['x-api-key'];
-    const grant = typeof key === 'string' ? options.authorize(key) : null;
-    if (grant === null) return fail(res, 401, 'authentication_error', 'session token required');
-    if (stopped !== null) return fail(res, 503, 'api_error', stopped);
+    /** The grant of the key now, or null once its refusal is written: 401 for a key worth nothing, 503 when stopped. */
+    const standing = (): Grant | null => {
+      const grant = typeof key === 'string' ? options.authorize(key) : null;
+      if (grant === null) fail(res, 401, 'authentication_error', 'session token required');
+      else if (stopped !== null) fail(res, 503, 'api_error', stopped);
+      else return grant;
+      return null;
+    };
+    const entry = standing();
+    if (entry === null) return;
     const path = String(req.url);
     if (req.method !== 'POST' || !routes.some((r) => r.test(path)))
       return fail(res, 403, 'permission_error', 'route refused by the auth proxy');
@@ -341,15 +374,22 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       log({
         at: new Date().toISOString(),
         status: 403,
-        ...grant,
+        ...entry,
         route: path.split('?')[0],
         error_type: 'refused_by_policy',
       });
       return fail(res, 403, 'permission_error', `refused by the auth proxy: ${admitted.refusal}`);
     }
-    const bound =
-      options.bound?.(String(key), path, JSON.parse(admitted.body.toString()) as Record<string, unknown>) ??
-      null;
+    let credential: Credential;
+    try {
+      credential = await options.credential();
+    } catch {
+      return fail(res, 503, 'api_error', options.credentialUnavailable);
+    }
+    // The turn of the send: no await from here to `relay`. The key and the relay are judged again, as they stand now.
+    const grant = standing();
+    if (grant === null) return;
+    const bound = options.bound?.(String(key), path, admitted.body) ?? null;
     if (bound !== null) {
       log({
         at: new Date().toISOString(),
@@ -360,13 +400,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       });
       return fail(res, 403, 'permission_error', `refused by the bound of the key: ${bound}`);
     }
-    let credential: Credential;
-    try {
-      credential = await options.credential();
-    } catch {
-      return fail(res, 503, 'api_error', options.credentialUnavailable);
-    }
-    relay(forward, grant, req, res, admitted.body, credential.accessToken);
+    relay(forward, grant, req, res, admitted.bytes, credential.accessToken);
   };
 
   const server = createServer((req, res) => {

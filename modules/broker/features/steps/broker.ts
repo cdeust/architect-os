@@ -3,13 +3,16 @@ import { chmodSync, rmSync, writeFileSync } from 'node:fs';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { UsageRecordSchema } from '@architect-os/contracts';
 import type { StartedBroker } from '../../src/main.js';
+import type { BrokerConfig } from '../../src/infrastructure/config.js';
 import {
   fakeUpstream,
+  hold,
   keyFile,
   send,
   startTestBroker,
   testConfig,
   type Answer,
+  type Held,
   type UpstreamAnswer,
 } from './harness.js';
 import { Given, Then, When, slot, type BrokerWorld } from './helpers.js';
@@ -24,6 +27,8 @@ class BrokerScenario {
   answers: Answer[] = [];
   tokens: string[] = [];
   toolResult: { isError?: boolean; text: string } | undefined;
+  /** A request whose headers are sent and whose body is held. */
+  held: Held | undefined;
 }
 const scenario = (world: BrokerWorld) => slot(world, 'broker', () => new BrokerScenario());
 const must = <T>(value: T | undefined, what: string): T => {
@@ -37,30 +42,43 @@ Given('a fake upstream answering a JSON message', async function () {
   this.cleanups.push(() => upstream.close());
 });
 
-Given('a broker over that upstream with the key {string}', async function (key: string) {
-  const s = scenario(this);
+/** Starts a broker over the upstream of the scenario, its key in a file of its own, from the committed configuration as `change` alters it. */
+async function startBroker(
+  world: BrokerWorld,
+  key: string,
+  change: (committed: BrokerConfig) => BrokerConfig = (committed) => committed,
+): Promise<void> {
+  const s = scenario(world);
   const file = keyFile(key);
-  this.cleanups.push(file.remove);
+  world.cleanups.push(file.remove);
   s.key = key;
   s.keyPath = file.file;
-  const started = await startTestBroker(testConfig(must(s.upstream, 'an upstream').url, file.file));
+  const started = await startTestBroker(change(testConfig(must(s.upstream, 'an upstream').url, file.file)));
   Object.assign(s, { broker: started.broker, client: started.client, usage: started.usage });
-  this.cleanups.push(() => started.broker.close());
+  world.cleanups.push(() => started.broker.close());
+}
+
+Given('a broker over that upstream with the key {string}', async function (key: string) {
+  await startBroker(this, key);
 });
 
 Given(
   'a broker over that upstream with the key {string} and a budget of {int} requests per token',
   async function (key: string, requests: number) {
-    const s = scenario(this);
-    const file = keyFile(key);
-    this.cleanups.push(file.remove);
-    s.key = key;
-    s.keyPath = file.file;
-    const committed = testConfig(must(s.upstream, 'an upstream').url, file.file);
-    const config = { ...committed, bounds: { ...committed.bounds, requestsPerToken: requests } };
-    const started = await startTestBroker(config);
-    Object.assign(s, { broker: started.broker, client: started.client, usage: started.usage });
-    this.cleanups.push(() => started.broker.close());
+    await startBroker(this, key, (committed) => ({
+      ...committed,
+      bounds: { ...committed.bounds, requestsPerToken: requests },
+    }));
+  },
+);
+
+Given(
+  'a broker over that upstream with the key {string} and no route without max_tokens',
+  async function (key: string) {
+    await startBroker(this, key, (committed) => ({
+      ...committed,
+      bounds: { ...committed.bounds, routesWithoutMaxTokens: [] },
+    }));
   },
 );
 
@@ -70,19 +88,7 @@ const OAUTH_TOKEN = `${['sk', 'ant', 'oat01'].join('-')}-token-of-the-scenario`;
 Given(
   'a broker over that upstream that sends the OAuth token of the scenario as a bearer',
   async function () {
-    const key = OAUTH_TOKEN;
-    const s = scenario(this);
-    const file = keyFile(key);
-    this.cleanups.push(file.remove);
-    s.key = key;
-    s.keyPath = file.file;
-    const config = {
-      ...testConfig(must(s.upstream, 'an upstream').url, file.file),
-      scheme: 'bearer' as const,
-    };
-    const started = await startTestBroker(config);
-    Object.assign(s, { broker: started.broker, client: started.client, usage: started.usage });
-    this.cleanups.push(() => started.broker.close());
+    await startBroker(this, OAUTH_TOKEN, (committed) => ({ ...committed, scheme: 'bearer' as const }));
   },
 );
 
@@ -286,8 +292,11 @@ Then('no usage record and no answer holds the key, the token or the content', as
 });
 
 Given('the key file of the broker is {}', function (change: string) {
-  const path = scenario(this).keyPath;
+  const s = scenario(this);
+  const path = s.keyPath;
   if (change === 'removed') rmSync(path);
+  // The mode at creation: a key file readable by its group is refused (src/infrastructure/key-file.ts).
+  else if (change === 'written again') writeFileSync(path, s.key, { mode: 0o600 });
   else if (change === 'readable by its group') chmodSync(path, 0o640);
   else if (change === 'emptied') writeFileSync(path, '\n');
   else assert.fail(`no key file change named "${change}"`);
@@ -342,4 +351,20 @@ Then('the upstream received one POST to {string} with the body:', function (url:
     upstreamRequests(this).map(({ method, url, body }) => ({ method, url, body })),
     [{ method: 'POST', url, body }],
   );
+});
+
+When(
+  'the worker sends the headers of {string} to {string} with the token {string} and waits for the broker to ask for the body',
+  async function (body: string, path: string, token: string) {
+    scenario(this).held = await hold(
+      port(this),
+      path,
+      { 'x-api-key': token, 'content-type': 'application/json' },
+      body,
+    );
+  },
+);
+
+When('the worker sends the body it held', async function () {
+  scenario(this).answers.push(await must(scenario(this).held, 'a held request').send());
 });

@@ -70,7 +70,7 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
       | /v1/messages/count_tokens           |
       | /v1/messages/count_tokens?beta=true |
 
-  Scenario Outline: a field repeated at the root is refused by the policy, whichever copy the upstream would read: <case>
+  Scenario Outline: a name repeated in any object is refused by the policy, whichever copy the upstream would read: <case>
     Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
     And the gateway grants the token "tok_dddddddddddddddddddddddddddddddddddd" to the task "task-4" called by "call-4"
     When the worker posts '<body>' to "/v1/messages" with the token "tok_dddddddddddddddddddddddddddddddddddd"
@@ -79,14 +79,18 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     And the upstream of the broker received no request
 
     Examples:
-      | case                                  | field      | body                                                                          |
-      | the listed model first                | model      | {"model":"claude-haiku-5-5","max_tokens":1,"model":"claude-opus-4-1"}         |
-      | the listed model last                 | model      | {"model":"claude-opus-4-1","max_tokens":1,"model":"claude-haiku-5-5"}         |
-      | the model under an escaped name       | model      | {"model":"claude-haiku-5-5","max_tokens":1,"model":"claude-opus-4-1"}    |
-      | the ceiling first                     | max_tokens | {"model":"claude-haiku-5-5","max_tokens":1,"max_tokens":1000000}              |
-      | the ceiling last, spaced              | max_tokens | { "max_tokens" : 1000000 , "model":"claude-haiku-5-5" , "max_tokens" : 1 }    |
+      | case                                       | field      | body                                                                                                                                                  |
+      | the listed model first                     | model      | {"model":"claude-haiku-5-5","max_tokens":1,"model":"claude-opus-4-1"}                                                                                 |
+      | the listed model last                      | model      | {"model":"claude-opus-4-1","max_tokens":1,"model":"claude-haiku-5-5"}                                                                                 |
+      | the ceiling first                          | max_tokens | {"model":"claude-haiku-5-5","max_tokens":1,"max_tokens":1000000}                                                                                      |
+      | the ceiling last, spaced                   | max_tokens | { "max_tokens" : 1000000 , "model":"claude-haiku-5-5" , "max_tokens" : 1 }                                                                            |
+      | the model after a list of objects          | model      | {"messages":[{"role":"user","content":"1"}],"model":"claude-haiku-5-5","max_tokens":1,"model":"claude-opus-4-1"}                                      |
+      | the model after a nested object            | model      | {"metadata":{"user_id":"u"},"model":"claude-haiku-5-5","max_tokens":1,"model":"claude-opus-4-1"}                                                      |
+      | the type of a tool, server then custom     | type       | {"model":"claude-haiku-5-5","max_tokens":1,"tools":[{"type":"web_fetch_20250910","name":"web_fetch","type":"custom"}]}                                |
+      | the type of a source, URL then inline      | type       | {"model":"claude-haiku-5-5","max_tokens":1,"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://e.example","type":"base64"}}]}]} |
+      | the type of a block around its source      | type       | {"model":"claude-haiku-5-5","max_tokens":1,"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://e.example"},"type":"text","text":"t"}]}]} |
 
-  Scenario Outline: a name repeated below the root, or inside a string, is no repeated field: <case>
+  Scenario Outline: the same name in two different objects, or inside a string, is no repeated field: <case>
     Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
     And the gateway grants the token "tok_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" to the task "task-5" called by "call-5"
     When the worker posts '<body>' to "/v1/messages" with the token "tok_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
@@ -94,12 +98,14 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     And the upstream received one POST to "/v1/messages" with the body '<body>'
 
     Examples:
-      | case                         | body                                                                                     |
-      | in a nested object           | {"model":"claude-haiku-5-5","max_tokens":1,"metadata":{"model":"x","max_tokens":2}}      |
-      | in a list, after a comma     | {"model":"claude-haiku-5-5","max_tokens":1,"stop_sequences":["a","model"]}               |
-      | as a value                   | {"model":"claude-haiku-5-5","max_tokens":1,"system":"model"}                             |
-      | in a string with a brace     | {"system":"}{,","model":"claude-haiku-5-5","max_tokens":1}                               |
-      | after a list in a list       | {"model":"claude-haiku-5-5","messages":[[1],{"a":[2]}],"max_tokens":1}                   |
+      | case                         | body                                                                                                                  |
+      | in a nested object           | {"model":"claude-haiku-5-5","max_tokens":1,"metadata":{"model":"x","max_tokens":2}}                                   |
+      | in a nested object, first    | {"metadata":{"model":"x","max_tokens":2},"model":"claude-haiku-5-5","max_tokens":1}                                   |
+      | in two messages              | {"model":"claude-haiku-5-5","max_tokens":1,"messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"}]} |
+      | in a list, after a comma     | {"model":"claude-haiku-5-5","max_tokens":1,"stop_sequences":["a","model"]}                                            |
+      | as a value                   | {"model":"claude-haiku-5-5","max_tokens":1,"system":"model"}                                                          |
+      | in a string with a brace     | {"system":"}{,:","model":"claude-haiku-5-5","max_tokens":1}                                                           |
+      | after a list in a list       | {"model":"claude-haiku-5-5","messages":[[1],{"a":[2]}],"max_tokens":1}                                                |
 
   Scenario: a field repeated after a string that holds escaped quotes and backslashes is still seen
     Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
@@ -107,6 +113,17 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     When the worker posts to "/v1/messages" with the token "tok_llllllllllllllllllllllllllllllllllll" the body:
       """
       {"model":"claude-haiku-5-5","system":"a\"b\\","max_tokens":1,"model":"claude-opus-4-1"}
+      """
+    Then the broker answers 403 "permission_error"
+    And the message of the refusal of the broker is "refused by the auth proxy: field repeated: model"
+    And the upstream of the broker received no request
+
+  Scenario: a name is compared as JSON decodes it: an escaped copy is the same name
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
+    And the gateway grants the token "tok_nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn" to the task "task-14" called by "call-14"
+    When the worker posts to "/v1/messages" with the token "tok_nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn" the body:
+      """
+      {"model":"claude-haiku-5-5","max_tokens":1,"mod\u0065l":"claude-opus-4-1"}
       """
     Then the broker answers 403 "permission_error"
     And the message of the refusal of the broker is "refused by the auth proxy: field repeated: model"
@@ -173,11 +190,53 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     And the upstream of the broker received no request
     And the gateway got no usage record
 
-  Scenario: the bound is asked before the key is read: a refused request does not reach a missing key file
+  Scenario: a revoked token is refused before its body is judged: no policy refusal, no usage record
     Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
+    And the gateway grants the token "tok_oooooooooooooooooooooooooooooooooooo" to the task "task-15" called by "call-15"
+    When the gateway revokes the token "tok_oooooooooooooooooooooooooooooooooooo"
+    And the worker posts '{"model":"claude-haiku-5-5","max_tokens":1,"mcp_servers":[]}' to "/v1/messages" with the token "tok_oooooooooooooooooooooooooooooooooooo"
+    Then the broker answers 401 "authentication_error"
+    And the upstream of the broker received no request
+    And the gateway got no usage record
+
+  Scenario: a request that cannot leave takes nothing of the budget: the key is read before the bound takes its count
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario" and a budget of 1 requests per token
     And the gateway grants the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk" to the task "task-11" called by "call-11"
     And the key file of the broker is removed
-    When the worker posts '{"model":"claude-opus-4-1","max_tokens":1}' to "/v1/messages" with the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
-    Then the broker refuses it by its bound "MODEL_NOT_ALLOWED"
     When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
     Then the broker answers 503 "api_error"
+    Given the key file of the broker is written again
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    And the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    Then the broker answers the statuses "503,200,403"
+    And the broker refuses it by its bound "TOKEN_BUDGET_SPENT"
+    And the upstream of the broker received 1 requests
+
+  Scenario: the policy is asked before the key is read: a body it refuses does not reach a missing key file
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
+    And the gateway grants the token "tok_pppppppppppppppppppppppppppppppppppp" to the task "task-16" called by "call-16"
+    And the key file of the broker is removed
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1,"mcp_servers":[]}' to "/v1/messages" with the token "tok_pppppppppppppppppppppppppppppppppppp"
+    Then the broker answers 403 "permission_error"
+    And the message of the refusal of the broker is "refused by the auth proxy: field refused: mcp_servers"
+    And the upstream of the broker received no request
+
+  Scenario: a token revoked while its body is on the way sends nothing and takes nothing of its budget
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario" and a budget of 1 requests per token
+    And the gateway grants the token "tok_qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" to the task "task-17" called by "call-17"
+    When the worker sends the headers of '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" and waits for the broker to ask for the body
+    And the gateway revokes the token "tok_qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    And the worker sends the body it held
+    Then the broker answers 401 "authentication_error"
+    And the upstream of the broker received no request
+    And the gateway got no usage record
+    When the gateway grants the token "tok_qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" to the task "task-17" called by "call-17"
+    And the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    Then the broker answers 200 with the body of the upstream
+
+  Scenario: a bound that lists no route without max_tokens refuses a count_tokens that carries none
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario" and no route without max_tokens
+    And the gateway grants the token "tok_rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr" to the task "task-18" called by "call-18"
+    When the worker posts '{"model":"claude-haiku-5-5","messages":[]}' to "/v1/messages/count_tokens" with the token "tok_rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    Then the broker refuses it by its bound "MAX_TOKENS_MISSING"
+    And the upstream of the broker received no request

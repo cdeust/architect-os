@@ -1,7 +1,13 @@
 import { StateJournal } from '../../src/state-journal.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer, request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http';
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type Server,
+} from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -40,6 +46,8 @@ interface ProxyScenario {
   response?: { status: number; text: string; headers?: IncomingHttpHeaders };
   /** What the host credential was asked with, call by call: the token just refused, or null for none. */
   asked?: (string | null)[];
+  /** Sends the body of a request whose headers went first, and keeps its answer. */
+  held?: () => Promise<void>;
 }
 const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
 const running = (s: ProxyScenario): AuthProxy => {
@@ -505,3 +513,92 @@ Given('the usage log can no longer be written', function () {
   rmSync(file, { force: true });
   mkdirSync(file);
 });
+
+Given(
+  'the proxy is restarted with a host credential whose reading revokes the session token',
+  async function () {
+    const s = scenario(this);
+    await restartWith(this, async () => {
+      running(s).revoke();
+      return { accessToken: 'host-credential' };
+    });
+  },
+);
+
+/** Answer of node:http, kept as the proxy response of the scenario. */
+const keep = (s: ProxyScenario, res: IncomingMessage, done: () => void) => {
+  let text = '';
+  res.on('data', (c: Buffer) => (text += c.toString()));
+  res.on('end', () => {
+    s.response = { status: res.statusCode ?? 0, text, headers: res.headers };
+    done();
+  });
+};
+
+/**
+ * node:http with `Expect: 100-continue`: the headers leave at once (node_modules/@types/node/http.d.ts, `http.request`),
+ * and the client's `continue` event says the proxy asked for the body: a server that does not listen for
+ * `checkContinue` answers `100 Continue` itself and emits `request` (https://nodejs.org/docs/latest-v26.x/api/http.html,
+ * « Event: 'checkContinue' »), so the relay has judged the key at its entry and waits for the body.
+ */
+When(
+  'I send through the proxy the headers of {string} to {string} and wait for the proxy to ask for the body',
+  async function (body: string, path: string) {
+    const s = scenario(this);
+    await new Promise<void>((asked, failed) => {
+      let answered: () => void = () => undefined;
+      const answer = new Promise<void>((done) => (answered = done));
+      const req = httpRequest(
+        {
+          host: '127.0.0.1',
+          port: running(s).port,
+          path,
+          method: 'POST',
+          headers: { 'x-api-key': s.token, 'content-type': 'application/json', expect: '100-continue' },
+          agent: false,
+        },
+        (res) => keep(s, res, answered),
+      );
+      req.on('error', failed);
+      req.on('continue', () => {
+        s.held = () => (req.end(body), answer);
+        asked();
+      });
+    });
+  },
+);
+
+When('I send through the proxy the body I held', async function () {
+  const held = scenario(this).held;
+  assert.ok(held, 'no request is held');
+  await held();
+});
+
+/** A body whose `marker` stands for bytes given in hexadecimal: bytes a quoted step text cannot carry. */
+When(
+  'I POST through the proxy {string} the body {string} where {string} is the bytes {string}',
+  async function (path: string, text: string, marker: string, hex: string) {
+    const s = scenario(this);
+    const [before, after] = text.split(marker) as [string, string];
+    const body = Buffer.concat([
+      Buffer.from(before),
+      Buffer.from(hex.replaceAll(' ', ''), 'hex'),
+      Buffer.from(after),
+    ]);
+    await new Promise<void>((done, failed) => {
+      const req = httpRequest(
+        {
+          host: '127.0.0.1',
+          port: running(s).port,
+          path,
+          method: 'POST',
+          headers: { 'x-api-key': s.token, 'content-type': 'application/json' },
+          agent: false,
+        },
+        (res) => keep(s, res, done),
+      );
+      req.on('error', failed);
+      req.end(body);
+    });
+  },
+);
