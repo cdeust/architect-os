@@ -512,7 +512,14 @@ Then(
       assert.ok(!head.includes('concurrency:'));
       assert.deepEqual(parse(head), {
         name: 'gate-push',
-        on: { push: { branches: ['main', 'sentinel/gate-1a-*'] } },
+        on: {
+          push: { branches: ['main', 'sentinel/gate-1a-*'] },
+          workflow_dispatch: {
+            inputs: {
+              sha: { description: 'The merge commit of main to judge', required: true, type: 'string' },
+            },
+          },
+        },
         permissions: { contents: 'read', actions: 'read' },
       });
       for (const text of [source.replace(/^jobs:\n/m, ''), source + 'jobs:\n'])

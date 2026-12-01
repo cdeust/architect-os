@@ -38,6 +38,8 @@ Feature: Hosted runtime admission
       | situation          | outcome  |
       | current            | restored |
       | legacy             | restored |
+      | dispatched         | restored |
+      | dispatched with the event of a push | error |
       | root               | fallback |
       | no run             | fallback |
       | missing            | fallback |
