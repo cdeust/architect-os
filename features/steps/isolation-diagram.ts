@@ -475,6 +475,12 @@ function mutateLoopCard(svg: string, ariaLabel: string, transform: (card: string
   return svg.slice(0, start) + mutated + svg.slice(end + 4);
 }
 
+function moveIsolation(original: string, by: number): string {
+  const placement = /translate\(0 ([\d.]+)\)/.exec(original);
+  assert.ok(placement, 'the committed image places no section by a vertical translate');
+  return original.replace(placement[0], `translate(0 ${Number(placement[1]) + by})`);
+}
+
 function brokenLoopDiagram(original: string, mutation: string): string {
   switch (mutation) {
     case 'a ready card placed in the right column':
@@ -509,10 +515,12 @@ function brokenLoopDiagram(original: string, mutation: string): string {
           '<rect x="269" y="1125" width="570" height="85"',
         ),
       );
+    // The section moved 100 units up, then down, from where the committed image places it: the same two attacks
+    // whatever height the loop above it takes.
     case 'the isolation section placed over delivery':
-      return original.replace(/translate\(0 [\d.]+\)/, 'translate(0 2065.5)');
+      return moveIsolation(original, -100);
     case 'the isolation section placed over verification':
-      return original.replace(/translate\(0 [\d.]+\)/, 'translate(0 2265.5)');
+      return moveIsolation(original, 100);
     default:
       throw new Error(`unknown broken loop mutation: ${mutation}`);
   }

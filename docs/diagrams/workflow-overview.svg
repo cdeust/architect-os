@@ -1,43 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 494" width="600" height="494" role="img" aria-labelledby="t d" font-family="Arial">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 590" width="600" height="590" role="img" aria-labelledby="t d" font-family="Arial">
   <title id="t">From requirement to pull request</title>
-  <desc id="d">Define and Plan produce a scope. The host admits it before starting an isolated builder. Checks and read-only reviews verify the result. The gate keeps the evidence for a pull request or the host records the reason for refusal.</desc>
+  <desc id="d">Define and Plan produce a scope. The host admits it before starting an isolated builder. Checks and read-only reviews verify the result. The gate keeps the evidence for a pull request or the host records the reason for refusal. The blue line of each stage says where it stands. Define and plan: built on this side; Spec's S1 and S2 are not merged on Spec's main, and no planning run on real sessions has been played. Admit and build: built; the admission issues receipts on the four held prompt specimens; no Step has yet been admitted from a real Spec-reviewed Plan. Check and review: built; the fresh inputs are proven on scripted sessions only. Gate and deliver: built; the gate runs in CI, and the delivery has not yet opened a pull request on GitHub.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
   </defs>
-  <rect x="0.5" y="0.5" width="599" height="493" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="0.5" y="0.5" width="599" height="589" rx="10" fill="#ffffff" stroke="#d0d7de"/>
   <text x="24" y="44" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">From requirement to pull request</text>
   <text x="24" y="73" data-type-role="legend" font-size="17" fill="#57606a">The Step loop · the host holds credentials, Git and evidence</text>
   <line x1="24" y1="88" x2="576" y2="88" stroke="#d0d7de"/>
   <g role="group" aria-labelledby="phase-1">
-    <rect x="24" y="104" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-    <rect x="34" y="114" width="43" height="48" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-    <text x="55.5" y="144" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">1</text>
+    <rect x="24" y="104" width="552" height="91" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="114" width="43" height="71" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+    <text x="55.5" y="157" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">1</text>
     <text id="phase-1" x="94" y="132" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Define and plan</text>
     <text x="94" y="155" data-type-role="brick-text" font-size="17" fill="#57606a">Turn the requirement into an approved Step.</text>
+    <text x="94" y="178" data-type-role="brick-text" font-size="17" fill="#0969da">Built. Owed: Spec S1/S2 merged, a real planning run.</text>
   </g>
-  <path d="M55.5 172 V190" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M55.5 195 V213" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
   <g role="group" aria-labelledby="phase-2">
-    <rect x="24" y="193" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-    <rect x="34" y="203" width="43" height="48" rx="6" fill="#fff8e1" stroke="#bf8700"/>
-    <text x="55.5" y="233" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">2</text>
-    <text id="phase-2" x="94" y="221" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Admit and build</text>
-    <text x="94" y="244" data-type-role="brick-text" font-size="17" fill="#57606a">The host checks admission; the builder writes in isolation.</text>
+    <rect x="24" y="216" width="552" height="91" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="226" width="43" height="71" rx="6" fill="#fff8e1" stroke="#bf8700"/>
+    <text x="55.5" y="269" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">2</text>
+    <text id="phase-2" x="94" y="244" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Admit and build</text>
+    <text x="94" y="267" data-type-role="brick-text" font-size="17" fill="#57606a">The host checks admission; the builder writes in isolation.</text>
+    <text x="94" y="290" data-type-role="brick-text" font-size="17" fill="#0969da">Built. Owed: a Step admitted from a real Spec Plan.</text>
   </g>
-  <path d="M55.5 261 V279" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M55.5 307 V325" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
   <g role="group" aria-labelledby="phase-3">
-    <rect x="24" y="282" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-    <rect x="34" y="292" width="43" height="48" rx="6" fill="#fff8e1" stroke="#bf8700"/>
-    <text x="55.5" y="322" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">3</text>
-    <text id="phase-3" x="94" y="310" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Check and review</text>
-    <text x="94" y="333" data-type-role="brick-text" font-size="17" fill="#57606a">Run model-free checks and read-only reviews in isolation.</text>
+    <rect x="24" y="328" width="552" height="91" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="338" width="43" height="71" rx="6" fill="#fff8e1" stroke="#bf8700"/>
+    <text x="55.5" y="381" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">3</text>
+    <text id="phase-3" x="94" y="356" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Check and review</text>
+    <text x="94" y="379" data-type-role="brick-text" font-size="17" fill="#57606a">Run model-free checks and read-only reviews in isolation.</text>
+    <text x="94" y="402" data-type-role="brick-text" font-size="17" fill="#0969da">Built. Fresh inputs proven on scripted sessions only.</text>
   </g>
-  <path d="M55.5 350 V368" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M55.5 419 V437" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
   <g role="group" aria-labelledby="phase-4">
-    <rect x="24" y="371" width="552" height="68" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-    <rect x="34" y="381" width="43" height="48" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
-    <text x="55.5" y="411" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">4</text>
-    <text id="phase-4" x="94" y="399" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Gate and deliver</text>
-    <text x="94" y="422" data-type-role="brick-text" font-size="17" fill="#57606a">Record the evidence, then open a PR or retain the refusal.</text>
+    <rect x="24" y="440" width="552" height="91" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <rect x="34" y="450" width="43" height="71" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
+    <text x="55.5" y="493" data-type-role="section-title" font-size="25" font-weight="600" text-anchor="middle" fill="#1f2328">4</text>
+    <text id="phase-4" x="94" y="468" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Gate and deliver</text>
+    <text x="94" y="491" data-type-role="brick-text" font-size="17" fill="#57606a">Record the evidence, then open a PR or retain the refusal.</text>
+    <text x="94" y="514" data-type-role="brick-text" font-size="17" fill="#0969da">Built. Deliver has not yet opened a PR on GitHub.</text>
   </g>
-  <text x="24" y="474" data-type-role="legend" font-size="17" fill="#57606a">Grey: host phase · Amber: phase with an isolated session</text>
+  <text x="24" y="562" data-type-role="legend" font-size="17" fill="#57606a">Grey: host phase · Amber: isolated session · Blue: state</text>
 </svg>

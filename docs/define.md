@@ -12,7 +12,7 @@ The reader requests `get_pipeline_state` in `define_handoff_v1` format. Exit 0 w
 
 The reader leaves the gate decision and saved checkpoint in prd-gen. The handoff holds requirements, acceptance criteria and an optional `tickets` array. Each ticket holds `id` (`TICKET-001` to `TICKET-999`), `story_points` (a positive safe Fibonacci integer), `depends_on` (distinct ticket IDs, possibly empty), and `acceptance_ids` (one or more distinct criterion IDs). All references must resolve within the handoff and the ticket graph must be acyclic. Unknown fields and invalid ticket data return `DEFINE_REPLY_INVALID`. Legacy v1 handoffs omit the field and remain readable.
 
-The data feeds the [Plan command](plan.md). The operator supplies launcher policy and approves any materialization separately. The named Spec checkout for this work returned MCP argument errors for both versioned projections. It needs the producer changes in [SPEC-PLUG-PRODUCER.md](../SPEC-PLUG-PRODUCER.md) before a real checkpoint from that checkout can enter this flow.
+The data feeds the [Plan command](plan.md). The operator supplies launcher policy and approves any materialization separately. The named Spec checkout for this work returned MCP argument errors for both versioned projections ([SPEC-PLUG-PRODUCER.md](../SPEC-PLUG-PRODUCER.md)). Spec's `main` has since named `define_handoff_v1` and `verified_plan_v1` among the formats of `get_pipeline_state` (its pull request #408); this reader has not yet read a checkpoint from a bundle built from that `main`.
 
 ## Drive Spec planning
 
