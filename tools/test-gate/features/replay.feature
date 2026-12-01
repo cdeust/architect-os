@@ -336,6 +336,18 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     And mutant "0" of the gate mutation report has the status "Timeout"
     Then the reported timeout is replayed with the precise bound and a fresh control
 
+  Scenario Outline: a control that is not a clean pass ends the replay of a <status> mutant before the mutant is written
+    Given the gate mutation report keeps only the mutants "0"
+    And mutant "0" of the gate mutation report has the status "<status>"
+    Then a control that returns "<control>" ends the replay after one run with "<divergence>"
+
+    Examples:
+      | status       | control    | divergence                |
+      | Killed       | timeout    | témoin : délai dépassé    |
+      | Timeout      | timeout    | témoin : délai dépassé    |
+      | RuntimeError | unreadable | témoin : illisible        |
+      | Killed       | hook FAILED | témoin : hook h : FAILED |
+
   Scenario: a survivor whose run hangs past the limit of gate.json diverges: it has no control to bound it
     Given the gate mutation report keeps only the mutants "0"
     And mutant "0" of the gate mutation report has the status "Survived"
