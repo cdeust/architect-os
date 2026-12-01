@@ -280,9 +280,16 @@ interface Forward {
  * Relaie une requête admise vers l'amont et rend sa réponse au client, en flux ; une ligne d'usage par réponse de
  * l'amont. Un 401 de l'amont refuse l'identifiant lui-même : la source est relue, et si elle en donne un autre la
  * requête est rejouée avec lui, une seule fois. Sinon le refus de l'amont est rendu au client tel quel.
+ *
+ * The reread is an await: the key may be revoked, granted to another task, or the relay stopped (by the record of
+ * that very 401) while it lasts. So the second send is a send like the first: `standing` is asked again in its turn,
+ * with no await between its answer and the send, and writes the 401 or the 503 itself (the refusal of the upstream
+ * was held, nothing is written to the client yet). Each send is recorded with the grant of its own check. `bound` is
+ * not asked again: a replay is the same request of the client, which took its one count when it first left.
  */
 function relay(
   relay: Forward,
+  standing: () => Grant | null,
   grant: Grant,
   req: IncomingMessage,
   res: ServerResponse,
@@ -291,8 +298,8 @@ function relay(
 ): void {
   const path = String(req.url);
   const send = relay.upstream.protocol === 'https:' ? httpsRequest : httpRequest;
-  /** Sends the request with `token`. `renewable`: a refusal of this token may still be answered by another one. */
-  const ask = (token: string, renewable: boolean): void => {
+  /** Sends the request with `token`, for `grant`. `renewable`: a refusal of this token may still be answered by another one. */
+  const ask = (token: string, grant: Grant, renewable: boolean): void => {
     const outgoing = send(
       new URL(path, relay.upstream),
       { method: 'POST', headers: forwardHeaders(req.headers, token, relay.betas, relay.scheme) },
@@ -316,12 +323,12 @@ function relay(
           });
           if (!held) return void res.end();
           const refusal = () => void head().end(answer);
-          relay
-            .credential(token)
-            .then(
-              (renewed) => (renewed.accessToken === token ? refusal() : ask(renewed.accessToken, false)),
-              refusal,
-            );
+          relay.credential(token).then((renewed) => {
+            if (renewed.accessToken === token) return refusal();
+            // The turn of the second send: no await from here to `ask`. The key and the relay, as they stand now.
+            const again = standing();
+            if (again !== null) ask(renewed.accessToken, again, false);
+          }, refusal);
         });
         up.on('error', () => res.destroy());
       },
@@ -330,7 +337,7 @@ function relay(
     outgoing.on('error', () => fail(res, 502, 'api_error', 'upstream unreachable'));
     outgoing.end(body);
   };
-  ask(token, true);
+  ask(token, grant, true);
 }
 
 export async function startRelay(options: RelayOptions): Promise<Relay> {
@@ -400,7 +407,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       });
       return fail(res, 403, 'permission_error', `refused by the bound of the key: ${bound}`);
     }
-    relay(forward, grant, req, res, admitted.bytes, credential.accessToken);
+    relay(forward, standing, grant, req, res, admitted.bytes, credential.accessToken);
   };
 
   const server = createServer((req, res) => {

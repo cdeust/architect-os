@@ -237,6 +237,47 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     And the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
     Then the broker answers 200 with the body of the upstream
 
+  Scenario: a token revoked while its request is at the upstream is not sent again with the renewed key (401)
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
+    And the gateway grants the token "tok_uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu" to the task "task-19" called by "call-19"
+    And the fake upstream refuses the key "sk-test-key-of-the-scenario" and holds its answer
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu" and the upstream has received it
+    And the gateway revokes the token "tok_uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+    And the key file of the broker is renewed
+    And the fake upstream gives the answer it held
+    Then the broker answers 401 "authentication_error"
+    And the message of the refusal of the broker is "session token required"
+    And the upstream of the broker received 1 requests
+    And the gateway got the usage records "401:task-19", each a status and its task
+
+  Scenario: a request replayed with a renewed key takes one request of the budget, not two
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario" and a budget of 1 requests per token
+    And the gateway grants the token "tok_vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv" to the task "task-20" called by "call-20"
+    And the fake upstream refuses the key "sk-test-key-of-the-scenario" and holds its answer
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv" and the upstream has received it
+    And the key file of the broker is renewed
+    And the fake upstream gives the answer it held
+    Then the broker answers 200 with the body of the upstream
+    And the upstream requests carried the keys of the file, the first then the renewed one
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+    Then the broker answers the statuses "200,403"
+    And the broker refuses it by its bound "TOKEN_BUDGET_SPENT"
+    And the upstream of the broker received 2 requests
+
+  Scenario: a token granted to another task while its request is at the upstream is replayed for the task that holds it now
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
+    And the gateway grants the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" to the task "task-21" called by "call-21"
+    And the fake upstream refuses the key "sk-test-key-of-the-scenario" and holds its answer
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" and the upstream has received it
+    And the gateway revokes the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+    And the gateway grants the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" to the task "task-22" called by "call-22"
+    And the key file of the broker is renewed
+    And the fake upstream gives the answer it held
+    Then the broker answers 200 with the body of the upstream
+    And the upstream of the broker received 2 requests
+    And the gateway got the usage records "401:task-21,200:task-22", each a status and its task
+    And every usage record is valid against the contract of the broker
+
   Scenario: a bound that lists no route without max_tokens refuses a count_tokens that carries none
     Given a broker over that upstream with the key "sk-test-key-of-the-scenario" and no route without max_tokens
     And the gateway grants the token "tok_rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr" to the task "task-18" called by "call-18"

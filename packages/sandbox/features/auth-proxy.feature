@@ -145,6 +145,27 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     And the upstream received 1 request
     And the host credential was asked for '[null,"revoked-credential"]'
 
+  Scenario: a session token revoked while a refused credential is read again is not replayed: the renewed credential is never sent (401)
+    Given the proxy is restarted with the host credential "revoked-credential", renewed to "host-credential" by a reading that revokes the session token
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 401
+    And the proxy response is a "authentication_error" whose message contains "session token required"
+    And the upstream received 1 request
+    And the host credential was asked for '[null,"revoked-credential"]'
+    And the usage log holds the statuses '[401]', in that order
+
+  Scenario: a usage log that stops the proxy on the record of the upstream's refusal is not followed by a replay (503)
+    Given the proxy is restarted with the host credential "revoked-credential", renewed to "host-credential" once the upstream has refused it
+    And the usage log can no longer be written
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 503
+    And the proxy response body is exactly:
+      """
+      {"type":"error","error":{"type":"api_error","message":"usage log unwritable: the auth proxy refuses every request until it restarts"}}
+      """
+    And the upstream received 1 request
+    And the host credential was asked for '[null,"revoked-credential"]'
+
   Scenario: answers 503 without detail when the host credential cannot be read
     Given the proxy is restarted with a host credential that fails with "detail that must not leak"
     When I POST through the proxy "/v1/messages" with the body '{}'

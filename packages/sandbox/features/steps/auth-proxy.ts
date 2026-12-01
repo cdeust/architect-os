@@ -189,6 +189,20 @@ Given(
   },
 );
 
+Given(
+  'the proxy is restarted with the host credential {string}, renewed to {string} by a reading that revokes the session token',
+  async function (first: string, renewed: string) {
+    const s = scenario(this);
+    const asked: (string | null)[] = (s.asked = []);
+    await restartWith(this, async (refused) => {
+      asked.push(refused ?? null);
+      if (refused !== first) return { accessToken: first };
+      running(s).revoke();
+      return { accessToken: renewed };
+    });
+  },
+);
+
 Then('the host credential was asked for {string}', function (expected: string) {
   assert.deepEqual(scenario(this).asked, JSON.parse(expected));
 });

@@ -28,6 +28,8 @@ class BrokerScenario {
   toolResult: { isError?: boolean; text: string } | undefined;
   /** A request whose headers are sent and whose body is held. */
   held: Held | undefined;
+  /** A request the upstream has received and not answered yet. */
+  atUpstream: Promise<Answer> | undefined;
 }
 const scenario = (world: BrokerWorld) => slot(world, 'broker', () => new BrokerScenario());
 const must = <T>(value: T | undefined, what: string): T => {
@@ -290,6 +292,9 @@ Then('no usage record and no answer holds the key, the token or the content', as
   assert.ok(!JSON.stringify(await usage(this)).includes('SECRET-CONTENT'), 'content in a usage record');
 });
 
+/** The key a renewed key file holds: it contains the first, so the scenarios that look for a leaked key see both. */
+const renewedKey = (key: string) => `${key}-renewed`;
+
 Given('the key file of the broker is {}', function (change: string) {
   const s = scenario(this);
   const path = s.keyPath;
@@ -298,6 +303,8 @@ Given('the key file of the broker is {}', function (change: string) {
   else if (change === 'written again') writeFileSync(path, s.key, { mode: 0o600 });
   else if (change === 'readable by its group') chmodSync(path, 0o640);
   else if (change === 'emptied') writeFileSync(path, '\n');
+  // Another key in the same file: what the relay reads again once the upstream refused the first.
+  else if (change === 'renewed') writeFileSync(path, renewedKey(s.key), { mode: 0o600 });
   else assert.fail(`no key file change named "${change}"`);
 });
 
@@ -367,3 +374,49 @@ When(
 When('the worker sends the body it held', async function () {
   scenario(this).answers.push(await must(scenario(this).held, 'a held request').send());
 });
+
+Given('the fake upstream refuses the key {string} and holds its answer', function (key: string) {
+  must(scenario(this).upstream, 'an upstream').refuse(key);
+});
+
+When(
+  'the worker posts {string} to {string} with the token {string} and the upstream has received it',
+  async function (body: string, path: string, token: string) {
+    const s = scenario(this);
+    const upstream = must(s.upstream, 'an upstream');
+    const next = upstream.requests.length + 1;
+    s.atUpstream = send(
+      port(this),
+      'POST',
+      path,
+      { 'x-api-key': token, 'content-type': 'application/json' },
+      body,
+    );
+    await upstream.received(next);
+  },
+);
+
+When('the fake upstream gives the answer it held', async function () {
+  const s = scenario(this);
+  must(s.upstream, 'an upstream').release();
+  s.answers.push(await must(s.atUpstream, 'a request at the upstream'));
+});
+
+Then('the upstream requests carried the keys of the file, the first then the renewed one', function () {
+  const key = scenario(this).key;
+  assert.deepEqual(
+    upstreamRequests(this).map((request) => request.headers['x-api-key']),
+    [key, renewedKey(key)],
+  );
+});
+
+Then(
+  'the gateway got the usage records {string}, each a status and its task',
+  async function (expected: string) {
+    const records = (await usage(this)) as Record<string, unknown>[];
+    assert.deepEqual(
+      records.map((record) => `${String(record['status'])}:${String(record['task'])}`),
+      expected.split(','),
+    );
+  },
+);
