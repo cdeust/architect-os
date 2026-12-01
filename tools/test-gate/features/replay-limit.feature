@@ -165,13 +165,14 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
 
   Scenario Outline: the workspace that cannot replace a receipt, when <obstacle>, keeps the old one whole
     Given a gate repository
-    Then the workspace fails to replace a receipt when "<obstacle>", leaving the old receipt whole and no temporary file
+    Then the workspace fails to replace a receipt when "<obstacle>" with "<code>", leaving the old receipt whole, what it found untouched and no temporary file of its own
 
     Examples:
-      | obstacle                                           |
-      | the directory refuses a new file                   |
-      | a directory holds the name of the temporary file   |
-      | a directory holds the name of the receipt          |
+      | obstacle                                         | code   |
+      | the directory refuses a new file                 | EACCES |
+      | a directory holds the name of the temporary file | EEXIST |
+      | a link holds the name of the temporary file      | EEXIST |
+      | a directory holds the name of the receipt        | EISDIR |
 
   Scenario: a replay that stops on an error leaves the receipt of the runs it made
     Given a gate repository

@@ -165,19 +165,25 @@ export class Workspace {
 
   /**
    * `write`, atomically: the text goes to a file of its own in the directory of the target, then over the target by a
-   * rename, so a reader and a process that is killed see the old text or the new, never a part. A failed write leaves
-   * the target as it was and no temporary file. For the receipts a run rewrites as it goes; every other writer keeps
+   * rename, so a reader and a process that is killed see the old text or the new, never a part. The file of its own,
+   * `<target>.<pid>.tmp`, is created exclusively: a name already taken, by a file, a link (dangling or not) or a
+   * directory, is a refusal (`EEXIST`) that writes nothing through it and removes nothing. A failed write leaves the
+   * target as it was and removes only the temporary file this call created. A process killed between the write and the
+   * rename leaves its temporary file; another process has another pid, and a later call of the same pid in that
+   * directory is refused until it is removed. For the receipts a run rewrites as it goes; every other writer keeps
    * `write`.
    */
   replace(path: string, text: string): void {
     const file = this.path(path);
     mkdirSync(dirname(file), { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
+    let created = false;
     try {
-      writeFileSync(temporary, text);
+      writeFileSync(temporary, text, { flag: 'wx' });
+      created = true;
       renameSync(temporary, file);
     } catch (error) {
-      rmSync(temporary, { force: true, recursive: true });
+      if (created) rmSync(temporary);
       throw error;
     }
   }

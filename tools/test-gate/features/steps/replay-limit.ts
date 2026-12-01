@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { MutantRecord } from '../../src/domain/mutation.js';
 import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
@@ -481,28 +484,33 @@ Then('the workspace replaces a receipt, leaving no temporary file', function () 
 });
 
 Then(
-  'the workspace fails to replace a receipt when {string}, leaving the old receipt whole and no temporary file',
-  function (obstacle: string) {
+  'the workspace fails to replace a receipt when {string} with {string}, leaving the old receipt whole, what it found untouched and no temporary file of its own',
+  function (obstacle: string, code: string) {
     const repo = repository(this);
     const workspace = repo.workspace();
     const path = 'reports/receipt/receipt.json';
     const file = workspace.path(path);
     const directory = dirname(file);
     const temporary = `${file}.${process.pid}.tmp`;
+    const outside = repo.path('outside.txt');
     workspace.replace(path, 'old\n');
-    let code: string;
+    // What the call finds at the temporary name before it runs: it did not create it, so it neither writes through it
+    // nor removes it.
+    let planted: 'directory' | 'link' | null = null;
     if (obstacle === 'the directory refuses a new file') {
       chmodSync(directory, 0o500);
-      code = 'EACCES';
     } else if (obstacle === 'a directory holds the name of the temporary file') {
       mkdirSync(temporary);
       writeFileSync(join(temporary, 'inside'), 'x');
-      code = 'EISDIR';
+      planted = 'directory';
+    } else if (obstacle === 'a link holds the name of the temporary file') {
+      writeFileSync(outside, 'outside\n');
+      symlinkSync(outside, temporary);
+      planted = 'link';
     } else {
       assert.equal(obstacle, 'a directory holds the name of the receipt');
       rmSync(file);
       mkdirSync(file);
-      code = 'EISDIR';
     }
     try {
       assert.throws(() => workspace.replace(path, 'new\n'), { code });
@@ -510,8 +518,20 @@ Then(
       chmodSync(directory, 0o700);
     }
     if (obstacle === 'a directory holds the name of the receipt') assert.ok(statSync(file).isDirectory());
-    else assert.equal(repo.read(path), 'old\n');
-    assert.deepEqual(temporaryFiles(directory), []);
-    assert.equal(existsSync(temporary), false);
+    else {
+      assert.ok(lstatSync(file).isFile());
+      assert.equal(repo.read(path), 'old\n');
+    }
+    if (planted === 'directory') {
+      assert.ok(lstatSync(temporary).isDirectory());
+      assert.equal(readFileSync(join(temporary, 'inside'), 'utf8'), 'x');
+    }
+    if (planted === 'link') {
+      assert.ok(lstatSync(temporary).isSymbolicLink());
+      assert.equal(readlinkSync(temporary), outside);
+      assert.equal(readFileSync(outside, 'utf8'), 'outside\n');
+    }
+    const left = readdirSync(directory).filter((name) => name.endsWith('.tmp'));
+    assert.deepEqual(left, planted === null ? [] : [basename(temporary)]);
   },
 );
