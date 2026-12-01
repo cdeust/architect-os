@@ -48,7 +48,7 @@ The offline integration scenario reads both projections across MCP stdio from a 
 
 ## Preview an independently reviewed Spec Plan
 
-Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using the exact paired `define.json` written by the Spec planning host. Plan verifies both reviews and the bound input bytes. With a matching local approval, `plan materialize` writes the folder as for a proposal. The folder starts nothing: Step refuses it until `npm run admit` has issued its receipt, which requires the specimen proof.
+Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using the exact paired `define.json` written by the Spec planning host (`npm run plan:spec`, [Define](define.md#drive-spec-planning), which prints both paths). Plan verifies both reviews and the bound input bytes. With a matching local approval, `plan materialize` writes the folder as for a proposal. The folder starts nothing: Step refuses it until `npm run admit` has issued its receipt, which requires the specimen proof.
 
 ## Issue the Step admission receipt
 

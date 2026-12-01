@@ -38,6 +38,7 @@ function plugin() {
     bundle_sha256: createHash('sha256').update(readFileSync(bundle)).digest('hex'),
     feature_description: 'Test a native planning turn',
     plan_step: 'delivery',
+    session_limit_seconds: 600,
     drafter: account('openai', 'fixture-author'),
     reviewer: account('google', 'fixture-reviewer'),
   });

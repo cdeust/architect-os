@@ -15,27 +15,16 @@ import {
   type SpecReceipt,
   type SpecRoute,
 } from '@architect-os/contracts';
+import type { SubscriptionModelDispatcher } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
 
 type Tool = 'start_pipeline' | 'submit_action_result' | 'get_pipeline_state';
 type Entry = SpecHostJournal['history'][number];
 type Batch = Extract<SpecHostAction, { kind: 'spawn_subagents' }>;
 
-export interface SpecHost {
+export interface SpecHost extends SubscriptionModelDispatcher {
   checkStartup(): Promise<void>;
   call(tool: Tool, args: Record<string, unknown>): Promise<string>;
-  authorize(account: SpecAccount): Promise<boolean>;
-  invoke(
-    invocation: SpecInvocation,
-    account: SpecAccount,
-  ): Promise<{
-    text: string;
-    route: SpecRoute;
-    account: string;
-    billing: 'subscription';
-    /** The session the reply was answered in, as the session reported it. */
-    session_id: string;
-  }>;
   load(): SpecHostJournal | undefined;
   save(state: SpecHostJournal): void;
   readArtifact(path: string): Uint8Array;

@@ -92,6 +92,8 @@ export const specPlanningConfig = z
       .enum(['proposal', 'feature', 'bug', 'incident', 'poc', 'mvp', 'release', 'cicd'])
       .optional(),
     request_size: z.enum(['tiny', 'standard']).optional(),
+    /** How long one model session of the run may last, in whole seconds: the operator's bound, required, no default. */
+    session_limit_seconds: z.number().int().positive(),
     drafter: authority,
     reviewer: authority,
     panel_reviewer: authority.optional(),

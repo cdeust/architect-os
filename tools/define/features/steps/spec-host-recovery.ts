@@ -37,11 +37,12 @@ const json = (value: unknown) => JSON.stringify(value) + '\n';
 function page(action: unknown, offset = 0, count = 1, total = 1, next_offset: number | null = null) {
   return { run_id: run, action, __page: { offset, count, total, next_offset } };
 }
-function fixture() {
+export function fixture() {
   const config = specPlanningConfig.parse({
     bundle_sha256: 'a'.repeat(64),
     feature_description: 'Bind evidence',
     plan_step: 'audit',
+    session_limit_seconds: 600,
     drafter: account(author),
     reviewer: account(reviewer),
   });
@@ -67,8 +68,11 @@ function fixture() {
   };
   return { host, files, config };
 }
-Then('the Spec host verifies the {string} terminal projection', async function (change: string) {
-  const { host, files, config } = fixture();
+/**
+ * A producer that has passed: its start, its done action, and the Define and reviewed Plan it serves for the step
+ * `audit`, the reviewer's or the drafter's model of one role changed when `change` names it.
+ */
+export function passedProducer(config: { feature_description: string }, change: string) {
   const handoff = {
     version: 1,
     run_id: run,
@@ -105,7 +109,7 @@ Then('the Spec host verifies the {string} terminal projection', async function (
       axes: { scope_creep: axis, missing_edge_case: axis },
     },
   };
-  host.call = async (tool, args) => {
+  const call = async (tool: string, args: Record<string, unknown>) => {
     if (tool === 'start_pipeline') {
       assert.deepEqual(args, {
         feature_description: config.feature_description,
@@ -128,6 +132,13 @@ Then('the Spec host verifies the {string} terminal projection', async function (
     assert.deepEqual(args, { run_id: run, format: 'reviewed_plan_v1', plan_step: 'audit' });
     return JSON.stringify(receipt);
   };
+  return { call, define, receipt };
+}
+
+Then('the Spec host verifies the {string} terminal projection', async function (change: string) {
+  const { host, files, config } = fixture();
+  const { call, define, receipt } = passedProducer(config, change);
+  host.call = call;
   if (['Define author', 'Define review', 'Plan author', 'Plan review'].includes(change)) {
     await assert.rejects(driveSpec(host, config, false), /SPEC_PROJECTION_ROUTE_MISMATCH/);
     assert.equal(files.size, 0);

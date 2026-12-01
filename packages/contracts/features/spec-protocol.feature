@@ -140,6 +140,19 @@ Feature: Spec planning host wire protocol
       | prd_context         | unknown     |
       | request_size        | unbounded   |
 
+  Scenario Outline: Bound each model session of a planning run
+    Then a Spec request takes a session limit of <limit> seconds as "<outcome>"
+
+    Examples:
+      | limit | outcome  |
+      | -1    | rejected |
+      | 0     | rejected |
+      | 1     | accepted |
+      | 7201  | accepted |
+
+  Scenario: A planning request names its session limit as a whole number of seconds
+    Then a Spec request without a session limit is rejected
+
   Scenario Outline: Decode the same exclusive native outcome in a journal and a submitted response
     Then the Spec wire result and persisted receipts both reject the "<case>" native outcome
 
