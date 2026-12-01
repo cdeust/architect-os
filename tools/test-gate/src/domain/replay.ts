@@ -216,6 +216,15 @@ function unclean(
   return result.badExit ? broken('Cucumber a échoué sans step en échec') : null;
 }
 
+/**
+ * The divergence a control that is not a clean pass makes, or null when it passed cleanly. No run on the mutant can
+ * confirm the tool after it: the replay stops there, before it writes the mutant.
+ */
+export function controlDivergence(control: RunResult, scenarios: number): string | null {
+  const why = unclean(control, scenarios)?.why;
+  return why === undefined ? null : `témoin : ${why}`;
+}
+
 /** The judgement of one replay. */
 export interface Judgement {
   /** null: the replay confirms the tool. */
@@ -246,8 +255,8 @@ export function judgeReplay(
     recheck,
   });
   if (control !== null) {
-    const original = unclean(control, scenarios);
-    if (original !== null) return verdict(`témoin : ${original.why}`);
+    const broken = controlDivergence(control, scenarios);
+    if (broken !== null) return verdict(broken);
   }
   if (mutant.selectionFailure !== undefined) return verdict(mutant.selectionFailure);
   const run = unclean(mutant, scenarios);

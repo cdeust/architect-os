@@ -994,6 +994,40 @@ Then('the reported timeout is replayed with the precise bound and a fresh contro
   assert.equal(repo.read(candidate.file), candidate.source);
 });
 
+// Run 46603466474: a control stopped at its limit was followed by a run of the whole suite on the mutant, which could
+// confirm nothing.
+Then(
+  'a control that returns {string} ends the replay after one run with {string}',
+  async function (control: string, divergence: string) {
+    const repo = repository(this);
+    const report = parseMutationReport(repo.read(MUTATION));
+    assert.ok(!('failure' in report));
+    const cases = replayCases(report, () => true);
+    assert.equal(cases.length, 1);
+    const candidate = cases[0];
+    assert.ok(candidate !== undefined);
+    const observed: number[] = [];
+    const result = await replayAll(
+      cases,
+      repo.workspace(),
+      {
+        async run(tests, timeout) {
+          assert.deepEqual(tests, candidate.tests);
+          assert.equal(repo.read(candidate.file), candidate.source, 'the mutant was written');
+          observed.push(timeout);
+          return { ms: timeout, result: runOf(control) };
+        },
+      },
+      600_000,
+    );
+    assert.deepEqual(observed, [600_000]);
+    assert.deepEqual(result, [
+      { file: candidate.file, id: '0', status: candidate.mutant.status, divergence },
+    ]);
+    assert.equal(repo.read(candidate.file), candidate.source);
+  },
+);
+
 When('independent runtime replay tries a {string} failure', async function (kind: string) {
   const repo = repository(this);
   const file = 'src/runtime-probe.mjs';

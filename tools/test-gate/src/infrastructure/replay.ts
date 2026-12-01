@@ -4,6 +4,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, extname, join, normalize } from 'node:path';
 import {
+  controlDivergence,
   failureWitness,
   isGherkinStep,
   judgeReplay,
@@ -92,8 +93,11 @@ export class CucumberRunner implements Runner {
     return this.execute(tests, limitMs, false);
   }
 
+  // A discovery is a run without a control, bounded as one: its first failure may lie anywhere in the selection, and
+  // a bound of start-up alone left no time to reach it (run 46603466474: the witness of a static mutant 5 s into the
+  // suite, never reached, then two runs of the whole suite).
   discover(tests: readonly string[], limitMs: number): Promise<Timed> {
-    return this.execute(tests, Math.min(limitMs, detectLimit(0)), true);
+    return this.execute(tests, limitMs, true);
   }
 
   private async execute(tests: readonly string[], limitMs: number, discover: boolean): Promise<Timed> {
@@ -202,8 +206,9 @@ export class CucumberRunner implements Runner {
  * mutant written over the file and the file written back, whatever happens. A file that differs from the text of the
  * report (another tree, or a replay interrupted before it wrote it back) is a divergence, never mutated. When the named
  * killers of a Killed mutant pass on it, its fallback scenarios decide; a detection by a broken run needs a fresh
- * control after it (Judgement.recheck). `limitMs` bounds the controls and the runs
- * without a control; a run with a control is bounded by detectLimit.
+ * control after it (Judgement.recheck). A control that is not a clean pass ends the attempt: the mutant is neither
+ * written nor run after it. `limitMs` bounds the controls and the runs without a control, a discovery included; a
+ * run with a control is bounded by detectLimit.
  */
 export interface ReplayOptions {
   readonly discoverRuntimeErrors?: boolean;
@@ -287,6 +292,10 @@ export async function replayAll(
     // A run with a control is bounded by it: a mutant that hangs costs three times the control, not `limitMs`.
     const attempt = async (tests: readonly string[]) => {
       const witness = replay.expectation.survives ? null : await control(tests);
+      if (witness !== null) {
+        const broken = controlDivergence(witness.result, tests.length);
+        if (broken !== null) return { divergence: broken, retry: false, recheck: false };
+      }
       const limit = witness === null ? limitMs : detectLimit(witness.ms);
       const run = await runMutant(() => runner.run(tests, limit));
       const judgement = judgeReplay(replay, tests.length, witness?.result ?? null, run.result);
