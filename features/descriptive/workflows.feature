@@ -223,7 +223,34 @@ Feature: GitHub workflows
       | refusal                                  |
       | PR label holds merge                     |
       | GitHub did not confirm a completed merge |
-      | PR is closed or draft                    |
+      | PR is closed                             |
+
+  # A draft waits: marking it ready runs its review (claude-review.yml, ready_for_review), whose completion wakes the
+  # resolver again. A closed pull request that is not merged has nothing that would wake it to merge: it fails.
+  Scenario Outline: the resolver of pipeline-after-merge.yml waits for a draft to be marked ready: <pull request>
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver meets the pull request '<pull request>'
+    Then the resolver of that pull request waits with the notice "merge held: PR is a draft"
+
+    Examples:
+      | pull request                                                   |
+      | {"state": "open", "draft": true}                               |
+      | {"state": "open", "draft": true, "labels": [{"name": "hold"}]} |
+
+  Scenario Outline: the resolver of pipeline-after-merge.yml fails on a pull request it cannot wait for: <pull request>
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver meets the pull request '<pull request>'
+    Then the resolver of that pull request fails with "<refusal>"
+
+    Examples:
+      | pull request                                                    | refusal                                |
+      | {"state": "closed", "draft": false}                             | PR is closed                           |
+      | {"state": "closed", "draft": true}                              | PR is closed                           |
+      | {"state": "open"}                                               | PR draft state is not a boolean        |
+      | {"state": "open", "draft": null}                                | PR draft state is not a boolean        |
+      | {"state": "open", "draft": "true"}                              | PR draft state is not a boolean        |
+      | {"state": "open", "draft": false}                               | the scenario answers no call of GitHub |
+      | {"state": "open", "draft": false, "labels": [{"name": "hold"}]} | PR label holds merge                   |
 
   Scenario: the waits proven are every held merge the resolver of pipeline-after-merge.yml can raise
     Given the committed workflow "pipeline-after-merge.yml"
@@ -232,6 +259,7 @@ Feature: GitHub workflows
       | merge held: no Claude review ran on this head            |
       | merge held: Claude has not posted a verdict on this head |
       | merge held: Claude review verdict is block               |
+      | merge held: PR is a draft                                |
 
   Scenario: no job of pipeline-after-merge.yml runs after a resolver that waits
     Given the committed workflow "pipeline-after-merge.yml"

@@ -73,6 +73,22 @@ Given(
   },
 );
 
+Given(
+  'a credential command that prints {string} then kills itself with {string}',
+  function (text: string, signal: string) {
+    this.state['source'] = commandCredential(
+      script(
+        this,
+        `console.log(${JSON.stringify(text)}); process.kill(process.pid, ${JSON.stringify(signal)});`,
+      ),
+    );
+  },
+);
+
+Given('a credential command that does not exist', function () {
+  this.state['source'] = commandCredential([join(credentialDir(this), 'absent')]);
+});
+
 When('I read the credential twice', async function () {
   const source = stored<CredentialSource>(this, 'source');
   this.state['readings'] = [await source(), await source()];

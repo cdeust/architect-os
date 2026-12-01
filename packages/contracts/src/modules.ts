@@ -43,6 +43,11 @@ export const ModuleAgentSchema = z.strictObject({
   timeout_ms: Positive,
 });
 
+/**
+ * `egress` and `reads_domains` are declared only: validated at load, read by nothing after, and they grant nothing.
+ * Every module runs under the profile `module`, whose network admits the callback of the gateway alone
+ * (packages/sandbox/profiles/module.json).
+ */
 export const ModuleManifestSchema = z
   .strictObject({
     name: ModuleNameSchema,

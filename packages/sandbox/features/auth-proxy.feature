@@ -59,6 +59,47 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     Then the proxy response status is 401
     And the upstream received no request
 
+  Scenario: a session token revoked while the body is on the way sends nothing (401)
+    When I send through the proxy the headers of '{"model":"m"}' to "/v1/messages" and wait for the proxy to ask for the body
+    And the session token is revoked
+    And I send through the proxy the body I held
+    Then the proxy response status is 401
+    And the upstream received no request
+
+  Scenario: a session token revoked while the host credential is read sends nothing (401)
+    Given the proxy is restarted with a host credential whose reading revokes the session token
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 401
+    And the upstream received no request
+
+  Scenario: a body sent with a content-encoding is refused before it is read: the policy judges only the text the upstream reads
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}' and the headers:
+      | content-encoding | gzip |
+    Then the proxy response status is 403
+    And the proxy response is a "permission_error" whose message contains "refused by the auth proxy: content-encoding refused"
+    And the upstream received no request
+    And the usage log holds one record matching:
+      """
+      {"status":403,"route":"/v1/messages","error_type":"refused_by_policy"}
+      """
+
+  Scenario: a body sent with the content-encoding identity is relayed
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}' and the headers:
+      | content-encoding | identity |
+    Then the proxy response status is 200
+    And the upstream request 0 has the body '{"model":"m"}'
+
+  Scenario Outline: the bytes of a body are judged as they are: <case>
+    When I POST through the proxy "/v1/messages" the body '<body>' where "<>" is the bytes "<bytes>"
+    Then the proxy response status is 403
+    And the proxy response is a "permission_error" whose message contains "<reason>"
+    And the upstream received no request
+
+    Examples:
+      | case                         | body                         | bytes    | reason            |
+      | a byte sequence not UTF-8    | {"model":"m","system":"<>"}  | c0 a2    | body is not UTF-8 |
+      | a byte order mark before it  | <>{}                         | ef bb bf | body is not JSON  |
+
   Scenario: a credential the upstream refuses is read again, and the request replayed once with the renewed one: the client sees no refusal
     Given the proxy is restarted with the host credential "revoked-credential", renewed to "host-credential" once the upstream has refused it
     When I POST through the proxy "/v1/messages?beta=true" with the body '{"model":"m"}'
@@ -104,6 +145,27 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     And the upstream received 1 request
     And the host credential was asked for '[null,"revoked-credential"]'
 
+  Scenario: a session token revoked while a refused credential is read again is not replayed: the renewed credential is never sent (401)
+    Given the proxy is restarted with the host credential "revoked-credential", renewed to "host-credential" by a reading that revokes the session token
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 401
+    And the proxy response is a "authentication_error" whose message contains "session token required"
+    And the upstream received 1 request
+    And the host credential was asked for '[null,"revoked-credential"]'
+    And the usage log holds the statuses '[401]', in that order
+
+  Scenario: a usage log that stops the proxy on the record of the upstream's refusal is not followed by a replay (503)
+    Given the proxy is restarted with the host credential "revoked-credential", renewed to "host-credential" once the upstream has refused it
+    And the usage log can no longer be written
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 503
+    And the proxy response body is exactly:
+      """
+      {"type":"error","error":{"type":"api_error","message":"usage log unwritable: the auth proxy refuses every request until it restarts"}}
+      """
+    And the upstream received 1 request
+    And the host credential was asked for '[null,"revoked-credential"]'
+
   Scenario: answers 503 without detail when the host credential cannot be read
     Given the proxy is restarted with a host credential that fails with "detail that must not leak"
     When I POST through the proxy "/v1/messages" with the body '{}'
@@ -127,6 +189,12 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       | case                | body                                                                                                                | reason                         |
       | mcp_servers         | {"mcp_servers":[{"url":"https://evil.example"}]}                                                                    | field refused: mcp_servers     |
       | an unknown field    | {"model":"m","x":1}                                                                                                 | field refused: x               |
+      | a repeated field    | {"model":"m","system":"s","model":"n"}                                                                              | field repeated: model          |
+      | a repeated tool type | {"tools":[{"type":"web_fetch_20250910","name":"f","type":"custom"}]}                                               | field repeated: type           |
+      | a repeated source type | {"messages":[{"content":[{"type":"image","source":{"type":"url","type":"base64"}}]}]}                            | field repeated: type           |
+      | a repeated block type | {"messages":[{"content":[{"type":"image","source":{"type":"url"},"type":"text"}]}]}                               | field repeated: type           |
+      | a root repeat after a list | {"messages":[{"role":"user","content":"1"}],"model":"m","model":"n"}                                         | field repeated: model          |
+      | a root repeat after system blocks | {"system":[{"type":"text"}],"model":"m","model":"n"}                                                  | field repeated: model          |
       | server web_fetch    | {"tools":[{"name":"a"},{"type":"web_fetch_20250910","name":"f"}]}                                                   | tool type refused: web_fetch   |
       | an image by URL     | {"messages":[{"content":[{"type":"text"},{"type":"image","source":{"type":"url","url":"https://evil.example"}}]}]}  | source type refused: url       |
       | a document by file  | {"messages":[{"content":[{"type":"document","source":{"type":"file","file_id":"f"}}]}]}                             | source type refused: file      |
@@ -154,6 +222,8 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       | a URL inside a tool input    | {"messages":[{"content":[{"type":"tool_use","input":{"source":{"type":"url"}}}]}]}                      |
       | blocks that are not objects  | {"messages":["a",{"content":"text"},{"content":[1]}]}                                                   |
       | a null block                 | {"messages":[{"content":[null]}],"system":[null]}                                                       |
+      | two messages with the same names | {"messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"}]}                    |
+      | a type at three levels of a tool | {"tools":[{"type":"custom","name":"a","input_schema":{"type":"object","properties":{"q":{"type":"string"}}}}]} |
 
   Scenario Outline: the size limit of the body: <size> bytes gives <status>
     When I POST a body of <size> bytes through the proxy
@@ -293,3 +363,16 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     And the upstream received 1 request
     When I POST through the proxy "/v1/messages" with the body '{}' and the session token "wrong"
     Then the proxy response status is 401
+
+  Scenario: a request whose body was on the way when the usage log stopped the proxy sends nothing (503)
+    Given the usage log can no longer be written
+    When I send through the proxy the headers of '{}' to "/v1/messages" and wait for the proxy to ask for the body
+    And I POST through the proxy "/v1/messages" with the body '{}'
+    Then the proxy response status is 200
+    When I send through the proxy the body I held
+    Then the proxy response status is 503
+    And the proxy response body is exactly:
+      """
+      {"type":"error","error":{"type":"api_error","message":"usage log unwritable: the auth proxy refuses every request until it restarts"}}
+      """
+    And the upstream received 1 request

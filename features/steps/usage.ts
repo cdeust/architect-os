@@ -77,7 +77,11 @@ function must<T>(value: T | undefined, what: string): T {
 }
 
 /** Starts the real broker over a fake upstream, its MCP client being the gateway's, usage handed to `receive`. */
-async function startBroker(world: ArchitectWorld, receive?: (data: unknown) => Promise<void>) {
+async function startBroker(
+  world: ArchitectWorld,
+  receive?: (data: unknown) => Promise<void>,
+  requestsPerToken?: number,
+) {
   const upstream = await fakeUpstream();
   const key = keyFile('sk-test-key-of-the-scenario');
   world.cleanups.push(
@@ -85,7 +89,12 @@ async function startBroker(world: ArchitectWorld, receive?: (data: unknown) => P
     () => key.remove(),
   );
   const pair = stdioPair();
-  const started = start(testConfig(upstream.url, key.file), stdioTransport(pair.stdin, pair.stdout), 0);
+  const committed = testConfig(upstream.url, key.file);
+  const config =
+    requestsPerToken === undefined
+      ? committed
+      : { ...committed, bounds: { ...committed.bounds, requestsPerToken } };
+  const started = start(config, stdioTransport(pair.stdin, pair.stdout), 0);
   const client = new Client({ name: 'test-gateway', version: '0.0.0' });
   if (receive !== undefined) onUsage(client, receive);
   await client.connect(pair.client);
@@ -210,21 +219,37 @@ Then('the broker does not honour {string}', function (token: string) {
 
 // --- the three together ---
 
+/** The broker, the gateway's forwarder and data over MCP; the broker bounds a token as committed, or to `requests`. */
+async function platformOfUsage(world: ArchitectWorld, probeMs: number, requests?: number) {
+  const link = new DataLink();
+  const data = await serveData(world, new InMemoryDataStore());
+  link.current = data.client;
+  let forwarder: UsageForwarder | undefined;
+  const { client } = await startBroker(
+    world,
+    (record) => must(forwarder, 'a forwarder').receive(record),
+    requests,
+  );
+  forwarder = new UsageForwarder(
+    new McpUsageSink(link),
+    new McpBrokerControl(client),
+    new TimerScheduler(),
+    probeMs,
+  );
+  Object.assign(scene(world), { link, gone: data.gone, data: data.client, forwarder });
+}
+
 Given(
   'the broker, the gateway and data over MCP, the gateway probing data every {int} ms',
   async function (probeMs: number) {
-    const link = new DataLink();
-    const data = await serveData(this, new InMemoryDataStore());
-    link.current = data.client;
-    let forwarder: UsageForwarder | undefined;
-    const { client } = await startBroker(this, (record) => must(forwarder, 'a forwarder').receive(record));
-    forwarder = new UsageForwarder(
-      new McpUsageSink(link),
-      new McpBrokerControl(client),
-      new TimerScheduler(),
-      probeMs,
-    );
-    Object.assign(scene(this), { link, gone: data.gone, data: data.client, forwarder });
+    await platformOfUsage(this, probeMs);
+  },
+);
+
+Given(
+  'the broker bounding a token to {int} requests, the gateway and data over MCP, the gateway probing data every {int} ms',
+  async function (requests: number, probeMs: number) {
+    await platformOfUsage(this, probeMs, requests);
   },
 );
 
@@ -242,7 +267,7 @@ async function post(world: ArchitectWorld, token: string): Promise<number> {
     'POST',
     '/v1/messages',
     { 'content-type': 'application/json', 'x-api-key': token },
-    '{"model":"m","max_tokens":1}',
+    '{"model":"claude-haiku-5-5","max_tokens":1}',
   );
   return answer.status;
 }
@@ -283,6 +308,30 @@ Then('the worker of {string} posting to the broker is answered 401', async funct
   // The revocation follows the failed write: the broker answers 401 once the gateway has revoked the token.
   await until(async () => (await post(this, token)) === 401, 'a 401 of the broker');
 });
+
+Then(
+  'once data is up, the worker of {string} posting to the broker is refused by its bound {string}',
+  async function (token: string, code: string) {
+    const forwarder = must(scene(this).forwarder, 'a forwarder');
+    const broker = must(scene(this).broker, 'a broker');
+    await until(() => forwarder.state().data === 'up', 'data up again');
+    const answer = async () =>
+      send(
+        broker.relay.port,
+        'POST',
+        '/v1/messages',
+        { 'content-type': 'application/json', 'x-api-key': token },
+        '{"model":"claude-haiku-5-5","max_tokens":1}',
+      );
+    // 401 until the gateway has granted the token again; then the bound answers, never the upstream.
+    let last = await answer();
+    await until(async () => (last = await answer()).status !== 401, 'the token granted again');
+    assert.deepEqual(
+      [last.status, (JSON.parse(last.body) as { error: { message: string } }).error.message],
+      [403, `refused by the bound of the key: ${code}`],
+    );
+  },
+);
 
 When('data is back, empty', async function () {
   const data = await serveData(this, new InMemoryDataStore());

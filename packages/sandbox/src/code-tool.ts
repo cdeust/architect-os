@@ -72,10 +72,11 @@ export { timer };
 export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   // Avant l'identifiant et le proxy : une session sans son prompt ne démarre pas.
   const prompt = deps.systemPrompt();
-  await deps.credential().catch(() => {
+  // La raison est celle que la source nomme (`commandCredential` : jamais la sortie de la commande).
+  await deps.credential().catch((error: Error) => {
     throw new SandboxError(
       'ISOLATION_UNAVAILABLE',
-      "identifiant de l'hôte illisible : se connecter avec claude sur l'hôte",
+      `identifiant de l'hôte illisible (${error.message}) : se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau`,
     );
   });
   const sessionToken = deps.sessionToken();

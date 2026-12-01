@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { parseArguments } from '../domain/arguments.js';
 import type { BaseInput } from '../domain/count.js';
 import {
@@ -20,6 +21,7 @@ import { retiredFiles } from '../domain/debt.js';
 import { canaryViolations } from '../domain/canary.js';
 import { inPerimeter, mutationFiles, perimeterOf, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayCase, type ReplayRecord } from '../domain/replay.js';
+import { limitAlarm } from '../domain/replay-limit.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { distributeReplayFiles, replayLotFor } from '../domain/replay-lots.js';
 import { baseOf, renderReport } from '../domain/report.js';
@@ -32,7 +34,8 @@ import { GitRepository } from './git.js';
 import { compileFeature } from './gherkin.js';
 import { jsonText } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
-import { CucumberRunner, replayAll, sha256 } from './replay.js';
+import { CucumberRunner, replayAll, runRecorder, sha256 } from './replay.js';
+import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
 import { Workspace } from './workspace.js';
 
@@ -159,6 +162,9 @@ async function replayCommand(
   const sharded = mode === 1 || mode === 2 || mode === 'collect';
   const target = mode === 1 || mode === 2 ? replayShardPath(mode) : settings.record;
   workspace.remove(target);
+  // Not `timings.json`: a lane of the hosted gate writes that name, with another shape, beside its own receipt.
+  const timings = join(dirname(target), 'replay-runs.json');
+  workspace.remove(timings);
   const bytes = workspace.readBytes(config.reports.mutation);
   const text =
     bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -166,6 +172,17 @@ async function replayCommand(
     text === null ? { failure: `${config.reports.mutation} absent` } : parseMutationReport(text, sharded);
   if ('failure' in report) {
     out.write(`porte de test : rapport de mutation illisible : ${report.failure}\n`);
+    return 1;
+  }
+  // The suite must still fit the limit of a run with the margin the file states, before any run is started.
+  const limit = parseReplayLimit(workspace.read(REPLAY_LIMIT), settings.limitMs);
+  if ('failure' in limit) {
+    out.write(`porte de test : ${REPLAY_LIMIT} : ${limit.failure}\n`);
+    return 1;
+  }
+  const alarm = limitAlarm(limit, report.tests.size, REPLAY_LIMIT);
+  if (alarm !== null) {
+    out.write(`porte de test : ${alarm}\n`);
     return 1;
   }
   const canary = config.canary;
@@ -216,7 +233,13 @@ async function replayCommand(
   }
   workspace.remove(settings.work);
   const runner = new CucumberRunner(root, settings.profile, workspace.path(settings.work));
-  const mutants = await replayAll(due, workspace, runner, settings.limitMs);
+  // The duration of each run, beside the record, replaced atomically as each ends (a kill leaves the old receipt or the
+  // new, never a part): recorded, never judged.
+  const save = (runs: readonly object[]) =>
+    workspace.replace(timings, jsonText({ report: reportHash, runs }));
+  save([]);
+  const recorder = runRecorder(save);
+  const mutants = await replayAll(due, workspace, runner, settings.limitMs, { onRun: recorder.onRun });
   workspace.write(target, jsonText({ report: reportHash, mutants }));
   const divergent = mutants.filter((entry) => entry.divergence !== null);
   const wrongCanary = canary === undefined ? [] : canaryViolations(canary, report);
