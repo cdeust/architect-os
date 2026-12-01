@@ -1,0 +1,23 @@
+{
+  "description": "Ce que dure au plus un run de toute la suite dans le rejeu des verdicts de mutation, la limite qui le borne et la marge à laquelle la porte devient rouge (docs/design/platform-v3-srt.md §7, « Limite d'un run de rejeu » ; tools/test-gate/src/domain/replay-limit.ts). La porte projette la durée d'un run du nombre de scénarios de la suite ; elle ne lit aucune horloge pour juger.",
+  "unit": "milliseconds",
+  "limitMs": 900000,
+  "alarmRatio": 0.8,
+  "measured": {
+    "maxRunMs": 600000,
+    "scenarios": 8032
+  },
+  "provenance": {
+    "runs": [
+      "https://github.com/cdeust/architect-os/actions/runs/46603466474",
+      "https://github.com/cdeust/architect-os/actions/runs/46237703360",
+      "https://github.com/cdeust/architect-os/actions/runs/46214667612",
+      "https://github.com/cdeust/architect-os/actions/runs/46210325073"
+    ],
+    "code": "Les durées viennent des reçus timings.json (artefacts gate-replay-linux-*) de onze runs de gate.yml relevés le 1er décembre 2026 (46590811957, 46583556202, 46575074878, 46318635730, 46315477780, 46274930778, 46262071300, 46237703360, 46220785279, 46214667612, 46210325073) et du run rouge 46603466474. Elles précèdent le commit ef049c06, qui borne la découverte par replay.limitMs au lieu de dix secondes : la durée d'un run de toute la suite dépend de la suite, non du code du rejeu, et n'est pas remesurée. measured.scenarios est le nombre de scénarios (8032, dans 192 fichiers) du rapport natif du run 46603466474, artefact gate-mutation-linux-1-1, testFiles de mutation/native.json.",
+    "wholeSuiteRun": "maxRunMs est une borne inférieure, non un maximum : le run le plus long, celui du contrôle du run 46603466474, a été arrêté à 600 s (limite d'alors) sans finir. Les échantillons directs d'un run de toute la suite, sur un runner hébergé : 343,8, 348,7, 351,5 et 496,5 s (quatre mutants Ignored, un run chacun, sans contrôle) ; 558,3 s (run 46237703360, lot 9, mutant 20, contrôle déjà en cache) ; 1 158,7 s pour la première RuntimeError statique de ce lot (une découverte de 10 s, un contrôle, le mutant). La durée de ce contrôle, environ 590 s, est la plus proche de 600 s que l'on puisse déduire d'un run qui a fini.",
+    "rule": "Règle : limitMs est le plus grand de maxRunMs / alarmRatio arrondi à la minute au-dessus (600 000 / 0,8 = 750 000) et, quand le run le plus long a été arrêté à sa limite et que maxRunMs n'est donc qu'un plancher, de 1,5 × maxRunMs (900 000) : aujourd'hui 900 000. La porte est rouge quand projectedRunMs = ceil(maxRunMs × scénarios / measured.scenarios) dépasse alarmRatio × limitMs, soit à partir de 9 639 scénarios (contre 8 032 mesurés) ; le fichier est refusé au chargement quand maxRunMs dépasse déjà alarmRatio × limitMs, ou quand limitMs diffère de replay.limitMs de gate.json. La projection est linéaire en le nombre de scénarios, hypothèse non prouvée : elle compare des comptes, jamais des durées, et donne la même réponse sur tout runner. Les durées de chaque run du rejeu sont écrites dans timings.json (runs) pour la mesure suivante ; rien ne les lit pour juger.",
+    "worstCase": "Sous 900 s, un mutant coûte au plus : une découverte (900 s), un contrôle (900 s), un run du mutant borné par trois fois le contrôle plus dix secondes (2 710 s), un contrôle neuf après une détection par un run cassé (900 s), soit 5 410 s ou 90,2 minutes. Le délai d'un lot de rejeu est de 360 minutes (gate-lane.yml) : trois mutants de ce pire cas le tiennent, un quatrième le dépasse. Le pire cas suppose que chaque run atteigne sa limite ; les 343 à 600 s mesurés en font loin.",
+    "refresh": "Quand la porte devient rouge sur la projection, ou à chaque rejeu complet hebdomadaire qui s'en approche : 1. gh run download <run> --pattern 'gate-replay-linux-*' pour les derniers runs, et lire pour chaque lot timings.json, tableau runs ; 2. prendre la plus longue durée elapsedMs d'un run de kind control, mutant ou discovery sur toute la suite (scenarios égal au nombre de scénarios du rapport natif), arrêtée ou non (timedOut) : c'est maxRunMs, plancher si l'un a atteint sa limite ; 3. lire le nombre de scénarios (testFiles) du rapport natif de ce run : measured.scenarios ; 4. limitMs = le plus grand de maxRunMs / alarmRatio arrondi à la minute au-dessus et, si ce run a été arrêté à sa limite, de 1,5 × maxRunMs ; 5. écrire limitMs ici et dans replay.limitMs de gate.json, le même nombre, et les URL des runs mesurés ; 6. vérifier le pire cas ci-dessus contre le délai du lot ; 7. ajouter une entrée au journal (docs/design/journal.md). Aucun script : une mesure se lit."
+  }
+}

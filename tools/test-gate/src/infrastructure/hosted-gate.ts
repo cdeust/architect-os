@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { canaryViolations } from '../domain/canary.js';
 import { inPerimeter } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayEntry } from '../domain/replay.js';
+import { limitAlarm } from '../domain/replay-limit.js';
 import { jobOf, parseGateConfig, ReplayRecordSchema } from './config.js';
 import { changedFiles, CONFIG_PATH, mutationScope, type Output } from './gate.js';
 import { GitRepository } from './git.js';
@@ -19,7 +20,8 @@ import { mutationLots } from './mutation-inventory.js';
 import { requireNativeMutationReport } from './mutation-report.js';
 import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { verifyMutationCatalog } from './mutation-catalog.js';
-import { CucumberRunner, replayAll, sha256 } from './replay.js';
+import { CucumberRunner, replayAll, sha256, type ReplayRun } from './replay.js';
+import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { Workspace } from './workspace.js';
 
 const MANIFEST = 'mutation-inventory.json';
@@ -89,6 +91,8 @@ export async function runHostedGate(
     if ('failure' in timing) throw new Error(HOSTED_COSTS + ' : ' + timing.failure);
     const policy = parseLanePolicy(read(HOSTED_LANES));
     if ('failure' in policy) throw new Error(HOSTED_LANES + ' : ' + policy.failure);
+    const limit = parseReplayLimit(read(REPLAY_LIMIT), replay.limitMs);
+    if ('failure' in limit) throw new Error(REPLAY_LIMIT + ' : ' + limit.failure);
     const slices = planHostedSlices(full, canary.file, read, timing, policy, root);
     const planned = slices.map((_, index) => String(index + 1));
     const lanes = `[${planned.join(',')}]`;
@@ -143,6 +147,7 @@ export async function runHostedGate(
       const work = workspace.path(replay.work);
       workspace.remove(work);
       const timings: { file: string; id: string; status: string; elapsedMs: number }[] = [];
+      const runs: (Omit<ReplayRun, 'ms'> & { elapsedMs: number })[] = [];
       const entries = await replayAll(
         cases,
         workspace,
@@ -153,11 +158,15 @@ export async function runHostedGate(
           onTiming: ({ file, id, status }, elapsedMs) => {
             timings.push({ file, id, status, elapsedMs: Math.round(elapsedMs) });
           },
+          // What each run of the suite cost, for the next refresh of replay-limit.json; nothing reads it to judge.
+          onRun: ({ ms, ...run }) => {
+            runs.push({ ...run, elapsedMs: Math.round(ms) });
+          },
         },
       );
       workspace.write(
         timingReceipt(lane),
-        jsonText({ producer, manifest: manifestHash, report: nativeHash, mutants: timings }),
+        jsonText({ producer, manifest: manifestHash, report: nativeHash, mutants: timings, runs }),
       );
       workspace.write(
         receipt(lane),
@@ -179,7 +188,7 @@ export async function runHostedGate(
       const errors: string[] = [];
       for (let number = 1; number <= slices.length; number++) {
         const directory = origin(number);
-        const { proof, cases, nativeHash, manifestHash } = proved(number, directory);
+        const { proof, cases, nativeHash, manifestHash, tests } = proved(number, directory);
         producers.push(proof);
         const received = parseJson(Receipt, read(receipt(number)));
         if ('failure' in received) throw new Error(received.failure);
@@ -187,6 +196,8 @@ export async function runHostedGate(
           throw new Error('provenance du rejeu différente pour le lot ' + number);
         const issues = replayViolations(cases, received.record, nativeHash);
         errors.push(...issues.map(({ text }) => `lot ${number} : ${text}`));
+        const alarm = limitAlarm(limit, tests.size, REPLAY_LIMIT);
+        if (alarm !== null) errors.push(`lot ${number} : ${alarm}`);
         receipts.push(...received.record.mutants.map((entry) => ({ ...entry, id: number + '/' + entry.id })));
       }
       const combined = await combineHostedNative(root, producers, full, canary.file, slices.length);

@@ -215,6 +215,22 @@ export class CucumberRunner implements Runner {
 export interface ReplayOptions {
   readonly discoverRuntimeErrors?: boolean;
   readonly onTiming?: (entry: ReplayEntry, elapsedMs: number) => void;
+  /** Each run of cucumber-js the replay starts, as it ended. Recorded for whoever refreshes the limit, never judged. */
+  readonly onRun?: (run: ReplayRun) => void;
+}
+
+/** What a run was for: the discovery of a candidate, a control, the mutant, or the fresh control that follows it. */
+export type RunKind = 'discovery' | 'control' | 'mutant' | 'recheck';
+
+/** One run of cucumber-js, for the mutant `file` `id` that asked for it (a control a mutant shares is the first's). */
+export interface ReplayRun {
+  readonly file: string;
+  readonly id: string;
+  readonly kind: RunKind;
+  readonly scenarios: number;
+  readonly limitMs: number;
+  readonly ms: number;
+  readonly timedOut: boolean;
 }
 
 export async function replayAll(
@@ -225,14 +241,34 @@ export async function replayAll(
   options: ReplayOptions = {},
 ): Promise<ReplayEntry[]> {
   const controls = new Map<string, Timed>();
-  const control = async (tests: readonly string[]) => {
-    const key = JSON.stringify(tests);
-    const cached = controls.get(key) ?? (await runner.run(tests, limitMs));
-    controls.set(key, cached);
-    return cached;
-  };
   const entries: ReplayEntry[] = [];
   for (const replay of cases) {
+    const run = async (
+      kind: RunKind,
+      tests: readonly string[],
+      limit: number,
+      start: () => Promise<Timed>,
+    ) => {
+      const timed = await start();
+      const { file, mutant } = replay;
+      options.onRun?.({
+        file,
+        id: mutant.id,
+        kind,
+        scenarios: tests.length,
+        limitMs: limit,
+        ms: timed.ms,
+        timedOut: timed.result.timedOut,
+      });
+      return timed;
+    };
+    const control = async (tests: readonly string[]) => {
+      const key = JSON.stringify(tests);
+      const cached =
+        controls.get(key) ?? (await run('control', tests, limitMs, () => runner.run(tests, limitMs)));
+      controls.set(key, cached);
+      return cached;
+    };
     const started = performance.now();
     const entry = (divergence: string | null) => {
       const completed = { file: replay.file, id: replay.mutant.id, status: replay.mutant.status, divergence };
@@ -264,7 +300,9 @@ export async function replayAll(
       runner.discover !== undefined
     ) {
       const discover = runner.discover.bind(runner);
-      const candidate = (await runMutant(() => discover(replay.tests, limitMs))).witness;
+      const candidate = (
+        await runMutant(() => run('discovery', replay.tests, limitMs, () => discover(replay.tests, limitMs)))
+      ).witness;
       if (candidate !== undefined && replay.tests.includes(candidate.location)) {
         const only = [candidate.location];
         // The control of the candidate is a control like another: run once per scenario, and when it is not a clean
@@ -272,7 +310,8 @@ export async function replayAll(
         const original = await control(only);
         const clean = original.result;
         if (cleanSingleton(clean)) {
-          const reproduced = await runMutant(() => runner.run(only, detectLimit(original.ms)));
+          const limit = detectLimit(original.ms);
+          const reproduced = await runMutant(() => run('mutant', only, limit, () => runner.run(only, limit)));
           const verdict = judgeReplay(replay, only.length, clean, reproduced.result);
           const found = reproduced.witness;
           const [scenario] = clean.run.pickles;
@@ -301,10 +340,10 @@ export async function replayAll(
         if (broken !== null) return { divergence: broken, retry: false };
       }
       const limit = witness === null ? limitMs : detectLimit(witness.ms);
-      const run = await runMutant(() => runner.run(tests, limit));
-      const judgement = judgeReplay(replay, tests.length, witness?.result ?? null, run.result);
+      const ran = await runMutant(() => run('mutant', tests, limit, () => runner.run(tests, limit)));
+      const judgement = judgeReplay(replay, tests.length, witness?.result ?? null, ran.result);
       if (!judgement.recheck) return judgement;
-      const fresh = await runner.run(tests, limitMs);
+      const fresh = await run('recheck', tests, limitMs, () => runner.run(tests, limitMs));
       return { ...judgement, divergence: recheckDivergence(fresh.result, tests.length) };
     };
     const named = await attempt(replay.tests);

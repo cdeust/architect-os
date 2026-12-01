@@ -1,0 +1,338 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { MutantRecord } from '../../src/domain/mutation.js';
+import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
+import { limitAlarm, projectedRunMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
+import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { replayAll, type ReplayRun, type Runner, type Timed } from '../../src/infrastructure/replay.js';
+import { parseReplayLimit, REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
+import { command } from './hosted.js';
+import { replayLimitFixture } from './replay-limit-fixture.js';
+import { Given, Then, When, repository, type GateRepository } from './repository.js';
+
+// Steps of features/replay-limit.feature: tools/test-gate/replay-limit.json, the projection that guards the limit of a
+// whole-suite replay run, and the record of what each run cost.
+
+const COMMITTED = (name: string) => fileURLToPath(new URL('../../' + name, import.meta.url));
+
+/** The limit of the gate configuration of the fixture repository, in milliseconds. */
+function gateLimit(repo: GateRepository): number {
+  return (JSON.parse(repo.read(CONFIG_PATH)) as { replay: { limitMs: number } }).replay.limitMs;
+}
+
+function setField(target: Record<string, unknown>, path: string, value: unknown): void {
+  const names = path.split('.');
+  const leaf = names.pop() as string;
+  let holder = target;
+  for (const name of names) holder = holder[name] as Record<string, unknown>;
+  holder[leaf] = value;
+}
+
+const committed = (world: { state: Record<string, unknown> }) =>
+  world.state['replay limit file'] as Record<string, unknown>;
+const GATE_LIMIT_MS = 900_000;
+
+Given('the committed replay limit file', function () {
+  this.state['replay limit file'] = JSON.parse(readFileSync(COMMITTED('replay-limit.json'), 'utf8'));
+  this.state['replay limit gate'] = (
+    JSON.parse(readFileSync(COMMITTED('gate.json'), 'utf8')) as { replay: { limitMs: number } }
+  ).replay.limitMs;
+});
+
+When(/^the replay limit file field "([^"]+)" is set to '(.*)'$/, function (field: string, value: string) {
+  setField(committed(this), field, JSON.parse(value));
+});
+
+When('the gate states a replay limit of {int} ms', function (limitMs: number) {
+  this.state['replay limit gate'] = limitMs;
+});
+
+const parsed = (world: { state: Record<string, unknown> }) =>
+  parseReplayLimit(JSON.stringify(committed(world)), world.state['replay limit gate'] as number);
+
+Then('the replay limit file is accepted', function () {
+  const limit = parsed(this);
+  assert.ok(!('failure' in limit), JSON.stringify(limit));
+});
+
+Then('the replay limit file is refused with a reason holding {string}', function (field: string) {
+  const limit = parsed(this);
+  assert.ok('failure' in limit, 'accepted');
+  assert.match(limit.failure, /hors schéma/);
+  for (const name of field.split('.')) assert.ok(limit.failure.includes(name), limit.failure);
+});
+
+Then('the replay limit file is refused with {string} at {string}', function (message: string, path: string) {
+  const limit = parsed(this);
+  assert.ok('failure' in limit, 'accepted');
+  assert.equal(limit.failure, `hors schéma : ✖ ${message}   → at ${path}`);
+});
+
+Then('the replay limit file repeats the limit of gate.json: {int} ms', function (limitMs: number) {
+  assert.equal(limitMs, GATE_LIMIT_MS);
+  assert.equal(this.state['replay limit gate'], limitMs);
+  assert.equal(committed(this)['limitMs'], limitMs);
+  const limit = parsed(this);
+  assert.ok(!('failure' in limit), JSON.stringify(limit));
+  assert.deepEqual(limit, { limitMs, alarmRatio: 0.8, maxRunMs: 600_000, scenarios: 8032 });
+});
+
+Then('the replay limit file names the runs it was measured on', function () {
+  const { provenance } = committed(this) as { provenance: { runs: string[] } };
+  assert.deepEqual(
+    provenance.runs.map((run) => run.replace('https://github.com/cdeust/architect-os/actions/runs/', '')),
+    ['46603466474', '46237703360', '46214667612', '46210325073'],
+  );
+});
+
+Then('the replay limit file is refused when it is absent', function () {
+  assert.deepEqual(parseReplayLimit(null, GATE_LIMIT_MS), { failure: 'absent' });
+});
+
+Then('the replay limit file is not valid JSON', function () {
+  const limit = parseReplayLimit('{', GATE_LIMIT_MS);
+  assert.ok('failure' in limit);
+  assert.match(limit.failure, /^JSON invalide/);
+});
+
+const limitOf = (maxRunMs: number, scenarios: number, limitMs: number): ReplayLimit => ({
+  limitMs,
+  alarmRatio: 0.8,
+  maxRunMs,
+  scenarios,
+});
+
+Then(
+  'a suite of {int} scenarios is projected at {int} ms by a run of {int} ms measured on {int} scenarios',
+  function (scenarios: number, projected: number, maxRunMs: number, measured: number) {
+    assert.equal(projectedRunMs(limitOf(maxRunMs, measured, 1_000), scenarios), projected);
+  },
+);
+
+Then(
+  'the limit of {int} ms, a run of {int} ms measured on {int} scenarios, {word} a suite of {int} scenarios',
+  function (limitMs: number, maxRunMs: number, measured: number, verdict: string, scenarios: number) {
+    const alarm = limitAlarm(limitOf(maxRunMs, measured, limitMs), scenarios, REPLAY_LIMIT);
+    if (verdict === 'accepts') return assert.equal(alarm, null);
+    assert.equal(verdict, 'refuses');
+    const projected = Math.ceil((maxRunMs * scenarios) / measured);
+    assert.equal(
+      alarm,
+      `${REPLAY_LIMIT} : ${scenarios} scénarios projettent un run de ${projected} ms, au-delà de ${0.8 * limitMs} ms ` +
+        `(0.8 de replay.limitMs, ${limitMs} ms) : relever la limite selon provenance.refresh`,
+    );
+  },
+);
+
+Given(
+  'the gate replay limit file states {int} ms of limit and a longest run of {int} ms on {int} scenario(s)',
+  function (limitMs: number, maxRunMs: number, scenarios: number) {
+    repository(this).write(REPLAY_LIMIT, replayLimitFixture(limitMs, maxRunMs, scenarios));
+  },
+);
+
+Given('the gate replay limit file is the fixture of the gate configuration', function () {
+  const repo = repository(this);
+  repo.write(REPLAY_LIMIT, replayLimitFixture(gateLimit(repo)));
+});
+
+Given('the gate replay limit file is removed', function () {
+  repository(this).remove(REPLAY_LIMIT);
+});
+
+Then('the gate refuses the replay limit file before any run, saying {string}', function (reason: string) {
+  const repo = repository(this);
+  assert.equal(repo.exitCode, 1, repo.output);
+  assert.ok(repo.output.includes(reason), repo.output);
+  assert.ok(repo.output.startsWith(`porte de test : ${REPLAY_LIMIT} : `), repo.output);
+  assert.equal(repo.exists('reports/mutation/replay.json'), false);
+  assert.equal(repo.exists('reports/replay'), false);
+});
+
+Then('the hosted judge refuses the replay limit file: {string}', async function (reason: string) {
+  const repo = repository(this);
+  const refused = await command(repo, 'collect', JSON.stringify(this.state['hosted lanes']));
+  assert.equal(refused.status, 1, refused.output);
+  assert.ok(
+    refused.output.startsWith('porte de test hébergée : ' + REPLAY_LIMIT + ' ' + reason),
+    refused.output,
+  );
+  assert.equal(repo.exists('reports/mutation/replay.json'), false);
+  assert.equal(repo.exists('reports/mutation/mutation.json'), false);
+});
+
+Then('the hosted judge is red on the suite size of every lane, and writes no record', async function () {
+  const repo = repository(this);
+  const lanes = this.state['hosted lanes'] as number[];
+  const refused = await command(repo, 'collect', JSON.stringify(lanes));
+  assert.equal(refused.status, 1, refused.output);
+  for (const lane of lanes) {
+    const line = refused.output
+      .split('\n')
+      .find((candidate) => candidate.includes(`lot ${lane} : ${REPLAY_LIMIT} : `));
+    assert.ok(line !== undefined, refused.output);
+    assert.match(line, /scénarios projettent un run de \d+ ms, au-delà de 480000 ms/);
+  }
+  assert.equal(repo.exists('reports/mutation/replay.json'), false);
+});
+
+Then('the hosted judge is green on the same lanes', async function () {
+  const repo = repository(this);
+  const accepted = await command(repo, 'collect', JSON.stringify(this.state['hosted lanes']));
+  assert.equal(accepted.status, 0, accepted.output);
+  assert.ok(repo.exists('reports/mutation/replay.json'));
+});
+
+Then('the hosted plan job is refused by the replay limit file: {string}', async function (reason: string) {
+  const repo = repository(this);
+  const planned = await command(repo, 'lanes');
+  assert.equal(planned.status, 1, planned.output);
+  assert.ok(
+    planned.output.startsWith('porte de test hébergée : ' + REPLAY_LIMIT + ' ' + reason),
+    planned.output,
+  );
+  assert.equal(repo.exists('reports/mutation-lanes.json'), false);
+});
+
+Then(
+  'the receipt of timings of each lane records every run of the suite and no verdict reads it',
+  async function () {
+    const repo = repository(this);
+    const lanes = this.state['hosted lanes'] as number[];
+    const receipt = (lane: number) => `reports/replay-shards/${lane}/timings.json`;
+    const originals = lanes.map((lane) => repo.read(receipt(lane)));
+    try {
+      for (const [index, lane] of lanes.entries()) {
+        const timings = JSON.parse(originals[index] as string) as { runs: Record<string, unknown>[] };
+        assert.ok(timings.runs.length > 0);
+        for (const run of timings.runs) {
+          assert.deepEqual(Object.keys(run).sort(), [
+            'elapsedMs',
+            'file',
+            'id',
+            'kind',
+            'limitMs',
+            'scenarios',
+            'timedOut',
+          ]);
+          assert.ok(['discovery', 'control', 'mutant', 'recheck'].includes(run['kind'] as string));
+          assert.ok(Number.isSafeInteger(run['elapsedMs']) && (run['elapsedMs'] as number) >= 0);
+          assert.ok(Number.isSafeInteger(run['scenarios']) && (run['scenarios'] as number) > 0);
+          assert.equal(typeof run['timedOut'], 'boolean');
+          assert.equal(typeof run['file'], 'string');
+          assert.equal(typeof run['id'], 'string');
+          assert.equal(run['limitMs'] === 600_000 || (run['limitMs'] as number) > 0, true);
+        }
+        // A run past its limit, written in the receipt, changes no verdict: it is read by nobody who judges.
+        for (const run of timings.runs) Object.assign(run, { elapsedMs: 10 ** 9, timedOut: true });
+        repo.write(receipt(lane), JSON.stringify(timings));
+      }
+      const accepted = await command(repo, 'collect', JSON.stringify(lanes));
+      assert.equal(accepted.status, 0, accepted.output);
+    } finally {
+      for (const [index, lane] of lanes.entries()) repo.write(receipt(lane), originals[index] as string);
+    }
+  },
+);
+
+const pickleOf = (status: string) => ({
+  id: 'pickle',
+  pickleSteps: 1,
+  attempts: [{ attempt: 0, willBeRetried: false, steps: [{ name: 'step « a step »', status }] }],
+});
+const passed: RunResult = { timedOut: false, run: { pickles: [pickleOf('PASSED')], runHooks: [] } };
+const failed: RunResult = { timedOut: false, run: { pickles: [pickleOf('FAILED')], runHooks: [] } };
+type Script = { call: 'discover' | 'run'; tests: string[]; limit: number; answer: Timed }[];
+const stopped: RunResult = { timedOut: true, run: { failure: 'arrêté à sa limite' } };
+
+Then('the replay reports each run it starts, as it ended, and only those', async function () {
+  const repo = repository(this);
+  const file = 'src/runs.mjs';
+  const source = 'export const original = true;\n';
+  repo.write(file, source);
+  const location = 'specs/runs.feature:4';
+  const wide = Array.from({ length: 24 }, (_, index) => 'specs/runs.feature:' + (2 + index * 2));
+  const witness = { location, pickle: 'pickle', step: 0, name: 'step « a step »' };
+  const make = (id: string, status: string, tests: string[], survives = false): ReplayCase => ({
+    file,
+    source,
+    mutated: 'export const original = false;\n',
+    tests,
+    fallback: [],
+    problem: null,
+    mutant: { id, status } as MutantRecord,
+    expectation: { survives },
+  });
+  const cases = [
+    make('first', 'RuntimeError', wide),
+    make('second', 'RuntimeError', wide),
+    make('killed', 'Killed', [location]),
+    make('survivor', 'Survived', [location], true),
+  ];
+  // Every call of the replay on the runner, in order, with what it answers. A control of one scenario is shared by
+  // the three mutants that ask for it: only the first is run. The killed mutant is detected by a run stopped at its
+  // limit, a broken run, which a fresh control follows; the survivor has no control and the limit of the gate.
+  const script: Script = [
+    { call: 'discover', tests: wide, limit: 20_000, answer: { result: failed, ms: 11, witness } },
+    { call: 'run', tests: [location], limit: 20_000, answer: { result: passed, ms: 6 } },
+    { call: 'run', tests: [location], limit: 10_018, answer: { result: failed, ms: 3, witness } },
+    { call: 'discover', tests: wide, limit: 20_000, answer: { result: failed, ms: 12, witness } },
+    { call: 'run', tests: [location], limit: 10_018, answer: { result: failed, ms: 4, witness } },
+    { call: 'run', tests: [location], limit: 10_018, answer: { result: stopped, ms: 77 } },
+    { call: 'run', tests: [location], limit: 20_000, answer: { result: passed, ms: 8 } },
+    { call: 'run', tests: [location], limit: 20_000, answer: { result: passed, ms: 9 } },
+  ];
+  const scripted = (calls: Script): Runner => {
+    const next = (call: 'discover' | 'run', tests: readonly string[], limit: number): Timed => {
+      const step = calls.shift();
+      assert.ok(step !== undefined, 'a run nobody scripted');
+      assert.deepEqual([step.call, step.tests, step.limit], [call, tests, limit]);
+      return step.answer;
+    };
+    return {
+      discover: async (tests, limit) => next('discover', tests, limit),
+      run: async (tests, limit) => next('run', tests, limit),
+    };
+  };
+  const runner = scripted(script);
+  const runs: ReplayRun[] = [];
+  const entries = await replayAll(cases, repo.workspace(), runner, 20_000, {
+    discoverRuntimeErrors: true,
+    onRun: (run) => runs.push(run),
+  });
+  assert.deepEqual(script, []);
+  assert.deepEqual(
+    entries.map(({ divergence }) => divergence),
+    [null, null, null, null],
+  );
+  const run = (
+    id: string,
+    kind: ReplayRun['kind'],
+    scenarios: number,
+    limitMs: number,
+    ms: number,
+    timedOut = false,
+  ) => ({ file, id, kind, scenarios, limitMs, ms, timedOut }) satisfies ReplayRun;
+  assert.deepEqual(runs, [
+    run('first', 'discovery', 24, 20_000, 11),
+    run('first', 'control', 1, 20_000, 6),
+    run('first', 'mutant', 1, 10_018, 3),
+    run('second', 'discovery', 24, 20_000, 12),
+    run('second', 'mutant', 1, 10_018, 4),
+    run('killed', 'mutant', 1, 10_018, 77, true),
+    run('killed', 'recheck', 1, 20_000, 8),
+    run('survivor', 'mutant', 1, 20_000, 9),
+  ]);
+  // A replay that is not asked for the runs does not need to be: no hook, no failure.
+  const quietScript: Script = [
+    { call: 'run', tests: [location], limit: 20_000, answer: { result: passed, ms: 1 } },
+  ];
+  const quiet = await replayAll([cases[3] as ReplayCase], repo.workspace(), scripted(quietScript), 20_000);
+  assert.deepEqual(quietScript, []);
+  assert.deepEqual(
+    quiet.map(({ divergence }) => divergence),
+    [null],
+  );
+  assert.equal(repo.read(file), source);
+});

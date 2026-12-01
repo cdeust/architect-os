@@ -20,6 +20,7 @@ import { retiredFiles } from '../domain/debt.js';
 import { canaryViolations } from '../domain/canary.js';
 import { inPerimeter, mutationFiles, perimeterOf, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayCase, type ReplayRecord } from '../domain/replay.js';
+import { limitAlarm } from '../domain/replay-limit.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { distributeReplayFiles, replayLotFor } from '../domain/replay-lots.js';
 import { baseOf, renderReport } from '../domain/report.js';
@@ -33,6 +34,7 @@ import { compileFeature } from './gherkin.js';
 import { jsonText } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
 import { CucumberRunner, replayAll, sha256 } from './replay.js';
+import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
 import { Workspace } from './workspace.js';
 
@@ -166,6 +168,17 @@ async function replayCommand(
     text === null ? { failure: `${config.reports.mutation} absent` } : parseMutationReport(text, sharded);
   if ('failure' in report) {
     out.write(`porte de test : rapport de mutation illisible : ${report.failure}\n`);
+    return 1;
+  }
+  // The suite must still fit the limit of a run with the margin the file states, before any run is started.
+  const limit = parseReplayLimit(workspace.read(REPLAY_LIMIT), settings.limitMs);
+  if ('failure' in limit) {
+    out.write(`porte de test : ${REPLAY_LIMIT} : ${limit.failure}\n`);
+    return 1;
+  }
+  const alarm = limitAlarm(limit, report.tests.size, REPLAY_LIMIT);
+  if (alarm !== null) {
+    out.write(`porte de test : ${alarm}\n`);
     return 1;
   }
   const canary = config.canary;

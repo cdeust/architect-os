@@ -40,6 +40,8 @@ import {
 } from '../../src/infrastructure/replay.js';
 import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
 import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
+import { replayLimitFixture } from './replay-limit-fixture.js';
 import { FIXTURES, Given, Then, When, repository } from './repository.js';
 
 // Steps of features/replay.feature and features/canary-rule.feature (rule 7). The end-to-end replays run the real
@@ -95,6 +97,7 @@ Given('the gate configuration declares the replay', function () {
   const config = JSON.parse(repo.read(CONFIG_PATH)) as Record<string, unknown>;
   config['replay'] = { profile: 'replay', record: RECORD, work: 'reports/replay', limitMs: 600_000 };
   repo.write(CONFIG_PATH, JSON.stringify(config));
+  repo.write(REPLAY_LIMIT, replayLimitFixture(600_000));
 });
 
 Given('the gate replay profile is {string}', function (profile: string) {
@@ -113,6 +116,7 @@ Given('the gate replay limit is {int} ms', function (limitMs: number) {
   const config = JSON.parse(repo.read(CONFIG_PATH)) as { replay: Record<string, unknown> };
   config.replay['limitMs'] = limitMs;
   repo.write(CONFIG_PATH, JSON.stringify(config));
+  repo.write(REPLAY_LIMIT, replayLimitFixture(limitMs));
 });
 
 Given(
