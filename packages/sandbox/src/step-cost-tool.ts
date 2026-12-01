@@ -88,9 +88,11 @@ export function runStepCost(deps: StepCostDependencies): number {
   return 0;
 }
 
-/** Un fichier d'un dossier d'étape : son texte, `undefined` s'il manque. */
+/** Un fichier d'un dossier d'étape : son texte, `undefined` s'il manque ; lève s'il n'est pas en UTF-8 valide. */
 function readOptional(path: string): string | undefined {
-  return lstatSync(path, { throwIfNoEntry: false }) === undefined ? undefined : readFileSync(path, 'utf8');
+  return lstatSync(path, { throwIfNoEntry: false }) === undefined
+    ? undefined
+    : new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path));
 }
 
 /** Les dossiers réels de `steps/` : les dossiers seulement (un fichier que git ignore à côté n'est pas une étape). */

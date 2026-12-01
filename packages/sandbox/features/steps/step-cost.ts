@@ -343,7 +343,9 @@ Given('that repository is broken with {}', function (defect: string) {
   const root = stored<string>(this, 'costRoot');
   const replaced = /^(.+) replaced by "(.*)"$/.exec(defect);
   if (defect === 'nothing') return;
-  if (defect.endsWith(' removed'))
+  const bytes = /^(.+) replaced by bytes ([0-9a-f]+)$/.exec(defect);
+  if (bytes !== null) writeFileSync(join(root, bytes[1]!), Buffer.from(bytes[2]!, 'hex'));
+  else if (defect.endsWith(' removed'))
     rmSync(join(root, defect.slice(0, -' removed'.length)), { recursive: true });
   else if (replaced !== null) writeFileSync(join(root, replaced[1]!), replaced[2]!);
   else if (defect === 'the record of a copied into steps/b')

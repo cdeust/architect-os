@@ -181,3 +181,4 @@ Feature: the cost of an accepted Step, from the published records
         | no base of errors            | reflection/errors.json removed         | <root>      | architect-os step:cost: STEP_COST_ERRORS_UNREADABLE             |
         | a base of errors refused     | reflection/errors.json replaced by "{}" | <root>     | architect-os step:cost: STEP_COST_ERRORS_REFUSED                |
         | a pass with a broken link    | a pass c after a citing another record | <root>      | architect-os step:cost: STEP_COST_PASS_MISMATCH c               |
+        | a record that is not UTF-8   | steps/b/record.json replaced by bytes ff | <root>    | architect-os step:cost: STEP_COST_STEPS_UNREADABLE              |
