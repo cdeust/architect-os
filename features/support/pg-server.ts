@@ -1,4 +1,6 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type Socket } from 'node:net';
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -8,6 +10,12 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 const BINARIES = ['initdb', 'pg_ctl', 'createdb'] as const;
 const WATCHDOG = fileURLToPath(new URL('./pg-watchdog.mjs', import.meta.url));
+// The socket of the owner in the directory of a server (./pg-watchdog.mjs, OWNER_SOCKET), and how long its watchdog
+// is given to connect to it.
+const OWNER_SOCKET = 'owner.sock';
+const WATCHDOG_WITHIN_MS = 30_000;
+// The connections of the watchdogs of this process: a reference, so that none is collected and closed before it ends.
+const held: Socket[] = [];
 
 export interface Server {
   readonly dir: string;
@@ -34,12 +42,13 @@ function binaryDirectory(): string {
 }
 
 /**
- * Starts a disposable server and binds its lifetime to `owner` (default: this process): a watchdog stops the server
- * and removes its directory as soon as `owner` is gone, however it died: SIGKILL, with every process that descends
- * from it and with its group included (./pg-watchdog.mjs). The watchdog is started before the server, and it has left
- * the descendants of this process when its launcher returns: a server is never started before its watchdog.
+ * Starts a disposable server and binds its lifetime to this process: a watchdog stops the server and removes its
+ * directory once this process is gone, whether it ended, was killed, or was killed with every process that descends
+ * from it and with its group (./pg-watchdog.mjs). The watchdog is started before the server and has left the
+ * descendants of this process when its launcher returns. It learns of the death from a connection this process holds
+ * open, not from a process identifier. Not covered: a server that refuses to stop keeps its directory.
  */
-export async function startServer(owner: number = process.pid): Promise<Server> {
+export async function startServer(): Promise<Server> {
   const binDir = binaryDirectory();
   const bin = (name: string) => join(binDir, name);
   for (const name of BINARIES) {
@@ -48,10 +57,25 @@ export async function startServer(owner: number = process.pid): Promise<Server> 
   const dir = mkdtempSync(join(tmpdir(), 'aos-pg-'));
   const data = join(dir, 'data');
   const user = userInfo().username;
+  const listener = createServer();
   try {
-    await run(process.execPath, [WATCHDOG, 'launch', String(owner), bin('pg_ctl'), data, dir], {
+    // The watchdog first: it connects to this socket, and the connection, on which nothing is written, is what it
+    // watches. net.createServer, server.listen(path), socket.unref(): node_modules/@types/node/net.d.ts.
+    listener.listen(join(dir, OWNER_SOCKET));
+    await once(listener, 'listening');
+    const launcher = spawn(process.execPath, [WATCHDOG, 'launch', bin('pg_ctl'), data, dir], {
+      stdio: 'ignore',
       env: PG_ENV,
     });
+    const [code] = (await once(launcher, 'exit')) as [number | null];
+    if (code !== 0) throw new Error(`@postgres: the watchdog of ${dir} did not start (exit ${code})`);
+    const [watched] = (await once(listener, 'connection', {
+      signal: AbortSignal.timeout(WATCHDOG_WITHIN_MS),
+    })) as [Socket];
+    watched.on('error', () => {});
+    // Held for the life of this process, and keeping nothing alive: only the end of the process closes it.
+    held.push(watched.unref());
+    listener.close();
     // Local connections only, trusted: no TCP socket is ever opened (listen_addresses='').
     await run(bin('initdb'), ['-D', data, '-U', user, '--auth=trust', '-E', 'UTF8', '--no-locale'], {
       env: PG_ENV,
@@ -71,6 +95,7 @@ export async function startServer(owner: number = process.pid): Promise<Server> 
       { env: PG_ENV },
     );
   } catch (error) {
+    listener.close();
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }

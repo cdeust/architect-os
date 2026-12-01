@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { startServer, stopServerSync, type Server } from '../support/pg-server.js';
+import { stopServerSync, type Server } from '../support/pg-server.js';
 import { Given, Then, When, stored } from './helpers.js';
 
 const WITHIN_MS = 15_000;
@@ -22,21 +22,6 @@ const alive = (pid: number): boolean => {
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 };
-
-Given('a PostgreSQL server started on behalf of a separate process', { timeout: 120_000 }, async function () {
-  // A bare node process that imports nothing of cucumber and only waits: the owner whose death is simulated.
-  const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  assert.ok(owner.pid !== undefined, 'the owner process did not start');
-  const server = await startServer(owner.pid);
-  // Failsafe if an assertion fails before the watchdog has done its work.
-  this.cleanups.push(() => {
-    owner.kill('SIGKILL');
-    stopServerSync(server);
-  });
-  this.state['owner'] = owner;
-  this.state['server'] = server;
-  this.state['serverPid'] = serverPid(server);
-});
 
 // A test process as Stryker runs one: it loads the support code itself and starts its own server, so whatever the
 // support code spawns descends from it. It prints the server, then waits.
@@ -57,7 +42,14 @@ Given('a test process that started its own PostgreSQL server', { timeout: 120_00
   });
   assert.ok(owner.pid !== undefined, 'the test process did not start');
   this.cleanups.push(() => void owner.kill('SIGKILL'));
-  const [line] = (await once(createInterface(owner.stdout as NodeJS.ReadableStream), 'line')) as [string];
+  // The first line it prints, or its end before any: a start that failed fails here, not at the timeout of the step.
+  const lines = createInterface(owner.stdout as NodeJS.ReadableStream);
+  const line = await Promise.race([
+    once(lines, 'line').then(([text]) => text as string),
+    once(owner, 'exit').then(([code]) =>
+      assert.fail(`the test process ended before its server started (exit ${code})`),
+    ),
+  ]);
   const { dir, pgCtl } = JSON.parse(line) as { dir: string; pgCtl: string };
   const server: Server = { dir, socketDir: dir, user: '', bin: (name) => join(dirname(pgCtl), name) };
   // Failsafe if the server outlives the kill: the scenario fails, the machine keeps no server.
@@ -109,9 +101,9 @@ Given('the server is running', function () {
   assert.equal(existsSync(stored<Server>(this, 'server').dir), true);
 });
 
-When('the separate process is killed with SIGKILL', async function () {
+When('the test process is killed with SIGKILL', async function () {
   const owner = stored<ChildProcess>(this, 'owner');
-  const exited = new Promise((resolve) => owner.once('exit', resolve));
+  const exited = once(owner, 'exit');
   owner.kill('SIGKILL');
   await exited;
 });
