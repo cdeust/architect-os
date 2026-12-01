@@ -18,6 +18,8 @@ import type { MutantRecord } from '../../src/domain/mutation.js';
 import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
 import { limitAlarm, projectedRunMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
 import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
+import { Workspace } from '../../src/infrastructure/workspace.js';
 import {
   replayAll,
   runRecorder,
@@ -544,5 +546,40 @@ Then(
     }
     const left = readdirSync(directory).filter((name) => name.endsWith('.tmp'));
     assert.deepEqual(left, planted === null ? [] : [basename(temporary)]);
+  },
+);
+
+Then(
+  'a hosted replay lane that cannot apply its first mutant leaves the receipt of timings of its lane, with no mutant and no run',
+  async function () {
+    const repo = repository(this);
+    const lanes = this.state['hosted lanes'] as number[];
+    for (const lane of lanes) {
+      const output = `reports/replay-shards/${lane}`;
+      const { producer, manifest, record } = JSON.parse(repo.read(output + '/replay.json')) as {
+        producer: string;
+        manifest: string;
+        record: { report: string };
+      };
+      // A workspace without the lease, which alone may apply a mutant: the lane stops at its first mutant, before
+      // any run of cucumber-js and before any mutant ends (GATE_ACTIVE_LEASE_REQUIRED), as a lane killed then would.
+      let text = '';
+      const status = await runHostedGate(
+        ['replay', String(lane)],
+        repo.dir,
+        { write: (chunk) => (text += chunk) },
+        new Workspace(repo.dir),
+      );
+      assert.notEqual(status, 0, text);
+      assert.match(text, /GATE_ACTIVE_LEASE_REQUIRED/);
+      assert.equal(repo.exists(output + '/replay.json'), false);
+      assert.deepEqual(JSON.parse(repo.read(output + '/timings.json')), {
+        producer,
+        manifest,
+        report: record.report,
+        mutants: [],
+        runs: [],
+      });
+    }
   },
 );

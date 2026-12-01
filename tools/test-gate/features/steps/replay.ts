@@ -1263,12 +1263,15 @@ Then('discovery cannot substitute another original identity or failing step', as
     timed(step(pickle, name, 'FAILED')),
     { ...healthy, result: { ...healthy.result, timedOut: true } },
   ];
-  for (const [control, found, broken] of [
+  // `broken`: the reproduction on the mutant timed out; `refused`: its selection was refused, though it carries the
+  // same witness (a run that exits 1 with one completed scenario still names one), so it confirms nothing.
+  for (const [control, found, broken, refused] of [
     [timed(step('other pickle identity', name, 'PASSED')), witness],
     ...unclean.map((stopped) => [stopped, witness] as const),
     [timed(step(pickle, 'hook fixture:1', 'PASSED')), witness],
     [healthy, undefined],
     [healthy, witness, true],
+    [healthy, witness, false, true],
     [healthy, { ...witness, pickle: 'wrong reproduced pickle' }],
     [healthy, { ...witness, location: tests[0] as string }],
     [timed(step(pickle, 'step « a different original step »', 'PASSED')), witness],
@@ -1292,7 +1295,11 @@ Then('discovery cannot substitute another original identity or failing step', as
           if (paths.length === 1 && isOriginal) return control;
           if (paths.length === 1) {
             const observed = timed(step(pickle, found?.name ?? name, 'FAILED'));
-            const result = broken ? { ...observed.result, timedOut: true } : observed.result;
+            const result = broken
+              ? { ...observed.result, timedOut: true }
+              : refused
+                ? { ...observed.result, selectionFailure: 'sélection refusée par la fixture' }
+                : observed.result;
             return found === undefined ? observed : { ...observed, result, witness: found };
           }
           return timed(

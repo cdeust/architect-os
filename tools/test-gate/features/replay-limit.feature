@@ -179,6 +179,35 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     Given a gate repository
     Then a replay that throws after two runs leaves the receipt of those runs
 
+  Scenario: a hosted replay lane that stops before its first run still leaves its receipt of timings, with no run
+    Given a gate repository
+    And the gate repository holds the fixture specs "green.feature, second.feature"
+    And the gate repository can run the fixture suite with cucumber-js
+    And the gate mutation fixture declares its independent mutation profile
+    And the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
+    And the gate first parent is committed
+    And the gate repository file "src/nested.mjs" reads:
+      """
+      export function pick(value) {
+        return value && true;
+      }
+      """
+    And the gate repository file "zz/probe.mjs" reads:
+      """
+      export function probe(value) {
+        return !value;
+      }
+      """
+    And the gate configuration declares the canary "zz/probe.mjs" with:
+      """
+      {"probe":"Survived"}
+      """
+    And the gate configuration declares the replay
+    And only the second fixture exercises the nested return value
+    And the gate head is committed
+    When the hosted mutation chains complete independently in "changed lines" mode
+    Then a hosted replay lane that cannot apply its first mutant leaves the receipt of timings of its lane, with no mutant and no run
+
   Scenario: the judge of the hosted lanes is red when the suite outgrows the limit and green while it fits
     Given a gate repository
     And the gate repository holds the fixture specs "green.feature, second.feature"
