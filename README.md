@@ -79,6 +79,6 @@ The gateway and the Step loop are separate paths. The gateway authenticates MCP 
 - [What comes next](docs/technical-reference.md#what-comes-next) and [what is not proven](docs/technical-reference.md#what-is-not-proven). In particular, a production Step with a patch chosen by the subscription model remains to be run; the first live prompt-specimen replays have run and hold.
 - [Operating and delivery](docs/technical-reference.md#operating-and-delivery-reference) and [CI setup](docs/infrastructure.md), including prerequisites and repository commands.
 - The cost of an accepted Step, every pass of its series included, and the share of each prompt read from the cache: `./aos -- npm run step:cost` computes them from the records the commit at HEAD holds in `steps/`, never the working directory (journal §148).
-- [Experiment journal](docs/design/journal.md) and [cost baseline](docs/technical-reference.md#cost-baseline-the-fixed-cost-of-a-sessions-context-on-short-fix-tasks).
+- [Experiment journal](docs/design/journal.md), closed at its section 143, then [one file per section](docs/design/journal/), and [cost baseline](docs/technical-reference.md#cost-baseline-the-fixed-cost-of-a-sessions-context-on-short-fix-tasks).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

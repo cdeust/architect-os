@@ -145,6 +145,9 @@ Feature: The Step admission receipt binds the approved work and its launcher
       | missing observed criteria  |
       | no case with criteria      |
 
+  Scenario: A receipt whose reviews share their drafters' provider is admitted
+    Then Step admission admits a receipt whose reviews are by their drafters' provider and other models
+
   Scenario Outline: Keep each layer of the approved receipt bound to its subject
     Then Step admission rejects receipt discrepancy "<discrepancy>"
 
@@ -155,7 +158,6 @@ Feature: The Step admission receipt binds the approved work and its launcher
       | changed manifest approval |
       | changed input hashes      |
       | different Define for Plan |
-      | shared review provider    |
       | shared review model       |
       | prefixed oracle digest    |
       | suffixed oracle digest    |

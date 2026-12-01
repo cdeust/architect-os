@@ -304,8 +304,16 @@ Then('every tool file of the launcher has a specimen', function () {
   const tools = readdirSync(PKG)
     .filter((file) => file.endsWith('.json') && file !== 'package.json' && file !== 'tsconfig.json')
     .filter((file) => 'launcherPromptFile' in copy(launcher(file)));
-  // Every tool a Step admits has its specimen; reflect.json runs outside a Step, under no admission receipt.
-  assert.deepEqual(tools.sort(), ['code.json', 'fresh.json', 'reflect.json', 'review.json', 'scout.json']);
+  // Every tool a Step admits has its specimen; reflect.json and spec.json (Spec planning, before Plan) run outside a
+  // Step, under no admission receipt.
+  assert.deepEqual(tools.sort(), [
+    'code.json',
+    'fresh.json',
+    'reflect.json',
+    'review.json',
+    'scout.json',
+    'spec.json',
+  ]);
   for (const tool of ['code.json', 'fresh.json', 'review.json', 'scout.json'])
     assert.ok(
       specimens.specimens.some((specimen) => specimen.tool === tool),

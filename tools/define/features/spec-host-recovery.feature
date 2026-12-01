@@ -121,3 +121,14 @@ Feature: Recover a Spec host transaction from its durable artifacts
 
   Scenario: Load persisted native records through the host's private journal
     Then a stored invocation identifier alone cannot be submitted on recovery
+
+  Scenario Outline: The host refuses a receipt whose session served another model in the run
+    Then a Claude-only run with "<sessions>" submits the drafts as "<drafts>" and the review as "<review>"
+
+    Examples:
+      | sessions                                 | drafts   | review   |
+      | separate sessions                        | accepted | accepted |
+      | one draft session for two drafts         | accepted | accepted |
+      | the review in the drafter's session      | accepted | refused  |
+      | the review after refused drafts          | refused  | accepted |
+      | an empty review session                  | accepted | refused  |

@@ -206,6 +206,7 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
       'scout.json': {},
       'fresh.json': {},
       'reflect.json': {},
+      'spec.json': {},
     },
     stage: inMemoryFreshStage('/the/run/tmp/fresh/demo'),
     staged: [],
@@ -695,8 +696,7 @@ const start = (s: Step, args: string): Promise<void> => {
     builder: s.fixtureBuilder ?? new ClaudeBuilder((...args) => deps.session(...args)),
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
       s.calls.push({ tool, argv, brief, limitSeconds });
-      const phase =
-        tool === 'code.json' || tool === 'fresh.json' || tool === 'reflect.json' ? undefined : s.phases[tool];
+      const phase = tool === 'review.json' || tool === 'scout.json' ? s.phases[tool] : undefined;
       const n = s.calls.filter((call) => call.tool === tool).length;
       const own = { ...s.behaviours[tool], ...phase?.behaviours.get(n) };
       if (phase !== undefined) {
