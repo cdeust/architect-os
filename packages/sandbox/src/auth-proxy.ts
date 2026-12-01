@@ -286,11 +286,12 @@ interface Forward {
  * l'amont. Un 401 de l'amont refuse l'identifiant lui-même : la source est relue, et si elle en donne un autre la
  * requête est rejouée avec lui, une seule fois. Sinon le refus de l'amont est rendu au client tel quel.
  *
- * The reread is an await: the key may be revoked, granted to another task, or the relay stopped (by the record of
- * that very 401) while it lasts. So the second send is a send like the first: `standing` is asked again in its turn,
- * with no await between its answer and the send, and writes the 401 or the 503 itself (the refusal of the upstream
- * was held, nothing is written to the client yet). Each send is recorded with the grant of its own check. `bound` is
- * not asked again: a replay is the same request of the client, which took its one count when it first left.
+ * The reread is an await: the key may be revoked, granted again to another task or call, or the relay stopped (by the
+ * record of that very 401) while it lasts. So the second send is a send like the first: `standing` is asked again in
+ * its turn, with no await between its answer and the send, and writes the 401 or the 503 itself (the refusal of the
+ * upstream was held, nothing is written to the client yet). `standing` refuses a key that no longer resolves to the
+ * grant the request came in under, so each send is recorded with that one grant, never with another. `bound` is not
+ * asked again: a replay is the same request of the client, which took its one count when it first left.
  */
 function relay(
   relay: Forward,

@@ -237,6 +237,39 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     And the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
     Then the broker answers 200 with the body of the upstream
 
+  Scenario Outline: a request is sent only for the grant it came in under: the token granted again to <again> while its body is on the way
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario" and a budget of 1 requests per token
+    And the gateway grants the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" to the task "task-23" called by "call-23"
+    When the worker sends the headers of '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" and waits for the broker to ask for the body
+    And the gateway revokes the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    And the gateway grants the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" to the task "<task>" called by "<call>"
+    And the worker sends the body it held
+    Then the broker answers 401 "authentication_error"
+    And the message of the refusal of the broker is "session token required"
+    And the upstream of the broker received no request
+    And the gateway got no usage record
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    Then the broker answers 200 with the body of the upstream
+    And the gateway got the usage records "200:<task>", each a status and its task
+
+    Examples:
+      | again                       | task    | call    |
+      | another task, another call  | task-24 | call-24 |
+      | another task, the same call | task-24 | call-23 |
+      | the same task, another call | task-23 | call-24 |
+
+  Scenario: a token revoked and granted again to the same task and call while its body is on the way sends the request for it
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
+    And the gateway grants the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" to the task "task-23" called by "call-23"
+    When the worker sends the headers of '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" and waits for the broker to ask for the body
+    And the gateway revokes the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    And the gateway grants the token "tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" to the task "task-23" called by "call-23"
+    And the worker sends the body it held
+    Then the broker answers 200 with the body of the upstream
+    And the upstream of the broker received 1 requests
+    And the gateway got the usage records "200:task-23", each a status and its task
+    And every usage record is valid against the contract of the broker
+
   Scenario: a token revoked while its request is at the upstream is not sent again with the renewed key (401)
     Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
     And the gateway grants the token "tok_uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu" to the task "task-19" called by "call-19"
