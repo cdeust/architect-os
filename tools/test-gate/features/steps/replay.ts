@@ -40,6 +40,8 @@ import {
 } from '../../src/infrastructure/replay.js';
 import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
 import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
+import { replayLimitFixture } from './replay-limit-fixture.js';
 import { FIXTURES, Given, Then, When, repository } from './repository.js';
 
 // Steps of features/replay.feature and features/canary-rule.feature (rule 7). The end-to-end replays run the real
@@ -95,6 +97,7 @@ Given('the gate configuration declares the replay', function () {
   const config = JSON.parse(repo.read(CONFIG_PATH)) as Record<string, unknown>;
   config['replay'] = { profile: 'replay', record: RECORD, work: 'reports/replay', limitMs: 600_000 };
   repo.write(CONFIG_PATH, JSON.stringify(config));
+  repo.write(REPLAY_LIMIT, replayLimitFixture(600_000));
 });
 
 Given('the gate replay profile is {string}', function (profile: string) {
@@ -113,6 +116,7 @@ Given('the gate replay limit is {int} ms', function (limitMs: number) {
   const config = JSON.parse(repo.read(CONFIG_PATH)) as { replay: Record<string, unknown> };
   config.replay['limitMs'] = limitMs;
   repo.write(CONFIG_PATH, JSON.stringify(config));
+  repo.write(REPLAY_LIMIT, replayLimitFixture(limitMs));
 });
 
 Given(
@@ -398,6 +402,32 @@ Then('discovery stops a delayed child at the requested limit', { timeout: 5_000 
   assert.equal(result.timedOut, true);
   assert.equal(witness, undefined);
 });
+
+// Run 46603466474: a discovery was stopped ten seconds after its start whatever the limit of the command, before the
+// first failing step of its selection; the replay then fell back to two runs of the whole suite. Ten seconds was
+// detectLimit(0), the bound of a run whose control took no time.
+Then(
+  'discovery lets a child that answers after {int} ms end within {int} ms',
+  { timeout: 30_000 },
+  async function (delayMs: number, limitMs: number) {
+    assert.ok(delayMs > detectLimit(0) && limitMs > delayMs);
+    const repo = repository(this);
+    const selector = 'specs/slow-selector.mts';
+    repo.write(
+      selector,
+      `export async function runReplayCucumber() { await new Promise(resolve => setTimeout(resolve, ${delayMs})); return 1; }`,
+    );
+    const runner = new CucumberRunner(
+      repo.dir,
+      'replay',
+      repo.path('reports/replay-slow-discovery'),
+      pathToFileURL(repo.path(selector)),
+    );
+    const { result, ms } = await runner.discover(['specs/green.feature:4'], limitMs);
+    assert.equal(result.timedOut, false);
+    assert.ok(ms >= delayMs && ms < limitMs, `${ms} ms`);
+  },
+);
 
 When('the replay writes its working files outside the repository', async function () {
   const repo = repository(this);
@@ -994,6 +1024,40 @@ Then('the reported timeout is replayed with the precise bound and a fresh contro
   assert.equal(repo.read(candidate.file), candidate.source);
 });
 
+// Run 46603466474: a control stopped at its limit was followed by a run of the whole suite on the mutant, which could
+// confirm nothing.
+Then(
+  'a control that returns {string} ends the replay after one run with {string}',
+  async function (control: string, divergence: string) {
+    const repo = repository(this);
+    const report = parseMutationReport(repo.read(MUTATION));
+    assert.ok(!('failure' in report));
+    const cases = replayCases(report, () => true);
+    assert.equal(cases.length, 1);
+    const candidate = cases[0];
+    assert.ok(candidate !== undefined);
+    const observed: number[] = [];
+    const result = await replayAll(
+      cases,
+      repo.workspace(),
+      {
+        async run(tests, timeout) {
+          assert.deepEqual(tests, candidate.tests);
+          assert.equal(repo.read(candidate.file), candidate.source, 'the mutant was written');
+          observed.push(timeout);
+          return { ms: timeout, result: runOf(control) };
+        },
+      },
+      600_000,
+    );
+    assert.deepEqual(observed, [600_000]);
+    assert.deepEqual(result, [
+      { file: candidate.file, id: '0', status: candidate.mutant.status, divergence },
+    ]);
+    assert.equal(repo.read(candidate.file), candidate.source);
+  },
+);
+
 When('independent runtime replay tries a {string} failure', async function (kind: string) {
   const repo = repository(this);
   const file = 'src/runtime-probe.mjs';
@@ -1068,6 +1132,76 @@ When('independent runtime replay tries a {string} failure', async function (kind
   this.state['runtime replay proof'] = { work };
 });
 
+// The control of a candidate went around the cache of the controls: each mutant ran it again, and an unclean one was
+// followed by a run of the candidate on the mutant.
+Then('the control of a discovered candidate runs once for two mutants', async function () {
+  const repo = repository(this);
+  const file = 'src/runtime-probe.mjs';
+  const source = 'export const original = true;\n';
+  const mutated = 'export const original = false;\n';
+  const location = 'specs/runtime.feature:4';
+  const tests = Array.from({ length: 24 }, (_, index) => 'specs/runtime.feature:' + (2 + index * 2));
+  const name = 'step « the same Gherkin step »';
+  const pickle = 'stable pickle identity';
+  const witness = { location, pickle, step: 0, name };
+  const cases = ['first', 'second'].map((id): ReplayCase => ({
+    file,
+    source,
+    mutated,
+    tests,
+    fallback: [],
+    problem: null,
+    mutant: { id, status: 'RuntimeError' } as MutantRecord,
+    expectation: { survives: false },
+  }));
+  const candidate = (status: string): Timed => ({
+    ms: 5,
+    result: {
+      timedOut: false,
+      run: {
+        pickles: [
+          {
+            id: pickle,
+            pickleSteps: 1,
+            attempts: [{ attempt: 0, willBeRetried: false, steps: [{ name, status }] }],
+          },
+        ],
+        runHooks: [],
+      },
+    },
+  });
+  repo.write(file, source);
+  const calls: string[] = [];
+  const entries = await replayAll(
+    cases,
+    repo.workspace(),
+    {
+      async discover(paths) {
+        assert.deepEqual(paths, tests);
+        calls.push('discovery');
+        return { ...candidate('FAILED'), witness };
+      },
+      async run(paths) {
+        assert.deepEqual(paths, [location]);
+        const original = repo.read(file) === source;
+        calls.push(original ? 'control' : 'candidate');
+        return original ? candidate('PASSED') : { ...candidate('FAILED'), witness };
+      },
+    },
+    600_000,
+    { discoverRuntimeErrors: true },
+  );
+  assert.deepEqual(calls, ['discovery', 'control', 'candidate', 'discovery', 'candidate']);
+  assert.deepEqual(
+    entries.map(({ id, divergence }) => [id, divergence]),
+    [
+      ['first', null],
+      ['second', null],
+    ],
+  );
+  assert.equal(repo.read(file), source);
+});
+
 Then(
   'the runtime proof used {int} separate processes and {int} singleton reports',
   function (runs: number, singletons: number) {
@@ -1121,15 +1255,23 @@ Then('discovery cannot substitute another original identity or failing step', as
     ms: 5,
     result: { timedOut: false, run: { failure: 'fixture report unreadable' } },
   };
-  for (const [control, found, broken] of [
+  // A control of the candidate that is not a clean pass: the candidate is never run against it on the mutant.
+  const unclean: readonly Timed[] = [
+    timed(),
+    failedOriginal,
+    timed({ ...step(pickle, name, 'PASSED'), attempts: [] }),
+    timed(step(pickle, name, 'FAILED')),
+    { ...healthy, result: { ...healthy.result, timedOut: true } },
+  ];
+  // `broken`: the reproduction on the mutant timed out; `refused`: its selection was refused, though it carries the
+  // same witness (a run that exits 1 with one completed scenario still names one), so it confirms nothing.
+  for (const [control, found, broken, refused] of [
     [timed(step('other pickle identity', name, 'PASSED')), witness],
-    [timed(), witness],
-    [failedOriginal, witness],
-    [timed({ ...step(pickle, name, 'PASSED'), attempts: [] }), witness],
-    [timed(step(pickle, name, 'FAILED')), witness],
+    ...unclean.map((stopped) => [stopped, witness] as const),
     [timed(step(pickle, 'hook fixture:1', 'PASSED')), witness],
     [healthy, undefined],
     [healthy, witness, true],
+    [healthy, witness, false, true],
     [healthy, { ...witness, pickle: 'wrong reproduced pickle' }],
     [healthy, { ...witness, location: tests[0] as string }],
     [timed(step(pickle, 'step « a different original step »', 'PASSED')), witness],
@@ -1153,7 +1295,11 @@ Then('discovery cannot substitute another original identity or failing step', as
           if (paths.length === 1 && isOriginal) return control;
           if (paths.length === 1) {
             const observed = timed(step(pickle, found?.name ?? name, 'FAILED'));
-            const result = broken ? { ...observed.result, timedOut: true } : observed.result;
+            const result = broken
+              ? { ...observed.result, timedOut: true }
+              : refused
+                ? { ...observed.result, selectionFailure: 'sélection refusée par la fixture' }
+                : observed.result;
             return found === undefined ? observed : { ...observed, result, witness: found };
           }
           return timed(
@@ -1168,7 +1314,12 @@ Then('discovery cannot substitute another original identity or failing step', as
     );
     await assert.doesNotReject(work, 'a rejected fast witness must use the full independent replay');
     const entries = await work;
-    assert.deepEqual(calls, [tests, [location], [location], tests, tests]);
+    assert.deepEqual(
+      calls,
+      unclean.includes(control)
+        ? [tests, [location], tests, tests]
+        : [tests, [location], [location], tests, tests],
+    );
     assert.equal(entries[0]?.divergence, null);
     assert.equal(repo.read(file), source);
   }

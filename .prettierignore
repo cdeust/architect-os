@@ -24,5 +24,7 @@ docs/communication/deck
 /features/fixtures/define-delivery-command/10-verification-report.md
 # Written by `npm run specimens -- replay`: the results of the replays stay in the form the command writes.
 /packages/sandbox/specimens/results.jsonl
+# Written by the same command: each evidence file is hashed by its line in results.jsonl, byte for byte.
+/packages/sandbox/specimens/evidence
 # Written by `npm run reflect`: the base of errors stays in the form the host writes, which the gate requires.
 /reflection/errors.json

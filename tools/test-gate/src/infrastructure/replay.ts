@@ -4,6 +4,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, extname, join, normalize } from 'node:path';
 import {
+  cleanSingleton,
+  controlDivergence,
   failureWitness,
   isGherkinStep,
   judgeReplay,
@@ -92,8 +94,11 @@ export class CucumberRunner implements Runner {
     return this.execute(tests, limitMs, false);
   }
 
+  // A discovery is a run without a control, bounded as one: its first failure may lie anywhere in the selection, and
+  // a bound of start-up alone left no time to reach it (run 46603466474: the witness of a static mutant 5 s into the
+  // suite, never reached, then two runs of the whole suite).
   discover(tests: readonly string[], limitMs: number): Promise<Timed> {
-    return this.execute(tests, Math.min(limitMs, detectLimit(0)), true);
+    return this.execute(tests, limitMs, true);
   }
 
   private async execute(tests: readonly string[], limitMs: number, discover: boolean): Promise<Timed> {
@@ -202,12 +207,54 @@ export class CucumberRunner implements Runner {
  * mutant written over the file and the file written back, whatever happens. A file that differs from the text of the
  * report (another tree, or a replay interrupted before it wrote it back) is a divergence, never mutated. When the named
  * killers of a Killed mutant pass on it, its fallback scenarios decide; a detection by a broken run needs a fresh
- * control after it (Judgement.recheck). `limitMs` bounds the controls and the runs
- * without a control; a run with a control is bounded by detectLimit.
+ * control after it (Judgement.recheck). A control that is not a clean pass ends the attempt: the mutant is neither
+ * written nor run after it, on the selection of that control (after such a control of a discovered candidate, the
+ * whole selection decides, under its own control). `limitMs` bounds the controls and the runs without a control, a
+ * discovery included; a run with a control is bounded by detectLimit.
  */
 export interface ReplayOptions {
   readonly discoverRuntimeErrors?: boolean;
   readonly onTiming?: (entry: ReplayEntry, elapsedMs: number) => void;
+  /** Each run of cucumber-js the replay starts, as it ended. Recorded for whoever refreshes the limit, never judged. */
+  readonly onRun?: (run: ReplayRun) => void;
+}
+
+/** A run as the receipts of timings record it: its duration in whole milliseconds, under `elapsedMs`. */
+export function recordedRun({
+  ms,
+  ...run
+}: ReplayRun): Omit<ReplayRun, 'ms'> & { readonly elapsedMs: number } {
+  return { ...run, elapsedMs: Math.round(ms) };
+}
+
+/**
+ * The record of the runs of a replay, for the next measure of replay-limit.json: `onRun` keeps each run as it ends and
+ * hands the whole list to `write`, so a replay that throws, or is cut off by its job, keeps on disk what it ran (that
+ * the upload of a job cut off carries it is unobserved). It is recorded, never judged.
+ */
+export function runRecorder(write: (runs: readonly ReturnType<typeof recordedRun>[]) => void) {
+  const runs: ReturnType<typeof recordedRun>[] = [];
+  return {
+    runs,
+    onRun(run: ReplayRun): void {
+      runs.push(recordedRun(run));
+      write(runs);
+    },
+  };
+}
+
+/** What a run was for: the discovery of a candidate, a control, the mutant, or the fresh control that follows it. */
+export type RunKind = 'discovery' | 'control' | 'mutant' | 'recheck';
+
+/** One run of cucumber-js, for the mutant `file` `id` that asked for it (a control a mutant shares is the first's). */
+export interface ReplayRun {
+  readonly file: string;
+  readonly id: string;
+  readonly kind: RunKind;
+  readonly scenarios: number;
+  readonly limitMs: number;
+  readonly ms: number;
+  readonly timedOut: boolean;
 }
 
 export async function replayAll(
@@ -218,14 +265,34 @@ export async function replayAll(
   options: ReplayOptions = {},
 ): Promise<ReplayEntry[]> {
   const controls = new Map<string, Timed>();
-  const control = async (tests: readonly string[]) => {
-    const key = JSON.stringify(tests);
-    const cached = controls.get(key) ?? (await runner.run(tests, limitMs));
-    controls.set(key, cached);
-    return cached;
-  };
   const entries: ReplayEntry[] = [];
   for (const replay of cases) {
+    const run = async (
+      kind: RunKind,
+      tests: readonly string[],
+      limit: number,
+      start: () => Promise<Timed>,
+    ) => {
+      const timed = await start();
+      const { file, mutant } = replay;
+      options.onRun?.({
+        file,
+        id: mutant.id,
+        kind,
+        scenarios: tests.length,
+        limitMs: limit,
+        ms: timed.ms,
+        timedOut: timed.result.timedOut,
+      });
+      return timed;
+    };
+    const control = async (tests: readonly string[]) => {
+      const key = JSON.stringify(tests);
+      const cached =
+        controls.get(key) ?? (await run('control', tests, limitMs, () => runner.run(tests, limitMs)));
+      controls.set(key, cached);
+      return cached;
+    };
     const started = performance.now();
     const entry = (divergence: string | null) => {
       const completed = { file: replay.file, id: replay.mutant.id, status: replay.mutant.status, divergence };
@@ -257,41 +324,50 @@ export async function replayAll(
       runner.discover !== undefined
     ) {
       const discover = runner.discover.bind(runner);
-      const candidate = (await runMutant(() => discover(replay.tests, limitMs))).witness;
+      const candidate = (
+        await runMutant(() => run('discovery', replay.tests, limitMs, () => discover(replay.tests, limitMs)))
+      ).witness;
       if (candidate !== undefined && replay.tests.includes(candidate.location)) {
         const only = [candidate.location];
-        const original = await runner.run(only, limitMs);
-        const reproduced = await runMutant(() => runner.run(only, detectLimit(original.ms)));
-        const verdict = judgeReplay(replay, only.length, original.result, reproduced.result);
-        const found = reproduced.witness;
-        const originalPickle = 'failure' in original.result.run ? undefined : original.result.run.pickles[0];
-        const originalWitness = {
-          pickle: originalPickle?.id,
-          stepName: originalPickle?.attempts[0]?.steps.filter(isGherkinStep)[candidate.step]?.name,
-        };
-        if (
-          verdict.divergence === null &&
-          !verdict.recheck &&
-          found?.location === candidate.location &&
-          found.pickle === candidate.pickle &&
-          found.step === candidate.step &&
-          found.name === candidate.name &&
-          originalWitness.pickle === candidate.pickle &&
-          originalWitness.stepName === candidate.name
-        ) {
-          entry(null);
-          continue;
+        // The control of the candidate is a control like another: run once per scenario, and when it is not a clean
+        // pass the candidate is not run on the mutant; the whole selection decides, below.
+        const original = await control(only);
+        const clean = original.result;
+        if (cleanSingleton(clean)) {
+          const limit = detectLimit(original.ms);
+          const reproduced = await runMutant(() => run('mutant', only, limit, () => runner.run(only, limit)));
+          const verdict = judgeReplay(replay, only.length, clean, reproduced.result);
+          const found = reproduced.witness;
+          const [scenario] = clean.run.pickles;
+          const [attempted] = scenario.attempts;
+          if (
+            verdict.divergence === null &&
+            !verdict.recheck &&
+            found?.location === candidate.location &&
+            found.pickle === candidate.pickle &&
+            found.step === candidate.step &&
+            found.name === candidate.name &&
+            scenario.id === candidate.pickle &&
+            attempted.steps.filter(isGherkinStep)[candidate.step]?.name === candidate.name
+          ) {
+            entry(null);
+            continue;
+          }
         }
       }
     }
     // A run with a control is bounded by it: a mutant that hangs costs three times the control, not `limitMs`.
     const attempt = async (tests: readonly string[]) => {
       const witness = replay.expectation.survives ? null : await control(tests);
+      if (witness !== null) {
+        const broken = controlDivergence(witness.result, tests.length);
+        if (broken !== null) return { divergence: broken, retry: false };
+      }
       const limit = witness === null ? limitMs : detectLimit(witness.ms);
-      const run = await runMutant(() => runner.run(tests, limit));
-      const judgement = judgeReplay(replay, tests.length, witness?.result ?? null, run.result);
+      const ran = await runMutant(() => run('mutant', tests, limit, () => runner.run(tests, limit)));
+      const judgement = judgeReplay(replay, tests.length, witness?.result ?? null, ran.result);
       if (!judgement.recheck) return judgement;
-      const fresh = await runner.run(tests, limitMs);
+      const fresh = await run('recheck', tests, limitMs, () => runner.run(tests, limitMs));
       return { ...judgement, divergence: recheckDivergence(fresh.result, tests.length) };
     };
     const named = await attempt(replay.tests);
