@@ -227,6 +227,22 @@ export function recordedRun({
   return { ...run, elapsedMs: Math.round(ms) };
 }
 
+/**
+ * The record of the runs of a replay, for the next measure of replay-limit.json: `onRun` keeps each run as it ends and
+ * hands the whole list to `write`, so a replay that throws or is cut off by its job still leaves what it ran. It is
+ * recorded, never judged.
+ */
+export function runRecorder(write: (runs: readonly ReturnType<typeof recordedRun>[]) => void) {
+  const runs: ReturnType<typeof recordedRun>[] = [];
+  return {
+    runs,
+    onRun(run: ReplayRun): void {
+      runs.push(recordedRun(run));
+      write(runs);
+    },
+  };
+}
+
 /** What a run was for: the discovery of a candidate, a control, the mutant, or the fresh control that follows it. */
 export type RunKind = 'discovery' | 'control' | 'mutant' | 'recheck';
 

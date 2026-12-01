@@ -20,7 +20,7 @@ import { mutationLots } from './mutation-inventory.js';
 import { requireNativeMutationReport } from './mutation-report.js';
 import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { verifyMutationCatalog } from './mutation-catalog.js';
-import { CucumberRunner, replayAll, recordedRun, sha256 } from './replay.js';
+import { CucumberRunner, replayAll, runRecorder, sha256 } from './replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { Workspace } from './workspace.js';
 
@@ -147,7 +147,15 @@ export async function runHostedGate(
       const work = workspace.path(replay.work);
       workspace.remove(work);
       const timings: { file: string; id: string; status: string; elapsedMs: number }[] = [];
-      const runs: ReturnType<typeof recordedRun>[] = [];
+      // The receipt of timings is rewritten as each mutant and each run ends: a lane that throws or is cut off by its
+      // job still leaves what it measured. Recorded, never judged.
+      const save = (runs: readonly object[]) =>
+        workspace.write(
+          timingReceipt(lane),
+          jsonText({ producer, manifest: manifestHash, report: nativeHash, mutants: timings, runs }),
+        );
+      const recorder = runRecorder(save);
+      save(recorder.runs);
       const entries = await replayAll(
         cases,
         workspace,
@@ -157,16 +165,10 @@ export async function runHostedGate(
           discoverRuntimeErrors: true,
           onTiming: ({ file, id, status }, elapsedMs) => {
             timings.push({ file, id, status, elapsedMs: Math.round(elapsedMs) });
+            save(recorder.runs);
           },
-          // What each run of the suite cost, for the next refresh of replay-limit.json; nothing reads it to judge.
-          onRun: (run) => {
-            runs.push(recordedRun(run));
-          },
+          onRun: recorder.onRun,
         },
-      );
-      workspace.write(
-        timingReceipt(lane),
-        jsonText({ producer, manifest: manifestHash, report: nativeHash, mutants: timings, runs }),
       );
       workspace.write(
         receipt(lane),

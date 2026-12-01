@@ -5,7 +5,13 @@ import type { MutantRecord } from '../../src/domain/mutation.js';
 import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
 import { limitAlarm, projectedRunMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
 import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
-import { replayAll, type ReplayRun, type Runner, type Timed } from '../../src/infrastructure/replay.js';
+import {
+  replayAll,
+  runRecorder,
+  type ReplayRun,
+  type Runner,
+  type Timed,
+} from '../../src/infrastructure/replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
 import { command } from './hosted.js';
 import { replayLimitFixture } from './replay-limit-fixture.js';
@@ -82,7 +88,7 @@ Then('the replay limit file names the runs it was measured on', function () {
   const { provenance } = committed(this) as { provenance: { runs: string[] } };
   assert.deepEqual(
     provenance.runs.map((run) => run.replace('https://github.com/cdeust/architect-os/actions/runs/', '')),
-    ['46603466474', '46237703360', '46214667612', '46210325073'],
+    ['46603466474', '46237703360', '46214667612', '46210325073', '46652668637'],
   );
 });
 
@@ -338,11 +344,11 @@ Then('the replay reports each run it starts, as it ended, and only those', async
 });
 
 Then(
-  'the local replay records every run it started beside its record, and the record is the same',
+  'the local replay records every run it started beside its record, both naming the same report',
   function () {
     const repo = repository(this);
     const record = JSON.parse(repo.read('reports/mutation/replay.json')) as { report: string };
-    const timings = JSON.parse(repo.read('reports/mutation/timings.json')) as {
+    const timings = JSON.parse(repo.read('reports/mutation/replay-runs.json')) as {
       report: string;
       runs: Record<string, unknown>[];
     };
@@ -370,6 +376,59 @@ Then(
   },
 );
 
-Then('a refused local replay leaves no receipt of timings', function () {
-  assert.equal(repository(this).exists('reports/mutation/timings.json'), false);
+Then('a refused local replay leaves no receipt of runs', function () {
+  assert.equal(repository(this).exists('reports/mutation/replay-runs.json'), false);
+});
+
+// The receipt of an earlier replay, which a replay that is refused must not leave behind and one that runs must replace.
+Given('the gate repository holds the receipt of runs of an earlier replay', function () {
+  const repo = repository(this);
+  repo.write('reports/mutation/replay-runs.json', '{"report":"stale","runs":[]}\n');
+  assert.equal(repo.exists('reports/mutation/replay-runs.json'), true);
+});
+
+Then('a replay that throws after two runs leaves the receipt of those runs', async function () {
+  const repo = repository(this);
+  const file = 'src/thrown.mjs';
+  const source = 'export const original = true;\n';
+  repo.write(file, source);
+  const location = 'specs/thrown.feature:4';
+  const make = (id: string): ReplayCase => ({
+    file,
+    source,
+    mutated: 'export const original = false;\n',
+    tests: [location],
+    fallback: [],
+    problem: null,
+    mutant: { id, status: 'Survived' } as MutantRecord,
+    expectation: { survives: true },
+  });
+  let calls = 0;
+  const runner: Runner = {
+    async run() {
+      calls++;
+      if (calls === 3) throw new Error('the replay stops here');
+      return { result: passed, ms: 40 + calls };
+    },
+  };
+  const written: string[] = [];
+  const recorder = runRecorder((runs) => written.push(JSON.stringify(runs)));
+  await assert.rejects(
+    replayAll([make('a'), make('b'), make('c')], repo.workspace(), runner, 20_000, { onRun: recorder.onRun }),
+    /the replay stops here/,
+  );
+  const run = (id: string, elapsedMs: number) => ({
+    file,
+    id,
+    kind: 'mutant',
+    scenarios: 1,
+    limitMs: 20_000,
+    timedOut: false,
+    elapsedMs,
+  });
+  assert.deepEqual(
+    written.map((text) => JSON.parse(text)),
+    [[run('a', 41)], [run('a', 41), run('b', 42)]],
+  );
+  assert.equal(repo.read(file), source);
 });
