@@ -70,14 +70,18 @@ export function runStepCost(deps: StepCostDependencies): number {
     if (pass === undefined) return refuse(`STEP_COST_RECORD_REFUSED ${name}`);
     passes.push(pass);
   }
-  const file = tree.entries.find(({ path, regular }) => regular && path === ERROR_BASE_PATH);
-  if (file === undefined) return refuse('STEP_COST_ERRORS_UNREADABLE');
-  let base: ReturnType<typeof readErrorBase>;
+  let text: string;
   try {
-    base = readErrorBase(tree.bytes([file])[0]!.toString('utf8'));
+    // Un seul chemin pour une base illisible : absente du commit, ou qui n'y est pas un fichier ordinaire, elle n'a
+    // pas de blob (le lot rend `[]`, et `undefined` n'a pas de texte) ; un lot que git ne rend pas lève de même.
+    const [blob] = tree.bytes(
+      tree.entries.filter(({ path, regular }) => regular && path === ERROR_BASE_PATH),
+    );
+    text = blob!.toString();
   } catch {
     return refuse('STEP_COST_ERRORS_UNREADABLE');
   }
+  const base = readErrorBase(text);
   if (typeof base === 'string') return refuse('STEP_COST_ERRORS_REFUSED');
   const result = costRegister(passes, base.provenance);
   if (!result.ok) return refuse(`${result.code} ${result.step}`);

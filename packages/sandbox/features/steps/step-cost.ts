@@ -22,7 +22,7 @@ import {
   type PublishedPass,
   type ReflectionCost,
 } from '../../src/step-series.js';
-import { gitBytesInFixture, gitInFixture } from '../git-fixture.js';
+import { commitAllInFixture, gitBytesInFixture, gitInFixture } from '../git-fixture.js';
 import { Given, INSTALLED_ROOT, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit } from './pass-repository.js';
 
@@ -333,12 +333,6 @@ function writeStep(root: string, name: string, outcome: string, pass?: object): 
   writeFileSync(join(root, 'steps', name, 'record.json'), recordFile(name, outcome));
 }
 
-/** Commit what the disk holds, the removals included. */
-const commitAll = (root: string, message: string): void => {
-  fixtureGit(root, 'add', '-A');
-  fixtureGit(root, 'commit', '-q', '-m', message);
-};
-
 /** Commit at `path` a link whose blob is `text`: the index entry alone, as git records it; the disk is left as it is. */
 function commitLink(root: string, path: string, text: string): void {
   const blob = gitBytesInFixture(root, ['hash-object', '-w', '--stdin'], Buffer.from(text)).toString().trim();
@@ -362,7 +356,7 @@ function costRepository(world: SandboxWorld, write: (root: string) => void): voi
   write(root);
   mkdirSync(join(root, 'reflection'));
   writeFileSync(join(root, 'reflection', 'errors.json'), BASE);
-  commitAll(root, 'passes');
+  commitAllInFixture(root, 'passes');
 }
 
 Given('a repository whose steps\\/ holds the passes {string}', function (passes: string) {
@@ -419,7 +413,7 @@ Given('that repository is broken with {}', function (defect: string) {
     writeStep(root, 'c', 'passed', { number: 2, after: 'a', record_sha256: 'f'.repeat(64) });
   else if (defect === 'a file steps/x') writeFileSync(join(root, 'steps', 'x'), '');
   else assert.fail(defect);
-  commitAll(root, defect);
+  commitAllInFixture(root, defect);
 });
 
 Given('the cost command has printed the register of that repository', function () {
