@@ -89,7 +89,20 @@ Given(
   },
 );
 
-Then('the filter the project declared never ran', function () {
+// `core.hooksPath=/dev/null` (git-closed.json) empties the hook directory, not the hooks a configuration declares
+// (`hook.<name>.command` and `hook.<name>.event`, git 2.54): `git worktree add` would run this one after its checkout.
+Given(
+  'the external project declares in its Git configuration a hook that runs after a checkout',
+  function () {
+    const repo = stored<string>(this, 'projectRepo');
+    const marker = join(stored<string>(this, 'projectScratch'), 'hook-ran');
+    this.state['projectFilterMarker'] = marker;
+    git(repo, 'config', 'hook.fixture.command', "touch '" + marker + "'");
+    git(repo, 'config', 'hook.fixture.event', 'post-checkout');
+  },
+);
+
+Then('the command the project declared never ran', function () {
   assert.equal(existsSync(stored<string>(this, 'projectFilterMarker')), false);
 });
 

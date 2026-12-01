@@ -36,12 +36,14 @@ function prepare(path, name) {
   require(!bundle, 'project preparation is unavailable in the preview archive');
   const gitEntry = lstatSync(join(repo, '.git'), { throwIfNoEntry: false });
   require(gitEntry?.isDirectory(), 'select the root of a normal Git checkout');
-  const env = machineIndependentGitEnvironment({ GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' });
-  const git = (cwd, args, own = {}, input) =>
-    hostGit('prepare-project', cwd, args, { ...env, ...own }, 60_000, input);
+  // What each call sets for itself goes through machineIndependentGitEnvironment, which refuses a name it fixes.
+  const git = (cwd, args, own = {}, input) => {
+    const env = { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', ...own };
+    return hostGit('prepare-project', cwd, args, machineIndependentGitEnvironment(env), 60_000, input);
+  };
   const gitText = (cwd, ...args) => git(cwd, args).toString('utf8').trim();
-  require(gitText(repo, 'rev-parse', '--show-toplevel') ===
-    repo, 'Git must resolve to the selected checkout');
+  const toplevel = gitText(repo, 'rev-parse', '--show-toplevel');
+  require(toplevel === repo, 'Git must resolve to the selected checkout');
   // The configuration is read without following its includes: a conditional include (`onbranch:step/**`,
   // `gitdir:**/worktrees/**`) is evaluated against the checkout here, but against the new worktree when
   // `git worktree add` checks the files out, and could declare a filter there. Its presence is refused instead.
@@ -53,6 +55,10 @@ function prepare(path, name) {
   require(!includes, 'a checkout with Git include directives must be provisioned explicitly');
   const filters = configKeys.some((key) => key.startsWith('filter.'));
   require(!filters, 'a checkout with Git filters must be provisioned explicitly');
+  // `core.hooksPath=/dev/null` empties the hook directory only: a hook the configuration declares
+  // (`hook.<name>.command`) would still run after the checkout of `git worktree add`.
+  const hooks = configKeys.some((key) => key.startsWith('hook.'));
+  require(!hooks, 'a checkout with Git hooks in its configuration must be provisioned explicitly');
   const partial = configKeys.some((key) => /^extensions\.partialclone$|^remote\..+\.promisor$/.test(key));
   require(!partial, 'use a complete local Git clone');
   const branch = 'step/' + name;
@@ -61,9 +67,8 @@ function prepare(path, name) {
   require(!existing, 'the Step branch already exists');
   const base = gitText(repo, 'rev-parse', '--verify', 'HEAD^{commit}');
   require(/^[a-f0-9]{40}$/.test(base), 'the checkout must have a SHA-1 commit');
-  require(!containsGitlink(
-    git(repo, ['ls-tree', '-r', '-z', base]),
-  ), 'Git submodules are not supported by Step');
+  const gitlink = containsGitlink(git(repo, ['ls-tree', '-r', '-z', base]));
+  require(!gitlink, 'Git submodules are not supported by Step');
   require(!gitText(repo, 'ls-tree', base, '--', '.claude/worktrees'), 'the worktree directory is tracked');
   const reflection = gitText(repo, 'ls-tree', base, '--', 'reflection');
   require(!reflection || reflection.startsWith('040000 tree '), 'reflection is not a tracked directory');
