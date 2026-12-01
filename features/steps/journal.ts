@@ -6,7 +6,7 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 // The journal of the design is its dated record: other documents, and people outside the repository, cite its sections
 // by number. Once, a commit rewrote the file with its new section alone and the gate was green (journal, §58): nothing
 // read the file. These steps do. docs/design/journal.md is closed at the section the feature names; each later section
-// is its own file of docs/design/journal/, so that two pull requests never write the same file (journal, §144).
+// is its own file of docs/design/journal/, so that two pull requests never write the same file (journal, §145).
 
 const TITLE = '# Journal de conception, plateforme v3 sous srt';
 const DIRECTORY = 'docs/design/journal';
@@ -18,6 +18,9 @@ type Journal = { closed: string; sections: SectionFile[] };
 /** `<number>-<slug>.md`: a number without a leading zero, a slug of lower-case words joined by hyphens. */
 const SECTION_NAME = /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const HEADING = /^## (\d+)\. /gm;
+/** The end of a title, dated as the sections of the closed file are: `(1er décembre 2026)`, `(29 novembre 2026)`. */
+const DATED =
+  /\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\)$/;
 
 const numbersOf = (text: string): number[] => [...text.matchAll(HEADING)].map((match) => Number(match[1]));
 
@@ -45,6 +48,8 @@ function sectionDefectOf(section: SectionFile, closedAt: number): string | numbe
   if (Number(heading[1]) !== number)
     return 'a section file is headed with another number than the one of its name';
   if (numbersOf(section.text).length > 1) return 'a section file holds more than one numbered section';
+  if (!DATED.test(section.text.slice(0, section.text.indexOf('\n'))))
+    return 'a section file is not dated at the end of its title, (<day> <month> <year>)';
   return number;
 }
 
@@ -118,9 +123,11 @@ const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = 
     section,
     { name: `${section.number}-une-autre-section.md`, text: section.text },
   ]),
-  'its first section file renumbered 143': firstAs(({ name, text, number }, closedAt) => [
-    { name: `${closedAt}-${slugOf(name)}`, text: text.replace(`## ${number}. `, `## ${closedAt}. `) },
-  ]),
+  'its first section file renumbered as the last closed section': firstAs(
+    ({ name, text, number }, closedAt) => [
+      { name: `${closedAt}-${slugOf(name)}`, text: text.replace(`## ${number}. `, `## ${closedAt}. `) },
+    ],
+  ),
   'its first section file named without its number': firstAs(({ name, text }) => [
     { name: slugOf(name), text },
   ]),
@@ -129,6 +136,9 @@ const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = 
   ]),
   'its first section file with a second numbered section': firstAs(({ name, text, number }) => [
     { name, text: `${text}\n## ${number + 1}. Une seconde section\n\nTexte.\n` },
+  ]),
+  'its first section file with an undated title': firstAs(({ name, text }) => [
+    { name, text: text.replace(/ \([^)\n]*\)\n/, '\n') },
   ]),
   'its first section file without its heading': firstAs(({ name, text }) => [
     { name, text: text.slice(text.indexOf('\n') + 1) },

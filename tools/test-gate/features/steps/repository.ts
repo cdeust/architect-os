@@ -272,6 +272,19 @@ Given('the gate configuration reads:', function (text: string) {
   repository(this).write(CONFIG_PATH, text);
 });
 
+/** The configuration of the repository, with its `sealed` paths (rule 8) set to the list. */
+Given('the gate configuration seals {string}', function (list: string) {
+  const repo = repository(this);
+  repo.write(CONFIG_PATH, JSON.stringify({ ...JSON.parse(repo.read(CONFIG_PATH)), sealed: names(list) }));
+});
+
+/** The configuration of the repository without its key `sealed`: rule 8 judges nothing. */
+Given('the gate configuration seals no path', function () {
+  const repo = repository(this);
+  const { sealed: _, ...config } = JSON.parse(repo.read(CONFIG_PATH)) as Record<string, unknown>;
+  repo.write(CONFIG_PATH, JSON.stringify(config));
+});
+
 Given('the gate configuration is absent', function () {
   repository(this).remove(CONFIG_PATH);
 });

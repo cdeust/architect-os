@@ -28,6 +28,18 @@ export const GateConfigSchema = z.strictObject({
     ),
   /** The mutation debt registry (rule 6), relative to the repository root. */
   debt: Path,
+  /**
+   * Rule 8 (src/domain/sealed.ts): files, or directories and every file under them, whose files the first parent
+   * records are never changed, renamed nor removed; new files are accepted. Paths of the repository, from its root.
+   */
+  sealed: z
+    .array(
+      Path.refine(
+        (path) => !path.startsWith('/') && !path.endsWith('/'),
+        'a path without a slash at either end',
+      ),
+    )
+    .optional(),
   /** Rule 7: the module whose mutants have a known status, and the status of every mutant of each function. */
   canary: z
     .strictObject({

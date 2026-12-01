@@ -29,6 +29,8 @@ export interface GateInputs {
   readonly staticParent: readonly string[];
   readonly run: CucumberRun | ReadFailure;
   readonly base: BaseInput;
+  /** Rule 8 (src/domain/sealed.ts): the sealed files the first parent records and the working tree changed. */
+  readonly sealed: readonly Violation[];
   /** null when the job runs no mutation. */
   readonly mutation: {
     readonly perimeter: Perimeter;
@@ -113,6 +115,7 @@ export function evaluate(inputs: GateInputs): Verdict {
     ...count.violations,
     ...(mutation?.violations ?? []),
     ...control,
+    ...inputs.sealed,
   ];
   return {
     job: inputs.job,
