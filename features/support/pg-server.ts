@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -34,8 +34,10 @@ function binaryDirectory(): string {
 }
 
 /**
- * Starts a disposable server and binds its lifetime to `owner` (default: this process): a detached watchdog stops
- * the server and removes its directory as soon as `owner` is gone, however it died (SIGKILL included).
+ * Starts a disposable server and binds its lifetime to `owner` (default: this process): a watchdog stops the server
+ * and removes its directory as soon as `owner` is gone, however it died: SIGKILL, with every process that descends
+ * from it and with its group included (./pg-watchdog.mjs). The watchdog is started before the server, and it has left
+ * the descendants of this process when its launcher returns: a server is never started before its watchdog.
  */
 export async function startServer(owner: number = process.pid): Promise<Server> {
   const binDir = binaryDirectory();
@@ -47,6 +49,9 @@ export async function startServer(owner: number = process.pid): Promise<Server> 
   const data = join(dir, 'data');
   const user = userInfo().username;
   try {
+    await run(process.execPath, [WATCHDOG, 'launch', String(owner), bin('pg_ctl'), data, dir], {
+      env: PG_ENV,
+    });
     // Local connections only, trusted: no TCP socket is ever opened (listen_addresses='').
     await run(bin('initdb'), ['-D', data, '-U', user, '--auth=trust', '-E', 'UTF8', '--no-locale'], {
       env: PG_ENV,
@@ -69,11 +74,6 @@ export async function startServer(owner: number = process.pid): Promise<Server> 
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
-  spawn(process.execPath, [WATCHDOG, String(owner), bin('pg_ctl'), data, dir], {
-    detached: true,
-    stdio: 'ignore',
-    env: PG_ENV,
-  }).unref();
   return { dir, socketDir: dir, bin, user };
 }
 
