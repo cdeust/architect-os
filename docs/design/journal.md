@@ -5309,7 +5309,7 @@ Laquelle des deux a joué sur ce poste n'est pas établi : il faudrait lire l'en
 
 **Trois piliers.** Recherche : l'état de départ revérifié (`check` rend les trois spécimens `owed`, code 1), les lignes `owed` recalculées par le code avant d'en ajouter une, une variable à la fois (la vérification, la dérivation, l'émetteur, le spécimen), les échecs consignés (un schéma reformaté d'une espace ne périme pas le spécimen des entrées : c'est voulu, la session reçoit le JSON compact). SSDLC : STRIDE ci-dessus avant le code ; frontière tenue par la règle d'import existante, sans nouvel importateur ; aucune dépendance ajoutée ; attaques au bord de la commande ; mutation sur les lignes changées par la porte. Opérationnel : aucun réseau, aucun identifiant lu ; le dossier d'autorité de chaque scénario est sous un dossier personnel de scénario ; IRB sans objet, aucune donnée humaine.
 
-## 141. Un seul lieu d'écriture : fin d'exécution, flux bornés et masqués, publication d'un seul geste, durées de garde (1er décembre 2026)
+## 142. Un seul lieu d'écriture : fin d'exécution, flux bornés et masqués, publication d'un seul geste, durées de garde (1er décembre 2026)
 
 La tranche (3) de la conception (`orchestration-fable-5-2.md` §14) est construite, et la mesure de (4) commence.
 
