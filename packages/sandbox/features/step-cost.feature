@@ -3,7 +3,7 @@ Feature: the cost of an accepted Step, from the published records
   follows and the sha256 of its record.json. A series is a first pass and the linked passes after it; it is accepted
   when its last pass passed. Its cost is every session of every pass, and every reflection made on one of them. An
   unknown cost makes every sum it enters unknown, never zero. `npm run step:cost` prints the register of the committed
-  records and writes nothing (journal §141).
+  records and writes nothing (journal §143).
 
   Rule: a series sums every pass until the accepted one
 

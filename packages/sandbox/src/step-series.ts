@@ -1,4 +1,4 @@
-// Le coût d'une étape acceptée (docs/design/orchestration-fable-5-2.md, §14 ; journal §141) : une étape refusée repart
+// Le coût d'une étape acceptée (docs/design/orchestration-fable-5-2.md, §14 ; journal §143) : une étape refusée repart
 // par `npm run step:next`, qui écrit dans le `step.json` de la passe suivante l'étape qu'elle suit et l'empreinte de son
 // `record.json` (`pass`). Une série est une première passe et les passes liées qui la suivent ; elle est acceptée quand
 // sa dernière passe est passée. Son coût est la somme de chaque session de chaque passe, et de chaque réflexion faite sur

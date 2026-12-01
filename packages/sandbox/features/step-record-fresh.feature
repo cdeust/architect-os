@@ -249,7 +249,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the published record field "sessions.0.costByModel" is {"claude-haiku-4-5":0.0070908,"claude-sonnet-5-5":0.07}
     And the published record field "sessions.0.costByModel" has its keys in the order "claude-haiku-4-5 claude-sonnet-5-5"
 
-  # expected because: journal §141: each session records the tokens of each model of its stream, split as the prompt is (input, written to the cache, read from it) and output, and the share of its prompt read from the cache
+  # expected because: journal §143: each session records the tokens of each model of its stream, split as the prompt is (input, written to the cache, read from it) and output, and the share of its prompt read from the cache
   Scenario: a build that read from the cache records the tokens of each model and the share of its prompt read from the cache
     Given a step folder
     And the step folder holds a step.json with a build and the reviews "quality=claude-sonnet-5-5"
@@ -263,7 +263,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the published record field "sessions.1.cacheReadShare" is 0
     And the published record is accepted by the schema
 
-  # expected because: journal §141: a model whose stream does not give its counts has unknown tokens, and the share of the session is unknown, never zero
+  # expected because: journal §143: a model whose stream does not give its counts has unknown tokens, and the share of the session is unknown, never zero
   Scenario: a build whose stream gives the tokens of one model and not of the other records them unknown, and no share
     Given a step folder
     And the step folder holds a step.json with a build and "no review"
