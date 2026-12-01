@@ -160,6 +160,7 @@ const config = {
   feature_description: '  Plan delivery.  ',
   plan_step: 'draft-2',
   session_limit_seconds: 600,
+  verdict_cap: 30,
   drafter: { route, account: 'drafter', billing: 'subscription', quota: 2 },
   reviewer: {
     route: { provider: 'google', model: 'gemini-2' },
@@ -192,6 +193,16 @@ Then('a Spec request without a session limit is rejected', function () {
   const { session_limit_seconds: _limit, ...request } = config;
   assert.equal(specPlanningConfig.safeParse(request).success, false);
   assert.equal(specPlanningConfig.safeParse({ ...config, session_limit_seconds: 1.5 }).success, false);
+});
+
+Then('a Spec request takes a verdict cap of {float} as {string}', function (cap: number, outcome: string) {
+  assert.equal(specPlanningConfig.safeParse({ ...config, verdict_cap: cap }).success, outcome === 'accepted');
+});
+
+Then('a Spec request without a verdict cap is rejected', function () {
+  const { verdict_cap: _cap, ...request } = config;
+  assert.equal(specPlanningConfig.safeParse(request).success, false);
+  assert.equal(specPlanningConfig.safeParse({ ...config, verdict_cap: '30' }).success, false);
 });
 
 Then('a Spec request rejects field {string} with value {string}', function (field: string, value: string) {

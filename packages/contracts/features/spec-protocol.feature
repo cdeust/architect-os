@@ -153,6 +153,21 @@ Feature: Spec planning host wire protocol
   Scenario: A planning request names its session limit as a whole number of seconds
     Then a Spec request without a session limit is rejected
 
+  Scenario Outline: Bound the verdicts of a planning review
+    Then a Spec request takes a verdict cap of <cap> as "<outcome>"
+
+    Examples:
+      | cap              | outcome  |
+      | -1               | rejected |
+      | 0                | rejected |
+      | 1                | accepted |
+      | 1.5              | rejected |
+      | 9007199254740991 | accepted |
+      | 9007199254740992 | rejected |
+
+  Scenario: A planning request names its verdict cap, with no default
+    Then a Spec request without a verdict cap is rejected
+
   Scenario Outline: Decode the same exclusive native outcome in a journal and a submitted response
     Then the Spec wire result and persisted receipts both reject the "<case>" native outcome
 

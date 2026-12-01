@@ -94,6 +94,13 @@ export const specPlanningConfig = z
     request_size: z.enum(['tiny', 'standard']).optional(),
     /** How long one model session of the run may last, in whole seconds: the operator's bound, required, no default. */
     session_limit_seconds: z.number().int().positive(),
+    /**
+     * How many judge verdicts the producer's self-check may ask for, the operator's bound: a positive whole number,
+     * required, no default. A reviewed planning run judges every claim and never samples, so more claims stop it; the
+     * verdicts travel in batched judge sessions, which `quota` counts. Spec's `PlanningRequestSchema.verdict_cap`,
+     * given to the bundle as `PRD_GEN_PLAN_VERDICT_CAP`.
+     */
+    verdict_cap: z.number().int().positive().safe(),
     drafter: authority,
     reviewer: authority,
     panel_reviewer: authority.optional(),

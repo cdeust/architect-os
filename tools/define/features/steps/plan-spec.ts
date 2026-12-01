@@ -48,6 +48,7 @@ function pluginRoot(world: World) {
     feature_description: 'Test a planning run',
     plan_step: 'delivery',
     session_limit_seconds: 600,
+    verdict_cap: 30,
     drafter: account('openai', 'fixture-author'),
     reviewer: account('google', 'fixture-reviewer'),
   };

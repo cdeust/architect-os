@@ -43,6 +43,7 @@ export function fixture() {
     feature_description: 'Bind evidence',
     plan_step: 'audit',
     session_limit_seconds: 600,
+    verdict_cap: 30,
     drafter: account(author),
     reviewer: account(reviewer),
   });
