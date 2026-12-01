@@ -2,8 +2,8 @@ Feature: the cost of an accepted Step, from the published records
   A refused Step starts again through `npm run step:next`, which writes in the step.json of the next pass the Step it
   follows and the sha256 of its record.json. A series is a first pass and the linked passes after it; it is accepted
   when its last pass passed. Its cost is every session of every pass, and every reflection made on one of them. An
-  unknown cost makes every sum it enters unknown, never zero. `npm run step:cost` prints the register of the committed
-  records and writes nothing (journal §143).
+  unknown cost makes every sum it enters unknown, never zero. `npm run step:cost` prints the register of the records
+  the commit of HEAD holds, read through packages/sandbox/src/committed-tree.ts, and writes nothing (journal §143).
 
   Rule: a series sums every pass until the accepted one
 
@@ -127,7 +127,7 @@ Feature: the cost of an accepted Step, from the published records
       When the cost register is computed
       Then the cost register is refused with "STEP_COST_PASS_FORK" for the step "c"
 
-  Rule: `npm run step:cost` reads the committed folders and the base of errors, prints one JSON line and writes nothing
+  Rule: `npm run step:cost` reads the step folders and the base of errors the commit of HEAD records, never the disk nor the index, prints one JSON line and writes nothing
 
     Scenario: the records published by 19 November 2026 give the reference of journal §129: $4.44 per accepted Step
       Given the committed folders of steps/ started before "2026-11-20T00:00:00.000Z"
@@ -149,17 +149,10 @@ Feature: the cost of an accepted Step, from the published records
       Then the cost command exits with 0 and writes nothing on its error output
       And the printed register has 2 records, 1 accepted series and 1 open series
 
-    Scenario: a file beside the step folders is not a step
-      Given a repository whose steps/ holds the passes "a=passed"
-      And that repository holds the file "steps/.DS_Store"
+    Scenario: of two refused folders, the one named first is named, whatever the order of git
+      Given a repository whose commit holds the folders "a a-b", each without its record
       When I run the cost command in that repository with the arguments "<root>"
-      Then the cost command exits with 0 and writes nothing on its error output
-      And the printed register has 1 records, 1 accepted series and 0 open series
-
-    Scenario: of two refused folders, the one named first is named, whatever the order of the disk
-      Given folders of steps/ read in the order "c b", both without their record
-      When I run the cost command on those folders
-      Then the cost command exits with 2, prints nothing and writes on its error output "architect-os step:cost: STEP_COST_RECORD_REFUSED b"
+      Then the cost command exits with 2, prints nothing and writes on its error output "architect-os step:cost: STEP_COST_RECORD_REFUSED a"
 
     Scenario Outline: refused, nothing printed: <case>
       Given a repository whose steps/ holds the passes "a=refused b=passed"
@@ -171,14 +164,36 @@ Feature: the cost of an accepted Step, from the published records
         | case                         | defect                                 | arguments   | error                                                           |
         | two arguments                | nothing                                | <root> <root> | architect-os step:cost: usage: step:cost [<absolute repository root>] |
         | a relative root              | nothing                                | steps       | architect-os step:cost: usage: step:cost [<absolute repository root>] |
+        | no repository                | no repository                          | <root>      | architect-os step:cost: STEP_COST_STEPS_UNREADABLE              |
         | no steps/                    | steps/ removed                         | <root>      | architect-os step:cost: STEP_COST_STEPS_UNREADABLE              |
+        | no steps/ in the commit      | steps/ removed from the commit alone   | <root>      | architect-os step:cost: STEP_COST_STEPS_UNREADABLE              |
         | a folder without its record  | steps/b/record.json removed            | <root>      | architect-os step:cost: STEP_COST_RECORD_REFUSED b              |
         | a folder without its step    | steps/b/step.json removed              | <root>      | architect-os step:cost: STEP_COST_RECORD_REFUSED b              |
         | a record that is not JSON    | steps/b/record.json replaced by "{"    | <root>      | architect-os step:cost: STEP_COST_RECORD_REFUSED b              |
         | a record the schema refuses  | steps/b/record.json replaced by "{}"   | <root>      | architect-os step:cost: STEP_COST_RECORD_REFUSED b              |
         | a step file the schema refuses | steps/b/step.json replaced by "{}"   | <root>      | architect-os step:cost: STEP_COST_RECORD_REFUSED b              |
         | a record of another step     | the record of a copied into steps/b    | <root>      | architect-os step:cost: STEP_COST_RECORD_REFUSED b              |
+        | a file directly in steps/    | a file steps/x                         | <root>      | architect-os step:cost: STEP_COST_RECORD_REFUSED x              |
+        | a record committed as a link | steps/b/record.json as a link whose blob is a valid record | <root> | architect-os step:cost: STEP_COST_RECORD_REFUSED b |
         | no base of errors            | reflection/errors.json removed         | <root>      | architect-os step:cost: STEP_COST_ERRORS_UNREADABLE             |
+        | a base committed as a link   | reflection/errors.json as a link whose blob is a valid base | <root> | architect-os step:cost: STEP_COST_ERRORS_UNREADABLE |
         | a base of errors refused     | reflection/errors.json replaced by "{}" | <root>     | architect-os step:cost: STEP_COST_ERRORS_REFUSED                |
         | a pass with a broken link    | a pass c after a citing another record | <root>      | architect-os step:cost: STEP_COST_PASS_MISMATCH c               |
         | a record that is not UTF-8   | steps/b/record.json replaced by bytes ff | <root>    | architect-os step:cost: STEP_COST_STEPS_UNREADABLE              |
+
+    Scenario Outline: what the disk holds beside the commit does not enter the register: <case>
+      Given a repository whose steps/ holds the passes "a=refused b=passed"
+      And the cost command has printed the register of that repository
+      When that repository then has <state>, not committed
+      And I run the cost command in that repository with the arguments "<root>"
+      Then the cost command prints the same register again, exits with 0 and writes nothing on its error output
+
+      Examples:
+        | case                                 | state                                                            |
+        | a staging folder of a publication    | a folder steps/.c.publishing-Ab12Cd holding a step.json alone     |
+        | an untracked folder of a valid pass  | a folder steps/c holding a passed pass                           |
+        | an untracked file in steps/          | a file steps/.DS_Store                                           |
+        | a record rewritten on the disk       | steps/b/record.json rewritten as a refused record                |
+        | steps/ removed from the disk         | steps/ removed                                                   |
+        | a folder of a valid pass, staged     | a folder steps/c holding a passed pass, staged                   |
+        | the base of errors rewritten         | reflection/errors.json rewritten as "{}"                         |

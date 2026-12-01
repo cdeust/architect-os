@@ -4,7 +4,6 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -14,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { After, type DataTable } from '@cucumber/cucumber';
+import { committedSteps } from '../../src/committed-tree.js';
 import { runStepCost, stepCostDependencies, type StepCostDependencies } from '../../src/step-cost-tool.js';
 import {
   costRegister,
@@ -22,7 +22,9 @@ import {
   type PublishedPass,
   type ReflectionCost,
 } from '../../src/step-series.js';
-import { Given, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { gitBytesInFixture, gitInFixture } from '../git-fixture.js';
+import { Given, INSTALLED_ROOT, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { fixtureGit } from './pass-repository.js';
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -140,7 +142,7 @@ Then(
   },
 );
 
-// --- the command, on the committed folders and on temporary repositories --------------------------------------------
+// --- the command, on the commit of the installed checkout and on temporary repositories ------------------------------
 
 interface CostRun {
   deps: StepCostDependencies;
@@ -161,16 +163,28 @@ function costRun(argv: readonly string[], cwd: string): CostRun {
   return { deps, stdout, stderr };
 }
 
+// The commit of the installed checkout: Stryker's copy of the sources has no git history.
 Given('the committed folders of steps\\/ started before {string}', function (before: string) {
-  const run = costRun([ROOT], ROOT);
-  const all = run.deps.readSteps;
-  const readSteps: StepCostDependencies['readSteps'] = (root) =>
-    all(root).filter(({ record }) => (JSON.parse(record!) as { startedAt: string }).startedAt < before);
-  this.state['costRun'] = { ...run, deps: { ...run.deps, readSteps } };
+  const run = costRun([INSTALLED_ROOT], INSTALLED_ROOT);
+  const all = run.deps.committed;
+  // The tree of the commit without the folders of the steps started from `before` on.
+  const committed: StepCostDependencies['committed'] = (root) => {
+    const tree = all(root);
+    const late = new Set(
+      committedSteps(tree)
+        .filter(({ record }) => (JSON.parse(record!) as { startedAt: string }).startedAt >= before)
+        .map(({ name }) => name),
+    );
+    const entries = tree.entries.filter(
+      ({ path }) => !(path.startsWith('steps/') && late.has(path.split('/')[1]!)),
+    );
+    return { entries, bytes: (chosen) => tree.bytes(chosen) };
+  };
+  this.state['costRun'] = { ...run, deps: { ...run.deps, committed } };
 });
 
 Given('the committed folders of steps\\/', function () {
-  this.state['costRun'] = costRun([ROOT], ROOT);
+  this.state['costRun'] = costRun([INSTALLED_ROOT], INSTALLED_ROOT);
 });
 
 When('I run the cost register of the repository', function () {
@@ -236,9 +250,12 @@ Then(
   'the printed register holds every committed step once, and its sums are those of their sessions and reflections',
   function () {
     const got = printed(this);
-    const names = readdirSync(join(ROOT, 'steps'), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map(({ name }) => name)
+    // What the commit of HEAD holds, by the git of the scenario, never by the reader under test.
+    const show = (path: string): string => gitInFixture(INSTALLED_ROOT, ['show', `HEAD:${path}`]);
+    const names = gitInFixture(INSTALLED_ROOT, ['ls-tree', '-d', '--name-only', 'HEAD', 'steps/'])
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((path) => path.slice('steps/'.length))
       .sort();
     assert.deepEqual(got.series.flatMap(({ steps }) => steps).sort(), names);
     // An unknown cost (an OpenAI build, a session without a result) makes the total unknown: `null`, as the command says.
@@ -248,14 +265,14 @@ Then(
       total = total === null || cost === null ? null : total + cost;
     };
     for (const name of names) {
-      const record = JSON.parse(readFileSync(join(ROOT, 'steps', name, 'record.json'), 'utf8')) as {
+      const record = JSON.parse(show(`steps/${name}/record.json`)) as {
         outcome: string;
         sessions: { costUsd: number | null }[];
       };
       if (record.outcome === 'passed') passed += 1;
       for (const { costUsd } of record.sessions) add(costUsd);
     }
-    const base = JSON.parse(readFileSync(join(ROOT, 'reflection', 'errors.json'), 'utf8')) as {
+    const base = JSON.parse(show('reflection/errors.json')) as {
       provenance: { costUsd: number | null }[];
     };
     for (const { costUsd } of base.provenance) add(costUsd);
@@ -316,34 +333,82 @@ function writeStep(root: string, name: string, outcome: string, pass?: object): 
   writeFileSync(join(root, 'steps', name, 'record.json'), recordFile(name, outcome));
 }
 
+/** Commit what the disk holds, the removals included. */
+const commitAll = (root: string, message: string): void => {
+  fixtureGit(root, 'add', '-A');
+  fixtureGit(root, 'commit', '-q', '-m', message);
+};
+
+/** Commit at `path` a link whose blob is `text`: the index entry alone, as git records it; the disk is left as it is. */
+function commitLink(root: string, path: string, text: string): void {
+  const blob = gitBytesInFixture(root, ['hash-object', '-w', '--stdin'], Buffer.from(text)).toString().trim();
+  fixtureGit(root, 'update-index', '--cacheinfo', `120000,${blob},${path}`);
+  fixtureGit(root, 'commit', '-q', '-m', `${path} as a link`);
+}
+
 After(function (this: SandboxWorld) {
   const root = this.state['costRoot'] as string | undefined;
   if (root !== undefined) rmSync(root, { recursive: true, force: true });
 });
 
-Given('a repository whose steps\\/ holds the passes {string}', function (passes: string) {
+/** The base of errors of the checkout, the one a temporary repository commits. */
+const BASE = readFileSync(join(ROOT, 'reflection', 'errors.json'), 'utf8');
+
+/** A repository whose one commit holds the passes and the base of errors of the checkout. */
+function costRepository(world: SandboxWorld, write: (root: string) => void): void {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-cost-')));
-  this.state['costRoot'] = root;
-  for (const pair of passes.split(' ')) {
-    const [name, outcome] = pair.split('=') as [string, string];
-    writeStep(root, name, outcome);
-  }
+  world.state['costRoot'] = root;
+  fixtureGit(root, 'init', '-q');
+  write(root);
   mkdirSync(join(root, 'reflection'));
-  writeFileSync(
-    join(root, 'reflection', 'errors.json'),
-    readFileSync(join(ROOT, 'reflection', 'errors.json'), 'utf8'),
-  );
+  writeFileSync(join(root, 'reflection', 'errors.json'), BASE);
+  commitAll(root, 'passes');
+}
+
+Given('a repository whose steps\\/ holds the passes {string}', function (passes: string) {
+  costRepository(this, (root) => {
+    for (const pair of passes.split(' ')) {
+      const [name, outcome] = pair.split('=') as [string, string];
+      writeStep(root, name, outcome);
+    }
+  });
 });
 
-Given('that repository holds the file {string}', function (file: string) {
-  writeFileSync(join(stored<string>(this, 'costRoot'), file), '');
-});
+Given(
+  'a repository whose commit holds the folders {string}, each without its record',
+  function (folders: string) {
+    costRepository(this, (root) => {
+      for (const name of folders.split(' ')) {
+        mkdirSync(join(root, 'steps', name), { recursive: true });
+        writeFileSync(join(root, 'steps', name, 'step.json'), stepFile());
+      }
+    });
+  },
+);
 
+/** A defect, committed: what the disk then holds is the commit, except where the defect says otherwise. */
 Given('that repository is broken with {}', function (defect: string) {
   const root = stored<string>(this, 'costRoot');
   const replaced = /^(.+) replaced by "(.*)"$/.exec(defect);
-  if (defect === 'nothing') return;
   const bytes = /^(.+) replaced by bytes ([0-9a-f]+)$/.exec(defect);
+  if (defect === 'nothing') return;
+  if (defect === 'no repository') {
+    rmSync(join(root, '.git'), { recursive: true });
+    return;
+  }
+  if (defect === 'steps/ removed from the commit alone') {
+    fixtureGit(root, 'rm', '-r', '-q', '--cached', 'steps');
+    fixtureGit(root, 'commit', '-q', '-m', 'steps/ removed from the commit');
+    return;
+  }
+  if (defect === 'steps/b/record.json as a link whose blob is a valid record') {
+    commitLink(root, 'steps/b/record.json', recordFile('b', 'passed'));
+    return;
+  }
+  if (defect === 'reflection/errors.json as a link whose blob is a valid base') {
+    commitLink(root, 'reflection/errors.json', BASE);
+    return;
+  }
   if (bytes !== null) writeFileSync(join(root, bytes[1]!), Buffer.from(bytes[2]!, 'hex'));
   else if (defect.endsWith(' removed'))
     rmSync(join(root, defect.slice(0, -' removed'.length)), { recursive: true });
@@ -352,18 +417,41 @@ Given('that repository is broken with {}', function (defect: string) {
     copyFileSync(join(root, 'steps', 'a', 'record.json'), join(root, 'steps', 'b', 'record.json'));
   else if (defect === 'a pass c after a citing another record')
     writeStep(root, 'c', 'passed', { number: 2, after: 'a', record_sha256: 'f'.repeat(64) });
+  else if (defect === 'a file steps/x') writeFileSync(join(root, 'steps', 'x'), '');
   else assert.fail(defect);
+  commitAll(root, defect);
 });
 
-Given('folders of steps\\/ read in the order {string}, both without their record', function (order: string) {
-  const run = costRun(['/repository'], '/repository');
-  const readSteps: StepCostDependencies['readSteps'] = () =>
-    order.split(' ').map((name) => ({ name, step: stepFile(), record: undefined }));
-  this.state['costRun'] = { ...run, deps: { ...run.deps, readSteps } };
+Given('the cost command has printed the register of that repository', function () {
+  const root = stored<string>(this, 'costRoot');
+  const run = costRun([root], root);
+  assert.equal(runStepCost(run.deps), 0);
+  this.state['costBefore'] = read(run.stdout);
 });
 
-When('I run the cost command on those folders', function () {
-  this.state['costExit'] = runStepCost(stored<CostRun>(this, 'costRun').deps);
+/** A change of the disk or of the index, never committed. */
+When('that repository then has {}, not committed', function (state: string) {
+  const root = stored<string>(this, 'costRoot');
+  const steps = join(root, 'steps');
+  const changes: Record<string, () => void> = {
+    'a folder steps/.c.publishing-Ab12Cd holding a step.json alone': () => {
+      mkdirSync(join(steps, '.c.publishing-Ab12Cd'));
+      writeFileSync(join(steps, '.c.publishing-Ab12Cd', 'step.json'), stepFile());
+    },
+    'a folder steps/c holding a passed pass': () => writeStep(root, 'c', 'passed'),
+    'a file steps/.DS_Store': () => writeFileSync(join(steps, '.DS_Store'), ''),
+    'steps/b/record.json rewritten as a refused record': () =>
+      writeFileSync(join(steps, 'b', 'record.json'), recordFile('b', 'refused')),
+    'steps/ removed': () => rmSync(steps, { recursive: true }),
+    'a folder steps/c holding a passed pass, staged': () => {
+      writeStep(root, 'c', 'passed');
+      fixtureGit(root, 'add', 'steps/c');
+    },
+    'reflection/errors.json rewritten as "{}"': () =>
+      writeFileSync(join(root, 'reflection', 'errors.json'), '{}'),
+  };
+  assert.ok(changes[state], state);
+  changes[state]!();
 });
 
 When('I run the cost command in that repository with the arguments {string}', function (given: string) {
@@ -373,6 +461,18 @@ When('I run the cost command in that repository with the arguments {string}', fu
   this.state['costRun'] = run;
   this.state['costExit'] = runStepCost(run.deps);
 });
+
+Then(
+  'the cost command prints the same register again, exits with 0 and writes nothing on its error output',
+  function () {
+    const run = stored<CostRun>(this, 'costRun');
+    assert.equal(read(run.stderr), '');
+    assert.equal(stored<number>(this, 'costExit'), 0);
+    const before = stored<string>(this, 'costBefore');
+    assert.equal(read(run.stdout), before);
+    assert.equal((JSON.parse(before) as CostRegister).records, 2);
+  },
+);
 
 Then(
   'the cost command exits with 2, prints nothing and writes on its error output {string}',

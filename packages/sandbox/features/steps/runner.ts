@@ -25,7 +25,16 @@ import {
   type ProcessRunnerOptions,
   type SrtRunnerOptions,
 } from '../../src/srt-runner.js';
-import { Given, PKG, Then, When, messageMatches, stored, type SandboxWorld } from './helpers.js';
+import {
+  Given,
+  INSTALLED_PKG,
+  PKG,
+  Then,
+  When,
+  messageMatches,
+  stored,
+  type SandboxWorld,
+} from './helpers.js';
 
 // The steps of the SandboxRunner contract are shared by the scenarios of packages/sandbox/features (in-memory)
 // and of features/sandbox (real srt sandboxes): cucumber loads every step file in one run.
@@ -54,12 +63,8 @@ function makeRepo(): { root: string; worktree: string } {
   return { root, worktree: join(repo, '.claude', 'worktrees', 'w') };
 }
 
-// The child executes just this uninstrumented probe. Resolve the installed workspace package even when
-// this suite runs from Stryker's private copy, which the sandbox deliberately cannot read.
-const installedPackage = dirname(
-  createRequire(join(PKG, '../../package.json')).resolve('@architect-os/sandbox/require-run'),
-);
-const installedProbe = join(installedPackage, 'src', 'canary-probe.mjs');
+// The child executes just this uninstrumented probe, from the installed package.
+const installedProbe = join(INSTALLED_PKG, 'src', 'canary-probe.mjs');
 
 const srtOptions = (extra: Partial<SrtRunnerOptions> = {}): SrtRunnerOptions => ({
   profilesDir: join(PKG, 'profiles'),
