@@ -20,6 +20,7 @@
   },
   "appendOnly": [
     "docs/design/journal.md",
+    "docs/design/journal",
     "packages/sandbox/specimens/results.jsonl",
     "packages/sandbox/specimens/evidence"
   ],

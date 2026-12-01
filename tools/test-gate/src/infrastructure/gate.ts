@@ -26,6 +26,7 @@ import type { ReadFailure } from '../domain/violation.js';
 import { distributeReplayFiles, replayLotFor } from '../domain/replay-lots.js';
 import { baseOf, renderReport } from '../domain/report.js';
 import type { StaticSet } from '../domain/run.js';
+import { sealedViolations } from '../domain/sealed.js';
 import { evaluate } from '../domain/verdict.js';
 import { jobOf, parseGateBase, parseGateConfig, parseReplayRecord, type GateConfig } from './config.js';
 import { parseCucumberReport, parseCucumberShards } from './cucumber-report.js';
@@ -318,6 +319,11 @@ async function gate(
     out.write(`plan ${job.name} : ${mutate.length} motif(s) à muter -> ${reports.plan}\n`);
     return 0;
   }
+  // Rule 8: what the working tree did to the sealed files the first parent records (a root commit has none).
+  const sealed =
+    firstParent === null
+      ? []
+      : sealedViolations(config.sealed, parseRawDiff(repository.changedPaths(firstParent)));
   const inJob = (path: string) => isJobFeature(config, job, path);
   const staticNow = staticSet(
     workspace.glob(config.features).filter(inJob),
@@ -356,6 +362,7 @@ async function gate(
     staticParent,
     run,
     base,
+    sealed,
     // A job without mutation reads no mutation report.
     mutation: scope === null ? null : await mutationEvidence(config, root, workspace, scope),
   });

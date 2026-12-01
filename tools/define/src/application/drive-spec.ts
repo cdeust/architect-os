@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   parseReviewedPlanReply,
   specActionPage,
+  specReceipt,
   specRunId,
   type SpecAccount,
   type SpecHostAction,
@@ -11,27 +12,19 @@ import {
   type SpecHostResult,
   type SpecInvocation,
   type SpecPlanningConfig,
+  type SpecReceipt,
   type SpecRoute,
 } from '@architect-os/contracts';
+import type { SubscriptionModelDispatcher } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
 
 type Tool = 'start_pipeline' | 'submit_action_result' | 'get_pipeline_state';
 type Entry = SpecHostJournal['history'][number];
 type Batch = Extract<SpecHostAction, { kind: 'spawn_subagents' }>;
 
-export interface SpecHost {
+export interface SpecHost extends SubscriptionModelDispatcher {
   checkStartup(): Promise<void>;
   call(tool: Tool, args: Record<string, unknown>): Promise<string>;
-  authorize(account: SpecAccount): Promise<boolean>;
-  invoke(
-    invocation: SpecInvocation,
-    account: SpecAccount,
-  ): Promise<{
-    text: string;
-    route: SpecRoute;
-    account: string;
-    billing: 'subscription';
-  }>;
   load(): SpecHostJournal | undefined;
   save(state: SpecHostJournal): void;
   readArtifact(path: string): Uint8Array;
@@ -104,6 +97,18 @@ function authorizedAccounts(config: SpecPlanningConfig) {
     limits.set(key, account.quota);
   }
   return { accounts, limits };
+}
+
+/** Spec's `sharesSession`: a session of the run that already answered under another model cannot answer again. */
+function servedAnotherModel(state: SpecHostJournal, { session_id, model }: SpecReceipt) {
+  return state.history.some(({ receipts }) =>
+    receipts.some(
+      (prior) =>
+        'model_receipt' in prior &&
+        prior.model_receipt.session_id === session_id &&
+        prior.model_receipt.model !== model,
+    ),
+  );
 }
 
 function quotaRefusals(action: Batch) {
@@ -193,32 +198,39 @@ async function dispatchBatch(
   let journalFailure: { error: unknown } | undefined;
   const turns = action.invocations.map(async (invocation, index) => {
     const account = checked[index]!;
-    const response = await Promise.resolve()
+    const response: Entry['receipts'][number] = await Promise.resolve()
       .then(() => host.invoke(invocation, account))
       .then((reply) => {
+        const receipt = { ...reply.route, session_id: reply.session_id };
         if (
           reply.account !== account.account ||
           reply.billing !== account.billing ||
           !matches(reply.route, account.route) ||
-          !reply.text.trim()
+          !reply.text.trim() ||
+          !specReceipt.safeParse(receipt).success
         )
           return { invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' };
         return {
           invocation_id: invocation.invocation_id,
           raw_text: reply.text,
-          model_receipt: reply.route,
+          model_receipt: receipt,
         };
       })
       .catch(() => ({ invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' }));
+    // Judged when it is recorded, in the same turn: every reply recorded before it, of this batch too, is compared.
+    const recorded =
+      'model_receipt' in response && servedAnotherModel(state, response.model_receipt)
+        ? { invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' }
+        : response;
     if (!journalFailure) {
-      entry.receipts.push(response);
+      entry.receipts.push(recorded);
       try {
         host.save(state);
       } catch (error) {
         journalFailure = { error };
       }
     }
-    return response;
+    return recorded;
   });
   // The journal owns the whole batch even if one turn rejects; wait for every turn before returning its error.
   await Promise.allSettled(turns);

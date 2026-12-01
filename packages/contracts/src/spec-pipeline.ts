@@ -52,10 +52,17 @@ export const specActionPage = z.object({
   action: specHostAction,
   __page: z.object({ offset, count: offset, total: offset, next_offset: offset.nullable() }),
 });
+/**
+ * The host's receipt for one reply: the route that served it and the session it answered in. Field names, the session
+ * bound and its alphabet are Spec's `PlanReceiptSchema` (ai-architect-mcp-spec 557f8ab,
+ * packages/orchestration/src/types/plan-review.ts): printable ASCII without spaces, at most 128 characters.
+ */
+export const specReceipt = specRoute.extend({ session_id: z.string().regex(/^[\x21-\x7e]{1,128}$/) });
+export type SpecReceipt = z.infer<typeof specReceipt>;
 // A native success preserves its exact output bytes. A refusal contains only its diagnostic.
 const nonblank = z.string().regex(/\S/);
 const modelReceipt = z.union([
-  z.strictObject({ invocation_id: id, raw_text: nonblank, model_receipt: specRoute }),
+  z.strictObject({ invocation_id: id, raw_text: nonblank, model_receipt: specReceipt }),
   z.strictObject({ invocation_id: id, error: nonblank }),
 ]);
 export const specHostResult = z.discriminatedUnion('kind', [
@@ -85,17 +92,19 @@ export const specPlanningConfig = z
       .enum(['proposal', 'feature', 'bug', 'incident', 'poc', 'mvp', 'release', 'cicd'])
       .optional(),
     request_size: z.enum(['tiny', 'standard']).optional(),
+    /** How long one model session of the run may last, in whole seconds: the operator's bound, required, no default. */
+    session_limit_seconds: z.number().int().positive(),
     drafter: authority,
     reviewer: authority,
     panel_reviewer: authority.optional(),
   })
+  // Independence is another model, in another session (the host checks the sessions of the receipts); the provider may
+  // be shared. Spec's `PlanningRequestSchema`, same commit: owner decision of 30 November 2026.
   .refine(
     ({ drafter, reviewer, panel_reviewer }) =>
-      drafter.route.provider !== reviewer.route.provider &&
       drafter.route.model !== reviewer.route.model &&
       (!panel_reviewer ||
-        (panel_reviewer.route.provider !== drafter.route.provider &&
-          panel_reviewer.route.model !== reviewer.route.model &&
+        (panel_reviewer.route.model !== reviewer.route.model &&
           panel_reviewer.route.model !== drafter.route.model)),
   );
 export type SpecPlanningConfig = z.infer<typeof specPlanningConfig>;

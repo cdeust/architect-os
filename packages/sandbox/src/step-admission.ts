@@ -20,9 +20,8 @@ const independence = z
     reviewer: actor,
     status: z.literal('clear'),
   })
-  .refine(
-    ({ drafter, reviewer }) => drafter.provider !== reviewer.provider && drafter.model !== reviewer.model,
-  );
+  // Another model than the draft, the provider free: the rule of Spec and of the planning request (journal, §144).
+  .refine(({ drafter, reviewer }) => drafter.model !== reviewer.model);
 
 // `criteria` : le statut attendu, puis observé, de chaque critère d'acceptation du spécimen (R2). Facultatif pour les
 // rôles qui ne rendent pas de critères ; une preuve de prompt de revue en exige au moins un cas (`attestsCriteria`).
