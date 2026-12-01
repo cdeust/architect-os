@@ -555,6 +555,12 @@ When('its fresh inputs become {int} inputs that passed, from fresh-1 in order', 
   };
 });
 
+When('the tokens of its build session become {} with the share {}', function (tokens: string, share: string) {
+  const [build] = stored<{ sessions: Record<string, unknown>[] }>(this, 'schemaRecord').sessions;
+  if (tokens !== 'absent') build!['tokensByModel'] = JSON.parse(tokens);
+  if (share !== 'absent') build!['cacheReadShare'] = JSON.parse(share);
+});
+
 Then('the schema of the record refuses it', function () {
   assert.equal(stepRecordSchema().safeParse(stored(this, 'schemaRecord')).success, false);
 });
@@ -762,6 +768,10 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
     case 'review role':
       session['role'] = 'review';
       break;
+    case 'with tokens':
+      // Keys equal to its empty costs and a share they give: only the provider refuses them.
+      Object.assign(session, { costByModel: {}, tokensByModel: {}, cacheReadShare: null });
+      break;
     case 'missing client':
       delete session['client'];
       break;
@@ -802,7 +812,7 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
   assert.equal(stepRecordSchema().safeParse(record).success, result === 'accepted');
 });
 
-import { buildRecord, type RecordedSession } from '../../src/step-record.js';
+import { buildRecord, publicTokens, type RecordedSession } from '../../src/step-record.js';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 Then('building the Step record snapshots the response list and preserves missing evidence', function () {
   const model = 'gpt-6.2-sol';
@@ -827,6 +837,7 @@ Then('building the Step record snapshots the response list and preserves missing
     durationSeconds: 1,
     costUsd: 0,
     costByModel: {},
+    tokensByModel: {},
   };
   const parts = {
     step: 'fixture',
@@ -840,6 +851,9 @@ Then('building the Step record snapshots the response list and preserves missing
     outcome: 'passed' as const,
   };
   const record = buildRecord(parts);
+  // An OpenAI build keeps its tokens in `usage`: the measure of its stream gives none to record.
+  assert.equal(Object.hasOwn(record.sessions[0]!, 'tokensByModel'), false);
+  assert.equal(Object.hasOwn(record.sessions[0]!, 'cacheReadShare'), false);
   collected.pop();
   assert.deepEqual(record.sessions[0]!.responses, [receipt]);
   delete builder.responses;
@@ -902,3 +916,40 @@ Given('a record of a step that passed with two verified claims, which the schema
   stepRecordSchema().parse(valid);
   this.state['schemaRecord'] = valid;
 });
+
+Then('the public tokens of {} are {}', function (tokens: string, expected: string) {
+  // `JSON.parse` keeps a `__proto__` key as an own property, as a stream does.
+  const got = publicTokens(JSON.parse(tokens));
+  assert.equal(JSON.stringify(got), JSON.stringify(JSON.parse(expected)));
+});
+
+Then(
+  'building the Step record of a Claude session without tokens records neither tokens nor a share',
+  function () {
+    const record = buildRecord({
+      step: 'fixture',
+      startedAt: new Date(0),
+      tree: { commit: '1'.repeat(40), tree: '2'.repeat(40), clean: true },
+      inputs: {},
+      launcher: {},
+      sessions: [
+        {
+          role: 'build',
+          config: { model: 'claude-sonnet-5-5', effort: 'high' },
+          exitCode: 0,
+          completed: true,
+          stopped: false,
+          durationSeconds: 1,
+          costUsd: 0.5,
+          costByModel: { 'claude-sonnet-5-5': 0.5 },
+        },
+      ],
+      checks: [],
+      reviews: [],
+      outcome: 'passed',
+    });
+    assert.equal(Object.hasOwn(record.sessions[0]!, 'tokensByModel'), false);
+    assert.equal(Object.hasOwn(record.sessions[0]!, 'cacheReadShare'), false);
+    stepRecordSchema().parse(record);
+  },
+);

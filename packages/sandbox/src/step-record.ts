@@ -8,6 +8,7 @@ import { reviewDimensionSchema } from './review-rubric.js';
 import { codexModelSchema, type StepFile } from './step-file.js';
 import { freshInputsMax, freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
+import { cacheReadShare, type ModelTokens } from './measure.js';
 
 // Les schémas et les expressions sont construits dans des fonctions : un littéral au niveau du module ferait rejouer
 // toute la suite pour chacun de ses mutants (Stryker).
@@ -68,6 +69,7 @@ export function stepRecordSchema() {
   const commit = () => z.string().regex(/^[0-9a-f]{40}$/);
   const digest = () => z.string().regex(/^[0-9a-f]{64}$/);
   const seconds = () => z.number().int().min(0);
+  const count = () => z.number().int().min(0);
   const ids = () => z.array(z.string().regex(/^E-\d{4}$/)).max(6);
   const record = z.strictObject({
     step: z.string().regex(stepName()),
@@ -116,10 +118,27 @@ export function stepRecordSchema() {
           durationSeconds: seconds(),
           costUsd: z.number().min(0).nullable(),
           costByModel: keyed(modelName(), z.number().min(0)),
+          // Les jetons de chaque modèle de `costByModel` (`measure.ts`), `null` s'ils sont inconnus, et la part de
+          // l'invite lue du cache qu'ils donnent (`cacheReadShare`). Absents des enregistrements publiés avant eux et
+          // d'une construction OpenAI, qui garde ses jetons dans `usage`.
+          tokensByModel: keyed(
+            modelName(),
+            z
+              .strictObject({ input: count(), cacheCreation: count(), cacheRead: count(), output: count() })
+              .nullable(),
+          ).optional(),
+          cacheReadShare: z.number().min(0).max(1).nullable().optional(),
         })
+        .refine(tokensConsistent)
         .refine((session) => {
+          // Une session Claude dont le flux n'a pas donné de résultat a un coût inconnu ; elle n'a pas abouti.
           if (session.provider !== 'openai')
-            return session.costUsd !== null && !session.client && !session.usage && !session.responses;
+            return (
+              (session.costUsd !== null || !session.completed) &&
+              !session.client &&
+              !session.usage &&
+              !session.responses
+            );
           if (
             session.role !== 'build' ||
             !session.client ||
@@ -259,6 +278,25 @@ export function stepRecordSchema() {
 }
 
 /**
+ * Les jetons d'une session se tiennent : présents avec leur part ou absents avec elle, jamais pour une construction
+ * OpenAI, un modèle chacun pour chaque modèle de `costByModel`, et la part est celle que les jetons donnent.
+ */
+function tokensConsistent(session: {
+  provider?: 'anthropic' | 'openai' | undefined;
+  costByModel: Readonly<Record<string, number>>;
+  tokensByModel?: Readonly<Record<string, ModelTokens | null>> | undefined;
+  cacheReadShare?: number | null | undefined;
+}): boolean {
+  const { provider, costByModel, tokensByModel, cacheReadShare: share } = session;
+  if (tokensByModel === undefined) return share === undefined;
+  return (
+    provider !== 'openai' &&
+    JSON.stringify(Object.keys(tokensByModel).sort()) === JSON.stringify(Object.keys(costByModel).sort()) &&
+    share === cacheReadShare(tokensByModel)
+  );
+}
+
+/**
  * Les entrées inventées d'un enregistrement se tiennent : une configuration changée n'a rien reçu, une sortie reçue a
  * au moins une entrée et une sortie non reçue aucune, les raisons sont exactement celles que `freshReasons` déduit, et une étape `passed` n'en a aucune.
  */
@@ -347,6 +385,34 @@ export function publicCosts(costs: Readonly<Record<string, number>>): Record<str
   return Object.fromEntries([...kept.keys()].sort().map((key) => [key, kept.get(key) as number]));
 }
 
+/**
+ * Les jetons par modèle tels que l'enregistrement les garde, sous les clés de `publicCosts` : ceux d'une clé écartée sont
+ * ajoutés sous `other`, et un modèle aux jetons inconnus rend inconnus ceux de sa clé. Les clés sont triées.
+ */
+export function publicTokens(
+  tokens: Readonly<Record<string, ModelTokens | null>>,
+): Record<string, ModelTokens | null> {
+  const kept = new Map<string, ModelTokens | null>();
+  for (const [name, own] of Object.entries(tokens)) {
+    const key = modelName().test(name) ? name : 'other';
+    const sum = kept.has(key) ? (kept.get(key) as ModelTokens | null) : zeroTokens();
+    kept.set(
+      key,
+      sum === null || own === null
+        ? null
+        : {
+            input: sum.input + own.input,
+            cacheCreation: sum.cacheCreation + own.cacheCreation,
+            cacheRead: sum.cacheRead + own.cacheRead,
+            output: sum.output + own.output,
+          },
+    );
+  }
+  return Object.fromEntries([...kept.keys()].sort().map((key) => [key, kept.get(key) as ModelTokens | null]));
+}
+
+const zeroTokens = (): ModelTokens => ({ input: 0, cacheCreation: 0, cacheRead: 0, output: 0 });
+
 /** Ce qu'une session a laissé de mesurable. */
 export interface RecordedSession {
   role: 'scout' | 'build' | 'fresh' | 'review';
@@ -361,8 +427,11 @@ export interface RecordedSession {
   exitCode: number;
   stopped: boolean;
   durationSeconds: number;
-  costUsd: number;
+  /** `null` quand le flux de la session n'a pas donné de résultat (`sessionCost`). */
+  costUsd: number | null;
   costByModel: Readonly<Record<string, number>>;
+  /** Les jetons de chaque modèle (`measure.ts`) ; non enregistrés pour une construction OpenAI. */
+  tokensByModel?: Readonly<Record<string, ModelTokens | null>>;
 }
 
 export interface RecordParts {
@@ -420,6 +489,9 @@ export function buildRecord(parts: RecordParts): StepRecord {
       durationSeconds: session.durationSeconds,
       costUsd: session.provider === 'openai' ? null : session.costUsd,
       costByModel: publicCosts(session.costByModel),
+      ...(session.provider !== 'openai' && session.tokensByModel !== undefined
+        ? sessionTokens(session.tokensByModel)
+        : {}),
     })),
     checks: parts.checks.map(({ name, passed, stopped, durationSeconds }) => ({
       name,
@@ -433,6 +505,12 @@ export function buildRecord(parts: RecordParts): StepRecord {
     ...(parts.kept ? { kept: { run: parts.kept.run, files: sortedDigests(parts.kept.files) } } : {}),
     ...(parts.errors ? { errors: { sha256: sha256(parts.errors.text), shown: parts.errors.shown } } : {}),
   };
+}
+
+/** Les jetons publics d'une session et la part de son invite lue du cache. */
+function sessionTokens(tokens: Readonly<Record<string, ModelTokens | null>>) {
+  const tokensByModel = publicTokens(tokens);
+  return { tokensByModel, cacheReadShare: cacheReadShare(tokensByModel) };
 }
 
 /** Les empreintes des textes, les noms triés. */

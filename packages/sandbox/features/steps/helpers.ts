@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { dirname, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } from '@cucumber/cucumber';
 
@@ -18,6 +19,15 @@ export const Then = CucumberThen<SandboxWorld>;
 /** `packages/sandbox` and the repository root. */
 export const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const ROOT = resolve(PKG, '..', '..');
+
+/**
+ * The installed `packages/sandbox` and its repository, even when the suite runs from Stryker's private copy: the copy
+ * has no git history, and the sandbox deliberately cannot read it.
+ */
+export const INSTALLED_PKG = dirname(
+  createRequire(join(PKG, '../../package.json')).resolve('@architect-os/sandbox/require-run'),
+);
+export const INSTALLED_ROOT = resolve(INSTALLED_PKG, '..', '..');
 
 /** The value a step stored under `key`; a missing one means the Given/When steps are in the wrong order. */
 export function stored<T>(world: SandboxWorld, key: string): T {

@@ -43,7 +43,7 @@ import {
 import { parseStepFile } from '../../src/step-file.js';
 import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
-import { gitInFixture } from '../git-fixture.js';
+import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
@@ -726,7 +726,7 @@ Then(
       mkdirSync(join(sandbox, 'specimens'), { recursive: true });
       writeFileSync(join(sandbox, 'specimens', 'specimens.json'), 'committed specimens');
       gitInFixture(checkout, ['init', '-q']);
-      commitAll(checkout, 'a launcher');
+      commitAllInFixture(checkout, 'a launcher');
       writeFileSync(join(sandbox, 'specimens', 'specimens.json'), 'specimens on disk');
       const committed = productionAdmissionHost(sandbox);
       assert.equal(committed.specimens().readSpecimens(), 'committed specimens');
@@ -784,24 +784,9 @@ Given('a launcher checkout whose specimens are committed', function () {
   writeFileSync(join(root, '.gitignore'), '*.ignored\n');
   writeFileSync(join(root, 'README.md'), 'launcher\n');
   gitInFixture(root, ['init', '-q']);
-  commitAll(root, 'specimens');
+  commitAllInFixture(root, 'specimens');
   this.state['launcherCheckout'] = root;
 });
-
-function commitAll(root: string, message: string): void {
-  gitInFixture(root, ['add', '-A']);
-  gitInFixture(root, [
-    '-c',
-    'user.name=fixture',
-    '-c',
-    'user.email=fixture@example.invalid',
-    '-c',
-    'commit.gpgsign=false',
-    'commit',
-    '-qm',
-    message,
-  ]);
-}
 
 /** A repository of its own under the specimens of the checkout, committed there as a submodule. */
 function submoduleUnderSpecimens(root: string): string {
@@ -809,8 +794,8 @@ function submoduleUnderSpecimens(root: string): string {
   mkdirSync(inner);
   writeFileSync(join(inner, 'results.jsonl'), '{"description":"inner"}\n');
   gitInFixture(inner, ['init', '-q']);
-  commitAll(inner, 'inner');
-  commitAll(root, 'a submodule under the specimens');
+  commitAllInFixture(inner, 'inner');
+  commitAllInFixture(root, 'a submodule under the specimens');
   return inner;
 }
 
@@ -846,7 +831,12 @@ When('the launcher checkout has {string}', function (state: string) {
       this.cleanups.push(() => rmSync(outside, { force: true }));
       rmSync(results);
       symlinkSync(`../../../../${basename(outside)}`, results);
-      commitAll(root, 'results as a link');
+      commitAllInFixture(root, 'results as a link');
+    },
+    // The commit is read under the specimens alone: a link the package commits beside them is not an entry of theirs.
+    'a link committed beside the specimens': () => {
+      symlinkSync('specimens/results.jsonl', join(root, 'packages', 'sandbox', 'results-link.jsonl'));
+      commitAllInFixture(root, 'a link beside the specimens');
     },
     'a specimens folder committed as a link to an excluded folder': () => {
       mkdirSync(join(root, 'outside'));
@@ -854,7 +844,7 @@ When('the launcher checkout has {string}', function (state: string) {
       writeFileSync(join(root, '.git', 'info', 'exclude'), 'outside/\n');
       rmSync(join(root, SPECIMENS), { recursive: true });
       symlinkSync('../../outside', join(root, SPECIMENS));
-      commitAll(root, 'specimens as a link');
+      commitAllInFixture(root, 'specimens as a link');
     },
     'a submodule under the specimens': () => void submoduleUnderSpecimens(root),
     'an untracked repository under the specimens': () => {
@@ -870,19 +860,19 @@ When('the launcher checkout has {string}', function (state: string) {
     },
     'a results file of 4 MiB': () => {
       writeFileSync(results, 'a'.repeat(4_194_304));
-      commitAll(root, 'a results file at the bound');
+      commitAllInFixture(root, 'a results file at the bound');
     },
     'a results file of 4 MiB and one byte': () => {
       writeFileSync(results, 'a'.repeat(4_194_305));
-      commitAll(root, 'a results file past the bound');
+      commitAllInFixture(root, 'a results file past the bound');
     },
     'a results file that is not UTF-8': () => {
       writeFileSync(results, Buffer.from([0x7b, 0xff, 0x7d, 0x0a]));
-      commitAll(root, 'a results file that is not UTF-8');
+      commitAllInFixture(root, 'a results file that is not UTF-8');
     },
     'an executable results file': () => {
       chmodSync(results, 0o755);
-      commitAll(root, 'an executable results file');
+      commitAllInFixture(root, 'an executable results file');
     },
   };
   states[state]!();
