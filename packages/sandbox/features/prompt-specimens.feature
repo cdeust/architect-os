@@ -1,5 +1,5 @@
 Feature: the prompts of the launcher, replayed on specimens
-  Each prompt of a launcher tool (scout.json, code.json, review.json) has a specimen in specimens/specimens.json: a
+  Each prompt of a launcher tool a Step admits (scout.json, code.json, review.json, fresh.json) has a specimen in specimens/specimens.json: a
   committed input, the expected result as predicates the host evaluates, the models it must hold on, a threshold.
   specimens/results.jsonl holds the replays, one line each and append-only, each bound by SHA-256 to the prompt, the tool file, the schema of the
   structured output, the predicates the host evaluates and the case (input and expected), and to the model. `npm run specimens -- check` says whether the
@@ -19,6 +19,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | owed | review-anchor | claude-opus-5-5   |
         | owed | scout-anchor  | claude-sonnet-5-5 |
         | owed | build-anchor  | claude-sonnet-5-5 |
+        | owed | fresh-anchor  | claude-sonnet-5-5 |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
@@ -33,25 +34,36 @@ Feature: the prompts of the launcher, replayed on specimens
         | review.json       | review-anchor | tool_sha256   |
         | scout.json        | scout-anchor  | tool_sha256   |
         | code.json         | build-anchor  | tool_sha256   |
+        | prompts/fresh.md  | fresh-anchor  | prompt_sha256 |
+        | fresh.json        | fresh-anchor  | tool_sha256   |
+
+    Scenario: a launcher copy whose fresh inputs schema changes makes the fresh specimen stale
+      When I check the committed specimens against a launcher whose fresh inputs schema bounds the inputs at 15
+      Then the check exits with 1 and reports "stale" for "fresh-anchor" with "schema_sha256"
+      And the check reports "owed" for the other specimens
+
+    Scenario: the fresh session receives the schema as compact JSON: a space in its file changes nothing it receives
+      When I check the committed specimens against a launcher whose fresh inputs schema has one more space
+      Then the check exits with 1 and reports "owed" for "fresh-anchor" with "aucun rejeu encore"
 
     Scenario Outline: a changed input or expected result makes its specimen stale: <change>
       When I check the committed specimens with <change>
       Then the check exits with 1 and reports "stale" for "<specimen>" with "<moved>"
 
       Examples:
-        | change                                   | specimen      | moved                     |
-        | one more byte in the review brief        | review-anchor | cases_sha256              |
-        | another limit for the review             | review-anchor | cases_sha256              |
-        | another threshold for the scout          | scout-anchor  | oracle_sha256             |
-        | one more byte in the builder profile     | build-anchor  | profile_sha256            |
-        | one more byte in the checker profile     | build-anchor  | profile_sha256            |
-        | one more byte in the review change       | review-anchor | cases_sha256              |
-        | another effort for the review            | review-anchor | cases_sha256              |
-        | another base for the scout               | scout-anchor  | cases_sha256              |
+        | change                                   | specimen      | moved                      |
+        | one more byte in the review brief        | review-anchor | cases_sha256               |
+        | another limit for the review             | review-anchor | cases_sha256               |
+        | another threshold for the scout          | scout-anchor  | oracle_sha256              |
+        | one more byte in the builder profile     | build-anchor  | profile_sha256             |
+        | one more byte in the checker profile     | build-anchor  | profile_sha256             |
+        | one more byte in the review change       | review-anchor | cases_sha256               |
+        | another effort for the review            | review-anchor | cases_sha256               |
+        | another base for the scout               | scout-anchor  | cases_sha256               |
         | the second defect of the review left out | review-anchor | oracle_sha256,cases_sha256 |
         | the review expected to accept            | review-anchor | oracle_sha256,cases_sha256 |
-        | another quote for the first scout fact   | scout-anchor  | oracle_sha256             |
-        | another text for the build file          | build-anchor  | oracle_sha256             |
+        | another quote for the first scout fact   | scout-anchor  | oracle_sha256              |
+        | another text for the build file          | build-anchor  | oracle_sha256              |
 
   Rule: the specimens file is strict
 
@@ -83,71 +95,80 @@ Feature: the prompts of the launcher, replayed on specimens
         | a model of 64 characters             |
         | a tree file of 300 characters        |
         | an input name of 64 characters       |
+        | a fresh specimen that asks 1 input   |
+        | a fresh specimen that asks 16 inputs |
 
     Scenario Outline: a broken copy of the specimens file is refused: <defect>
       When I make a copy of the committed specimens with <defect>
       Then that copy of the specimens is refused
 
       Examples:
-        | defect                               |
-        | no specimen                          |
-        | the same specimen twice              |
-        | the same model twice                 |
-        | no model                             |
-        | the same defect id twice             |
-        | a defect whose lines are reversed    |
-        | a defect on line 0                   |
-        | a held count in the threshold        |
-        | 21 replays                           |
-        | 0 replays                            |
-        | criteria without acceptance          |
-        | acceptance without criteria          |
+        | defect                                    |
+        | no specimen                               |
+        | the same specimen twice                   |
+        | the same model twice                      |
+        | no model                                  |
+        | the same defect id twice                  |
+        | a defect whose lines are reversed         |
+        | a defect on line 0                        |
+        | a held count in the threshold             |
+        | 21 replays                                |
+        | 0 replays                                 |
+        | criteria without acceptance               |
+        | acceptance without criteria               |
         | criteria in another order than acceptance |
-        | an empty acceptance                  |
-        | a criterion that is not an AC        |
-        | a criterion with a sign before it    |
-        | a criterion with a sign after it     |
-        | a criterion numbered with 10 digits  |
-        | an unknown criterion status          |
-        | a check without a command            |
-        | a build command of 601 seconds       |
-        | a build command id of another kind   |
-        | an unchanged predicate that climbs out |
-        | a build command id shared with a file |
-        | a limit of 0 seconds                 |
-        | a limit of 3601 seconds              |
-        | a limit of 1.5 seconds               |
-        | an unknown tool                      |
-        | an unknown key in a specimen         |
-        | an unknown key in the expected       |
-        | a base of 39 characters              |
-        | a base in capitals                   |
-        | a base with a letter before it       |
-        | a base with a letter after it        |
-        | a brief that climbs out              |
-        | a brief that is absolute             |
-        | a brief without its folder           |
-        | an input name of 65 characters       |
-        | a tree file that is absolute         |
-        | a tree file that climbs out          |
-        | a tree file of 301 characters        |
-        | a tree file that is empty            |
-        | an id that starts with a digit       |
-        | an id of 49 characters               |
-        | a model of 65 characters             |
-        | a model in capitals                  |
-        | a defect id of another kind          |
-        | a defect id numbered 1000            |
-        | a defect id with a suffix            |
-        | an unknown effort                    |
-        | an unknown verdict                   |
-        | no defect                            |
-        | no fact                              |
-        | no build file                        |
-        | a fact quote that is empty           |
-        | a build text that is empty           |
-        | no description                       |
-        | an unknown key at the top            |
+        | an empty acceptance                       |
+        | a criterion that is not an AC             |
+        | a criterion with a sign before it         |
+        | a criterion with a sign after it          |
+        | a criterion numbered with 10 digits       |
+        | an unknown criterion status               |
+        | a check without a command                 |
+        | a build command of 601 seconds            |
+        | a build command id of another kind        |
+        | an unchanged predicate that climbs out    |
+        | a build command id shared with a file     |
+        | a limit of 0 seconds                      |
+        | a limit of 3601 seconds                   |
+        | a limit of 1.5 seconds                    |
+        | an unknown tool                           |
+        | an unknown key in a specimen              |
+        | an unknown key in the expected            |
+        | a base of 39 characters                   |
+        | a base in capitals                        |
+        | a base with a letter before it            |
+        | a base with a letter after it             |
+        | a brief that climbs out                   |
+        | a brief that is absolute                  |
+        | a brief without its folder                |
+        | an input name of 65 characters            |
+        | a tree file that is absolute              |
+        | a tree file that climbs out               |
+        | a tree file of 301 characters             |
+        | a tree file that is empty                 |
+        | an id that starts with a digit            |
+        | an id of 49 characters                    |
+        | a model of 65 characters                  |
+        | a model in capitals                       |
+        | a defect id of another kind               |
+        | a defect id numbered 1000                 |
+        | a fresh specimen that asks 0 input        |
+        | a fresh specimen that asks 1.5 inputs     |
+        | a fresh specimen that asks 17 inputs      |
+        | a fresh specimen without its count        |
+        | a fresh specimen that expects no input    |
+        | a fresh input id of another kind          |
+        | a fresh target that climbs out            |
+        | a defect id with a suffix                 |
+        | an unknown effort                         |
+        | an unknown verdict                        |
+        | no defect                                 |
+        | no fact                                   |
+        | no build file                             |
+        | a fact quote that is empty                |
+        | a build text that is empty                |
+        | no description                            |
+        | an unknown key at the top                 |
 
   Rule: the results file is strict
 
@@ -156,29 +177,29 @@ Feature: the prompts of the launcher, replayed on specimens
       Then that copy of the results is refused
 
       Examples:
-        | defect                               |
-        | an unknown state                     |
-        | an owed record with a cost           |
-        | a replay without its observation     |
-        | a replay with the verdict accept     |
-        | a replay with a negative cost        |
-        | a replay with a negative duration    |
-        | a replay dated by a plain day        |
-        | a binding of 63 characters           |
-        | a binding with a letter before it    |
-        | a binding with a letter after it     |
-        | a binding without its schema         |
-        | an unknown key in a record           |
-        | a replay without its run             |
-        | a replay whose run is not a run      |
-        | a replay whose run has a sign before it |
+        | defect                                              |
+        | an unknown state                                    |
+        | an owed record with a cost                          |
+        | a replay without its observation                    |
+        | a replay with the verdict accept                    |
+        | a replay with a negative cost                       |
+        | a replay with a negative duration                   |
+        | a replay dated by a plain day                       |
+        | a binding of 63 characters                          |
+        | a binding with a letter before it                   |
+        | a binding with a letter after it                    |
+        | a binding without its schema                        |
+        | an unknown key in a record                          |
+        | a replay without its run                            |
+        | a replay whose run is not a run                     |
+        | a replay whose run has a sign before it             |
         | a replay whose run has seven characters after its r |
-        | a replay without the hash of its evidence |
-        | a record line that is not JSON       |
-        | no line feed at its end              |
-        | no header line                       |
-        | an empty line between two records    |
-        | no description                       |
+        | a replay without the hash of its evidence           |
+        | a record line that is not JSON                      |
+        | no line feed at its end                             |
+        | no header line                                      |
+        | an empty line between two records                   |
+        | no description                                      |
 
     Scenario: a record that names a specimen or a model the specimens file does not hold is refused
       Given the committed specimens and results with a record for "ghost" on "claude-opus-5-5"
@@ -246,6 +267,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | review-anchor | refuse  | D1,D2    |
         | scout-anchor  | pass    | F1,F2    |
         | build-anchor  | pass    | B1,C1,U1 |
+        | fresh-anchor  | pass    | I1       |
 
     Scenario: a build specimen without command is judged on its files and the rest of the base
       When I observe the build specimen without command on a session that left clamp.ts
@@ -260,12 +282,13 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the launcher files are "<files>"
 
       Examples:
-        | form                               | files                                                                |
-        | the committed review specimen      | review.json, prompts/review.md, profiles/reviewer.json               |
-        | the committed scout specimen       | scout.json, prompts/scout.md, profiles/reviewer.json                 |
-        | the committed build specimen       | code.json, prompts/build.md, profiles/builder.json, profiles/checker.json |
-        | the build specimen without command | code.json, prompts/build.md, profiles/builder.json                   |
-        | the review specimen with a check   | review.json, prompts/review.md, profiles/reviewer.json, profiles/checker.json |
+        | form                               | files                                                                                  |
+        | the committed review specimen      | review.json, prompts/review.md, profiles/reviewer.json                                 |
+        | the committed scout specimen       | scout.json, prompts/scout.md, profiles/reviewer.json                                   |
+        | the committed build specimen       | code.json, prompts/build.md, profiles/builder.json, profiles/checker.json              |
+        | the build specimen without command | code.json, prompts/build.md, profiles/builder.json                                     |
+        | the review specimen with a check   | review.json, prompts/review.md, profiles/reviewer.json, profiles/checker.json          |
+        | the committed fresh specimen       | fresh.json, prompts/fresh.md, profiles/reviewer.json, prompts/fresh-inputs.schema.json |
 
     Scenario: a review specimen expected to accept expects the verdict pass
       When I take the expected outcome of the review specimen expected to accept
@@ -283,9 +306,10 @@ Feature: the prompts of the launcher, replayed on specimens
       Then its schema hash is the SHA-256 of <schema>
 
       Examples:
-        | specimen      | schema                             |
-        | scout-anchor  | the draft-07 schema of the facts   |
-        | build-anchor  | the empty text                     |
+        | specimen     | schema                                                     |
+        | scout-anchor | the draft-07 schema of the facts                           |
+        | build-anchor | the empty text                                             |
+        | fresh-anchor | the compact schema of the fresh inputs the launcher admits |
 
   Rule: the host evaluates the predicates on what the session returned
 
@@ -327,16 +351,31 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the observation is completed "<completed>", "pass" with the findings "<findings>"
 
       Examples:
-        | output                                                | completed | findings |
-        | the whole line that holds both segments               | true      | F1,F2    |
-        | the part of the line about .git                       | true      | F1       |
-        | the line quoted on another line number                | true      |          |
-        | the line quoted under another file                    | true      |          |
-        | no fact                                               | true      |          |
+        | output                                  | completed | findings |
+        | the whole line that holds both segments | true      | F1,F2    |
+        | the part of the line about .git         | true      | F1       |
+        | the line quoted on another line number  | true      |          |
+        | the line quoted under another file      | true      |          |
+        | no fact                                 | true      |          |
 
     Scenario: a scout output its schema refuses is not completed
       When I observe the committed scout specimen on a session that returned facts its schema refuses
       Then the observation is completed "false", "refuse" with the findings ""
+
+    Scenario Outline: a fresh inputs session observed against its expected targets, received as a Step receives them: <output>
+      When I observe the committed fresh specimen on a session that returned <output>
+      Then the observation is completed "<completed>", "<verdict>" with the findings "<findings>"
+
+      Examples:
+        | output                                         | completed | verdict | findings |
+        | one input on read-cited.ts                     | true      | pass    | I1       |
+        | two inputs, the second on read-cited.ts        | true      | pass    | I1       |
+        | four inputs on read-cited.ts                   | true      | pass    | I1       |
+        | one input on another file of the worktree      | true      | pass    |          |
+        | five inputs, one more than it asks             | false     | refuse  |          |
+        | one input on a file the worktree does not hold | false     | refuse  |          |
+        | one input that climbs out of the worktree      | false     | refuse  |          |
+        | inputs their schema refuses                    | false     | refuse  |          |
 
     Scenario Outline: a build session observed against its expected file, its test and the rest of the base: <tree>
       When I observe the committed build specimen on a session that finished with <tree>
@@ -373,13 +412,13 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with 2 and says "SPECIMENS_USAGE"
 
       Examples:
-        | arguments                                     |
-        |                                               |
-        | check now                                     |
-        | replay review-anchor                          |
-        | replay review-anchor claude-opus-5-5 twice    |
-        | verify                                        |
-        | verify review-anchor claude-opus-5-5          |
+        | arguments                                  |
+        |                                            |
+        | check now                                  |
+        | replay review-anchor                       |
+        | replay review-anchor claude-opus-5-5 twice |
+        | verify                                     |
+        | verify review-anchor claude-opus-5-5       |
 
     Scenario Outline: the command stops when a file is unreadable or refused: <defect>
       Given the committed specimens and results with <defect>
@@ -387,15 +426,15 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with <code> and says "<message>"
 
       Examples:
-        | defect                          | code | message                                   |
-        | no specimens file               | 3    | SPECIMENS_UNREADABLE specimens.json       |
-        | no results file                 | 3    | SPECIMENS_UNREADABLE results.jsonl        |
-        | a specimens file that is no JSON | 2   | SPECIMENS_REFUSED specimens.json          |
-        | a results file that is no JSON  | 2    | SPECIMENS_REFUSED results.jsonl           |
-        | no review brief                 | 3    | SPECIMENS_UNREADABLE review-anchor/brief.md |
-        | no review change                | 3    | SPECIMENS_UNREADABLE review-anchor/change.patch |
-        | no launcher file scout.json     | 3    | SPECIMENS_UNREADABLE scout.json           |
-        | no launcher prompt prompts/build.md | 3 | SPECIMENS_UNREADABLE code.json           |
+        | defect                              | code | message                                         |
+        | no specimens file                   | 3    | SPECIMENS_UNREADABLE specimens.json             |
+        | no results file                     | 3    | SPECIMENS_UNREADABLE results.jsonl              |
+        | a specimens file that is no JSON    | 2    | SPECIMENS_REFUSED specimens.json                |
+        | a results file that is no JSON      | 2    | SPECIMENS_REFUSED results.jsonl                 |
+        | no review brief                     | 3    | SPECIMENS_UNREADABLE review-anchor/brief.md     |
+        | no review change                    | 3    | SPECIMENS_UNREADABLE review-anchor/change.patch |
+        | no launcher file scout.json         | 3    | SPECIMENS_UNREADABLE scout.json                 |
+        | no launcher prompt prompts/build.md | 3    | SPECIMENS_UNREADABLE code.json                  |
 
     Scenario Outline: replay refuses before any session: <arguments>
       Given the committed specimens and results
@@ -404,10 +443,10 @@ Feature: the prompts of the launcher, replayed on specimens
       And no specimen workspace was opened and the results were not written
 
       Examples:
-        | arguments                                  | message                                  |
-        | replay ghost claude-opus-5-5               | SPECIMEN_UNKNOWN ghost                   |
-        | replay review-anchor claude-sonnet-5-5     | SPECIMEN_MODEL_UNKNOWN claude-sonnet-5-5 |
-        | replay build-anchor claude-sonnet-5-5      | SPECIMEN_ADMISSION_REQUIRED              |
+        | arguments                              | message                                  |
+        | replay ghost claude-opus-5-5           | SPECIMEN_UNKNOWN ghost                   |
+        | replay review-anchor claude-sonnet-5-5 | SPECIMEN_MODEL_UNKNOWN claude-sonnet-5-5 |
+        | replay build-anchor claude-sonnet-5-5  | SPECIMEN_ADMISSION_REQUIRED              |
 
     Scenario: a replay that holds is appended, bound to the current hashes, and the workspace is removed
       Given the committed specimens and results
@@ -432,6 +471,17 @@ Feature: the prompts of the launcher, replayed on specimens
       And the results gained one replay of "scout-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "F1,F2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
       And the evidence of the scout replay holds the text of the file it cited
       And checking the written results reports "incomplete" for "scout-anchor" with "1/3 rejeux"
+
+    Scenario: a fresh inputs replay gets the brief a Step gives, then the request of the host on the commit of its workspace
+      Given the committed specimens and results
+      And the specimen workspace holds the changed read-cited.ts
+      And the specimen session returns one fresh input on read-cited.ts
+      When I run the specimens command "replay fresh-anchor claude-sonnet-5-5"
+      Then the specimens command exits with 0
+      And the session ran "fresh.json" in that workspace with the input a Step gives for "fresh-anchor" and a limit of 900 seconds
+      And the session got the arguments "-p --verbose --output-format stream-json --model claude-sonnet-5-5 --effort medium --json-schema" and then the schema of its tool
+      And the results gained one replay of "fresh-anchor" on "claude-sonnet-5-5" bound to its current hashes, observed "pass" with "I1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And checking the written results reports "incomplete" for "fresh-anchor" with "1/3 rejeux"
 
     Scenario: a replay that does not hold is appended too, and exits with 1
       Given the committed specimens and results
@@ -549,20 +599,20 @@ Feature: the prompts of the launcher, replayed on specimens
       And no specimen workspace was opened and the results were not written
 
       Examples:
-        | change                              | message                     |
-        | another specimen                    | SPECIMEN_ADMISSION_MISMATCH |
-        | another base                        | SPECIMEN_ADMISSION_MISMATCH |
-        | another brief                       | SPECIMEN_ADMISSION_MISMATCH |
-        | a change it does not have           | SPECIMEN_ADMISSION_MISMATCH |
-        | another launcher                    | SPECIMEN_ADMISSION_MISMATCH |
-        | an approval that is not its payload | SPECIMEN_ADMISSION_MISMATCH |
-        | no field for the change             | SPECIMEN_ADMISSION_REQUIRED |
+        | change                                | message                     |
+        | another specimen                      | SPECIMEN_ADMISSION_MISMATCH |
+        | another base                          | SPECIMEN_ADMISSION_MISMATCH |
+        | another brief                         | SPECIMEN_ADMISSION_MISMATCH |
+        | a change it does not have             | SPECIMEN_ADMISSION_MISMATCH |
+        | another launcher                      | SPECIMEN_ADMISSION_MISMATCH |
+        | an approval that is not its payload   | SPECIMEN_ADMISSION_MISMATCH |
+        | no field for the change               | SPECIMEN_ADMISSION_REQUIRED |
         | a specimen name with a sign before it | SPECIMEN_ADMISSION_REQUIRED |
         | a specimen name with a sign after it  | SPECIMEN_ADMISSION_REQUIRED |
-        | a base with a letter before it      | SPECIMEN_ADMISSION_REQUIRED |
-        | a base with a letter after it       | SPECIMEN_ADMISSION_REQUIRED |
-        | no kind                             | SPECIMEN_ADMISSION_REQUIRED |
-        | a step kind                         | SPECIMEN_ADMISSION_REQUIRED |
+        | a base with a letter before it        | SPECIMEN_ADMISSION_REQUIRED |
+        | a base with a letter after it         | SPECIMEN_ADMISSION_REQUIRED |
+        | no kind                               | SPECIMEN_ADMISSION_REQUIRED |
+        | a step kind                           | SPECIMEN_ADMISSION_REQUIRED |
 
     Scenario: a specimen admission binds the change of its specimen
       When I admit the review specimen with a receipt that hashes its change
@@ -585,6 +635,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given a "<adapter>" specimen workspace over a repository with one commit
       When I open the specimen workspace on that commit with the change of "review-anchor"
       Then the specimen workspace root is a directory
+      And the specimen workspace names a commit its change starts from
       And the changes of the specimen workspace are ""
       When the session writes "made.txt" in the specimen workspace and changes ""
       Then the changes of the specimen workspace are "made.txt"
@@ -674,12 +725,12 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the specimens command exits with 2 and says "<message>"
 
       Examples:
-        | records                              | message                                                    |
-        | one evidence appended three times    | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-5 rHeld02 |
-        | two replays of one run               | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-5 rHeld02 |
-        | one evidence under two runs          | SPECIMENS_EVIDENCE_DUPLICATE                               |
-        | an owed record after an owed record  | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-5     |
-        | an owed record after a replay        | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-5     |
+        | records                             | message                                                          |
+        | one evidence appended three times   | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-5 rHeld02 |
+        | two replays of one run              | SPECIMENS_RECORD_DUPLICATE review-anchor claude-opus-5-5 rHeld02 |
+        | one evidence under two runs         | SPECIMENS_EVIDENCE_DUPLICATE                                     |
+        | an owed record after an owed record | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-5           |
+        | an owed record after a replay       | SPECIMENS_OWED_NOT_FIRST review-anchor claude-opus-5-5           |
 
     Scenario: one run may replay two specimens
       Given the committed specimens and results with "the same run for two specimens"
@@ -714,12 +765,12 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the pin read is "<pin>"
 
       Examples:
-        | lock                  | pin                                                      |
-        | that pins it          | @anthropic-ai/claude-agent-sdk@1.2.3 sha512-abc          |
-        | without the package   | refused: claude-agent-sdk absent du verrou               |
-        | without its integrity | refused: claude-agent-sdk absent du verrou               |
-        | without its version   | refused: claude-agent-sdk absent du verrou               |
-        | without packages      | refused: claude-agent-sdk absent du verrou               |
+        | lock                  | pin                                             |
+        | that pins it          | @anthropic-ai/claude-agent-sdk@1.2.3 sha512-abc |
+        | without the package   | refused: claude-agent-sdk absent du verrou      |
+        | without its integrity | refused: claude-agent-sdk absent du verrou      |
+        | without its version   | refused: claude-agent-sdk absent du verrou      |
+        | without packages      | refused: claude-agent-sdk absent du verrou      |
 
   Rule: a replay gets exactly the inputs a Step gives, and the build is judged by what it does
 
@@ -767,9 +818,9 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the changes of the specimen workspace are "README.md, made.txt"
 
       Examples:
-        | change                         |
-        | the change of "review-anchor"  |
-        | no change                      |
+        | change                        |
+        | the change of "review-anchor" |
+        | no change                     |
 
   Rule: the evidence of a replay is committed with its line, so CI rebuilds every entry exactly as the host does
 
@@ -782,6 +833,27 @@ Feature: the prompts of the launcher, replayed on specimens
       Given a checkout whose replay of the review is committed with its evidence, its line forged
       When CI runs the specimens command "check" on that checkout
       Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z"
+
+    Scenario: CI names a replay whose evidence is absent before it refuses a later forged one, on the same output
+      Given a checkout whose first replay of the review has no evidence and whose second is forged
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 2 and its output is the absent evidence, then the refusal
+
+    Scenario: a line that claims a replay held on the model its evidence was not served by is refused
+      Given a checkout whose replay of the scout claims it held, its evidence served by claude-opus-5-5
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH scout-anchor claude-sonnet-5-5 2026-11-26T10:00:00.000Z"
+
+    Scenario Outline: a replay is held only when its model alone served it: <served>
+      Given a checkout whose replay of the scout is committed, its evidence served by "<served>", its line as its evidence gives it
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 1 and prints "<state> scout-anchor claude-sonnet-5-5"
+
+      Examples:
+        | served                           | state           |
+        | claude-sonnet-5-5                | incomplete      |
+        | claude-opus-5-5                  | below-threshold |
+        | claude-sonnet-5-5,claude-haiku-5 | below-threshold |
 
     Scenario: CI names a replay whose evidence the tree does not hold, and does not hold its specimen
       Given a checkout whose replay of the review is committed without its evidence
@@ -824,9 +896,9 @@ Feature: the prompts of the launcher, replayed on specimens
       And the results were not written
 
       Examples:
-        | what               | shape         |
+        | what               | shape             |
         | a key of Anthropic | anthropic-api-key |
-        | a token of GitHub  | github-token  |
+        | a token of GitHub  | github-token      |
 
     Scenario Outline: evidence is bounded to 4 MiB: a stream of <size> bytes <outcome>
       Given the committed specimens and results
@@ -862,15 +934,15 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the rewritten text is "<rewritten>"
 
       Examples:
-        | text                         | rewritten                     |
-        | /srv/r/run/x                 | <root>/run/x                  |
-        | at /srv/r                    | at <root>                     |
-        | /srv/r2/run                  | /srv/r2/run                   |
-        | /mnt/srv/r/run               | /mnt/srv/r/run                |
-        | x/srv/r                      | x/srv/r                       |
-        | /srv/r.d                     | /srv/r.d                      |
-        | at /home/m/.ssh and /home/m  | at <home>/.ssh and <home>     |
-        | /home/m/srv/r                | <home>/srv/r                  |
+        | text                        | rewritten                 |
+        | /srv/r/run/x                | <root>/run/x              |
+        | at /srv/r                   | at <root>                 |
+        | /srv/r2/run                 | /srv/r2/run               |
+        | /mnt/srv/r/run              | /mnt/srv/r/run            |
+        | x/srv/r                     | x/srv/r                   |
+        | /srv/r.d                    | /srv/r.d                  |
+        | at /home/m/.ssh and /home/m | at <home>/.ssh and <home> |
+        | /home/m/srv/r               | <home>/srv/r              |
 
     Scenario: a home under the root is rewritten as the home
       When I rewrite the host paths of "/srv/h/m/x and /srv/h/y" with the root "/srv/h" and the home "/srv/h/m"
@@ -889,19 +961,19 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the credential shape found is "<shape>"
 
       Examples:
-        | text                                          | shape                 |
-        | <ANT>-oat01-12345678                             | anthropic-oauth-token |
-        | <ANT>-oat1234567                              | anthropic-key         |
-        | <ANT>-api01234                                | anthropic-key         |
-        | <ANT>-api0123                                 | none                  |
-        | <ANT>-ab_cd-ef                                | anthropic-key         |
-        | <GH>p_abcdefghijklmnopqrst                    | github-token          |
-        | <GH>o_abcdefghijklmnopqrst                    | github-token          |
-        | <GH>s_abcdefghijklmnopqrst                    | github-token          |
-        | <GH>u_abcdefghijklmnopqrst                    | github-token          |
-        | <GH>r_abcdefghijklmnopqrst                    | github-token          |
-        | <GH>x_abcdefghijklmnopqrst                    | none                  |
-        | <GH>p_abcdefghijklmnopqrs                     | none                  |
-        | <PAT>abcdefghijklmnopqrst                     | github-fine-grained-token          |
-        | <PAT>abcdefghijklmnopqrs                      | none                  |
-        | nothing here                                  | none                  |
+        | text                       | shape                     |
+        | <ANT>-oat01-12345678       | anthropic-oauth-token     |
+        | <ANT>-oat1234567           | anthropic-key             |
+        | <ANT>-api01234             | anthropic-key             |
+        | <ANT>-api0123              | none                      |
+        | <ANT>-ab_cd-ef             | anthropic-key             |
+        | <GH>p_abcdefghijklmnopqrst | github-token              |
+        | <GH>o_abcdefghijklmnopqrst | github-token              |
+        | <GH>s_abcdefghijklmnopqrst | github-token              |
+        | <GH>u_abcdefghijklmnopqrst | github-token              |
+        | <GH>r_abcdefghijklmnopqrst | github-token              |
+        | <GH>x_abcdefghijklmnopqrst | none                      |
+        | <GH>p_abcdefghijklmnopqrs  | none                      |
+        | <PAT>abcdefghijklmnopqrst  | github-fine-grained-token |
+        | <PAT>abcdefghijklmnopqrs   | none                      |
+        | nothing here               | none                      |
