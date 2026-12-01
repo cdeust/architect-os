@@ -264,18 +264,38 @@ Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broke
     And the broker refuses it by its bound "TOKEN_BUDGET_SPENT"
     And the upstream of the broker received 2 requests
 
-  Scenario: a token granted to another task while its request is at the upstream is replayed for the task that holds it now
+  Scenario Outline: a request is replayed only for the grant it came in under: the token granted again to <again>
     Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
     And the gateway grants the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" to the task "task-21" called by "call-21"
     And the fake upstream refuses the key "sk-test-key-of-the-scenario" and holds its answer
     When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" and the upstream has received it
     And the gateway revokes the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
-    And the gateway grants the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" to the task "task-22" called by "call-22"
+    And the gateway grants the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" to the task "<task>" called by "<call>"
+    And the key file of the broker is renewed
+    And the fake upstream gives the answer it held
+    Then the broker answers <status> "authentication_error"
+    And the message of the refusal of the broker is "session token required"
+    And the upstream of the broker received 1 requests
+    And the gateway got the usage records "401:task-21", each a status and its task
+
+    Examples:
+      | again                       | task    | call    | status |
+      | another task, another call  | task-22 | call-22 | 401    |
+      | another task, the same call | task-22 | call-21 | 401    |
+      | the same task, another call | task-21 | call-22 | 401    |
+
+  Scenario: a token revoked and granted again to the same task and call while its request is at the upstream is replayed for it
+    Given a broker over that upstream with the key "sk-test-key-of-the-scenario"
+    And the gateway grants the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" to the task "task-21" called by "call-21"
+    And the fake upstream refuses the key "sk-test-key-of-the-scenario" and holds its answer
+    When the worker posts '{"model":"claude-haiku-5-5","max_tokens":1}' to "/v1/messages" with the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" and the upstream has received it
+    And the gateway revokes the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+    And the gateway grants the token "tok_wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" to the task "task-21" called by "call-21"
     And the key file of the broker is renewed
     And the fake upstream gives the answer it held
     Then the broker answers 200 with the body of the upstream
     And the upstream of the broker received 2 requests
-    And the gateway got the usage records "401:task-21,200:task-22", each a status and its task
+    And the gateway got the usage records "401:task-21,200:task-21", each a status and its task
     And every usage record is valid against the contract of the broker
 
   Scenario: a bound that lists no route without max_tokens refuses a count_tokens that carries none

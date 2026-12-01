@@ -8,7 +8,9 @@ import { readKeyFile } from './key-file.js';
  * worth what `authorize` says, and a request it may send as far as `bound` admits it, asked once the credential is read,
  * in the turn the request leaves: a request that cannot leave takes nothing of the budget. A key the upstream answers
  * 401 to is read again from the file, and the request replayed once with it if it changed: `authorize` is asked again
- * in the turn of that second send, `bound` is not (one request of the client, one count).
+ * in the turn of that second send, `bound` is not (one request of the client, one count). A token revoked and granted
+ * again to another task or call while its request waits is refused there: a request is never sent for a grant other
+ * than the one it came in under.
  */
 export function startBrokerRelay(
   config: BrokerConfig,

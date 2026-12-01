@@ -55,7 +55,8 @@ export interface Grant {
  * turn with no await between them: a key revoked, or a relay stopped, while the body or the credential was read sends
  * nothing, and a request that takes from the budget leaves in the turn it takes. A request replayed with a renewed
  * credential, after an upstream 401, is a second send: the standing of the key is checked again in its turn (401, 503,
- * nothing more upstream), and `bound` is not asked again.
+ * nothing more upstream), and `bound` is not asked again. At each check the key must still resolve to the grant the
+ * request came in under, the same task and the same call: granted again to another, it is refused (401).
  */
 export interface RelayOptions {
   readonly upstream: string;
@@ -344,6 +345,11 @@ function relay(
   ask(token, grant, true);
 }
 
+/** Whether two grants name the same task and the same call. */
+function sameGrant(one: Grant, other: Grant): boolean {
+  return one.task === other.task && one.parent === other.parent;
+}
+
 export async function startRelay(options: RelayOptions): Promise<Relay> {
   const routes = options.routes.map((r) => new RegExp(r));
   // La cause qui arrête le relais, dite à chaque appelant autorisé ; null tant qu'il sert.
@@ -367,15 +373,19 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     // Claude Code sous --bare n'envoie qu'une clé d'API, dans x-api-key : c'est là que l'appelant présente son jeton.
     const key = req.headers['x-api-key'];
+    // The grant the request came in under. Its body is of that task: a key revoked and granted again to another task
+    // or call while the request waits is worth nothing to this request, which is neither sent nor recorded for it.
+    let entry: Grant | null = null;
     /** The grant of the key now, or null once its refusal is written: 401 for a key worth nothing, 503 when stopped. */
     const standing = (): Grant | null => {
-      const grant = typeof key === 'string' ? options.authorize(key) : null;
+      const now = typeof key === 'string' ? options.authorize(key) : null;
+      const grant = now !== null && entry !== null && !sameGrant(entry, now) ? null : now;
       if (grant === null) fail(res, 401, 'authentication_error', 'session token required');
       else if (stopped !== null) fail(res, 503, 'api_error', stopped);
       else return grant;
       return null;
     };
-    const entry = standing();
+    entry = standing();
     if (entry === null) return;
     const path = String(req.url);
     if (req.method !== 'POST' || !routes.some((r) => r.test(path)))
