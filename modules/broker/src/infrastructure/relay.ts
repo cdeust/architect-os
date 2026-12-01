@@ -5,7 +5,8 @@ import { readKeyFile } from './key-file.js';
 /**
  * The listener of the broker: the relay of packages/sandbox with the credential of its file sent as `config.scheme`
  * says (an API key in `x-api-key`, or a bearer), read from the file at each request (503 if it cannot be), a key
- * worth what `authorize` says, and a request it may send as far as `bound` admits it, before the credential is read.
+ * worth what `authorize` says, and a request it may send as far as `bound` admits it, asked once the credential is read,
+ * in the turn the request leaves: a request that cannot leave takes nothing of the budget.
  */
 export function startBrokerRelay(
   config: BrokerConfig,

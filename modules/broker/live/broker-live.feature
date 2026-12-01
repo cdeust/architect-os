@@ -5,7 +5,7 @@ Feature: the broker against the real upstream, with a test key (T-04R, docs/desi
   owner, with a low spending limit, sent in x-api-key, or the short-lived access token that broker-live.yml obtains by
   identity federation, sent as a bearer (ANTHROPIC_TEST_KEY_SCHEME=bearer). Each request asks for one token of the
   smallest model. A model outside the bound of broker.json, or a request without `max_tokens`, is refused by the broker
-  itself (403), before it reads the credential; the upstream sees only what the bound admits.
+  itself (403), in the turn the request would leave; the upstream sees only what the bound admits.
 
       ANTHROPIC_TEST_KEY_FILE=<file 0600> npm run broker:live
       ANTHROPIC_TEST_KEY_FILE=<file 0600> ANTHROPIC_TEST_KEY_SCHEME=bearer npm run broker:live

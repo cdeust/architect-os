@@ -14,7 +14,10 @@ export interface SpendBounds {
   readonly routesWithoutMaxTokens: readonly string[];
 }
 
-/** The codes of a refusal, stable: the worker reads them in the message of its 403, the gateway in `error_type`. */
+/**
+ * The codes of a refusal, stable: the end of the message of the 403, and the `error_type` of the usage record of the
+ * task. Nothing maps them yet to the error code of a `Result`: a worker that does is `next` (journal §141).
+ */
 export type BoundRefusal =
   | 'MODEL_NOT_ALLOWED'
   | 'MAX_TOKENS_MISSING'

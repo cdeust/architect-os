@@ -623,7 +623,7 @@ Le propriétaire, le 17 novembre 2026, en acceptant de créer une clé pour la p
 | Son workflow ne part que sur un changement du broker ou du workflow, une fois par semaine, ou à la main. Il partait aussi sur tout changement du paquet de la sandbox, des contrats et du verrou : sept fois le 17 novembre | Fait (journal §85) |
 | Les evals de prompts tournent sur le poste, par les sessions de la boucle ; la CI garde la porte, qui n'a aucun secret | Décidé ; étape 2 |
 | Un plafond de dépense sur l'espace de travail du compte de service, chez le fournisseur | Au propriétaire |
-| Le broker borne ce qu'un jeton de tâche peut dépenser : une liste fermée de modèles, un plafond de `max_tokens`, un nombre de requêtes par jeton, qu'un retrait suivi d'un nouvel accord ne renouvelle pas. C'est un fusible contre l'abus d'un identifiant (menace D), pas une gestion du coût (décision 12) | Fait (journal §141) ; un budget par task porté par l'accord du jeton reste à venir |
+| Le broker borne ce qu'un jeton de tâche peut dépenser : une liste fermée de modèles, un plafond de `max_tokens`, un nombre de requêtes par jeton, qu'un retrait suivi d'un nouvel accord ne renouvelle pas. C'est un fusible contre l'abus d'un identifiant (menace D), pas une gestion du coût (décision 12) | Fait (journal §141) ; un budget par task et un modèle liés à l'accord du jeton restent à venir |
 
 La fédération est aussi la réponse à la ligne « Identifiant du modèle » du tableau de portabilité plus bas : sur site, le broker obtient son jeton de la même façon, avec l'émetteur du lieu.
 

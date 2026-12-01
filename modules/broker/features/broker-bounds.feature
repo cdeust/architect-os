@@ -1,11 +1,14 @@
 Feature: what a task token may spend (docs/design/platform-v3-srt.md, §2, Broker, « Borne d'un jeton »)
   A fuse against the abuse of a credential, not a management of the cost (decision 11): `bounds` of broker.json gives a
-  closed list of models, a ceiling on `max_tokens` and a number of requests per token. The broker checks a body the
-  policy admitted, before it reads its key and before anything leaves: a refusal is a 403 `permission_error` whose
-  message ends with a stable code, recorded for the task with that code as its `error_type`. 403 and not 429: the
-  client of a worker retries a 429, and a spent budget does not come back. The committed bound: the four models of the
-  routing table, a ceiling of 128000 (what the pinned Claude Code asks of Haiku 5.5, measured under srt), 200 requests
-  per token; count_tokens carries no `max_tokens`.
+  closed list of models, a ceiling on `max_tokens` and a number of requests per token. The policy refuses a body that
+  repeats a name in any of its objects, before the key is read. The bound is asked of the body the policy read, once
+  the key is read and the token judged again, in the turn the request leaves: a request that cannot leave (a key file
+  missing, a token revoked meanwhile) takes nothing of the budget. A refusal is a 403 `permission_error` whose message
+  ends with a stable code, recorded for the task with that code as its `error_type`. 403 and not 429: the client of a
+  worker retries a 429, and a spent budget does not come back. The committed bound: the four models of the routing
+  table, a ceiling of 128000 (what the pinned Claude Code asked of Haiku 5.5 when measured under srt, by a probe since
+  removed; the `macos` profile proves only that the real client passes this bound), 200 requests per token;
+  count_tokens carries no `max_tokens`.
 
   Background:
     Given a fake upstream answering a JSON message
