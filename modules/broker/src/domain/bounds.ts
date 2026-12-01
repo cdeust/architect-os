@@ -8,7 +8,10 @@ export interface SpendBounds {
   readonly models: readonly string[];
   /** The ceiling of `max_tokens` in one request. */
   readonly maxTokens: number;
-  /** The requests a token may send upstream, for its whole life, revocations and grants again included. */
+  /**
+   * The requests a token may send upstream, for its whole life, revocations and grants again included. A request the
+   * relay replays with a key read again, after an upstream 401, is one request.
+   */
   readonly requestsPerToken: number;
   /** The routes whose body carries no `max_tokens` (count_tokens), as regular expressions on the path and the query. */
   readonly routesWithoutMaxTokens: readonly string[];
@@ -49,7 +52,8 @@ export class SpendBound {
 }
 
 /**
- * The requests each token has sent upstream. The count of a token outlives its revocation: the gateway revokes every
+ * The requests each token has sent upstream, one per request of its client: the relay asks the bound once, and a replay
+ * after an upstream 401 takes nothing more. The count of a token outlives its revocation: the gateway revokes every
  * token while data is down and grants the same ones again at its return (gateway/src/application/usage-forwarder.ts),
  * and a count reset there would give a fresh budget at each outage. It lives in the memory of the broker, as the
  * tokens do: a broker that ends ends the gateway (gateway/src/main.ts), and every token with it; no token outlives the

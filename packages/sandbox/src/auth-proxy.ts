@@ -25,7 +25,8 @@ import { admittedBody, type RequestPolicy } from './request-policy.js';
  * Pas de renouvellement OAuth ici : le jeton de rafraîchissement tourne à chaque usage, et le renouveler hors de
  * Claude Code sur l'hôte invaliderait la connexion de l'hôte. Le proxy relit le trousseau quand le jeton
  * approche de l'expiration, et quand l'amont vient de le refuser : une session Claude Code de l'hôte le renouvelle
- * avant son échéance, et l'ancien jeton est révoqué à cet instant (mesuré le 16 novembre 2026, journal §65).
+ * avant son échéance, et l'ancien jeton est révoqué à cet instant (mesuré le 16 novembre 2026, journal §65). Une
+ * requête rejouée avec l'identifiant relu ne repart que si le jeton de session vaut toujours et que le proxy sert encore.
  */
 export interface Credential {
   readonly accessToken: string;
@@ -52,7 +53,9 @@ export interface Grant {
  * throws) stops the relay: 503 with that cause, to every authorized caller, until restart. Once the body is read and the
  * credential is read, the standing of the key is checked again, then `bound` is asked, then the request leaves, in one
  * turn with no await between them: a key revoked, or a relay stopped, while the body or the credential was read sends
- * nothing, and a request that takes from the budget leaves in the turn it takes.
+ * nothing, and a request that takes from the budget leaves in the turn it takes. A request replayed with a renewed
+ * credential, after an upstream 401, is a second send: the standing of the key is checked again in its turn (401, 503,
+ * nothing more upstream), and `bound` is not asked again.
  */
 export interface RelayOptions {
   readonly upstream: string;
@@ -72,7 +75,8 @@ export interface RelayOptions {
    * of the send: the code of a refusal (403, recorded with that code as its `error_type`), or null to relay it. The
    * broker bounds its task tokens with it; the proxy of 1a.0 has none. Synchronous, so that a count it keeps is taken in
    * the turn of its check and of the send: an await added between this call and the send would let a count be taken
-   * for a request that never leaves.
+   * for a request that never leaves. Asked once per request of the caller: a replay after an upstream 401 is not a
+   * second request.
    */
   readonly bound?: (key: string, path: string, body: Readonly<Record<string, unknown>>) => string | null;
   readonly onUsage: (record: UsageRecord) => void;
