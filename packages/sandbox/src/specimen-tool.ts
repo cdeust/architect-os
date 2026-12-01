@@ -31,6 +31,7 @@ import { measureSession } from './measure.js';
 import { criteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
+import { freshInputsMax, receiveFreshInputs, renderFreshRequest } from './fresh-inputs.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import { findCredential } from './credential-shapes.js';
 import { checkPrivateDirectory } from './state-journal.js';
@@ -160,8 +161,20 @@ const buildSpecimen = () =>
 
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 
+const freshSpecimen = () =>
+  z.strictObject({
+    ...sessionFields(),
+    tool: z.literal('fresh.json'),
+    /** Le nombre d'entrées que l'hôte demande, comme `freshInputs.count` d'une étape. */
+    count: z.number().int().min(1).max(freshInputsMax()),
+    expected: z.strictObject({
+      /** Chaque entrée attendue : une entrée que l'hôte a reçue vise ce fichier du worktree. */
+      inputs: z.array(z.strictObject({ id: predicate('I'), target: treeFile() })).min(1),
+    }),
+  });
+
 const specimenUnion = () =>
-  z.discriminatedUnion('tool', [reviewSpecimen(), scoutSpecimen(), buildSpecimen()]);
+  z.discriminatedUnion('tool', [reviewSpecimen(), scoutSpecimen(), buildSpecimen(), freshSpecimen()]);
 export type Specimen = z.infer<ReturnType<typeof specimenUnion>>;
 
 const specimenSchema = () =>
@@ -356,6 +369,7 @@ function rewriteStrings(value: unknown, rewrite: (text: string) => string): unkn
 function predicateIds(specimen: Specimen): string[] {
   if (specimen.tool === 'review.json') return specimen.expected.defects.map(({ id }) => id);
   if (specimen.tool === 'scout.json') return specimen.expected.facts.map(({ id }) => id);
+  if (specimen.tool === 'fresh.json') return specimen.expected.inputs.map(({ id }) => id);
   const { files, commands, unchanged } = specimen.expected;
   return [
     ...files.map(({ id }) => id),
@@ -381,14 +395,22 @@ export function expectedOutcome(specimen: Specimen): Outcome {
     }
     case 'scout.json':
     case 'code.json':
+    case 'fresh.json':
       return { verdict: 'pass', findings };
   }
 }
 
-/** Le texte que la session reçoit par `--json-schema` ; la construction n'en reçoit aucun. */
-function sessionSchema(tool: ToolFile): string {
+/** Le fichier du lanceur qui porte le schéma de la sortie des entrées inventées, celui qu'une étape passe. */
+const FRESH_SCHEMA = 'prompts/fresh-inputs.schema.json';
+
+/**
+ * Le texte que la session reçoit par `--json-schema` ; la construction n'en reçoit aucun. La session des entrées reçoit,
+ * comme dans une étape, le fichier admis du lanceur, relu en JSON compact.
+ */
+function sessionSchema(tool: ToolFile, launcher: Readonly<Record<string, string>>): string {
   if (tool === 'review.json') return verdictJsonSchema();
   if (tool === 'scout.json') return factsJsonSchema();
+  if (tool === 'fresh.json') return JSON.stringify(JSON.parse(launcher[FRESH_SCHEMA]!));
   return '';
 }
 
@@ -415,6 +437,7 @@ export function launcherFilesOf(
   const files: Record<string, string> = { [specimen.tool]: text };
   const named = [tool.launcherPromptFile, `profiles/${tool.profile}.json`];
   if (usesChecker(specimen)) named.push('profiles/checker.json');
+  if (specimen.tool === 'fresh.json') named.push(FRESH_SCHEMA);
   for (const file of named) files[file] = readLauncher(file);
   return files;
 }
@@ -426,20 +449,11 @@ export interface SpecimenInputs {
 }
 
 /**
- * Les empreintes auxquelles un rejeu est lié : le prompt que l'outil nomme, le fichier de l'outil, ses profils srt, le
- * schéma de la sortie, l'épinglage de Claude Code (`pin`), l'oracle (les prédicats et le seuil : un prédicat relâché
- * demande un rejeu, même si ses identifiants restent), et `cases_sha256`, calculé comme le reçu d'admission le recalcule
- * (`successfulReplays`) sur le cas unique du spécimen : son identifiant, l'empreinte de ses entrées (commit, effort,
- * limite, brief, changement, critères, contrôles) et l'attendu.
+ * Le cas unique d'un spécimen, à la forme d'un cas du reçu d'admission : son identifiant, l'empreinte de ses entrées
+ * (commit, effort, limite, brief, changement, critères, contrôles) et l'attendu. `bindingOf` en prend `cases_sha256`, et
+ * la preuve que l'admission dérive des rejeux tenus le porte tel quel (`specimen-provenance.ts`).
  */
-export function bindingOf(
-  specimen: Specimen,
-  inputs: SpecimenInputs,
-  launcher: Readonly<Record<string, string>>,
-  pin: string,
-): Binding {
-  const toolText = launcher[specimen.tool]!;
-  const tool = parseTool(JSON.parse(toolText));
+export function specimenCase(specimen: Specimen, inputs: SpecimenInputs) {
   const input_sha256 = sha256(
     JSON.stringify({
       base: specimen.base,
@@ -451,7 +465,24 @@ export function bindingOf(
       checks: reviewOf(specimen).checks ?? null,
     }),
   );
-  const cases = [{ id: specimen.id, input_sha256, expected: expectedOutcome(specimen) }];
+  return { id: specimen.id, input_sha256, expected: expectedOutcome(specimen) };
+}
+
+/**
+ * Les empreintes auxquelles un rejeu est lié : le prompt que l'outil nomme, le fichier de l'outil, ses profils srt, le
+ * schéma de la sortie, l'épinglage de Claude Code (`pin`), l'oracle (les prédicats et le seuil : un prédicat relâché
+ * demande un rejeu, même si ses identifiants restent), et `cases_sha256`, calculé comme le reçu d'admission le recalcule
+ * (`successfulReplays`) sur le cas unique du spécimen (`specimenCase`).
+ */
+export function bindingOf(
+  specimen: Specimen,
+  inputs: SpecimenInputs,
+  launcher: Readonly<Record<string, string>>,
+  pin: string,
+): Binding {
+  const toolText = launcher[specimen.tool]!;
+  const tool = parseTool(JSON.parse(toolText));
+  const cases = [specimenCase(specimen, inputs)];
   // Dans l'ordre où `launcherFilesOf` les lit : le profil de l'outil, puis `checker`.
   const profiles = Object.keys(launcher)
     .filter((file) => file.startsWith('profiles/'))
@@ -460,7 +491,7 @@ export function bindingOf(
     prompt_sha256: sha256(launcher[tool.launcherPromptFile]!),
     tool_sha256: sha256(toolText),
     profile_sha256: sha256(JSON.stringify(profiles)),
-    schema_sha256: sha256(sessionSchema(specimen.tool)),
+    schema_sha256: sha256(sessionSchema(specimen.tool, launcher)),
     claude_code_sha256: sha256(pin),
     oracle_sha256: sha256(
       JSON.stringify({ tool: specimen.tool, expected: specimen.expected, threshold: specimen.threshold }),
@@ -607,6 +638,16 @@ export function observe(
     ];
     return { completed: true, observed: { verdict: 'pass', findings: met } };
   }
+  if (specimen.tool === 'fresh.json') {
+    // Reçues comme une étape les reçoit : une sortie que le schéma refuse, plus d'entrées que demandé, ou une cible qui
+    // n'est pas un fichier du worktree refuse toutes les entrées.
+    const received = receiveFreshInputs(session.structuredOutput, specimen.count, read);
+    if (typeof received === 'string') return failed;
+    const findings = specimen.expected.inputs
+      .filter(({ target }) => received.inputs.some((input) => input.target === target))
+      .map(({ id }) => id);
+    return { completed: true, observed: { verdict: 'pass', findings } };
+  }
   try {
     if (specimen.tool === 'review.json') {
       const verdict = parseReviewVerdict(session.structuredOutput);
@@ -653,10 +694,15 @@ export function recordFromEvidence(
 ): Replayed {
   const measure = measureSession(evidence.stream);
   const { exitCode, stopped, sources, commands, changed } = evidence;
-  const outcome = observe(specimen, { exitCode, stopped, ...measure }, (path) => sources[path] ?? undefined, {
-    commands,
-    changed,
-  });
+  // Le rejeu ne vaut que pour le modèle qu'il nomme : une session que l'amont a servie, même en partie, par un autre
+  // modèle n'a pas rejoué le spécimen sur celui-ci.
+  const served = JSON.stringify(measure.models) === JSON.stringify([evidence.model]);
+  const outcome = observe(
+    specimen,
+    { exitCode, stopped, ...measure, completed: served && measure.completed },
+    (path) => sources[path] ?? undefined,
+    { commands, changed },
+  );
   return {
     specimen: evidence.specimen,
     model: evidence.model,
@@ -726,7 +772,7 @@ export interface SpecimenWorkspace {
     id: string,
     base: string,
     patch: string | undefined,
-  ): { readonly root: string; changes(): string[]; dispose(): void };
+  ): { readonly root: string; readonly commit: string; changes(): string[]; dispose(): void };
 }
 
 export interface SpecimenDependencies {
@@ -770,7 +816,13 @@ export interface SpecimenDependencies {
 /** Un fichier illisible, ou un programme qui échoue : l'issue 3. */
 class Unreadable extends Error {}
 
-function loaded(deps: SpecimenDependencies) {
+/** Ce que la vérification des rejeux lit : les fichiers des spécimens, ceux du lanceur, et l'épinglage. */
+export type SpecimenSources = Pick<
+  SpecimenDependencies,
+  'readSpecimens' | 'readResults' | 'readEvidence' | 'readInput' | 'readLauncher' | 'claudeCodePin'
+>;
+
+function loaded(deps: SpecimenSources) {
   const parse = <T>(schema: z.ZodType<T>, read: () => string, name: string): T => {
     let text: string;
     try {
@@ -834,8 +886,26 @@ function loaded(deps: SpecimenDependencies) {
 const line = (status: SpecimenStatus) =>
   `${status.state} ${status.specimen} ${status.model} (${status.detail})\n`;
 
-function check(deps: SpecimenDependencies): number {
-  const { specimens, results, binding } = loaded(deps);
+/** Ce que la vérification établit : l'état de chaque spécimen pour chaque modèle, et ce dont il se calcule. */
+export interface VerifiedSpecimens {
+  readonly specimens: SpecimensFile;
+  readonly statuses: readonly SpecimenStatus[];
+  readonly binding: (specimen: Specimen) => Binding;
+  readonly inputs: (specimen: Specimen) => SpecimenInputs;
+}
+
+/**
+ * La vérification de `check`, sans rien écrire : chaque rejeu reconstruit de sa preuve, puis l'état de chaque spécimen
+ * pour chaque modèle. Lève un `SpecimenRefusal` pour un fichier refusé, une ligne forgée ou une preuve qui ne redonne
+ * pas son enregistrement, une autre erreur pour un fichier illisible. L'admission dérive sa preuve de ce résultat.
+ * `absent` reçoit, dans l'ordre et avant tout refus qui suit, chaque rejeu dont la preuve manque à l'arbre :
+ * `<spécimen> <modèle> (evidence/<fichier>)`.
+ */
+export function verifySpecimens(
+  sources: SpecimenSources,
+  absent: (missing: string) => void = () => undefined,
+): VerifiedSpecimens {
+  const { specimens, results, binding, inputs } = loaded(sources);
   validateRecords(specimens, results);
   const verified = new Set<SpecimenRecord>();
   const byId = new Map(specimens.specimens.map((specimen) => [specimen.id, specimen]));
@@ -844,10 +914,15 @@ function check(deps: SpecimenDependencies): number {
     // Chaque enregistrement nomme un spécimen connu : `validateRecords` l'a établi.
     const specimen = byId.get(record.specimen)!;
     const file = evidenceFile(record.run, record.specimen, record.model);
-    if (verifyEvidence(record, specimen, binding(specimen), deps.readEvidence(file))) verified.add(record);
-    else deps.stdout.write(`evidence-absent ${record.specimen} ${record.model} (evidence/${file})\n`);
+    if (verifyEvidence(record, specimen, binding(specimen), sources.readEvidence(file))) verified.add(record);
+    else absent(`${record.specimen} ${record.model} (evidence/${file})`);
   }
   const statuses = checkSpecimens(specimens, results, binding, (record) => verified.has(record));
+  return { specimens, statuses, binding: (specimen) => binding(specimen), inputs };
+}
+
+function check(deps: SpecimenDependencies): number {
+  const { statuses } = verifySpecimens(deps, (missing) => deps.stdout.write(`evidence-absent ${missing}\n`));
   for (const status of statuses) deps.stdout.write(line(status));
   return statuses.every(({ state }) => state === 'held') ? 0 : 1;
 }
@@ -888,7 +963,7 @@ async function playSession(
   root: string,
 ): Promise<Session> {
   const argv = ['-p', '--verbose', '--output-format', 'stream-json', '--model', model];
-  argv.push('--effort', specimen.effort, '--json-schema', sessionSchema(specimen.tool));
+  argv.push('--effort', specimen.effort, '--json-schema', sessionSchema(specimen.tool, launcher));
   const chunks: Buffer[] = [];
   const { exitCode, stopped } = await deps.session(root, launcher)(
     specimen.tool,
@@ -917,9 +992,9 @@ async function playAll(
   model: string,
   given: SpecimenInputs,
   launcher: Readonly<Record<string, string>>,
-  root: string,
-  changes: () => string[],
+  workspace: { readonly root: string; readonly commit: string; changes(): string[] },
 ): Promise<{ session: Session; checks: CheckReport[] } & Played> {
+  const { root } = workspace;
   const checker = () => deps.check(root, launcher);
   if (specimen.tool === 'code.json') {
     const session = await playBuild(deps, specimen, model, given, launcher, root);
@@ -928,7 +1003,14 @@ async function playAll(
       const { exitCode, stopped } = await checker()(command, limitSeconds);
       commands[id] = { exitCode, stopped };
     }
-    return { session, checks: [], commands, changed: changes() };
+    return { session, checks: [], commands, changed: workspace.changes() };
+  }
+  if (specimen.tool === 'fresh.json') {
+    // Le brief qu'une étape donne à la session des entrées : le sien, suivi de la demande de l'hôte, liée au commit dont
+    // le changement part.
+    const brief = `${given.brief.trimEnd()}\n\n${renderFreshRequest(specimen.count, workspace.commit)}`;
+    const session = await playSession(deps, specimen, model, brief, launcher, root);
+    return { session, checks: [], commands: {}, changed: null };
   }
   const checks: CheckReport[] = [];
   const { acceptance, checks: configs } = reviewOf(specimen);
@@ -968,9 +1050,7 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   let played: Awaited<ReturnType<typeof playAll>>;
   const sources: Record<string, string | null> = {};
   try {
-    played = await playAll(deps, specimen, model, given, launcher, workspace.root, () =>
-      workspace.changes(),
-    ).catch(() => {
+    played = await playAll(deps, specimen, model, given, launcher, workspace).catch(() => {
       throw new Unreadable('SPECIMEN_SESSION_FAILED');
     });
     // L'évaluation lit le worktree avant son retrait ; la preuve garde chaque lecture, pour la rejouer sans lui.
@@ -1039,12 +1119,12 @@ export async function runSpecimens(deps: SpecimenDependencies): Promise<number> 
 }
 
 /** Un appel git de l'hôte, par les options et l'environnement fermés (`git-closed.ts`) ; lève s'il ne sort pas par 0. */
-function git(
+function gitBytes(
   cwd: string,
   call: readonly string[],
   own: Readonly<Record<string, string>> = {},
   input?: string,
-): string {
+): Buffer {
   const result = spawnSync('git', [...closedGitOptions(), ...call], {
     cwd,
     env: machineIndependentGitEnvironment(own),
@@ -1053,8 +1133,10 @@ function git(
     maxBuffer: 1 << 30,
   });
   if (result.status !== 0) throw new Error(`git ${call.join(' ')}`);
-  return result.stdout.toString();
+  return result.stdout;
 }
+
+const git = (...args: Parameters<typeof gitBytes>): string => gitBytes(...args).toString();
 
 /**
  * Le worktree d'un spécimen, sous le temporaire du run admis : `$ARCHITECT_OS_RUN_DIR/tmp/specimens/<id>/`, privé
@@ -1101,6 +1183,7 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
         const baseline = changes();
         return {
           root: realpathSync(root),
+          commit: git(root, ['rev-parse', 'HEAD']).trim(),
           changes: () => changes().filter((file) => !baseline.includes(file)),
           dispose,
         };
@@ -1148,6 +1231,83 @@ async function onFrozen<T>(
 }
 
 /**
+ * Les fichiers que la vérification lit sous la racine du lanceur `root` (`packages/sandbox`) : `specimens/`, ses
+ * entrées et ses preuves commitées, lues sans rien de l'hôte ; les fichiers du lanceur ; l'épinglage de Claude Code au
+ * verrou du checkout.
+ */
+export function specimenSources(root = PKG): SpecimenSources {
+  const folder = join(root, 'specimens');
+  const evidence = join(folder, 'evidence');
+  return {
+    readSpecimens: () => readFileSync(join(folder, 'specimens.json'), 'utf8'),
+    readResults: () => readFileSync(join(folder, 'results.jsonl'), 'utf8'),
+    readEvidence: (file) => {
+      const path = join(evidence, file);
+      return existsSync(path) && lstatSync(path).isFile() ? readFileSync(path, 'utf8') : undefined;
+    },
+    readInput: (file) => readFileSync(join(folder, file), 'utf8'),
+    readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
+    claudeCodePin: () =>
+      claudeCodePinOf(String(readFileSync(join(resolve(root, '..', '..'), 'package-lock.json')))),
+  };
+}
+
+/**
+ * Les fichiers de `specimens/` que l'admission lit : ceux du commit `HEAD` du checkout du lanceur, pris dans son magasin
+ * d'objets et jamais sur le disque. Une seule liste de l'arbre du commit (`ls-tree`), puis chaque blob par son
+ * empreinte : rien de ce qui change sur le disque pendant l'admission, ni un fichier que git ne regarde plus
+ * (`--assume-unchanged`, `--skip-worktree`), n'y entre. Seuls des fichiers ordinaires sont lus : un lien symbolique, un
+ * sous-module ou un fichier de plus de 4 Mio (la borne d'une preuve, `EVIDENCE_MAX_BYTES`) lève, comme un texte qui
+ * n'est pas de l'UTF-8 ou un dépôt absent. L'épinglage de Claude Code reste celui du verrou installé.
+ */
+export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'readLauncher'> {
+  const files = new Map<string, string>();
+  // Une entrée par chemin : son mode, sa taille sans remplissage, son objet, une tabulation, son chemin. Un mode de
+  // fichier ordinaire n'est porté que par un blob : un lien (120000) et un sous-module (160000) sont refusés par lui.
+  const format = '--format=%(objectmode) %(objectsize) %(objectname)%x09%(path)';
+  const listing = git(root, ['ls-tree', '-r', '-z', format, 'HEAD', '--', 'specimens']);
+  for (const entry of listing.split('\0').filter((line) => line !== '')) {
+    const tab = entry.indexOf('\t');
+    const path = entry.slice(tab + 1);
+    const [mode, size, object] = entry.slice(0, tab).split(' ');
+    if (!(mode === '100644' || mode === '100755') || Number(size) > EVIDENCE_MAX_BYTES)
+      throw new Error(`specimens: ${path} is not a file admission reads`);
+    const bytes = gitBytes(root, ['cat-file', 'blob', object!]);
+    files.set(path, new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  }
+  const read = (path: string) => {
+    const text = files.get(`specimens/${path}`);
+    if (text === undefined) throw new Error(`specimens: ${path} is not committed`);
+    return text;
+  };
+  return {
+    readSpecimens: () => read('specimens.json'),
+    readResults: () => read('results.jsonl'),
+    readEvidence: (file) => files.get(`specimens/evidence/${file}`),
+    readInput: read,
+    claudeCodePin: specimenSources(root).claudeCodePin,
+  };
+}
+
+/**
+ * Les fichiers de `specimens/` sur le disque sont ceux du commit du checkout du lanceur : aucun changé, nouveau, ni
+ * écarté par une règle d'exclusion. L'admission lit le commit (`committedSpecimenSources`) ; ce contrôle dit à
+ * l'opérateur qu'il croit admettre autre chose que ce qui est commité. Faux hors d'un dépôt git, ou si git échoue.
+ */
+export function specimensCommitted(root = PKG): boolean {
+  try {
+    // Ce qui compte est un changement, un fichier écarté par une règle compris (`--ignored=matching`). Git n'entre dans
+    // aucun dépôt imbriqué (`--ignore-submodules=all` sur la ligne de commande, comme chaque `status` de l'hôte, qu'un
+    // `.gitmodules` de l'arbre ne change pas) : un sous-module enregistré est refusé par la lecture du commit, qui ne
+    // lit que des fichiers ordinaires, et un dépôt imbriqué non suivi reste visible ici comme non suivi.
+    const status = ['status', '--porcelain', '--ignored=matching', '--ignore-submodules=all'];
+    return git(root, [...status, '--', 'specimens']) === '';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Les dépendances réelles : les fichiers du lanceur, un worktree sous le run admis, chaque session et chaque contrôle
  * sous srt sur une copie figée des octets lus (`freezeStepLauncher`), comme une étape ; la preuve commitée sous
  * `specimens/evidence/`, lue sans rien de l'hôte, comme en CI. Un rejeu demande un run admis (`RUNTIME_ENTRY_REQUIRED`).
@@ -1158,9 +1318,8 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
   const checkout = resolve(root, '..', '..');
   const evidence = join(folder, 'evidence');
   return {
+    ...specimenSources(root),
     arguments: proc.argv.slice(2),
-    readSpecimens: () => readFileSync(join(folder, 'specimens.json'), 'utf8'),
-    readResults: () => readFileSync(results, 'utf8'),
     writeResults: (text) => writeFileSync(results, text),
     run: () => {
       if (!hasAdmittedRun(proc.env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
@@ -1171,13 +1330,6 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
       mkdirSync(evidence, { recursive: true });
       writeFileSync(join(evidence, file), text, { flag: 'wx' });
     },
-    readEvidence: (file) => {
-      const path = join(evidence, file);
-      return existsSync(path) && lstatSync(path).isFile() ? readFileSync(path, 'utf8') : undefined;
-    },
-    readInput: (file) => readFileSync(join(folder, file), 'utf8'),
-    readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
-    claudeCodePin: () => claudeCodePinOf(String(readFileSync(join(checkout, 'package-lock.json')))),
     workspace: gitSpecimenWorkspace(checkout, proc.env),
     session: (cwd, launcher) => (tool, argv, brief, limitSeconds, onOutput) =>
       onFrozen(launcher, cwd, (dir) =>

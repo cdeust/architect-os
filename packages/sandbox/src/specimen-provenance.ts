@@ -1,0 +1,59 @@
+// La provenance des spécimens à l'admission (docs/design/journal.md, §140). La preuve de spécimens du reçu d'une étape
+// ne vient plus d'un fichier de l'opérateur : elle se dérive des rejeux commités du lanceur (`specimens/results.jsonl`
+// et `specimens/evidence/`), tels que `npm run specimens -- check` les vérifie, et seulement de ceux qu'il dit tenus.
+// Pour chaque rôle que l'étape lance, chaque spécimen de son outil qui nomme son modèle doit être `held` ; la preuve
+// porte alors le cas de chacun, son attendu, et l'observé, égal à l'attendu puisque chaque rejeu compté l'a rendu.
+import {
+  specimenCase,
+  verifySpecimens,
+  type SpecimenSources,
+  type VerifiedSpecimens,
+} from './specimen-tool.js';
+import type { PromptRoute, Specimens } from './step-admission.js';
+import { sha256 } from './step-record.js';
+
+/**
+ * La preuve de spécimens des rôles `routes`, dérivée des rejeux commités. Lève une erreur dont le message est le code :
+ * `ADMIT_SPECIMENS_REFUSED` quand la vérification refuse ou ne lit pas les fichiers (une ligne forgée, une preuve
+ * changée d'un octet, un fichier illisible) ; `ADMIT_SPECIMENS_NOT_HELD` quand un rôle n'a pas de spécimen tenu : aucun
+ * spécimen de son outil ne nomme son modèle, l'un d'eux n'est pas `held` (dû, périmé, sous le seuil, incomplet, sans
+ * preuve), ou le rôle ne peut pas être rejoué ainsi (un fournisseur autre que Claude, une revue par dimension, dont aucun
+ * rejeu ne rend la grille).
+ */
+export function provenSpecimens(sources: SpecimenSources, routes: readonly PromptRoute[]): Specimens {
+  let verified: VerifiedSpecimens | undefined;
+  try {
+    verified = verifySpecimens(sources);
+  } catch {
+    // Refusé ou illisible : rien n'est prouvé.
+  }
+  if (!verified) throw new Error('ADMIT_SPECIMENS_REFUSED');
+  const { specimens, statuses, binding, inputs } = verified;
+  const held = (specimen: string, model: string) =>
+    statuses.some(
+      (status) => status.specimen === specimen && status.model === model && status.state === 'held',
+    );
+  return routes.map((route) => {
+    const named = specimens.specimens.filter(
+      ({ tool, models }) => tool === route.tool && models.includes(route.model),
+    );
+    // Un rejeu joue Claude Code, sans grille : une autre route n'a aucun rejeu qui la prouve.
+    if (
+      route.provider !== 'anthropic' ||
+      route.rubric_sha256 !== undefined ||
+      named.length === 0 ||
+      !named.every(({ id }) => held(id, route.model))
+    )
+      throw new Error('ADMIT_SPECIMENS_NOT_HELD');
+    const bindings = named.map((specimen) => binding(specimen));
+    const cases = named.map((specimen) => specimenCase(specimen, inputs(specimen)));
+    return {
+      role: route.role,
+      model: { provider: 'anthropic' as const, model: route.model },
+      prompt_sha256: bindings[0]!.prompt_sha256,
+      oracle_sha256: sha256(JSON.stringify(bindings.map(({ oracle_sha256 }) => oracle_sha256))),
+      cases_sha256: sha256(JSON.stringify(cases)),
+      results: cases.map((kase) => ({ ...kase, observed: kase.expected })),
+    };
+  });
+}

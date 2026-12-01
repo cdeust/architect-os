@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { parsePlanApproval } from '@architect-os/contracts';
 import { preparePlan } from './application/prepare.js';
 import { approvedReviewedPlan } from './application/admit.js';
-import { admissionFolder, issueAdmission, type Issue } from './infrastructure/admission.js';
+import {
+  admissionFolder,
+  issueAdmission,
+  issueSpecimen,
+  type Issue,
+  type IssueSpecimen,
+} from './infrastructure/admission.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 
@@ -72,20 +78,10 @@ export function runPlan(proc: PlanProcess): number {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree>';
+  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit specimen <specimen>';
 
-/**
- * `npm run admit` : émet le reçu d'admission d'une étape après avoir vérifié ce qu'il atteste (journal, §125). Une
- * entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis), 2 (refus nommé), 3 (erreur
- * inattendue, rien n'est attesté).
- */
-export function runAdmit(proc: PlanProcess, issue: Issue = issueAdmission): number {
-  const args = proc.argv.slice(2);
-  const fail = (message: string, code = 2): number => {
-    proc.stderr.write(`architect-os admit: ${message}\n`);
-    return code;
-  };
-  if (args.length !== 7 || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+/** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
+function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
   const [define, proposal, policy, decision, specimens, folder, worktree] = args as [
     string,
     string,
@@ -95,28 +91,52 @@ export function runAdmit(proc: PlanProcess, issue: Issue = issueAdmission): numb
     string,
     string,
   ];
+  let draft: ReturnType<typeof preparePlan>;
   try {
-    let draft: ReturnType<typeof preparePlan>;
-    try {
-      const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
-      draft = preparePlan(sources, readStepInputs(sources.policy));
-    } catch {
-      throw new Error('ADMIT_INPUT_INVALID');
-    }
-    const plan = approvedReviewedPlan(draft, () => readText(decision));
-    let measured: unknown;
-    try {
-      measured = JSON.parse(readText(specimens));
-    } catch {
-      throw new Error('ADMIT_SPECIMENS_REQUIRED');
-    }
-    const issued = issue({
-      plan,
-      specimens: measured,
-      folder: admissionFolder(folder, plan.manifest.step),
-      worktree,
-    });
-    proc.stdout.write(`${JSON.stringify({ status: 'issued', step: plan.manifest.step, ...issued })}\n`);
+    const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
+    draft = preparePlan(sources, readStepInputs(sources.policy));
+  } catch {
+    throw new Error('ADMIT_INPUT_INVALID');
+  }
+  const plan = approvedReviewedPlan(draft, () => readText(decision));
+  let declared: unknown;
+  try {
+    declared = JSON.parse(readText(specimens));
+  } catch {
+    throw new Error('ADMIT_SPECIMENS_REQUIRED');
+  }
+  const issued = issue({
+    plan,
+    specimens: declared,
+    folder: admissionFolder(folder, plan.manifest.step),
+    worktree,
+  });
+  return { status: 'issued', step: plan.manifest.step, ...issued };
+}
+
+/**
+ * `npm run admit` : émet le reçu d'admission d'une étape après avoir vérifié ce qu'il atteste (journal, §125), ou, par
+ * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140). Une entrée distincte de
+ * `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis), 2 (refus nommé), 3 (erreur inattendue, rien n'est
+ * attesté).
+ */
+export function runAdmit(
+  proc: PlanProcess,
+  issue: Issue = issueAdmission,
+  issueSpecimenAdmission: IssueSpecimen = issueSpecimen,
+): number {
+  const args = proc.argv.slice(2);
+  const fail = (message: string, code = 2): number => {
+    proc.stderr.write(`architect-os admit: ${message}\n`);
+    return code;
+  };
+  const specimen = args.length === 2 && args[0] === 'specimen';
+  if (!(specimen || args.length === 7) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  try {
+    const issued = specimen
+      ? { status: 'issued', specimen: args[1], ...issueSpecimenAdmission(args[1]!) }
+      : admitStep(args, issue);
+    proc.stdout.write(`${JSON.stringify(issued)}\n`);
     return 0;
   } catch (error) {
     // Only a named refusal keeps its name; anything else attests nothing.
