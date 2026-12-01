@@ -2,12 +2,16 @@
 """Count the Claude reviews a pull request already received and apply the cap.
 
 Runs from the trusted default-branch checkout of claude-review.yml, before the
-review action. It reads workflow-run metadata only: no PR content, no comment
-text. A review counts when its run is a success of the same PR, ran under the
-review contract (it has the "Claude review budget" job) and the action step
-("PR Review") itself succeeded, so runs that skipped the action because the cap
-was reached do not count as reviews, nor do reviews of the workflow that
-preceded the contract (ADR-1129).
+review action. It reads workflow-run metadata and job logs only: no PR content,
+no comment text. A review counts when its run is a success of the same PR, ran
+under the review contract (it has the "Claude review budget" job) and the action
+step ("PR Review") itself succeeded, so runs that skipped the action because the
+cap was reached do not count as reviews, nor do reviews of the workflow that
+preceded the contract (ADR-1129). One run more is not a review: the action skips
+itself, its step still in success, when the run's workflow file differs from the
+default branch's (a PR that changes claude-review.yml; the three runs of #164,
+29 November 2026). Such a run is known by the line the action writes in its job
+log, SELF_SKIP; every other run whose step succeeded counts (ADR-1119).
 
 Writes `round`, `cap`, `skip` and `reviewed_sha` to $GITHUB_OUTPUT. At the cap
 no fourth review runs: the accepted part merges, the rest leaves the PR for a
@@ -44,6 +48,14 @@ EXHAUSTED = (
 )
 # The step of claude-review.yml that runs the action; the test pins this name.
 ACTION_STEP = "PR Review"
+# The line the pinned action (anthropics/claude-code-action@4411a9e9,
+# src/github/token.ts) writes with core.warning when its token exchange refuses
+# a workflow that is not the default branch's, as the runner prints it in the
+# job log, after its timestamp (observed in the job log of #164, run 46197432886).
+# The job logs are read with actions: read, which the budget job already holds.
+SELF_SKIP = re.compile(
+    r"^\S+Z ##\[warning\]Skipping action due to workflow validation: ", re.M
+)
 # The job of claude-review.yml that runs this script; the test pins this name.
 # A run without it predates the review contract (the cap, then the verdict line
 # the merge waits for) and does not count: a pull request reviewed only under
@@ -109,15 +121,18 @@ def candidate_runs(gh: Gh, repo: str, pr: int, run_id: int, head_ref: str):
 
 
 def ran_the_action(gh: Gh, repo: str, run: Record) -> bool:
+    """True when a job of the run ran the action step in success and the action did not skip itself."""
     jq = (
-        f'[select(any(.jobs[]; .name == "{BUDGET_JOB}")) | .jobs[].steps[]? '
-        f'| select(.name == "{ACTION_STEP}") | .conclusion]'
+        f'[select(any(.jobs[]; .name == "{BUDGET_JOB}")) | .jobs[] '
+        f'| select(any(.steps[]?; .name == "{ACTION_STEP}" and .conclusion == "success")) | .id]'
     )
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs", "--jq", jq])
-    conclusions = json.loads(text)
-    if not isinstance(conclusions, list):
+    jobs = json.loads(text)
+    if not isinstance(jobs, list) or any(type(job) is not int for job in jobs):
         raise BudgetError("protocol")
-    return "success" in conclusions
+    return any(
+        not SELF_SKIP.search(gh([f"repos/{repo}/actions/jobs/{job}/logs"])) for job in jobs
+    )
 
 
 def decide(reviews: list[Record], labels: list[str], cap: int = CAP) -> Record:
