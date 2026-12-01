@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { startAuthProxy, type AuthProxy, type CredentialSource } from '../../src/auth-proxy.js';
+import { holdRequest } from '../held-request.js';
 import { Given, Then, When, assertMatches, stored, type SandboxWorld } from './helpers.js';
 
 /** Faux amont : enregistre méthode, chemin et en-têtes, répond en SSE avec un `usage`. */
@@ -535,36 +536,17 @@ const keep = (s: ProxyScenario, res: IncomingMessage, done: () => void) => {
   });
 };
 
-/**
- * node:http with `Expect: 100-continue`: the headers leave at once (node_modules/@types/node/http.d.ts, `http.request`),
- * and the client's `continue` event says the proxy asked for the body: a server that does not listen for
- * `checkContinue` answers `100 Continue` itself and emits `request` (https://nodejs.org/docs/latest-v26.x/api/http.html,
- * « Event: 'checkContinue' »), so the relay has judged the key at its entry and waits for the body.
- */
+/** The headers go first, and the body waits (`../held-request.ts`): the relay has judged the key at its entry. */
 When(
   'I send through the proxy the headers of {string} to {string} and wait for the proxy to ask for the body',
   async function (body: string, path: string) {
     const s = scenario(this);
-    await new Promise<void>((asked, failed) => {
-      let answered: () => void = () => undefined;
-      const answer = new Promise<void>((done) => (answered = done));
-      const req = httpRequest(
-        {
-          host: '127.0.0.1',
-          port: running(s).port,
-          path,
-          method: 'POST',
-          headers: { 'x-api-key': s.token, 'content-type': 'application/json', expect: '100-continue' },
-          agent: false,
-        },
-        (res) => keep(s, res, answered),
-      );
-      req.on('error', failed);
-      req.on('continue', () => {
-        s.held = () => (req.end(body), answer);
-        asked();
-      });
-    });
+    const headers = { 'x-api-key': s.token, 'content-type': 'application/json' };
+    const held = await holdRequest(running(s).port, path, headers, body);
+    s.held = async () => {
+      const answer = await held.send();
+      s.response = { status: answer.status, text: answer.body, headers: answer.headers };
+    };
   },
 );
 

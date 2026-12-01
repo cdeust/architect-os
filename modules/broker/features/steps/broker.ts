@@ -4,15 +4,14 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { UsageRecordSchema } from '@architect-os/contracts';
 import type { StartedBroker } from '../../src/main.js';
 import type { BrokerConfig } from '../../src/infrastructure/config.js';
+import { holdRequest, type Held } from '../../../../packages/sandbox/features/held-request.js';
 import {
   fakeUpstream,
-  hold,
   keyFile,
   send,
   startTestBroker,
   testConfig,
   type Answer,
-  type Held,
   type UpstreamAnswer,
 } from './harness.js';
 import { Given, Then, When, slot, type BrokerWorld } from './helpers.js';
@@ -356,7 +355,7 @@ Then('the upstream received one POST to {string} with the body:', function (url:
 When(
   'the worker sends the headers of {string} to {string} with the token {string} and waits for the broker to ask for the body',
   async function (body: string, path: string, token: string) {
-    scenario(this).held = await hold(
+    scenario(this).held = await holdRequest(
       port(this),
       path,
       { 'x-api-key': token, 'content-type': 'application/json' },

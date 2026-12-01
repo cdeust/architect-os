@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
+import type { HeldAnswer } from '../../../../packages/sandbox/features/held-request.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -165,12 +166,8 @@ export async function startTestBroker(config: BrokerConfig, port = 0) {
   return { broker: await started, ...gateway };
 }
 
-/** An answer of the broker's listener: status, headers and body. */
-export interface Answer {
-  readonly status: number;
-  readonly headers: IncomingHttpHeaders;
-  readonly body: string;
-}
+/** An answer of the broker's listener: status, headers and body; the same shape for a held request. */
+export type Answer = HeldAnswer;
 
 /** Sends one request to the broker's listener. */
 export const send = (
@@ -189,39 +186,4 @@ export const send = (
     });
     req.on('error', failed);
     req.end(body);
-  });
-
-/** A request whose headers are sent, and whose body waits for `send`. */
-export interface Held {
-  send(): Promise<Answer>;
-}
-
-/**
- * Sends the headers of one request with `Expect: 100-continue` and resolves once the broker asked for the body: a
- * server that does not listen for `checkContinue` answers `100 Continue` itself and emits `request`
- * (https://nodejs.org/docs/latest-v26.x/api/http.html, « Event: 'checkContinue' »), so the relay is already waiting for
- * the body. An `Expect` header sends the headers at once, and `continue` is the event of the client that the server
- * asked for the body (node_modules/@types/node/http.d.ts, `http.request` and `ClientRequestEventMap`).
- */
-export const hold = (port: number, path: string, headers: Record<string, string>, body: string) =>
-  new Promise<Held>((asked, failed) => {
-    let answered: (answer: Answer) => void = () => undefined;
-    const answer = new Promise<Answer>((done) => (answered = done));
-    const req = request(
-      {
-        host: '127.0.0.1',
-        port,
-        method: 'POST',
-        path,
-        headers: { ...headers, expect: '100-continue' },
-        agent: false,
-      },
-      (res) => {
-        let text = '';
-        res.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
-        res.on('end', () => answered({ status: res.statusCode ?? 0, headers: res.headers, body: text }));
-      },
-    );
-    req.on('error', failed);
-    req.on('continue', () => asked({ send: () => (req.end(body), answer) }));
   });
