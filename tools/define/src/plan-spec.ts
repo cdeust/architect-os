@@ -1,0 +1,71 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
+import type { SubscriptionModelDispatcher } from './domain/dispatcher.js';
+import { planningDirectory, runSpecPlanning } from './planning.js';
+
+interface PlanSpecProcess {
+  readonly argv: readonly string[];
+  readonly execPath: string;
+  readonly stdout: { write(text: string): unknown };
+  readonly stderr: { write(text: string): unknown };
+}
+
+const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json]';
+
+/**
+ * `npm run plan:spec`: drive the pinned Spec bundle through drafting and independent review, each model request of
+ * Spec answered by the dispatcher `dispatcher` makes for the operator's session bound (the entry gives the real one,
+ * a Claude session under srt through `spec.json`). Exit 0 prints
+ * the reviewed outcome with the paths of `define.json` and `reviewed-plan.json`, which `plan prepare` reads; exit 1
+ * prints an outcome that is not reviewed (a question to answer on `resume`, a plan that needs attention, a failed
+ * run); exit 2 refuses by name; exit 3 is a transport or producer failure.
+ */
+export async function runPlanSpec(
+  proc: PlanSpecProcess,
+  dispatcher: (limitSeconds: number) => SubscriptionModelDispatcher,
+): Promise<number> {
+  const refuse = (error: string, code: number) => {
+    proc.stderr.write(`architect-os plan:spec: ${error}\n`);
+    return code;
+  };
+  const [mode, name, root, requestFile, answerFile, ...extra] = proc.argv.slice(2);
+  if ((mode !== 'start' && mode !== 'resume') || !name || !root || !requestFile || extra.length > 0)
+    return refuse(USAGE, 2);
+  let request: ReturnType<typeof specPlanningConfig.parse>;
+  let answer: ReturnType<typeof specHostAnswer.parse> | undefined;
+  try {
+    // The bytes as JSON.parse reads them: a Buffer is read as its UTF-8 string, so no encoding is named.
+    const read = (file: string): unknown => JSON.parse(String(readFileSync(resolve(file))));
+    request = specPlanningConfig.parse(read(requestFile));
+    answer = answerFile === undefined ? undefined : specHostAnswer.parse(read(answerFile));
+  } catch {
+    return refuse('SPEC_REQUEST_INVALID', 2);
+  }
+  try {
+    const outcome = await runSpecPlanning(
+      proc.execPath,
+      resolve(root),
+      name,
+      request,
+      dispatcher(request.session_limit_seconds),
+      mode === 'resume',
+      answer,
+    );
+    if (outcome.status !== 'reviewed') {
+      proc.stdout.write(`${JSON.stringify(outcome)}\n`);
+      return 1;
+    }
+    const directory = planningDirectory(name);
+    const files = {
+      define: join(directory, 'define.json'),
+      reviewed_plan: join(directory, 'reviewed-plan.json'),
+    };
+    proc.stdout.write(`${JSON.stringify({ ...outcome, ...files })}\n`);
+    return 0;
+  } catch (error) {
+    const message = String((error as Error).message);
+    if (message.startsWith('SPEC_') || message === 'RUNTIME_ENTRY_REQUIRED') return refuse(message, 2);
+    return refuse('SPEC_PLANNING_FAILED', 3);
+  }
+}

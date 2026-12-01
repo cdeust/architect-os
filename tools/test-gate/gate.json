@@ -27,6 +27,7 @@
   },
   "destination": "refs/remotes/origin/main",
   "debt": "tools/test-gate/mutation-debt.json",
+  "sealed": ["docs/design/journal.md", "docs/design/journal"],
   "canary": {
     "file": "tools/test-gate/canary/canary.ts",
     "functions": {

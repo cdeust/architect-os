@@ -26,6 +26,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | an operator proof with its keys in another order             |
       | an owed build specimen for another model beside the held one |
       | a Step that invents fresh inputs                             |
+      | reviews by their drafters' provider                          |
 
   Scenario: The production host reads the launcher Step reads and writes where Step looks
     Then the production admission host reads the launcher of this package and the Step authority directory
@@ -112,7 +113,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a missing launcher file                                        | ADMIT_LAUNCHER_UNREADABLE      |
       | a Plan digest other than the manifest                          | ADMIT_EVIDENCE_MISMATCH        |
       | an approval of another manifest                                | ADMIT_EVIDENCE_MISMATCH        |
-      | a Define review by one provider                                | ADMIT_EVIDENCE_MISMATCH        |
+      | a Define review by one model                                   | ADMIT_EVIDENCE_MISMATCH        |
       | a Plan review by one model                                     | ADMIT_EVIDENCE_MISMATCH        |
       | a Plan bound to another Define                                 | ADMIT_EVIDENCE_MISMATCH        |
       | a shared authority directory                                   | ADMIT_AUTHORITY_UNSAFE         |

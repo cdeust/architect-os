@@ -32,6 +32,8 @@ export function decodeExactly(bytes: Uint8Array): string {
 export interface ChangedPath {
   readonly path: string;
   readonly deleted: boolean;
+  /** The first parent does not record it. */
+  readonly added: boolean;
 }
 
 /**
@@ -53,7 +55,7 @@ export function parseRawDiff(text: string): ChangedPath[] {
     if (record === null || path === '') throw new Error('liste des chemins changés illisible');
     if (record[1] === '160000' || record[2] === '160000')
       throw new Error(`dépôt imbriqué dans l'arbre : ${path}`);
-    paths.push({ path, deleted: record[3] === 'D' });
+    paths.push({ path, deleted: record[3] === 'D', added: record[3] === 'A' });
   }
   return paths;
 }

@@ -76,6 +76,12 @@ Then('the committed gate configuration declares the rule 7 controls:', function 
   assert.deepEqual({ canary: config.canary, replay: config.replay }, JSON.parse(text));
 });
 
+Then('the committed gate configuration seals {string}', function (paths: string) {
+  const config = parseGateConfig(readFileSync(COMMITTED, 'utf8'));
+  assert.ok(!('failure' in config));
+  assert.deepEqual(config.sealed, paths.split(', '));
+});
+
 Then('the Gate path selector filters tracked, changed and untracked files', function () {
   const repo = repository(this);
   const git = new GitRepository(repo.dir);

@@ -96,11 +96,11 @@ const planReview = z
       axes: z.strictObject({ scope_creep: clearAxis, missing_edge_case: clearAxis }),
     }),
   })
+  // Each review is of another model than its draft; the provider may be shared and the sessions stay in Spec's ledger
+  // (ai-architect-mcp-spec, reviewed-plan.ts: the reply names each role by its route alone).
   .refine(
     ({ reviewed_plan: plan, define_review: define }) =>
-      plan.drafter.provider !== plan.reviewer.provider &&
       plan.drafter.model !== plan.reviewer.model &&
-      define.drafter.provider !== define.reviewer.provider &&
       define.drafter.model !== define.reviewer.model &&
       plan.define_sha256 === define.define_sha256 &&
       plan.verdict.plan_sha256 === plan.plan_sha256,

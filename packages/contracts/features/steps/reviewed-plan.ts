@@ -43,19 +43,26 @@ Then('the reviewed Plan reply preserves its exact bytes as field values', functi
   assert.deepEqual(parse(receipt), receipt);
 });
 
+Then('a reviewed Plan with {string} is accepted', function (change: string) {
+  const receipt = reviewedReceipt();
+  const { reviewed_plan: plan, define_review: define } = receipt;
+  if (change === 'same Plan provider') plan.reviewer.provider = plan.drafter.provider;
+  else if (change === 'same Define provider') define.reviewer.provider = define.drafter.provider;
+  else {
+    assert.equal(change, 'one provider');
+    for (const actor of [plan.drafter, plan.reviewer, define.drafter, define.reviewer])
+      actor.provider = 'anthropic';
+  }
+  assert.deepEqual(parse(receipt), receipt);
+});
+
 Then('a reviewed Plan with {string} is rejected', function (change: string) {
   const receipt = reviewedReceipt();
   const { reviewed_plan: plan, define_review: define } = receipt;
   const citation = define.axes.scope_creep.citations[0]!;
   switch (change) {
-    case 'same Plan provider':
-      plan.reviewer.provider = plan.drafter.provider;
-      break;
     case 'same Plan model':
       plan.reviewer.model = plan.drafter.model;
-      break;
-    case 'same Define provider':
-      define.reviewer.provider = define.drafter.provider;
       break;
     case 'same Define model':
       define.reviewer.model = define.drafter.model;
