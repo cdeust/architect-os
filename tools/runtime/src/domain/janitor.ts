@@ -26,7 +26,7 @@ export interface TreeSize {
 export type Creation = 'made' | 'exists' | 'failed';
 
 export interface RootJanitor {
-  /** The names of the entries of a directory below the root, sorted; none when it is absent or not a directory. */
+  /** The names of the entries of a directory below the root, in no given order; none when it is absent or not a directory. */
   names(root: string, device: bigint, below: Below): readonly string[] | undefined;
   /** Whether the owner FIFO at `below` is held. */
   owner(root: string, device: bigint, below: Below): OwnerState;
@@ -34,15 +34,17 @@ export interface RootJanitor {
   size(root: string, device: bigint, below: Below): TreeSize | undefined;
   /** The text of a regular file at `below`, of at most `maxBytes`; none otherwise. */
   read(root: string, device: bigint, below: Below, maxBytes: number): string | undefined;
-  /** A new regular file at `below`, made exclusively with this text, private to the account. */
+  /**
+   * A new regular file at `below`, made exclusively with this text, private to the account: `made` once all of it is
+   * written. A write that fails midway leaves what it wrote: the caller judges what it reads back.
+   */
   create(root: string, device: bigint, below: Below, text: string): Creation;
   /**
-   * Removes the tree at `below`, when the root still has `identity`: every entry below it from the deepest, a link as
-   * itself, then the names of `last` (direct children, in this order), then `below` itself. A directory on another
-   * device, or anything that cannot be removed, stops the removal and leaves the rest; the names of `last` stay until
-   * everything else is gone. True when nothing is left at `below`.
+   * Removes the tree at `below`, when the root still has `identity`: every entry below it, a link as itself, then
+   * `below` itself. A directory on another device, or anything that cannot be removed, stops the removal and leaves the
+   * rest. True when nothing is left at `below`.
    */
-  remove(root: string, identity: DirectoryIdentity, below: Below, last: readonly string[]): boolean;
+  remove(root: string, identity: DirectoryIdentity, below: Below): boolean;
   /** Renames `from` to `to`, both below the root, on its device, when nothing is at `to`. */
   rename(root: string, identity: DirectoryIdentity, from: Below, to: Below): boolean;
 }

@@ -1,7 +1,7 @@
 Feature: the sweep of a root retires only what the runtime made and recorded (docs/design/orchestration-fable-5-2.md §14)
   At each admission, before the space is measured: a run whose owner FIFO is released is measured, the record of its
-  end written, then removed, its owner and receipt last; the step state of a retired run and its record go once the
-  policy's duration has passed since the recorded end; a cache goes once its duration has passed since its recorded
+  end written and read back, then set aside under its record by one rename and removed; the step state of a retired run,
+  what is left of it aside, and its record go once the policy's duration has passed since the recorded end; a cache goes once its duration has passed since its recorded
   creation, when no run is left. Provenance first, age only selects among what has it. A memory janitor stands for the
   disk; tools/runtime/features/janitor.feature holds its contract with the host's.
 
@@ -9,10 +9,11 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
     Given a memory root janitor over "/mnt/aos" on device 7
     And a retention of 100 seconds for step states and 50 seconds for each cache
     And the sweep clock reads "2026-12-01T10:00:00.000Z"
+    And the memory root holds the directory "state/runs"
 
   Rule: a released run is recorded, then removed; any other run is kept
 
-    Scenario: a run whose owner is released is measured, recorded, then removed with its owner and its receipt last
+    Scenario: a run whose owner is released is measured, recorded, then set aside and removed
       Given the memory root holds the run "rended1" with a released owner, the receipt admitted at "2026-12-01T09:00:00.000Z" and the file "tmp/out.log" of "12345"
       When the root is swept
       Then the sweep retired the runs "rended1"
@@ -21,8 +22,8 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
         {"schema":"architect-os-run-end/v1","run":"rended1","admittedAt":"2026-12-01T09:00:00.000Z","endedAt":"2026-12-01T10:00:00.000Z","bytesAtEnd":"46","entriesAtEnd":4}
 
         """
-      And the memory root janitor removed, last, "run/rended1/owner", "run/rended1/admission.json" and "run/rended1"
-      And the sweep made the records directories "state" then "state/runs"
+      And the memory root holds no "run/rended1"
+      And the memory root holds no "state/runs/rended1.retired"
 
     Scenario: a released run whose receipt cannot be read is recorded with no admission instant
       Given the memory root holds the run "rended1" with a released owner, no receipt and the file "tmp/out.log" of "1"
@@ -30,13 +31,18 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
       Then the sweep retired the runs "rended1"
       And the record "state/runs/rended1.json" names the admission instant null, 1 byte and 3 entries
 
+    Scenario: a receipt whose admission instant is not a text gives the record no admission instant
+      Given the memory root holds the run "rended1" with a released owner, the receipt admitted at 5 and the file "tmp/out.log" of "1"
+      When the root is swept
+      Then the sweep retired the runs "rended1"
+      And the record "state/runs/rended1.json" names the admission instant null, 17 bytes and 4 entries
+
     Scenario Outline: a run whose owner is <owner> is kept, and no record is written
       Given the memory root holds the run "rkept01", its owner: <owner>
       When the root is swept
       Then the sweep retired no run
       And the memory root still holds "run/rkept01"
       And the memory root holds no "state/runs/rkept01.json"
-      And the sweep made no records directory
 
       Examples:
         | owner                         |
@@ -58,6 +64,7 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
         | r1234567 |
         | x123456  |
         | r12-456  |
+        | xrended1 |
 
     Scenario: a released run holding a directory of another device is neither recorded nor removed
       Given the memory root holds the run "rmount1", its owner: a released owner
@@ -67,34 +74,50 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
       And the memory root still holds "run/rmount1/owner"
       And the memory root holds no "state/runs/rmount1.json"
 
-    Scenario: a record an interrupted sweep wrote is kept as it was, and the run is removed
+    Scenario: a whole record an interrupted sweep wrote is kept as it was, and the run is removed
       Given the memory root holds the run "rended1", its owner: a released owner
-      And the memory root holds the file "state/runs/rended1.json" reading "an earlier record"
+      And the memory root holds the record of the end of "rended1" at "2026-12-01T09:59:00.000Z"
       When the root is swept
       Then the sweep retired the runs "rended1"
-      And the memory root file "state/runs/rended1.json" reads "an earlier record"
+      And the memory root file "state/runs/rended1.json" reads "{\"schema\":\"architect-os-run-end/v1\",\"run\":\"rended1\",\"endedAt\":\"2026-12-01T09:59:00.000Z\"}"
+
+    Scenario: a record an interrupted sweep left half written goes, and the run stays for the next sweep
+      Given the memory root holds the run "rended1", its owner: a released owner
+      And the memory root holds the file "state/runs/rended1.json" reading "{\"schema\":\"architect-os-run-end/v1\",\"run\":\"ren"
+      When the root is swept
+      Then the sweep retired no run
+      And the memory root still holds "run/rended1/owner"
+      And the memory root holds no "state/runs/rended1.json"
 
     Scenario: a record that cannot be written keeps the run
       Given the memory root holds the run "rended1", its owner: a released owner
-      And the memory root refuses to make "state/runs/rended1.json"
+      And the memory root directory "state/runs" refuses any change of its entries
       When the root is swept
       Then the sweep retired no run
       And the memory root still holds "run/rended1/owner"
 
-    Scenario: a records directory that cannot be made keeps the run
+    Scenario: a released run is kept while its records directory is missing, for an admission that makes it
       Given the memory root holds the run "rended1", its owner: a released owner
-      And the records directories cannot be made
+      And the records directory "state/runs" is missing
       When the root is swept
       Then the sweep retired no run
       And the memory root still holds "run/rended1/owner"
 
-    Scenario: an entry of a released run that refuses to go leaves the owner, so that the next sweep finishes the removal
+    Scenario: a released run whose removal stops is left aside under its record, out of run/
       Given the memory root holds the run "rended1" with a released owner and the file "tmp/out.log" of "1"
-      And the memory root entry "run/rended1/tmp/out.log" refuses to go
+      And the memory root directory "run/rended1/tmp" refuses any change of its entries
+      When the root is swept
+      Then the sweep retired no run
+      And the memory root holds no "run/rended1"
+      And the memory root still holds "state/runs/rended1.retired/tmp/out.log"
+      And the memory root still holds "state/runs/rended1.json"
+
+    Scenario: a released run that cannot be set aside stays in run/
+      Given the memory root holds the run "rended1", its owner: a released owner
+      And the memory root directory "run" refuses any change of its entries
       When the root is swept
       Then the sweep retired no run
       And the memory root still holds "run/rended1/owner"
-      And the memory root still holds "run/rended1/admission.json"
 
     Scenario: a root replaced since the admission found it is not touched
       Given the memory root holds the run "rended1", its owner: a released owner
@@ -117,13 +140,23 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
         | 2026-12-01T09:58:20.000Z | both stay       |         |
         | 2026-12-01T09:59:00.000Z | both stay       |         |
 
-    Scenario: an expired record removes the step state, then the record
+    Scenario: an expired record removes the step state, what was left aside of the run, then the record
       Given the memory root holds the record of the end of "rended1" at "2026-11-01T00:00:00.000Z"
       And the memory root holds the file "state/steps/rended1/demo/brief.md" reading "x"
+      And the memory root holds the file "state/runs/rended1.retired/tmp/out.log" reading "x"
       When the root is swept
-      Then the memory root holds no "state/steps/rended1"
+      Then the sweep retired the step states "rended1"
+      And the memory root holds no "state/steps/rended1"
+      And the memory root holds no "state/runs/rended1.retired"
       And the memory root holds no "state/runs/rended1.json"
-      And the memory root janitor removed, last, "state/steps/rended1" and then "state/runs/rended1.json"
+
+    Scenario: what was left aside of a run that still refuses to go keeps its record, for the next sweep
+      Given the memory root holds the record of the end of "rended1" at "2026-11-01T00:00:00.000Z"
+      And the memory root holds the file "state/runs/rended1.retired/tmp/out.log" reading "x"
+      And the memory root directory "state/runs/rended1.retired/tmp" refuses any change of its entries
+      When the root is swept
+      Then the sweep retired the step states ""
+      And the memory root still holds "state/runs/rended1.json"
 
     Scenario: an expired record without step state goes alone
       Given the memory root holds the record of the end of "rended1" at "2026-11-01T00:00:00.000Z"
@@ -133,7 +166,7 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
     Scenario: a step state that refuses to go keeps its record, for the next sweep
       Given the memory root holds the record of the end of "rended1" at "2026-11-01T00:00:00.000Z"
       And the memory root holds the file "state/steps/rended1/demo/brief.md" reading "x"
-      And the memory root entry "state/steps/rended1/demo/brief.md" refuses to go
+      And the memory root directory "state/steps/rended1/demo" refuses any change of its entries
       When the root is swept
       Then the sweep retired the step states ""
       And the memory root still holds "state/runs/rended1.json"
@@ -196,7 +229,7 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
     Scenario: a cache set aside that refuses to go keeps the cache in place
       Given the memory root holds the cache "npm" recorded as created at "2026-11-01T00:00:00.000Z"
       And the memory root holds the file "state/caches/npm.retired/content" reading "x"
-      And the memory root entry "state/caches/npm.retired/content" refuses to go
+      And the memory root directory "state/caches/npm.retired" refuses any change of its entries
       When the root is swept
       Then the sweep retired the caches ""
       And the memory root still holds "cache/npm"
@@ -204,7 +237,7 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
     Scenario: a cache whose removal fails once set aside is not reported, and its record stays
       Given the memory root holds the cache "npm" recorded as created at "2026-11-01T00:00:00.000Z"
       And the memory root holds the file "cache/npm/content" reading "x"
-      And the memory root entry "cache/npm/content" refuses to go
+      And the memory root directory "cache/npm" refuses any change of its entries
       When the root is swept
       Then the sweep retired the caches ""
       And the memory root still holds "state/caches/npm.json"

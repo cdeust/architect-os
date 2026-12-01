@@ -49,6 +49,30 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     And the code tool stdout is "kept "
     And both streams of the host are still open, and take a line after the session
 
+  # expected because: the channels are emptied to their end, what the guard kept back included, before the exit is returned; the drain that was not needed is cancelled
+  Scenario: outputs that end with the process are given whole before the exit code is returned, and the drain is cancelled
+    Given a code tool session with the session token "tok-0123" and the arguments "-p x"
+    And the sandbox prints "kept tok-0" on stdout, ends its outputs and exits with 0, the drain scheduled by hand
+    When I run the code tool
+    Then the code tool exits with 0
+    And at its return, the code tool had given "kept tok-0" on stdout
+    And the drain was scheduled once for 5000 milliseconds
+    And the drain was cancelled once
+
+  # expected because: « un flux coupé ne donne jamais un verdict vert »: a host that reads slowly leaves bytes the guard has not judged yet when the output ends; the exit waits for the guard's end, and the overflow is refused by name
+  Scenario: an output that passes its bound and ends while a slow host still reads is refused by name
+    Given a code tool session with the session token "tok" and the arguments "-p x"
+    And a host stdout that takes one chunk per turn of the event loop, an output bound of 65536 bytes, and a sandbox that writes one byte more in chunks of 1024, ends its outputs and exits with 0
+    When I run the code tool
+    Then the code tool fails with the sandbox error "OUTPUT_TOO_LARGE" "OUTPUT_TOO_LARGE: sortie de la session au-delà de 65536 octets"
+
+  # expected because: « une sortie en erreur ou détruite avant sa fin ne donne plus rien »: an output that breaks ends its channel, and the host returns the exit code
+  Scenario: an output that breaks with an error ends its channel, and the exit code is returned
+    Given a code tool session with the session token "tok" and the arguments "-p x"
+    And the sandbox prints "x" on stdout, then its stdout breaks with an error, and it exits with 0
+    When I run the code tool
+    Then the code tool exits with 0
+
   Scenario: in a terminal, the session runs in the terminal and a signal exit gives 1
     Given a code tool session with the session token "tok" and the arguments "-c"
     And the session has a terminal, where the sandbox exits by a signal

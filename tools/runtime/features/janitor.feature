@@ -3,10 +3,10 @@ Feature: the contract of the RootJanitor port, on the host and in memory
   adapter of the host, in a scratch root on disk, and on the memory adapter, over the same tree: a link is never
   followed, nothing outside the path asked for is touched, and a root replaced since it was found is left alone.
 
-  Scenario Outline: <adapter>: the names of a directory are sorted; an absent path, a file or a link has none
+  Scenario Outline: <adapter>: the names of a directory are its entries; an absent path, a file or a link has none
     Given a root janitor of the <adapter> over a root holding the directory "run/rb", the directory "run/ra" and the file "f"
     And that root holds a link "lnk" to the directory "run"
-    Then the janitor names "run" as "ra rb"
+    Then the janitor names "run" as "ra rb", in any order
     And the janitor names nothing for "gone", "f" and "lnk"
 
     Examples:
@@ -23,6 +23,8 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     When the process that holds "run/r1/owner" lets it go
     Then the janitor finds the owner "run/r1/owner" released
     And the janitor finds the owners "run/r1/file", "run/r1/lnk" and "run/r1/gone" unknown
+    And the janitor finds the owner "run/r1/lnk/r1/owner" unknown
+    And the janitor reads nothing of "run/r1/owner" bounded at 10 bytes, nor of "run/r1/lnk/r1/file" and "run/r1"
 
     Examples:
       | adapter |
@@ -71,7 +73,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     And that root holds a link "run/r1/tmp/to-keep" to the directory "keep"
     And that root holds a link "run/r1/to-file" to the file "keep/k"
     And that root holds the file "run/r1/admission.json" reading "{}"
-    When the janitor removes "run/r1", "admission.json" last
+    When the janitor removes "run/r1"
     Then the janitor removal succeeded
     And the root holds nothing at "run/r1"
     And the root holds the file "keep/k" reading "kept"
@@ -83,10 +85,16 @@ Feature: the contract of the RootJanitor port, on the host and in memory
 
   Scenario Outline: <adapter>: a file is removed as itself, and an absent path is already removed
     Given a root janitor of the <adapter> over a root holding the file "state/runs/r.json" reading "x"
-    When the janitor removes "state/runs/r.json", nothing last
+    And that root holds the file "top.json" reading "x"
+    When the janitor removes "state/runs/r.json"
     Then the janitor removal succeeded
     And the root holds nothing at "state/runs/r.json"
-    When the janitor removes "state/runs/gone", nothing last
+    When the janitor removes "top.json"
+    Then the janitor removal succeeded
+    And the root holds nothing at "top.json"
+    When the janitor removes "state/runs/gone"
+    Then the janitor removal succeeded
+    When the janitor removes "state/none/gone"
     Then the janitor removal succeeded
 
     Examples:
@@ -97,7 +105,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
   Scenario Outline: <adapter>: a root replaced since it was found is not touched by a removal nor a rename
     Given a root janitor of the <adapter> over a root holding the file "run/r1/a" reading "x"
     And the identity the janitor is given for that root is another one
-    When the janitor removes "run/r1", nothing last
+    When the janitor removes "run/r1"
     Then the janitor removal failed
     And the root holds the file "run/r1/a" reading "x"
     And the janitor cannot rename "run/r1" to "run/r2"
@@ -133,14 +141,35 @@ Feature: the contract of the RootJanitor port, on the host and in memory
       | host    |            |
       | memory  |            |
 
-  # The memory adapter alone stages a directory of another device and an entry that refuses to go.
-  Scenario: memory: a directory of another device stops both the size and the removal, and the names of last stay
+  # The memory adapter alone stages a directory of another device: the host would need a second file system mounted.
+  Scenario: memory: a directory of another device stops both the size and the removal, even an empty one
     Given a root janitor of the memory over a root holding the file "run/r1/admission.json" reading "{}"
     And that memory root holds the directory "run/r1/mnt" on another device
-    Then the janitor sizes nothing for "run/r1" and "gone"
-    When the janitor removes "run/r1", "admission.json" last
+    And that root holds the file "run/r1/mnt/data" reading "x"
+    And that memory root holds the directory "run/r2/mnt" on another device
+    Then the janitor sizes nothing for "run/r1" and "run/r2"
+    When the janitor removes "run/r1"
     Then the janitor removal failed
-    And the root holds the file "run/r1/admission.json" reading "{}"
+    And the root holds the file "run/r1/mnt/data" reading "x"
+    When the janitor removes "run/r2"
+    Then the janitor removal failed
+
+  Scenario Outline: <adapter>: a directory that refuses a change of its entries stops a creation, a removal and a rename
+    Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/a" reading "x"
+    And that root holds the directory "state/runs"
+    And the directory "run/r1/tmp" of that root refuses any change of its entries
+    And the directory "state/runs" of that root refuses any change of its entries
+    Then the janitor creates "state/runs/r.json" with "one": failed
+    And the janitor cannot rename "run/r1/tmp/a" to "run/r1/b"
+    And the janitor cannot rename "run/r1" to "state/runs/r1.retired"
+    When the janitor removes "run/r1"
+    Then the janitor removal failed
+    And the root holds the file "run/r1/tmp/a" reading "x"
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
 
   Scenario Outline: <adapter>: given another device than the root's, every operation refuses, and nothing is removed
     Given a root janitor of the <adapter> over a root holding the file "run/r1/a" reading "x"
@@ -156,6 +185,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
 
   Scenario Outline: <adapter>: below a link to a directory, nothing is read, created, counted or removed through it
     Given a root janitor of the <adapter> over a root holding the file "real/a.json" reading "x"
+    And that root holds the directory "real/sub"
     And that root holds a link "state" to the directory "real"
     Then nothing of the janitor goes through the link "state" to "a.json"
     And the root holds the file "real/a.json" reading "x"

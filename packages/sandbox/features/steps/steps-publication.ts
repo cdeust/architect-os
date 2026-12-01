@@ -3,11 +3,13 @@
 // visible gesture.
 import assert from 'node:assert/strict';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -167,6 +169,43 @@ When('the rename of {string} fails with {string}', function (name: string, code:
     name,
     { 'brief.md': 'Brief\n' },
   );
+});
+
+/** The descriptors this process holds open, by their numbers. */
+const openDescriptors = (): string[] => readdirSync('/dev/fd').sort();
+
+When(
+  'the host publishes {string} with {string} and a rename that {word}, counting its open descriptors',
+  function (name: string, first: string, outcome: string) {
+    const before = openDescriptors();
+    attempt(
+      this,
+      outcome === 'succeeds'
+        ? {}
+        : {
+            rename: () => {
+              throw Object.assign(new Error('EIO'), { code: 'EIO' });
+            },
+          },
+      name,
+      filesOf([first]),
+    );
+    assert.equal(own(this).error === undefined, outcome === 'succeeds');
+    this.state['descriptorsAround'] = { before, after: openDescriptors() };
+  },
+);
+
+Then('the publication left as many descriptors open as before it', function () {
+  const { before, after } = stored<{ before: string[]; after: string[] }>(this, 'descriptorsAround');
+  assert.deepEqual(after, before);
+});
+
+Then('the sync of the host refuses a closed descriptor with {string}', function (code: string) {
+  const directory = mkdtempSync(join(tmpdir(), 'aos-sync-'));
+  this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+  const descriptor = openSync(directory, 'r');
+  closeSync(descriptor);
+  assert.throws(() => HOST_PUBLISH_CALLS.sync(descriptor, directory), { code });
 });
 
 When('the host publishes {string} with a file named {string}', function (name: string, file: string) {

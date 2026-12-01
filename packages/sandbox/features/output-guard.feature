@@ -39,6 +39,43 @@ Feature: the guard of an output channel masks the secrets the host knows and bou
     When the guard is given "1 abcdef 2 abcd 3" and the stream ends
     Then the guard gave "1 [redacted] 2 [redacted] 3"
 
+  # expected because: the secret that starts first is masked whole, whatever the order in which the host knows them
+  Scenario: two secrets that overlap: the one that starts first is masked, though the host names it second
+    Given an output guard for the secrets "bcd" and "abc" bounded at 1000 bytes
+    When the guard is given "abcd" and the stream ends
+    Then the guard gave "[redacted]d"
+
+  # expected because: at the same position the longer is masked whole, whatever the order in which the host knows them
+  Scenario: two secrets at the same position: the longer is masked whole, though the host names it first
+    Given an output guard for the secrets "abcdef" and "abcd" bounded at 1000 bytes
+    When the guard is given "1 abcdef 2" and the stream ends
+    Then the guard gave "1 [redacted] 2"
+
+  # expected because: a secret that starts later is not masked over one that starts first, however long
+  Scenario: a longer secret that starts later does not take the place of the one that starts first
+    Given an output guard for the secrets "ab" and "bcde" bounded at 1000 bytes
+    When the guard is given "abcde" and the stream ends
+    Then the guard gave "[redacted]cde"
+
+  # expected because: the end kept back is one that begins any of the secrets, not all of them
+  Scenario: a beginning of the second secret cut between two chunks is kept back, then masked
+    Given an output guard for the secrets "xyz" and "tok" bounded at 1000 bytes
+    When the guard is given "a to", then "k b" and the stream ends
+    Then the guard gave "a [redacted] b"
+
+  # expected because: only what follows a masked secret can be kept back: its own bytes are given once, as the mark
+  Scenario: a secret that overlaps itself: what is kept back begins after the masked one
+    Given an output guard for the secret "abab" bounded at 1000 bytes
+    When the guard is given "ababa", then "b" and the stream ends
+    Then the guard gave "[redacted]ab"
+
+  # expected because: « ce qui reste n'est plus donné »: what the guard kept back when it overflowed is not given at the end
+  Scenario: the beginning of a secret kept back when the bound is passed is not given at the end
+    Given an output guard for the secret "secret" bounded at 3 bytes
+    When the guard is given "abcdefse" and the stream ends
+    Then the guard gave "abc"
+    And the guard has overflowed
+
   # expected because: a secret repeated back to back is masked each time
   Scenario: a secret repeated back to back is masked twice
     Given an output guard for the secret "tok" bounded at 1000 bytes

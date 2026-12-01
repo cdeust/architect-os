@@ -12,8 +12,6 @@ interface Sweeping {
   stateSeconds: bigint;
   cacheSeconds: bigint;
   clock: Date;
-  ensured: string[];
-  ensureFails: boolean;
   report?: SweepReport;
   absent?: CacheName[];
 }
@@ -30,8 +28,6 @@ Given('a memory root janitor over {string} on device {int}', function (root: str
     stateSeconds: 0n,
     cacheSeconds: 0n,
     clock: new Date(0),
-    ensured: [],
-    ensureFails: false,
   } satisfies Sweeping;
 });
 
@@ -56,7 +52,7 @@ function run(world: RuntimeWorld, name: string, owner: string, receipt: string |
   else if (owner === 'a held owner') janitor.fifo(path, true);
   else if (owner === 'an owner of another account') janitor.fifo(path, false, true);
   else if (owner === 'an owner that is a file') janitor.file(path, '');
-  else if (owner === 'an owner that is a link') janitor.link(path, '/elsewhere');
+  else if (owner === 'an owner that is a link') janitor.link(path);
   else assert.equal(owner, 'no owner');
   if (receipt !== undefined) janitor.file(at(world, `run/${name}/admission.json`), receipt);
 }
@@ -69,7 +65,14 @@ Given(
   'the memory root holds the run {string} with a released owner, the receipt admitted at {string} and the file {string} of {string}',
   function (name: string, admittedAt: string, file: string, text: string) {
     run(this, name, 'a released owner', JSON.stringify({ admittedAt }));
-    own(this).janitor.directory(at(this, `run/${name}/${file.slice(0, file.lastIndexOf('/'))}`));
+    own(this).janitor.file(at(this, `run/${name}/${file}`), text);
+  },
+);
+
+Given(
+  'the memory root holds the run {string} with a released owner, the receipt admitted at {int} and the file {string} of {string}',
+  function (name: string, admittedAt: number, file: string, text: string) {
+    run(this, name, 'a released owner', JSON.stringify({ admittedAt }));
     own(this).janitor.file(at(this, `run/${name}/${file}`), text);
   },
 );
@@ -78,7 +81,6 @@ Given(
   'the memory root holds the run {string} with a released owner, no receipt and the file {string} of {string}',
   function (name: string, file: string, text: string) {
     run(this, name, 'a released owner', undefined);
-    own(this).janitor.directory(at(this, `run/${name}/${file.slice(0, file.lastIndexOf('/'))}`));
     own(this).janitor.file(at(this, `run/${name}/${file}`), text);
   },
 );
@@ -87,7 +89,6 @@ Given(
   'the memory root holds the run {string} with a released owner and the file {string} of {string}',
   function (name: string, file: string, text: string) {
     run(this, name, 'a released owner', '{}');
-    own(this).janitor.directory(at(this, `run/${name}/${file.slice(0, file.lastIndexOf('/'))}`));
     own(this).janitor.file(at(this, `run/${name}/${file}`), text);
   },
 );
@@ -104,27 +105,20 @@ Given('the memory root holds the directory {string}', function (path: string) {
 });
 
 Given('the memory root holds the file {string} reading {string}', function (path: string, text: string) {
-  const { janitor } = own(this);
-  janitor.directory(at(this, path.slice(0, path.lastIndexOf('/'))));
-  janitor.file(at(this, path), text);
+  own(this).janitor.file(at(this, path), text);
 });
 
 Given('the memory root holds the file {string} reading the line: {}', function (path: string, text: string) {
-  const { janitor } = own(this);
-  janitor.directory(at(this, path.slice(0, path.lastIndexOf('/'))));
-  janitor.file(at(this, path), text);
+  own(this).janitor.file(at(this, path), text);
 });
 
-Given('the memory root refuses to make {string}', function (path: string) {
-  own(this).janitor.stick(at(this, path));
+Given('the memory root directory {string} refuses any change of its entries', function (path: string) {
+  own(this).janitor.directory(at(this, path)).lock(at(this, path));
 });
 
-Given('the memory root entry {string} refuses to go', function (path: string) {
-  own(this).janitor.stick(at(this, path));
-});
-
-Given('the records directories cannot be made', function () {
-  own(this).ensureFails = true;
+Given('the records directory {string} is missing', function (path: string) {
+  const { janitor, root, device } = own(this);
+  assert.ok(janitor.remove(root, { device, inode: 2n }, path.split('/')));
 });
 
 Given('the memory root is replaced by another directory', function () {
@@ -134,9 +128,7 @@ Given('the memory root is replaced by another directory', function () {
 Given(
   'the memory root holds the record of the end of {string} at {string}',
   function (name: string, endedAt: string) {
-    const { janitor } = own(this);
-    janitor.directory(at(this, 'state/runs'));
-    janitor.file(
+    own(this).janitor.file(
       at(this, `state/runs/${name}.json`),
       JSON.stringify({ schema: 'architect-os-run-end/v1', run: name, endedAt }),
     );
@@ -148,7 +140,6 @@ Given(
   function (cache: string, createdAt: string) {
     const { janitor } = own(this);
     janitor.directory(at(this, `cache/${cache}`));
-    janitor.directory(at(this, 'state/caches'));
     janitor.file(
       at(this, `state/caches/${cache}.json`),
       JSON.stringify({ schema: 'architect-os-cache/v1', cache, createdAt }),
@@ -165,12 +156,6 @@ function dependencies(world: RuntimeWorld) {
       cacheSeconds: { npm: state.cacheSeconds, xdg: state.cacheSeconds, node: state.cacheSeconds },
     },
     clock: () => state.clock,
-    ensure: (below: readonly string[]) => {
-      if (state.ensureFails) return false;
-      state.janitor.directory(at(world, below.join('/')));
-      state.ensured.push(below.join('/'));
-      return true;
-    },
   };
 }
 
@@ -213,7 +198,7 @@ Then('the memory root holds the record {string}:', function (path: string, text:
 });
 
 Then(
-  'the record {string} names the admission instant null, {int} byte and {int} entries',
+  'the record {string} names the admission instant null, {int} byte(s) and {int} entries',
   function (path: string, bytes: number, entries: number) {
     const record = JSON.parse(own(this).janitor.text(at(this, path)) ?? 'null') as Record<string, unknown>;
     assert.equal(record['admittedAt'], null);
@@ -221,36 +206,6 @@ Then(
     assert.equal(record['entriesAtEnd'], entries);
   },
 );
-
-Then(
-  'the memory root janitor removed, last, {string}, {string} and {string}',
-  function (first: string, second: string, third: string) {
-    assert.deepEqual(
-      own(this).janitor.removed.slice(-3),
-      [first, second, third].map((path) => at(this, path)),
-    );
-  },
-);
-
-Then(
-  'the memory root janitor removed, last, {string} and then {string}',
-  function (first: string, second: string) {
-    const removed = own(this).janitor.removed;
-    const index = (path: string): number => removed.indexOf(at(this, path));
-    assert.ok(index(first) >= 0 && index(first) < index(second), removed.join(' '));
-  },
-);
-
-Then(
-  'the sweep made the records directories {string} then {string}',
-  function (first: string, second: string) {
-    assert.deepEqual(own(this).ensured, [first, second]);
-  },
-);
-
-Then('the sweep made no records directory', function () {
-  assert.deepEqual(own(this).ensured, []);
-});
 
 Then('the memory root still holds {string}', function (path: string) {
   assert.ok(own(this).janitor.has(at(this, path)), path);

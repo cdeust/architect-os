@@ -2,7 +2,15 @@
 // memory adapter. The owner FIFO of the host row is made and held by features/steps/root-janitor-owner.ts: making a
 // FIFO takes a process, which this component's scenarios do not start.
 import assert from 'node:assert/strict';
-import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { RootJanitor } from '../../src/domain/janitor.js';
 import type { DirectoryIdentity } from '../../src/domain/ports.js';
@@ -31,16 +39,31 @@ function directory(world: RuntimeWorld, path: string, device?: bigint): void {
 
 function file(world: RuntimeWorld, path: string, text: string): void {
   const f = fixture(world);
-  directory(world, dirname(path));
   if (f.memory) f.memory.file(`${f.root}/${path}`, text);
-  else writeFileSync(join(f.root, path), text);
+  else {
+    mkdirSync(join(f.root, dirname(path)), { recursive: true });
+    writeFileSync(join(f.root, path), text);
+  }
 }
 
 function link(world: RuntimeWorld, path: string, target: string): void {
   const f = fixture(world);
-  directory(world, dirname(path));
-  if (f.memory) f.memory.link(`${f.root}/${path}`, `${f.root}/${target}`);
-  else symlinkSync(join(f.root, target), join(f.root, path));
+  if (f.memory) f.memory.link(`${f.root}/${path}`);
+  else {
+    mkdirSync(join(f.root, dirname(path)), { recursive: true });
+    symlinkSync(join(f.root, target), join(f.root, path));
+  }
+}
+
+/** The descriptors this process holds open, by their numbers. */
+const openDescriptors = (): string[] => readdirSync('/dev/fd').sort();
+
+/** Runs an operation of the janitor, and checks it leaves no descriptor open behind it. */
+function closing<T>(operation: () => T): T {
+  const before = openDescriptors();
+  const result = operation();
+  assert.deepEqual(openDescriptors(), before, 'a descriptor left open');
+  return result;
 }
 
 function start(world: RuntimeWorld, adapter: string): void {
@@ -115,14 +138,27 @@ Given('that memory root holds the directory {string} on another device', functio
   directory(this, path, 9n);
 });
 
+Given('the directory {string} of that root refuses any change of its entries', function (path: string) {
+  const f = fixture(this);
+  if (f.memory) f.memory.lock(`${f.root}/${path}`);
+  else {
+    // A directory the account cannot write, as one of another owner would be; writable again before the scratch root goes.
+    chmodSync(join(f.root, path), 0o500);
+    this.cleanups.push(() => chmodSync(join(f.root, path), 0o700));
+  }
+});
+
 Given('the identity the janitor is given for that root is another one', function () {
   const f = fixture(this);
   f.identity = { device: f.identity.device, inode: f.identity.inode + 1n };
 });
 
-Then('the janitor names {string} as {string}', function (path: string, names: string) {
+Then('the janitor names {string} as {string}, in any order', function (path: string, names: string) {
   const f = fixture(this);
-  assert.deepEqual(f.janitor.names(f.root, f.identity.device, split(path)), names.split(' '));
+  assert.deepEqual(
+    [...(f.janitor.names(f.root, f.identity.device, split(path)) ?? [])].sort(),
+    names.split(' '),
+  );
 });
 
 Then(
@@ -138,7 +174,10 @@ Then(
 
 Then('the janitor finds the owner {string} {word}', function (path: string, state: string) {
   const f = fixture(this);
-  assert.equal(f.janitor.owner(f.root, f.identity.device, split(path)), state);
+  assert.equal(
+    closing(() => f.janitor.owner(f.root, f.identity.device, split(path))),
+    state,
+  );
 });
 
 Then(
@@ -173,8 +212,14 @@ Then(
   'the janitor reads {string} bounded at {int} bytes as {string}',
   function (path: string, bound: number, text: string) {
     const f = fixture(this);
-    assert.equal(f.janitor.read(f.root, f.identity.device, split(path), bound), text);
-    assert.equal(f.janitor.read(f.root, f.identity.device + 1n, split(path), bound), undefined);
+    assert.equal(
+      closing(() => f.janitor.read(f.root, f.identity.device, split(path), bound)),
+      text,
+    );
+    assert.equal(
+      closing(() => f.janitor.read(f.root, f.identity.device + 1n, split(path), bound)),
+      undefined,
+    );
   },
 );
 
@@ -182,9 +227,16 @@ Then(
   'the janitor reads nothing of {string} bounded at {int} bytes, nor of {string} and {string}',
   function (path: string, bound: number, second: string, third: string) {
     const f = fixture(this);
-    assert.equal(f.janitor.read(f.root, f.identity.device, split(path), bound), undefined);
+    assert.equal(
+      closing(() => f.janitor.read(f.root, f.identity.device, split(path), bound)),
+      undefined,
+    );
     for (const other of [second, third])
-      assert.equal(f.janitor.read(f.root, f.identity.device, split(other), 100), undefined, other);
+      assert.equal(
+        closing(() => f.janitor.read(f.root, f.identity.device, split(other), 100)),
+        undefined,
+        other,
+      );
   },
 );
 
@@ -192,18 +244,16 @@ Then(
   'the janitor creates {string} with {string}: {word}',
   function (path: string, text: string, outcome: string) {
     const f = fixture(this);
-    assert.equal(f.janitor.create(f.root, f.identity.device, split(path), text), outcome);
+    assert.equal(
+      closing(() => f.janitor.create(f.root, f.identity.device, split(path), text)),
+      outcome,
+    );
   },
 );
 
-When('the janitor removes {string}, {string} last', function (path: string, last: string) {
+When('the janitor removes {string}', function (path: string) {
   const f = fixture(this);
-  f.removed = f.janitor.remove(f.root, f.identity, split(path), [last]);
-});
-
-When('the janitor removes {string}, nothing last', function (path: string) {
-  const f = fixture(this);
-  f.removed = f.janitor.remove(f.root, f.identity, split(path), []);
+  f.removed = f.janitor.remove(f.root, f.identity, split(path));
 });
 
 Then('the janitor removal succeeded', function () {
@@ -245,8 +295,7 @@ Then('every operation of the janitor refuses the path {string}', function (path:
   assert.equal(f.janitor.size(f.root, device, below), undefined);
   assert.equal(f.janitor.read(f.root, device, below, 10), undefined);
   assert.equal(f.janitor.create(f.root, device, below, 'x'), 'failed');
-  assert.equal(f.janitor.remove(f.root, f.identity, below, []), false);
-  assert.equal(f.janitor.remove(f.root, f.identity, ['run', 'r1'], ['..']), false);
+  assert.equal(f.janitor.remove(f.root, f.identity, below), false);
   assert.equal(f.janitor.rename(f.root, f.identity, below, ['run', 'r9']), false);
   assert.equal(f.janitor.rename(f.root, f.identity, ['run', 'r1'], below), false);
 });
@@ -263,7 +312,7 @@ Then(
     assert.equal(f.janitor.size(f.root, other, below), undefined);
     assert.equal(f.janitor.read(f.root, other, [...below, 'a'], 10), undefined);
     assert.equal(f.janitor.create(f.root, other, ['state', 'runs', 'x.json'], 'x'), 'failed');
-    assert.equal(f.janitor.remove(f.root, elsewhere, below, []), false);
+    assert.equal(f.janitor.remove(f.root, elsewhere, below), false);
     assert.equal(f.janitor.rename(f.root, elsewhere, below, ['run', 'r2']), false);
     // The owner, on the right device, is released: only the device refused it.
     assert.equal(f.janitor.owner(f.root, f.identity.device, [...below, 'owner']), 'released');
@@ -276,11 +325,14 @@ Then(
     const f = fixture(this);
     const device = f.identity.device;
     assert.equal(f.janitor.names(f.root, device, [link]), undefined);
+    assert.equal(f.janitor.names(f.root, device, [link, 'sub']), undefined);
     assert.equal(f.janitor.read(f.root, device, [link, name], 10), undefined);
     assert.equal(f.janitor.create(f.root, device, [link, 'new.json'], 'x'), 'failed');
     assert.equal(f.janitor.size(f.root, device, [link]), undefined);
-    assert.equal(f.janitor.remove(f.root, f.identity, [link, name], []), false);
+    assert.equal(f.janitor.size(f.root, device, [link, 'sub']), undefined);
+    assert.equal(f.janitor.remove(f.root, f.identity, [link, name]), false);
     assert.equal(f.janitor.rename(f.root, f.identity, [link, name], ['moved.json']), false);
+    assert.equal(f.janitor.rename(f.root, f.identity, ['real', 'sub'], [link, 'moved']), false);
     assert.equal(f.janitor.owner(f.root, device, [link, name]), 'unknown');
   },
 );

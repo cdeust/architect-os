@@ -17,9 +17,11 @@ export interface Retention {
 
 /** The grammar of a run identifier: `r` and six letters or digits, as `mkdtemp` completes the prefix. */
 export const RUN_NAME = /^r[A-Za-z0-9]{6}$/;
-/** The owner FIFO and the receipt of a run: its provenance, removed last. */
+/** The owner FIFO of a run, its provenance, and its receipt. */
 export const OWNER_NAME = 'owner';
 export const RECEIPT_NAME = 'admission.json';
+/** What the sweep has set aside, a run or a cache, to remove it out of the way of a command that starts meanwhile. */
+export const RETIRED_SUFFIX = '.retired';
 
 export const RUNS_RECORDS: Below = ['state', 'runs'];
 export const CACHE_RECORDS: Below = ['state', 'caches'];
@@ -60,7 +62,8 @@ export const cacheRecordText = (name: CacheName, createdAt: Date): string =>
 export function recordedInstant(text: string | undefined, schema: string, key: string): Date | undefined {
   try {
     const value = JSON.parse(String(text)) as Record<string, unknown>;
-    if (value['schema'] !== schema || typeof value[key] !== 'string') return undefined;
+    if (value['schema'] !== schema) return undefined;
+    // An instant is its own ISO text: a number, a shorter form or anything else is not.
     const instant = new Date(value[key] as string);
     return instant.toISOString() === value[key] ? instant : undefined;
   } catch {

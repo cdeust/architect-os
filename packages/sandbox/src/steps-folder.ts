@@ -23,7 +23,7 @@ import {
   renameSync,
   rmdirSync,
   unlinkSync,
-  writeSync,
+  writeFileSync,
   type Stats,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -85,9 +85,7 @@ function writeNew(calls: PublishCalls, path: string, text: string, made: string[
   const descriptor = openSync(path, NEW_FILE, FILE_MODE);
   made.push(path);
   try {
-    const bytes = Buffer.from(text, 'utf8');
-    let offset = 0;
-    while (offset < bytes.length) offset += writeSync(descriptor, bytes, offset, bytes.length - offset);
+    writeFileSync(descriptor, text);
     fchmodSync(descriptor, FILE_MODE);
     calls.sync(descriptor, path);
   } finally {
@@ -149,10 +147,10 @@ export function stepsFolder(root: () => string, calls: PublishCalls = HOST_PUBLI
           throw error;
         }
       } catch (error) {
-        // Le dossier de préparation part, et lui seul : ses fichiers, du dernier au premier, puis lui-même, vide. Un
-        // retrait qui échoue laisse un dossier de préparation, que `.gitignore` écarte ; l'échec d'origine passe.
+        // Le dossier de préparation part, et lui seul : ses fichiers, puis lui-même, vide. Un retrait qui échoue laisse
+        // un dossier de préparation, que `.gitignore` écarte ; l'échec d'origine passe.
         try {
-          for (const file of made.reverse()) unlinkSync(file);
+          for (const file of made) unlinkSync(file);
           rmdirSync(staging);
         } catch {
           // L'échec d'origine est celui que l'appelant doit lire.

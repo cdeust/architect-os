@@ -23,8 +23,8 @@ export interface OutputGuard {
  * coupé par la borne puisqu'il est remplacé avant elle.
  */
 export function outputGuard(secrets: readonly string[], maxBytes: number): OutputGuard {
-  const needles = secrets.filter((secret) => secret !== '').map((secret) => Buffer.from(secret, 'utf8'));
-  const mark = Buffer.from(REDACTION_MARK, 'utf8');
+  const needles = secrets.filter((secret) => secret !== '').map((secret) => Buffer.from(secret));
+  const mark = Buffer.from(REDACTION_MARK);
   let held = Buffer.alloc(0);
   let given = 0;
   let overflowed = false;
@@ -35,17 +35,20 @@ export function outputGuard(secrets: readonly string[], maxBytes: number): Outpu
     for (const needle of needles) {
       const at = buffer.indexOf(needle, from);
       if (at < 0) continue;
-      if (best === undefined || at < best.at || (at === best.at && needle.length > best.length))
-        best = { at, length: needle.length };
+      if (best === undefined || at < best.at) best = { at, length: needle.length };
+      else if (at === best.at) best = { at, length: Math.max(best.length, needle.length) };
     }
     return best;
   };
 
   const longest = needles.reduce((max, needle) => Math.max(max, needle.length), 0);
 
-  /** La longueur de la plus longue fin de `buffer`, depuis `from`, qui commence un secret sans le finir. */
+  /**
+   * La longueur de la plus longue fin de `buffer`, depuis `from`, qui commence un secret sans le finir. Une fin aussi
+   * longue qu'un secret ne peut pas l'être : un secret entier depuis `from` a déjà été remplacé.
+   */
   const openTail = (buffer: Buffer, from: number): number => {
-    for (let length = Math.min(buffer.length - from, longest - 1); length > 0; length--) {
+    for (let length = Math.min(buffer.length - from, longest); length !== 0; length--) {
       const tail = buffer.subarray(buffer.length - length);
       if (needles.some((needle) => needle.subarray(0, length).equals(tail))) return length;
     }
@@ -105,11 +108,10 @@ export function guardedStream(guard: OutputGuard, onOverflow: () => void): Trans
     transform(chunk: Buffer, _encoding, done: TransformCallback) {
       const out = guard.push(chunk);
       tell();
-      done(null, out.length > 0 ? out : undefined);
+      done(null, out);
     },
     flush(done: TransformCallback) {
-      const out = guard.end();
-      done(null, out.length > 0 ? out : undefined);
+      done(null, guard.end());
     },
   });
 }

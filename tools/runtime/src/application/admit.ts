@@ -73,7 +73,6 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
       janitor: deps.janitor,
       retention: policy.retention,
       clock: deps.clock,
-      ensure: (below) => filesystem.ensureDirectory(root, state.device, below) === 'ok',
     },
     root,
     state,

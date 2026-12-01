@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import type { Readable, Transform, Writable } from 'node:stream';
+import { pipeline, type Readable, type Transform, type Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
@@ -129,19 +129,16 @@ async function piped(
     });
   /**
    * Une sortie, par son garde, vers le flux de l'hôte, qui n'est ici ni fermé ni détruit : il est à l'hôte, qui y écrit
-   * encore après la session (`pipe`, pas `pipeline`, qui détruit tous les flux sur une erreur). Résolu quand le garde a
-   * tout donné, ou quand la sortie est fermée avant sa fin (la vidange plus bas).
+   * encore après la session (`pipe`, pas `pipeline`, qui détruit tous les flux sur une erreur). Entre la sortie et son
+   * garde, `pipeline` : une sortie en erreur ou fermée avant sa fin (la vidange plus bas) détruit le garde, qui ne donne
+   * plus rien, pas même ce qu'il gardait. Résolu quand le garde est fermé : après qu'il a tout donné, ou détruit.
    */
   const channel = (source: Readable, host: Writable): Promise<void> => {
     const guard = guarded();
-    source.pipe(guard).pipe(host, { end: false });
+    guard.pipe(host, { end: false });
     return new Promise((done) => {
-      guard.once('end', done);
-      // Une sortie en erreur ou détruite avant sa fin ne donne plus rien ; ce que le garde gardait n'est pas donné.
-      source.on('error', () => undefined);
-      source.once('close', () => {
-        if (!source.readableEnded) done();
-      });
+      guard.once('close', done);
+      pipeline(source, guard, () => undefined);
     });
   };
   deps.stdin.pipe(sandbox.stdin);

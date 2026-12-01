@@ -62,6 +62,34 @@ Feature: steps/<name> is published with one rename
     Then the publication of "demo" failed with the code "EIO"
     And the directory steps/ of the repository holds exactly ""
 
+  # expected because: a rename refused because something is at the name (POSIX: ENOTEMPTY or EEXIST for a directory that is not empty, ENOTDIR for a file or a link) is the « déjà » refusal, and the prepared folder goes
+  Scenario Outline: a rename that fails with <code> is refused as already published, and leaves no prepared folder
+    Given a repository whose .gitignore is the committed one, with steps/ prepared
+    When the rename of "demo" fails with "<code>"
+    Then the publication of "demo" is refused with "steps/demo existe déjà"
+    And the directory steps/ of the repository holds exactly ""
+
+    Examples:
+      | code      |
+      | ENOTEMPTY |
+      | EEXIST    |
+      | ENOTDIR   |
+
+  # expected because: each file written and each folder synchronised is closed once the publication ends, whether it succeeds or fails
+  Scenario Outline: a publication that <outcome> leaves no descriptor open
+    Given a repository whose .gitignore is the committed one, with steps/ prepared
+    When the host publishes "demo" with "brief.md=Brief\n" and a rename that <outcome>, counting its open descriptors
+    Then the publication left as many descriptors open as before it
+
+    Examples:
+      | outcome  |
+      | succeeds |
+      | fails    |
+
+  # expected because: « synchronise un descripteur ouvert »: the sync of the host reaches the system, which refuses a descriptor that is closed
+  Scenario: the sync of the host refuses a descriptor that is closed
+    Then the sync of the host refuses a closed descriptor with "EBADF"
+
   # expected because: a file name of the folder enters a path: one that is not a plain component is refused before anything is written
   Scenario Outline: a file named "<file>" is refused before anything is written
     Given a repository whose .gitignore is the committed one, with steps/ prepared

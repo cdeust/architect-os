@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { startAuthProxy, type AuthProxy, type AuthProxyOptions } from '../../src/auth-proxy.js';
 import {
@@ -41,6 +41,9 @@ interface Session {
   cancelled: number;
   /** The drains the session scheduled by hand; whether the sandbox was stopped; bytes given per channel. */
   drains?: { fire: () => void; ms: number }[];
+  drainsCancelled?: number;
+  /** What the host's stdout had received at the instant the code tool returned. */
+  stdoutAtReturn?: string;
   stopped?: boolean;
   bytes?: { stdout: number; stderr: number };
 }
@@ -230,6 +233,80 @@ Given(
   },
 );
 
+Given(
+  'the sandbox prints {string} on stdout, ends its outputs and exits with 0, the drain scheduled by hand',
+  function (printed: string) {
+    const s = session(this);
+    s.drains = [];
+    s.drainsCancelled = 0;
+    s.deps = {
+      ...s.deps,
+      drain: (fire, ms) => {
+        s.drains!.push({ fire, ms });
+        return () => void (s.drainsCancelled! += 1);
+      },
+    };
+    startWith(s, async () => {
+      const { sandbox, finish } = drivenSandbox(s);
+      setImmediate(() => {
+        sandbox.stdout.end(printed);
+        sandbox.stderr.end();
+        finish({ code: 0, signal: null });
+      });
+      return sandbox;
+    });
+  },
+);
+
+Given(
+  'the sandbox prints {string} on stdout, then its stdout breaks with an error, and it exits with 0',
+  function (printed: string) {
+    const s = session(this);
+    startWith(s, async () => {
+      const { sandbox, finish } = drivenSandbox(s);
+      setImmediate(() => {
+        sandbox.stdout.write(printed);
+        sandbox.stdout.destroy(new Error('the output broke'));
+        sandbox.stderr.end();
+        finish({ code: 0, signal: null });
+      });
+      return sandbox;
+    });
+  },
+);
+
+Given(
+  'a host stdout that takes one chunk per turn of the event loop, an output bound of {int} bytes, and a sandbox that writes one byte more in chunks of {int}, ends its outputs and exits with 0',
+  function (bound: number, size: number) {
+    const s = session(this);
+    // A slow reader: the guard's buffers fill, and what it has not judged yet waits behind them.
+    const stdout = new Writable({
+      highWaterMark: 1,
+      write: (_chunk, _encoding, done) => void setImmediate(done),
+    });
+    s.deps = { ...s.deps, outputBound: () => bound, stdout };
+    startWith(s, async () => {
+      const { sandbox, finish } = drivenSandbox(s);
+      setImmediate(() => {
+        for (let offset = 0; offset <= bound; offset += size)
+          sandbox.stdout.write(Buffer.alloc(Math.min(size, bound + 1 - offset), 0x61));
+        sandbox.stdout.end();
+        sandbox.stderr.end();
+        finish({ code: 0, signal: null });
+      });
+      return sandbox;
+    });
+  },
+);
+
+Then('at its return, the code tool had given {string} on stdout', function (expected: string) {
+  assert.equal(session(this).stdoutAtReturn, expected);
+});
+
+Then('the drain was cancelled once', function () {
+  assert.equal(session(this).drainsCancelled, 1);
+});
+
 When('I run the code tool and fire the drain', async function () {
   const s = session(this);
   const running = run(s);
@@ -315,7 +392,10 @@ Given('the session has no limit but a schedule by hand', function () {
 
 const run = async (s: Session) => {
   s.outcome = await runCodeTool(s.deps).then(
-    (code) => ({ code }),
+    (code) => {
+      s.stdoutAtReturn = s.stdout;
+      return { code };
+    },
     (error: unknown) => ({ error }),
   );
 };
