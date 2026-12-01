@@ -69,12 +69,6 @@ export type CostResult =
 const per = (total: number | null, count: number): number | null =>
   total === null || count === 0 ? null : total / count;
 
-/** Les jetons d'une session, sommés sur ses modèles ; `null` si elle n'en porte pas ou si ceux d'un modèle manquent. */
-function sessionTokens(session: StepRecord['sessions'][number]): ModelTokens | null {
-  if (session.tokensByModel === undefined) return null;
-  return addTokens(Object.values(session.tokensByModel));
-}
-
 function addTokens(all: readonly (ModelTokens | null)[]): ModelTokens | null {
   const total: ModelTokens = { input: 0, cacheCreation: 0, cacheRead: 0, output: 0 };
   for (const tokens of all) {
@@ -123,10 +117,9 @@ export function costRegister(
   reflections: readonly ReflectionCost[],
 ): CostResult {
   // Par le nom de chaque passe, quel que soit l'ordre des dossiers : les séries et le premier refus en dépendent.
-  const passes = new Map(
-    // Stryker disable next-line EqualityOperator: équivalent: deux passes n'ont jamais le même nom (une clé de la Map, un dossier de steps/).
-    [...published].sort((a, b) => (a.name < b.name ? -1 : 1)).map((pass) => [pass.name, pass]),
-  );
+  // Par le nom de chaque passe, quel que soit l'ordre des dossiers : les séries et le premier refus en dépendent.
+  const unordered = new Map(published.map((pass) => [pass.name, pass]));
+  const passes = new Map([...unordered.keys()].sort().map((name) => [name, unordered.get(name)!]));
   const next = successors(passes);
   if (!(next instanceof Map)) return { ok: false, ...next };
   const unlinked = reflections.find(({ step }) => !passes.has(step));
@@ -137,7 +130,12 @@ export function costRegister(
     const steps = [head];
     for (let after = next.get(head); after !== undefined; after = next.get(after)) steps.push(after);
     const sessions = steps.flatMap((step) => passes.get(step)!.record.sessions);
-    const tokens = addTokens(sessions.map(sessionTokens));
+    // Les jetons de chaque modèle de chaque session ; une session qui n'en porte pas les rend inconnus.
+    const tokens = addTokens(
+      sessions.flatMap(({ tokensByModel }) =>
+        tokensByModel === undefined ? [null] : Object.values(tokensByModel),
+      ),
+    );
     return {
       steps,
       outcome: passes.get(steps.at(-1)!)!.record.outcome === 'passed' ? 'accepted' : 'open',
@@ -146,7 +144,7 @@ export function costRegister(
         ...reflections.filter(({ step }) => steps.includes(step)).map(({ costUsd }) => costUsd),
       ]),
       tokens,
-      cacheReadShare: tokens === null ? null : cacheReadShare({ all: tokens }),
+      cacheReadShare: cacheReadShare({ all: tokens }),
     };
   });
   const accepted = series.filter(({ outcome }) => outcome === 'accepted');

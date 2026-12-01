@@ -32,22 +32,24 @@ export interface StepCostDependencies {
 
 const USAGE = 'usage: step:cost [<absolute repository root>]';
 
-/** Une passe publiée, lue de ses deux textes ; `undefined` si l'un manque ou si son schéma le refuse. */
+/**
+ * Une passe publiée, lue de ses deux textes ; `undefined` si l'un manque (`String(undefined)` n'est pas du JSON), s'il
+ * n'est pas du JSON, si son schéma le refuse ou si l'enregistrement est celui d'une autre étape.
+ */
 function publishedPass({ name, step, record }: StepTexts): PublishedPass | undefined {
-  if (step === undefined || record === undefined) return undefined;
   try {
-    const parsed = stepRecordSchema().safeParse(JSON.parse(record));
+    const parsed = stepRecordSchema().safeParse(JSON.parse(String(record)));
     if (!parsed.success || parsed.data.step !== name) return undefined;
     return {
       name,
-      pass: parseStepFile(JSON.parse(step)).pass,
-      recordSha256: sha256(record),
+      pass: parseStepFile(JSON.parse(String(step))).pass,
+      recordSha256: sha256(record!),
       record: parsed.data,
     };
   } catch {
     // Un JSON illisible ou un `step.json` refusé : la passe n'est pas lue, et le refus est nommé par l'appelant.
-    return undefined;
   }
+  return undefined;
 }
 
 /** Le registre ; son code de sortie : 0 (registre imprimé) ou 2 (refus nommé, rien d'imprimé sur la sortie). */
@@ -65,12 +67,12 @@ export function runStepCost(deps: StepCostDependencies): number {
   } catch {
     return refuse('STEP_COST_STEPS_UNREADABLE');
   }
-  const passes: PublishedPass[] = [];
   // Par nom : le dossier refusé qui est nommé ne dépend pas de l'ordre du disque.
-  // Stryker disable next-line EqualityOperator: équivalent: deux dossiers d'un même répertoire n'ont jamais le même nom.
-  for (const folder of folders.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    const pass = publishedPass(folder);
-    if (pass === undefined) return refuse(`STEP_COST_RECORD_REFUSED ${folder.name}`);
+  const byName = new Map(folders.map((folder) => [folder.name, folder]));
+  const passes: PublishedPass[] = [];
+  for (const name of [...byName.keys()].sort()) {
+    const pass = publishedPass(byName.get(name)!);
+    if (pass === undefined) return refuse(`STEP_COST_RECORD_REFUSED ${name}`);
     passes.push(pass);
   }
   let base: ReturnType<typeof readErrorBase>;
@@ -88,7 +90,10 @@ export function runStepCost(deps: StepCostDependencies): number {
 
 /** Un fichier d'un dossier d'étape : son texte, `undefined` s'il manque. */
 function readOptional(path: string): string | undefined {
-  return lstatSync(path, { throwIfNoEntry: false }) === undefined ? undefined : readFileSync(path, 'utf8');
+  return lstatSync(path, { throwIfNoEntry: false }) === undefined
+    ? undefined
+    : // Stryker disable next-line StringLiteral: équivalent: un Buffer donne le même JSON (`JSON.parse` le lit en texte) et la même empreinte.
+      readFileSync(path, 'utf8');
 }
 
 /** Les dossiers réels de `steps/` : les dossiers seulement (un fichier que git ignore à côté n'est pas une étape). */

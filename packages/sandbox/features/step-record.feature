@@ -590,6 +590,17 @@ Feature: the step leaves its brief and its record in the worktree
         | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001x"],"build":[],"review":[]}} |
         | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001","E-0002","E-0003","E-0004","E-0005","E-0006","E-0007"],"build":[],"review":[]}} |
 
+    Scenario Outline: the models of the tokens are those of the costs, whatever the order of either: <case>
+      Given a record of a step that the schema accepts
+      When its field "sessions.0.costByModel" becomes <costs>
+      And the tokens of its build session become <tokens> with the share null
+      Then the schema of the record accepts it
+
+      Examples:
+        | case                    | costs                                                 | tokens                                                  |
+        | costs in reverse order  | {"claude-sonnet-5-5":0.25,"claude-opus-5-5":0.25}     | {"claude-opus-5-5":null,"claude-sonnet-5-5":null}       |
+        | tokens in reverse order | {"claude-opus-5-5":0.25,"claude-sonnet-5-5":0.25}     | {"claude-sonnet-5-5":null,"claude-opus-5-5":null}       |
+
     Scenario Outline: the tokens of a session and the share of its prompt read from the cache: <case>
       Given a record of a step that the schema accepts
       When the tokens of its build session become <tokens> with the share <share>

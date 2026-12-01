@@ -986,7 +986,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       undefined,
       json({
         ...metrics,
-        costUsd: build.provider === 'openai' ? null : sessionCost(metrics),
+        // Une construction OpenAI ne lit aucun résultat Claude (`sbx-builder.ts`) : son coût est inconnu.
+        costUsd: sessionCost(metrics),
         exitCode: build.exitCode,
         stopped: build.stopped,
       }),
@@ -1197,7 +1198,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         answers: build.measure.answers,
         turns: build.measure.turns,
         durationSeconds: build.measure.durationSeconds,
-        costUsd: build.provider === 'openai' ? null : sessionCost(build.measure),
+        costUsd: sessionCost(build.measure),
         cacheReadPerAnswer: build.measure.cacheReadPerAnswer,
         costByModel: build.measure.costByModel,
       },
@@ -1223,7 +1224,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
             },
           }),
       reviews,
-      costUsd: build.provider === 'openai' ? null : totalCost(measures.map(sessionCost)),
+      costUsd: totalCost(measures.map(sessionCost)),
       costByModel: sumByModel(measures.map((measure) => measure.costByModel)),
       record: `steps/${name}/record.json`,
       commit,
