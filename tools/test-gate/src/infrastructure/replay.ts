@@ -4,6 +4,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, extname, join, normalize } from 'node:path';
 import {
+  cleanSingleton,
   controlDivergence,
   failureWitness,
   isGherkinStep,
@@ -207,8 +208,9 @@ export class CucumberRunner implements Runner {
  * report (another tree, or a replay interrupted before it wrote it back) is a divergence, never mutated. When the named
  * killers of a Killed mutant pass on it, its fallback scenarios decide; a detection by a broken run needs a fresh
  * control after it (Judgement.recheck). A control that is not a clean pass ends the attempt: the mutant is neither
- * written nor run after it. `limitMs` bounds the controls and the runs without a control, a discovery included; a
- * run with a control is bounded by detectLimit.
+ * written nor run after it, on the selection of that control (after such a control of a discovered candidate, the
+ * whole selection decides, under its own control). `limitMs` bounds the controls and the runs without a control, a
+ * discovery included; a run with a control is bounded by detectLimit.
  */
 export interface ReplayOptions {
   readonly discoverRuntimeErrors?: boolean;
@@ -265,27 +267,29 @@ export async function replayAll(
       const candidate = (await runMutant(() => discover(replay.tests, limitMs))).witness;
       if (candidate !== undefined && replay.tests.includes(candidate.location)) {
         const only = [candidate.location];
-        const original = await runner.run(only, limitMs);
-        const reproduced = await runMutant(() => runner.run(only, detectLimit(original.ms)));
-        const verdict = judgeReplay(replay, only.length, original.result, reproduced.result);
-        const found = reproduced.witness;
-        const originalPickle = 'failure' in original.result.run ? undefined : original.result.run.pickles[0];
-        const originalWitness = {
-          pickle: originalPickle?.id,
-          stepName: originalPickle?.attempts[0]?.steps.filter(isGherkinStep)[candidate.step]?.name,
-        };
-        if (
-          verdict.divergence === null &&
-          !verdict.recheck &&
-          found?.location === candidate.location &&
-          found.pickle === candidate.pickle &&
-          found.step === candidate.step &&
-          found.name === candidate.name &&
-          originalWitness.pickle === candidate.pickle &&
-          originalWitness.stepName === candidate.name
-        ) {
-          entry(null);
-          continue;
+        // The control of the candidate is a control like another: run once per scenario, and when it is not a clean
+        // pass the candidate is not run on the mutant; the whole selection decides, below.
+        const original = await control(only);
+        const clean = original.result;
+        if (cleanSingleton(clean)) {
+          const reproduced = await runMutant(() => runner.run(only, detectLimit(original.ms)));
+          const verdict = judgeReplay(replay, only.length, clean, reproduced.result);
+          const found = reproduced.witness;
+          const [scenario] = clean.run.pickles;
+          const [attempted] = scenario.attempts;
+          if (
+            verdict.divergence === null &&
+            !verdict.recheck &&
+            found?.location === candidate.location &&
+            found.pickle === candidate.pickle &&
+            found.step === candidate.step &&
+            found.name === candidate.name &&
+            scenario.id === candidate.pickle &&
+            attempted.steps.filter(isGherkinStep)[candidate.step]?.name === candidate.name
+          ) {
+            entry(null);
+            continue;
+          }
         }
       }
     }
@@ -294,7 +298,7 @@ export async function replayAll(
       const witness = replay.expectation.survives ? null : await control(tests);
       if (witness !== null) {
         const broken = controlDivergence(witness.result, tests.length);
-        if (broken !== null) return { divergence: broken, retry: false, recheck: false };
+        if (broken !== null) return { divergence: broken, retry: false };
       }
       const limit = witness === null ? limitMs : detectLimit(witness.ms);
       const run = await runMutant(() => runner.run(tests, limit));

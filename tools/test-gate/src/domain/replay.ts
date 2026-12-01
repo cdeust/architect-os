@@ -1,5 +1,5 @@
 import { label, type MutantRecord, type MutationReport } from './mutation.js';
-import type { CucumberRun } from './run.js';
+import type { Attempt, CucumberRun, ExecutedPickle } from './run.js';
 import type { ReadFailure, Violation } from './violation.js';
 
 // Rule 7, second half: the verdicts of the mutation tool are not trusted, they are replayed. `test-gate replay` puts
@@ -217,12 +217,31 @@ function unclean(
 }
 
 /**
+ * A control of one scenario that passed cleanly. `unclean` holds what the type says: its run was read, it ran that
+ * one scenario, and attempted it once.
+ */
+export type CleanSingleton = Omit<RunResult, 'run'> & {
+  readonly run: Omit<CucumberRun, 'pickles'> & {
+    readonly pickles: readonly [Omit<ExecutedPickle, 'attempts'> & { readonly attempts: readonly [Attempt] }];
+  };
+};
+
+export function cleanSingleton(control: RunResult): control is CleanSingleton {
+  return unclean(control, 1) === null;
+}
+
+/** The divergence a run on the original that is not a clean pass makes under `label`, or null when it passed cleanly. */
+function originalDivergence(label: string, original: RunResult, scenarios: number): string | null {
+  const why = unclean(original, scenarios)?.why;
+  return why === undefined ? null : `${label} : ${why}`;
+}
+
+/**
  * The divergence a control that is not a clean pass makes, or null when it passed cleanly. No run on the mutant can
  * confirm the tool after it: the replay stops there, before it writes the mutant.
  */
 export function controlDivergence(control: RunResult, scenarios: number): string | null {
-  const why = unclean(control, scenarios)?.why;
-  return why === undefined ? null : `témoin : ${why}`;
+  return originalDivergence('témoin', control, scenarios);
 }
 
 /** The judgement of one replay. */
@@ -269,8 +288,7 @@ export function judgeReplay(
 
 /** The divergence a fresh control run after a broken detection makes, or null when it passes cleanly. */
 export function recheckDivergence(fresh: RunResult, scenarios: number): string | null {
-  const why = unclean(fresh, scenarios)?.why;
-  return why === undefined ? null : `témoin après coup : ${why}`;
+  return originalDivergence('témoin après coup', fresh, scenarios);
 }
 
 /** One line of the replay record. */
