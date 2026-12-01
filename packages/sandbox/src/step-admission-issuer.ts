@@ -1,9 +1,10 @@
 // L'émetteur de production du reçu d'admission de Step (docs/design/orchestration-fable-5-2.md, §15, décision 7 ;
 // journal, §125). Il atteste ce que `requireStepAdmission` revalidera : le Plan approuvé, les octets du dossier de
 // l'étape, l'arbre propre du worktree, les octets du lanceur, les deux revues indépendantes et les spécimens de chaque
-// rôle. Il est distinct de ses consommateurs : seul l'adaptateur d'émission de Plan l'importe (règle
-// `step-admission-issuer-only-from-the-issuing-host` de `.dependency-cruiser.cjs`) ; `npm run step` ne l'appelle
-// jamais. Il n'écrit qu'un fichier, nouveau, jamais un autre.
+// rôle, dérivés des rejeux commités du lanceur (journal, §140). Il est distinct de ses consommateurs : seul l'adaptateur
+// d'émission de Plan l'importe (règle `step-admission-issuer-only-from-the-issuing-host` de `.dependency-cruiser.cjs`) ;
+// `npm run step` ne l'appelle jamais. Il n'écrit qu'un fichier, nouveau, jamais un autre. Il émet aussi le reçu étroit
+// du spécimen de la construction (`kind: "specimen"`), que seul le rejeu de ce spécimen accepte.
 import {
   closeSync,
   constants,
@@ -18,10 +19,20 @@ import {
   writeSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PKG } from './code-tool.js';
+import { provenSpecimens } from './specimen-provenance.js';
+import {
+  launcherFilesOf,
+  committedSpecimenSources,
+  specimensCommitted,
+  specimensFileSchema,
+  type Specimen,
+  type SpecimenSources,
+} from './specimen-tool.js';
 import {
   parseSpecimens,
+  promptRoutes,
   requireStepAdmission,
   parseStepAdmissionPayload,
   specimensAttest,
@@ -63,7 +74,11 @@ export interface ApprovedPlan {
 
 export interface AdmissionRequest {
   readonly plan: ApprovedPlan;
-  /** La preuve de spécimens, telle que lue de son fichier ; sa forme est celle du reçu. */
+  /**
+   * La preuve de spécimens que l'opérateur déclare, telle que lue de son fichier ; sa forme est celle du reçu. Elle doit
+   * être celle que l'émetteur dérive des rejeux commités, au rôle et à l'ordre des clés près ; le reçu porte la preuve
+   * dérivée.
+   */
   readonly specimens: unknown;
   /** Le dossier de l'étape, chemin absolu, tel que l'opérateur le passera à `npm run step`. */
   readonly folder: string;
@@ -78,15 +93,25 @@ export interface AdmissionHost {
   readonly fingerprint: (worktree: string) => TreeFingerprint;
   /** La racine du lanceur, celle dont `readLauncher` lit : jamais sous le worktree que le reçu admet. */
   readonly launcherRoot: string;
+  /**
+   * Les fichiers de `specimens/` du lanceur, lus une fois du commit de son checkout, et l'épinglage de Claude Code : ce
+   * dont la preuve de spécimens se dérive. Lève si le commit ne les donne pas en fichiers ordinaires et bornés.
+   */
+  readonly specimens: () => Omit<SpecimenSources, 'readLauncher'>;
+  /** Les fichiers de `specimens/` sur le disque sont ceux du commit du checkout du lanceur (`specimensCommitted`). */
+  readonly specimensCommitted: () => boolean;
   /** Le répertoire d'autorité, celui où `readStepAdmission` cherche le reçu. */
   readonly authority: () => string;
   readonly uid: () => number | undefined;
 }
 
-export function productionAdmissionHost(): AdmissionHost {
+/** L'hôte de production, sur le lanceur de `root` (`packages/sandbox` de ce checkout par défaut). */
+export function productionAdmissionHost(root = PKG): AdmissionHost {
   return {
-    readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
-    launcherRoot: PKG,
+    readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
+    launcherRoot: root,
+    specimens: () => committedSpecimenSources(root),
+    specimensCommitted: () => specimensCommitted(root),
     fingerprint: (worktree) => fingerprintTree(worktree),
     authority: stepAdmissionAuthority,
     uid: () => process.getuid?.(),
@@ -236,6 +261,54 @@ function writeNew(path: string, text: string): void {
 }
 
 /**
+ * La preuve déclarée est la preuve dérivée, rôle par rôle, à l'ordre des rôles près. Les deux sont lues par le schéma
+ * du reçu (`parseSpecimens`), qui écrit leurs clés dans son ordre : l'ordre des clés du fichier ne compte pas.
+ */
+function agrees(declared: Specimens, derived: Specimens): boolean {
+  const byRole = new Map(declared.map((proof) => [proof.role, JSON.stringify(proof)]));
+  return (
+    declared.length === derived.length &&
+    parseSpecimens(derived).every((proof) => byRole.get(proof.role) === JSON.stringify(proof))
+  );
+}
+
+/**
+ * Les fichiers de `specimens/` du commit du lanceur, lus une fois : refusés (`ADMIT_SPECIMENS_UNCOMMITTED`) quand le
+ * disque en diffère, pour que l'opérateur sache qu'il croyait admettre autre chose, puis pris du seul magasin d'objets
+ * (`ADMIT_SPECIMENS_REFUSED` s'il ne les donne pas en fichiers ordinaires et bornés).
+ */
+function committedSpecimens(host: AdmissionHost): Omit<SpecimenSources, 'readLauncher'> {
+  if (!host.specimensCommitted()) refuse('ADMIT_SPECIMENS_UNCOMMITTED');
+  try {
+    return host.specimens();
+  } catch {
+    return refuse('ADMIT_SPECIMENS_REFUSED');
+  }
+}
+
+/**
+ * La preuve de spécimens de l'étape, dérivée des rejeux du commit du lanceur que la vérification dit tenus
+ * (`provenSpecimens`), puis jugée comme Step la jugera, et égale à celle que l'opérateur déclare. Rien n'est relu du
+ * disque entre la lecture et la dérivation : ce qui change pendant l'admission n'y entre pas.
+ */
+function derivedSpecimens(
+  declared: Specimens,
+  subject: StepAdmissionSubject,
+  host: AdmissionHost,
+): Specimens {
+  const committed = committedSpecimens(host);
+  let derived: Specimens;
+  try {
+    derived = provenSpecimens({ ...committed, readLauncher: host.readLauncher }, promptRoutes(subject));
+  } catch (error) {
+    return refuse((error as Error).message);
+  }
+  if (!specimensAttest(derived, subject)) refuse('ADMIT_SPECIMENS_REQUIRED');
+  if (!agrees(declared, derived)) refuse('ADMIT_SPECIMENS_DISAGREE');
+  return derived;
+}
+
+/**
  * Scelle un reçu : la charge est lue par le schéma même que Step applique, et l'empreinte approuvée est prise sur ce que
  * Step relira. Le reçu n'est pas signé : seul ce module le scelle, et les profils srt refusent aux sessions le
  * répertoire d'autorité (journal, §125).
@@ -253,13 +326,13 @@ export function issueStepAdmission(
   request: AdmissionRequest,
   host: AdmissionHost = productionAdmissionHost(),
 ): IssuedAdmission {
-  let specimens: Specimens | undefined;
+  let declared: Specimens | undefined;
   try {
-    specimens = parseSpecimens(request.specimens);
+    declared = parseSpecimens(request.specimens);
   } catch {
     // Absente ou sans la forme du reçu : aucune preuve de spécimens.
   }
-  if (!specimens) return refuse('ADMIT_SPECIMENS_REQUIRED');
+  if (!declared) return refuse('ADMIT_SPECIMENS_REQUIRED');
   const { plan } = request;
   const name = plan.manifest.step;
   // Le nom entre dans le nom du reçu : seul un nom que Step accepte, celui du dossier, y entre.
@@ -292,7 +365,7 @@ export function issueStepAdmission(
     define_review: plan.define.review,
     plan_review: plan.plan.review,
   };
-  if (!specimensAttest(specimens, subject)) refuse('ADMIT_SPECIMENS_REQUIRED');
+  const specimens = derivedSpecimens(declared, subject, host);
   let receipt: StepAdmissionAuthority | undefined;
   try {
     receipt = seal({
@@ -315,4 +388,53 @@ export function issueStepAdmission(
   const path = join(privateAuthority(host, root), `${name}-${receipt.approved_sha256}.json`);
   writeNew(path, `${JSON.stringify(receipt)}\n`);
   return { path, approved_sha256: receipt.approved_sha256 };
+}
+
+/**
+ * Émet le reçu étroit du spécimen de construction `id` (`kind: "specimen"`, journal §133 et §140) : il lie le spécimen,
+ * sa base, l'empreinte de son brief et de son changement, et celle des octets du lanceur que son rejeu lira
+ * (`launcherFilesOf`) ; le spécimen, son brief et son changement sont lus du commit du checkout du lanceur. `requireSpecimenAdmission` du rejeu le
+ * revalide ; une étape le refuse par sa sorte (`STEP_ADMISSION_SPECIMEN_KIND`). Écrit 0600 dans le répertoire
+ * d'autorité, hors du checkout, sous un nom qu'aucune étape ne peut porter (`specimen.<id>-<empreinte>.json`), jamais
+ * par-dessus un autre.
+ */
+export function issueSpecimenAdmission(
+  id: string,
+  host: AdmissionHost = productionAdmissionHost(),
+): IssuedAdmission {
+  const committed = committedSpecimens(host);
+  let specimen: Specimen | undefined;
+  try {
+    const file = specimensFileSchema().parse(JSON.parse(committed.readSpecimens()));
+    specimen = file.specimens.find((candidate) => candidate.id === id);
+  } catch {
+    // Un fichier des spécimens illisible ou refusé ne nomme aucun spécimen.
+  }
+  if (!specimen) return refuse('ADMIT_SPECIMEN_UNKNOWN');
+  // Seule la construction tourne sous un reçu : la revue et l'éclaireur se rejouent en lecture seule, sans reçu.
+  if (specimen.tool !== 'code.json') refuse('ADMIT_SPECIMEN_NOT_BUILD');
+  let read: { brief: string; patch: string | undefined; launcher: Record<string, string> } | undefined;
+  try {
+    read = {
+      brief: committed.readInput(specimen.brief),
+      patch: specimen.patch === undefined ? undefined : committed.readInput(specimen.patch),
+      launcher: launcherFilesOf(specimen, host.readLauncher),
+    };
+  } catch {
+    // Une entrée ou un fichier du lanceur manque : le rejeu ne pourrait pas le lire non plus.
+  }
+  if (!read) return refuse('ADMIT_LAUNCHER_UNREADABLE');
+  const payload = {
+    specimen: id,
+    base: specimen.base,
+    brief_sha256: sha256(read.brief),
+    patch_sha256: read.patch === undefined ? null : sha256(read.patch),
+    launcher_sha256: sha256(JSON.stringify(digests(read.launcher))),
+  };
+  const approved_sha256 = sha256(JSON.stringify(payload));
+  // Le rejeu lit le reçu hors du checkout de son lanceur (`readStepAdmission`) : l'autorité y est exigée hors de lui.
+  const checkout = resolve(host.launcherRoot, '..', '..');
+  const path = join(privateAuthority(host, checkout), `specimen.${id}-${approved_sha256}.json`);
+  writeNew(path, `${JSON.stringify({ version: 1, kind: 'specimen', approved_sha256, payload })}\n`);
+  return { path, approved_sha256 };
 }
