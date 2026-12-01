@@ -724,7 +724,7 @@
   <text x="36" y="5322.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude Code scrubs the environment of its subprocesses. Every job of every workflow names its image, never a -latest label.</text>
   <text x="36" y="5344.5" data-type-role="brick-text" font-size="17" fill="#57606a">claude-review runs action v1.0.290 in its official mode, without a shell; a comment-guard hook refuses mentions, a misplaced</text>
   <text x="36" y="5366.5" data-type-role="brick-text" font-size="17" fill="#57606a">verdict and credentials, and the verdict closes its tracking comment. The security review is advisory; a job without a model posts it.</text>
-  <text x="36" y="5388.5" data-type-role="brick-text" font-size="17" fill="#cf222e">The subscription token is a repository secret: a same-repository pull request that rewrites a workflow receives it. Next: files of main only.</text>
+  <text x="36" y="5388.5" data-type-role="brick-text" font-size="17" fill="#cf222e">The token is a repository secret a pull request rewriting a workflow receives. Next: files of main; a review change merged unaided.</text>
   <rect x="1228" y="5210.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="1260" y="5228.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
   <rect x="1302" y="5210.5" width="64" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
