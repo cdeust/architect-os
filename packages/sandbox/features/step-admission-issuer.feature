@@ -84,6 +84,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a review by dimension                                          | ADMIT_SPECIMENS_NOT_HELD       |
       | an OpenAI build                                                | ADMIT_SPECIMENS_NOT_HELD       |
       | uncommitted specimens                                          | ADMIT_SPECIMENS_UNCOMMITTED    |
+      | specimens the commit does not give as files                    | ADMIT_SPECIMENS_REFUSED        |
       | a held review specimen without criteria                        | ADMIT_SPECIMENS_REQUIRED       |
       | a folder of another name                                       | ADMIT_FOLDER_INVALID           |
       | a Step name Step refuses                                       | ADMIT_FOLDER_INVALID           |
@@ -142,6 +143,32 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a changed file outside the specimens         | yes       |
       | a changed launcher file beside the specimens | yes       |
       | no repository                                | no        |
+      | a results line hidden by assume-unchanged    | yes       |
+      | a changed submodule under the specimens      | no        |
+
+  Scenario Outline: Admission reads the specimens of a launcher checkout from its commit, never from its disk: <state>
+    Given a launcher checkout whose specimens are committed
+    When the launcher checkout has "<state>"
+    Then admission reads "<read>" as its committed results
+
+    Examples:
+      | state                                                        | read               |
+      | nothing else                                                 | the committed text |
+      | a changed results line                                       | the committed text |
+      | a results line hidden by assume-unchanged                    | the committed text |
+      | a results line hidden by skip-worktree                       | the committed text |
+      | an executable results file                                   | the committed text |
+      | a results file of 4 MiB                                      | the committed text |
+      | a results file of 4 MiB and one byte                         | nothing            |
+      | a results file that is not UTF-8                             | nothing            |
+      | a results file committed as a link outside                   | nothing            |
+      | a specimens folder committed as a link to an excluded folder | nothing            |
+      | a submodule under the specimens                              | nothing            |
+      | no repository                                                | nothing            |
+
+  Scenario: Admission reads the committed evidence by name, and an input or a file the commit lacks is refused
+    Given a launcher checkout whose specimens are committed
+    Then admission reads the committed evidence, nothing for an absent one, and refuses an absent input
 
   Scenario: The receipt of the build specimen is private, new, and accepted by the replay of that specimen alone
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -175,16 +202,18 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     Then the issuer refuses with "<code>" and writes no receipt
 
     Examples:
-      | change                                    | specimen      | code                        |
-      | nothing                                   | other-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
-      | nothing                                   | scout-anchor  | ADMIT_SPECIMEN_NOT_BUILD    |
-      | nothing                                   | review-anchor | ADMIT_SPECIMEN_NOT_BUILD    |
-      | an unreadable specimens file              | build-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
-      | a specimens file refused by its schema    | build-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
-      | uncommitted specimens                     | build-anchor  | ADMIT_SPECIMENS_UNCOMMITTED |
-      | a missing brief of the build specimen     | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
-      | a missing change of the build specimen    | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
-      | a missing build prompt                    | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
-      | a shared authority directory              | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
-      | an authority inside the launcher checkout | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
-      | a failed link                             | build-anchor  | ADMIT_RECEIPT_WRITE_FAILED  |
+      | change                                      | specimen      | code                        |
+      | nothing                                     | other-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
+      | nothing                                     | scout-anchor  | ADMIT_SPECIMEN_NOT_BUILD    |
+      | nothing                                     | review-anchor | ADMIT_SPECIMEN_NOT_BUILD    |
+      | nothing                                     | fresh-anchor  | ADMIT_SPECIMEN_NOT_BUILD    |
+      | specimens the commit does not give as files | build-anchor  | ADMIT_SPECIMENS_REFUSED     |
+      | an unreadable specimens file                | build-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
+      | a specimens file refused by its schema      | build-anchor  | ADMIT_SPECIMEN_UNKNOWN      |
+      | uncommitted specimens                       | build-anchor  | ADMIT_SPECIMENS_UNCOMMITTED |
+      | a missing brief of the build specimen       | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
+      | a missing change of the build specimen      | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
+      | a missing build prompt                      | build-anchor  | ADMIT_LAUNCHER_UNREADABLE   |
+      | a shared authority directory                | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
+      | an authority inside the launcher checkout   | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
+      | a failed link                               | build-anchor  | ADMIT_RECEIPT_WRITE_FAILED  |

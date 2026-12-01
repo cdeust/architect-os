@@ -16,7 +16,7 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { mock } from 'node:test';
 import {
   issueSpecimenAdmission,
@@ -34,7 +34,12 @@ import {
   stepAdmissionAuthority,
   type StepAdmissionSubject,
 } from '../../src/step-admission.js';
-import { launcherFilesOf, specimenDependencies, specimensCommitted } from '../../src/specimen-tool.js';
+import {
+  committedSpecimenSources,
+  launcherFilesOf,
+  specimenDependencies,
+  specimensCommitted,
+} from '../../src/specimen-tool.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
@@ -123,7 +128,8 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     host: {
       readLauncher,
       launcherRoot: PKG,
-      specimens: held.sources,
+      // Read when the issuer asks, from the held specimens of the issuance as a change left them.
+      specimens: () => (this.state['issuance'] as Issuance).held.sources,
       specimensCommitted: () => true,
       fingerprint: (path) => fingerprintTree(path),
       authority: () => authority,
@@ -314,7 +320,6 @@ const changes: Record<string, (item: Issuance) => void> = {
       delete review['expected']['criteria'];
     });
     Object.assign(item, { held: regenerated });
-    Object.assign(item.host, { specimens: regenerated.sources });
   },
   nothing: () => undefined,
   'a build specimen with a change': (item) =>
@@ -334,6 +339,12 @@ const changes: Record<string, (item: Issuance) => void> = {
     rewrite(item, 'specimens.json', (file) => {
       file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor').patch =
         'build-anchor/absent.patch';
+    }),
+  'specimens the commit does not give as files': (item) =>
+    Object.assign(item.host, {
+      specimens: () => {
+        throw new Error('specimens: results.jsonl is not a file admission reads');
+      },
     }),
   'a missing build prompt': (item) => {
     const read = item.host.readLauncher;
@@ -698,8 +709,8 @@ Then(
       assert.equal(host.launcherRoot, PKG);
       // The specimens it derives the proof from are those of this launcher, committed in its checkout.
       assert.equal(
-        host.specimens.readSpecimens(),
-        readFileSync(join(PKG, 'specimens', 'specimens.json'), 'utf8'),
+        host.specimens().readSpecimens(),
+        gitInFixture(PKG, ['show', 'HEAD:./specimens/specimens.json']),
       );
       assert.equal(host.specimensCommitted(), specimensCommitted(PKG));
       // Another launcher root is read whole: its tools, its specimens, outside any repository.
@@ -708,10 +719,9 @@ Then(
       writeFileSync(join(other, 'code.json'), 'tool');
       writeFileSync(join(other, 'specimens', 'specimens.json'), 'specimens');
       const elsewhere = productionAdmissionHost(other);
-      assert.deepEqual(
-        [elsewhere.launcherRoot, elsewhere.readLauncher('code.json'), elsewhere.specimens.readSpecimens()],
-        [other, 'tool', 'specimens'],
-      );
+      assert.deepEqual([elsewhere.launcherRoot, elsewhere.readLauncher('code.json')], [other, 'tool']);
+      // Its specimens are read from a commit only: outside a repository there is none.
+      assert.throws(() => elsewhere.specimens());
       assert.equal(elsewhere.specimensCommitted(), false);
       assert.equal(host.uid(), process.getuid!());
       // A host without an effective user identity has none to give.
@@ -754,6 +764,11 @@ Given('a launcher checkout whose specimens are committed', function () {
   writeFileSync(join(root, '.gitignore'), '*.ignored\n');
   writeFileSync(join(root, 'README.md'), 'launcher\n');
   gitInFixture(root, ['init', '-q']);
+  commitAll(root, 'specimens');
+  this.state['launcherCheckout'] = root;
+});
+
+function commitAll(root: string, message: string): void {
   gitInFixture(root, ['add', '-A']);
   gitInFixture(root, [
     '-c',
@@ -764,10 +779,20 @@ Given('a launcher checkout whose specimens are committed', function () {
     'commit.gpgsign=false',
     'commit',
     '-qm',
-    'specimens',
+    message,
   ]);
-  this.state['launcherCheckout'] = root;
-});
+}
+
+/** A repository of its own under the specimens of the checkout, committed there as a submodule. */
+function submoduleUnderSpecimens(root: string): string {
+  const inner = join(root, SPECIMENS, 'sub');
+  mkdirSync(inner);
+  writeFileSync(join(inner, 'results.jsonl'), '{"description":"inner"}\n');
+  gitInFixture(inner, ['init', '-q']);
+  commitAll(inner, 'inner');
+  commitAll(root, 'a submodule under the specimens');
+  return inner;
+}
 
 When('the launcher checkout has {string}', function (state: string) {
   const root = stored<string>(this, 'launcherCheckout');
@@ -787,9 +812,95 @@ When('the launcher checkout has {string}', function (state: string) {
     'a changed launcher file beside the specimens': () =>
       writeFileSync(join(root, 'packages', 'sandbox', 'code.json'), '{}'),
     'no repository': () => rmSync(join(root, '.git'), { recursive: true, force: true }),
+    'a results line hidden by assume-unchanged': () => {
+      gitInFixture(root, ['update-index', '--assume-unchanged', join(SPECIMENS, 'results.jsonl')]);
+      writeFileSync(results, '{"description":"forged"}\n');
+    },
+    'a results line hidden by skip-worktree': () => {
+      gitInFixture(root, ['update-index', '--skip-worktree', join(SPECIMENS, 'results.jsonl')]);
+      writeFileSync(results, '{"description":"forged"}\n');
+    },
+    'a results file committed as a link outside': () => {
+      const outside = join(root, '..', `${basename(root)}-outside.jsonl`);
+      writeFileSync(outside, '{"description":"forged"}\n');
+      this.cleanups.push(() => rmSync(outside, { force: true }));
+      rmSync(results);
+      symlinkSync(`../../../../${basename(outside)}`, results);
+      commitAll(root, 'results as a link');
+    },
+    'a specimens folder committed as a link to an excluded folder': () => {
+      mkdirSync(join(root, 'outside'));
+      writeFileSync(join(root, 'outside', 'results.jsonl'), '{"description":"forged"}\n');
+      writeFileSync(join(root, '.git', 'info', 'exclude'), 'outside/\n');
+      rmSync(join(root, SPECIMENS), { recursive: true });
+      symlinkSync('../../outside', join(root, SPECIMENS));
+      commitAll(root, 'specimens as a link');
+    },
+    'a submodule under the specimens': () => void submoduleUnderSpecimens(root),
+    'a changed submodule under the specimens': () => {
+      const inner = submoduleUnderSpecimens(root);
+      writeFileSync(join(inner, 'results.jsonl'), '{"description":"forged"}\n');
+    },
+    'a results file of 4 MiB': () => {
+      writeFileSync(results, 'a'.repeat(4_194_304));
+      commitAll(root, 'a results file at the bound');
+    },
+    'a results file of 4 MiB and one byte': () => {
+      writeFileSync(results, 'a'.repeat(4_194_305));
+      commitAll(root, 'a results file past the bound');
+    },
+    'a results file that is not UTF-8': () => {
+      writeFileSync(results, Buffer.from([0x7b, 0xff, 0x7d, 0x0a]));
+      commitAll(root, 'a results file that is not UTF-8');
+    },
+    'an executable results file': () => {
+      chmodSync(results, 0o755);
+      commitAll(root, 'an executable results file');
+    },
   };
   states[state]!();
 });
+
+Then('admission reads {string} as its committed results', function (expected: string) {
+  const root = stored<string>(this, 'launcherCheckout');
+  const sandbox = join(root, 'packages', 'sandbox');
+  if (expected === 'nothing') {
+    assert.throws(() => committedSpecimenSources(sandbox));
+    return;
+  }
+  assert.equal(expected, 'the committed text');
+  const committed = execFileSync('/usr/bin/git', ['show', `HEAD:${SPECIMENS}/results.jsonl`], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 26,
+    env: { PATH: process.env['PATH'] ?? '', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+  });
+  assert.equal(committedSpecimenSources(sandbox).readResults(), committed);
+});
+
+Then(
+  'admission reads the committed evidence, nothing for an absent one, and refuses an absent input',
+  function () {
+    const sandbox = join(stored<string>(this, 'launcherCheckout'), 'packages', 'sandbox');
+    const sources = committedSpecimenSources(sandbox);
+    assert.equal(sources.readEvidence('r0000001.build-anchor.m.json'), '{}');
+    assert.equal(sources.readEvidence('r0000002.build-anchor.m.json'), undefined);
+    assert.throws(() => sources.readInput('build-anchor/brief.md'), {
+      message: 'specimens: build-anchor/brief.md is not committed',
+    });
+    assert.throws(() => sources.readSpecimens(), { message: 'specimens: specimens.json is not committed' });
+    // The pin is the one of the lock installed beside the launcher, as the command reads it.
+    writeFileSync(
+      join(sandbox, '..', '..', 'package-lock.json'),
+      JSON.stringify({
+        packages: {
+          'node_modules/@anthropic-ai/claude-agent-sdk': { version: '1.0.0', integrity: 'sha512-x' },
+        },
+      }),
+    );
+    assert.equal(sources.claudeCodePin(), '@anthropic-ai/claude-agent-sdk@1.0.0 sha512-x');
+  },
+);
 
 Then('its specimens are committed: {string}', function (committed: string) {
   const root = stored<string>(this, 'launcherCheckout');

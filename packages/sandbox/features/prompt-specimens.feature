@@ -834,6 +834,27 @@ Feature: the prompts of the launcher, replayed on specimens
       When CI runs the specimens command "check" on that checkout
       Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z"
 
+    Scenario: CI names a replay whose evidence is absent before it refuses a later forged one, on the same output
+      Given a checkout whose first replay of the review has no evidence and whose second is forged
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 2 and its output is the absent evidence, then the refusal
+
+    Scenario: a line that claims a replay held on the model its evidence was not served by is refused
+      Given a checkout whose replay of the scout claims it held, its evidence served by claude-opus-5-5
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 2 and prints "SPECIMENS_EVIDENCE_MISMATCH scout-anchor claude-sonnet-5-5 2026-11-26T10:00:00.000Z"
+
+    Scenario Outline: a replay is held only when its model alone served it: <served>
+      Given a checkout whose replay of the scout is committed, its evidence served by "<served>", its line as its evidence gives it
+      When CI runs the specimens command "check" on that checkout
+      Then CI exits with 1 and prints "<state> scout-anchor claude-sonnet-5-5"
+
+      Examples:
+        | served                           | state           |
+        | claude-sonnet-5-5                | incomplete      |
+        | claude-opus-5-5                  | below-threshold |
+        | claude-sonnet-5-5,claude-haiku-5 | below-threshold |
+
     Scenario: CI names a replay whose evidence the tree does not hold, and does not hold its specimen
       Given a checkout whose replay of the review is committed without its evidence
       When CI runs the specimens command "check" on that checkout

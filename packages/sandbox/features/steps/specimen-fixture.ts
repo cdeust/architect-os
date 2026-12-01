@@ -161,7 +161,8 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
     replayedAt,
     exitCode: 0,
     stopped: false,
-    stream: stream(structured),
+    // Served by the model the replay names, and by it alone.
+    stream: stream(structured, 0.5, 99_000, model),
     sources,
     checks: [],
     commands: build ? { C1: { exitCode: 0, stopped: false } } : {},

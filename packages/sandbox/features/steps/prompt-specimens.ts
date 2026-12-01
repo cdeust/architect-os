@@ -1090,7 +1090,7 @@ Given('the specimen workspace holds the changed read-cited.ts', function () {
 });
 
 Given('the specimen session returns one fresh input on read-cited.ts', function () {
-  scripted(this).session = stream(freshOutput(READ_CITED));
+  scripted(this).session = stream(freshOutput(READ_CITED), 0.5, 99_000, 'claude-sonnet-5-5');
 });
 
 const FRESH_OUTPUTS: Record<string, unknown> = {
@@ -1129,7 +1129,7 @@ Given('the specimen session returns the facts of the line that holds both segmen
     open: string[];
   };
   output.facts.push({ file: 'missing.ts', line: 1, quote: 'x', note: '' });
-  scripted(this).session = stream(output);
+  scripted(this).session = stream(output, 0.5, 99_000, 'claude-sonnet-5-5');
 });
 
 Then(
@@ -2093,6 +2093,78 @@ Given(
     if (forged) record['observed'] = { ...record['observed'], findings: ['D1'] };
     writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
     this.state['ci'] = root;
+  },
+);
+
+Given('a checkout whose first replay of the review has no evidence and whose second is forged', function () {
+  const root = launcherCopy(this);
+  const specimen = committedSpecimen('review-anchor');
+  const first = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld01');
+  const second = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld02');
+  mkdirSync(join(root, 'specimens', 'evidence'));
+  writeFileSync(
+    join(root, 'specimens', 'evidence', 'rHeld02.review-anchor.claude-opus-5-5.json'),
+    second.text,
+  );
+  second.record['costUsd'] = 0.25;
+  writeFileSync(
+    join(root, 'specimens', 'results.jsonl'),
+    committedResults().split('\n')[0] +
+      '\n' +
+      [first.record, second.record].map((r) => JSON.stringify(r) + '\n').join(''),
+  );
+  this.state['ci'] = root;
+});
+
+Then('CI exits with 2 and its output is the absent evidence, then the refusal', function () {
+  const run = stored<{ code: number; out: string }>(this, 'ciRun');
+  assert.deepEqual(
+    { code: run.code, out: run.out },
+    {
+      code: 2,
+      out:
+        'evidence-absent review-anchor claude-opus-5-5 (evidence/rHeld01.review-anchor.claude-opus-5-5.json)\n' +
+        'architect-os specimens: SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z\n',
+    },
+  );
+});
+
+/** A scout replay whose evidence the given models served, sonnet named; its line held, or as its evidence gives it. */
+function servedBy(world: SandboxWorld, served: readonly string[], claimHeld: boolean): void {
+  const root = launcherCopy(world);
+  const { text, record } = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02');
+  const evidence = JSON.parse(text);
+  const [, result] = evidence.stream
+    .trimEnd()
+    .split('\n')
+    .map((line: string) => JSON.parse(line));
+  const lines = evidence.stream.trimEnd().split('\n');
+  result.modelUsage = Object.fromEntries(served.map((model) => [model, { costUSD: 0.5 / served.length }]));
+  lines[1] = JSON.stringify(result);
+  evidence.stream = lines.join('\n') + '\n';
+  const changed = JSON.stringify(evidence);
+  record['evidence_sha256'] = hash(changed);
+  if (!claimHeld) {
+    record['completed'] = false;
+    record['observed'] = { verdict: 'refuse', findings: [] };
+  }
+  mkdirSync(join(root, 'specimens', 'evidence'));
+  writeFileSync(join(root, 'specimens', 'evidence', 'rHeld02.scout-anchor.claude-sonnet-5-5.json'), changed);
+  writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
+  world.state['ci'] = root;
+}
+
+Given(
+  'a checkout whose replay of the scout claims it held, its evidence served by claude-opus-5-5',
+  function () {
+    servedBy(this, ['claude-opus-5-5'], true);
+  },
+);
+
+Given(
+  'a checkout whose replay of the scout is committed, its evidence served by {string}, its line as its evidence gives it',
+  function (served: string) {
+    servedBy(this, served.split(','), served === 'claude-sonnet-5-5');
   },
 );
 

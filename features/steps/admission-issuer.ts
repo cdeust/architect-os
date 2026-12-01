@@ -15,6 +15,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -28,7 +29,9 @@ import {
   issueSpecimenAdmission,
   issueStepAdmission,
   productionAdmissionHost,
+  type AdmissionHost,
 } from '../../packages/sandbox/src/step-admission-issuer.js';
+import { specimensCommitted } from '../../packages/sandbox/src/specimen-tool.js';
 import { stepAdmissionAuthority } from '../../packages/sandbox/src/step-admission.js';
 import { parseStepFile } from '../../packages/sandbox/src/step-file.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
@@ -183,7 +186,10 @@ function admit(world: ArchitectWorld, declared?: unknown): AdmitRun {
       ? []
       : [
           (request: Parameters<typeof issueStepAdmission>[0]) =>
-            issueStepAdmission(request, productionAdmissionHost(launcher.sandbox)),
+            issueStepAdmission(request, {
+              ...productionAdmissionHost(launcher.sandbox),
+              ...(world.state['hostOverride'] as Partial<AdmissionHost> | undefined),
+            }),
         ]),
   );
   return { code, out, err, home, worktree, folder };
@@ -265,6 +271,45 @@ const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unk
     launcherGit(checkout, ['rm', '-rq', '--cached', 'packages/sandbox/specimens/evidence']);
     commitLauncher(checkout, 'drop the evidence from the commit, keep it on disk', false);
   },
+  'held replays hidden from git by assume-unchanged': (_world, launcher) =>
+    hideHeldResults(launcher, '--assume-unchanged'),
+  'held replays hidden from git by skip-worktree': (_world, launcher) =>
+    hideHeldResults(launcher, '--skip-worktree'),
+  'a results file committed as a link to a file outside the checkout': (world, { checkout, sandbox }) => {
+    const results = join(sandbox, 'specimens', 'results.jsonl');
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'aos-outside-')));
+    world.cleanups.push(() => rmSync(outside, { recursive: true, force: true }));
+    renameSync(results, join(outside, 'results.jsonl'));
+    symlinkSync(join(outside, 'results.jsonl'), results);
+    commitLauncher(checkout, 'results as a link to a file outside');
+  },
+  'the specimens folder committed as a link to an excluded folder': (_world, { checkout, sandbox }) => {
+    renameSync(join(sandbox, 'specimens'), join(checkout, 'vault'));
+    writeFileSync(join(checkout, '.git', 'info', 'exclude'), 'vault/\n');
+    symlinkSync('../../vault', join(sandbox, 'specimens'));
+    commitLauncher(checkout, 'specimens as a link to an excluded folder');
+  },
+  'held replays written on disk right after the commit check': (world, launcher) => {
+    const held = dropHeldResults(launcher);
+    const sandbox = launcher.sandbox;
+    world.state['hostOverride'] = {
+      specimensCommitted: () => {
+        const committed = specimensCommitted(sandbox);
+        // The swap an attacker makes between the check and the read.
+        writeFileSync(join(sandbox, 'specimens', 'results.jsonl'), held);
+        return committed;
+      },
+    } satisfies Partial<AdmissionHost>;
+  },
+  'a stale tool hash': (_world, { checkout, sandbox }) => {
+    writeFileSync(join(sandbox, 'code.json'), readFileSync(join(sandbox, 'code.json'), 'utf8') + ' ');
+    commitLauncher(checkout, 'change the build tool without a replay');
+  },
+  'a stale profile hash': (_world, { checkout, sandbox }) => {
+    const path = join(sandbox, 'profiles', 'builder.json');
+    writeFileSync(path, readFileSync(path, 'utf8') + ' ');
+    commitLauncher(checkout, 'change the builder profile without a replay');
+  },
   'an operator file that disagrees with the held replays': (world) => {
     const folder = world.state['planFolder'] as string;
     const step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
@@ -273,6 +318,24 @@ const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unk
     return declared;
   },
 };
+
+/** The commit keeps the results header alone, so nothing is held there; returns the held results it dropped. */
+function dropHeldResults({ checkout, sandbox }: Launcher): string {
+  const results = join(sandbox, 'specimens', 'results.jsonl');
+  const held = readFileSync(results, 'utf8');
+  writeFileSync(results, held.split('\n')[0] + '\n');
+  commitLauncher(checkout, 'drop the replays');
+  return held;
+}
+
+/** Held replays on disk over a commit that holds none, hidden from `git status` by an index flag. */
+function hideHeldResults(launcher: Launcher, flag: string): void {
+  const held = dropHeldResults(launcher);
+  launcherGit(launcher.checkout, ['update-index', flag, 'packages/sandbox/specimens/results.jsonl']);
+  writeFileSync(join(launcher.sandbox, 'specimens', 'results.jsonl'), held);
+  // git sees nothing: only a read of the commit tells the bytes apart.
+  assert.equal(specimensCommitted(launcher.sandbox), true);
+}
 
 When(
   'the launcher checkout carries {string} and the host runs npm run admit',

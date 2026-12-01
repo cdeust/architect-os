@@ -24,7 +24,7 @@ import { PKG } from './code-tool.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
-  specimenSources,
+  committedSpecimenSources,
   specimensCommitted,
   specimensFileSchema,
   type Specimen,
@@ -93,9 +93,12 @@ export interface AdmissionHost {
   readonly fingerprint: (worktree: string) => TreeFingerprint;
   /** La racine du lanceur, celle dont `readLauncher` lit : jamais sous le worktree que le reçu admet. */
   readonly launcherRoot: string;
-  /** Les fichiers de `specimens/` du lanceur et l'épinglage de Claude Code : ce dont la preuve de spécimens se dérive. */
-  readonly specimens: Omit<SpecimenSources, 'readLauncher'>;
-  /** Les fichiers de `specimens/` sont ceux du commit du checkout du lanceur (`specimensCommitted`). */
+  /**
+   * Les fichiers de `specimens/` du lanceur, lus une fois du commit de son checkout, et l'épinglage de Claude Code : ce
+   * dont la preuve de spécimens se dérive. Lève si le commit ne les donne pas en fichiers ordinaires et bornés.
+   */
+  readonly specimens: () => Omit<SpecimenSources, 'readLauncher'>;
+  /** Les fichiers de `specimens/` sur le disque sont ceux du commit du checkout du lanceur (`specimensCommitted`). */
   readonly specimensCommitted: () => boolean;
   /** Le répertoire d'autorité, celui où `readStepAdmission` cherche le reçu. */
   readonly authority: () => string;
@@ -104,11 +107,10 @@ export interface AdmissionHost {
 
 /** L'hôte de production, sur le lanceur de `root` (`packages/sandbox` de ce checkout par défaut). */
 export function productionAdmissionHost(root = PKG): AdmissionHost {
-  const { readLauncher: _launcher, ...specimens } = specimenSources(root);
   return {
     readLauncher: (file) => readFileSync(join(root, file), 'utf8'),
     launcherRoot: root,
-    specimens,
+    specimens: () => committedSpecimenSources(root),
     specimensCommitted: () => specimensCommitted(root),
     fingerprint: (worktree) => fingerprintTree(worktree),
     authority: stepAdmissionAuthority,
@@ -271,22 +273,36 @@ function agrees(declared: Specimens, derived: Specimens): boolean {
 }
 
 /**
- * La preuve de spécimens de l'étape, dérivée des rejeux commités du lanceur que la vérification dit tenus
- * (`provenSpecimens`), puis jugée comme Step la jugera, et égale à celle que l'opérateur déclare.
+ * Les fichiers de `specimens/` du commit du lanceur, lus une fois : refusés (`ADMIT_SPECIMENS_UNCOMMITTED`) quand le
+ * disque en diffère, pour que l'opérateur sache qu'il croyait admettre autre chose, puis pris du seul magasin d'objets
+ * (`ADMIT_SPECIMENS_REFUSED` s'il ne les donne pas en fichiers ordinaires et bornés).
+ */
+function committedSpecimens(host: AdmissionHost): Omit<SpecimenSources, 'readLauncher'> {
+  if (!host.specimensCommitted()) refuse('ADMIT_SPECIMENS_UNCOMMITTED');
+  try {
+    return host.specimens();
+  } catch {
+    return refuse('ADMIT_SPECIMENS_REFUSED');
+  }
+}
+
+/**
+ * La preuve de spécimens de l'étape, dérivée des rejeux du commit du lanceur que la vérification dit tenus
+ * (`provenSpecimens`), puis jugée comme Step la jugera, et égale à celle que l'opérateur déclare. Rien n'est relu du
+ * disque entre la lecture et la dérivation : ce qui change pendant l'admission n'y entre pas.
  */
 function derivedSpecimens(
   declared: Specimens,
   subject: StepAdmissionSubject,
   host: AdmissionHost,
 ): Specimens {
+  const committed = committedSpecimens(host);
   let derived: Specimens;
   try {
-    derived = provenSpecimens({ ...host.specimens, readLauncher: host.readLauncher }, promptRoutes(subject));
+    derived = provenSpecimens({ ...committed, readLauncher: host.readLauncher }, promptRoutes(subject));
   } catch (error) {
     return refuse((error as Error).message);
   }
-  // Après la dérivation : une preuve et sa ligne cohérentes, mais hors du commit, ne prouvent rien.
-  if (!host.specimensCommitted()) refuse('ADMIT_SPECIMENS_UNCOMMITTED');
   if (!specimensAttest(derived, subject)) refuse('ADMIT_SPECIMENS_REQUIRED');
   if (!agrees(declared, derived)) refuse('ADMIT_SPECIMENS_DISAGREE');
   return derived;
@@ -377,7 +393,7 @@ export function issueStepAdmission(
 /**
  * Émet le reçu étroit du spécimen de construction `id` (`kind: "specimen"`, journal §133 et §140) : il lie le spécimen,
  * sa base, l'empreinte de son brief et de son changement, et celle des octets du lanceur que son rejeu lira
- * (`launcherFilesOf`), lus du checkout du lanceur dont `specimens/` est commité. `requireSpecimenAdmission` du rejeu le
+ * (`launcherFilesOf`) ; le spécimen, son brief et son changement sont lus du commit du checkout du lanceur. `requireSpecimenAdmission` du rejeu le
  * revalide ; une étape le refuse par sa sorte (`STEP_ADMISSION_SPECIMEN_KIND`). Écrit 0600 dans le répertoire
  * d'autorité, hors du checkout, sous un nom qu'aucune étape ne peut porter (`specimen.<id>-<empreinte>.json`), jamais
  * par-dessus un autre.
@@ -386,9 +402,10 @@ export function issueSpecimenAdmission(
   id: string,
   host: AdmissionHost = productionAdmissionHost(),
 ): IssuedAdmission {
+  const committed = committedSpecimens(host);
   let specimen: Specimen | undefined;
   try {
-    const file = specimensFileSchema().parse(JSON.parse(host.specimens.readSpecimens()));
+    const file = specimensFileSchema().parse(JSON.parse(committed.readSpecimens()));
     specimen = file.specimens.find((candidate) => candidate.id === id);
   } catch {
     // Un fichier des spécimens illisible ou refusé ne nomme aucun spécimen.
@@ -396,12 +413,11 @@ export function issueSpecimenAdmission(
   if (!specimen) return refuse('ADMIT_SPECIMEN_UNKNOWN');
   // Seule la construction tourne sous un reçu : la revue et l'éclaireur se rejouent en lecture seule, sans reçu.
   if (specimen.tool !== 'code.json') refuse('ADMIT_SPECIMEN_NOT_BUILD');
-  if (!host.specimensCommitted()) refuse('ADMIT_SPECIMENS_UNCOMMITTED');
   let read: { brief: string; patch: string | undefined; launcher: Record<string, string> } | undefined;
   try {
     read = {
-      brief: host.specimens.readInput(specimen.brief),
-      patch: specimen.patch === undefined ? undefined : host.specimens.readInput(specimen.patch),
+      brief: committed.readInput(specimen.brief),
+      patch: specimen.patch === undefined ? undefined : committed.readInput(specimen.patch),
       launcher: launcherFilesOf(specimen, host.readLauncher),
     };
   } catch {

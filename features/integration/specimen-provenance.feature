@@ -2,7 +2,9 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
   The issuer of the Step receipt no longer takes the operator's specimens file on trust (journal, §140): it derives the
   proof of every role the Step launches from the committed specimens/results.jsonl and specimens/evidence/ of its
   launcher checkout, verified as `npm run specimens -- check` verifies them, held for the model of each role, and
-  refuses an operator file that disagrees. Each attack below is played at the boundary of the command, on a launcher
+  refuses an operator file that disagrees. It reads those files from the commit of the launcher checkout, in its object
+  store, never from the disk: an index flag that hides a change from git, a committed link and a swap of the files
+  during admission change nothing it reads. Each attack below is played at the boundary of the command, on a launcher
   checkout of the scenario whose files are committed, and the refusal is named on stderr with exit code 2.
 
   Background:
@@ -22,14 +24,21 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
     Then npm run admit refuses with "<code>" and writes no receipt
 
     Examples:
-      | attack                                                  | code                        |
-      | a forged results line                                   | ADMIT_SPECIMENS_REFUSED     |
-      | evidence with one changed byte                          | ADMIT_SPECIMENS_REFUSED     |
-      | a stale prompt hash                                     | ADMIT_SPECIMENS_NOT_HELD    |
-      | a replay recorded for another model than the build role | ADMIT_SPECIMENS_REFUSED     |
-      | replays held only for another model than the build role | ADMIT_SPECIMENS_NOT_HELD    |
-      | held replays that were never committed                  | ADMIT_SPECIMENS_UNCOMMITTED |
-      | an operator file that disagrees with the held replays   | ADMIT_SPECIMENS_DISAGREE    |
+      | attack                                                            | code                        |
+      | a forged results line                                             | ADMIT_SPECIMENS_REFUSED     |
+      | evidence with one changed byte                                    | ADMIT_SPECIMENS_REFUSED     |
+      | a stale prompt hash                                               | ADMIT_SPECIMENS_NOT_HELD    |
+      | a stale tool hash                                                 | ADMIT_SPECIMENS_NOT_HELD    |
+      | a stale profile hash                                              | ADMIT_SPECIMENS_NOT_HELD    |
+      | held replays hidden from git by assume-unchanged                  | ADMIT_SPECIMENS_NOT_HELD    |
+      | held replays hidden from git by skip-worktree                     | ADMIT_SPECIMENS_NOT_HELD    |
+      | a results file committed as a link to a file outside the checkout | ADMIT_SPECIMENS_REFUSED     |
+      | the specimens folder committed as a link to an excluded folder    | ADMIT_SPECIMENS_REFUSED     |
+      | held replays written on disk right after the commit check         | ADMIT_SPECIMENS_NOT_HELD    |
+      | a replay recorded for another model than the build role           | ADMIT_SPECIMENS_REFUSED     |
+      | replays held only for another model than the build role           | ADMIT_SPECIMENS_NOT_HELD    |
+      | held replays that were never committed                            | ADMIT_SPECIMENS_UNCOMMITTED |
+      | an operator file that disagrees with the held replays             | ADMIT_SPECIMENS_DISAGREE    |
 
   Scenario: A specimen receipt issued by npm run admit specimen never admits a product Step
     Given a launcher checkout whose specimens hold for the materialized Plan

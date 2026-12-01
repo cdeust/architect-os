@@ -694,10 +694,15 @@ export function recordFromEvidence(
 ): Replayed {
   const measure = measureSession(evidence.stream);
   const { exitCode, stopped, sources, commands, changed } = evidence;
-  const outcome = observe(specimen, { exitCode, stopped, ...measure }, (path) => sources[path] ?? undefined, {
-    commands,
-    changed,
-  });
+  // Le rejeu ne vaut que pour le modèle qu'il nomme : une session que l'amont a servie, même en partie, par un autre
+  // modèle n'a pas rejoué le spécimen sur celui-ci.
+  const served = JSON.stringify(measure.models) === JSON.stringify([evidence.model]);
+  const outcome = observe(
+    specimen,
+    { exitCode, stopped, ...measure, completed: served && measure.completed },
+    (path) => sources[path] ?? undefined,
+    { commands, changed },
+  );
   return {
     specimen: evidence.specimen,
     model: evidence.model,
@@ -885,8 +890,6 @@ const line = (status: SpecimenStatus) =>
 export interface VerifiedSpecimens {
   readonly specimens: SpecimensFile;
   readonly statuses: readonly SpecimenStatus[];
-  /** Chaque rejeu dont la preuve manque à l'arbre : `<spécimen> <modèle> (evidence/<fichier>)`, dans l'ordre. */
-  readonly absent: readonly string[];
   readonly binding: (specimen: Specimen) => Binding;
   readonly inputs: (specimen: Specimen) => SpecimenInputs;
 }
@@ -895,12 +898,16 @@ export interface VerifiedSpecimens {
  * La vérification de `check`, sans rien écrire : chaque rejeu reconstruit de sa preuve, puis l'état de chaque spécimen
  * pour chaque modèle. Lève un `SpecimenRefusal` pour un fichier refusé, une ligne forgée ou une preuve qui ne redonne
  * pas son enregistrement, une autre erreur pour un fichier illisible. L'admission dérive sa preuve de ce résultat.
+ * `absent` reçoit, dans l'ordre et avant tout refus qui suit, chaque rejeu dont la preuve manque à l'arbre :
+ * `<spécimen> <modèle> (evidence/<fichier>)`.
  */
-export function verifySpecimens(sources: SpecimenSources): VerifiedSpecimens {
+export function verifySpecimens(
+  sources: SpecimenSources,
+  absent: (missing: string) => void = () => undefined,
+): VerifiedSpecimens {
   const { specimens, results, binding, inputs } = loaded(sources);
   validateRecords(specimens, results);
   const verified = new Set<SpecimenRecord>();
-  const absent: string[] = [];
   const byId = new Map(specimens.specimens.map((specimen) => [specimen.id, specimen]));
   for (const record of results.records) {
     if (record.state !== 'replayed') continue;
@@ -908,15 +915,14 @@ export function verifySpecimens(sources: SpecimenSources): VerifiedSpecimens {
     const specimen = byId.get(record.specimen)!;
     const file = evidenceFile(record.run, record.specimen, record.model);
     if (verifyEvidence(record, specimen, binding(specimen), sources.readEvidence(file))) verified.add(record);
-    else absent.push(`${record.specimen} ${record.model} (evidence/${file})`);
+    else absent(`${record.specimen} ${record.model} (evidence/${file})`);
   }
   const statuses = checkSpecimens(specimens, results, binding, (record) => verified.has(record));
-  return { specimens, statuses, absent, binding: (specimen) => binding(specimen), inputs };
+  return { specimens, statuses, binding: (specimen) => binding(specimen), inputs };
 }
 
 function check(deps: SpecimenDependencies): number {
-  const { statuses, absent } = verifySpecimens(deps);
-  for (const missing of absent) deps.stdout.write(`evidence-absent ${missing}\n`);
+  const { statuses } = verifySpecimens(deps, (missing) => deps.stdout.write(`evidence-absent ${missing}\n`));
   for (const status of statuses) deps.stdout.write(line(status));
   return statuses.every(({ state }) => state === 'held') ? 0 : 1;
 }
@@ -1113,12 +1119,12 @@ export async function runSpecimens(deps: SpecimenDependencies): Promise<number> 
 }
 
 /** Un appel git de l'hôte, par les options et l'environnement fermés (`git-closed.ts`) ; lève s'il ne sort pas par 0. */
-function git(
+function gitBytes(
   cwd: string,
   call: readonly string[],
   own: Readonly<Record<string, string>> = {},
   input?: string,
-): string {
+): Buffer {
   const result = spawnSync('git', [...closedGitOptions(), ...call], {
     cwd,
     env: machineIndependentGitEnvironment(own),
@@ -1127,8 +1133,10 @@ function git(
     maxBuffer: 1 << 30,
   });
   if (result.status !== 0) throw new Error(`git ${call.join(' ')}`);
-  return result.stdout.toString();
+  return result.stdout;
 }
+
+const git = (...args: Parameters<typeof gitBytes>): string => gitBytes(...args).toString();
 
 /**
  * Le worktree d'un spécimen, sous le temporaire du run admis : `$ARCHITECT_OS_RUN_DIR/tmp/specimens/<id>/`, privé
@@ -1245,9 +1253,42 @@ export function specimenSources(root = PKG): SpecimenSources {
 }
 
 /**
- * Les fichiers de `specimens/` sont ceux du commit du checkout du lanceur : aucun changé, nouveau, ni écarté par une
- * règle d'exclusion. Une preuve et sa ligne cohérentes entre elles, mais jamais commitées, ne prouvent donc rien à
- * l'admission. Faux hors d'un dépôt git, ou si git échoue.
+ * Les fichiers de `specimens/` que l'admission lit : ceux du commit `HEAD` du checkout du lanceur, pris dans son magasin
+ * d'objets et jamais sur le disque. Une seule liste de l'arbre du commit (`ls-tree`), puis chaque blob par son
+ * empreinte : rien de ce qui change sur le disque pendant l'admission, ni un fichier que git ne regarde plus
+ * (`--assume-unchanged`, `--skip-worktree`), n'y entre. Seuls des fichiers ordinaires sont lus : un lien symbolique, un
+ * sous-module ou un fichier de plus de 4 Mio (la borne d'une preuve, `EVIDENCE_MAX_BYTES`) lève, comme un texte qui
+ * n'est pas de l'UTF-8 ou un dépôt absent. L'épinglage de Claude Code reste celui du verrou installé.
+ */
+export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'readLauncher'> {
+  const files = new Map<string, string>();
+  const listing = git(root, ['ls-tree', '-r', '-l', '-z', 'HEAD', '--', 'specimens']);
+  for (const entry of listing.split('\0').filter((line) => line !== '')) {
+    const tab = entry.indexOf('\t');
+    const [mode, type, object, size] = entry.slice(0, tab).split(/ +/);
+    if (!(mode === '100644' || mode === '100755') || type !== 'blob' || Number(size) > EVIDENCE_MAX_BYTES)
+      throw new Error(`specimens: ${entry.slice(tab + 1)} is not a file admission reads`);
+    const bytes = gitBytes(root, ['cat-file', 'blob', object!]);
+    files.set(entry.slice(tab + 1), new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  }
+  const read = (path: string) => {
+    const text = files.get(`specimens/${path}`);
+    if (text === undefined) throw new Error(`specimens: ${path} is not committed`);
+    return text;
+  };
+  return {
+    readSpecimens: () => read('specimens.json'),
+    readResults: () => read('results.jsonl'),
+    readEvidence: (file) => files.get(`specimens/evidence/${file}`),
+    readInput: read,
+    claudeCodePin: specimenSources(root).claudeCodePin,
+  };
+}
+
+/**
+ * Les fichiers de `specimens/` sur le disque sont ceux du commit du checkout du lanceur : aucun changé, nouveau, ni
+ * écarté par une règle d'exclusion. L'admission lit le commit (`committedSpecimenSources`) ; ce contrôle dit à
+ * l'opérateur qu'il croit admettre autre chose que ce qui est commité. Faux hors d'un dépôt git, ou si git échoue.
  */
 export function specimensCommitted(root = PKG): boolean {
   try {
