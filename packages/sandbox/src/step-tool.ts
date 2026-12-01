@@ -33,7 +33,7 @@ import {
 } from './code-tool.js';
 import { buildSbxStep } from './sbx-step.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
-import { measureSession, type SessionMeasure } from './measure.js';
+import { measureSession, sessionCost, totalCost, type SessionMeasure } from './measure.js';
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
 import {
   blocks,
@@ -298,7 +298,13 @@ async function play(
     structuredOutput: _structured,
     ...measure
   } = measureSession(Buffer.concat(chunks).toString());
-  retain(deps, outputs, `${session.role}.measure`, session.name, json({ ...measure, exitCode, stopped }));
+  retain(
+    deps,
+    outputs,
+    `${session.role}.measure`,
+    session.name,
+    json({ ...measure, costUsd: sessionCost(measure), exitCode, stopped }),
+  );
   return { measure: { ...measure, report, structuredOutput: _structured }, exitCode, stopped };
 }
 
@@ -781,10 +787,22 @@ export const buildBrief = (brief: string, verified: readonly Fact[], errors?: st
 function recorded(
   role: RecordedSession['role'],
   config: RecordedSession['config'],
-  { measure: { completed, durationSeconds, costUsd, costByModel }, exitCode, stopped }: PlayedSession,
+  { measure, exitCode, stopped }: PlayedSession,
   name?: string,
 ): RecordedSession {
-  return { role, name, config, completed, exitCode, stopped, durationSeconds, costUsd, costByModel };
+  const { completed, durationSeconds, costByModel, tokensByModel } = measure;
+  return {
+    role,
+    name,
+    config,
+    completed,
+    exitCode,
+    stopped,
+    durationSeconds,
+    costUsd: sessionCost(measure),
+    costByModel,
+    tokensByModel,
+  };
 }
 
 /**
@@ -940,7 +958,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           verified: verified.length,
           rejected,
           open,
-          costUsd: measure.costUsd,
+          costUsd: sessionCost(measure),
           costByModel: measure.costByModel,
         },
       ]),
@@ -968,7 +986,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       undefined,
       json({
         ...metrics,
-        costUsd: build.provider === 'openai' ? null : metrics.costUsd,
+        // Une construction OpenAI ne lit aucun résultat Claude (`sbx-builder.ts`) : son coût est inconnu.
+        costUsd: sessionCost(metrics),
         exitCode: build.exitCode,
         stopped: build.stopped,
       }),
@@ -1052,7 +1071,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           exitCode,
           blocks: verdict.blocks,
           findings: verdict.findings,
-          costUsd: measure.costUsd,
+          costUsd: sessionCost(measure),
           costByModel: measure.costByModel,
         },
       ]),
@@ -1179,7 +1198,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         answers: build.measure.answers,
         turns: build.measure.turns,
         durationSeconds: build.measure.durationSeconds,
-        costUsd: build.provider === 'openai' ? null : build.measure.costUsd,
+        costUsd: sessionCost(build.measure),
         cacheReadPerAnswer: build.measure.cacheReadPerAnswer,
         costByModel: build.measure.costByModel,
       },
@@ -1193,7 +1212,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
                 : {
                     completed: fresh.session.measure.completed,
                     exitCode: fresh.session.exitCode,
-                    costUsd: fresh.session.measure.costUsd,
+                    costUsd: sessionCost(fresh.session.measure),
                     costByModel: fresh.session.measure.costByModel,
                   }),
               runnerChanged: fresh.runnerChanged,
@@ -1205,8 +1224,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
             },
           }),
       reviews,
-      costUsd:
-        build.provider === 'openai' ? null : measures.reduce((sum, measure) => sum + measure.costUsd, 0),
+      costUsd: totalCost(measures.map(sessionCost)),
       costByModel: sumByModel(measures.map((measure) => measure.costByModel)),
       record: `steps/${name}/record.json`,
       commit,

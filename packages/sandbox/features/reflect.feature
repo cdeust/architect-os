@@ -159,6 +159,12 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     And the reflection printed "{\"outcome\":\"invalid\",\"step\":\"demo\",\"reason\":\"REFLECTION_SEEN_FULL\",\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
     And the base of errors is as it was before the reflection
 
+  Scenario: a session that writes no result has an unknown cost, printed null and never 0
+    Given the reflection session writes no result
+    When the reflection runs with the arguments "demo"
+    Then the reflection exits with 1
+    And the reflection printed the field "costUsd" as null
+
   Scenario Outline: a session that does not end well changes nothing: <how>
     Given the reflection session <how>
     When the reflection runs with the arguments "demo"

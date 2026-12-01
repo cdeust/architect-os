@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 export interface SessionMeasure {
+  /**
+   * Le flux a-t-il donné un événement `result` lisible ? Sans lui (une session tuée à sa limite, un flux coupé), les
+   * coûts et les jetons valent 0 ici, mais ils sont inconnus : `sessionCost` le dit.
+   */
+  resultRead: boolean;
   completed: boolean;
   answers: number;
   turns: number;
@@ -14,12 +19,46 @@ export interface SessionMeasure {
   models: string[];
   /** Pour chaque modèle de `modelUsage`, son `costUSD`. */
   costByModel: Record<string, number>;
+  /**
+   * Pour chaque modèle de `modelUsage`, ses jetons d'entrée non lus du cache, écrits au cache, lus du cache et de
+   * sortie ; `null` quand l'entrée du modèle ne les porte pas tous : inconnus, jamais zéro.
+   */
+  tokensByModel: Record<string, ModelTokens | null>;
   permissionDenials: number;
   /** Les lignes non vides du flux qui ne sont pas du JSON (une ligne coupée par la mort de la session en est une). */
   ignoredLines: number;
   report: string;
   structuredOutput: unknown;
 }
+
+/** Les jetons d'un modèle : l'invite se partage entre `input`, `cacheCreation` et `cacheRead`. */
+export interface ModelTokens {
+  input: number;
+  cacheCreation: number;
+  cacheRead: number;
+  output: number;
+}
+
+/**
+ * Les jetons d'une entrée de `modelUsage`, lus des champs `inputTokens`, `cacheCreationInputTokens`,
+ * `cacheReadInputTokens` et `outputTokens` du type `ModelUsage` (`node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`,
+ * SDK 0.3.326 : « Per-model totals for every model call made through the query pipeline »). Le `usage` du même
+ * événement n'est pas lu : le même fichier le dit « MAIN AGENT LOOP ONLY ».
+ */
+const modelTokensSchema = () =>
+  z
+    .object({
+      inputTokens: z.int().nonnegative(),
+      cacheCreationInputTokens: z.int().nonnegative(),
+      cacheReadInputTokens: z.int().nonnegative(),
+      outputTokens: z.int().nonnegative(),
+    })
+    .transform((usage): ModelTokens => ({
+      input: usage.inputTokens,
+      cacheCreation: usage.cacheCreationInputTokens,
+      cacheRead: usage.cacheReadInputTokens,
+      output: usage.outputTokens,
+    }));
 
 /**
  * `modelUsage` : un objet dont chaque clé est un nom de modèle, venu du flux de la session. Il est lu en paires, et non
@@ -30,7 +69,8 @@ function modelCosts() {
   return z.preprocess(
     (raw) =>
       typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? Object.entries(raw) : undefined,
-    z.array(z.tuple([z.string(), z.object({ costUSD: z.number() })])),
+    // Les jetons sont gardés tels quels, lus plus bas : leur absence rend les jetons inconnus, pas le résultat.
+    z.array(z.tuple([z.string(), z.looseObject({ costUSD: z.number() })])),
   );
 }
 
@@ -91,6 +131,7 @@ export function measureSession(stream: string): SessionMeasure {
   const result = all.map((event) => resultEvent.safeParse(event)).find((parsed) => parsed.success)?.data;
   if (result === undefined) {
     return {
+      resultRead: false,
       completed: false,
       answers,
       turns: 0,
@@ -103,6 +144,7 @@ export function measureSession(stream: string): SessionMeasure {
       cacheReadPerAnswer: 0,
       models: [],
       costByModel: {},
+      tokensByModel: {},
       permissionDenials: 0,
       ignoredLines,
       report: '',
@@ -111,8 +153,13 @@ export function measureSession(stream: string): SessionMeasure {
   }
   // Par une Map, jamais par un accès à une clé de l'objet : un nom de modèle vient du flux de la session.
   const costs = new Map(result.modelUsage.map(([model, usage]) => [model, usage.costUSD]));
+  const tokenSchema = modelTokensSchema();
+  const tokens = new Map(
+    result.modelUsage.map(([model, usage]) => [model, tokenSchema.safeParse(usage).data ?? null]),
+  );
   const models = [...costs.keys()].sort();
   return {
+    resultRead: true,
     completed: result.subtype === 'success' && !result.is_error,
     answers,
     turns: result.num_turns,
@@ -125,9 +172,43 @@ export function measureSession(stream: string): SessionMeasure {
     cacheReadPerAnswer: answers === 0 ? 0 : Math.round(result.usage.cache_read_input_tokens / answers),
     models,
     costByModel: Object.fromEntries(models.map((model) => [model, costs.get(model) as number])),
+    tokensByModel: Object.fromEntries(
+      models.map((model) => [model, tokens.get(model) as ModelTokens | null]),
+    ),
     permissionDenials: result.permission_denials.length,
     ignoredLines,
     report: result.result,
     structuredOutput: result.structured_output,
   };
+}
+
+/**
+ * La part de l'invite lue du cache : `cacheRead / (input + cacheCreation + cacheRead)`, sommés sur les modèles. `null`
+ * quand les jetons d'un modèle sont inconnus, ou quand l'invite est vide : une part sans dénominateur n'existe pas.
+ */
+export function cacheReadShare(tokensByModel: Readonly<Record<string, ModelTokens | null>>): number | null {
+  let read = 0;
+  let prompt = 0;
+  for (const tokens of Object.values(tokensByModel)) {
+    if (tokens === null) return null;
+    read += tokens.cacheRead;
+    prompt += tokens.input + tokens.cacheCreation + tokens.cacheRead;
+  }
+  return prompt === 0 ? null : read / prompt;
+}
+
+/** Le coût d'une session en dollars, `null` quand son flux n'a pas donné de résultat : inconnu, jamais zéro. */
+export const sessionCost = ({
+  resultRead,
+  costUsd,
+}: Pick<SessionMeasure, 'resultRead' | 'costUsd'>): number | null => (resultRead ? costUsd : null);
+
+/** Une somme de coûts où un coût inconnu rend le total inconnu, jamais nul. */
+export function totalCost(costs: readonly (number | null)[]): number | null {
+  let total = 0;
+  for (const cost of costs) {
+    if (cost === null) return null;
+    total += cost;
+  }
+  return total;
 }

@@ -40,6 +40,11 @@ export function commitDistinctIgnorePaths(directory: string): void {
     // A plain marker suffices: no repository program is installed or executed.
     writeFileSync(Buffer.concat([cache, Buffer.from('/.git')]), 'fixture\n');
   }
+  commitAllInFixture(directory, 'two distinct pathnames');
+}
+
+/** Commit everything the disk holds, the removals included, under the identity of the fixture. */
+export function commitAllInFixture(directory: string, message: string): void {
   gitInFixture(directory, ['add', '-A']);
   gitInFixture(directory, [
     '-c',
@@ -50,6 +55,6 @@ export function commitDistinctIgnorePaths(directory: string): void {
     'commit.gpgsign=false',
     'commit',
     '-qm',
-    'two distinct pathnames',
+    message,
   ]);
 }

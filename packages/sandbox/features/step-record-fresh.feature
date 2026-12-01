@@ -249,6 +249,30 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the published record field "sessions.0.costByModel" is {"claude-haiku-4-5":0.0070908,"claude-sonnet-5-5":0.07}
     And the published record field "sessions.0.costByModel" has its keys in the order "claude-haiku-4-5 claude-sonnet-5-5"
 
+  # expected because: journal §148: each session records the tokens of each model of its stream, split as the prompt is (input, written to the cache, read from it) and output, and the share of its prompt read from the cache
+  Scenario: a build that read from the cache records the tokens of each model and the share of its prompt read from the cache
+    Given a step folder
+    And the step folder holds a step.json with a build and the reviews "quality=claude-sonnet-5-5"
+    And the build session writes the fixture "cache-hit-two-models.jsonl"
+    And the review session writes the fixture "recorded-cache-miss.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the published record field "sessions.0.tokensByModel" is {"claude-haiku-4-5":{"input":350,"cacheCreation":0,"cacheRead":0,"output":30},"claude-sonnet-5-5":{"input":3,"cacheCreation":412,"cacheRead":16760,"output":120}}
+    And the published record field "sessions.0.tokensByModel" has its keys in the order "claude-haiku-4-5 claude-sonnet-5-5"
+    And the published record field "sessions.0.cacheReadShare" is 0.9563480741797432
+    And the published record field "sessions.1.tokensByModel" is {"claude-sonnet-5-5":{"input":2,"cacheCreation":16760,"cacheRead":0,"output":4}}
+    And the published record field "sessions.1.cacheReadShare" is 0
+    And the published record is accepted by the schema
+
+  # expected because: journal §148: a model whose stream does not give its counts has unknown tokens, and the share of the session is unknown, never zero
+  Scenario: a build whose stream gives the tokens of one model and not of the other records them unknown, and no share
+    Given a step folder
+    And the step folder holds a step.json with a build and "no review"
+    And the build session writes the fixture "tokens-partial.jsonl"
+    When I run the step with the arguments "<folder>"
+    Then the published record field "sessions.0.tokensByModel" is {"claude-haiku-4-5":null,"claude-sonnet-5-5":{"input":3,"cacheCreation":412,"cacheRead":16760,"output":120}}
+    And the published record field "sessions.0.cacheReadShare" is null
+    And the published record is accepted by the schema
+
   # expected because: « puis par session son rôle, son modèle, son effort, sa durée et son coût par modèle » (§14): each session keeps its own cost; nothing is summed across sessions in the record
   Scenario: two sessions on the same model keep each its own cost by model
     Given a step folder
