@@ -69,6 +69,48 @@ Given('the external project declares a Git filter', function () {
   git(stored<string>(this, 'projectRepo'), 'config', 'filter.fixture.smudge', 'cat');
 });
 
+// `includeIf.onbranch:step/**.path` is false in the checkout and true in the worktree prepared on `step/<name>`;
+// `include.path` holds in both. A filter the included file declares, with the attributes of the shared git directory,
+// would run when `git worktree add` checks the files out.
+Given(
+  'the external project declares a Git filter in a file its configuration includes by {string}',
+  function (key: string) {
+    const repo = stored<string>(this, 'projectRepo');
+    const marker = join(stored<string>(this, 'projectScratch'), 'filter-ran');
+    this.state['projectFilterMarker'] = marker;
+    const gitDirectory = join(repo, '.git');
+    writeFileSync(
+      join(gitDirectory, 'included.config'),
+      '[filter "fixture"]\n\tsmudge = "touch \'' + marker + '\'; cat"\n',
+    );
+    git(repo, 'config', key, 'included.config');
+    mkdirSync(join(gitDirectory, 'info'), { recursive: true });
+    writeFileSync(join(gitDirectory, 'info', 'attributes'), '* filter=fixture\n');
+  },
+);
+
+Then('the filter the project declared never ran', function () {
+  assert.equal(existsSync(stored<string>(this, 'projectFilterMarker')), false);
+});
+
+Given('the external project commits a rule that ignores the reflection directory', function () {
+  const repo = stored<string>(this, 'projectRepo');
+  writeFileSync(join(repo, '.gitignore'), 'reflection/\n');
+  git(repo, 'add', '.gitignore');
+  git(
+    repo,
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@invalid',
+    'commit',
+    '--no-gpg-sign',
+    '-qm',
+    'Ignore reflection',
+  );
+  this.state['projectCommit'] = git(repo, 'rev-parse', 'HEAD');
+});
+
 When('the Architect OS project provisioner prepares it', function () {
   this.state['projectResult'] = spawnSync(
     join(ROOT, 'aos'),

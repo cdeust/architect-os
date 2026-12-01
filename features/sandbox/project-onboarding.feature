@@ -27,6 +27,26 @@ Feature: Provision a third-party checkout for Architect OS without starting Step
     Then project setup refuses "a checkout with Git filters must be provisioned explicitly" without creating a worktree
     And the external checkout keeps its original commit and its original source file
 
+  Scenario Outline: a filter declared through an included file is refused before Git can run it
+    Given an external project checkout with a committed source file
+    And the external project declares a Git filter in a file its configuration includes by "<include key>"
+    When the Architect OS project provisioner prepares it
+    Then project setup refuses "a checkout with Git include directives must be provisioned explicitly" without creating a worktree
+    And the filter the project declared never ran
+    And the external checkout keeps its original commit and its original source file
+
+    Examples:
+      | include key                     |
+      | includeIf.onbranch:step/**.path |
+      | include.path                    |
+
+  Scenario: a project that ignores the reflection directory still gets its ledger committed on the Step branch
+    Given an external project checkout with a committed source file
+    And the external project commits a rule that ignores the reflection directory
+    When the Architect OS project provisioner prepares it
+    Then it creates a clean Step worktree with only the empty reflection ledger added
+    And the external checkout keeps its original commit and its original source file
+
   Scenario: a project with a valid committed reflection ledger keeps its existing bytes and commit
     Given an external project checkout with a committed source file
     And the external project has a committed canonical reflection ledger
