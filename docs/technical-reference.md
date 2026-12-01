@@ -309,7 +309,7 @@ A first realisation ran each component in a container behind a proxy, the compon
 
 ## Documentation
 
-[Platform design](design/platform-v3-srt.md) | [Orchestration loop](design/orchestration-fable-5-2.md) | [Evidence desk](design/evidence-desk.md) | [Experiment log](design/journal.md) | [Architecture](architecture.md) | [Infrastructure](infrastructure.md) | [Design decisions](design.md) | [Agents](agents.md) | [Testing](testing.md) | [Contributing](../CONTRIBUTING.md) | [Security](../SECURITY.md) | [Changelog](../CHANGELOG.md)
+[Platform design](design/platform-v3-srt.md) | [Orchestration loop](design/orchestration-fable-5-2.md) | [Evidence desk](design/evidence-desk.md) | [Experiment log](design/journal.md) ([later sections](design/journal/)) | [Architecture](architecture.md) | [Infrastructure](infrastructure.md) | [Design decisions](design.md) | [Agents](agents.md) | [Testing](testing.md) | [Contributing](../CONTRIBUTING.md) | [Security](../SECURITY.md) | [Changelog](../CHANGELOG.md)
 
 ## License
 
