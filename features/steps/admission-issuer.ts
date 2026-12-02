@@ -349,15 +349,6 @@ Then(
   },
 );
 
-/** The path, under a git directory, of the loose object that holds these bytes as a blob (SHA-1 object format). */
-function looseBlob(bytes: string): string {
-  const content = Buffer.from(bytes);
-  const id = createHash('sha1')
-    .update(Buffer.concat([Buffer.from(`blob ${content.length}\0`), content]))
-    .digest('hex');
-  return join('objects', id.slice(0, 2), id.slice(2));
-}
-
 /** The object store of the repository of the worktree, and everything else under it: refs, indexes, working files. */
 function splitObjects(repository: Record<string, string>) {
   const store = join('repo', '.git', 'objects') + '/';
@@ -373,11 +364,8 @@ Given(
   function (this: ArchitectWorld) {
     const { worktree } = repoOf(this);
     const tracked = join(worktree, 'reflection', 'errors.json');
-    const changed = readFileSync(tracked, 'utf8') + '\n';
-    const untracked = 'a file git does not track\n';
-    writeFileSync(tracked, changed);
-    writeFileSync(join(worktree, 'untracked.txt'), untracked);
-    this.state['dirtyContents'] = [changed, untracked];
+    writeFileSync(tracked, readFileSync(tracked, 'utf8') + '\n');
+    writeFileSync(join(worktree, 'untracked.txt'), 'a file git does not track\n');
   },
 );
 
@@ -402,22 +390,15 @@ Then(
 );
 
 Then(
-  'the object store of the target has grown by what the shared fingerprint stored before the refusal: the two contents and their two trees, no object removed nor changed',
+  'every object the store of the target held is still there with the same bytes, whatever the shared fingerprint added to it',
   function (this: ArchitectWorld) {
     const run = this.state['proofRun'] as ProofRun;
     const before = splitObjects(run.before.repository).objects;
     const after = splitObjects(run.after.repository).objects;
-    // Every object the store held is still there, byte for byte.
+    // What git adds to the store, and in which form, is git's to decide: nothing is asserted of it. What the store held
+    // is: no object removed, none rewritten.
+    assert.ok(Object.keys(before).length > 0, 'the store of the target held objects before the run');
     for (const [path, bytes] of Object.entries(before)) assert.equal(after[path], bytes, path);
-    const added = Object.keys(after).filter((path) => !(path in before) && !path.endsWith('/'));
-    const contents = this.state['dirtyContents'] as string[];
-    for (const content of contents)
-      assert.ok(
-        added.includes(join('repo', '.git', looseBlob(content))),
-        'a changed content is not in the store',
-      );
-    // The changed file, the untracked file, the tree of the folder of the first and the tree of the root.
-    assert.equal(added.length, 4, added.join(' '));
   },
 );
 

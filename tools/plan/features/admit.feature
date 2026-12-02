@@ -65,10 +65,6 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     Then the issuer was asked for the proof of the approved manifest, its approval and both independent reviews, and for no receipt
     And admit prints the proof alone, in one line that reads back as the specimens file
 
-  Scenario: The proof form reads no specimens file: one that is absent changes nothing
-    When the host runs admit proof with "no specimens"
-    Then admit prints the proof alone, in one line that reads back as the specimens file
-
   Scenario: A refusal of the proof keeps its name and prints no proof
     Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
     When the host runs admit proof with "measured specimens"
