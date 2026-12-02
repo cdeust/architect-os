@@ -5,6 +5,7 @@ import { MARKER_NAME } from '../../src/domain/marker.js';
 import type { AdmissionPolicy, Reserve } from '../../src/domain/policy.js';
 import type { CommandKind } from '../../src/domain/receipt.js';
 import { MemoryRuntimeFilesystem } from '../../src/infrastructure/memory-runtime-filesystem.js';
+import { MemoryRootJanitor } from '../../src/infrastructure/memory-root-janitor.js';
 import { Given, kept, markerBytes, Then, unescape, When, type RuntimeWorld } from './support.js';
 
 const memory = (world: RuntimeWorld): MemoryRuntimeFilesystem =>
@@ -28,7 +29,23 @@ Given('a runtime admission policy for the scenarios', function (table: DataTable
       review: 'step 4',
     };
   }
-  this.state['policy'] = { version: 1, environments } as AdmissionPolicy;
+  this.state['policy'] = {
+    version: 2,
+    environments,
+    outputs: {
+      maxBytesPerChannel: 4096n,
+      status: 'provisional',
+      basis: 'a bound of these scenarios',
+      review: 'step 4',
+    },
+    retention: {
+      stateSeconds: 60n,
+      cacheSeconds: { npm: 60n, xdg: 60n, node: 60n },
+      status: 'provisional',
+      basis: 'a retention of these scenarios',
+      review: 'step 4',
+    },
+  } as AdmissionPolicy;
 });
 
 Given('there is no valid runtime admission policy', function () {
@@ -160,7 +177,15 @@ function run(world: RuntimeWorld, setting: string | undefined): void {
     return instant;
   };
   world.state['admission'] = admit(
-    { filesystem: memory(world), policy: policy === 'none' ? undefined : policy, clock },
+    {
+      filesystem: memory(world),
+      // The sweep has scenarios of its own (sweep.feature); here, a janitor that holds nothing.
+      janitor:
+        (world.state['admissionJanitor'] as MemoryRootJanitor | undefined) ??
+        new MemoryRootJanitor('/no-root', { device: 0n, inode: 0n }),
+      policy: policy === 'none' ? undefined : policy,
+      clock,
+    },
     setting,
     (world.state['commandKind'] as CommandKind | undefined) ?? 'npm',
   );
@@ -315,5 +340,35 @@ Then(
     assert.deepEqual(receipt.floors, { rootBytes: rootFloor, homeBytes: homeFloor });
     assert.equal(receipt.observations.root.availableBytes, root);
     assert.equal(receipt.observations.home.availableBytes, home);
+  },
+);
+
+Given(
+  'the janitor of the admission at {string} holds the released run {string} and the directories of the records',
+  function (root: string, run: string) {
+    // The identity of the root as the memory runtime filesystem inspects it: device 7, the first inode it gave.
+    const state = memory(this).inspectRoot(root);
+    assert.equal(state.kind, 'directory');
+    const janitor = new MemoryRootJanitor(root, { device: state.device, inode: state.inode });
+    janitor.directory(`${root}/run/${run}/tmp`).fifo(`${root}/run/${run}/owner`, false);
+    janitor.directory(`${root}/state/runs`).directory(`${root}/state/caches`);
+    this.state['admissionJanitor'] = janitor;
+  },
+);
+
+Then(
+  'the janitor of the admission retired {string} and recorded the creation of the caches {string}',
+  function (path: string, caches: string) {
+    const janitor = kept<MemoryRootJanitor>(this, 'admissionJanitor');
+    assert.equal(janitor.has(path), false);
+    const root = path.slice(0, path.indexOf('/run/'));
+    assert.ok(janitor.has(`${root}/state/runs/${path.slice(path.lastIndexOf('/') + 1)}.json`));
+    for (const cache of caches.split(' ')) {
+      const record = JSON.parse(janitor.text(`${root}/state/caches/${cache}.json`) ?? 'null') as Record<
+        string,
+        unknown
+      >;
+      assert.equal(record['createdAt'], '2026-11-19T10:00:00.000Z');
+    }
   },
 );

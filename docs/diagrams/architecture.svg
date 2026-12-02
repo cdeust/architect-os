@@ -611,10 +611,10 @@
     <text x="376" y="2390" id="runtime-retention-title" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Run storage</text>
     <rect x="617" y="2372" width="59" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>
     <text x="646.5" y="2389" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
-    <text x="376" y="2413" data-type-role="brick-text" font-size="17" fill="#57606a">Recover abandoned sessions, cap</text>
-    <text x="376" y="2434" data-type-role="brick-text" font-size="17" fill="#57606a">and redact streams. Publish each</text>
-    <text x="376" y="2455" data-type-role="brick-text" font-size="17" fill="#57606a">archive by rename. Measure peak</text>
-    <text x="376" y="2476" data-type-role="brick-text" font-size="17" fill="#57606a">use before setting retention limits.</text>
+    <text x="376" y="2413" data-type-role="brick-text" font-size="17" fill="#57606a">Built: ended runs, old state, caches</text>
+    <text x="376" y="2434" data-type-role="brick-text" font-size="17" fill="#57606a">retired; streams masked, capped.</text>
+    <text x="376" y="2455" data-type-role="brick-text" font-size="17" fill="#57606a">Next: sample peaks, then a hard</text>
+    <text x="376" y="2476" data-type-role="brick-text" font-size="17" fill="#57606a">cap per run; stop stray sessions.</text>
   </g>
   <g id="dependency-store" role="group" aria-labelledby="dependency-store-title">
     <rect x="702" y="2365" width="324" height="132" rx="6" fill="#ffffff" stroke="#0969da" stroke-dasharray="5 4"/>

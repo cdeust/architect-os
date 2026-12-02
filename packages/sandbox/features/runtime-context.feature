@@ -94,3 +94,26 @@ Feature: Host entry verifies the allocation binding and its locations
 
   Scenario: A physically valid run cannot normalize a misspelled root
     Then runtime entry requires the canonical spelling of the root itself
+
+  # expected because: « Chaque flux écrit par l'hôte a un plafond d'octets lu dans le fichier descriptif » (orchestration-fable-5-2.md §14): the bound the run was admitted with travels in its receipt
+  Scenario: the output bound of a session is the one the receipt of the admitted run carries
+    Then the output bound of the admitted run is 67108864 bytes
+
+  # expected because: a bound that is not a canonical positive count of bytes, or a run that is not admitted, gives no bound: the session does not start
+  Scenario Outline: the output bound is refused when the receipt carries <bound>
+    When the receipt of the bound run carries the output bound <bound>
+    Then the output bound of the run is refused with "RUNTIME_ENTRY_REQUIRED"
+
+    Examples:
+      | bound               |
+      | nothing             |
+      | "0"                 |
+      | "01"                |
+      | "1.5"               |
+      | "-1"                |
+      | "12345678901234567" |
+      | 67108864            |
+      | "67108864 "         |
+
+  Scenario: a run that is not admitted gives no output bound
+    Then the output bound of an environment without a run is refused with "RUNTIME_ENTRY_REQUIRED"

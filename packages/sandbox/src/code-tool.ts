@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import type { Readable, Writable } from 'node:stream';
+import { pipeline, type Readable, type Transform, type Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
@@ -20,6 +20,8 @@ import {
 } from './auth-proxy.js';
 import { SandboxError, type SandboxExit, type SandboxRequest, type SandboxRunner } from './port.js';
 import { SrtSandboxRunner, standardStreamsAreTerminals, type SrtRunnerOptions } from './srt-runner.js';
+import { guardedStream, outputGuard } from './output-guard.js';
+import { admittedOutputBound } from './runtime-context.js';
 import { authProxyOptions, loadTool, type Tool } from './tool.js';
 import { timer } from './timer.js';
 
@@ -54,6 +56,13 @@ export interface CodeToolDependencies {
   readonly limitMs?: number;
   /** Programme `fire` dans `ms` millisecondes ; rend l'annulation. Par défaut `setTimeout`. */
   readonly schedule?: (fire: () => void, ms: number) => () => void;
+  /**
+   * La borne de chaque sortie de la session, stdout et stderr chacune, en octets une fois le jeton masqué : celle que
+   * porte le reçu du run admis (`runtime-context.ts`, `admittedOutputBound`). Lue au lancement d'une session sur les flux.
+   */
+  readonly outputBound: () => number;
+  /** Programme la fermeture des sorties `DRAIN_MS` après la fin du processus ; rend l'annulation. Par défaut `setTimeout`. */
+  readonly drain?: (fire: () => void, ms: number) => () => void;
 }
 
 /** Le minuteur réel de la limite (`timer.ts`). */
@@ -81,7 +90,9 @@ export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
       cwd: deps.cwd,
       command: [...deps.tool.command, '--append-system-prompt-file', prompt, ...deps.argv],
     };
-    const exit = deps.terminal ? await runner.runInTerminal(request) : await piped(runner, request, deps);
+    const exit = deps.terminal
+      ? await runner.runInTerminal(request)
+      : await piped(runner, request, deps, sessionToken);
     return exit.code ?? 1;
   } finally {
     proxy.revoke();
@@ -89,20 +100,64 @@ export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   }
 }
 
-/** La sandbox sur les flux du processus ; stdin est libéré à la fin. */
-async function piped(runner: SandboxRunner, request: SandboxRequest, deps: CodeToolDependencies) {
+/** Le temps laissé aux deux sorties pour finir après la fin du processus, en millisecondes. */
+export const DRAIN_MS = 5000;
+
+/**
+ * La sandbox sur les flux du processus ; stdin est libéré à la fin. Ses deux sorties passent chacune par un garde
+ * (`output-guard.ts`) avant l'hôte : le jeton de la session y est masqué, même coupé entre deux morceaux, et chacune
+ * est bornée à la borne du run admis (`outputBound`). Un canal qui dépasse arrête la sandbox, et la session rend
+ * `OUTPUT_TOO_LARGE` au lieu de son code : une sortie coupée ne donne jamais un résultat.
+ */
+async function piped(
+  runner: SandboxRunner,
+  request: SandboxRequest,
+  deps: CodeToolDependencies,
+  sessionToken: string,
+) {
+  const bound = deps.outputBound();
   const sandbox = await runner.start(request);
   const cancel =
     deps.limitMs === undefined
       ? undefined
       : (deps.schedule ?? timer)(() => void sandbox.stop(), deps.limitMs);
+  let overflowed = false;
+  const guarded = (): Transform =>
+    guardedStream(outputGuard([sessionToken], bound), () => {
+      overflowed = true;
+      void sandbox.stop();
+    });
+  /**
+   * Une sortie, par son garde, vers le flux de l'hôte, qui n'est ici ni fermé ni détruit : il est à l'hôte, qui y écrit
+   * encore après la session (`pipe`, pas `pipeline`, qui détruit tous les flux sur une erreur). Entre la sortie et son
+   * garde, `pipeline` : une sortie en erreur ou fermée avant sa fin (la vidange plus bas) détruit le garde, qui ne donne
+   * plus rien, pas même ce qu'il gardait. Résolu quand le garde est fermé : après qu'il a tout donné, ou détruit.
+   */
+  const channel = (source: Readable, host: Writable): Promise<void> => {
+    const guard = guarded();
+    guard.pipe(host, { end: false });
+    return new Promise((done) => {
+      guard.once('close', done);
+      pipeline(source, guard, () => undefined);
+    });
+  };
   deps.stdin.pipe(sandbox.stdin);
-  sandbox.stdout.pipe(deps.stdout);
-  sandbox.stderr.pipe(deps.stderr);
+  const channels = [channel(sandbox.stdout, deps.stdout), channel(sandbox.stderr, deps.stderr)];
   const exit = await sandbox.exited;
+  // Les deux canaux sont vidés jusqu'à leur fin, ce que le garde garde encore compris, avant que l'issue soit rendue ;
+  // un descendant sorti du groupe qui les tiendrait ouverts ne retient pas l'hôte au-delà de `DRAIN_MS` : ils sont
+  // alors fermés, et ce que le garde gardait n'est pas donné.
+  const drained = (deps.drain ?? timer)(() => {
+    sandbox.stdout.destroy();
+    sandbox.stderr.destroy();
+  }, DRAIN_MS);
+  await Promise.allSettled(channels);
+  drained();
   cancel?.();
   deps.stdin.unpipe(sandbox.stdin);
   deps.stdin.destroy();
+  if (overflowed)
+    throw new SandboxError('OUTPUT_TOO_LARGE', `sortie de la session au-delà de ${bound} octets`);
   return exit;
 }
 
@@ -168,6 +223,7 @@ export function processDependencies(
     startProxy: startAuthProxy,
     runner: (variables) => new SrtSandboxRunner(srtOptions(proc, variables, launcherRoot)),
     sessionToken: () => randomBytes(32).toString('hex'),
+    outputBound: () => admittedOutputBound(proc.env),
     cwd,
     argv: proc.argv.slice(2),
     terminal: standardStreamsAreTerminals(isTerminalFd),

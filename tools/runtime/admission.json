@@ -1,6 +1,6 @@
 {
-  "description": "The admission of a run (docs/design/orchestration-fable-5-2.md §14, « Un seul lieu d'écriture, imposé par l'hôte »): for each environment an installer may name in the marker of a runtime root, the free bytes, available to an unprivileged caller, that the filesystem of the root and the filesystem of the actual home of the account must each hold strictly above before a run starts. Floors are canonical positive decimal strings of bytes. They are initial operating choices of the reviewer of another provider, adopted by the maintainer on 19 November 2026; no measured safe threshold stands behind them. A floor decides whether work starts; passing it does not guarantee that the run finishes with space left.",
-  "version": 1,
+  "description": "The admission of a run (docs/design/orchestration-fable-5-2.md §14, « Un seul lieu d'écriture, imposé par l'hôte »): for each environment an installer may name in the marker of a runtime root, the free bytes, available to an unprivileged caller, that the filesystem of the root and the filesystem of the actual home of the account must each hold strictly above before a run starts; the bound of each output channel a host captures of a session; and how long the admission keeps what runs leave. Floors are canonical positive decimal strings of bytes. They are initial operating choices of the reviewer of another provider, adopted by the maintainer on 19 November 2026; no measured safe threshold stands behind them. A floor decides whether work starts; passing it does not guarantee that the run finishes with space left.",
+  "version": 2,
   "environments": {
     "workstation": {
       "rootFloorBytes": "34359738368",
@@ -23,5 +23,22 @@
       "basis": "64 GiB on the volume of the root, 16 GiB on the volume of the home. A provisioning assumption of a persistent host with several sessions: twice the working-volume reserve of the workstation, and its account-volume reserve. The multiplier is an operating choice; no server observation nor measured concurrency factor stands behind it.",
       "review": "step 4: the peaks measured by repeated samples of free space during a step, a gate and two overlapping runs replace this operating choice"
     }
+  },
+  "outputs": {
+    "maxBytesPerChannel": "67108864",
+    "status": "provisional",
+    "basis": "64 MiB for stdout and for stderr each, counted once the session token is masked (packages/sandbox/src/output-guard.ts). Measured on 1 December 2026: the largest of the 129 session streams kept under the runtime roots of the workstation held 14132821 bytes, the next 7114994; the bound leaves 4.7 times the largest. A session holds its stream in the memory of the host until it ends (measureSession), so the bound is also the memory a session may take.",
+    "review": "step 4: the peaks of a step and a gate, measured, revise it; a session stopped by the bound is reported by name (OUTPUT_TOO_LARGE)"
+  },
+  "retention": {
+    "stateSeconds": "2592000",
+    "cacheSeconds": {
+      "npm": "2592000",
+      "xdg": "2592000",
+      "node": "604800"
+    },
+    "status": "provisional",
+    "basis": "Durations in seconds, counted from what the admission recorded, never from the age of a file (tools/runtime/src/application/sweep.ts). The step state of a retired run and the record of its end stay 30 days: `npm run step-next` reads the kept state of a published step in a later run, and 30 days cover the pauses observed between two steps of a loop. Caches are made again from scratch once they reach their duration and no run is left under the root: 30 days for npm and the XDG cache; 7 days for the compile cache of Node, which grows with every version of every source it compiled (measured on 1 December 2026: 520 MiB for cache/node, 358 MiB in 56014 files for cache/npm, 1.1 MiB for cache/xdg, under the root of the workstation).",
+    "review": "step 4: the peaks and the records of retired runs (state/runs/<id>.json) measured over a month revise these durations"
   }
 }

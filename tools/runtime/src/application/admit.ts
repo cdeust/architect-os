@@ -1,8 +1,13 @@
 // The admission of a run (docs/design/orchestration-fable-5-2.md §14, « Un seul lieu d'écriture »), in a fixed order so
 // that a refusal is reproducible: the setting, the policy, the root, its marker, the environment the marker names, the
-// two filesystems, the shared directories as they are found, and only then a write. Every refusal comes before the
-// first write but one, a setup that fails once it has begun: it dispatches nothing, and the run this admission
-// allocated is removed when it is still the one it made (the port's `discardRun`); no other run, no shared directory.
+// sweep of what the runtime recorded (application/sweep.ts, which never refuses), the two filesystems, the shared
+// directories as they are found, and only then the writes of the setup. The sweep is the one thing that may write or
+// remove before a refusal: it runs once the root is proven the marked one, and before the floors, so that a root filled
+// by abandoned runs is not refused for ever. A setup that fails once it has begun dispatches nothing, and the run this
+// admission allocated is removed when it is still the one it made (the port's `discardRun`); no other run, no shared
+// directory.
+import { absentCaches, recordCaches, sweep } from '#runtime/application/sweep.js';
+import type { RootJanitor } from '#runtime/domain/janitor.js';
 import { readMarker, type MarkerReading } from '#runtime/domain/marker.js';
 import { reserveOf, type AdmissionPolicy } from '#runtime/domain/policy.js';
 import type { RuntimeFilesystem } from '#runtime/domain/ports.js';
@@ -21,6 +26,8 @@ import { compare, observe } from '#runtime/domain/space.js';
 
 export interface AdmitDependencies {
   readonly filesystem: RuntimeFilesystem;
+  /** What retires the runs, step states and caches the runtime made and recorded (application/sweep.ts). */
+  readonly janitor: RootJanitor;
   /** The policy of the launcher checkout, or none when its file is unreadable or invalid. */
   readonly policy: AdmissionPolicy | undefined;
   readonly clock: () => Date;
@@ -59,6 +66,18 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
   const selected = reserveOf(policy, reading.name);
   if (selected === undefined) return refuse('RUNTIME_ENVIRONMENT_UNKNOWN');
 
+  // The root is the marked one: what abandoned runs left is retired before its space is measured, so that a root
+  // filled by them is not refused for ever. The sweep never refuses; it removes only what the runtime recorded.
+  sweep(
+    {
+      janitor: deps.janitor,
+      retention: policy.retention,
+      clock: deps.clock,
+    },
+    root,
+    state,
+  );
+
   const home = filesystem.homeDirectory();
   if (home === undefined) return refuse('RUNTIME_SPACE_UNAVAILABLE');
   const rootSample = filesystem.sample(root);
@@ -80,11 +99,13 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
     if (found === 'unsafe') return refuse('RUNTIME_ROOT_UNSAFE');
     if (found === 'failed') return refuse('RUNTIME_SETUP_FAILED');
   }
+  const madeCaches = absentCaches(deps.janitor, root, state.device);
   for (const below of SHARED_DIRECTORIES) {
     const outcome = filesystem.ensureDirectory(root, state.device, below);
     if (outcome === 'unsafe') return refuse('RUNTIME_ROOT_UNSAFE');
     if (outcome === 'failed') return refuse('RUNTIME_SETUP_FAILED');
   }
+  recordCaches({ janitor: deps.janitor, clock: deps.clock }, root, state, madeCaches);
   const allocation = filesystem.allocateRun(root);
   if (allocation === undefined) return refuse('RUNTIME_SETUP_FAILED');
   // What this admission made in its run, in order: all that a failure removes, and only while the run is still its own.
@@ -105,6 +126,7 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
         command,
         environment: selected.name,
         reserve: selected.reserve,
+        outputs: policy.outputs,
         root: { ...rootObservation, inode: state.inode },
         home: homeObservation,
       });

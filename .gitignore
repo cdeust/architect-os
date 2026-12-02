@@ -10,4 +10,7 @@ scripts/gate.sh
 .claude/worktrees/
 /reports/
 /.stryker-tmp/
+# A folder steps/<name> is prepared beside its name, then renamed (packages/sandbox/src/steps-folder.ts): one that a
+# death of the host leaves is never judged, fingerprinted nor committed.
+/steps/.*.publishing-*
 __pycache__/

@@ -10,6 +10,7 @@ import {
   openSync,
   readFileSync,
   realpathSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -59,6 +60,12 @@ function main() {
     checkPrivateDirectory(reports, lstatSync(root, { bigint: true }).dev);
     const bytes = JSON.stringify({ identity, context });
     writeFileSync(path, bytes, { flag: 'wx', mode: 0o400 });
+    // The run now belongs to the job, whose later steps use it after this command ends: its owner FIFO loses its name,
+    // so that no admission of the job retires it (tools/runtime/src/application/sweep.ts keeps a run without owner).
+    // The runner, and the root with it, is discarded at the end of the job.
+    const owner = join(env.ARCHITECT_OS_RUN_DIR, 'owner');
+    if (lstatSync(owner).isFIFO()) unlinkSync(owner);
+    else refuse();
     appendFileSync(env.GITHUB_OUTPUT, 'context_sha=' + digest(bytes) + '\n');
     return;
   }
