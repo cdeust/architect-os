@@ -145,12 +145,12 @@ export function assertClaudeReview(text: string): void {
   const inputs = action.with ?? {};
   assert.deepEqual(Object.keys(inputs).sort(), [
     'allowed_bots',
+    'anthropic_api_key',
     'claude_args',
-    'claude_code_oauth_token',
     'prompt',
     'track_progress',
   ]);
-  assert.equal(inputs['claude_code_oauth_token'], '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}');
+  assert.equal(inputs['anthropic_api_key'], '${{ secrets.ANTHROPIC_API_KEY }}');
   assert.equal(inputs['track_progress'], true);
   assert.equal(inputs['claude_args'], ACTIONS['claude-review.yml']?.inputs['claude_args']);
   const prompt = String(inputs['prompt']);
@@ -430,7 +430,7 @@ const install = (from: string, file: string, mode: string): string =>
 const script = (...lines: string[]): string => ['set -euo pipefail', ...lines, ''].join('\n');
 const lines = (...each: string[]): string => [...each, ''].join('\n');
 const CHECKOUT_PIN = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
-const TOKEN = '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}';
+const TOKEN = '${{ secrets.ANTHROPIC_API_KEY }}';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot]';
 /**
  * The three actions, by the name of their workflow file: the directory of their managed settings, where it is checked
@@ -470,7 +470,7 @@ export const ACTIONS: Record<
     prompt: false,
     waits: WAITS,
     inputs: {
-      claude_code_oauth_token: TOKEN,
+      anthropic_api_key: TOKEN,
       claude_args: lines(
         '--permission-mode acceptEdits',
         '--allowedTools "Read,Glob,Grep,Edit,Write"',
@@ -497,7 +497,7 @@ export const ACTIONS: Record<
     prompt: true,
     waits: WAITS,
     inputs: {
-      claude_code_oauth_token: TOKEN,
+      anthropic_api_key: TOKEN,
       track_progress: true,
       allowed_bots: BOTS,
       claude_args: lines(
@@ -521,7 +521,7 @@ export const ACTIONS: Record<
     prompt: true,
     waits: WAITS_AFTER_CREDENTIAL,
     inputs: {
-      claude_code_oauth_token: TOKEN,
+      anthropic_api_key: TOKEN,
       github_token: '${{ github.token }}',
       allowed_bots: BOTS,
       claude_args: lines(
@@ -955,7 +955,7 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
   ],
   'with another secret as the credential of the action': [
     (doc) =>
-      void ((shape(doc).action['with'] as Record<string, unknown>)['claude_code_oauth_token'] =
+      void ((shape(doc).action['with'] as Record<string, unknown>)['anthropic_api_key'] =
         '${{ secrets.OTHER }}'),
     NOT_THE_INPUTS,
   ],

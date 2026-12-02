@@ -248,8 +248,8 @@ function assertClaudeCodeAction(engine: Step): void {
   assert.equal(engine.uses, reviewPin, 'the engine is the action pinned by claude-review.yml');
   assert.deepEqual(Object.keys(inputs).sort(), [
     'allowed_bots',
+    'anthropic_api_key',
     'claude_args',
-    'claude_code_oauth_token',
     'github_token',
     'prompt',
   ]);
