@@ -1,5 +1,5 @@
 // What a run of the workflow says of the required jobs.
-import type { DeliverConfig, JobDependency } from './config.js';
+import type { CiRequirement, JobDependency } from './target.js';
 import type { CiJob, CiRun } from './ports.js';
 
 export type CiState = 'missing' | 'waiting' | 'green' | 'no-runner' | 'failed';
@@ -29,7 +29,7 @@ function plannedProducers(
 export function ciState(
   run: CiRun | undefined,
   requiredJobs: readonly string[],
-  dependencies: DeliverConfig['jobDependencies'] = {},
+  dependencies: CiRequirement['dependencies'] = {},
 ): CiState {
   if (run === undefined) return 'missing';
   if (!run.completed) return 'waiting';

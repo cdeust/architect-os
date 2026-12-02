@@ -6,6 +6,7 @@ import {
   pullRequestTitle,
   type StepRecordView,
 } from '../../src/domain/pull-request.js';
+import type { Target } from '../../src/domain/target.js';
 import { stepRecord } from './record-fixture.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
 
@@ -14,8 +15,17 @@ import { Given, Then, When, type DeliverWorld } from './support.js';
 
 interface Scene {
   record: StepRecordView;
+  /** What the delivery required, when the scenario says it; `REQUIRED` otherwise. */
+  requires?: Target['requires'];
   body?: string;
 }
+
+/** What the delivery of a scenario required unless it says otherwise: no check of the step, a gate and a workflow. */
+const REQUIRED: Target['requires'] = {
+  step: { checks: 'none' },
+  gate: { command: ['npm', 'run', 'gate'] },
+  ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+};
 
 const scene = (world: DeliverWorld): Scene => world.state['pullBody'] as Scene;
 
@@ -94,11 +104,25 @@ Given('the record of a step whose every value is {string}', function (value: str
   } satisfies Scene;
 });
 
+Given('the delivery of that step required {string}', function (requires: string) {
+  scene(this).requires = JSON.parse(requires) as Target['requires'];
+});
+
+Then('the body of the pull request ends with:', function (expected: string) {
+  const body = scene(this).body as string;
+  assert.ok(body.endsWith(`\n${expected}\n`), body);
+});
+
 When(
   'the body of its pull request is rendered for the step {string} of {string}',
   function (name: string, repository: string) {
     const state = scene(this);
-    state.body = pullRequestBody(state.record, { repository, hash: HASH, name: given(name) });
+    state.body = pullRequestBody(state.record, {
+      repository,
+      hash: HASH,
+      name: given(name),
+      requires: state.requires ?? REQUIRED,
+    });
   },
 );
 

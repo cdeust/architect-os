@@ -525,6 +525,7 @@ Then('the in-memory delivery clock counted {int} seconds', function (seconds: nu
 const entry = (outcome: DeliveryEntry['outcome'], hash: string): DeliveryEntry => ({
   outcome,
   hash,
+  checks: ['test'],
   trial: 'sentinel/gate-1a-x',
   ci: { run: 7, attempts: 1, polls: 2 },
   gate: 'ran',

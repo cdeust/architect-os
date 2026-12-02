@@ -1135,6 +1135,12 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       When I append to the delivery log an entry "delivered" of the commit "0000000000000000000000000000000000000007"
       Then the delivery log file holds the line '{"other":"line"}' and then what was appended
 
+    Scenario: an entry written before the entries said the checks they required stays as it was written
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the line '{"outcome":"delivered","hash":"0000000000000000000000000000000000000006","trial":"sentinel/gate-1a-x","ci":{"run":7,"attempts":1,"polls":2},"gate":"ran","published":["deliver/x"]}'
+      When I append to the delivery log an entry "delivered" of the commit "0000000000000000000000000000000000000007"
+      Then the delivery log file holds the line '{"outcome":"delivered","hash":"0000000000000000000000000000000000000006","trial":"sentinel/gate-1a-x","ci":{"run":7,"attempts":1,"polls":2},"gate":"ran","published":["deliver/x"]}' and then what was appended
+
     Scenario Outline: the pull request of an entry is its last key, and an entry without one has none
       Given a delivery log of the file adapter
       When I append to the delivery log an entry with the pull request '<pull>'

@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { ciState } from '../../src/domain/ci.js';
+import type { CiRequirement, Target } from '../../src/domain/target.js';
+import { parseDeliveryTarget } from '@architect-os/sandbox/delivery-target';
+import { parseLauncherDeliveryTarget } from '@architect-os/sandbox/launcher-delivery-target';
+import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
+
+type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
+
+interface Scene {
+  raw: Record<string, unknown>;
+  parsed?: Parsed;
+}
+
+/** The target description this repository commits. */
+export const COMMITTED_TARGET = `${REPOSITORY}tools/deliver/targets/architect-os.json`;
+/** The example of a description an operator writes on the host for another repository. */
+const EXAMPLE = `${REPOSITORY}tools/deliver/examples/third-party-target.json`;
+
+const scene = (world: DeliverWorld): Scene => world.state['targetDescription'] as Scene;
+const parsed = (world: DeliverWorld): Parsed => scene(world).parsed as Parsed;
+
+function accepted(world: DeliverWorld): Target {
+  const result = parsed(world);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  return result.target;
+}
+
+/** The CI the accepted description declares. */
+function declaredCi(world: DeliverWorld): CiRequirement {
+  const { ci } = accepted(world).requires;
+  assert.ok(ci !== 'none', 'the description declares no CI');
+  return ci;
+}
+
+/** The form of the committed file, written out so that a scenario does not move with the file. */
+export const baseTarget = (): Record<string, unknown> => ({
+  description: 'La cible de livraison.',
+  repository: 'cdeust/architect-os',
+  remote: 'origin',
+  destination: 'main',
+  workPrefix: 'deliver/',
+  pullRequestTitle: 'Deliver the step ${name}',
+  trialPrefix: 'sentinel/gate-1a-',
+  requires: {
+    step: { checks: 'none' },
+    gate: { command: ['npm', 'run', 'gate'] },
+    ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+  },
+  appendOnly: ['docs/design/journal.md'],
+});
+
+/** The object that holds the last key of a dotted path, and that key. */
+export function holder(raw: Record<string, unknown>, path: string): [Record<string, unknown>, string] {
+  const keys = path.split('.');
+  let at = raw;
+  for (const key of keys.slice(0, -1)) at = at[key] as Record<string, unknown>;
+  return [at, keys.at(-1) as string];
+}
+
+Given('a target description of the base form', function () {
+  this.state['targetDescription'] = { raw: baseTarget() } satisfies Scene;
+});
+
+Given('the target description field {string} is set to {string}', function (field: string, value: string) {
+  const [at, key] = holder(scene(this).raw, field);
+  at[key] = JSON.parse(value);
+});
+
+Given('the target description field {string} is removed', function (field: string) {
+  const [at, key] = holder(scene(this).raw, field);
+  delete at[key];
+});
+
+Given(
+  'the Linux and macOS families of the target description use {string} and {string} in {string} order with a shared preflight',
+  function (linux: string, macos: string, order: string) {
+    const group = (prefix: string, suffix: string) => ({
+      admissionStep: 'Check',
+      producers: ['preflight'],
+      plannedProducers: { prefix, suffixes: [suffix] },
+    });
+    const linuxGroup = group(linux, ':m');
+    const macGroup = group(macos, ':r');
+    assert.ok(['Linux first', 'macOS first'].includes(order));
+    const [ci, key] = holder(scene(this).raw, 'requires.ci.dependencies');
+    ci[key] =
+      order === 'Linux first'
+        ? { 'gate-linux': linuxGroup, 'gate-macos': macGroup }
+        : { 'gate-macos': macGroup, 'gate-linux': linuxGroup };
+  },
+);
+
+// Parsed as the description the commit of the launcher records, unless the scenario says it was read on the host.
+When('the target description is parsed', function () {
+  scene(this).parsed = parseLauncherDeliveryTarget(scene(this).raw);
+});
+
+When('the target description is parsed as a description read on the host', function () {
+  scene(this).parsed = parseDeliveryTarget(scene(this).raw);
+});
+
+When('the committed target description is loaded', function () {
+  const text = readFileSync(COMMITTED_TARGET, 'utf8');
+  this.state['targetDescription'] = { raw: JSON.parse(text) as Record<string, unknown> } satisfies Scene;
+  scene(this).parsed = parseLauncherDeliveryTarget(scene(this).raw);
+});
+
+When('the committed example of a third-party target description is loaded, as read on the host', function () {
+  const text = readFileSync(EXAMPLE, 'utf8');
+  this.state['targetDescription'] = { raw: JSON.parse(text) as Record<string, unknown> } satisfies Scene;
+  scene(this).parsed = parseDeliveryTarget(scene(this).raw);
+});
+
+Then('the target description is accepted', function () {
+  const result = parsed(this);
+  assert.equal(result.ok, true, result.ok ? '' : result.reason);
+});
+
+Then('the target description is refused with a reason holding {string}', function (reason: string) {
+  const result = parsed(this);
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok && result.reason.includes(reason), result.ok ? '' : result.reason);
+});
+
+Then(
+  'the accepted target description judges the names {string} with {string} failing as {string}',
+  function (names: string, failed: string, expected: string) {
+    const ci = declaredCi(this);
+    const jobs = names.split(', ').map((name) => ({
+      name,
+      conclusion: name === failed ? ('failure' as const) : ('success' as const),
+      hadRunner: true,
+      failedStep: name === failed,
+    }));
+    assert.ok(jobs.some((job) => job.name === failed));
+    assert.equal(ciState({ id: 1, completed: true, jobs }, ci.jobs, ci.dependencies), expected);
+  },
+);
+
+Then(
+  'the accepted target description judges {int} numbered lanes with {string} as {string}',
+  function (count: number, observations: string, expected: string) {
+    const ci = declaredCi(this);
+    const group = ci.dependencies?.['gate-linux'];
+    assert.ok(group?.plannedProducers);
+    const { prefix, suffixes } = group.plannedProducers;
+    const names = [...ci.jobs, ...group.producers];
+    for (let lane = 1; lane <= count; lane++) {
+      for (const suffix of suffixes) names.push(prefix + lane + suffix);
+    }
+    assert.ok(['unique names', 'all jobs'].includes(observations));
+    const rows = observations === 'unique names' ? [...new Set(names)] : names;
+    const jobs = rows.map((name) => ({
+      name,
+      conclusion: 'success' as const,
+      hadRunner: true,
+      failedStep: false,
+    }));
+    assert.equal(ciState({ id: 1, completed: true, jobs }, ci.jobs, ci.dependencies), expected);
+  },
+);
+
+Then(
+  'the accepted target description asks for a pull request on {string} to {string} from a branch under {string}, titled {string}, by the remote {string}',
+  function (repository: string, destination: string, prefix: string, title: string, remote: string) {
+    const target = accepted(this);
+    assert.deepEqual(
+      [target.repository, target.destination, target.workPrefix, target.pullRequestTitle, target.remote],
+      [repository, destination, prefix, title, remote],
+    );
+  },
+);
+
+Then(
+  'the accepted target description requires the gate {string} and the jobs {string} of the workflow {string}',
+  function (gate: string, jobs: string, workflow: string) {
+    const { requires } = accepted(this);
+    const ci = declaredCi(this);
+    assert.ok(requires.gate !== 'none', 'the description declares no gate');
+    assert.deepEqual(
+      [requires.gate.command.join(' '), ci.jobs, ci.workflow],
+      [gate, jobs.split(', '), workflow],
+    );
+  },
+);
+
+Then(
+  'the accepted target description requires no check of the step, and declares a gate and a CI',
+  function () {
+    const { step, gate, ci } = accepted(this).requires;
+    assert.equal(step.checks, 'none');
+    assert.notEqual(gate, 'none');
+    assert.notEqual(ci, 'none');
+  },
+);
+
+Then('the accepted target description requires, written out, {string}', function (expected: string) {
+  assert.equal(JSON.stringify(accepted(this).requires), expected);
+});
+
+Then('the accepted target description keeps no append-only file', function () {
+  assert.deepEqual(accepted(this).appendOnly, []);
+});
+
+Then('the committed example names the section of its design', function () {
+  const description = scene(this).raw['description'] as string;
+  assert.ok(description.includes('docs/design/journal/152-la-cible-d-une-livraison.md'));
+});
+
+Then(
+  'the accepted target description asks its workflow {int} times at most and runs a job left without a runner {int} times at most',
+  function (polls: number, attempts: number) {
+    const ci = declaredCi(this);
+    assert.deepEqual([ci.polls, ci.attempts], [polls, attempts]);
+  },
+);
+
+Then('the committed target description names the section of its design', function () {
+  const description = scene(this).raw['description'] as string;
+  assert.ok(description.includes('docs/design/orchestration-fable-5-2.md §14'));
+  assert.ok(description.includes('docs/design/journal/152-la-cible-d-une-livraison.md'));
+});
+
+Then(
+  'the committed Linux gate requires its two cucumber shards, its plan and the lanes the run planned at {string}',
+  function (step: string) {
+    assert.deepEqual(declaredCi(this).dependencies, {
+      'gate-linux': {
+        producers: ['gate-linux-cucumber-1', 'gate-linux-cucumber-2', 'gate-linux-plan'],
+        plannedProducers: { prefix: 'gate-linux-lane-', suffixes: [' / mutation', ' / replay'] },
+        admissionStep: step,
+      },
+    });
+  },
+);
