@@ -80,6 +80,12 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | matrix-12  | matrix-    | macOS first |
         | preflight  | mac-       | Linux first |
 
+    Scenario: two aggregates with fixed producers only and no planned families are accepted
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["a"]},"gate-macos":{"admissionStep":"Check","producers":["b"]}}'
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
     Scenario: two families cannot claim the same fully formed lane name in different aggregates
       Given a delivery target of the base form
       And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}},"gate-macos":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}}}'

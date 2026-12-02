@@ -55,12 +55,12 @@ function checkoutOf(
  * path. A link, in place of the file or of a directory above it, is not the file the commit records, whatever it leads
  * to: `top` is a physical path, so the path of the file is its own real path only when nothing on the way is a link.
  */
-function onDisk(top: string, path: string): Buffer | undefined {
+function onDisk(top: string, path: string): Buffer | null {
   const file = join(top, path);
   try {
-    return realpathSync(file) === file ? readFileSync(file) : undefined;
+    return realpathSync(file) === file ? readFileSync(file) : null;
   } catch {
-    return undefined;
+    return null;
   }
 }
 
@@ -100,7 +100,8 @@ export function launcherTarget(
     return { ok: false, reason: 'the commit of the launcher records no target description' };
   }
   const recorded = closedGitRun(git, from.top, host, ['cat-file', 'blob', entry.object]).out;
-  if (onDisk(from.top, launcher.target)?.equals(recorded) !== true) {
+  const disk = onDisk(from.top, launcher.target);
+  if (disk === null || !disk.equals(recorded)) {
     return { ok: false, reason: 'the target description of the launcher is not the one its commit records' };
   }
   let raw: unknown;
