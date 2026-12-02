@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -62,6 +63,14 @@ interface Command {
   config: string;
   /** The checkout the command runs from. */
   launcher: string;
+  /** The host authority directory holding sealed Step admission receipts. */
+  authority: string;
+  /** The git wrapper that routes offline fetch/push for the admitted GitHub URL to `git.bare`. */
+  gitProgram: string;
+  /** The Step record committed on `h1` (with `tree.commit = p0` and `admission_sha256`). */
+  record: ReturnType<typeof stepRecord>;
+  /** The SHA-256 of the target description recorded in the admission receipt. */
+  admittedTargetSha: string;
   /** What the scenario changed in the target description, in order; kept when the description is committed again. */
   targetChanges: ((target: Record<string, unknown>) => void)[];
   stdout: string;
@@ -70,6 +79,113 @@ interface Command {
 }
 
 const commandOf = (world: DeliverWorld): Command => world.state['command'] as Command;
+
+const sha256Text = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+/** Builds and writes a sealed Step admission receipt in `authority` and returns its `approved_sha256`. */
+function writeAdmissionReceipt(
+  authority: string,
+  worktree: string,
+  commit: string,
+  tree: string,
+  target: { path: string; sha256: string; repository: string; destination: string },
+  step = 'step',
+): string {
+  const review = {
+    drafter: { provider: 'openai', model: 'fixture-author' },
+    reviewer: { provider: 'google', model: 'fixture-reviewer' },
+    status: 'clear',
+  };
+  const define = sha256Text('define');
+  const manifest = {
+    version: 1,
+    run_id: 'fixture-run',
+    step,
+    source_sha256: {
+      define,
+      proposal: sha256Text('proposal'),
+      reviewed_plan: sha256Text('reviewed-plan'),
+      policy: sha256Text('policy'),
+    },
+    files_sha256: { 'brief.md': '1'.repeat(64), 'step.json': '2'.repeat(64) },
+  };
+  const expected = { verdict: 'pass', findings: [] };
+  const caseInput = { id: 'build-anchor', input_sha256: sha256Text('input'), expected };
+  const payload = {
+    step,
+    worktree: { root: worktree, commit, tree, clean: true },
+    manifest,
+    approval: { version: 1, decision: 'approve', approval_sha256: sha256Text(JSON.stringify(manifest)) },
+    inputs_sha256: { 'brief.md': '1'.repeat(64), 'step.json': '2'.repeat(64) },
+    launcher_sha256: sha256Text('launcher'),
+    define: { sha256: define, review },
+    plan: {
+      sha256: manifest.source_sha256.proposal,
+      define_sha256: define,
+      raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
+      review,
+    },
+    specimens: [
+      {
+        role: 'build',
+        model: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        prompt_sha256: sha256Text('prompt'),
+        oracle_sha256: sha256Text('oracle'),
+        cases_sha256: sha256Text(JSON.stringify([caseInput])),
+        results: [{ ...caseInput, observed: expected }],
+      },
+    ],
+    target,
+  };
+  const approved_sha256 = sha256Text(JSON.stringify(payload));
+  const receiptPath = join(authority, `${step}-${approved_sha256}.json`);
+  writeFileSync(receiptPath, JSON.stringify({ version: 1, approved_sha256, payload }), { mode: 0o600 });
+  return approved_sha256;
+}
+
+/** Re-writes the admission receipt and updates `steps/step/record.json` on a new `h1` pointing to `targetPath`. */
+function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: Buffer, repo = REPO): void {
+  const { git } = command;
+  const parentHash = git.hashOf('p0');
+  const parentTree = git.git(git.work, 'rev-parse', `${parentHash}^{tree}`).trim();
+  const targetSha = createHash('sha256').update(targetBytes).digest('hex');
+  const digest = writeAdmissionReceipt(command.authority, realpathSync(git.work), parentHash, parentTree, {
+    path: targetPath,
+    sha256: targetSha,
+    repository: repo,
+    destination: 'main',
+  });
+  command.admittedTargetSha = targetSha;
+  command.record = {
+    ...stepRecord(),
+    tree: { commit: parentHash, tree: parentTree, clean: true },
+    admission_sha256: digest,
+  };
+  git.commitWith('h1', 'p0', {
+    file: { path: 'steps/step/record.json', text: `${JSON.stringify(command.record, null, 2)}\n` },
+  });
+  writeFileSync(join(command.home, 'gate-hash'), git.hashOf('h1'));
+  command.gh.hasBranch('deliver/step', git.hashOf('h1'));
+  const committed = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
+    requires: { ci: { workflow: string } };
+  };
+  command.gh.hasRun(git.hashOf('h1'), {
+    id: 42,
+    completed: true,
+    jobs: [
+      'gate-linux',
+      'gate-macos',
+      'gate-linux-cucumber-1',
+      'gate-linux-cucumber-2',
+      'gate-linux-plan',
+      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
+        'gate-linux-lane-' + lane + ' / mutation',
+        'gate-linux-lane-' + lane + ' / replay',
+      ]),
+    ].map((name) => ({ name, conclusion: 'success', hadRunner: true, failedStep: false })),
+  });
+  assert.ok(committed.requires.ci.workflow);
+}
 
 /** Commits `content` as the target description of the launcher of the command. */
 function commitTarget(command: Command, content: string | Buffer): void {
@@ -89,9 +205,12 @@ function commitTarget(command: Command, content: string | Buffer): void {
 
 /** The target description of this repository, with the gate of the scenario as its gate command, and its changes. */
 function targetOf(command: Command): Record<string, unknown> {
-  const hash = command.git.hashOf('h1');
   const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as Record<string, unknown>;
-  const gateCommand = [process.execPath, FAKE_GATE, 'publish', command.gateCode === 0 ? hash : 'none'];
+  const gateCommand = [
+    process.execPath,
+    join(command.home, 'run-gate.mjs'),
+    command.gateCode === 0 ? 'head' : 'none',
+  ];
   // The report of the receipt names the destination the gate judged the commit against: `p0`, unless none.
   const destination = command.gateDestination ? command.git.hashOf('p0') : 'none';
   const [gate, key] = holder(target, 'requires.gate.command');
@@ -122,34 +241,29 @@ Given(
     git.setRemote('main', parent);
     // What the gate leaves in the worktree is not a change of the tree.
     writeFileSync(join(git.work, '.gitignore'), 'reports/\n');
+    const parentHash = git.hashOf(parent);
+    const parentTree = git.git(git.work, 'rev-parse', `${parentHash}^{tree}`).trim();
+    const home = temporaryDirectory(this);
+    const authority = join(home, 'step-admission');
+    mkdirSync(authority, { mode: 0o700 });
+    // The launcher: another checkout of the same repository, at the destination, which commits the description.
+    const launcher = join(git.root, 'launcher');
+    git.git(git.work, 'worktree', 'add', '--quiet', '--detach', launcher, parentHash);
+    // Point origin to the canonical GitHub URL; a thin offline wrapper redirects only fetch/push to `git.bare`.
+    git.git(git.work, 'remote', 'set-url', 'origin', `https://github.com/${REPO}.git`);
+    const gitProgram = join(home, 'git-offline');
+    writeFileSync(
+      gitProgram,
+      `#!/bin/sh\nfor arg in "$@"; do\n  case "$arg" in\n    fetch|push)\n      exec git -c "url.${git.bare}.insteadOf=https://github.com/${REPO}.git" "$@"\n      ;;\n  esac\ndone\nexec git "$@"\n`,
+      { mode: 0o755 },
+    );
+    // Temporary initial commit for h1 so targetOf(command) has a hash for fake-gate, then re-bound with receipt.
     git.commitWith(commit, parent, { file: { path: 'steps/step/record.json', text: stepRecordText() } });
     // The runs of the forge carry the display name the committed target asks for: the push entry of the gate.
     const committed = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
       requires: { ci: { workflow: string } };
     };
     const gh = ghForge(this, committed.requires.ci.workflow);
-    gh.hasRun(git.hashOf(commit), {
-      id: 42,
-      completed: true,
-      jobs: [
-        'gate-linux',
-        'gate-macos',
-        'gate-linux-cucumber-1',
-        'gate-linux-cucumber-2',
-        'gate-linux-plan',
-        // The lanes this run planned: the delivery takes however many the run holds.
-        ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
-          'gate-linux-lane-' + lane + ' / mutation',
-          'gate-linux-lane-' + lane + ' / replay',
-        ]),
-      ].map((name) => ({ name, conclusion: 'success', hadRunner: true, failedStep: false })),
-    });
-    // What the forge sees of the work branch once the delivery pushed it.
-    gh.hasBranch('deliver/step', git.hashOf(commit));
-    const home = temporaryDirectory(this);
-    // The launcher: another checkout of the same repository, at the destination, which commits the description.
-    const launcher = join(git.root, 'launcher');
-    git.git(git.work, 'worktree', 'add', '--quiet', '--detach', launcher, git.hashOf(parent));
     const runtime = gateRuntime(this);
     const runtimeRoot = runtime.root;
     const command: Command = {
@@ -166,13 +280,24 @@ Given(
       gateDestination: true,
       config: join(home, 'deliver.json'),
       launcher,
+      authority,
+      gitProgram,
+      record: stepRecord(),
+      admittedTargetSha: '',
       targetChanges: [],
       stdout: '',
       stderr: '',
     };
+    writeFileSync(
+      join(home, 'run-gate.mjs'),
+      `import { readFileSync } from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nconst [mode, code, dest] = process.argv.slice(2);\nconst sha = mode === 'head' ? readFileSync(${JSON.stringify(join(home, 'gate-hash'))}, 'utf8').trim() : 'none';\nconst r = spawnSync(process.execPath, [${JSON.stringify(FAKE_GATE)}, 'publish', sha, code, dest], { stdio: 'inherit' });\nprocess.exitCode = r.status ?? 1;\n`,
+    );
     this.state['command'] = command;
     writeFileSync(command.config, readFileSync(COMMITTED));
     writeTarget(command);
+    const targetPath = realpathSync(join(launcher, TARGET));
+    const targetBytes = readFileSync(targetPath);
+    rebindReceiptTarget(command, targetPath, targetBytes);
   },
 );
 
@@ -315,6 +440,7 @@ Given(
     mkdirSync(command.launcher);
     command.git.git(command.launcher, 'init', '--quiet');
     commitTarget(command, description);
+    rebindReceiptTarget(command, join(realpathSync(command.launcher), TARGET), Buffer.from(description));
   },
 );
 
@@ -323,6 +449,7 @@ Given('the delivery command runs from a launcher whose repository has no commit'
   command.launcher = join(command.git.root, 'unborn');
   mkdirSync(command.launcher);
   command.git.git(command.launcher, 'init', '--quiet');
+  rebindReceiptTarget(command, join(realpathSync(command.launcher), TARGET), Buffer.from('{}'));
 });
 
 Given(
@@ -340,6 +467,7 @@ Given(
     }
     git.commitEverything();
     command.launcher = unpacked;
+    rebindReceiptTarget(command, join(realpathSync(command.launcher), TARGET), Buffer.from(description));
   },
 );
 
@@ -370,7 +498,44 @@ Given(
 );
 
 Given('the delivery command runs from a launcher that is in no repository', function () {
-  commandOf(this).launcher = temporaryDirectory(this);
+  const command = commandOf(this);
+  command.launcher = temporaryDirectory(this);
+  rebindReceiptTarget(command, join(realpathSync(command.launcher), TARGET), Buffer.from('{}'));
+});
+
+Given(
+  'the admission receipt of the delivery command points to an external host target with gate {string}',
+  function (gateMode: string) {
+    const command = commandOf(this);
+    const external = join(command.home, 'external-target.json');
+    const raw = {
+      description: 'External host target.',
+      repository: REPO,
+      remote: 'origin',
+      destination: 'main',
+      workPrefix: 'deliver/',
+      pullRequestTitle: 'Deliver the step ${name}',
+      trialPrefix: 'sentinel/gate-1a-',
+      requires: {
+        step: { outcome: 'passed', checks: 'none' },
+        gate: gateMode === 'declared' ? { command: ['npm', 'run', 'gate'] } : 'none',
+        ci: 'none',
+      },
+      appendOnly: [],
+    };
+    const bytes = Buffer.from(JSON.stringify(raw));
+    writeFileSync(external, bytes);
+    rebindReceiptTarget(command, realpathSync(external), bytes);
+  },
+);
+
+Given('the remote of the delivery command points to {string}', function (url: string) {
+  const { git, work } = commandOf(this).git;
+  git(work, 'remote', 'set-url', 'origin', url);
+});
+
+Given('the scripted forge of the delivery command reports canonical name {string}', function (name: string) {
+  commandOf(this).gh.answers('repo', '', { stdout: JSON.stringify({ full_name: name }) });
 });
 
 Given('the descriptive file of the delivery command holds {string}', function (text: string) {
@@ -398,12 +563,13 @@ async function run(world: DeliverWorld, argv: string, from: 'launcher' | 'worktr
     },
     stdout: { write: (text: string) => void (out.stdout += text) },
     stderr: { write: (text: string) => void (out.stderr += text) },
-    git: 'git',
+    git: command.gitProgram,
     gh: { program: command.gh.program, prefix: command.gh.prefix },
     // A timer that fires at once: the polls are not waited for.
     setTimer: (handler) => handler(),
     config: command.config,
     launcher: { root: command.launcher, target: TARGET },
+    authorityRoot: command.authority,
   };
   command.code = await runDeliver(dependencies);
   command.stdout = out.stdout;
@@ -459,15 +625,32 @@ const delivered = (command: Command): Delivered => ({
 /** The SHA-256 of the body of the pull request of the commit `h1`. */
 const bodyOf = (command: Command): string =>
   createHash('sha256')
-    .update(pullRequestBody(stepRecord(), delivered(command)))
+    .update(pullRequestBody(command.record, delivered(command)))
     .digest('hex');
 
-/** The two hashes of the scenario by their names, and the SHA-256 of the body of its pull request as `BODY`. */
-const named = (command: Command, text: string): string =>
-  ['h1', 'p0'].reduce(
+/** The SHA-256 of the target description currently committed in the launcher. */
+const appliedTargetShaOf = (command: Command): string => {
+  const path = join(command.launcher, TARGET);
+  return existsSync(path) ? createHash('sha256').update(readFileSync(path)).digest('hex') : '';
+};
+
+/** The two hashes of the scenario by their names, and the SHA-256 of the body and target descriptions. */
+const named = (command: Command, text: string): string => {
+  const applied = appliedTargetShaOf(command);
+  let replaced = text;
+  if (applied === command.admittedTargetSha && applied !== '') {
+    replaced = replaced.replaceAll(applied, 'TARGET_SHA');
+  } else {
+    if (command.admittedTargetSha !== '') {
+      replaced = replaced.replaceAll(command.admittedTargetSha, 'ADMITTED_SHA');
+    }
+    if (applied !== '') replaced = replaced.replaceAll(applied, 'APPLIED_SHA');
+  }
+  return ['h1', 'p0'].reduce(
     (shown, label) => shown.replaceAll(command.git.hashOf(label), label),
-    text.replaceAll(bodyOf(command), 'BODY'),
+    replaced.replaceAll(bodyOf(command), 'BODY'),
   );
+};
 
 Then('the delivery command exited {int}', function (code: number) {
   assert.equal(commandOf(this).code, code);
@@ -535,7 +718,7 @@ Then(
       argv.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
     assert.deepEqual(
       [field('head'), field('base'), field('title'), field('body')],
-      [head, base, title, pullRequestBody(stepRecord(), delivered(command))],
+      [head, base, title, pullRequestBody(command.record, delivered(command))],
     );
   },
 );
@@ -715,7 +898,7 @@ When(
     const command = commandOf(this);
     const finished = runToEnd(
       'git',
-      ['push', '--quiet', 'origin', 'HEAD:refs/heads/witness'],
+      ['push', '--quiet', command.git.bare, 'HEAD:refs/heads/witness'],
       command.git.work,
       command.environment,
     );

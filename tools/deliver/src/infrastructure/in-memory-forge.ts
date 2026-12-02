@@ -40,6 +40,8 @@ export class InMemoryForge implements Forge {
   refusing: 'refused' | 'merged' | undefined;
   /** Fault injection: the forge shows the head at another commit for that many more reads, as GitHub does after a push. */
   staleReads = 0;
+  /** The canonical `owner/name` the forge reports for this repository; undefined when unknown or inaccessible. */
+  canonical: string | undefined;
 
   /**
    * `repository` (`owner/name`) is in the address of each pull request. `remote` is where the forge sees each branch:
@@ -49,7 +51,14 @@ export class InMemoryForge implements Forge {
     private readonly journal: Journal,
     private readonly repository: string,
     readonly remote: Map<string, string> = new Map(),
-  ) {}
+  ) {
+    this.canonical = repository;
+  }
+
+  canonicalName(): string | undefined {
+    this.journal.record('canonicalName');
+    return this.canonical;
+  }
 
   /** What `run` answers for the push of a commit to a branch, in turn. */
   script(hash: string, branch: string, runs: (CiRun | undefined)[]): void {

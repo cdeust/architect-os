@@ -187,3 +187,6 @@ Feature: The Step admission receipt binds the approved work and its launcher
       | no rubric                        |
       | another rubric                   |
       | a rubric for a review without one |
+
+  Scenario: A receipt without a delivery target is refused by Step
+    Then Step admission refuses a receipt without a delivery target

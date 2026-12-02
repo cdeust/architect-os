@@ -85,7 +85,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed example of a third-party target description is loaded, as read on the host
       Then the target description is accepted
       And the accepted target description asks for a pull request on "example-owner/example-repository" to "main" from a branch under "aos/", titled "Step ${name}", by the remote "origin"
-      And the accepted target description requires, written out, '{"step":{"checks":["test"]},"gate":"none","ci":"none"}'
+      And the accepted target description requires, written out, '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none"}'
       And the accepted target description keeps no append-only file
       And the committed example names the section of its design
 

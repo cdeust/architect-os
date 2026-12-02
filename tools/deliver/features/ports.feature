@@ -1150,3 +1150,70 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | pull                                                                                   | text                                                                                                                   |
         | none                                                                                   | "published":[]}                                                                                                        |
         | {"number":3,"url":"https://github.com/owner/name/pull/3","created":false,"body":"b"} | "published":[],"pullRequest":{"number":3,"url":"https://github.com/owner/name/pull/3","created":false,"body":"b"}} |
+
+  Rule: Repository.parents and Repository.pushAddresses
+
+    Scenario Outline: parents of a root commit and a child commit (<adapter>)
+      Given a delivery repository of the <adapter> adapter
+      And the delivery repository holds the commit "p0"
+      And the delivery repository holds the commit "h1" after "p0"
+      Then the delivery parents of "p0" are ""
+      And the delivery parents of "h1" are "p0"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | git       |
+
+    Scenario Outline: push addresses of the remote (<adapter>)
+      Given a delivery repository of the <adapter> adapter
+      And the delivery remote push addresses of the port are "<addresses>"
+      Then the delivery repository reports push addresses "<addresses>"
+
+      Examples:
+        | adapter   | addresses                                                                         |
+        | in-memory | https://github.com/cdeust/architect-os.git                                        |
+        | git       | https://github.com/cdeust/architect-os.git                                        |
+        | in-memory | https://github.com/cdeust/architect-os.git, ssh://git@github.com/cdeust/other.git |
+        | git       | https://github.com/cdeust/architect-os.git, ssh://git@github.com/cdeust/other.git |
+        | in-memory |                                                                                   |
+        | git       |                                                                                   |
+
+  Rule: Forge.canonicalName
+
+    Scenario Outline: canonical name of the repository (<adapter>, <name>)
+      Given a delivery forge of the <adapter> adapter
+      And the delivery forge reports canonical repository name "<name>"
+      Then the delivery forge canonical name is "<name>"
+
+      Examples:
+        | adapter   | name                |
+        | in-memory | cdeust/architect-os |
+        | gh        | cdeust/architect-os |
+        | in-memory | Cdeust/architect-os |
+        | gh        | Cdeust/architect-os |
+        | in-memory | none                |
+        | gh        | none                |
+
+  Rule: Admissions
+
+    Scenario Outline: a sealed admission receipt is returned for its step and absent for another (<adapter>)
+      Given a delivery admissions authority of the <adapter> adapter
+      When a sealed admission receipt for "step" is stored
+      Then the delivery admissions authority returns that receipt for "step"
+      And the delivery admissions authority returns no receipt for "other"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | file      |
+
+    Scenario Outline: an unsealed or missing admission receipt is refused (<adapter>)
+      Given a delivery admissions authority of the <adapter> adapter
+      When an unsealed admission receipt for "step" is stored
+      Then the delivery admissions authority returns no receipt for "step"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | file      |

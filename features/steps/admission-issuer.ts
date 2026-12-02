@@ -191,6 +191,32 @@ function scenarioIssuers(world: ArchitectWorld): AdmissionIssuers {
   };
 }
 
+function scenarioTarget(world: ArchitectWorld): string {
+  const sources = world.state['planSources'] as PlanSources;
+  const path = join(sources.root, 'target.json');
+  if (!existsSync(path)) {
+    writeFileSync(
+      path,
+      JSON.stringify({
+        description: 'Integration scenario delivery target.',
+        repository: 'cdeust/architect-os',
+        remote: 'origin',
+        destination: 'main',
+        workPrefix: 'deliver/',
+        pullRequestTitle: 'Deliver the step ${name}',
+        trialPrefix: 'sentinel/gate-1a-',
+        requires: {
+          step: { outcome: 'passed', checks: 'none' },
+          gate: 'none',
+          ci: 'none',
+        },
+        appendOnly: [],
+      }),
+    );
+  }
+  return path;
+}
+
 /**
  * `npm run admit` with the arguments `form` makes of the materialized Plan (its four sources, where the operator's
  * specimens file goes, its folder) and of a clean linked worktree, under the home of the scenario: what it printed and
@@ -198,12 +224,19 @@ function scenarioIssuers(world: ArchitectWorld): AdmissionIssuers {
  */
 function runEntry(
   world: ArchitectWorld,
-  form: (plan: readonly string[], specimens: string, folder: string, worktree: string) => string[],
+  form: (
+    plan: readonly string[],
+    specimens: string,
+    folder: string,
+    worktree: string,
+    target: string,
+  ) => string[],
 ): AdmitRun {
   const sources = world.state['planSources'] as PlanSources;
   const folder = world.state['planFolder'] as string;
   const { worktree } = repoOf(world);
   const home = scenarioHome(world);
+  const target = scenarioTarget(world);
   const plan = [sources.define, sources.proposal, sources.policy, sources.decision];
   let out = '';
   let err = '';
@@ -212,7 +245,7 @@ function runEntry(
       argv: [
         process.execPath,
         'admit',
-        ...form(plan, join(sources.root, 'specimens.json'), folder, worktree),
+        ...form(plan, join(sources.root, 'specimens.json'), folder, worktree, target),
       ],
       stdout: { write: (text) => (out += text) },
       stderr: { write: (text) => (err += text) },
@@ -238,9 +271,9 @@ function heldProof(world: ArchitectWorld, specimens = heldBuild(world).specimens
  * redirection of `npm run admit -- proof` kept, or what an attack declares.
  */
 function admit(world: ArchitectWorld, saved: string): AdmitRun {
-  return runEntry(world, (plan, specimens, folder, worktree) => {
+  return runEntry(world, (plan, specimens, folder, worktree, target) => {
     writeFileSync(specimens, saved);
-    return [...plan, specimens, folder, worktree];
+    return [...plan, specimens, folder, worktree, target];
   });
 }
 
@@ -303,9 +336,16 @@ function unrecordedDate(world: ArchitectWorld): void {
  * two readings of everything it could have written.
  */
 function prove(world: ArchitectWorld): ProofRun {
+  scenarioTarget(world);
   unrecordedDate(world);
   const before = writable(world);
-  const run = runEntry(world, (plan, _specimens, folder, worktree) => ['proof', ...plan, folder, worktree]);
+  const run = runEntry(world, (plan, _specimens, folder, worktree, target) => [
+    'proof',
+    ...plan,
+    folder,
+    worktree,
+    target,
+  ]);
   return { ...run, before, after: writable(world) };
 }
 

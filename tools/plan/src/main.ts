@@ -78,7 +78,7 @@ export function runPlan(proc: PlanProcess): number {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
+  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
 
 /** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
 function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
@@ -94,7 +94,8 @@ function approvedPlan(define: string, proposal: string, policy: string, decision
 
 /** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
 function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
-  const [define, proposal, policy, decision, specimens, folder, worktree] = args as [
+  const [define, proposal, policy, decision, specimens, folder, worktree, target] = args as [
+    string,
     string,
     string,
     string,
@@ -115,6 +116,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
     specimens: declared,
     folder: admissionFolder(folder, plan.manifest.step),
     worktree,
+    target,
   });
   return { status: 'issued', step: plan.manifest.step, ...issued };
 }
@@ -124,7 +126,8 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
  * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
  */
 function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
-  const [define, proposal, policy, decision, folder, worktree] = args as [
+  const [define, proposal, policy, decision, folder, worktree, target] = args as [
+    string,
     string,
     string,
     string,
@@ -133,7 +136,7 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
     string,
   ];
   const plan = approvedPlan(define, proposal, policy, decision);
-  return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree });
+  return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
 }
 
 /**
@@ -151,7 +154,7 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
     return code;
   };
   const specimen = args.length === 2 && args[0] === 'specimen';
-  if (!(specimen || args.length === 7) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  if (!(specimen || args.length === 8) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
   try {
     const printed = specimen
       ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }

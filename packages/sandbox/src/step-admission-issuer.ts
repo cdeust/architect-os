@@ -20,9 +20,12 @@ import {
   unlinkSync,
   writeSync,
 } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PKG } from './code-tool.js';
+import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
+import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
@@ -39,6 +42,7 @@ import {
   parseStepAdmissionPayload,
   specimensAttest,
   stepAdmissionAuthority,
+  type AdmittedTarget,
   type ReviewIndependence,
   type StepAdmissionAuthority,
   type Specimens,
@@ -81,6 +85,8 @@ export interface ProofRequest {
   readonly folder: string;
   /** La racine du worktree lié où l'étape tournera, chemin canonique. */
   readonly worktree: string;
+  /** Le chemin absolu de la description de la cible de livraison, hors du worktree. */
+  readonly target: string;
 }
 
 export interface AdmissionRequest extends ProofRequest {
@@ -109,6 +115,28 @@ export interface AdmissionHost {
   /** Le répertoire d'autorité, celui où `readStepAdmission` cherche le reçu. */
   readonly authority: () => string;
   readonly uid: () => number | undefined;
+  /** La description de cible commitée du lanceur, si présente et inchangée sur disque. */
+  readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
+}
+
+const LAUNCHER_TARGET_RELATIVE = 'tools/deliver/targets/architect-os.json';
+
+function committedLauncherTarget(launcherRoot: string): { path: string; bytes: Buffer } | undefined {
+  try {
+    const checkout = realpathSync(resolve(launcherRoot, '..', '..'));
+    const path = join(checkout, LAUNCHER_TARGET_RELATIVE);
+    if (realpathSync(path) !== path) return undefined;
+    const disk = readFileSync(path);
+    const result = spawnSync(
+      'git',
+      [...closedGitOptions(), 'cat-file', 'blob', `HEAD:${LAUNCHER_TARGET_RELATIVE}`],
+      { cwd: checkout, env: machineIndependentGitEnvironment(), encoding: 'buffer' },
+    );
+    if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) return undefined;
+    return disk.equals(result.stdout) ? { path, bytes: result.stdout } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** L'hôte de production, sur le lanceur de `root` (`packages/sandbox` de ce checkout par défaut). */
@@ -121,6 +149,7 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
     fingerprint: (worktree) => fingerprintTree(worktree),
     authority: stepAdmissionAuthority,
     uid: () => process.getuid?.(),
+    launcherTarget: () => committedLauncherTarget(root),
   };
 }
 
@@ -323,15 +352,80 @@ function seal(value: unknown): StepAdmissionAuthority {
 }
 
 /**
- * Ce que l'émetteur vérifie d'une étape avant de comparer, de sceller ou d'écrire : le sujet que Step jugera, et la
- * preuve de spécimens dérivée pour ses rôles. Une seule fonction pour l'émission et pour la lecture de la preuve
- * (`proveStepSpecimens`) : ce que l'opérateur lit est ce à quoi son fichier sera comparé. Lève un `AdmissionRefusal`
- * nommé au premier écart ; ne lit ni ne crée le répertoire d'autorité.
+ * Valide la description de cible de livraison : chemin absolu, fichier ordinaire hors du worktree, UTF-8 et JSON
+ * valides, accepté par le schéma (seul le fichier commité du lanceur peut déclarer une porte), et chaque contrôle
+ * d'étape exigé par la cible existe dans le fichier de l'étape.
+ */
+function verifiedTarget(
+  targetPath: string,
+  worktreeRoot: string,
+  step: StepFile,
+  host: AdmissionHost,
+): AdmittedTarget {
+  if (!isAbsolute(targetPath)) return refuse('ADMIT_TARGET_INVALID');
+  let realTarget: string;
+  try {
+    realTarget = realpathSync(targetPath);
+    if (!lstatSync(realTarget).isFile()) return refuse('ADMIT_TARGET_INVALID');
+  } catch {
+    return refuse('ADMIT_TARGET_INVALID');
+  }
+  if (!relative(worktreeRoot, realTarget).startsWith('..' + sep)) {
+    return refuse('ADMIT_TARGET_INSIDE_WORKTREE');
+  }
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(realTarget);
+  } catch {
+    return refuse('ADMIT_TARGET_INVALID');
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return refuse('ADMIT_TARGET_INVALID');
+  }
+  const launcher = host.launcherTarget?.();
+  const isLauncherTarget =
+    launcher !== undefined && realTarget === launcher.path && bytes.equals(launcher.bytes);
+  const parsed = isLauncherTarget
+    ? parseLauncherTargetForAdmission(raw)
+    : (() => {
+        const hostParsed = parseDeliveryTarget(raw);
+        if (!hostParsed.ok) return hostParsed;
+        return {
+          ok: true as const,
+          target: {
+            repository: hostParsed.target.repository,
+            destination: hostParsed.target.destination,
+            checks: hostParsed.target.requires.step.checks,
+          },
+        };
+      })();
+  if (!parsed.ok) return refuse('ADMIT_TARGET_INVALID');
+  const { repository, destination, checks } = parsed.target;
+  if (checks !== 'none') {
+    const available = new Set(step.checks.map((check) => check.name));
+    if (!checks.every((name) => available.has(name))) return refuse('ADMIT_TARGET_CHECKS_MISSING');
+  }
+  return {
+    path: realTarget,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    repository,
+    destination,
+  };
+}
+
+/**
+ * Ce que l'émetteur vérifie d'une étape avant de comparer, de sceller ou d'écrire : le sujet que Step jugera, la cible
+ * de livraison liée et la preuve de spécimens dérivée pour ses rôles. Une seule fonction pour l'émission et pour la
+ * lecture de la preuve (`proveStepSpecimens`) : ce que l'opérateur lit est ce à quoi son fichier sera comparé. Lève un
+ * `AdmissionRefusal` nommé au premier écart ; ne lit ni ne crée le répertoire d'autorité.
  */
 function verifiedStep(
   request: ProofRequest,
   host: AdmissionHost,
-): { subject: StepAdmissionSubject; specimens: Specimens } {
+): { subject: StepAdmissionSubject; specimens: Specimens; target: AdmittedTarget } {
   const { plan } = request;
   const name = plan.manifest.step;
   // Le nom entre dans le nom du reçu : seul un nom que Step accepte, celui du dossier, y entre.
@@ -343,6 +437,7 @@ function verifiedStep(
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (!relative(root, realpathSync(host.launcherRoot)).startsWith('..' + sep))
     refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
+  const target = verifiedTarget(request.target, root, step, host);
   let launcher: Record<string, string> | undefined;
   try {
     launcher = launcherFiles(host.readLauncher, step);
@@ -364,7 +459,7 @@ function verifiedStep(
     define_review: plan.define.review,
     plan_review: plan.plan.review,
   };
-  return { subject, specimens: derivedSpecimens(subject, host) };
+  return { subject, specimens: derivedSpecimens(subject, host), target };
 }
 
 /**
@@ -397,7 +492,7 @@ export function issueStepAdmission(
   }
   if (!declared) return refuse('ADMIT_SPECIMENS_REQUIRED');
   const { plan } = request;
-  const { subject, specimens } = verifiedStep(request, host);
+  const { subject, specimens, target } = verifiedStep(request, host);
   if (!agrees(declared, specimens)) refuse('ADMIT_SPECIMENS_DISAGREE');
   const { name, worktree: root, tree, inputs, launcher } = subject;
   let receipt: StepAdmissionAuthority | undefined;
@@ -412,6 +507,7 @@ export function issueStepAdmission(
       define: plan.define,
       plan: plan.plan,
       specimens,
+      target,
     });
     // Le jugement même de Step, avant toute écriture : un reçu qu'il refuserait n'est pas émis.
     requireStepAdmission(receipt, subject);

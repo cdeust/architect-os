@@ -23,7 +23,7 @@ const base = (): Record<string, unknown> => ({
   pullRequestTitle: 'Deliver the step ${name}',
   trialPrefix: 'sentinel/gate-1a-',
   requires: {
-    step: { checks: 'none' },
+    step: { outcome: 'passed', checks: 'none' },
     gate: { command: ['npm', 'run', 'gate'] },
     ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
   },

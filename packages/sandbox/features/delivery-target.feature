@@ -418,9 +418,9 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
     Scenario: a description that requires nothing but an accepted pass says so three times
       Given a delivery target of the base form
       And the delivery target field "appendOnly" is set to '[]'
-      And the delivery target field "requires" is set to '{"step":{"checks":"none"},"gate":"none","ci":"none"}'
+      And the delivery target field "requires" is set to '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":"none"}'
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":"none","ci":"none"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":"none"}'
 
     Scenario Outline: the checks of the step, declared at the edge: <value>
       Given a delivery target of the base form
@@ -482,7 +482,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       Given a delivery target of the base form
       And the delivery target field "requires.ci" is set to '"none"'
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":"none"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":"none"}'
 
     Scenario Outline: a description that is no object, or whose requirements are none, is refused by the schema: <value>
       Given a delivery target that is the JSON value '<value>'
@@ -510,14 +510,14 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
     Scenario: the same description, recorded by the commit of the launcher, is accepted with its gate
       Given a delivery target of the base form
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
 
     Scenario: a description read on the host that writes none for its gate is accepted, and requires no gate
       Given a delivery target of the base form
       And the delivery target field "requires.gate" is set to '"none"'
       And the delivery target field "appendOnly" is set to '[]'
       When the delivery target is parsed as a description read on the host
-      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
 
     Scenario Outline: on the host, whatever the gate holds but none is refused by the same code: <value>
       Given a delivery target of the base form
@@ -555,3 +555,28 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       And the delivery target field "requires.gate" is set to '"none"'
       When the delivery target is parsed as a description read on the host
       Then the delivery target is refused with the reason "$.appendOnly append-only paths need the base a gate names"
+
+  Rule: requires.step.outcome is mandatory and is either "passed" or "any"
+
+    Scenario Outline: requires.step.outcome accepts "<value>"
+      Given a delivery target of the base form
+      And the delivery target field "requires.step.outcome" is set to '"<value>"'
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | value  |
+        | passed |
+        | any    |
+
+    Scenario: requires.step.outcome left out is refused
+      Given a delivery target of the base form
+      And the delivery target field "requires.step.outcome" is removed
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "$.requires.step.outcome"
+
+    Scenario: requires.step.outcome with another value is refused
+      Given a delivery target of the base form
+      And the delivery target field "requires.step.outcome" is set to '"refused"'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "$.requires.step.outcome"

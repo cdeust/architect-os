@@ -95,6 +95,19 @@ export class GitRepository implements Repository {
     return this.run(['rev-parse', '--verify', 'HEAD^{commit}']).out.toString().trim();
   }
 
+  parents(hash: string): readonly string[] {
+    return this.run(['rev-list', '--parents', '-n', '1', hash]).out.toString().trim().split(' ').slice(1);
+  }
+
+  pushAddresses(): readonly string[] {
+    const { status, out } = this.run(['remote', 'get-url', '--push', '--all', this.remote], 2);
+    if (status !== 0) return [];
+    return out
+      .toString()
+      .split('\n')
+      .filter((line) => line.length > 0);
+  }
+
   fetch(): void {
     // A `.gitmodules` of the tree can ask git to fetch inside a nested repository, with its own configuration.
     this.run(['fetch', '--quiet', '--prune', '--recurse-submodules=no', this.remote]);

@@ -44,7 +44,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the delivery command wrote on its standard error:
         """
@@ -71,7 +71,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the delivery command wrote on its standard error:
         """
@@ -91,7 +91,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the delivery command wrote on its standard error:
         """
@@ -108,7 +108,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"BODY"}}
         """
       And the scripted forge of the delivery command was asked for 1 new pull request
       And the remote of the delivery command holds "main" at the commit "p0"
@@ -161,7 +161,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"ready","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":[],"base":"p0"}
+        {"outcome":"ready","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":[],"base":"p0"}
         """
       And the delivery command wrote on its standard error:
         """
@@ -188,7 +188,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the remote of the delivery command holds "deliver/step" at the commit "h1"
       And the remote of the delivery command holds "main" at the commit "p0"
@@ -203,7 +203,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 1
       And the delivery command printed on its standard output:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
         """
       And the delivery command wrote on its standard error:
         """
@@ -221,7 +221,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 1
       And the delivery command printed on its standard output:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"le verdict de la porte ne nomme pas de destination"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"le verdict de la porte ne nomme pas de destination"}
         """
       And the remote of the delivery command has no branch "deliver/step"
       And the scripted forge of the delivery command was asked for 0 new pull requests
@@ -475,7 +475,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Given the process of the delivery command names a witness program as its GIT_SSH_COMMAND and its GIT_ASKPASS
       And the remote of the delivery command is an address that only ssh could reach
       When I run the delivery command with "step"
-      Then the delivery command exited 3
+      Then the delivery command exited 1
       And the witness program of the delivery command has not run
 
     Scenario: the same witness program is run by a git that is given those variables, so that the scenario above can fail
@@ -504,3 +504,43 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
     Scenario: cli.ts hands the process to the command
       When I start cli.ts of the delivery command with no argument
       Then cli.ts of the delivery command exited 2 and printed nothing on its standard output
+
+  Rule: target identity, external host target gate security, remote address and forge canonical name
+
+    Scenario: an external host target without a gate is delivered cleanly
+      Given the admission receipt of the delivery command points to an external host target with gate "none"
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the remote of the delivery command holds "deliver/step" at the commit "h1"
+
+    Scenario: an external host target declaring a gate is refused before any act
+      Given the admission receipt of the delivery command points to an external host target with gate "declared"
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the remote of the delivery command has no branch "deliver/step"
+      And the scripted forge of the delivery command was asked for 0 new pull requests
+
+    Scenario: a remote pointing to another repository is refused before any push
+      Given the remote of the delivery command points to "https://github.com/other/architect-os.git"
+      When I run the delivery command with "step"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: le distant ne désigne pas le dépôt de la cible
+        """
+      And the remote of the delivery command has no branch "deliver/step"
+      And the scripted forge of the delivery command was asked for 0 new pull requests
+
+    Scenario: a forge reporting another letter case for the repository is refused before any push
+      Given the scripted forge of the delivery command reports canonical name "Cdeust/architect-os"
+      When I run the delivery command with "step"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: la forge ne connaît pas le dépôt de la cible sous ce nom
+        """
+      And the remote of the delivery command has no branch "deliver/step"
+      And the scripted forge of the delivery command was asked for 0 new pull requests

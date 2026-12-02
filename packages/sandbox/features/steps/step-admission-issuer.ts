@@ -123,13 +123,38 @@ Given('an approved Step folder for a clean linked worktree with measured specime
   };
   const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
   const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
+  const target = join(root, 'target.json');
+  writeFileSync(
+    target,
+    JSON.stringify({
+      description: 'Fixture delivery target.',
+      repository: 'cdeust/architect-os',
+      remote: 'origin',
+      destination: 'main',
+      workPrefix: 'deliver/',
+      pullRequestTitle: 'Deliver the step ${name}',
+      trialPrefix: 'sentinel/gate-1a-',
+      requires: {
+        step: { outcome: 'passed', checks: 'none' },
+        gate: 'none',
+        ci: 'none',
+      },
+      appendOnly: [],
+    }),
+  );
   const held = heldSpecimens();
   this.state['issuance'] = {
     root,
     repo: join(repoRoot, 'repo'),
     worktree,
     authority,
-    request: { plan, specimens: provenProof(parseStepFile(step), held.specimens()), folder, worktree },
+    request: {
+      plan,
+      specimens: provenProof(parseStepFile(step), held.specimens()),
+      folder,
+      worktree,
+      target,
+    },
     host: {
       readLauncher,
       launcherRoot: PKG,
@@ -555,6 +580,47 @@ const changes: Record<string, (item: Issuance) => void> = {
       write.mock.restore();
       syncBuiltinESMExports();
     });
+  },
+  'a relative target path': (item) => {
+    Object.assign(item.request, { target: 'relative/target.json' });
+  },
+  'a missing target file': (item) => {
+    Object.assign(item.request, { target: join(item.root, 'missing-target.json') });
+  },
+  'a target file that is not JSON': (item) => {
+    writeFileSync(item.request.target, '{not-json');
+  },
+  'a host target declaring a gate': (item) => {
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.requires.gate = { command: ['npm', 'run', 'gate'] };
+    writeFileSync(item.request.target, JSON.stringify(raw));
+  },
+  'a target file inside the worktree': (item) => {
+    const inside = join(item.worktree, 'target-inside.json');
+    writeFileSync(inside, readFileSync(item.request.target));
+    commitAllInFixture(item.worktree, 'commit target inside worktree');
+    Object.assign(item.request, { target: inside });
+  },
+  'a target symlink pointing inside the worktree': (item) => {
+    const inside = join(item.worktree, 'target-linked.json');
+    writeFileSync(inside, readFileSync(item.request.target));
+    commitAllInFixture(item.worktree, 'commit linked target inside worktree');
+    const link = join(item.root, 'target-link.json');
+    symlinkSync(inside, link);
+    Object.assign(item.request, { target: link });
+  },
+  'a target requiring a check absent from the Step': (item) => {
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.requires.step.checks = ['nonexistent-check'];
+    writeFileSync(item.request.target, JSON.stringify(raw));
+  },
+  "the launcher's own committed target with a gate": (item) => {
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.requires.gate = { command: ['npm', 'run', 'gate'] };
+    const bytes = Buffer.from(JSON.stringify(raw));
+    writeFileSync(item.request.target, bytes);
+    const targetPath = realpathSync(item.request.target);
+    Object.assign(item.host, { launcherTarget: () => ({ path: targetPath, bytes }) });
   },
 };
 

@@ -113,6 +113,12 @@ export class GhForge implements Forge {
     private readonly host: HostEnvironment,
   ) {}
 
+  canonicalName(): string | undefined {
+    const answer = this.start('repository', [`repos/${this.repository}`], true);
+    if (answer.status !== 0) return undefined;
+    return this.parse('repository', answer.out, z.object({ full_name: z.string() })).full_name;
+  }
+
   run(
     hash: string,
     workflow: string,

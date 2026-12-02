@@ -243,6 +243,19 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a failed write and a failed cleanup                            | ADMIT_RECEIPT_WRITE_FAILED     |
       | a failed link                                                  | ADMIT_RECEIPT_WRITE_FAILED     |
       | a temporary name that outlives its link                        | ADMIT_RECEIPT_WRITE_FAILED     |
+      | a relative target path                                         | ADMIT_TARGET_INVALID           |
+      | a missing target file                                          | ADMIT_TARGET_INVALID           |
+      | a target file that is not JSON                                 | ADMIT_TARGET_INVALID           |
+      | a host target declaring a gate                                 | ADMIT_TARGET_INVALID           |
+      | a target file inside the worktree                              | ADMIT_TARGET_INSIDE_WORKTREE   |
+      | a target symlink pointing inside the worktree                  | ADMIT_TARGET_INSIDE_WORKTREE   |
+      | a target requiring a check absent from the Step                | ADMIT_TARGET_CHECKS_MISSING    |
+
+  Scenario: The launcher's own committed target description may declare a gate
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "the launcher's own committed target with a gate"
+    When the host issues the Step admission receipt
+    Then the Step authority reads the issued receipt and admits the exact subject
 
   Scenario Outline: The specimens of a launcher checkout count as committed only when git sees nothing else: <state>
     Given a launcher checkout whose specimens are committed

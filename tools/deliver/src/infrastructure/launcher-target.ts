@@ -10,6 +10,7 @@
 //
 // This file is the only one of production that may import the reading of a description that can declare a gate command
 // (.dependency-cruiser.cjs, `launcher-delivery-target-only-from-the-launcher-reader`).
+import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseLauncherDeliveryTarget } from '@architect-os/sandbox/launcher-delivery-target';
@@ -23,7 +24,7 @@ export interface Launcher {
   readonly target: string;
 }
 
-export type LoadedTarget = { ok: true; target: Target } | { ok: false; reason: string };
+export type LoadedTarget = { ok: true; target: Target; sha256: string } | { ok: false; reason: string };
 
 /**
  * What git answers for a directory: the top of the checkout it is in, the directory of its repository, which its
@@ -111,5 +112,7 @@ export function launcherTarget(
     return { ok: false, reason: 'the target description cannot be read' };
   }
   const parsed = parseLauncherDeliveryTarget(raw);
-  return parsed.ok ? parsed : { ok: false, reason: `the target description is refused: ${parsed.reason}` };
+  return parsed.ok
+    ? { ok: true, target: parsed.target, sha256: createHash('sha256').update(recorded).digest('hex') }
+    : { ok: false, reason: `the target description is refused: ${parsed.reason}` };
 }

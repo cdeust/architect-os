@@ -67,6 +67,18 @@ function approval() {
   };
 }
 
+Then('Step admission refuses a receipt without a delivery target', function () {
+  const { original, receipt } = approval();
+  const payloadWithoutTarget = { ...receipt.payload } as Record<string, unknown>;
+  delete payloadWithoutTarget['target'];
+  const withoutTarget = {
+    version: 1,
+    approved_sha256: sha(JSON.stringify(payloadWithoutTarget)),
+    payload: payloadWithoutTarget,
+  };
+  assert.throws(() => requireStepAdmission(withoutTarget, original));
+});
+
 Then('the Step admission matches the approved tree, digests and role models', function () {
   const { original, receipt } = approval();
   let approved: string | undefined;

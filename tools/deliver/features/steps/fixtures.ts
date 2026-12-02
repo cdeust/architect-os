@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
+  AdmissionReceiptView,
+  Admissions,
   CiJob,
   CiRun,
   Clock,
@@ -31,6 +33,8 @@ export interface RepositoryFixture {
   commitFile(label: string, parent: string | undefined, path: string, text: string): void;
   /** A commit that records a symbolic link at the path, to the target. */
   commitLink(label: string, parent: string | undefined, path: string, target: string): void;
+  /** Sets the effective push addresses configured for the remote (empty removes the remote). */
+  setPushAddresses(addresses: readonly string[]): void;
   checkout(label: string): void;
   setRemote(branch: string, label: string): void;
   touchWorktree(): void;
@@ -60,8 +64,18 @@ export interface ForgeFixture {
   refusesPullRequests(): void;
   /** The forge answers every new pull request that the destination already holds every commit of the head. */
   answersMerged(): void;
+  /** Sets the canonical repository name the forge answers, or undefined when unknown. */
+  setCanonicalName(name: string | undefined): void;
   /** The reruns asked, as `rerun <id>`, in order. */
   reruns(): string[];
+}
+
+export interface AdmissionsFixture {
+  admissions: Admissions;
+  /** Adds a valid sealed receipt for `step` and returns its digest. */
+  addSealed(receipt: AdmissionReceiptView): string;
+  /** Adds a receipt whose seal does not match its payload and returns the claimed digest. */
+  addUnsealed(receipt: AdmissionReceiptView): string;
 }
 
 export interface ProgressFixture {

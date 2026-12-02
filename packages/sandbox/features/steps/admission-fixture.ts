@@ -100,6 +100,12 @@ export function admittedFixture(
             results: [{ ...caseInput, observed: expected }],
           }),
     })),
+    target: {
+      path: '/fixture/target.json',
+      sha256: hash('fixture target'),
+      repository: 'cdeust/architect-os',
+      destination: 'main',
+    },
   };
   return { version: 1, approved_sha256: hash(JSON.stringify(payload)), payload };
 }

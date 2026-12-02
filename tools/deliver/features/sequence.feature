@@ -33,8 +33,8 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
         isClean
         head
-        remoteHead deliver/step
         committedFile h1 steps/step/record.json
+        remoteHead deliver/step
         verdict
         gate
         verdict
@@ -51,7 +51,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
         """
       And the delivery log holds exactly the result
       And the delivery clock slept 0 seconds
@@ -90,7 +90,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -103,7 +103,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -142,7 +142,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
         """
       And the delivery log holds exactly the result
 
@@ -175,7 +175,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"ready","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0"}
+        {"outcome":"ready","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0"}
         """
       And the delivery log holds exactly the result
       And the delivery forge holds 0 pull requests, none a draft
@@ -252,6 +252,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery calls named "isAncestor, committedFile" are:
         """
+        committedFile h1 steps/step/record.json
         isAncestor x9 h1
         """
       And the delivery log holds no entry
@@ -273,7 +274,6 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Then the delivery stopped at the phase "préalables" because "enregistrement d'étape absent"
       And the delivery acts are:
         """
-        fetch
         """
       And the delivery log holds no entry
 
@@ -283,7 +283,6 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Then the delivery stopped at the phase "préalables" because "enregistrement d'étape refusé"
       And the delivery acts are:
         """
-        fetch
         """
       And the delivery log holds no entry
 
@@ -386,7 +385,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"published":[],"phase":"branche d'essai","reason":"push de la branche d'essai refusé"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"published":[],"phase":"branche d'essai","reason":"push de la branche d'essai refusé"}
         """
       And the delivery log holds exactly the result
 
@@ -481,7 +480,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Then the delivery stopped at the phase "porte" because "un fichier en ajout seul a changé ailleurs qu'à sa fin"
       And the delivery result is:
         """
-        {"outcome":"stopped","phase":"porte","reason":"un fichier en ajout seul a changé ailleurs qu'à sa fin","checks":"none declared","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"reused","published":[],"base":"p0"}
+        {"outcome":"stopped","phase":"porte","reason":"un fichier en ajout seul a changé ailleurs qu'à sa fin","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"reused","published":[],"base":"p0"}
         """
 
     Scenario: the first append-only file changed: the second is not read
@@ -552,7 +551,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
         """
       And the delivery log holds exactly the result
 
@@ -613,7 +612,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI rouge"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI rouge"}
         """
       And the delivery log holds exactly the result
 
@@ -651,7 +650,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
         """
       And the delivery clock slept 60 seconds
 
@@ -660,7 +659,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
         """
 
     Scenario: a CI that never answers within the polls
@@ -692,7 +691,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
         """
 
     Scenario: a CI with no run at all within the polls
@@ -701,7 +700,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":2},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":2},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
         """
 
     Scenario: a single poll allowed
@@ -772,7 +771,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
         """
 
     Scenario: no runner at the last permitted attempt: no rerun, stopped
@@ -802,7 +801,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"aucun runner après le nombre de tentatives permis"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"aucun runner après le nombre de tentatives permis"}
         """
 
     Scenario: no runner with a single attempt allowed: no rerun at all
@@ -872,7 +871,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":2,"polls":3},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":2,"polls":3},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
         """
 
     Scenario: no runner on the only poll: no rerun at all
@@ -886,7 +885,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0","phase":"CI","reason":"CI sans réponse"}
         """
 
     Scenario: the seconds between two polls are the ones of the file
@@ -941,7 +940,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0","phase":"publication","reason":"push refusé"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":[],"base":"p0","phase":"publication","reason":"push refusé"}
         """
 
     Scenario: a pull request the forge refuses: the trial branch kept, the work branch pushed
@@ -959,7 +958,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","phase":"publication","reason":"la forge a refusé la pull request"}
+        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","phase":"publication","reason":"la forge a refusé la pull request"}
         """
       And the delivery log holds exactly the result
 
@@ -1059,7 +1058,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"b5d17c41991a8ddd531e1250bbcd4b456e3e7a533d3dc4866be3c31bf78401f0"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"2482ffc9ad14d9f21fc1f76d55e33aa1262a45f31a0b240aa5c5c751e51c58c3"}}
         """
       And the delivery log holds exactly the result
       And the delivery pull request was asked from "deliver/step" to "main" with the title "Deliver the step step" and the body of the record
@@ -1091,7 +1090,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1b71b355492942f9b8f53dc87e6a9337e43c68b7d2156094b1030e26ae55de61"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"b451c9479161ba5e6b3606872cdc4faa428402f8aeabb0c26500191b4776abd0"}}
         """
 
     Scenario: a target that declares neither: the record alone is required, the work branch is pushed and the pull request opened
@@ -1113,7 +1112,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"804572aa6c566a98398f76e54224f40db791e10dea1163210ba52c8f2f2707ed"}}
+        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"2155c2f0a34f821b898a9efea01374552bd69f3d4a1fe4ea84a32d3956ac492a"}}
         """
       And the delivery log holds exactly the result
 
@@ -1128,7 +1127,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"ready","hash":"h1","checks":"none declared","ci":"none declared","gate":"none declared","published":[]}
+        {"outcome":"ready","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","ci":"none declared","gate":"none declared","published":[]}
         """
 
     Scenario: until the CI, with no CI but a gate: the gate judges, nothing is pushed
@@ -1142,7 +1141,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"ready","hash":"h1","checks":"none declared","ci":"none declared","gate":"ran","published":[],"base":"p0"}
+        {"outcome":"ready","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","ci":"none declared","gate":"ran","published":[],"base":"p0"}
         """
 
     Scenario: a red gate of a target without CI: stopped at the gate, and no branch was ever pushed
@@ -1174,13 +1173,13 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         | test, build | build passed, test passed            | delivered |
 
     Scenario Outline: a required check that <fault> stops the delivery before any act
-      Given the delivery target requires the checks "<required>" of the step
+      Given the delivery target requires the step outcome "any"
+      And the delivery target requires the checks "<required>" of the step
       And the record of the step holds the checks "<recorded>"
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "préalables" because "un contrôle exigé manque ou n'a pas passé"
       And the delivery acts are:
         """
-        fetch
         """
       And the delivery log holds no entry
 
@@ -1192,10 +1191,143 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         | is missing beside another that passed  | test, build | test passed                  |
         | has only a namesake by prefix          | test        | test-unit passed             |
 
-    Scenario: a target that requires no check of the step reads none: a record with a failed check is delivered as before
-      Given the record of the step holds the checks "test failed"
+    Scenario: a target that requires no check of the step and allows any outcome delivers a refused pass
+      Given the delivery target requires the step outcome "any"
+      And the record of the step holds the checks "test failed"
       When I deliver "step" until "end"
       Then the delivery outcome is "delivered"
+
+  Rule: record outcome, pass-commit binding, admission receipt, remote address and forge canonical name
+
+    Scenario: a refused pass stops before any push when the target requires outcome passed
+      Given the record of the step has outcome "refused"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "l'étape n'a pas l'issue exigée"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+    Scenario: a record that names no admission receipt stops before any push
+      Given the record of the step names no admission receipt
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "l'enregistrement ne nomme pas de reçu d'admission"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+    Scenario: a missing admission receipt stops before any push
+      Given the admission receipt is absent
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "reçu d'admission absent ou refusé"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+    Scenario Outline: an admission receipt whose worktree does not match the record stops before any push: <case>
+      Given the admission receipt names commit "<commit>" and tree "<tree>"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "le reçu d'admission n'est pas celui de cet enregistrement"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+      Examples:
+        | case            | commit | tree                                     |
+        | another commit  | p1     | d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0 |
+        | another tree    | p0     | e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0 |
+
+    Scenario: a commit with no parent is not the pass commit of its record
+      Given the delivery commit has no parent
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "l'enregistrement n'est pas celui de ce commit"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+    Scenario: a commit whose first parent is not record.tree.commit stops before any push
+      Given the delivery commit parent is "p1"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "l'enregistrement n'est pas celui de ce commit"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+    Scenario Outline: a target whose identity differs from the admission receipt stops before any push: <case>
+      Given the admission receipt names target repository "<repository>" and destination "<destination>"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "la cible n'est pas celle du reçu d'admission"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+      Examples:
+        | case                | repository          | destination |
+        | another repository  | other/architect-os  | main        |
+        | another destination | cdeust/architect-os | release     |
+
+    Scenario: target bytes changed after admission while identity matches is recorded, not refused
+      Given the applied target description has a different digest
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery entry records that requirements changed after admission
+
+    Scenario Outline: accepted GitHub push address forms: <address>
+      Given the delivery remote push addresses are "<address>"
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+
+      Examples:
+        | address                                       |
+        | https://github.com/cdeust/architect-os        |
+        | https://github.com/cdeust/architect-os.git    |
+        | git@github.com:cdeust/architect-os            |
+        | git@github.com:cdeust/architect-os.git        |
+        | ssh://git@github.com/cdeust/architect-os      |
+        | ssh://git@github.com/cdeust/architect-os.git  |
+
+    Scenario Outline: a remote push address that does not denote the target stops before any push: <case>
+      Given the delivery remote push addresses are "<addresses>"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "le distant ne désigne pas le dépôt de la cible"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+      Examples:
+        | case                  | addresses                                                                         |
+        | empty                 |                                                                                   |
+        | another repository    | https://github.com/other/architect-os.git                                         |
+        | wrong letter case     | https://github.com/Cdeust/architect-os.git                                        |
+        | another host          | https://gitlab.com/cdeust/architect-os.git                                        |
+        | local path            | /tmp/remote.git                                                                   |
+        | embedded credentials  | https://user:token@github.com/cdeust/architect-os.git                             |
+        | two addresses         | https://github.com/cdeust/architect-os.git, https://github.com/cdeust/architect-os.git |
+
+    Scenario: a forge that reports another letter case for the repository stops before any push
+      Given the forge reports canonical name "Cdeust/architect-os"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "la forge ne connaît pas le dépôt de la cible sous ce nom"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+    Scenario: a forge that does not know the repository stops before any push
+      Given the forge does not know the repository
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "la forge ne connaît pas le dépôt de la cible sous ce nom"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
 
   Rule: the doubles
 

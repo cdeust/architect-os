@@ -11,6 +11,8 @@ export interface StepRecordView {
   inputs: Readonly<Record<string, string>>;
   /** The departures the build declared: refused as a block (`valid` false), or each with the SHA-256 of its line. */
   claims?: { valid: boolean; given: readonly { id: string; sha256: string }[] } | undefined;
+  /** The SHA-256 digest of the Step admission receipt that authorized this run. */
+  admission_sha256?: string | undefined;
   launcher: Readonly<Record<string, string>>;
   checks: readonly { name: string; passed: boolean; stopped: boolean; durationSeconds: number }[];
   reviews: readonly {

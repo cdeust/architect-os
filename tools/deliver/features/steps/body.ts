@@ -22,7 +22,7 @@ interface Scene {
 
 /** What the delivery of a scenario required unless it says otherwise: no check of the step, a gate and a workflow. */
 const REQUIRED: Target['requires'] = {
-  step: { checks: 'none' },
+  step: { outcome: 'passed', checks: 'none' },
   gate: { command: ['npm', 'run', 'gate'] },
   ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
 };
