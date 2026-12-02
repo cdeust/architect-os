@@ -177,6 +177,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step file "build.measure.json" is:
       """
       {
+        "resultRead": true,
         "completed": true,
         "answers": 2,
         "turns": 9,
@@ -194,6 +195,10 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         "costByModel": {
           "claude-haiku-4-5": 0.0070908,
           "claude-sonnet-5-5": 0.07
+        },
+        "tokensByModel": {
+          "claude-haiku-4-5": null,
+          "claude-sonnet-5-5": null
         },
         "permissionDenials": 2,
         "ignoredLines": 1,
@@ -229,6 +234,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step file "review.quality.measure.json" is:
       """
       {
+        "resultRead": true,
         "completed": true,
         "answers": 3,
         "turns": 3,
@@ -244,6 +250,9 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         ],
         "costByModel": {
           "claude-opus-5-5": 0.25
+        },
+        "tokensByModel": {
+          "claude-opus-5-5": null
         },
         "permissionDenials": 0,
         "ignoredLines": 0,
@@ -419,6 +428,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step file "review.beta.measure.json" is:
       """
       {
+        "resultRead": true,
         "completed": true,
         "answers": 1,
         "turns": 3,
@@ -434,6 +444,9 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         ],
         "costByModel": {
           "claude-sonnet-5-5": 0.125
+        },
+        "tokensByModel": {
+          "claude-sonnet-5-5": null
         },
         "permissionDenials": 0,
         "ignoredLines": 0,
@@ -726,6 +739,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step file "scout.a.measure.json" is:
       """
       {
+        "resultRead": true,
         "completed": true,
         "answers": 1,
         "turns": 2,
@@ -741,6 +755,9 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         ],
         "costByModel": {
           "claude-haiku-5-5": 0.0625
+        },
+        "tokensByModel": {
+          "claude-haiku-5-5": null
         },
         "permissionDenials": 0,
         "ignoredLines": 0,
@@ -1185,6 +1202,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step file "build.measure.json" is:
       """
       {
+        "resultRead": true,
         "completed": false,
         "answers": 1,
         "turns": 4,
@@ -1200,6 +1218,9 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         ],
         "costByModel": {
           "claude-sonnet-5-5": 0.5
+        },
+        "tokensByModel": {
+          "claude-sonnet-5-5": null
         },
         "permissionDenials": 0,
         "ignoredLines": 0,
@@ -1226,6 +1247,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step file "build.measure.json" is:
       """
       {
+        "resultRead": true,
         "completed": true,
         "answers": 2,
         "turns": 9,
@@ -1243,6 +1265,10 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         "costByModel": {
           "claude-haiku-4-5": 0.0070908,
           "claude-sonnet-5-5": 0.07
+        },
+        "tokensByModel": {
+          "claude-haiku-4-5": null,
+          "claude-sonnet-5-5": null
         },
         "permissionDenials": 2,
         "ignoredLines": 1,
@@ -1268,11 +1294,12 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step file "build.measure.json" is:
       """
       {
+        "resultRead": false,
         "completed": false,
         "answers": 2,
         "turns": 0,
         "durationSeconds": 0,
-        "costUsd": 0,
+        "costUsd": null,
         "inputTokens": 0,
         "outputTokens": 0,
         "cacheReadTokens": 0,
@@ -1280,6 +1307,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         "cacheReadPerAnswer": 0,
         "models": [],
         "costByModel": {},
+        "tokensByModel": {},
         "permissionDenials": 0,
         "ignoredLines": 1,
         "exitCode": 0,
@@ -1288,8 +1316,10 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       """
       And the step stdout is the line:
       """
-      {"outcome":"refused","scouts":{},"build":{"completed":false,"exitCode":0,"stopped":false,"answers":2,"turns":0,"durationSeconds":0,"costUsd":0,"cacheReadPerAnswer":0,"costByModel":{}},"checks":{},"reviews":{},"costUsd":0,"costByModel":{},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
+      {"outcome":"refused","scouts":{},"build":{"completed":false,"exitCode":0,"stopped":false,"answers":2,"turns":0,"durationSeconds":0,"costUsd":null,"cacheReadPerAnswer":0,"costByModel":{}},"checks":{},"reviews":{},"costUsd":null,"costByModel":{},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
       """
+      And the published record field "sessions.0.costUsd" is null
+      And the published record is accepted by the schema
 
   Rule: native process completion determines whether Step can use a session result
 

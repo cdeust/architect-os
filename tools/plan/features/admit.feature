@@ -2,7 +2,9 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
   The issuing entry (journal, §125) re-derives the manifest from the three sources, requires a reviewed Plan, the
   operator's decision on that exact preview and a specimen proof, keeps the Step folder outside every checkout, then
   hands the evidence to the issuer of the sandbox package, which verifies the folder, the tree, the launcher and the
-  specimens before writing anything.
+  specimens before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
+  specimens file, goes through the same refusals, and prints the proof the issuer derives, which is that file: it asks
+  the issuer for no receipt.
 
   Background:
     Given a recorded delivery Plan input
@@ -38,6 +40,51 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     Then the issuer received the approved manifest, its approval and both independent reviews
     And admit prints the issued receipt
 
+  Scenario Outline: Every refusal of the proof form before the issuer is named and prints nothing: <change>
+    When the host runs admit proof with "<change>"
+    Then admit refuses with "<code>" before the issuer
+
+    Examples:
+      | change                          | code                         |
+      | an invalid Define               | ADMIT_INPUT_INVALID          |
+      | a missing policy                | ADMIT_INPUT_INVALID          |
+      | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
+      | no decision                     | ADMIT_NOT_APPROVED           |
+      | a decision that is not JSON     | ADMIT_NOT_APPROVED           |
+      | a decision for another preview  | ADMIT_NOT_APPROVED           |
+      | a rejected decision             | ADMIT_NOT_APPROVED           |
+      | a relative folder               | ADMIT_FOLDER_INVALID         |
+      | a folder of another name        | ADMIT_FOLDER_INVALID         |
+      | a non-normalized folder         | ADMIT_FOLDER_INVALID         |
+      | an absent folder                | ADMIT_FOLDER_INVALID         |
+      | a folder inside a checkout      | ADMIT_FOLDER_INVALID         |
+      | a folder linked into a checkout | ADMIT_FOLDER_INVALID         |
+
+  Scenario: admit proof asks the issuer for the proof of the approved Plan and for no receipt, and prints that proof alone
+    When the host runs admit proof with "measured specimens"
+    Then the issuer was asked for the proof of the approved manifest, its approval and both independent reviews, and for no receipt
+    And admit prints the proof alone, in one line that reads back as the specimens file
+
+  Scenario: The proof form reads no specimens file: one that is absent changes nothing
+    When the host runs admit proof with "no specimens"
+    Then admit prints the proof alone, in one line that reads back as the specimens file
+
+  Scenario: A refusal of the proof keeps its name and prints no proof
+    Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
+    When the host runs admit proof with "measured specimens"
+    Then admit exits with 2 and the diagnostic "ADMIT_SPECIMENS_NOT_HELD"
+
+  Scenario Outline: An unexpected failure of the proof prints no proof: <failure>
+    Given the issuer fails with "<failure>"
+    When the host runs admit proof with "measured specimens"
+    Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
+
+    Examples:
+      | failure            |
+      | an unnamed error   |
+      | a code with a tail |
+      | a thrown string    |
+
   Scenario: A refusal of the issuer keeps its name
     Given the issuer refuses with "ADMIT_TREE_DIRTY"
     When the host runs admit with "measured specimens"
@@ -70,6 +117,11 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | the specimen form with an empty specimen |
       | the specimen form with two specimens     |
       | two arguments of another form            |
+      | the proof form alone                     |
+      | the proof form with one input            |
+      | the proof form with five inputs          |
+      | the proof form with seven inputs         |
+      | the proof form with an empty input       |
 
   Scenario: admit specimen asks the issuer of the specimen receipt for that specimen alone, and prints its receipt
     When the host runs admit with "the specimen form"

@@ -53,6 +53,8 @@ Keep the runtime export for new shells. The runtime keeps private receipts, logs
 
 ## Configure your workflow
 
+For a new project, the [workstation guide](docs/workstation.md#prepare-a-project-for-step) shows how to install and prepare its local Step worktree in one command. The preview archive remains a Plan-only path.
+
 You only need the setup for the path you choose:
 
 - **Use the Claude Code plugin.** Run `/plugin install architect-os --marketplace cdeust/architect-os` inside Claude Code. Then run `/architect-os:verify /absolute/path/to/architect-os` to check your host. `/architect-os:plan-preview` stops before approval, without starting a Step. See the [plugin guide](docs/install-claude-code.md) for compatibility and the two-command install.
@@ -78,6 +80,7 @@ The gateway and the Step loop are separate paths. The gateway authenticates MCP 
 - [What is proven and how to replay it](docs/technical-reference.md#what-is-proven-and-how-to-replay-it), with links to the tests for the gate, sandbox and native builders.
 - [What comes next](docs/technical-reference.md#what-comes-next) and [what is not proven](docs/technical-reference.md#what-is-not-proven). In particular, a production Step with a patch chosen by the subscription model remains to be run; the first live prompt-specimen replays have run and hold. The Spec planning link (`npm run plan:spec`) is built on this side and was proven against Spec's unmerged S2 bundle with scripted model answers; the first real run, from a Spec-reviewed Plan on real sessions to a pull request, waits for Spec's S1 and S2 on Spec's `main` and a pinned Spec release.
 - [Operating and delivery](docs/technical-reference.md#operating-and-delivery-reference) and [CI setup](docs/infrastructure.md), including prerequisites and repository commands.
+- The cost of an accepted Step, every pass of its series included, and the share of each prompt read from the cache: `./aos -- npm run step:cost` computes them from the records the commit at HEAD holds in `steps/`, never the working directory (journal §148).
 - [Experiment journal](docs/design/journal.md), closed at its section 143, then [one file per section](docs/design/journal/), and [cost baseline](docs/technical-reference.md#cost-baseline-the-fixed-cost-of-a-sessions-context-on-short-fix-tasks).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

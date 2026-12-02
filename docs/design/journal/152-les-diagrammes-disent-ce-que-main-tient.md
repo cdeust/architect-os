@@ -1,4 +1,4 @@
-## 150. Les diagrammes disent ce que `main` tient, ni plus ni moins (1er décembre 2026)
+## 152. Les diagrammes disent ce que `main` tient, ni plus ni moins (1er décembre 2026)
 
 **D'où cela vient.** Le 1er décembre 2026, huit pull requests ont fusionné (#175, #179, #180, #182, #184, #185, #186, puis #183). Le propriétaire a regardé les diagrammes et y a vu la boucle au même stade que le matin. Chaque marque des diagrammes, du README, de la feuille de route (`docs/technical-reference.md`, « What comes next ») et de `docs/bricks.md` a été relue contre le code et les scénarios de `main` à `13d0fe5e`.
 

@@ -25,6 +25,7 @@ import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
+import { committedTree } from './committed-tree.js';
 import { PKG, processDependencies, srtOptions } from './code-tool.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { measureSession } from './measure.js';
@@ -1254,27 +1255,21 @@ export function specimenSources(root = PKG): SpecimenSources {
 
 /**
  * Les fichiers de `specimens/` que l'admission lit : ceux du commit `HEAD` du checkout du lanceur, pris dans son magasin
- * d'objets et jamais sur le disque. Une seule liste de l'arbre du commit (`ls-tree`), puis chaque blob par son
- * empreinte : rien de ce qui change sur le disque pendant l'admission, ni un fichier que git ne regarde plus
+ * d'objets et jamais sur le disque (`committedTree`, committed-tree.ts) : une seule liste de l'arbre du commit, puis les
+ * blobs en un seul lot. Rien de ce qui change sur le disque pendant l'admission, ni un fichier que git ne regarde plus
  * (`--assume-unchanged`, `--skip-worktree`), n'y entre. Seuls des fichiers ordinaires sont lus : un lien symbolique, un
- * sous-module ou un fichier de plus de 4 Mio (la borne d'une preuve, `EVIDENCE_MAX_BYTES`) lève, comme un texte qui
- * n'est pas de l'UTF-8 ou un dépôt absent. L'épinglage de Claude Code reste celui du verrou installé.
+ * sous-module ou un fichier de plus de 4 Mio (la borne d'une preuve, `EVIDENCE_MAX_BYTES`) lève avant la lecture d'un
+ * blob, comme un texte qui n'est pas de l'UTF-8 ou un dépôt absent. L'épinglage de Claude Code reste celui du verrou
+ * installé.
  */
 export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'readLauncher'> {
-  const files = new Map<string, string>();
-  // Une entrée par chemin : son mode, sa taille sans remplissage, son objet, une tabulation, son chemin. Un mode de
-  // fichier ordinaire n'est porté que par un blob : un lien (120000) et un sous-module (160000) sont refusés par lui.
-  const format = '--format=%(objectmode) %(objectsize) %(objectname)%x09%(path)';
-  const listing = git(root, ['ls-tree', '-r', '-z', format, 'HEAD', '--', 'specimens']);
-  for (const entry of listing.split('\0').filter((line) => line !== '')) {
-    const tab = entry.indexOf('\t');
-    const path = entry.slice(tab + 1);
-    const [mode, size, object] = entry.slice(0, tab).split(' ');
-    if (!(mode === '100644' || mode === '100755') || Number(size) > EVIDENCE_MAX_BYTES)
+  const tree = committedTree(root, ['specimens']);
+  for (const { path, regular, size } of tree.entries)
+    if (!regular || size > EVIDENCE_MAX_BYTES)
       throw new Error(`specimens: ${path} is not a file admission reads`);
-    const bytes = gitBytes(root, ['cat-file', 'blob', object!]);
-    files.set(path, new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  }
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const blobs = tree.bytes(tree.entries);
+  const files = new Map(tree.entries.map(({ path }, index) => [path, decoder.decode(blobs[index])]));
   const read = (path: string) => {
     const text = files.get(`specimens/${path}`);
     if (text === undefined) throw new Error(`specimens: ${path} is not committed`);
@@ -1292,7 +1287,8 @@ export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'rea
 /**
  * Les fichiers de `specimens/` sur le disque sont ceux du commit du checkout du lanceur : aucun changé, nouveau, ni
  * écarté par une règle d'exclusion. L'admission lit le commit (`committedSpecimenSources`) ; ce contrôle dit à
- * l'opérateur qu'il croit admettre autre chose que ce qui est commité. Faux hors d'un dépôt git, ou si git échoue.
+ * l'opérateur qu'il croit admettre autre chose que ce qui est commité. Faux hors d'un dépôt git, ou si git échoue. Il
+ * ne réécrit pas l'index du checkout du lanceur.
  */
 export function specimensCommitted(root = PKG): boolean {
   try {
@@ -1300,8 +1296,10 @@ export function specimensCommitted(root = PKG): boolean {
     // aucun dépôt imbriqué (`--ignore-submodules=all` sur la ligne de commande, comme chaque `status` de l'hôte, qu'un
     // `.gitmodules` de l'arbre ne change pas) : un sous-module enregistré est refusé par la lecture du commit, qui ne
     // lit que des fichiers ordinaires, et un dépôt imbriqué non suivi reste visible ici comme non suivi.
+    // `--no-optional-locks` (`git help git`), que cet appelant pose pour lui-même : un `status` réécrit sinon l'index
+    // dès qu'un fichier suivi a changé de date sans changer d'octets (journal §151).
     const status = ['status', '--porcelain', '--ignored=matching', '--ignore-submodules=all'];
-    return git(root, [...status, '--', 'specimens']) === '';
+    return git(root, ['--no-optional-locks', ...status, '--', 'specimens']) === '';
   } catch {
     return false;
   }

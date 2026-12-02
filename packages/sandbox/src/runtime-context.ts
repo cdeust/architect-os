@@ -70,7 +70,7 @@ export function hasAdmittedRun(env: Readonly<NodeJS.ProcessEnv>): boolean {
     if (binding !== [runStat.dev, runStat.ino, bytes.toString('base64url')].join(':')) return false;
     const receipt = JSON.parse(bytes.toString('utf8'));
     if (
-      receipt.schema !== 'architect-os-runtime-receipt/v1' ||
+      receipt.schema !== 'architect-os-runtime-receipt/v2' ||
       receipt.run !== name ||
       receipt.observations.root.device !== String(rootStat.dev) ||
       receipt.observations.root.inode !== String(rootStat.ino) ||
@@ -98,6 +98,21 @@ export function hasAdmittedRun(env: Readonly<NodeJS.ProcessEnv>): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The bound of each output channel of a session, in bytes, that the run of `env` was admitted with: the receipt carries
+ * it from `tools/runtime/admission.json` (`outputs.maxBytesPerChannel`). Throws `RUNTIME_ENTRY_REQUIRED` when the run
+ * is not an admitted one, or its receipt carries no canonical positive bound.
+ */
+export function admittedOutputBound(env: Readonly<NodeJS.ProcessEnv>): number {
+  if (!hasAdmittedRun(env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
+  const [, , encoded] = env.ARCHITECT_OS_ADMISSION_BINDING!.split(':');
+  const receipt = JSON.parse(Buffer.from(encoded!, 'base64url').toString('utf8'));
+  const bound: unknown = receipt.outputs?.maxBytesPerChannel;
+  if (typeof bound !== 'string' || !/^[1-9][0-9]{0,15}$/.test(bound))
+    throw new Error('RUNTIME_ENTRY_REQUIRED');
+  return Number(bound);
 }
 
 export function requireAdmittedRun(): void {

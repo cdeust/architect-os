@@ -32,9 +32,9 @@ Feature: the step leaves its brief and its record in the worktree
           "tree": { "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "clean": true },
           "inputs": "the hashes",
           "sessions": [
-            { "role": "scout", "name": "files", "model": "claude-haiku-5-5", "effort": "low", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 4, "costUsd": 0.0625, "costByModel": { "claude-haiku-5-5": 0.0625 } },
-            { "role": "build", "provider": "anthropic", "model": "claude-sonnet-5-5", "effort": "medium", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 12, "costUsd": 0.5625, "costByModel": { "claude-haiku-4-5": 0.0625, "claude-sonnet-5-5": 0.5 } },
-            { "role": "review", "name": "quality", "model": "claude-opus-5-5", "effort": "high", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 12, "costUsd": 0.25, "costByModel": { "claude-opus-5-5": 0.25 } }
+            { "role": "scout", "name": "files", "model": "claude-haiku-5-5", "effort": "low", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 4, "costUsd": 0.0625, "costByModel": { "claude-haiku-5-5": 0.0625 }, "tokensByModel": { "claude-haiku-5-5": null }, "cacheReadShare": null },
+            { "role": "build", "provider": "anthropic", "model": "claude-sonnet-5-5", "effort": "medium", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 12, "costUsd": 0.5625, "costByModel": { "claude-haiku-4-5": 0.0625, "claude-sonnet-5-5": 0.5 }, "tokensByModel": { "claude-haiku-4-5": null, "claude-sonnet-5-5": null }, "cacheReadShare": null },
+            { "role": "review", "name": "quality", "model": "claude-opus-5-5", "effort": "high", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 12, "costUsd": 0.25, "costByModel": { "claude-opus-5-5": 0.25 }, "tokensByModel": { "claude-opus-5-5": null }, "cacheReadShare": null }
           ],
           "checks": [ { "name": "types", "passed": true, "stopped": false, "durationSeconds": 3 } ],
           "reviews": [ { "name": "quality", "verdict": "accept", "findings": 1 } ],
@@ -539,6 +539,7 @@ Feature: the step leaves its brief and its record in the worktree
         | sessions.0.durationSeconds   | -1                                                                    |
         | sessions.0.durationSeconds   | 1.5                                                                   |
         | sessions.0.costUsd           | -0.01                                                                 |
+        | sessions.0.costUsd           | null                                                                  |
         | sessions.0.exitCode          | -1                                                                    |
         | sessions.0.exitCode          | 0.5                                                                   |
         | sessions.0.exitCode          | null                                                                  |
@@ -589,6 +590,41 @@ Feature: the step leaves its brief and its record in the worktree
         | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001x"],"build":[],"review":[]}} |
         | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001","E-0002","E-0003","E-0004","E-0005","E-0006","E-0007"],"build":[],"review":[]}} |
 
+    Scenario Outline: the models of the tokens are those of the costs, whatever the order of either: <case>
+      Given a record of a step that the schema accepts
+      When its field "sessions.0.costByModel" becomes <costs>
+      And the tokens of its build session become <tokens> with the share null
+      Then the schema of the record accepts it
+
+      Examples:
+        | case                    | costs                                                 | tokens                                                  |
+        | costs in reverse order  | {"claude-sonnet-5-5":0.25,"claude-opus-5-5":0.25}     | {"claude-opus-5-5":null,"claude-sonnet-5-5":null}       |
+        | tokens in reverse order | {"claude-opus-5-5":0.25,"claude-sonnet-5-5":0.25}     | {"claude-sonnet-5-5":null,"claude-opus-5-5":null}       |
+
+    Scenario Outline: the tokens of a session and the share of its prompt read from the cache: <case>
+      Given a record of a step that the schema accepts
+      When the tokens of its build session become <tokens> with the share <share>
+      Then the schema of the record <result> it
+
+      Examples:
+        | case                                       | tokens                                                                                   | share     | result  |
+        | known, read from the cache                 | {"claude-sonnet-5-5":{"input":10,"cacheCreation":30,"cacheRead":60,"output":5}}          | 0.6       | accepts |
+        | unknown                                    | {"claude-sonnet-5-5":null}                                                               | null      | accepts |
+        | an empty prompt                            | {"claude-sonnet-5-5":{"input":0,"cacheCreation":0,"cacheRead":0,"output":5}}             | null      | accepts |
+        | a share that the tokens do not give        | {"claude-sonnet-5-5":{"input":10,"cacheCreation":30,"cacheRead":60,"output":5}}          | 0.5       | refuses |
+        | a share given for unknown tokens           | {"claude-sonnet-5-5":null}                                                               | 0         | refuses |
+        | a share of zero for an empty prompt        | {"claude-sonnet-5-5":{"input":0,"cacheCreation":0,"cacheRead":0,"output":5}}             | 0         | refuses |
+        | tokens without their share                 | {"claude-sonnet-5-5":null}                                                               | absent    | refuses |
+        | a share without tokens                     | absent                                                                                   | null      | refuses |
+        | a model that has no cost                   | {"claude-opus-5-5":null}                                                                 | null      | refuses |
+        | a model more than the costs                | {"claude-sonnet-5-5":null,"claude-opus-5-5":null}                                        | null      | refuses |
+        | a model fewer than the costs               | {}                                                                                       | null      | refuses |
+        | a negative count                           | {"claude-sonnet-5-5":{"input":-1,"cacheCreation":0,"cacheRead":1,"output":0}}            | null      | refuses |
+        | a fractional count                         | {"claude-sonnet-5-5":{"input":0.5,"cacheCreation":0,"cacheRead":1,"output":0}}           | null      | refuses |
+        | a count more                               | {"claude-sonnet-5-5":{"input":0,"cacheCreation":0,"cacheRead":1,"output":0,"thinking":0}} | 1        | refuses |
+        | a count fewer                              | {"claude-sonnet-5-5":{"input":0,"cacheCreation":0,"cacheRead":1}}                        | 1         | refuses |
+        | a model name the record refuses            | {"Evil Model":null}                                                                      | null      | refuses |
+
     Scenario Outline: accepted: <field> becomes <value>
       Given a record of a step that the schema accepts
       When its field "<field>" becomes <value>
@@ -602,6 +638,7 @@ Feature: the step leaves its brief and its record in the worktree
         | sessions.0.effort          | "max"                                |
         | sessions.0.role            | "scout"                              |
         | sessions.0.costUsd         | 0                                    |
+        | sessions.0                 | {"role":"build","model":"claude-sonnet-5-5","effort":"medium","completed":false,"stopped":true,"durationSeconds":12,"costUsd":null,"costByModel":{}} |
         | sessions.0.exitCode        | 0                                    |
         | sessions.0.exitCode        | 17                                   |
         | sessions.0.durationSeconds | 0                                    |
@@ -870,6 +907,21 @@ Feature: the step leaves its brief and its record in the worktree
       | legacy usage | refused |
       | mixed terminals | refused |
       | mixed models | refused |
+      | with tokens | refused |
+
+  Scenario Outline: the tokens kept for the record: a name the record refuses adds to other, an unknown makes its key unknown: <case>
+    Then the public tokens of <tokens> are <public>
+
+    Examples:
+      | case                         | tokens                                                                                                                          | public                                                                    |
+      | two refused names            | {"Evil Model":{"input":1,"cacheCreation":2,"cacheRead":3,"output":4},"claude x":{"input":10,"cacheCreation":20,"cacheRead":30,"output":40}} | {"other":{"input":11,"cacheCreation":22,"cacheRead":33,"output":44}} |
+      | an unknown first             | {"Evil Model":null,"claude x":{"input":1,"cacheCreation":1,"cacheRead":1,"output":1}}                                          | {"other":null}                                                            |
+      | an unknown after             | {"claude x":{"input":1,"cacheCreation":1,"cacheRead":1,"output":1},"Evil Model":null}                                          | {"other":null}                                                            |
+      | __proto__                    | {"__proto__":{"input":1,"cacheCreation":0,"cacheRead":0,"output":0}}                                                            | {"other":{"input":1,"cacheCreation":0,"cacheRead":0,"output":0}}          |
+      | kept names, sorted           | {"claude-z":{"input":1,"cacheCreation":0,"cacheRead":0,"output":0},"claude-a":null}                                            | {"claude-a":null,"claude-z":{"input":1,"cacheCreation":0,"cacheRead":0,"output":0}} |
+
+  Scenario: a session measured without tokens records neither tokens nor a share
+    Then building the Step record of a Claude session without tokens records neither tokens nor a share
 
   Scenario: The published response list is independent of the builder collector
     Then building the Step record snapshots the response list and preserves missing evidence

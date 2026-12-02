@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { admit } from '#runtime/application/admit.js';
 import { controlledNpmNames } from '#runtime/domain/npm-settings.js';
 import { commandKindOf } from '#runtime/domain/receipt.js';
+import type { RootJanitor } from '#runtime/domain/janitor.js';
 import type { RuntimeFilesystem } from '#runtime/domain/ports.js';
+import { NodeRootJanitor } from '#runtime/infrastructure/node-root-janitor.js';
 import { NodeRuntimeFilesystem } from '#runtime/infrastructure/node-runtime-filesystem.js';
 import { decodePolicy } from '#runtime/infrastructure/policy-file.js';
 
@@ -20,6 +22,7 @@ export interface AdmissionDependencies {
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
   readonly filesystem: RuntimeFilesystem;
+  readonly janitor: RootJanitor;
   /** The text of the policy file, or none when it cannot be read. */
   readonly emitBinding?: boolean;
   readonly policyText: () => string | undefined;
@@ -40,7 +43,7 @@ export function runAdmission(deps: AdmissionDependencies): number {
     // No text, or a text the decoder refuses: no policy, and the admission refuses.
     const { policy } = decodePolicy(deps.policyText());
     const admission = admit(
-      { filesystem: deps.filesystem, policy, clock: deps.clock },
+      { filesystem: deps.filesystem, janitor: deps.janitor, policy, clock: deps.clock },
       deps.argv[0],
       command,
     );
@@ -71,6 +74,7 @@ export function admissionDependencies(proc: AdmissionProcess): AdmissionDependen
     stdout: proc.stdout,
     stderr: proc.stderr,
     filesystem: new NodeRuntimeFilesystem(),
+    janitor: new NodeRootJanitor(),
     policyText: () => {
       try {
         return readFileSync(POLICY_FILE, 'utf8');

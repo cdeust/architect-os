@@ -4,8 +4,13 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { mock } from 'node:test';
-import { hasAdmittedRun, requireAdmittedRun, runLocations } from '../../src/runtime-context.js';
-import { Given, Then, stored, type SandboxWorld } from './helpers.js';
+import {
+  admittedOutputBound,
+  hasAdmittedRun,
+  requireAdmittedRun,
+  runLocations,
+} from '../../src/runtime-context.js';
+import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 interface Context {
   root: string;
@@ -70,13 +75,14 @@ function create(root: string, name: string): Context {
   bind(
     c,
     JSON.stringify({
-      schema: 'architect-os-runtime-receipt/v1',
+      schema: 'architect-os-runtime-receipt/v2',
       run: name,
       admittedAt: '2026-11-21T00:00:00.000Z',
       command: 'other',
       environment: 'hosted-runner',
-      policy: { version: 1, status: 'provisional' },
+      policy: { version: 2, status: 'provisional' },
       floors: { rootBytes: '4294967296', homeBytes: '2147483648' },
+      outputs: { maxBytesPerChannel: '67108864' },
       observations: {
         root: { device: String(stat.dev), inode: String(stat.ino), availableBytes: '9000000000' },
         home: { device: String(stat.dev), availableBytes: '9000000000' },
@@ -450,4 +456,26 @@ Then('runtime entry requires the canonical spelling of the root itself', functio
   const c = context(this);
   for (const suffix of ['/', '/.'])
     assert.equal(hasAdmittedRun({ ...c.env, ARCHITECT_OS_RUNTIME_ROOT: c.root + suffix }), false, suffix);
+});
+
+Then('the output bound of the admitted run is {int} bytes', function (bytes: number) {
+  assert.equal(admittedOutputBound(context(this).env), bytes);
+});
+
+When('the receipt of the bound run carries the output bound {}', function (bound: string) {
+  const c = context(this);
+  const receipt = JSON.parse(fs.readFileSync(c.receipt, 'utf8'));
+  if (bound === 'nothing') delete receipt.outputs;
+  else receipt.outputs = { maxBytesPerChannel: JSON.parse(bound) };
+  bind(c, JSON.stringify(receipt) + '\n');
+});
+
+Then('the output bound of the run is refused with {string}', function (message: string) {
+  const c = context(this);
+  assert.equal(hasAdmittedRun(c.env), true);
+  assert.throws(() => admittedOutputBound(c.env), { message });
+});
+
+Then('the output bound of an environment without a run is refused with {string}', function (message: string) {
+  assert.throws(() => admittedOutputBound({}), { message });
 });

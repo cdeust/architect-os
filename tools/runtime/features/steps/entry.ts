@@ -8,6 +8,8 @@ import { REFUSAL_CODES } from '../../src/domain/refusal.js';
 import type { RuntimeFilesystem } from '../../src/domain/ports.js';
 import { MemoryRuntimeFilesystem } from '../../src/infrastructure/memory-runtime-filesystem.js';
 import { NodeRuntimeFilesystem } from '../../src/infrastructure/node-runtime-filesystem.js';
+import { MemoryRootJanitor } from '../../src/infrastructure/memory-root-janitor.js';
+import { NodeRootJanitor } from '../../src/infrastructure/node-root-janitor.js';
 import {
   admissionDependencies,
   npmNamesDependencies,
@@ -63,6 +65,11 @@ function command(world: RuntimeWorld, filesystem: RuntimeFilesystem, policy: () 
       stdout: { write: (text: string) => (recorded.stdout += text) },
       stderr: { write: (text: string) => (recorded.stderr += text) },
       filesystem,
+      // The janitor of the host with the filesystem of the host; with a memory filesystem, one that holds nothing.
+      janitor:
+        filesystem instanceof NodeRuntimeFilesystem
+          ? new NodeRootJanitor()
+          : new MemoryRootJanitor('/no-root', { device: 0n, inode: 0n }),
       policyText: policy,
       clock: () => new Date('2026-11-19T10:00:00.000Z'),
     });

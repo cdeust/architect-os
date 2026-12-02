@@ -578,13 +578,15 @@ Then('the run of the probe holds its directories, two empty npm configurations a
       'config/npm/user.npmrc',
       'data',
       'npm-logs',
+      'owner',
       'state',
       'tmp',
     ],
   );
+  assert.ok(lstatSync(join(run, 'owner')).isFIFO(), 'the owner of the run is a FIFO');
   assert.equal(readFileSync(join(run, 'config/npm/user.npmrc'), 'utf8'), '');
   assert.equal(readFileSync(join(run, 'config/npm/global.npmrc'), 'utf8'), '');
-  for (const shared of ['cache/npm', 'cache/xdg', 'cache/node', 'state']) {
+  for (const shared of ['cache/npm', 'cache/xdg', 'cache/node', 'state', 'state/runs', 'state/caches']) {
     assert.ok(existsSync(join(launcher(this).root, shared)), shared);
   }
 });
@@ -789,16 +791,150 @@ Then(
       return run;
     });
     assert.equal(new Set(runs).size, launches.length);
-    assert.deepEqual(readdirSync(join(root, 'run')).sort(), runs.map((run) => basename(run)).sort());
+    // A launch that ended before another started is retired by it: what is left under run/ is some of these runs.
+    const left = readdirSync(join(root, 'run'));
+    assert.ok(
+      left.every((name) => runs.map((run) => basename(run)).includes(name)),
+      left.join(' '),
+    );
     this.state['overlappingRuns'] = runs;
   },
 );
 
-Then('each of those runs holds a receipt that names it', function () {
-  for (const run of stored<string[]>(this, 'overlappingRuns')) {
-    const receipt = JSON.parse(readFileSync(join(run, 'admission.json'), 'utf8')) as { run: string };
-    assert.equal(receipt.run, basename(run));
+Then(
+  'each of those runs holds a receipt that names it, or was retired with the record of its end',
+  function () {
+    const { root } = launcher(this);
+    for (const run of stored<string[]>(this, 'overlappingRuns')) {
+      const name = basename(run);
+      if (existsSync(run)) {
+        const receipt = JSON.parse(readFileSync(join(run, 'admission.json'), 'utf8')) as { run: string };
+        assert.equal(receipt.run, name);
+      } else {
+        const record = JSON.parse(readFileSync(join(root, 'state/runs', `${name}.json`), 'utf8')) as {
+          run: string;
+        };
+        assert.equal(record.run, name);
+      }
+    }
+  },
+);
+
+// The owner of a run, and the sweep of the next admission.
+
+/** Runs the copy's aos with a command, synchronously; the run it was admitted in. */
+function admitted(world: ArchitectWorld, command: readonly string[]): string {
+  const { copy, work } = launcher(world);
+  const outcome = spawnSync(join(copy, 'aos'), ['--', ...command], {
+    cwd: work,
+    env: environment(world),
+    encoding: 'utf8',
+    timeout: 20_000,
+  });
+  assert.equal(outcome.status, 0, outcome.stderr);
+  return outcome.stdout.trim();
+}
+
+const PRINT_RUN = ['/bin/sh', '-c', 'printf %s "$ARCHITECT_OS_RUN_DIR"'];
+
+When('a launch of the launcher copy prints its run and ends', function () {
+  this.state['endedRun'] = admitted(this, PRINT_RUN);
+});
+
+When(
+  'a launch of the launcher copy leaves a background process that inherited its owner, and ends',
+  function () {
+    // The background sleep inherits descriptor 9 from the shell: it holds the owner after the command has ended.
+    const printed = admitted(this, [
+      '/bin/sh',
+      '-c',
+      '/bin/sleep 60 </dev/null >/dev/null 2>&1 & printf "%s\\n%s" "$!" "$ARCHITECT_OS_RUN_DIR"',
+    ]);
+    // The pid first: the path of the run holds a space.
+    const [pid, run] = printed.split('\n');
+    this.state['endedRun'] = run;
+    this.state['holder'] = Number(pid);
+    this.cleanups.push(() => {
+      try {
+        process.kill(Number(pid), 'SIGKILL');
+      } catch {
+        // Already ended.
+      }
+    });
+  },
+);
+
+When('the background process that holds the owner ends', async function () {
+  const pid = stored<number>(this, 'holder');
+  process.kill(pid, 'SIGKILL');
+  // The process is gone once a signal 0 no longer reaches it.
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
+});
+
+When('another launch of the launcher copy runs', function () {
+  this.state['laterRun'] = admitted(this, PRINT_RUN);
+});
+
+Given('the runtime root holds a run admitted before owners existed, with its receipt', function () {
+  const run = join(launcher(this).root, 'run', 'rlegacy');
+  mkdirSync(join(run, 'tmp'), { recursive: true });
+  writeFileSync(join(run, 'admission.json'), '{}\n');
+  this.state['endedRun'] = run;
+});
+
+When('the owner of the ended run is replaced by {}', function (kind: string) {
+  const owner = join(stored<string>(this, 'endedRun'), 'owner');
+  rmSync(owner);
+  if (kind === 'a regular file') writeFileSync(owner, '');
+  else symlinkSync(join(launcher(this).root, 'nowhere'), owner);
+});
+
+When(
+  'the ended run holds a link to a directory outside the root and a link to a file outside the root',
+  function () {
+    const outside = scratch(this, 'outside the root');
+    writeFileSync(join(outside, 'kept.txt'), 'kept\n');
+    const run = stored<string>(this, 'endedRun');
+    symlinkSync(outside, join(run, 'tmp', 'to-directory'));
+    symlinkSync(join(outside, 'kept.txt'), join(run, 'tmp', 'to-file'));
+    this.state['outside'] = outside;
+  },
+);
+
+Then('the ended run is retired, and the record of its end names it with the bytes it left', function () {
+  const run = stored<string>(this, 'endedRun');
+  assert.equal(existsSync(run), false, 'the ended run is gone');
+  const record = JSON.parse(
+    readFileSync(join(launcher(this).root, 'state/runs', `${basename(run)}.json`), 'utf8'),
+  ) as Record<string, unknown>;
+  assert.equal(record['schema'], 'architect-os-run-end/v1');
+  assert.equal(record['run'], basename(run));
+  assert.match(String(record['bytesAtEnd']), /^[1-9][0-9]*$/);
+  assert.equal(typeof record['admittedAt'], 'string');
+});
+
+Then('the ended run is kept, and no record of its end exists', function () {
+  const run = stored<string>(this, 'endedRun');
+  assert.ok(existsSync(join(run, 'admission.json')), 'the ended run is still there');
+  assert.equal(existsSync(join(launcher(this).root, 'state/runs', `${basename(run)}.json`)), false);
+});
+
+Then('the later run is in place, held by its owner', function () {
+  const run = stored<string>(this, 'laterRun');
+  assert.ok(lstatSync(join(run, 'owner')).isFIFO());
+});
+
+Then('what the links pointed to, outside the root, is intact', function () {
+  const outside = stored<string>(this, 'outside');
+  assert.equal(readFileSync(join(outside, 'kept.txt'), 'utf8'), 'kept\n');
+  assert.deepEqual(readdirSync(outside), ['kept.txt']);
 });
 
 // The settings of npm, through each shell.

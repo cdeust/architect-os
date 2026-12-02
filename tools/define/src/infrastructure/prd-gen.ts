@@ -95,6 +95,7 @@ export async function withPlanningSpec<T>(
           PRD_GEN_SKILL_CONFIG: join(plugin, 'packages', 'skill', 'skill-config.json'),
           PRD_GEN_PLAN_DRAFTER: routeEnv(config.drafter.route),
           PRD_GEN_PLAN_REVIEWER: routeEnv(config.reviewer.route),
+          PRD_GEN_PLAN_VERDICT_CAP: String(config.verdict_cap),
           ...(config.panel_reviewer
             ? { PRD_GEN_PLAN_PANEL_REVIEWER: routeEnv(config.panel_reviewer.route) }
             : {}),

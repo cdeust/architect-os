@@ -30,6 +30,7 @@
     "step": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/step.ts",
     "specimens": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/specimens.ts",
     "step:next": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/step-next.ts",
+    "step:cost": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/step-cost.ts",
     "reflect": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/reflect.ts",
     "evidence": "node scripts/require-run.mjs && node --import tsx tools/evidence/src/cli.ts",
     "diagram:isolation": "node scripts/require-run.mjs && node --import tsx features/scripts/isolation-diagram.ts",

@@ -1,23 +1,41 @@
 import assert from 'node:assert/strict';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { baseDefects, readErrorBase, serializeErrorBase, type ErrorBase } from '@architect-os/sandbox';
+import {
+  baseDefects,
+  committedSteps,
+  committedTree,
+  readErrorBase,
+  serializeErrorBase,
+  type CommittedStep,
+  type ErrorBase,
+} from '@architect-os/sandbox';
+import { installedWorkspace } from '../support/installed-workspace.js';
 import { Given, Then, ROOT, stored } from './helpers.js';
 
-const STEPS = join(ROOT, 'steps');
+let steps: Map<string, CommittedStep> | undefined;
 
-/** The outcome of the record of a step folder of the repository, `undefined` when it has none. */
-function outcome(name: string): 'passed' | 'refused' | undefined {
-  const record = join(STEPS, name, 'record.json');
-  if (lstatSync(record, { throwIfNoEntry: false })?.isFile() !== true) return undefined;
-  return (JSON.parse(readFileSync(record, 'utf8')) as { outcome: 'passed' | 'refused' }).outcome;
+/**
+ * The step folders the commit of HEAD of the installed checkout records, by name, read once per process: never the
+ * disk, where a staging folder or an untracked one is no published step (Stryker's copy has no git history).
+ */
+function committedFolders(): Map<string, CommittedStep> {
+  steps ??= new Map(
+    committedSteps(committedTree(installedWorkspace, ['steps'])).map((step) => [step.name, step]),
+  );
+  return steps;
 }
 
-/** The step folders of the repository with that outcome, in the order of their names. */
+/** The outcome of the record of a committed step folder, `undefined` when it has none. */
+function outcome(name: string): 'passed' | 'refused' | undefined {
+  const record = committedFolders().get(name)?.record;
+  if (record === undefined) return undefined;
+  return (JSON.parse(record) as { outcome: 'passed' | 'refused' }).outcome;
+}
+
+/** The committed step folders with that outcome, in the order of their names. */
 const withOutcome = (wanted: 'passed' | 'refused') =>
-  readdirSync(STEPS)
-    .sort()
-    .filter((name) => outcome(name) === wanted);
+  [...committedFolders().keys()].sort().filter((name) => outcome(name) === wanted);
 
 const committed = (): ErrorBase => {
   const base = readErrorBase(readFileSync(join(ROOT, 'reflection', 'errors.json'), 'utf8'));
@@ -40,10 +58,9 @@ const entry = (seen: string[]) => ({
 /** Every check argv run by at least one committed `steps/<name>/step.json`. */
 function committedCheckCommands(): Set<string> {
   const commands = new Set<string>();
-  for (const name of readdirSync(STEPS)) {
-    const file = join(STEPS, name, 'step.json');
-    if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) continue;
-    const step = JSON.parse(readFileSync(file, 'utf8')) as { checks?: { command?: string[] }[] };
+  for (const { step: text } of committedFolders().values()) {
+    if (text === undefined) continue;
+    const step = JSON.parse(text) as { checks?: { command?: string[] }[] };
     for (const check of step.checks ?? []) {
       if (Array.isArray(check.command)) commands.add(JSON.stringify(check.command));
     }

@@ -15,3 +15,6 @@ export * from './step-intake.js';
 export * from './refusal-brief.js';
 export * from './credential-shapes.js';
 export * from './error-base.js';
+export * from './step-series.js';
+export { cacheReadShare, type ModelTokens } from './measure.js';
+export * from './committed-tree.js';

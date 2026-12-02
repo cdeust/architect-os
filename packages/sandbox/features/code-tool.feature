@@ -14,6 +14,65 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     And the proxy was started with the options of code.json and the session token "tok"
     And the proxy was revoked then closed
 
+  # expected because: « l'adaptateur par lequel passent tous les flux le remplace par une marque avant d'écrire le moindre octet, sur les deux canaux, y compris quand il est coupé entre deux morceaux ; un scénario fait imprimer son jeton à une session et ne le retrouve dans aucun fichier » (orchestration-fable-5-2.md §14)
+  Scenario: a session that prints its token on both channels, cut between two chunks, gives the host the mark and never the token
+    Given a code tool session with the session token "0123456789abcdef" and the arguments "-p x"
+    And the sandbox prints "out 01234567" then "89abcdef end" on stdout and "err 0123" then "456789abcdef!" on stderr
+    When I run the code tool
+    Then the code tool exits with 0
+    And the code tool stdout is "out [redacted] end"
+    And the code tool stderr is "err [redacted]!"
+
+  # expected because: « Chaque flux écrit par l'hôte a un plafond d'octets lu dans le fichier descriptif » (tools/runtime/admission.json, carried by the receipt) « ; au-delà, l'exécution est arrêtée et rend un refus nommé : un flux coupé ne donne jamais un verdict vert »
+  Scenario Outline: a session that writes beyond its admitted output bound on <channel> is stopped and refused by name
+    Given a code tool session with the session token "tok" and the arguments "-p x"
+    And the sandbox writes one byte more than the admitted output bound on <channel>, then waits to be stopped
+    When I run the code tool
+    Then the code tool fails with the sandbox error "OUTPUT_TOO_LARGE" "OUTPUT_TOO_LARGE: sortie de la session au-delà de 4096 octets"
+    And the sandbox was stopped
+    And the host was given exactly the admitted output bound on <channel>
+    And both streams of the host are still open, and take a line after the session
+    And the proxy was revoked then closed
+
+    Examples:
+      | channel |
+      | stdout  |
+      | stderr  |
+
+  # expected because: a descendant that left the group can hold the outputs open after the process ends; the host waits DRAIN_MS, then closes them and returns the exit code; what the guard kept back, a beginning of the token, is not given
+  Scenario: outputs held open after the end of the process are closed after the drain delay, and the exit code is returned
+    Given a code tool session with the session token "tok" and the arguments "-p x"
+    And the sandbox prints "kept to" and exits with 0 while its outputs stay open, the drain scheduled by hand
+    When I run the code tool and fire the drain
+    Then the code tool exits with 0
+    And the drain was scheduled once for 5000 milliseconds
+    And the code tool stdout is "kept "
+    And both streams of the host are still open, and take a line after the session
+
+  # expected because: the channels are emptied to their end, what the guard kept back included, before the exit is returned; the drain that was not needed is cancelled
+  Scenario: outputs that end with the process are given whole before the exit code is returned, and the drain is cancelled
+    Given a code tool session with the session token "tok-0123" and the arguments "-p x"
+    And the sandbox prints "kept tok-0" on stdout, ends its outputs and exits with 0, the drain scheduled by hand
+    When I run the code tool
+    Then the code tool exits with 0
+    And at its return, the code tool had given "kept tok-0" on stdout
+    And the drain was scheduled once for 5000 milliseconds
+    And the drain was cancelled once
+
+  # expected because: « un flux coupé ne donne jamais un verdict vert »: a host that reads slowly leaves bytes the guard has not judged yet when the output ends; the exit waits for the guard's end, and the overflow is refused by name
+  Scenario: an output that passes its bound and ends while a slow host still reads is refused by name
+    Given a code tool session with the session token "tok" and the arguments "-p x"
+    And a host stdout that takes one chunk per turn of the event loop, an output bound of 65536 bytes, and a sandbox that writes one byte more in chunks of 1024, ends its outputs and exits with 0
+    When I run the code tool
+    Then the code tool fails with the sandbox error "OUTPUT_TOO_LARGE" "OUTPUT_TOO_LARGE: sortie de la session au-delà de 65536 octets"
+
+  # expected because: « une sortie en erreur ou détruite avant sa fin ne donne plus rien »: an output that breaks ends its channel, and the host returns the exit code
+  Scenario: an output that breaks with an error ends its channel, and the exit code is returned
+    Given a code tool session with the session token "tok" and the arguments "-p x"
+    And the sandbox prints "x" on stdout, then its stdout breaks with an error, and it exits with 0
+    When I run the code tool
+    Then the code tool exits with 0
+
   Scenario: in a terminal, the session runs in the terminal and a signal exit gives 1
     Given a code tool session with the session token "tok" and the arguments "-c"
     And the session has a terminal, where the sandbox exits by a signal
@@ -68,6 +127,7 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     And the dependencies give a fresh 64-hex session token each time
     And the dependencies build an srt runner for the variables "authProxyPort" "1" and "sessionToken" "t"
     And the dependencies pass the process streams through
+    And the output bound of the dependencies, outside an admitted run, is refused with "RUNTIME_ENTRY_REQUIRED"
 
   Scenario: without INIT_CWD the process runs in its cwd; one stream that is not a terminal means no terminal
     Given a process without INIT_CWD, the cwd "/elsewhere" and the arguments "node code.ts"
