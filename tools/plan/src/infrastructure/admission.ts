@@ -6,14 +6,28 @@ import {
   issueSpecimenAdmission,
   issueStepAdmission,
   productionAdmissionHost,
+  proveStepSpecimens,
   type AdmissionRequest,
   type IssuedAdmission,
+  type ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
 import { insideCheckout } from './publish.js';
 
 export type Issue = (request: AdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu étroit d'un spécimen de construction, par son identifiant. */
 export type IssueSpecimen = (specimen: string) => IssuedAdmission;
+/**
+ * La preuve de spécimens que l'émetteur dérive pour une étape, dans la forme du reçu : une lecture, rien n'est émis ni
+ * écrit (`npm run admit -- proof`, journal §151).
+ */
+export type Prove = (request: ProofRequest) => ReturnType<typeof proveStepSpecimens>;
+
+/** Ce que `npm run admit` demande à l'émetteur : le reçu d'une étape, celui d'un spécimen, la preuve d'une étape. */
+export interface AdmissionIssuers {
+  readonly step: Issue;
+  readonly specimen: IssueSpecimen;
+  readonly proof: Prove;
+}
 
 /**
  * Le dossier de l'étape est hors de tout checkout, comme Plan le matérialise : une session qui écrit un worktree ne
@@ -33,19 +47,16 @@ export function admissionFolder(folder: string, step: string): string {
 
 /**
  * Les émetteurs de production sur le lanceur de `root`, chemin de son `packages/sandbox` (celui de ce checkout quand il
- * est absent) : le reçu d'une étape, et celui d'un spécimen de construction. Chacun lit l'hôte à son appel.
+ * est absent) : le reçu d'une étape, celui d'un spécimen de construction, et la preuve de spécimens d'une étape, lue du
+ * même lanceur que le reçu. Chacun lit l'hôte à son appel.
  */
-export function launcherIssuers(root?: string): { readonly step: Issue; readonly specimen: IssueSpecimen } {
+export function launcherIssuers(root?: string): AdmissionIssuers {
   return {
     step: (request) => issueStepAdmission(request, productionAdmissionHost(root)),
     specimen: (specimen) => issueSpecimenAdmission(specimen, productionAdmissionHost(root)),
+    proof: (request) => proveStepSpecimens(request, productionAdmissionHost(root)),
   };
 }
 
-const production = launcherIssuers();
-
-/** L'émetteur de production, tel que la composition le reçoit. */
-export const issueAdmission: Issue = production.step;
-
-/** L'émetteur de production du reçu d'un spécimen de construction (`npm run admit -- specimen <spécimen>`). */
-export const issueSpecimen: IssueSpecimen = production.specimen;
+/** Les émetteurs de production sur le lanceur de ce checkout, tels que la composition les reçoit. */
+export const productionIssuers: AdmissionIssuers = launcherIssuers();

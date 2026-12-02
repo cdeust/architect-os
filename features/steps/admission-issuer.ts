@@ -1,9 +1,11 @@
 // The end-to-end path of the Step admission receipt (journal, §125 and §140): `npm run admit` issues it for the folder
 // Plan materialized, into the authority directory of a scenario home, from the specimen replays committed in a launcher
 // checkout, and the production Step host reads and checks it with its own subject. The sessions never start: the
-// scenario stops the Step right after its admission.
+// scenario stops the Step right after its admission. The operator's specimens file of the accepted admission is what
+// `npm run admit -- proof` printed for the same inputs (journal, §151), never a proof computed here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   cpSync,
@@ -12,6 +14,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -20,21 +23,23 @@ import {
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { mock } from 'node:test';
 import { PassThrough } from 'node:stream';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit } from '../../tools/plan/src/main.js';
-import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
+import { launcherIssuers, type AdmissionIssuers } from '../../tools/plan/src/infrastructure/admission.js';
 import {
   issueStepAdmission,
   productionAdmissionHost,
+  proveStepSpecimens,
   type AdmissionHost,
 } from '../../packages/sandbox/src/step-admission-issuer.js';
 import { specimensCommitted } from '../../packages/sandbox/src/specimen-tool.js';
 import { stepAdmissionAuthority } from '../../packages/sandbox/src/step-admission.js';
 import { parseStepFile } from '../../packages/sandbox/src/step-file.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
+import { fingerprintTree } from '../../packages/sandbox/src/tree-fingerprint.js';
 import {
   heldSpecimens,
   provenProof,
@@ -46,8 +51,13 @@ import type { ArchitectWorld } from '../support/world.js';
 const SANDBOX = join(import.meta.dirname, '..', '..', 'packages', 'sandbox');
 const CHECKOUT = join(SANDBOX, '..', '..');
 
-/** A home of the scenario: the host authority directory of the admission lives under it, never under the real one. */
+/**
+ * The home of the scenario, made once: the host authority directory of the admission lives under it, never under the
+ * real one, and every run of the entry in the scenario sees the same.
+ */
 function scenarioHome(world: ArchitectWorld): string {
+  const made = world.state['admitHome'] as string | undefined;
+  if (made !== undefined) return made;
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-home-')));
   const user = os.userInfo();
   const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
@@ -57,6 +67,7 @@ function scenarioHome(world: ArchitectWorld): string {
     syncBuiltinESMExports();
     rmSync(home, { recursive: true, force: true });
   });
+  world.state['admitHome'] = home;
   return home;
 }
 
@@ -159,25 +170,39 @@ interface AdmitRun {
 }
 
 /**
- * `npm run admit` on the materialized Plan and a clean linked worktree, the operator's specimens file being the proof
- * derived from the held replays (or `declared`), issued from the launcher checkout of the scenario, or from this
- * launcher when there is none: what it printed and its code.
+ * The issuers of the scenario: always on its launcher checkout, never on this repository read from the working
+ * directory; with the host of an attack that changes one (`hostOverride`), for the receipt and for the proof alike.
  */
-function admit(world: ArchitectWorld, declared?: unknown): AdmitRun {
+function scenarioIssuers(world: ArchitectWorld): AdmissionIssuers {
+  const launcher = world.state['launcher'] as Launcher | undefined;
+  assert.ok(launcher, 'a launcher checkout of the scenario is required');
+  const issuers = launcherIssuers(launcher.sandbox);
+  if (world.state['hostOverride'] === undefined) return issuers;
+  const host = {
+    ...productionAdmissionHost(launcher.sandbox),
+    ...(world.state['hostOverride'] as Partial<AdmissionHost>),
+  };
+  return {
+    ...issuers,
+    step: (request) => issueStepAdmission(request, host),
+    proof: (request) => proveStepSpecimens(request, host),
+  };
+}
+
+/**
+ * `npm run admit` with the arguments `form` makes of the materialized Plan (its four sources, where the operator's
+ * specimens file goes, its folder) and of a clean linked worktree, under the home of the scenario: what it printed and
+ * its code.
+ */
+function runEntry(
+  world: ArchitectWorld,
+  form: (plan: readonly string[], specimens: string, folder: string, worktree: string) => string[],
+): AdmitRun {
   const sources = world.state['planSources'] as PlanSources;
   const folder = world.state['planFolder'] as string;
   const { worktree } = repoOf(world);
   const home = scenarioHome(world);
-  const step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
-  const specimens = join(sources.root, 'specimens.json');
-  const launcher = world.state['launcher'] as Launcher | undefined;
-  assert.ok(launcher, 'a launcher checkout of the scenario is required');
-  writeFileSync(
-    specimens,
-    JSON.stringify(
-      declared ?? provenProof(step, heldSpecimens({ 'build-anchor': [step.build.model] }).specimens()),
-    ),
-  );
+  const plan = [sources.define, sources.proposal, sources.policy, sources.decision];
   let out = '';
   let err = '';
   const code = runAdmit(
@@ -185,33 +210,135 @@ function admit(world: ArchitectWorld, declared?: unknown): AdmitRun {
       argv: [
         process.execPath,
         'admit',
-        sources.define,
-        sources.proposal,
-        sources.policy,
-        sources.decision,
-        specimens,
-        folder,
-        worktree,
+        ...form(plan, join(sources.root, 'specimens.json'), folder, worktree),
       ],
       stdout: { write: (text) => (out += text) },
       stderr: { write: (text) => (err += text) },
     },
-    // Always the launcher checkout of the scenario, never this repository read from the working directory.
-    world.state['hostOverride'] === undefined
-      ? launcherIssuers(launcher.sandbox).step
-      : (request) =>
-          issueStepAdmission(request, {
-            ...productionAdmissionHost(launcher.sandbox),
-            ...(world.state['hostOverride'] as Partial<AdmissionHost>),
-          }),
+    scenarioIssuers(world),
   );
   return { code, out, err, home, worktree, folder };
 }
 
+/** The specimens of the scenario launcher: the build specimen held for the build model of the materialized Plan. */
+function heldBuild(world: ArchitectWorld, edit?: Parameters<typeof heldSpecimens>[1]) {
+  return heldSpecimens({ 'build-anchor': [world.state['buildModel'] as string] }, edit);
+}
+
+/** The proof of specimens that held specimens give for the materialized Plan, computed here from their bindings. */
+function heldProof(world: ArchitectWorld, specimens = heldBuild(world).specimens()) {
+  const folder = world.state['planFolder'] as string;
+  return provenProof(parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8'))), specimens);
+}
+
+/**
+ * `npm run admit` for the materialized Plan, the operator's specimens file holding exactly `saved`: the bytes a
+ * redirection of `npm run admit -- proof` kept, or what an attack declares.
+ */
+function admit(world: ArchitectWorld, saved: string): AdmitRun {
+  return runEntry(world, (plan, specimens, folder, worktree) => {
+    writeFileSync(specimens, saved);
+    return [...plan, specimens, folder, worktree];
+  });
+}
+
+/** Every file under `root`, by its path, with the hash of its bytes; a link by its target, a directory by its name. */
+function bytesUnder(root: string): Record<string, string> {
+  const seen: Record<string, string> = {};
+  const walk = (folder: string) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      const name = relative(root, path);
+      if (entry.isSymbolicLink()) seen[name] = 'link ' + readlinkSync(path);
+      else if (entry.isDirectory()) {
+        seen[name + '/'] = '';
+        walk(path);
+      } else seen[name] = createHash('sha256').update(readFileSync(path)).digest('hex');
+    }
+  };
+  walk(root);
+  return seen;
+}
+
+/**
+ * What a run of the entry could have written, byte for byte: the home of the scenario (where the authority directory
+ * would be), the launcher checkout and the repository of the worktree, each with its git directory, the Step folder
+ * and the folder of the Plan sources.
+ */
+function writable(world: ArchitectWorld) {
+  const { checkout } = world.state['launcher'] as Launcher;
+  const { root } = repoOf(world);
+  const sources = world.state['planSources'] as PlanSources;
+  return {
+    home: bytesUnder(scenarioHome(world)),
+    repository: bytesUnder(root),
+    folder: bytesUnder(world.state['planFolder'] as string),
+    sources: bytesUnder(sources.root),
+    launcher: bytesUnder(checkout),
+  };
+}
+
+interface ProofRun extends AdmitRun {
+  /** What the run could have written, before and after it. */
+  before: ReturnType<typeof writable>;
+  after: ReturnType<typeof writable>;
+}
+
+/**
+ * `npm run admit -- proof` for the materialized Plan, the inputs of an admission without the operator's file, between
+ * two readings of everything it could have written.
+ */
+function prove(world: ArchitectWorld): ProofRun {
+  const before = writable(world);
+  const run = runEntry(world, (plan, _specimens, folder, worktree) => ['proof', ...plan, folder, worktree]);
+  return { ...run, before, after: writable(world) };
+}
+
 When(
-  'the host runs npm run admit for the materialized Plan on a clean linked worktree with measured specimens',
+  'the operator saves the specimen proof npm run admit proof prints for the materialized Plan on a clean linked worktree',
   function (this: ArchitectWorld) {
-    const { code, out, err, home, worktree, folder } = admit(this);
+    const run = prove(this);
+    assert.deepEqual({ code: run.code, err: run.err }, { code: 0, err: '' });
+    this.state['proofRun'] = run;
+    // The bytes of its standard output, as a redirection to a file keeps them.
+    this.state['savedProof'] = run.out;
+  },
+);
+
+Then(
+  'the saved proof is one line of JSON, the proof the held replays of the launcher give, and names no path of the host',
+  function (this: ArchitectWorld) {
+    const run = this.state['proofRun'] as ProofRun;
+    const expected = heldProof(this);
+    assert.equal(run.out, JSON.stringify(expected) + '\n');
+    assert.deepEqual(
+      expected.map(({ role }) => role),
+      ['build'],
+    );
+    const { checkout } = this.state['launcher'] as Launcher;
+    const sources = this.state['planSources'] as PlanSources;
+    for (const path of [run.home, run.worktree, run.folder, checkout, sources.root, tmpdir(), os.homedir()])
+      assert.ok(!run.out.includes(path), `the proof names ${path}`);
+  },
+);
+
+Then(
+  'npm run admit proof made no authority directory and left the home, the launcher checkout, the repository of the worktree, the Step folder and the Plan sources as they were',
+  function (this: ArchitectWorld) {
+    const { before, after, home, worktree } = this.state['proofRun'] as ProofRun;
+    assert.deepEqual(after, before);
+    assert.deepEqual(after.home, {});
+    assert.equal(existsSync(join(home, '.config')), false);
+    // Read after the comparison: the fingerprint of the scenario is a git of its own.
+    assert.equal(fingerprintTree(worktree).clean, true);
+  },
+);
+
+When(
+  'the host runs npm run admit for the materialized Plan with the saved proof',
+  function (this: ArchitectWorld) {
+    const saved = this.state['savedProof'] as string;
+    const { code, out, err, home, worktree, folder } = admit(this, saved);
     assert.equal(code, 0, err);
     const issued = JSON.parse(out) as { status: string; step: string; path: string; approved_sha256: string };
     assert.equal(issued.status, 'issued');
@@ -219,9 +346,31 @@ When(
       issued.path,
       join(home, '.config', 'architect-os', 'step-admission', `delivery-${issued.approved_sha256}.json`),
     );
+    // The receipt carries the proof the operator saved, byte for byte.
+    const receipt = JSON.parse(readFileSync(issued.path, 'utf8')) as { payload: { specimens: unknown } };
+    assert.equal(JSON.stringify(receipt.payload.specimens) + '\n', saved);
     this.state['issuedAdmission'] = { worktree, folder, ...issued } satisfies Issued;
   },
 );
+
+When(
+  'the launcher checkout then commits a second build specimen held for the build model',
+  function (this: ArchitectWorld) {
+    const { checkout, sandbox } = this.state['launcher'] as Launcher;
+    const held = heldBuild(this, (file) => {
+      const build = file.specimens.find((specimen) => specimen['id'] === 'build-anchor')!;
+      file.specimens.push({ ...build, id: 'build-other' });
+    });
+    writeHeldSpecimens(held, sandbox);
+    commitLauncher(checkout, 'hold a second build specimen');
+    // Held too: the launcher still proves the build role, by two cases where the saved proof has one.
+    assert.equal(heldProof(this, held.specimens())[0]!.results.length, 2);
+  },
+);
+
+When('the host runs npm run admit with the proof saved before that commit', function (this: ArchitectWorld) {
+  this.state['admitRun'] = admit(this, this.state['savedProof'] as string);
+});
 
 /** What an attack changes, then commits, in the launcher checkout of the scenario; or the operator's file. */
 const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unknown> = {
@@ -335,9 +484,7 @@ const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unk
     commitLauncher(checkout, 'change the builder profile without a replay');
   },
   'an operator file that disagrees with the held replays': (world) => {
-    const folder = world.state['planFolder'] as string;
-    const step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
-    const declared = provenProof(step, heldSpecimens({ 'build-anchor': [step.build.model] }).specimens());
+    const declared = heldProof(world);
     declared[0]!.results[0]!.observed = { verdict: 'refuse', findings: [] } as never;
     return declared;
   },
@@ -364,8 +511,33 @@ function hideHeldResults(launcher: Launcher, flag: string): void {
 When(
   'the launcher checkout carries {string} and the host runs npm run admit',
   function (this: ArchitectWorld, attack: string) {
-    const declared = ATTACKS[attack]!(this, this.state['launcher'] as Launcher);
-    this.state['admitRun'] = admit(this, declared);
+    // The operator's file: what the attack declares, or the proof of the held replays, computed here.
+    const declared = ATTACKS[attack]!(this, this.state['launcher'] as Launcher) ?? heldProof(this);
+    this.state['admitRun'] = admit(this, JSON.stringify(declared));
+  },
+);
+
+When(
+  'the launcher checkout carries {string} and the host runs npm run admit proof',
+  function (this: ArchitectWorld, attack: string) {
+    ATTACKS[attack]!(this, this.state['launcher'] as Launcher);
+    this.state['proofRun'] = prove(this);
+  },
+);
+
+Then(
+  'npm run admit proof refuses with {string}, prints no proof and writes nothing',
+  function (this: ArchitectWorld, code: string) {
+    const run = this.state['proofRun'] as ProofRun;
+    assert.deepEqual(
+      { code: run.code, out: run.out, err: run.err },
+      { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+    );
+    assert.deepEqual(run.after.home, {});
+    // The launcher checkout is what the attack made of it; nothing else moved.
+    const { launcher: _before, ...before } = run.before;
+    const { launcher: _after, ...after } = run.after;
+    assert.deepEqual(after, before);
   },
 );
 
@@ -395,10 +567,12 @@ When(
         stdout: { write: (text) => (out += text) },
         stderr: { write: (text) => (err += text) },
       },
-      () => {
-        throw new Error('no Step receipt is asked for');
+      {
+        ...launcherIssuers(launcher.sandbox),
+        step: () => {
+          throw new Error('no Step receipt is asked for');
+        },
       },
-      launcherIssuers(launcher.sandbox).specimen,
     );
     assert.equal(code, 0, err);
     const issued = JSON.parse(out) as {
@@ -548,15 +722,13 @@ When(
     const home = scenarioHome(this);
     let out = '';
     let err = '';
-    const issuers = launcherIssuers(launcher.sandbox);
     const code = runAdmit(
       {
         argv: [process.execPath, 'admit', 'specimen', id],
         stdout: { write: (text) => (out += text) },
         stderr: { write: (text) => (err += text) },
       },
-      issuers.step,
-      issuers.specimen,
+      launcherIssuers(launcher.sandbox),
     );
     const folder = this.state['planFolder'] as string;
     this.state['admitRun'] = { code, out, err, home, worktree: '', folder } satisfies AdmitRun;

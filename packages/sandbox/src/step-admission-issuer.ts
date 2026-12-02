@@ -4,7 +4,9 @@
 // rôle, dérivés des rejeux commités du lanceur (journal, §140). Il est distinct de ses consommateurs : seul l'adaptateur
 // d'émission de Plan l'importe (règle `step-admission-issuer-only-from-the-issuing-host` de `.dependency-cruiser.cjs`) ;
 // `npm run step` ne l'appelle jamais. Il n'écrit qu'un fichier, nouveau, jamais un autre. Il émet aussi le reçu étroit
-// du spécimen de la construction (`kind: "specimen"`), que seul le rejeu de ce spécimen accepte.
+// du spécimen de la construction (`kind: "specimen"`), que seul le rejeu de ce spécimen accepte. Il donne enfin à lire,
+// sans rien écrire, la preuve de spécimens qu'il dérive pour une étape (`proveStepSpecimens`, journal §151) : celle à
+// laquelle il compare le fichier de l'opérateur.
 import {
   closeSync,
   constants,
@@ -72,18 +74,22 @@ export interface ApprovedPlan {
   };
 }
 
-export interface AdmissionRequest {
+/** L'étape qu'une demande désigne : ce dont sa preuve de spécimens se dérive, sans le fichier de l'opérateur. */
+export interface ProofRequest {
   readonly plan: ApprovedPlan;
-  /**
-   * La preuve de spécimens que l'opérateur déclare, telle que lue de son fichier ; sa forme est celle du reçu. Elle doit
-   * être celle que l'émetteur dérive des rejeux commités, au rôle et à l'ordre des clés près ; le reçu porte la preuve
-   * dérivée.
-   */
-  readonly specimens: unknown;
   /** Le dossier de l'étape, chemin absolu, tel que l'opérateur le passera à `npm run step`. */
   readonly folder: string;
   /** La racine du worktree lié où l'étape tournera, chemin canonique. */
   readonly worktree: string;
+}
+
+export interface AdmissionRequest extends ProofRequest {
+  /**
+   * La preuve de spécimens que l'opérateur déclare, telle que lue de son fichier ; sa forme est celle du reçu. Elle doit
+   * être celle que l'émetteur dérive des rejeux commités, au rôle et à l'ordre des clés près ; le reçu porte la preuve
+   * dérivée. `proveStepSpecimens` la donne à lire et à garder.
+   */
+  readonly specimens: unknown;
 }
 
 /** Ce que l'émetteur lit de l'hôte. */
@@ -268,7 +274,7 @@ function agrees(declared: Specimens, derived: Specimens): boolean {
   const byRole = new Map(declared.map((proof) => [proof.role, JSON.stringify(proof)]));
   return (
     declared.length === derived.length &&
-    parseSpecimens(derived).every((proof) => byRole.get(proof.role) === JSON.stringify(proof))
+    derived.every((proof) => byRole.get(proof.role) === JSON.stringify(proof))
   );
 }
 
@@ -288,14 +294,11 @@ function committedSpecimens(host: AdmissionHost): Omit<SpecimenSources, 'readLau
 
 /**
  * La preuve de spécimens de l'étape, dérivée des rejeux du commit du lanceur que la vérification dit tenus
- * (`provenSpecimens`), puis jugée comme Step la jugera, et égale à celle que l'opérateur déclare. Rien n'est relu du
- * disque entre la lecture et la dérivation : ce qui change pendant l'admission n'y entre pas.
+ * (`provenSpecimens`), puis jugée comme Step la jugera, et rendue dans la forme du reçu (`parseSpecimens`) : celle que
+ * le reçu porte, que l'opérateur lit et garde, et à laquelle son fichier est comparé. Rien n'est relu du disque entre la
+ * lecture et la dérivation : ce qui change pendant l'admission n'y entre pas.
  */
-function derivedSpecimens(
-  declared: Specimens,
-  subject: StepAdmissionSubject,
-  host: AdmissionHost,
-): Specimens {
+function derivedSpecimens(subject: StepAdmissionSubject, host: AdmissionHost): Specimens {
   const committed = committedSpecimens(host);
   let derived: Specimens;
   try {
@@ -304,8 +307,7 @@ function derivedSpecimens(
     return refuse((error as Error).message);
   }
   if (!specimensAttest(derived, subject)) refuse('ADMIT_SPECIMENS_REQUIRED');
-  if (!agrees(declared, derived)) refuse('ADMIT_SPECIMENS_DISAGREE');
-  return derived;
+  return parseSpecimens(derived);
 }
 
 /**
@@ -319,20 +321,15 @@ function seal(value: unknown): StepAdmissionAuthority {
 }
 
 /**
- * Émet le reçu d'admission d'une étape dans le répertoire d'autorité, après avoir vérifié tout ce qu'il atteste.
- * Lève un `AdmissionRefusal` nommé, et n'écrit rien, au premier écart.
+ * Ce que l'émetteur vérifie d'une étape avant de comparer, de sceller ou d'écrire : le sujet que Step jugera, et la
+ * preuve de spécimens dérivée pour ses rôles. Une seule fonction pour l'émission et pour la lecture de la preuve
+ * (`proveStepSpecimens`) : ce que l'opérateur lit est ce à quoi son fichier sera comparé. Lève un `AdmissionRefusal`
+ * nommé au premier écart ; ne lit ni ne crée le répertoire d'autorité.
  */
-export function issueStepAdmission(
-  request: AdmissionRequest,
-  host: AdmissionHost = productionAdmissionHost(),
-): IssuedAdmission {
-  let declared: Specimens | undefined;
-  try {
-    declared = parseSpecimens(request.specimens);
-  } catch {
-    // Absente ou sans la forme du reçu : aucune preuve de spécimens.
-  }
-  if (!declared) return refuse('ADMIT_SPECIMENS_REQUIRED');
+function verifiedStep(
+  request: ProofRequest,
+  host: AdmissionHost,
+): { subject: StepAdmissionSubject; specimens: Specimens } {
   const { plan } = request;
   const name = plan.manifest.step;
   // Le nom entre dans le nom du reçu : seul un nom que Step accepte, celui du dossier, y entre.
@@ -365,7 +362,41 @@ export function issueStepAdmission(
     define_review: plan.define.review,
     plan_review: plan.plan.review,
   };
-  const specimens = derivedSpecimens(declared, subject, host);
+  return { subject, specimens: derivedSpecimens(subject, host) };
+}
+
+/**
+ * La preuve de spécimens que l'émetteur dérive pour cette étape, dans la forme du reçu : celle à laquelle
+ * `issueStepAdmission` compare le fichier de l'opérateur, par la même fonction (`verifiedStep`). Une lecture, pour que
+ * l'opérateur la lise et la garde : rien n'est scellé, aucun reçu n'est écrit, le répertoire d'autorité n'est ni lu ni
+ * créé. Lève un `AdmissionRefusal` nommé au premier écart, sans preuve partielle.
+ */
+export function proveStepSpecimens(
+  request: ProofRequest,
+  host: AdmissionHost = productionAdmissionHost(),
+): Specimens {
+  return verifiedStep(request, host).specimens;
+}
+
+/**
+ * Émet le reçu d'admission d'une étape dans le répertoire d'autorité, après avoir vérifié tout ce qu'il atteste.
+ * Lève un `AdmissionRefusal` nommé, et n'écrit rien, au premier écart.
+ */
+export function issueStepAdmission(
+  request: AdmissionRequest,
+  host: AdmissionHost = productionAdmissionHost(),
+): IssuedAdmission {
+  let declared: Specimens | undefined;
+  try {
+    declared = parseSpecimens(request.specimens);
+  } catch {
+    // Absente ou sans la forme du reçu : aucune preuve de spécimens.
+  }
+  if (!declared) return refuse('ADMIT_SPECIMENS_REQUIRED');
+  const { plan } = request;
+  const { subject, specimens } = verifiedStep(request, host);
+  if (!agrees(declared, specimens)) refuse('ADMIT_SPECIMENS_DISAGREE');
+  const { name, worktree: root, tree, inputs, launcher } = subject;
   let receipt: StepAdmissionAuthority | undefined;
   try {
     receipt = seal({

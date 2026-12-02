@@ -1287,7 +1287,8 @@ export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'rea
 /**
  * Les fichiers de `specimens/` sur le disque sont ceux du commit du checkout du lanceur : aucun changé, nouveau, ni
  * écarté par une règle d'exclusion. L'admission lit le commit (`committedSpecimenSources`) ; ce contrôle dit à
- * l'opérateur qu'il croit admettre autre chose que ce qui est commité. Faux hors d'un dépôt git, ou si git échoue.
+ * l'opérateur qu'il croit admettre autre chose que ce qui est commité. Faux hors d'un dépôt git, ou si git échoue. Une
+ * lecture : il ne réécrit rien du checkout du lanceur, pas même son index.
  */
 export function specimensCommitted(root = PKG): boolean {
   try {
@@ -1295,8 +1296,10 @@ export function specimensCommitted(root = PKG): boolean {
     // aucun dépôt imbriqué (`--ignore-submodules=all` sur la ligne de commande, comme chaque `status` de l'hôte, qu'un
     // `.gitmodules` de l'arbre ne change pas) : un sous-module enregistré est refusé par la lecture du commit, qui ne
     // lit que des fichiers ordinaires, et un dépôt imbriqué non suivi reste visible ici comme non suivi.
+    // `--no-optional-locks` (`git help git`) : un `status` réécrit sinon l'index dès qu'un fichier suivi a changé de
+    // date sans changer d'octets ; la lecture de la preuve (`npm run admit -- proof`, journal §151) n'écrit rien.
     const status = ['status', '--porcelain', '--ignored=matching', '--ignore-submodules=all'];
-    return git(root, [...status, '--', 'specimens']) === '';
+    return git(root, ['--no-optional-locks', ...status, '--', 'specimens']) === '';
   } catch {
     return false;
   }

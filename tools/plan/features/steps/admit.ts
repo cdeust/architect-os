@@ -15,7 +15,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { mock } from 'node:test';
 import { Given, Then, When } from '@cucumber/cucumber';
-import type { AdmissionRequest, IssuedAdmission } from '@architect-os/sandbox/step-admission-issuer';
+import type {
+  AdmissionRequest,
+  IssuedAdmission,
+  ProofRequest,
+} from '@architect-os/sandbox/step-admission-issuer';
 import { runAdmit } from '../../src/main.js';
 import { launcherIssuers } from '../../src/infrastructure/admission.js';
 
@@ -42,6 +46,8 @@ interface Admission {
   requests: AdmissionRequest[];
   /** The specimens the issuer of a specimen receipt was asked for. */
   specimens: string[];
+  /** The Steps whose specimen proof the issuer was asked to derive. */
+  proofs: ProofRequest[];
   failure?: () => never;
   code?: number;
   out: string;
@@ -55,15 +61,35 @@ const sources = (world: World) => {
   return value;
 };
 const admission = (world: World): Admission => {
-  world.state['admission'] ??= { requests: [], specimens: [], out: '', err: '' };
+  world.state['admission'] ??= { requests: [], specimens: [], proofs: [], out: '', err: '' };
   return world.state['admission'] as Admission;
 };
+/** Every call the entry made to an issuer, whatever it asked for. */
+const calls = (state: Admission) => state.requests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit specimen <specimen>\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
 };
+/** What the issuer of the scenario gives as the proof of a Step: written here, in the form of the receipt. */
+const PROOF = [
+  {
+    role: 'build',
+    model: { provider: 'anthropic' as const, model: 'operator-build' },
+    prompt_sha256: 'a'.repeat(64),
+    oracle_sha256: 'b'.repeat(64),
+    cases_sha256: 'd'.repeat(64),
+    results: [
+      {
+        id: 'build-anchor',
+        input_sha256: 'e'.repeat(64),
+        expected: { verdict: 'pass' as const, findings: ['F1'] },
+        observed: { verdict: 'pass' as const, findings: ['F1'] },
+      },
+    ],
+  },
+];
 
 Then('the reviewed Plan folder holds exactly the approved files of the preview', function (this: World) {
   const { preview } = sources(this);
@@ -96,10 +122,39 @@ Given('the issuer fails with {string}', function (this: World, failure: string) 
   };
 });
 
-When('the host runs admit with {string}', function (this: World, change: string) {
-  const item = sources(this);
-  const state = admission(this);
-  const folder = this.state['planFolder'] as string;
+/** The entry on these arguments, each issuer recording what it was asked and failing as the scenario set. */
+function run(world: World, args: readonly string[]): void {
+  const state = admission(world);
+  state.code = runAdmit(
+    {
+      argv: [process.execPath, 'admit', ...args],
+      stdout: { write: (text) => (state.out += text) },
+      stderr: { write: (text) => (state.err += text) },
+    },
+    {
+      step: (request) => {
+        state.requests.push(request);
+        if (state.failure) state.failure();
+        return ISSUED;
+      },
+      specimen: (specimen) => {
+        state.specimens.push(specimen);
+        if (state.failure) state.failure();
+        return ISSUED;
+      },
+      proof: (request) => {
+        state.proofs.push(request);
+        if (state.failure) state.failure();
+        return PROOF;
+      },
+    },
+  );
+}
+
+/** The arguments of the Step form, the operator's specimens file fifth, after `change` altered them or their files. */
+function changedArguments(world: World, change: string): string[] {
+  const item = sources(world);
+  const folder = world.state['planFolder'] as string;
   const specimens = join(item.root, 'specimens.json');
   writeFileSync(specimens, JSON.stringify([{ role: 'build' }]));
   let args = [item.define, item.proposal, item.policy, item.decision, specimens, folder, '/the/worktree'];
@@ -202,32 +257,41 @@ When('the host runs admit with {string}', function (this: World, change: string)
     case 'the specimen form':
       args = ['specimen', 'build-anchor'];
       break;
+    case 'the proof form with five inputs':
+      args = ['proof', ...args.slice(0, 5)];
+      break;
+    case 'the proof form with seven inputs':
+      args = ['proof', ...args];
+      break;
+    case 'the proof form with an empty input':
+      args = ['proof', item.define, item.proposal, item.policy, item.decision, folder, ''];
+      break;
+    case 'the proof form alone':
+      args = ['proof'];
+      break;
+    case 'the proof form with one input':
+      args = ['proof', item.define];
+      break;
     default:
       throw new Error(change);
   }
-  state.code = runAdmit(
-    {
-      argv: [process.execPath, 'admit', ...args],
-      stdout: { write: (text) => (state.out += text) },
-      stderr: { write: (text) => (state.err += text) },
-    },
-    (request) => {
-      state.requests.push(request);
-      if (state.failure) state.failure();
-      return ISSUED;
-    },
-    (specimen) => {
-      state.specimens.push(specimen);
-      if (state.failure) state.failure();
-      return ISSUED;
-    },
-  );
+  return args;
+}
+
+When('the host runs admit with {string}', function (this: World, change: string) {
+  run(this, changedArguments(this, change));
+});
+
+When('the host runs admit proof with {string}', function (this: World, change: string) {
+  // The inputs of the Step form without the operator's specimens file, after the word that chooses the form.
+  const [define, proposal, policy, decision, , folder, worktree] = changedArguments(this, change);
+  run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!]);
 });
 
 Then('admit refuses with {string} before the issuer', function (this: World, code: string) {
   const state = admission(this);
   assert.deepEqual(
-    { code: state.code, out: state.out, err: state.err, calls: state.requests.length },
+    { code: state.code, out: state.out, err: state.err, calls: calls(state) },
     { code: 2, out: '', err: `architect-os admit: ${code}\n`, calls: 0 },
   );
 });
@@ -235,18 +299,8 @@ Then('admit refuses with {string} before the issuer', function (this: World, cod
 Then('admit prints its usage before the issuer', function (this: World) {
   const state = admission(this);
   assert.deepEqual(
-    {
-      code: state.code,
-      out: state.out,
-      err: state.err,
-      calls: state.requests.length + state.specimens.length,
-    },
-    {
-      code: 2,
-      out: '',
-      err: USAGE,
-      calls: 0,
-    },
+    { code: state.code, out: state.out, err: state.err, calls: calls(state) },
+    { code: 2, out: '', err: USAGE, calls: 0 },
   );
 });
 
@@ -255,37 +309,40 @@ Then(
   function (this: World, code: number, diagnostic: string) {
     const state = admission(this);
     assert.deepEqual(
-      {
-        code: state.code,
-        out: state.out,
-        err: state.err,
-        calls: state.requests.length + state.specimens.length,
-      },
+      { code: state.code, out: state.out, err: state.err, calls: calls(state) },
       { code, out: '', err: `architect-os admit: ${diagnostic}\n`, calls: 1 },
     );
   },
 );
 
+/** The Plan the entry hands to the issuer for the preview of the scenario: its manifest, approval and reviews. */
+function approvedPlan(world: World) {
+  const { manifest, approval_sha256, independent_reviews: reviews } = sources(world).preview;
+  const { define, proposal, reviewed_plan } = manifest.source_sha256;
+  return {
+    manifest,
+    approval_sha256,
+    define: { sha256: define, review: reviews.define },
+    plan: {
+      sha256: proposal,
+      define_sha256: define,
+      raw_receipt_sha256: reviewed_plan,
+      review: reviews.plan,
+    },
+  };
+}
+
 Then(
   'the issuer received the approved manifest, its approval and both independent reviews',
   function (this: World) {
     const { preview, root } = sources(this);
-    const [request, ...others] = admission(this).requests;
+    const state = admission(this);
+    const [request, ...others] = state.requests;
     assert.equal(others.length, 0);
-    const { manifest, approval_sha256, independent_reviews: reviews } = preview;
-    const { define, proposal, reviewed_plan } = manifest.source_sha256;
+    assert.equal(calls(state), 1);
+    const { manifest } = preview;
     assert.deepEqual(request, {
-      plan: {
-        manifest,
-        approval_sha256,
-        define: { sha256: define, review: reviews.define },
-        plan: {
-          sha256: proposal,
-          define_sha256: define,
-          raw_receipt_sha256: reviewed_plan,
-          review: reviews.plan,
-        },
-      },
+      plan: approvedPlan(this),
       specimens: [{ role: 'build' }],
       folder: this.state['planFolder'],
       worktree: '/the/worktree',
@@ -297,6 +354,30 @@ Then(
       JSON.stringify(Object.keys(manifest.source_sha256)),
     );
     assert.ok(root);
+  },
+);
+
+Then(
+  'the issuer was asked for the proof of the approved manifest, its approval and both independent reviews, and for no receipt',
+  function (this: World) {
+    const state = admission(this);
+    // The request of a receipt without the operator's file: no key more, and no other call.
+    assert.deepEqual(state.proofs, [
+      { plan: approvedPlan(this), folder: this.state['planFolder'], worktree: '/the/worktree' },
+    ]);
+    assert.equal(calls(state), 1);
+  },
+);
+
+Then(
+  'admit prints the proof alone, in one line that reads back as the specimens file',
+  function (this: World) {
+    const state = admission(this);
+    assert.deepEqual(
+      { code: state.code, err: state.err, out: state.out },
+      { code: 0, err: '', out: JSON.stringify(PROOF) + '\n' },
+    );
+    assert.deepEqual(JSON.parse(state.out), PROOF);
   },
 );
 
@@ -338,8 +419,8 @@ Then(
   function (this: World, id: string) {
     const state = admission(this);
     assert.deepEqual(
-      { code: state.code, err: state.err, specimens: state.specimens, requests: state.requests.length },
-      { code: 0, err: '', specimens: [id], requests: 0 },
+      { code: state.code, err: state.err, specimens: state.specimens, calls: calls(state) },
+      { code: 0, err: '', specimens: [id], calls: 1 },
     );
     assert.equal(state.out, JSON.stringify({ status: 'issued', specimen: id, ...ISSUED }) + '\n');
   },
@@ -362,15 +443,13 @@ When(
   'the host runs admit specimen {string} with the production issuers on a launcher that is not a git checkout',
   function (this: World, id: string) {
     const state = admission(this);
-    const issuers = launcherIssuers(launcherRoot(this));
     state.code = runAdmit(
       {
         argv: [process.execPath, 'admit', 'specimen', id],
         stdout: { write: (text) => (state.out += text) },
         stderr: { write: (text) => (state.err += text) },
       },
-      issuers.step,
-      issuers.specimen,
+      launcherIssuers(launcherRoot(this)),
     );
   },
 );

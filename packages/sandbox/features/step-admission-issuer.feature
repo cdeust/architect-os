@@ -3,7 +3,9 @@ Feature: The production issuer writes a Step admission receipt only for what it 
   worktree, the launcher bytes, both independent reviews and a specimen proof for every role. It writes one new private
   file in the host authority directory, never another, and Step revalidates it. The specimen proof is derived from the
   committed replays of the launcher that the specimen check holds, and the operator's file must agree with it (journal,
-  §140). The same issuer writes the narrow receipt of the build specimen, which only that replay accepts.
+  §140). The same issuer writes the narrow receipt of the build specimen, which only that replay accepts. It also gives
+  that derived proof to read, by the derivation of the receipt and without writing anything (journal, §151): read,
+  saved and declared, it is the operator's file the issuer accepts, until the replays of the launcher change.
 
   Scenario: The issued receipt is private, new, and admitted by the Step authority reader and checker
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -27,6 +29,117 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | an owed build specimen for another model beside the held one |
       | a Step that invents fresh inputs                             |
       | reviews by their drafters' provider                          |
+
+  Scenario: The proof the issuer gives to read is the one it derives, in the form of the receipt, and reading it writes nothing
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    When the host reads the specimen proof of the Step
+    Then the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt
+    And the proof read holds only hashes, verdicts, the roles and models of the Step, and identifiers the specimens file of the launcher states
+    And reading the proof asked for no authority directory and no user identity, and made none
+
+  Scenario: The proof read, saved and declared as the operator's file, is the one the issuer accepts and the receipt carries
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    When the host reads the specimen proof of the Step
+    And the operator declares the proof read, saved as JSON and read back
+    And the host issues the Step admission receipt
+    Then the Step authority reads the issued receipt and admits the exact subject
+    And the receipt carries the proof derived from the held replays of the launcher
+
+  Scenario Outline: The proof read follows the Step folder and the replays, as the receipt does: <variant>
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the approved folder is varied by "<variant>"
+    When the host reads the specimen proof of the Step
+    Then the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt
+
+    Examples:
+      | variant                                                      |
+      | a Step that invents fresh inputs                             |
+      | an owed build specimen for another model beside the held one |
+      | a brief that begins with a byte order mark                   |
+
+  Scenario Outline: The proof read does not depend on the file the operator declares: <change>
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "<change>"
+    When the host reads the specimen proof of the Step
+    Then the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt
+
+    Examples:
+      | change                   |
+      | no specimens             |
+      | an empty specimen list   |
+      | a missing build specimen |
+      | a failed replay          |
+
+  Scenario: A proof read before the held replays of the launcher changed is refused as the operator's file
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    When the host reads the specimen proof of the Step
+    And the operator declares the proof read, saved as JSON and read back
+    And the issuance is changed by "a second build specimen held for the build model"
+    And the host issues the Step admission receipt
+    Then the issuer refuses with "ADMIT_SPECIMENS_DISAGREE" and writes no receipt
+
+  Scenario Outline: The proof is no admission: what only the sealed receipt or the authority directory refuses is not judged: <change>
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "<change>"
+    When the host reads the specimen proof of the Step
+    Then the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt
+    And reading the proof asked for no authority directory and no user identity, and made none
+
+    Examples:
+      | change                                |
+      | a Plan digest other than the manifest |
+      | an approval of another manifest       |
+      | a Define review by one model          |
+      | a Plan bound to another Define        |
+      | a relative authority                  |
+      | an authority of another owner         |
+      | no user identity                      |
+
+  Scenario Outline: Every refusal of the proof is named, gives no proof and writes nothing: <change>
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "<change>"
+    When the host reads the specimen proof of the Step
+    Then the proof is refused with "<code>", no proof is given and no authority directory is made
+
+    Examples:
+      | change                                                         | code                           |
+      | a forged results line                                          | ADMIT_SPECIMENS_REFUSED        |
+      | evidence with one changed byte                                 | ADMIT_SPECIMENS_REFUSED        |
+      | an unreadable results file                                     | ADMIT_SPECIMENS_REFUSED        |
+      | a replay line relabelled for the model of the build role       | ADMIT_SPECIMENS_REFUSED        |
+      | a stale prompt hash                                            | ADMIT_SPECIMENS_NOT_HELD       |
+      | replays held only for another model than the build role        | ADMIT_SPECIMENS_NOT_HELD       |
+      | an owed build specimen for the build model beside the held one | ADMIT_SPECIMENS_NOT_HELD       |
+      | a build model no specimen names                                | ADMIT_SPECIMENS_NOT_HELD       |
+      | a review by dimension                                          | ADMIT_SPECIMENS_NOT_HELD       |
+      | an OpenAI build                                                | ADMIT_SPECIMENS_NOT_HELD       |
+      | an OpenAI build whose model a held build specimen names        | ADMIT_SPECIMENS_NOT_HELD       |
+      | uncommitted specimens                                          | ADMIT_SPECIMENS_UNCOMMITTED    |
+      | specimens the commit does not give as files                    | ADMIT_SPECIMENS_REFUSED        |
+      | a held review specimen without criteria                        | ADMIT_SPECIMENS_REQUIRED       |
+      | a folder of another name                                       | ADMIT_FOLDER_INVALID           |
+      | a Step name Step refuses                                       | ADMIT_FOLDER_INVALID           |
+      | a relative folder                                              | ADMIT_FOLDER_INVALID           |
+      | a changed brief                                                | ADMIT_INPUTS_MISMATCH          |
+      | a missing brief                                                | ADMIT_STEP_REFUSED             |
+      | a brief that is a directory                                    | ADMIT_STEP_REFUSED             |
+      | a brief that is a named pipe                                   | ADMIT_STEP_REFUSED             |
+      | a brief that is not UTF-8                                      | ADMIT_STEP_REFUSED             |
+      | a missing step file                                            | ADMIT_STEP_REFUSED             |
+      | a step file refused by its schema                              | ADMIT_STEP_REFUSED             |
+      | a missing scout question                                       | ADMIT_STEP_REFUSED             |
+      | an approved file the folder lacks                              | ADMIT_INPUTS_MISMATCH          |
+      | a folder file the manifest omits                               | ADMIT_INPUTS_MISMATCH          |
+      | a blank brief                                                  | ADMIT_STEP_REFUSED             |
+      | a blank scout question                                         | ADMIT_STEP_REFUSED             |
+      | a correctness review on the Anthropic builder                  | ADMIT_STEP_REFUSED             |
+      | a launcher inside the worktree                                 | ADMIT_LAUNCHER_INSIDE_WORKTREE |
+      | the main checkout                                              | ADMIT_WORKTREE_INVALID         |
+      | a directory inside the worktree                                | ADMIT_WORKTREE_INVALID         |
+      | a relative worktree                                            | ADMIT_WORKTREE_INVALID         |
+      | a failing fingerprint                                          | ADMIT_WORKTREE_INVALID         |
+      | a dirty worktree                                               | ADMIT_TREE_DIRTY               |
+      | a missing launcher file                                        | ADMIT_LAUNCHER_UNREADABLE      |
 
   Scenario: The production host reads the launcher Step reads and writes where Step looks
     Then the production admission host reads the launcher of this package and the Step authority directory
@@ -148,6 +261,12 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a results line hidden by assume-unchanged    | yes       |
       | a changed submodule under the specimens      | yes       |
       | an untracked repository under the specimens  | no        |
+
+  Scenario: Asking whether the specimens are committed rewrites nothing of the launcher checkout, not even its index
+    Given a launcher checkout whose specimens are committed
+    When the launcher checkout has "a results file touched, its bytes kept"
+    Then its specimens are committed: "yes"
+    And the question left the index of the launcher checkout byte for byte
 
   Scenario Outline: Admission reads the specimens of a launcher checkout from its commit, never from its disk: <state>
     Given a launcher checkout whose specimens are committed

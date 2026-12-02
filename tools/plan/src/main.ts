@@ -4,10 +4,10 @@ import { preparePlan } from './application/prepare.js';
 import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
-  issueAdmission,
-  issueSpecimen,
+  productionIssuers,
+  type AdmissionIssuers,
   type Issue,
-  type IssueSpecimen,
+  type Prove,
 } from './infrastructure/admission.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
@@ -78,7 +78,19 @@ export function runPlan(proc: PlanProcess): number {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit specimen <specimen>';
+  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>';
+
+/** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
+function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
+  let draft: ReturnType<typeof preparePlan>;
+  try {
+    const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
+    draft = preparePlan(sources, readStepInputs(sources.policy));
+  } catch {
+    throw new Error('ADMIT_INPUT_INVALID');
+  }
+  return approvedReviewedPlan(draft, () => readText(decision));
+}
 
 /** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
 function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
@@ -91,14 +103,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
     string,
     string,
   ];
-  let draft: ReturnType<typeof preparePlan>;
-  try {
-    const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
-    draft = preparePlan(sources, readStepInputs(sources.policy));
-  } catch {
-    throw new Error('ADMIT_INPUT_INVALID');
-  }
-  const plan = approvedReviewedPlan(draft, () => readText(decision));
+  const plan = approvedPlan(define, proposal, policy, decision);
   let declared: unknown;
   try {
     declared = JSON.parse(readText(specimens));
@@ -115,16 +120,31 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
 }
 
 /**
- * `npm run admit` : émet le reçu d'admission d'une étape après avoir vérifié ce qu'il atteste (journal, §125), ou, par
- * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140). Une entrée distincte de
- * `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis), 2 (refus nommé), 3 (erreur inattendue, rien n'est
- * attesté).
+ * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
+ * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et rien d'émis ni d'écrit.
  */
-export function runAdmit(
-  proc: PlanProcess,
-  issue: Issue = issueAdmission,
-  issueSpecimenAdmission: IssueSpecimen = issueSpecimen,
-): number {
+function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
+  const [define, proposal, policy, decision, folder, worktree] = args as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const plan = approvedPlan(define, proposal, policy, decision);
+  return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree });
+}
+
+/**
+ * `npm run admit` : émet le reçu d'admission d'une étape après avoir vérifié ce qu'il atteste (journal, §125), ou, par
+ * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140), ou, par `admit proof`,
+ * imprime sans rien écrire la preuve de spécimens à laquelle l'émission compare le fichier de l'opérateur (journal,
+ * §151) : sa sortie standard, gardée dans un fichier, est ce fichier. Le premier mot choisit la forme : un Define nommé
+ * `proof` s'écrit `./proof`. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis,
+ * ou preuve imprimée), 2 (refus nommé, rien sur la sortie standard), 3 (erreur inattendue, rien n'est attesté).
+ */
+export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers): number {
   const args = proc.argv.slice(2);
   const fail = (message: string, code = 2): number => {
     proc.stderr.write(`architect-os admit: ${message}\n`);
@@ -133,10 +153,12 @@ export function runAdmit(
   const specimen = args.length === 2 && args[0] === 'specimen';
   if (!(specimen || args.length === 7) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
   try {
-    const issued = specimen
-      ? { status: 'issued', specimen: args[1], ...issueSpecimenAdmission(args[1]!) }
-      : admitStep(args, issue);
-    proc.stdout.write(`${JSON.stringify(issued)}\n`);
+    const printed = specimen
+      ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
+      : args[0] === 'proof'
+        ? stepProof(args.slice(1), issuers.proof)
+        : admitStep(args, issuers.step);
+    proc.stdout.write(`${JSON.stringify(printed)}\n`);
     return 0;
   } catch (error) {
     // Only a named refusal keeps its name; anything else attests nothing.
