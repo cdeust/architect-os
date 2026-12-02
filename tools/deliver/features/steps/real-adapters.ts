@@ -286,6 +286,7 @@ When('I append to the delivery log an entry with the pull request {string}', fun
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash: '0'.repeat(40),
+    checks: 'none declared',
     trial: 'sentinel/gate-1a-x',
     ci: { attempts: 1, polls: 1 },
     gate: undefined,

@@ -1,30 +1,5 @@
 {
-  "description": "La commande de livraison : la destination, que seule une pull request change, le préfixe de la branche de travail, tête de cette pull request, et son titre, la branche d'essai, le workflow et ses jobs exigés, les fichiers en ajout seul (un chemin de fichier, ou de dossier dont chaque fichier compte : présent à la base, il garde ses octets en tête ; nouveau, il est accepté ; un lien à sa place est refusé), le verdict de la porte et les bornes d'attente (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison »). La clé `environment` est la liste fermée des noms des variables de l'hôte que la commande donne à git et au client de la forge, avec ce que chacun pose lui-même : aucune autre ne passe (§14, « Un environnement fermé pour git »).",
-  "remote": "origin",
-  "repository": "cdeust/architect-os",
-  "destination": "main",
-  "workPrefix": "deliver/",
-  "pullRequestTitle": "Deliver the step ${name}",
-  "trialPrefix": "sentinel/gate-1a-",
-  "workflow": "gate-push",
-  "requiredJobs": ["gate-linux", "gate-macos"],
-  "jobDependencies": {
-    "gate-linux": {
-      "producers": ["gate-linux-cucumber-1", "gate-linux-cucumber-2", "gate-linux-plan"],
-      "plannedProducers": {
-        "prefix": "gate-linux-lane-",
-        "suffixes": [" / mutation", " / replay"]
-      },
-      "admissionStep": "Require all producers"
-    }
-  },
-  "appendOnly": [
-    "docs/design/journal.md",
-    "docs/design/journal",
-    "packages/sandbox/specimens/results.jsonl",
-    "packages/sandbox/specimens/evidence"
-  ],
-  "gateCommand": ["npm", "run", "gate"],
+  "description": "La commande de livraison sur ce poste, quelle que soit sa cible (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : où le verdict de la porte et le journal des livraisons sont écrits, et les deux cadences des questions posées à la forge (`pollSeconds` entre deux questions, `pullRequestPolls` questions pour une pull request dont la forge montre encore la tête à un autre commit). La clé `environment` est la liste fermée des noms des variables de l'hôte que la commande donne à git et au client de la forge, avec ce que chacun pose lui-même : aucune autre ne passe (§14, « Un environnement fermé pour git »). Ce qu'une livraison doit à un dépôt (le dépôt, sa destination, ses branches, la porte et la CI qu'il exige, ses fichiers en ajout seul) est la description de sa cible : pour ce dépôt, tools/deliver/targets/architect-os.json.",
   "gateLog": "reports/deliver-gate.log",
   "log": "${state}/deliveries.jsonl",
   "environment": [
@@ -39,8 +14,6 @@
     "GH_TOKEN",
     "GITHUB_TOKEN"
   ],
-  "ciAttempts": 6,
   "pollSeconds": 30,
-  "ciPolls": 90,
   "pullRequestPolls": 6
 }

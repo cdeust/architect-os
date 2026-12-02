@@ -1066,6 +1066,8 @@ interface Delivery {
   readonly hash: string;
   readonly home: string;
   readonly config: string;
+  /** The checkout the delivery command runs from, whose commit records the target description. */
+  readonly deliveryLauncher: string;
   readonly answers: string;
   readonly identity: string;
   readonly gateWitness: string;
@@ -1133,18 +1135,21 @@ const SCRIPTED_GATE = [
 /** The delivery command through its composition root, with the process aos made: its environment is not touched. */
 const DRIVER = [
   "import { pathToFileURL } from 'node:url';",
-  'const [main, config, gh, answers, identity] = process.argv.slice(2);',
+  'const [main, config, gh, answers, identity, root, target] = process.argv.slice(2);',
   'const { deliverDependencies, runDeliver } = await import(pathToFileURL(main).href);',
   'process.exitCode = await runDeliver({',
   '  ...deliverDependencies(process),',
   "  argv: ['step', '--until', 'ci'],",
   '  gh: { program: process.execPath, prefix: [gh, answers, identity] },',
   '  config,',
+  '  launcher: { root, target },',
   '  setTimer: (handler) => handler(),',
   '});',
 ].join('\n');
 
 const REPO = 'cdeust/architect-os';
+/** Where a checkout commits the description of the target the delivery command delivers from it. */
+const DELIVERY_TARGET = 'tools/deliver/targets/architect-os.json';
 
 /** A record of the step `step` that the schema of packages/sandbox/src/step-record.ts accepts. */
 const STEP_RECORD = JSON.stringify({
@@ -1192,17 +1197,23 @@ Given(
     writeFileSync(join(scripts, 'gate.mjs'), SCRIPTED_GATE);
     writeFileSync(join(scripts, 'deliver.mjs'), DRIVER);
     writeFileSync(identity, `fixture-identity-${basename(scripts).replaceAll(' ', '-')}`);
-    const committed = JSON.parse(readFileSync(join(ROOT, 'tools/deliver/deliver.json'), 'utf8')) as {
-      workflow: string;
-      requiredJobs: string[];
-      jobDependencies?: Record<
-        string,
-        { producers: string[]; plannedProducers?: { prefix: string; suffixes: string[] } }
-      >;
+    const committed = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
+      requires: {
+        gate: { command: string[] };
+        ci: {
+          workflow: string;
+          jobs: string[];
+          dependencies?: Record<
+            string,
+            { producers: string[]; plannedProducers?: { prefix: string; suffixes: string[] } }
+          >;
+        };
+      };
     };
+    const { ci } = committed.requires;
     const required = new Set([
-      ...committed.requiredJobs,
-      ...Object.values(committed.jobDependencies ?? {}).flatMap(({ producers, plannedProducers }) => [
+      ...ci.jobs,
+      ...Object.values(ci.dependencies ?? {}).flatMap(({ producers, plannedProducers }) => [
         ...producers,
         // The one lane a run always plans, the canary's.
         ...(plannedProducers?.suffixes ?? []).map((suffix) => plannedProducers?.prefix + '1' + suffix),
@@ -1223,7 +1234,7 @@ Given(
             workflow_runs: [
               {
                 id: 42,
-                name: committed.workflow,
+                name: ci.workflow,
                 head_sha: hash,
                 event: 'push',
                 head_branch: 'sentinel/gate-1a-step',
@@ -1238,22 +1249,26 @@ Given(
         },
       }),
     );
+    // How the command works on this host: the committed file, as it is.
     const config = join(scripts, 'deliver.json');
-    writeFileSync(
-      config,
-      JSON.stringify({
-        ...committed,
-        gateCommand: [
-          process.execPath,
-          join(scripts, 'gate.mjs'),
-          gateWitness,
-          hash,
-          join(ROOT, 'scripts/require-run.mjs'),
-          import.meta.resolve('@architect-os/sandbox/gate-receipt'),
-          parent,
-        ],
-      }),
-    );
+    writeFileSync(config, readFileSync(join(ROOT, 'tools/deliver/deliver.json')));
+    // The checkout the command runs from: another worktree of the repository to deliver, at the destination, whose
+    // commit records the target description of this repository with the gate of the scenario.
+    const deliveryLauncher = join(repository, 'launcher');
+    fixtureGit(work, 'worktree', 'add', '--quiet', '--detach', deliveryLauncher, parent);
+    committed.requires.gate.command = [
+      process.execPath,
+      join(scripts, 'gate.mjs'),
+      gateWitness,
+      hash,
+      join(ROOT, 'scripts/require-run.mjs'),
+      import.meta.resolve('@architect-os/sandbox/gate-receipt'),
+      parent,
+    ];
+    mkdirSync(dirname(join(deliveryLauncher, DELIVERY_TARGET)), { recursive: true });
+    writeFileSync(join(deliveryLauncher, DELIVERY_TARGET), JSON.stringify(committed));
+    fixtureGit(deliveryLauncher, 'add', '--all');
+    fixtureGit(deliveryLauncher, 'commit', '--quiet', '--message', 'the target description');
     const state: Delivery = {
       repository,
       work,
@@ -1261,6 +1276,7 @@ Given(
       hash,
       home,
       config,
+      deliveryLauncher,
       answers,
       identity,
       gateWitness,
@@ -1320,6 +1336,8 @@ When(
         join(state.scripts, 'gh.mjs'),
         state.answers,
         state.identity,
+        state.deliveryLauncher,
+        DELIVERY_TARGET,
       ],
       state.work,
       '',
@@ -1372,6 +1390,133 @@ Then('no configuration nor identity of the forge was copied under the runtime ro
     assert.notEqual(basename(path), 'hosts.yml', path);
     if (lstatSync(path).isFile()) assert.ok(!readFileSync(path, 'latin1').includes(identity), path);
   }
+});
+
+// The launcher of a delivery is the checkout that starts it (journal, §152): the real entry, the real npm and the real
+// script, up to the first stop of the delivery, without any forge.
+
+interface LauncherForm {
+  /** A checkout that holds the delivery tool and commits its target description: the launcher. */
+  readonly launcher: string;
+  /** A linked worktree of the same repository, whose commit rewrites that description: the worktree to deliver. */
+  readonly worktree: string;
+  readonly bare: string;
+  /** The file the gate of the rewritten description writes when it runs. */
+  readonly witness: string;
+}
+
+const launcherForm = (world: ArchitectWorld): LauncherForm => stored<LauncherForm>(world, 'launcherForm');
+
+/** What a checkout needs besides the launcher copy to run `npm run deliver`: the script, and the tool as this tree has it. */
+const DELIVERY_FILES = [
+  'scripts/require-run.mjs',
+  'tools/deliver/package.json',
+  'tools/deliver/deliver.json',
+  'tools/deliver/src',
+];
+
+Given(
+  'the launcher copy is a checkout that holds the delivery tool and commits a target description requiring the check {string} of the step',
+  function (check: string) {
+    const copy = launcher(this).copy;
+    for (const file of DELIVERY_FILES) cpSync(join(ROOT, file), join(copy, file), { recursive: true });
+    // The script of this repository, as it is; the packages it imports are those of this checkout, by links that the
+    // repository of the copy ignores.
+    const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+      scripts: { deliver: string };
+    };
+    writeFileSync(
+      join(copy, 'package.json'),
+      JSON.stringify({
+        name: 'launcher-copy',
+        private: true,
+        type: 'module',
+        scripts: { deliver: scripts.deliver },
+      }),
+    );
+    writeFileSync(join(copy, '.gitignore'), 'node_modules\npackages\nreports/\n');
+    const description = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
+      requires: { step: { checks: unknown } };
+    };
+    description.requires.step.checks = [check];
+    mkdirSync(dirname(join(copy, DELIVERY_TARGET)), { recursive: true });
+    writeFileSync(join(copy, DELIVERY_TARGET), JSON.stringify(description));
+    const repository = scratch(this, 'launcher form');
+    const bare = join(repository, 'remote.git');
+    mkdirSync(bare);
+    fixtureGit(bare, 'init', '--quiet', '--bare');
+    fixtureGit(copy, 'init', '--quiet');
+    fixtureGit(copy, 'remote', 'add', 'origin', bare);
+    fixtureGit(copy, 'add', '--all');
+    fixtureGit(copy, 'commit', '--quiet', '--message', 'the launcher');
+    fixtureGit(copy, 'push', '--quiet', 'origin', 'HEAD:refs/heads/main');
+
+    // The worktree to deliver: its commit records the step, and rewrites the description as a session could, to
+    // require nothing but a gate of its own choosing.
+    const worktree = join(repository, 'delivered');
+    const witness = join(repository, 'the gate of the delivered commit ran');
+    fixtureGit(copy, 'worktree', 'add', '--quiet', '--detach', worktree, 'HEAD');
+    const rewritten = {
+      ...description,
+      requires: {
+        step: { checks: 'none' },
+        gate: { command: ['sh', '-c', 'echo ran > "$0"', witness] },
+        ci: 'none',
+      },
+      appendOnly: [],
+    };
+    writeFileSync(join(worktree, DELIVERY_TARGET), JSON.stringify(rewritten));
+    mkdirSync(join(worktree, 'steps/step'), { recursive: true });
+    writeFileSync(join(worktree, 'steps/step/record.json'), STEP_RECORD);
+    fixtureGit(worktree, 'add', '--all');
+    fixtureGit(worktree, 'commit', '--quiet', '--message', 'a step that rewrites the target description');
+    for (const checkout of [copy, worktree]) {
+      symlinkSync(join(ROOT, 'node_modules'), join(checkout, 'node_modules'));
+      symlinkSync(join(ROOT, 'packages'), join(checkout, 'packages'));
+    }
+    const home = scratch(this, 'launcher form home');
+    launcher(this).inherited = { HOME: home };
+    this.state['launcherForm'] = { launcher: copy, worktree, bare, witness } satisfies LauncherForm;
+  },
+);
+
+When(
+  'the delivery of {string} is started in that worktree in the launcher form, by the entry and the npm prefix of the launcher',
+  function (name: string) {
+    const { launcher: from, worktree } = launcherForm(this);
+    start(
+      this,
+      join(from, 'aos'),
+      ['--', 'npm', '--prefix', from, 'run', 'deliver', '--', name],
+      worktree,
+      '',
+      180_000,
+    );
+  },
+);
+
+When(
+  'the delivery of {string} is started in that worktree by its own entry, the worktree its own launcher',
+  function (name: string) {
+    const { worktree } = launcherForm(this);
+    start(this, join(worktree, 'aos'), ['--', 'npm', 'run', 'deliver', '--', name], worktree, '', 180_000);
+  },
+);
+
+Then('that delivery stopped at {string} because {string}', function (phase: string, reason: string) {
+  const outcome = result(this);
+  assert.equal(outcome.status, 1, outcome.stderr);
+  assert.ok(outcome.stderr.includes(`stopped at ${phase}: ${reason}\n`), outcome.stderr);
+});
+
+Then('the gate that the delivered commit chose {}', function (ran: string) {
+  assert.ok(ran === 'has run on the host' || ran === 'has not run', ran);
+  assert.equal(existsSync(launcherForm(this).witness), ran === 'has run on the host');
+});
+
+Then('the remote of that delivery holds no branch but its destination', function () {
+  const branches = fixtureGit(launcherForm(this).bare, 'for-each-ref', '--format=%(refname)', 'refs/heads');
+  assert.equal(branches, 'refs/heads/main\n');
 });
 
 // The import check of the admission sources.

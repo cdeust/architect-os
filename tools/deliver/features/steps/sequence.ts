@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
-import type { DeliverConfig } from '../../src/domain/config.js';
+import type { Pace } from '../../src/application/deliver.js';
+import type { Target } from '../../src/domain/target.js';
 import type { CiRun } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
@@ -15,7 +16,9 @@ import { stepRecord, stepRecordText } from './record-fixture.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
 
 interface Scene {
-  config: DeliverConfig;
+  target: Target;
+  /** The cadences of the command, the same for every target. */
+  config: Pace;
   /** The commit to deliver and its parent, as hexadecimal hashes. */
   commit: string;
   parent: string;
@@ -114,7 +117,9 @@ function ciRun(kind: string): CiRun | undefined {
 }
 
 Given('the delivery Linux gate has a required producer', function () {
-  scene(this).config.jobDependencies = {
+  const { ci } = scene(this).target.requires;
+  assert.ok(ci !== 'none');
+  ci.dependencies = {
     'gate-linux': { producers: ['producer'], admissionStep: 'Require all producers' },
   };
 });
@@ -132,26 +137,22 @@ Given(
     const gate = new InMemoryGate(journal);
     gate.afterRun = { hash: hex(commit), destination: hex(parent) };
     this.state['delivery'] = {
-      config: {
+      target: {
         description: 'scenario',
-        remote: 'origin',
         repository: 'cdeust/architect-os',
+        remote: 'origin',
         destination: 'main',
         workPrefix: 'deliver/',
         pullRequestTitle: 'Deliver the step ${name}',
         trialPrefix: 'sentinel/gate-1a-',
-        workflow: 'gate',
-        requiredJobs: ['gate-linux', 'gate-macos'],
+        requires: {
+          step: { checks: 'none' },
+          gate: { command: ['npm', 'run', 'gate'] },
+          ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 3, polls: 5 },
+        },
         appendOnly: ['docs/design/journal.md'],
-        gateCommand: ['npm', 'run', 'gate'],
-        gateLog: 'reports/deliver-gate.log',
-        log: '${state}/deliveries.jsonl',
-        environment: ['PATH'],
-        ciAttempts: 3,
-        pollSeconds: 30,
-        ciPolls: 5,
-        pullRequestPolls: 3,
       },
+      config: { pollSeconds: 30, pullRequestPolls: 3 },
       commit: hex(commit),
       parent: hex(parent),
       journal,
@@ -166,8 +167,51 @@ Given(
   },
 );
 
+/** Sets a key of the target description by its dotted path, or a cadence of the command by its name. */
+function setting(world: DeliverWorld, key: string, value: unknown): void {
+  const { target, config } = scene(world);
+  if (Object.hasOwn(config, key)) {
+    (config as unknown as Record<string, unknown>)[key] = value;
+    return;
+  }
+  const keys = key.split('.');
+  let at = target as unknown as Record<string, unknown>;
+  for (const name of keys.slice(0, -1)) at = at[name] as Record<string, unknown>;
+  assert.ok(Object.hasOwn(at, keys.at(-1) as string), `no setting ${key}`);
+  at[keys.at(-1) as string] = value;
+}
+
 Given('the delivery setting {string} is {int}', function (key: string, value: number) {
-  (scene(this).config as unknown as Record<string, unknown>)[key] = value;
+  setting(this, key, value);
+});
+
+Given('the delivery target declares no CI', function () {
+  scene(this).target.requires.ci = 'none';
+});
+
+Given('the delivery target declares no gate, and no append-only file', function () {
+  const { target } = scene(this);
+  target.requires.gate = 'none';
+  target.appendOnly = [];
+});
+
+Given('the delivery target requires the checks {string} of the step', function (names: string) {
+  scene(this).target.requires.step.checks = names.split(', ');
+});
+
+Given('the record of the step holds the checks {string}', function (checks: string) {
+  const { repository, commit } = scene(this);
+  // `name passed` or `name failed`; a record with a failed check is the record of a refused pass.
+  const recorded = checks.split(', ').map((check) => {
+    const [name, state] = check.split(' ');
+    assert.ok(state === 'passed' || state === 'failed', check);
+    return { name: name as string, passed: state === 'passed', stopped: false, durationSeconds: 1 };
+  });
+  const outcome = recorded.every((check) => check.passed) ? 'passed' : 'refused';
+  repository.files.set(
+    `${commit} ${RECORD}`,
+    Buffer.from(JSON.stringify({ ...stepRecord(), checks: recorded, outcome })),
+  );
 });
 
 Given('the delivery tree holds a nested repository', function () {
@@ -231,7 +275,7 @@ Given(
 );
 
 Given('the delivery append-only files are {string}', function (paths: string) {
-  scene(this).config.appendOnly = paths === '' ? [] : paths.split(', ');
+  scene(this).target.appendOnly = paths === '' ? [] : paths.split(', ');
 });
 
 Given('the delivery push to {string} is refused', function (branch: string) {
@@ -378,7 +422,12 @@ Then(
       );
       assert.equal(
         request.body,
-        pullRequestBody(stepRecord(), { repository: 'cdeust/architect-os', hash: commit, name: 'step' }),
+        pullRequestBody(stepRecord(), {
+          repository: 'cdeust/architect-os',
+          hash: commit,
+          name: 'step',
+          requires: scene(this).target.requires,
+        }),
       );
     }
   },
@@ -386,7 +435,11 @@ Then(
 
 When('I deliver {string} until {string}', async function (name: string, until: string) {
   const s = scene(this);
-  s.result = await deliver({ name, until: until as 'end' | 'ci' }, s.config, s);
+  // The gate of the scenario is the gate of whatever command the target declares.
+  s.result = await deliver({ name, until: until as 'end' | 'ci' }, s.target, s.config, {
+    ...s,
+    gate: () => s.gate,
+  });
 });
 
 /** The result as JSON: the maps of a result become objects, the keys left undefined are absent. */
@@ -449,7 +502,13 @@ Given('the delivery commit to deliver is {string}', function (hash: string) {
 });
 
 Given('the delivery setting {string} is the text {string}', function (key: string, value: string) {
-  (scene(this).config as unknown as Record<string, unknown>)[key] = value;
+  setting(this, key, value);
+});
+
+Then('the entry of the delivery says it required the checks {string} of the step', function (names: string) {
+  const entry = result(this);
+  assert.ok('checks' in entry);
+  assert.deepEqual(entry.checks, names.split(', '));
 });
 
 Then('the delivery outcome is {string}', function (outcome: string) {

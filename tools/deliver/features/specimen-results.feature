@@ -2,12 +2,12 @@ Feature: the replays of the prompt specimens are append-only at delivery
   packages/sandbox/specimens/results.jsonl holds one replay per line, written by `npm run specimens -- replay`, which
   appends a line and changes none; each replay's evidence is committed as a new file under
   packages/sandbox/specimens/evidence/. The delivery refuses a commit that changes an append-only path other than by
-  appending bytes or adding new regular files (`appendOnly` of tools/deliver/deliver.json, exact byte-prefix check over
+  appending bytes or adding new regular files (`appendOnly` of tools/deliver/targets/architect-os.json, exact byte-prefix check over
   the git adapter).
 
-  Scenario: the committed delivery config keeps the replays of the specimens and their evidence append-only, with the journal and its section files
-    When the committed deliver config is loaded
-    Then the committed deliver config keeps append-only exactly "docs/design/journal.md, docs/design/journal, packages/sandbox/specimens/results.jsonl, packages/sandbox/specimens/evidence"
+  Scenario: the committed target description keeps the replays of the specimens and their evidence append-only, with the journal and its section files
+    When the committed target description is loaded
+    Then the committed target description keeps append-only exactly "docs/design/journal.md, docs/design/journal, packages/sandbox/specimens/results.jsonl, packages/sandbox/specimens/evidence"
 
   Scenario Outline: the byte-prefix check over the git adapter judges a commit to the replays: <change>
     Given a git repository whose replays of the specimens hold a header and one replay

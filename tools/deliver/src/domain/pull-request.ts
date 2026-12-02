@@ -2,6 +2,8 @@
 // by the host from the typed fields of `steps/<name>/record.json` of the delivered commit, and from nothing a session
 // wrote. Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
+import type { Target } from './target.js';
+
 /** What the body takes of a Step record (packages/sandbox/src/step-record.ts, `StepRecord`). */
 export interface StepRecordView {
   step: string;
@@ -24,12 +26,16 @@ export interface StepRecordView {
 /** The record of the bytes of a file, UTF-8 and checked by the schema of the Step record; undefined otherwise. */
 export type ParseRecord = (bytes: Uint8Array) => StepRecordView | undefined;
 
-/** What the body names besides the record: where the record is, in the commit that holds it. */
+/**
+ * What the body names besides the record: where the record is, in the commit that holds it, and what the delivery
+ * required before it opened the pull request (`requires` of the target description, which an operator wrote).
+ */
 export interface Delivered {
   /** `owner/name`. */
   repository: string;
   hash: string;
   name: string;
+  requires: Target['requires'];
 }
 
 // The patterns are built inside functions: a literal at module level is evaluated once, when the file loads, and the
@@ -70,7 +76,7 @@ export function code(value: string): string {
   return `\`${inert(value)}\``;
 }
 
-/** The title: the template of the descriptive file, its `${name}` replaced by the name, made inert. */
+/** The title: the template of the target description, its `${name}` replaced by the name, made inert. */
 export function pullRequestTitle(template: string, name: string): string {
   return inert(template.replace('${name}', name));
 }
@@ -146,6 +152,31 @@ function checks(record: StepRecordView): string[] {
   ];
 }
 
+/**
+ * What the delivery required before it opened this pull request: the pull request exists only because each declared
+ * requirement held. One the target does not make is said, `none declared`, never left out.
+ */
+function requirements({ step, gate, ci }: Target['requires']): string[] {
+  const none = 'none declared';
+  const each = (values: readonly string[]): string => values.map(code).join(', ');
+  return [
+    '',
+    '### What the delivery required',
+    '',
+    ...table(
+      ['Requirement', 'Declared'],
+      [
+        ['Checks of the step, passed', step.checks === 'none' ? none : each(step.checks)],
+        ['Gate of the host, green for this commit', gate === 'none' ? none : code(gate.command.join(' '))],
+        [
+          'Continuous integration, green for this commit before the work branch was pushed',
+          ci === 'none' ? none : `workflow ${code(ci.workflow)}, jobs ${each(ci.jobs)}`,
+        ],
+      ],
+    ),
+  ];
+}
+
 /** Each segment of an address, encoded: a value can neither leave its segment nor start a mention or a fragment. */
 function recordAddress(delivered: Delivered): string {
   const segments = [
@@ -167,8 +198,9 @@ function recordAddress(delivered: Delivered): string {
 
 /**
  * The body: the outcome of the step, the verdict and the findings of every review and the status of each acceptance
- * criterion it gave, the checks, the SHA-256 of the inputs and of the files of the launcher, and the tree the step saw.
- * Every value of the record is in a code span and inert; the fixed text holds no keyword that closes an issue.
+ * criterion it gave, the checks, the SHA-256 of the inputs and of the files of the launcher, the tree the step saw, and
+ * what the delivery required. Every value of the record and of the target description is in a code span and inert; the
+ * fixed text holds no keyword that closes an issue.
  */
 export function pullRequestBody(record: StepRecordView, delivered: Delivered): string {
   return [
@@ -187,6 +219,7 @@ export function pullRequestBody(record: StepRecordView, delivered: Delivered): s
       ['Commit', 'Tree', 'Clean'],
       [[code(record.tree.commit), code(record.tree.tree), code(String(record.tree.clean))]],
     ),
+    ...requirements(delivered.requires),
     '',
   ].join('\n');
 }
