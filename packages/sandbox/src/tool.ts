@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isStateLogTemplate, StateJournal } from './state-journal.js';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
-import type { AuthProxyOptions, CredentialSource } from './auth-proxy.js';
+import type { AuthProxyOptions, CredentialSource, RelayOptions } from './auth-proxy.js';
 
 /** Description d'un outil lancé sous srt : `code.json` pour l'outil de code de 1a.0. */
 export const ToolSchema = z.strictObject({
@@ -53,6 +53,7 @@ export function authProxyOptions(
   sessionToken: string,
   credential: CredentialSource,
   runtimeRoot: string | undefined,
+  scheme: RelayOptions['scheme'] = 'bearer',
 ): AuthProxyOptions {
   const { upstream, routes, betas, policy, usageLog } = tool.authProxy;
   return {
@@ -60,6 +61,7 @@ export function authProxyOptions(
     routes,
     betas,
     policy,
+    scheme,
     sessionToken,
     credential,
     usageLog: new StateJournal(runtimeRoot, usageLog),

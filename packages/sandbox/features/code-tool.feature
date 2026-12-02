@@ -224,3 +224,33 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
 
   Scenario: the real timer fires after its delay and the function it returns cancels it
     Then the real timer fires after its delay, and not once cancelled
+
+  Scenario: in api-key scheme, the session passes x-api-key to the proxy
+    Given a code tool session with the session token "tok" and the arguments "-p hi"
+    And the session uses the "x-api-key" scheme
+    When I run the code tool with "hi" on stdin
+    Then the code tool exits with 0
+    And the proxy was started with the scheme "x-api-key"
+
+  Scenario: in api-key scheme, a missing ANTHROPIC_API_KEY stops before any proxy with an API-key hint
+    Given a code tool session with the session token "tok" and the arguments "-p x"
+    And the session uses the "x-api-key" scheme
+    And the host credential fails with "ANTHROPIC_API_KEY is missing or blank"
+    When I run the code tool
+    Then the code tool fails with the sandbox error "ISOLATION_UNAVAILABLE" "ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible (ANTHROPIC_API_KEY is missing or blank) : définir ANTHROPIC_API_KEY sur l'hôte"
+    And no proxy was started
+
+  Scenario: processDependencies selects x-api-key from ARCHITECT_OS_CLAUDE_AUTH=api-key and reads ANTHROPIC_API_KEY on the host
+    Given a process with env '{"INIT_CWD":"/target","ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"api-key-fixture"}', the cwd "/elsewhere" and the arguments "node code.ts -p x"
+    When I build the process dependencies with stdout not a terminal
+    Then the dependencies carry the scheme "x-api-key"
+    And the dependencies credential reads "api-key-fixture"
+
+  Scenario: processDependencies defaults to bearer scheme when ARCHITECT_OS_CLAUDE_AUTH is unset
+    Given a process with INIT_CWD "/target", the cwd "/elsewhere" and the arguments "node code.ts -p x"
+    When I build the process dependencies with stdout not a terminal
+    Then the dependencies carry the scheme "bearer"
+
+  Scenario: processDependencies refuses an unknown ARCHITECT_OS_CLAUDE_AUTH mode
+    Given a process with env '{"INIT_CWD":"/target","ARCHITECT_OS_CLAUDE_AUTH":"magic"}', the cwd "/elsewhere" and the arguments "node code.ts -p x"
+    Then building the process dependencies is refused with "unknown ARCHITECT_OS_CLAUDE_AUTH: magic (expected oauth or api-key)"

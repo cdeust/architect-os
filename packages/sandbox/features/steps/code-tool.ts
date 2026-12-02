@@ -818,3 +818,42 @@ Then('the real timer fires after its delay, and not once cancelled', function ()
   assert.equal(fired, 1);
   cancel();
 });
+
+Given('the session uses the {string} scheme', function (scheme: string) {
+  const s = session(this);
+  s.deps = { ...s.deps, scheme: scheme as 'bearer' | 'x-api-key' };
+});
+
+Given('the host credential fails with {string}', function (message: string) {
+  const s = session(this);
+  s.deps = {
+    ...s.deps,
+    credential: async () => {
+      throw new Error(message);
+    },
+  };
+});
+
+Then('the proxy was started with the scheme {string}', function (scheme: string) {
+  assert.equal(session(this).proxyOptions?.scheme, scheme);
+});
+
+Given(
+  'a process with env {string}, the cwd {string} and the arguments {string}',
+  function (envJson: string, cwd: string, argv: string) {
+    this.state['process'] = fakeProcess(JSON.parse(envJson) as Record<string, string>, cwd, argv);
+  },
+);
+
+Then('the dependencies carry the scheme {string}', function (scheme: string) {
+  assert.equal(deps(this).scheme, scheme);
+});
+
+Then('the dependencies credential reads {string}', async function (expected: string) {
+  const cred = await deps(this).credential();
+  assert.equal(cred.accessToken, expected);
+});
+
+Then('building the process dependencies is refused with {string}', function (message: string) {
+  assert.throws(() => processDependencies(stored(this, 'process'), () => false), { message });
+});

@@ -98,6 +98,8 @@ export interface AuthProxyOptions {
   readonly credential: CredentialSource;
   /** Valeurs `anthropic-beta` exigées par l'identifiant (OAuth). */
   readonly betas: readonly string[];
+  /** Schéma d'authentification vers l'amont : `'bearer'` (OAuth, défaut) ou `'x-api-key'` (clé d'API). */
+  readonly scheme?: RelayOptions['scheme'];
   readonly policy: RequestPolicy;
   readonly usageLog?: StateJournal;
 }
@@ -442,19 +444,24 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   };
 }
 
-/** Le proxy de 1a.0 : un seul jeton de session, révocable, l'identifiant OAuth de l'hôte, un journal d'usage. */
+/** Le proxy de 1a.0 : un seul jeton de session, révocable, l'identifiant de l'hôte (OAuth ou clé d'API), un journal d'usage. */
 export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthProxy> {
   const { usageLog } = options;
   usageLog?.append('');
   let revoked = false;
+  const scheme = options.scheme ?? 'bearer';
+  const betas = scheme === 'x-api-key' ? options.betas.filter((b) => !b.startsWith('oauth-')) : options.betas;
   const relay = await startRelay({
     upstream: options.upstream,
     routes: options.routes,
-    betas: options.betas,
+    betas,
     policy: options.policy,
     credential: options.credential,
-    scheme: 'bearer',
-    credentialUnavailable: 'host credential unavailable: sign in with claude on the host',
+    scheme,
+    credentialUnavailable:
+      scheme === 'x-api-key'
+        ? 'host credential unavailable: set ANTHROPIC_API_KEY on the host'
+        : 'host credential unavailable: sign in with claude on the host',
     authorize: (key) => (!revoked && sameSecret(key, options.sessionToken) ? {} : null),
     onUsage: (record) => {
       if (usageLog === undefined) return;
@@ -527,4 +534,38 @@ export function commandCredential(
     if (!fresh(cached)) throw new Error('host credential expired');
     return cached;
   };
+}
+
+/**
+ * Lit une clé d'API Anthropic depuis l'environnement de l'hôte (`ANTHROPIC_API_KEY`).
+ * Refuse si la variable est absente ou blanche, sans repli ni exposition de la valeur.
+ */
+export function apiKeyCredential(env: Readonly<Record<string, string | undefined>>): CredentialSource {
+  return async () => {
+    const key = env['ANTHROPIC_API_KEY']?.trim();
+    if (!key) throw new Error('ANTHROPIC_API_KEY is missing or blank');
+    return { accessToken: key };
+  };
+}
+
+/** Identifiant retenu pour le proxy de l'hôte : son schéma amont et sa source. */
+export interface HostCredential {
+  readonly scheme: RelayOptions['scheme'];
+  readonly source: CredentialSource;
+}
+
+/**
+ * Sélectionne l'identifiant de l'hôte selon `ARCHITECT_OS_CLAUDE_AUTH` :
+ * - absent ou `'oauth'` (défaut) : OAuth du trousseau (`commandCredential`, schéma `'bearer'`) ;
+ * - `'api-key'` : clé d'API de l'hôte dans `ANTHROPIC_API_KEY` (`apiKeyCredential`, schéma `'x-api-key'`) ;
+ * - toute autre valeur : refus explicite, sans repli.
+ */
+export function hostCredential(
+  env: Readonly<Record<string, string | undefined>>,
+  credentialCommand: readonly string[],
+): HostCredential {
+  const mode = env['ARCHITECT_OS_CLAUDE_AUTH'] ?? 'oauth';
+  if (mode === 'oauth') return { scheme: 'bearer', source: commandCredential(credentialCommand) };
+  if (mode === 'api-key') return { scheme: 'x-api-key', source: apiKeyCredential(env) };
+  throw new Error(`unknown ARCHITECT_OS_CLAUDE_AUTH: ${mode} (expected oauth or api-key)`);
 }

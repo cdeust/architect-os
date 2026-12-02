@@ -38,6 +38,23 @@ When('I build the auth proxy options with the session token {string}', function 
   );
 });
 
+When(
+  'I build the auth proxy options with the session token {string} and the scheme {string}',
+  function (sessionToken: string, scheme: string) {
+    this.state['options'] = authProxyOptions(
+      stored<Tool>(this, 'tool'),
+      sessionToken,
+      credentialSource,
+      '/fixture',
+      scheme as 'bearer' | 'x-api-key',
+    );
+  },
+);
+
+Then('the auth proxy options carry the scheme {string}', function (scheme: string) {
+  assert.equal(stored<AuthProxyOptions>(this, 'options').scheme, scheme);
+});
+
 Then('the auth proxy options carry the upstream, routes, betas and policy of code.json', function () {
   const { upstream, routes, betas, policy } = stored<AuthProxyOptions>(this, 'options');
   const { authProxy } = committed();

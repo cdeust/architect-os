@@ -4,4 +4,6 @@
 import '@architect-os/sandbox/require-run';
 const { failureReporter, reviewDependencies, runCodeTool } = await import('./code-tool.js');
 
-process.exitCode = await runCodeTool(reviewDependencies(process)).catch(failureReporter(process.stderr));
+process.exitCode = await Promise.resolve()
+  .then(() => runCodeTool(reviewDependencies(process)))
+  .catch(failureReporter(process.stderr));
