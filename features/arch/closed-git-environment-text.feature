@@ -1,6 +1,7 @@
 Feature: no production file that starts git gives process.env to a launch (docs/design/orchestration-fable-5-2.md §14)
   This file checks the closed launch environments as text. It covers the module that builds the environment of every
-  git of the host, the fingerprint, the gate, the delivery and the guard of the checkout they share.
+  git of the host, the fingerprint, the gate, the delivery, the guard of the checkout they share, and the launcher of
+  the specimen command, whose commit check adds `--no-optional-locks` to its own call.
   The scenarios on the suite itself are in features/descriptive/closed-git-environment.feature.
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
@@ -25,6 +26,7 @@ Feature: no production file that starts git gives process.env to a launch (docs/
         | tools/deliver/src/infrastructure/git-repository.ts |
         | tools/deliver/src/infrastructure/host-process.ts   |
         | packages/sandbox/src/git-worktree.ts               |
+        | packages/sandbox/src/specimen-tool.ts              |
 
     Scenario Outline: a copy of <file> that gives process.env to its launch is refused
       Given the text of the committed file "<file>"
@@ -39,6 +41,7 @@ Feature: no production file that starts git gives process.env to a launch (docs/
         | tools/deliver/src/infrastructure/git-repository.ts | closedEnvironment(host, {})              | Object.assign({}, process.env)           |
         | tools/deliver/src/infrastructure/host-process.ts   | env: environment,                        | env: { ...process.env, ...environment }, |
         | packages/sandbox/src/git-worktree.ts               | env: {},                                 | env: process.env,                        |
+        | packages/sandbox/src/specimen-tool.ts              | env: machineIndependentGitEnvironment(own), | env: process.env,                     |
 
     Scenario Outline: what is not a launch given the whole environment is not refused: <text>
       Given the text of the committed file "packages/sandbox/src/tree-fingerprint.ts"

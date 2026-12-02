@@ -11,6 +11,7 @@ import fs, {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -22,6 +23,7 @@ import {
   issueSpecimenAdmission,
   issueStepAdmission,
   productionAdmissionHost,
+  proveStepSpecimens,
   type AdmissionHost,
   type AdmissionRequest,
   type ApprovedPlan,
@@ -60,6 +62,9 @@ interface Issuance {
   /** The specimens of the launcher, held for the models of the Step. */
   held: HeldSpecimens;
   issued?: IssuedAdmission;
+  /** The proof of specimens the issuer gave to read, and what reading it asked of the host beyond its reads. */
+  proof?: ReturnType<typeof proveStepSpecimens>;
+  asked?: string[];
   refusal?: string;
   restore: (() => void)[];
   /** A failed cleanup may leave a temporary name, never the final one. */
@@ -325,6 +330,14 @@ const changes: Record<string, (item: Issuance) => void> = {
     );
   },
   'uncommitted specimens': (item) => Object.assign(item.host, { specimensCommitted: () => false }),
+  // Held anew with one specimen more for the build model: the launcher still proves the role, by two cases.
+  'a second build specimen held for the build model': (item) =>
+    Object.assign(item, {
+      held: heldSpecimens({}, (file) => {
+        const build = file.specimens.find((specimen) => specimen['id'] === 'build-anchor')!;
+        file.specimens.push({ ...build, id: 'build-other' });
+      }),
+    }),
   'a held review specimen without criteria': (item) => {
     // Held anew on the hashes of the specimen without criteria.
     const regenerated = heldSpecimens({}, (file) => {
@@ -591,6 +604,129 @@ function issue(item: Issuance): void {
 When('the host issues the Step admission receipt', function () {
   issue(issuance(this));
 });
+
+When('the host reads the specimen proof of the Step', function () {
+  const item = issuance(this);
+  const asked: string[] = [];
+  // The host as a change left it, its authority directory and user identity recording that they were asked.
+  const host: AdmissionHost = {
+    ...item.host,
+    authority: () => {
+      asked.push('authority');
+      return item.host.authority();
+    },
+    uid: () => {
+      asked.push('uid');
+      return item.host.uid();
+    },
+  };
+  const open = descriptors();
+  try {
+    item.proof = proveStepSpecimens(item.request, host);
+    item.refusal = undefined;
+  } catch (error) {
+    item.proof = undefined;
+    item.refusal = (error as Error).message;
+  } finally {
+    while (item.restore.length > 0) item.restore.pop()!();
+  }
+  assert.equal(descriptors(), open, 'reading the proof closed every descriptor it opened');
+  item.asked = asked;
+});
+
+/** The proof of specimens the held replays of the issuance give for its Step folder, computed by the fixture. */
+function heldProof(item: Issuance) {
+  const step = parseStepFile(JSON.parse(readFileSync(join(item.request.folder, 'step.json'), 'utf8')));
+  return { step, proof: provenProof(step, item.held.specimens()) };
+}
+
+Then(
+  'the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt',
+  function () {
+    const item = issuance(this);
+    assert.equal(item.refusal, undefined);
+    const { step, proof } = heldProof(item);
+    assert.deepEqual(item.proof, proof);
+    // The very text a receipt carries: the roles in the order of the Step, each key in the order of the receipt.
+    assert.equal(JSON.stringify(item.proof), JSON.stringify(proof));
+    assert.deepEqual(
+      item.proof!.map(({ role }) => role),
+      [
+        'build',
+        ...step.scouts.map(({ name }) => 'scout:' + name),
+        ...step.reviews.map(({ name }) => 'review:' + name),
+        ...(step.freshInputs?.enabled ? ['fresh'] : []),
+      ],
+    );
+  },
+);
+
+/** Every string a JSON value holds, keys aside. */
+function strings(value: unknown, into = new Set<string>()): Set<string> {
+  if (typeof value === 'string') into.add(value);
+  else if (value !== null && typeof value === 'object')
+    for (const item of Object.values(value)) strings(item, into);
+  else assert.fail(`a value that is not a string: ${String(value)}`);
+  return into;
+}
+
+Then(
+  'the proof read holds only hashes, verdicts, the roles and models of the Step, and identifiers the specimens file of the launcher states',
+  function () {
+    const item = issuance(this);
+    const { step } = heldProof(item);
+    // What the launcher commits in its specimens file; a number or a boolean there is no string of the proof.
+    const stated = new Set<string>();
+    const collect = (value: unknown): void => {
+      if (typeof value === 'string') stated.add(value);
+      else if (value !== null && typeof value === 'object') Object.values(value).forEach(collect);
+    };
+    collect(JSON.parse(item.held.files.get('specimens.json')!));
+    const own = new Set([
+      'anthropic',
+      'pass',
+      'refuse',
+      'build',
+      step.build.model,
+      ...step.scouts.flatMap(({ name, model }) => ['scout:' + name, model]),
+      ...step.reviews.flatMap(({ name, model }) => ['review:' + name, model]),
+    ]);
+    const foreign = [...strings(item.proof)].filter(
+      (text) => !/^[a-f0-9]{64}$/.test(text) && !own.has(text) && !stated.has(text),
+    );
+    assert.deepEqual(foreign, []);
+    // No path of this host, of the Step folder, of the worktree or of the launcher.
+    const text = JSON.stringify(item.proof);
+    for (const path of [item.root, item.worktree, item.repo, PKG, tmpdir(), os.homedir()])
+      assert.ok(!text.includes(path), `the proof names ${path}`);
+  },
+);
+
+Then('reading the proof asked for no authority directory and no user identity, and made none', function () {
+  const item = issuance(this);
+  assert.deepEqual(item.asked, []);
+  assert.equal(existsSync(item.authority), false);
+  assert.equal(existsSync(join(item.root, 'home')), false);
+});
+
+When('the operator declares the proof read, saved as JSON and read back', function () {
+  const item = issuance(this);
+  assert.equal(item.refusal, undefined);
+  // What a redirection of the printed proof to a file keeps, and what the entry reads back from it.
+  item.request = { ...mutable(item.request), specimens: JSON.parse(JSON.stringify(item.proof) + '\n') };
+});
+
+Then(
+  'the proof is refused with {string}, no proof is given and no authority directory is made',
+  function (code: string) {
+    const item = issuance(this);
+    assert.deepEqual(
+      { refusal: item.refusal, proof: item.proof, asked: item.asked },
+      { refusal: code, proof: undefined, asked: [] },
+    );
+    assert.equal(existsSync(item.authority), false);
+  },
+);
 
 When('the host issues the Step admission receipt again', function () {
   const item = issuance(this);
@@ -874,8 +1010,20 @@ When('the launcher checkout has {string}', function (state: string) {
       chmodSync(results, 0o755);
       commitAllInFixture(root, 'an executable results file');
     },
+    // A date the index has not recorded, on the bytes it has: a status that may write refreshes the index.
+    'a results file touched, its bytes kept': () => {
+      const later = new Date('2030-01-01T00:00:00Z');
+      utimesSync(results, later, later);
+    },
   };
   states[state]!();
+  const index = join(root, '.git', 'index');
+  if (existsSync(index)) this.state['launcherIndex'] = readFileSync(index);
+});
+
+Then('the question left the index of the launcher checkout byte for byte', function () {
+  const root = stored<string>(this, 'launcherCheckout');
+  assert.deepEqual(readFileSync(join(root, '.git', 'index')), stored<Buffer>(this, 'launcherIndex'));
 });
 
 Then('admission reads {string} as its committed results', function (expected: string) {
