@@ -474,7 +474,7 @@ export const ACTIONS: Record<
       claude_args: lines(
         '--permission-mode acceptEdits',
         '--allowedTools "Read,Glob,Grep,Edit,Write"',
-        '--model "claude-opus-5-5"',
+        '--model "claude-sonnet-5-5"',
       ),
     },
   },
@@ -504,7 +504,7 @@ export const ACTIONS: Record<
         '--strict-mcp-config',
         '--permission-mode default',
         '--allowedTools "mcp__github_inline_comment__create_inline_comment"',
-        '--model "claude-opus-5-5"',
+        '--model "claude-sonnet-5-5"',
       ),
     },
   },
