@@ -87,6 +87,10 @@ When('I ask the gh forge for the run', function () {
   attempt(this, () => ghOf(this).forge.run(COMMIT, 'gate', TRIAL));
 });
 
+When('I ask the gh forge for the canonical name', function () {
+  attempt(this, () => ghOf(this).forge.canonicalName());
+});
+
 When('I ask the gh forge for a pull request from {string}', function (head: string) {
   attempt(this, () => {
     this.state['ghPull'] = ghOf(this).forge.openPullRequest({

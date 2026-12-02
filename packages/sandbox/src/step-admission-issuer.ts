@@ -132,11 +132,12 @@ function committedLauncherTarget(launcherRoot: string): { path: string; bytes: B
       [...closedGitOptions(), 'cat-file', 'blob', `HEAD:${LAUNCHER_TARGET_RELATIVE}`],
       { cwd: checkout, env: machineIndependentGitEnvironment(), encoding: 'buffer' },
     );
-    if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) return undefined;
+    if (result.status !== 0) return undefined;
     return disk.equals(result.stdout) ? { path, bytes: result.stdout } : undefined;
   } catch {
-    return undefined;
+    // Missing checkout or target file on disk: no committed launcher target.
   }
+  return undefined;
 }
 
 /** L'hôte de production, sur le lanceur de `root` (`packages/sandbox` de ce checkout par défaut). */
@@ -373,18 +374,15 @@ function verifiedTarget(
   if (!relative(worktreeRoot, realTarget).startsWith('..' + sep)) {
     return refuse('ADMIT_TARGET_INSIDE_WORKTREE');
   }
-  let bytes: Buffer;
+  let read: { bytes: Buffer; raw: unknown } | undefined;
   try {
-    bytes = readFileSync(realTarget);
+    const bytes = readFileSync(realTarget);
+    read = { bytes, raw: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
   } catch {
-    return refuse('ADMIT_TARGET_INVALID');
+    // Unreadable, non-UTF-8, or non-JSON target file.
   }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    return refuse('ADMIT_TARGET_INVALID');
-  }
+  if (!read) return refuse('ADMIT_TARGET_INVALID');
+  const { bytes, raw } = read;
   const launcher = host.launcherTarget?.();
   const isLauncherTarget =
     launcher !== undefined && realTarget === launcher.path && bytes.equals(launcher.bytes);

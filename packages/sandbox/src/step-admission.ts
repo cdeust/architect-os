@@ -232,7 +232,6 @@ export type ReviewIndependence = z.infer<typeof independence>;
  * Returns the parsed receipt if valid and its `approved_sha256` matches its payload, or `undefined` otherwise.
  */
 export function parseSealedStepAdmission(value: unknown): StepAdmissionAuthority | undefined {
-  if (specimenKind(value)) return undefined;
   const parsed = authority.safeParse(value);
   if (!parsed.success) return undefined;
   if (parsed.data.approved_sha256 !== admissionDigest(JSON.stringify(parsed.data.payload))) return undefined;

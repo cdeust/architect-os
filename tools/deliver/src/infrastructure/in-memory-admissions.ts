@@ -11,9 +11,13 @@ export class InMemoryAdmissions implements Admissions {
     this.receipts.set(`${receipt.step}-${digest}`, receipt);
   }
 
+  /** Fault injection: stores a receipt under a different step key to test caller step-name checks. */
+  addForStep(step: string, digest: string, receipt: AdmissionReceiptView): void {
+    this.receipts.set(`${step}-${digest}`, receipt);
+  }
+
   receipt(step: string, digest: string): AdmissionReceiptView | undefined {
     this.journal.record('admission', step, digest);
-    const found = this.receipts.get(`${step}-${digest}`);
-    return found?.step === step ? found : undefined;
+    return this.receipts.get(`${step}-${digest}`);
   }
 }

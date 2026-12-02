@@ -6,20 +6,16 @@ import { parseDeliveryTarget } from '@architect-os/sandbox/delivery-target';
 import type { LoadedTarget } from './launcher-target.js';
 
 export function hostTarget(path: string): LoadedTarget {
-  let bytes: Buffer;
+  let read: { bytes: Buffer; raw: unknown } | undefined;
   try {
-    bytes = readFileSync(path);
+    const bytes = readFileSync(path);
+    read = { bytes, raw: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
   } catch {
-    return { ok: false, reason: 'the target description cannot be read' };
+    // Unreadable, non-UTF-8, or non-JSON target file.
   }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    return { ok: false, reason: 'the target description cannot be read' };
-  }
-  const parsed = parseDeliveryTarget(raw);
+  if (!read) return { ok: false, reason: 'the target description cannot be read' };
+  const parsed = parseDeliveryTarget(read.raw);
   return parsed.ok
-    ? { ok: true, target: parsed.target, sha256: createHash('sha256').update(bytes).digest('hex') }
+    ? { ok: true, target: parsed.target, sha256: createHash('sha256').update(read.bytes).digest('hex') }
     : { ok: false, reason: `the target description is refused: ${parsed.reason}` };
 }

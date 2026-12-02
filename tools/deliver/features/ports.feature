@@ -1179,6 +1179,13 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | in-memory |                                                                                   |
         | git       |                                                                                   |
 
+    Scenario: a fresh in-memory repository has no push addresses
+      Given a delivery repository of the in-memory adapter
+      Then the delivery repository reports push addresses ""
+
+    Scenario: git pushAddresses returns empty when git exits 2 even with output on stdout
+      Then a git repository whose remote get-url exits 2 with stdout reports no push addresses
+
   Rule: Forge.canonicalName
 
     Scenario Outline: canonical name of the repository (<adapter>, <name>)
@@ -1194,6 +1201,17 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | gh        | Cdeust/architect-os |
         | in-memory | none                |
         | gh        | none                |
+
+    Scenario: gh canonicalName throws a repository error when the program cannot run
+      Given a delivery forge over the program "/no-such-gh-binary"
+      When I ask the gh forge for the canonical name
+      Then the gh forge failed with "the forge did not answer: repository"
+
+    Scenario: gh canonicalName throws a repository error when the forge returns invalid JSON
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the repo of "" with "not-json"
+      When I ask the gh forge for the canonical name
+      Then the gh forge failed with "the forge did not answer: repository"
 
   Rule: Admissions
 
@@ -1217,3 +1235,12 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | adapter   |
         | in-memory |
         | file      |
+
+    Scenario Outline: file admissions refuses "<case>"
+      Then file admissions refuses "<case>"
+
+      Examples:
+        | case                       |
+        | an invalid step name       |
+        | a mismatched file digest   |
+        | a mismatched payload step  |

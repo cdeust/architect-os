@@ -16,13 +16,13 @@ export class FileAdmissions implements Admissions {
   ) {}
 
   receipt(step: string, digest: string): AdmissionReceiptView | undefined {
-    if (!isStepName(step) || !/^[0-9a-f]{64}$/.test(digest)) return undefined;
+    if (!isStepName(step)) return undefined;
     const path = join(this.authorityRoot, `${step}-${digest}.json`);
     let raw: unknown;
     try {
       raw = readStepAdmission(path, this.worktree, this.authorityRoot);
     } catch {
-      return undefined;
+      // Absent, unreadable, or outside the private authority directory.
     }
     const sealed = parseSealedStepAdmission(raw);
     if (sealed === undefined || sealed.approved_sha256 !== digest || sealed.payload.step !== step) {

@@ -49,6 +49,13 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         verdict
         ci h1 gate sentinel/gate-1a-step
         """
+      And the delivery calls named "admission, parents, pushAddresses, canonicalName" are:
+        """
+        admission step h4444444444444444444444444
+        parents h1
+        pushAddresses
+        canonicalName
+        """
       And the delivery result is:
         """
         {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"f89ec5250ff57cb7ff5141f34574b1e55870aa87eb451bd7eef6dd14d96ae042"}}
@@ -1324,6 +1331,15 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Given the forge does not know the repository
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "préalables" because "la forge ne connaît pas le dépôt de la cible sous ce nom"
+      And the delivery acts are:
+        """
+        """
+      And the delivery log holds no entry
+
+    Scenario: an admission receipt returned for another step stops before any push
+      Given the admissions authority returns a receipt naming "other" for "step"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "reçu d'admission absent ou refusé"
       And the delivery acts are:
         """
         """

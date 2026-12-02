@@ -544,3 +544,67 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         """
       And the remote of the delivery command has no branch "deliver/step"
       And the scripted forge of the delivery command was asked for 0 new pull requests
+
+    Scenario: an external host target is still delivered when the launcher root does not exist
+      Given the admission receipt of the delivery command points to an external host target with gate "none"
+      And the launcher root of the delivery command does not exist
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the remote of the delivery command holds "deliver/step" at the commit "h1"
+
+    Scenario: a nested repository without an admission receipt stops at préalables with its own reason
+      Given the admission authority of the delivery command is empty
+      And the worktree of the delivery command holds a nested repository
+      When I run the delivery command with "step"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: dépôt imbriqué dans l'arbre
+        """
+
+    Scenario: a dirty worktree without an admission receipt stops at préalables with its own reason
+      Given the admission authority of the delivery command is empty
+      And a file of the delivery command worktree changes
+      When I run the delivery command with "step"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: arbre non propre
+        """
+
+    Scenario: a missing step record stops at préalables
+      When I run the delivery command with "other"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: enregistrement d'étape absent
+        """
+
+    Scenario Outline: a broken step record in the delivery command stops at préalables (<kind>)
+      Given the committed step record of the delivery command is "<kind>"
+      When I run the delivery command with "step"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: <reason>
+        """
+
+      Examples:
+        | kind                      | reason                                                 |
+        | not JSON                  | enregistrement d'étape refusé                          |
+        | for another step          | enregistrement d'étape refusé                          |
+        | without admission digest  | l'enregistrement ne nomme pas de reçu d'admission      |
+
+    Scenario: a missing admission receipt stops at préalables
+      Given the admission authority of the delivery command is empty
+      When I run the delivery command with "step"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: reçu d'admission absent ou refusé
+        """

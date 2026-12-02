@@ -190,3 +190,17 @@ Feature: The Step admission receipt binds the approved work and its launcher
 
   Scenario: A receipt without a delivery target is refused by Step
     Then Step admission refuses a receipt without a delivery target
+
+  Scenario: Parsing a sealed Step admission receipt returns the valid receipt
+    Then parseSealedStepAdmission accepts a valid sealed Step receipt
+
+  Scenario Outline: Parsing a sealed Step admission receipt rejects "<condition>"
+    Then parseSealedStepAdmission returns undefined for "<condition>"
+
+    Examples:
+      | condition                        |
+      | a specimen receipt               |
+      | a malformed receipt              |
+      | a tampered approved_sha256       |
+      | a prefixed target repository     |
+      | a suffixed target repository     |

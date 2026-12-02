@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ciState } from '../../src/domain/ci.js';
 import type { CiRequirement, Target } from '../../src/domain/target.js';
+import { hostTarget } from '../../src/infrastructure/host-target.js';
+import type { LoadedTarget } from '../../src/infrastructure/launcher-target.js';
 import { parseDeliveryTarget } from '@architect-os/sandbox/delivery-target';
 import { parseLauncherDeliveryTarget } from '@architect-os/sandbox/launcher-delivery-target';
+import { temporaryDirectory } from './fixtures.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 
 type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
@@ -233,5 +238,60 @@ Then(
         admissionStep: step,
       },
     });
+  },
+);
+
+When('hostTarget reads a valid host target file', function () {
+  const dir = temporaryDirectory(this);
+  const path = join(dir, 'host-target.json');
+  const bytes = readFileSync(EXAMPLE);
+  writeFileSync(path, bytes);
+  this.state['hostTargetExpectedSha'] = createHash('sha256').update(bytes).digest('hex');
+  this.state['hostTargetResult'] = hostTarget(path);
+});
+
+When('hostTarget reads a host target file that is {string}', function (kind: string) {
+  const dir = temporaryDirectory(this);
+  const path = join(dir, 'host-target.json');
+  if (kind === 'not JSON') {
+    writeFileSync(path, '{not-json');
+  } else if (kind === 'invalid UTF-8') {
+    const raw = JSON.parse(readFileSync(EXAMPLE, 'utf8')) as Record<string, unknown>;
+    raw['description'] = 'MARK';
+    const text = JSON.stringify(raw);
+    const bytes = Buffer.concat([
+      Buffer.from(text.slice(0, text.indexOf('MARK')), 'utf8'),
+      Buffer.from([0xff]),
+      Buffer.from(text.slice(text.indexOf('MARK') + 4), 'utf8'),
+    ]);
+    writeFileSync(path, bytes);
+  } else if (kind === 'declaring a gate') {
+    const raw = JSON.parse(readFileSync(EXAMPLE, 'utf8')) as Record<string, unknown>;
+    (raw['requires'] as Record<string, unknown>)['gate'] = { command: ['npm', 'test'] };
+    writeFileSync(path, JSON.stringify(raw));
+  } else {
+    assert.equal(kind, 'missing');
+  }
+  this.state['hostTargetResult'] = hostTarget(path);
+});
+
+Then('hostTarget accepted the target with its exact SHA-256', function () {
+  const loaded = this.state['hostTargetResult'] as LoadedTarget;
+  assert.equal(loaded.ok, true, loaded.ok ? '' : loaded.reason);
+  assert.equal(loaded.sha256, this.state['hostTargetExpectedSha']);
+});
+
+Then('hostTarget refused the target with exact reason {string}', function (reason: string) {
+  const loaded = this.state['hostTargetResult'] as LoadedTarget;
+  assert.deepEqual(loaded, { ok: false, reason });
+});
+
+Then(
+  'hostTarget refused the target with reason prefix {string} and holding {string}',
+  function (prefix: string, marker: string) {
+    const loaded = this.state['hostTargetResult'] as LoadedTarget;
+    assert.equal(loaded.ok, false);
+    assert.ok(loaded.reason.startsWith(prefix), loaded.reason);
+    assert.ok(loaded.reason.includes(marker), loaded.reason);
   },
 );

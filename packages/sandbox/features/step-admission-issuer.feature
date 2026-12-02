@@ -250,12 +250,34 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a target file inside the worktree                              | ADMIT_TARGET_INSIDE_WORKTREE   |
       | a target symlink pointing inside the worktree                  | ADMIT_TARGET_INSIDE_WORKTREE   |
       | a target requiring a check absent from the Step                | ADMIT_TARGET_CHECKS_MISSING    |
+      | a target path that is a directory                              | ADMIT_TARGET_INVALID           |
+      | a target file with invalid UTF-8                               | ADMIT_TARGET_INVALID           |
+      | a target file with the launcher target bytes at another path   | ADMIT_TARGET_INVALID           |
+      | the launcher target modified on disk                           | ADMIT_TARGET_INVALID           |
+      | a target requiring two checks when the Step declares only one  | ADMIT_TARGET_CHECKS_MISSING    |
 
   Scenario: The launcher's own committed target description may declare a gate
     Given an approved Step folder for a clean linked worktree with measured specimens
     And the issuance is changed by "the launcher's own committed target with a gate"
     When the host issues the Step admission receipt
     Then the Step authority reads the issued receipt and admits the exact subject
+
+  Scenario: The issuer accepts a target whose required checks are all declared by the Step
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "a target requiring a check declared by the Step"
+    When the host issues the Step admission receipt
+    Then the Step authority reads the issued receipt and admits the exact subject
+
+  Scenario Outline: The production admission host reads the launcher's committed target only when disk and HEAD agree: <state>
+    Then the production admission host launcherTarget for "<state>" is "<result>"
+
+    Examples:
+      | state                   | result  |
+      | committed and unchanged | present |
+      | modified on disk        | absent  |
+      | replaced by a symlink   | absent  |
+      | untracked on disk       | absent  |
+      | missing on disk         | absent  |
 
   Scenario Outline: The specimens of a launcher checkout count as committed only when git sees nothing else: <state>
     Given a launcher checkout whose specimens are committed

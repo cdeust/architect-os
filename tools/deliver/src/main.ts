@@ -108,8 +108,9 @@ function isLauncherTargetPath(launcher: Launcher, targetPath: string): boolean {
   try {
     return join(realpathSync(launcher.root), launcher.target) === targetPath;
   } catch {
-    return false;
+    // Missing launcher root cannot match any target path.
   }
+  return false;
 }
 
 /** Runs the command and gives its exit code: 0 delivered or ready, 1 stopped, 2 refused before any act, 3 a port threw. */
@@ -138,16 +139,16 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       deps.stderr.write(`stopped at préalables: ${reason}\n`);
       return 1;
     };
-    const probe = new GitRepository(worktree, 'origin', deps.git, host);
-    if (closedGit(deps.git, worktree, host, ['rev-parse', '--verify', 'HEAD^{commit}']).status !== 0) {
+    const headCheck = closedGit(deps.git, worktree, host, ['rev-parse', '--verify', 'HEAD^{commit}']);
+    if (headCheck.status !== 0) {
       return refuse(
         'the worktree is not a checkout of the repository of this launcher: no target description names it',
       );
     }
+    const probe = new GitRepository(worktree, undefined, deps.git, host);
     if (probe.holdsNestedRepository()) return stopEarly("dépôt imbriqué dans l'arbre");
     if (!probe.isClean()) return stopEarly('arbre non propre');
-    const hash = probe.head();
-    if (!/^[0-9a-f]{40}$/.test(hash)) return stopEarly('empreinte de commit invalide');
+    const hash = headCheck.out.toString().trim();
     const bytes = probe.committedFile(hash, `steps/${options.name}/record.json`);
     if (bytes === undefined) return stopEarly("enregistrement d'étape absent");
     const record = parseStepRecord(bytes);
@@ -157,7 +158,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       return stopEarly("l'enregistrement ne nomme pas de reçu d'admission");
     }
     const receipt = admissions.receipt(options.name, record.admission_sha256);
-    if (receipt === undefined || receipt.step !== options.name) {
+    if (receipt === undefined) {
       return stopEarly("reçu d'admission absent ou refusé");
     }
     // Read inside the `try`: a git that cannot be run says so like a port that throws.

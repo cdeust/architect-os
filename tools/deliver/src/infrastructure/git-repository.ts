@@ -71,7 +71,7 @@ export function treeEntries(listing: Buffer, matches: (path: string) => boolean)
 export class GitRepository implements Repository {
   constructor(
     private readonly worktree: string,
-    private readonly remote: string,
+    private readonly remote: string | undefined,
     private readonly git: string,
     private readonly host: HostEnvironment,
   ) {}
@@ -100,7 +100,7 @@ export class GitRepository implements Repository {
   }
 
   pushAddresses(): readonly string[] {
-    const { status, out } = this.run(['remote', 'get-url', '--push', '--all', this.remote], 2);
+    const { status, out } = this.run(['remote', 'get-url', '--push', '--all', this.remote as string], 2);
     if (status !== 0) return [];
     return out
       .toString()
@@ -110,12 +110,12 @@ export class GitRepository implements Repository {
 
   fetch(): void {
     // A `.gitmodules` of the tree can ask git to fetch inside a nested repository, with its own configuration.
-    this.run(['fetch', '--quiet', '--prune', '--recurse-submodules=no', this.remote]);
+    this.run(['fetch', '--quiet', '--prune', '--recurse-submodules=no', this.remote as string]);
   }
 
   remoteHead(branch: string): string | undefined {
     const { status, out } = this.run(
-      ['rev-parse', '--verify', '--quiet', `refs/remotes/${this.remote}/${branch}^{commit}`],
+      ['rev-parse', '--verify', '--quiet', `refs/remotes/${this.remote as string}/${branch}^{commit}`],
       1,
     );
     return status === 0 ? out.toString().trim() : undefined;
@@ -130,7 +130,7 @@ export class GitRepository implements Repository {
       'push',
       '--quiet',
       '--recurse-submodules=no',
-      this.remote,
+      this.remote as string,
       `${hash}:refs/heads/${branch}`,
     ]);
     return status === 0 ? 'pushed' : 'refused';
@@ -155,7 +155,7 @@ export class GitRepository implements Repository {
   }
 
   deleteRemoteBranch(branch: string): void {
-    this.run(['push', '--quiet', '--recurse-submodules=no', this.remote, `:refs/heads/${branch}`]);
+    this.run(['push', '--quiet', '--recurse-submodules=no', this.remote as string, `:refs/heads/${branch}`]);
   }
 
   /** Runs git; an exit code other than 0 and the ones `allowed` throws. */

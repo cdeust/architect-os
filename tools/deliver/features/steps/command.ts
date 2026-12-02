@@ -538,6 +538,43 @@ Given('the scripted forge of the delivery command reports canonical name {string
   commandOf(this).gh.answers('repo', '', { stdout: JSON.stringify({ full_name: name }) });
 });
 
+Given('the launcher root of the delivery command does not exist', function () {
+  const command = commandOf(this);
+  command.launcher = join(command.home, 'no-such-launcher');
+});
+
+Given('the admission authority of the delivery command is empty', function () {
+  const command = commandOf(this);
+  rmSync(command.authority, { recursive: true, force: true });
+  mkdirSync(command.authority, { mode: 0o700 });
+});
+
+Given('the worktree of the delivery command holds a nested repository', function () {
+  const { git, work } = commandOf(this).git;
+  const nested = join(work, 'nested-repo');
+  mkdirSync(nested, { recursive: true });
+  git(nested, 'init', '--quiet');
+});
+
+Given('the committed step record of the delivery command is {string}', function (kind: string) {
+  const command = commandOf(this);
+  const { git, work } = command.git;
+  const recordPath = join(work, 'steps/step/record.json');
+  if (kind === 'not JSON') {
+    writeFileSync(recordPath, '{not-json');
+  } else if (kind === 'for another step') {
+    writeFileSync(recordPath, JSON.stringify({ ...command.record, step: 'other' }));
+  } else if (kind === 'without admission digest') {
+    const withoutDigest = { ...command.record } as Record<string, unknown>;
+    delete withoutDigest['admission_sha256'];
+    writeFileSync(recordPath, JSON.stringify(withoutDigest));
+  } else {
+    assert.fail(kind);
+  }
+  git(work, 'add', 'steps/step/record.json');
+  git(work, 'commit', '--quiet', '--amend', '--no-edit');
+});
+
 Given('the descriptive file of the delivery command holds {string}', function (text: string) {
   writeFileSync(commandOf(this).config, text);
 });

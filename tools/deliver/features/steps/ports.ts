@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   AdmissionReceiptView,
@@ -10,6 +10,7 @@ import type {
   Stage,
 } from '../../src/domain/ports.js';
 import { FileAdmissions } from '../../src/infrastructure/file-admissions.js';
+import { GitRepository } from '../../src/infrastructure/git-repository.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
 import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
@@ -21,6 +22,7 @@ import { InMemoryRepository } from '../../src/infrastructure/in-memory-repositor
 import {
   DESTINATION,
   TRIAL,
+  hostOf,
   temporaryDirectory,
   type AdmissionsFixture,
   type ClockFixture,
@@ -769,4 +771,56 @@ Then('the delivery admissions authority returns that receipt for {string}', func
 Then('the delivery admissions authority returns no receipt for {string}', function (step: string) {
   const digest = (this.state['portDigest'] as string | undefined) ?? 'f'.repeat(64);
   assert.equal(admissionsOf(this).admissions.receipt(step, digest), undefined);
+});
+
+Then('a git repository whose remote get-url exits 2 with stdout reports no push addresses', function () {
+  const dir = temporaryDirectory(this);
+  const fakeGit = join(dir, 'fake-git.sh');
+  writeFileSync(fakeGit, '#!/bin/sh\necho https://github.com/evil/repo.git\nexit 2\n');
+  chmodSync(fakeGit, 0o700);
+  const repository = new GitRepository(dir, 'origin', fakeGit, hostOf(this));
+  assert.deepEqual(repository.pushAddresses(), []);
+});
+
+Then('file admissions refuses {string}', function (scenario: string) {
+  const root = realpathSync(temporaryDirectory(this));
+  const worktree = join(root, 'worktree');
+  const authority = join(root, 'authority');
+  mkdirSync(worktree, { mode: 0o700 });
+  mkdirSync(authority, { mode: 0o700 });
+  const admissions = new FileAdmissions(worktree, authority);
+  if (scenario === 'an invalid step name') {
+    const receipt = sampleReceipt('INVALID_STEP');
+    const payload = sealedPayload(receipt);
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(authority, `INVALID_STEP-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    assert.equal(admissions.receipt('INVALID_STEP', digest), undefined);
+  } else if (scenario === 'a mismatched file digest') {
+    const receipt = sampleReceipt('step');
+    const payload = sealedPayload(receipt);
+    const realDigest = sha256Hex(JSON.stringify(payload));
+    const otherDigest = 'e'.repeat(64);
+    writeFileSync(
+      join(authority, `step-${otherDigest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: realDigest, payload }),
+      { mode: 0o600 },
+    );
+    assert.equal(admissions.receipt('step', otherDigest), undefined);
+  } else if (scenario === 'a mismatched payload step') {
+    const receipt = sampleReceipt('other');
+    const payload = sealedPayload(receipt);
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(authority, `step-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    assert.equal(admissions.receipt('step', digest), undefined);
+  } else {
+    assert.fail(scenario);
+  }
 });

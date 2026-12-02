@@ -317,6 +317,24 @@ Given('the forge does not know the repository', function () {
   scene(this).forge.canonical = undefined;
 });
 
+Given(
+  'the admissions authority returns a receipt naming {string} for {string}',
+  function (actualStep: string, requestedStep: string) {
+    const s = scene(this);
+    s.admissions = new InMemoryAdmissions(s.journal);
+    s.admissions.addForStep(requestedStep, DEFAULT_ADMISSION_DIGEST, {
+      step: actualStep,
+      worktree: { commit: s.parent, tree: DEFAULT_TREE },
+      target: {
+        path: '/host/target.json',
+        sha256: DEFAULT_TARGET_SHA,
+        repository: s.target.repository,
+        destination: s.target.destination,
+      },
+    });
+  },
+);
+
 Then('the delivery entry records that requirements changed after admission', function () {
   const entry = result(this);
   assert.ok('target' in entry);

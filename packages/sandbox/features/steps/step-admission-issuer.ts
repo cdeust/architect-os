@@ -17,7 +17,7 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { mock } from 'node:test';
 import {
   issueSpecimenAdmission,
@@ -582,7 +582,62 @@ const changes: Record<string, (item: Issuance) => void> = {
     });
   },
   'a relative target path': (item) => {
-    Object.assign(item.request, { target: 'relative/target.json' });
+    Object.assign(item.request, { target: relative(process.cwd(), item.request.target) });
+  },
+  'a target path that is a directory': (item) => {
+    const dir = join(item.root, 'target-dir');
+    mkdirSync(dir);
+    Object.assign(item.request, { target: dir });
+  },
+  'a target file with invalid UTF-8': (item) => {
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.description = 'MARK';
+    const text = JSON.stringify(raw);
+    const bytes = Buffer.concat([
+      Buffer.from(text.slice(0, text.indexOf('MARK')), 'utf8'),
+      Buffer.from([0xff]),
+      Buffer.from(text.slice(text.indexOf('MARK') + 4), 'utf8'),
+    ]);
+    writeFileSync(item.request.target, bytes);
+  },
+  'a target file with the launcher target bytes at another path': (item) => {
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.requires.gate = { command: ['npm', 'run', 'gate'] };
+    const bytes = Buffer.from(JSON.stringify(raw));
+    writeFileSync(item.request.target, bytes);
+    const otherPath = join(item.root, 'other-launcher-target.json');
+    Object.assign(item.host, { launcherTarget: () => ({ path: otherPath, bytes }) });
+  },
+  'the launcher target modified on disk': (item) => {
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.requires.gate = { command: ['npm', 'run', 'gate'] };
+    const committedBytes = Buffer.from(JSON.stringify(raw));
+    const diskBytes = Buffer.from(JSON.stringify({ ...raw, description: 'modified' }));
+    writeFileSync(item.request.target, diskBytes);
+    const targetPath = realpathSync(item.request.target);
+    Object.assign(item.host, { launcherTarget: () => ({ path: targetPath, bytes: committedBytes }) });
+  },
+  'a target requiring two checks when the Step declares only one': (item) => {
+    const stepPath = join(item.request.folder, 'step.json');
+    const step = JSON.parse(readFileSync(stepPath, 'utf8'));
+    step.checks = [{ name: 'lint', command: ['npm', 'run', 'lint'], limitSeconds: 60 }];
+    const text = JSON.stringify(step, null, 2) + '\n';
+    writeFileSync(stepPath, text);
+    reapprove(item, { 'step.json': hash(text) });
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.requires.step.checks = ['lint', 'test'];
+    writeFileSync(item.request.target, JSON.stringify(raw));
+  },
+  'a target requiring a check declared by the Step': (item) => {
+    const stepPath = join(item.request.folder, 'step.json');
+    const step = JSON.parse(readFileSync(stepPath, 'utf8'));
+    step.checks = [{ name: 'lint', command: ['npm', 'run', 'lint'], limitSeconds: 60 }];
+    const text = JSON.stringify(step, null, 2) + '\n';
+    writeFileSync(stepPath, text);
+    reapprove(item, { 'step.json': hash(text) });
+    const raw = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    raw.requires.step.checks = ['lint'];
+    writeFileSync(item.request.target, JSON.stringify(raw));
   },
   'a missing target file': (item) => {
     Object.assign(item.request, { target: join(item.root, 'missing-target.json') });
@@ -1253,5 +1308,48 @@ Then(
       stderr: process.stderr,
     });
     assert.equal(deps.admitSpecimen(specimenSubject(item, id)), item.issued!.approved_sha256);
+  },
+);
+
+Then(
+  'the production admission host launcherTarget for {string} is {string}',
+  function (state: string, expected: string) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-target-')));
+    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const repo = join(root, 'checkout');
+    const launcherRoot = join(repo, 'packages', 'sandbox');
+    const targetRel = join('tools', 'deliver', 'targets', 'architect-os.json');
+    const targetPath = join(repo, targetRel);
+    mkdirSync(launcherRoot, { recursive: true });
+    mkdirSync(dirname(targetPath), { recursive: true });
+    gitInFixture(repo, ['init', '-b', 'main']);
+    const bytes = Buffer.from('{"repository":"cdeust/architect-os"}\n', 'utf8');
+    if (state === 'untracked on disk') {
+      writeFileSync(join(repo, 'README.md'), 'init\n');
+      commitAllInFixture(repo, 'initial');
+      writeFileSync(targetPath, bytes);
+    } else if (state === 'missing on disk') {
+      writeFileSync(join(repo, 'README.md'), 'init\n');
+      commitAllInFixture(repo, 'initial');
+    } else {
+      writeFileSync(targetPath, bytes);
+      commitAllInFixture(repo, 'commit target');
+      if (state === 'modified on disk') {
+        writeFileSync(targetPath, Buffer.from('{"repository":"other/repo"}\n', 'utf8'));
+      } else if (state === 'replaced by a symlink') {
+        const external = join(root, 'external.json');
+        writeFileSync(external, bytes);
+        rmSync(targetPath);
+        symlinkSync(external, targetPath);
+      }
+    }
+    const found = productionAdmissionHost(launcherRoot).launcherTarget?.();
+    if (expected === 'present') {
+      assert.ok(found !== undefined);
+      assert.equal(found.path, realpathSync(targetPath));
+      assert.ok(found.bytes.equals(bytes));
+    } else {
+      assert.equal(found, undefined);
+    }
   },
 );

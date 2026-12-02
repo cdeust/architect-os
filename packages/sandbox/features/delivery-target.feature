@@ -580,3 +580,16 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       And the delivery target field "requires.step.outcome" is set to '"refused"'
       When the delivery target is parsed
       Then the delivery target is refused with a reason holding "$.requires.step.outcome"
+
+  Rule: admission reads the launcher's committed target without exposing its gate command
+
+    Scenario: parseLauncherTargetForAdmission accepts a valid launcher target and exposes only repository, destination and checks
+      Given a delivery target of the base form
+      When the launcher delivery target is parsed for admission
+      Then the admitted target metadata is accepted for "cdeust/architect-os" to "main" with checks "none"
+
+    Scenario: parseLauncherTargetForAdmission refuses an invalid launcher target
+      Given a delivery target of the base form
+      And the delivery target field "repository" is set to '"not-a-repo"'
+      When the launcher delivery target is parsed for admission
+      Then the admitted target metadata is refused with a reason holding "$.repository"
