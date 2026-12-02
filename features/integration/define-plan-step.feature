@@ -56,7 +56,8 @@ Feature: The approved Plan is read by the real Step host
     And I materialize the Plan
     Then the reviewed Plan folder holds exactly the approved files of the preview
     Given a launcher checkout whose specimens hold for the materialized Plan
-    When the host runs npm run admit for the materialized Plan on a clean linked worktree with measured specimens
+    When the operator saves the specimen proof npm run admit proof prints for the materialized Plan on a clean linked worktree
+    And the host runs npm run admit for the materialized Plan with the saved proof
     Then the production Step host admits the materialized folder with the issued receipt
     When the approved brief is changed after issuance
     Then the production Step host refuses the materialized folder with "STEP_ADMISSION_EVIDENCE_MISMATCH"
