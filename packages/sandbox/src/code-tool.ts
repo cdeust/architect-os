@@ -12,11 +12,12 @@ import { pipeline, type Readable, type Transform, type Writable } from 'node:str
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
-  commandCredential,
+  hostCredential,
   startAuthProxy,
   type AuthProxy,
   type AuthProxyOptions,
   type CredentialSource,
+  type RelayOptions,
 } from './auth-proxy.js';
 import { SandboxError, type SandboxExit, type SandboxRequest, type SandboxRunner } from './port.js';
 import { SrtSandboxRunner, standardStreamsAreTerminals, type SrtRunnerOptions } from './srt-runner.js';
@@ -39,6 +40,8 @@ export interface CodeToolDependencies {
   /** Le fichier de prompt système, absolu, dans le checkout du lanceur. Lève `ISOLATION_UNAVAILABLE` s'il manque. */
   readonly systemPrompt: () => string;
   readonly credential: CredentialSource;
+  /** Schéma d'authentification vers l'amont : `'bearer'` (défaut, OAuth) ou `'x-api-key'` (clé d'API). */
+  readonly scheme?: RelayOptions['scheme'];
   readonly startProxy: (options: AuthProxyOptions) => Promise<AuthProxy>;
   /** Le lanceur, pour les variables du proxy (port, jeton de session). */
   readonly runner: (variables: Readonly<Record<string, string>>) => CodeToolRunner;
@@ -72,16 +75,20 @@ export { timer };
 export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   // Avant l'identifiant et le proxy : une session sans son prompt ne démarre pas.
   const prompt = deps.systemPrompt();
-  // La raison est celle que la source nomme (`commandCredential` : jamais la sortie de la commande).
+  // La raison est celle que la source nomme (`commandCredential` ou `apiKeyCredential` : jamais de valeur secrète).
+  const hint =
+    deps.scheme === 'x-api-key'
+      ? "définir ANTHROPIC_API_KEY sur l'hôte"
+      : "se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau";
   await deps.credential().catch((error: Error) => {
     throw new SandboxError(
       'ISOLATION_UNAVAILABLE',
-      `identifiant de l'hôte illisible (${error.message}) : se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau`,
+      `identifiant de l'hôte illisible (${error.message}) : ${hint}`,
     );
   });
   const sessionToken = deps.sessionToken();
   const proxy = await deps.startProxy(
-    authProxyOptions(deps.tool, sessionToken, deps.credential, deps.runtimeRoot),
+    authProxyOptions(deps.tool, sessionToken, deps.credential, deps.runtimeRoot, deps.scheme),
   );
   try {
     const runner = deps.runner({ authProxyPort: String(proxy.port), sessionToken });
@@ -209,6 +216,7 @@ export function processDependencies(
 ): CodeToolDependencies {
   const tool = loadTool(join(launcherRoot, toolFile));
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
+  const { scheme, source } = hostCredential(proc.env, tool.authProxy.credentialCommand);
   return {
     tool,
     runtimeRoot: proc.env['ARCHITECT_OS_RUNTIME_ROOT'],
@@ -219,7 +227,8 @@ export function processDependencies(
       }
       return file;
     },
-    credential: commandCredential(tool.authProxy.credentialCommand),
+    credential: source,
+    scheme,
     startProxy: startAuthProxy,
     runner: (variables) => new SrtSandboxRunner(srtOptions(proc, variables, launcherRoot)),
     sessionToken: () => randomBytes(32).toString('hex'),

@@ -376,3 +376,32 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       {"type":"error","error":{"type":"api_error","message":"usage log unwritable: the auth proxy refuses every request until it restarts"}}
       """
     And the upstream received 1 request
+
+  Scenario: in api-key scheme, relays POST /v1/messages with x-api-key, no authorization, and drops OAuth-only betas while keeping non-OAuth betas
+    Given the proxy is restarted in "x-api-key" scheme with the host credential "api-key-for-tests" and the betas "oauth-2025-04-20,custom-beta"
+    When I POST through the proxy "/v1/messages?beta=true" with the body '{"model":"m"}' and the headers:
+      | anthropic-beta | x-1                  |
+      | authorization  | Bearer must-not-pass |
+    Then the proxy response status is 200
+    And the upstream received 1 request
+    And the upstream request 0 has the header "x-api-key" "api-key-for-tests"
+    And the upstream request 0 has no header "authorization"
+    And the upstream request 0 has the header "anthropic-beta" "x-1,custom-beta"
+
+  Scenario: in api-key scheme with only OAuth betas configured, sends no anthropic-beta header when the caller sends none
+    Given the proxy is restarted in "x-api-key" scheme with the host credential "api-key-for-tests" and the betas "oauth-2025-04-20"
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 200
+    And the upstream received 1 request
+    And the upstream request 0 has the header "x-api-key" "api-key-for-tests"
+    And the upstream request 0 has no header "authorization"
+    And the upstream request 0 has no header "anthropic-beta"
+
+  Scenario: in api-key scheme, answers 503 without detail when the host credential cannot be read
+    Given the proxy is restarted in "x-api-key" scheme with a host credential that fails with "detail that must not leak"
+    When I POST through the proxy "/v1/messages" with the body '{}'
+    Then the proxy response status is 503
+    And the proxy response body is exactly:
+      """
+      {"type":"error","error":{"type":"api_error","message":"host credential unavailable: set ANTHROPIC_API_KEY on the host"}}
+      """

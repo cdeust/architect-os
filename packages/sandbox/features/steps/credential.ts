@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commandCredential, usageOf, type Credential, type CredentialSource } from '../../src/auth-proxy.js';
+import {
+  apiKeyCredential,
+  commandCredential,
+  hostCredential,
+  usageOf,
+  type Credential,
+  type CredentialSource,
+} from '../../src/auth-proxy.js';
 import { Given, Then, When, assertMatches, messageMatches, stored, type SandboxWorld } from './helpers.js';
 
 When('I read the usage of an {string} body {string}', function (contentType: string, body: string) {
@@ -109,7 +116,9 @@ Then('reading the credential is refused with {string}', async function (pattern:
 });
 
 Given('a credential command that prints the JSON {string}', function (json: string) {
-  this.state['source'] = commandCredential(script(this, `console.log(${JSON.stringify(json)});`));
+  const argv = script(this, `console.log(${JSON.stringify(json)});`);
+  this.state['argv'] = argv;
+  this.state['source'] = commandCredential(argv);
 });
 
 Then('reading the credential gives {string}', async function (json: string) {
@@ -117,6 +126,7 @@ Then('reading the credential gives {string}', async function (json: string) {
 });
 
 Given('a credential command with no argv', function () {
+  this.state['argv'] = [];
   this.state['source'] = commandCredential([]);
 });
 
@@ -175,3 +185,34 @@ Then('the readings give the access tokens {string}', function (tokens: string) {
     JSON.parse(tokens),
   );
 });
+
+Given('an API key credential from the host env {string}', function (json: string) {
+  this.state['source'] = apiKeyCredential(JSON.parse(json) as Record<string, string | undefined>);
+});
+
+When('I select the host credential with env {string}', function (json: string) {
+  const selected = hostCredential(
+    JSON.parse(json) as Record<string, string | undefined>,
+    stored<string[]>(this, 'argv'),
+  );
+  this.state['scheme'] = selected.scheme;
+  this.state['source'] = selected.source;
+});
+
+Then('the selected host credential scheme is {string}', function (scheme: string) {
+  assert.equal(stored<string>(this, 'scheme'), scheme);
+});
+
+Then(
+  'selecting the host credential with env {string} is refused with {string}',
+  function (json: string, pattern: string) {
+    assert.throws(
+      () =>
+        hostCredential(
+          JSON.parse(json) as Record<string, string | undefined>,
+          stored<string[]>(this, 'argv'),
+        ),
+      messageMatches(pattern),
+    );
+  },
+);

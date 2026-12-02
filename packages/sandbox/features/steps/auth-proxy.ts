@@ -598,3 +598,40 @@ When(
     });
   },
 );
+
+Given(
+  'the proxy is restarted in {string} scheme with the host credential {string} and the betas {string}',
+  async function (scheme: string, credential: string, betas: string) {
+    const s = scenario(this);
+    await running(s).close();
+    s.proxy = await startAuthProxy({
+      upstream: `http://127.0.0.1:${stored<number>(this, 'upstream')}`,
+      routes: ROUTES,
+      betas: betas.split(',').filter(Boolean),
+      scheme: scheme as 'bearer' | 'x-api-key',
+      policy: POLICY,
+      sessionToken: s.token,
+      credential: async () => ({ accessToken: credential }),
+      usageLog: journalOf(s),
+    });
+  },
+);
+
+Given(
+  'the proxy is restarted in {string} scheme with a host credential that fails with {string}',
+  async function (scheme: string, detail: string) {
+    const s = scenario(this);
+    await running(s).close();
+    s.proxy = await startAuthProxy({
+      upstream: 'http://127.0.0.1:9',
+      routes: ['^/v1/messages$'],
+      betas: [],
+      scheme: scheme as 'bearer' | 'x-api-key',
+      policy: POLICY,
+      sessionToken: s.token,
+      credential: async () => {
+        throw new Error(detail);
+      },
+    });
+  },
+);

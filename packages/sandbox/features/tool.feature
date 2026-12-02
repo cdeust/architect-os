@@ -12,7 +12,13 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     And I build the auth proxy options with the session token "session-t"
     Then the auth proxy options carry the upstream, routes, betas and policy of code.json
     And the auth proxy options carry the session token "session-t" and the given credential source
+    And the auth proxy options carry the scheme "bearer"
     And the auth proxy usage log is "state/usage.jsonl" under the runtime root
+
+  Scenario: the auth proxy options carry an explicit x-api-key scheme
+    When I load the committed code.json
+    And I build the auth proxy options with the session token "session-t" and the scheme "x-api-key"
+    Then the auth proxy options carry the scheme "x-api-key"
 
   Scenario: accepts a copy with two routes
     When I change a copy of the committed code.json to have two routes
