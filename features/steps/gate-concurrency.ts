@@ -22,7 +22,7 @@ import { Given, ROOT, Then, stored } from './helpers.js';
 import { GATE_ENTRIES } from './workflows.js';
 
 const WORKFLOWS = '.github/workflows';
-const DELIVER = 'tools/deliver/deliver.json';
+const DELIVER = 'tools/deliver/targets/architect-os.json';
 const PULL_REQUEST_ENTRY = 'gate.yml';
 const PUSH_ENTRY = 'gate-push.yml';
 const LANE = 'gate-lane.yml';
@@ -46,7 +46,7 @@ const isMapping = (value: unknown): value is Mapping =>
 interface Gate {
   /** The text of each file of `.github/workflows` that ends in `.yml` or `.yaml`, by file name. */
   workflows: Record<string, string>;
-  /** The key `workflow` of `tools/deliver/deliver.json`. */
+  /** The workflow the target description of this repository requires (`requires.ci.workflow`). */
   delivered: unknown;
 }
 
@@ -56,8 +56,10 @@ function load(root: string): Gate {
   for (const file of readdirSync(dir).sort()) {
     if (/\.ya?ml$/.test(file)) workflows[file] = readFileSync(join(dir, file), 'utf8');
   }
-  const deliver = JSON.parse(readFileSync(join(root, DELIVER), 'utf8')) as { workflow?: unknown };
-  return { workflows, delivered: deliver.workflow };
+  const target = JSON.parse(readFileSync(join(root, DELIVER), 'utf8')) as {
+    requires?: { ci?: { workflow?: unknown } };
+  };
+  return { workflows, delivered: target.requires?.ci?.workflow };
 }
 
 function document(gate: Gate, file: string): Mapping {
@@ -444,7 +446,7 @@ function copyWith(change: (root: string) => void): Gate {
   const root = mkdtempSync(join(tmpdir(), 'aos-gate-entries-'));
   try {
     cpSync(join(ROOT, WORKFLOWS), join(root, WORKFLOWS), { recursive: true });
-    mkdirSync(join(root, 'tools/deliver'), { recursive: true });
+    mkdirSync(join(root, 'tools/deliver/targets'), { recursive: true });
     cpSync(join(ROOT, DELIVER), join(root, DELIVER));
     // The copy is the committed tree: the rule accepts it before the change.
     assertGateEntries(load(root));

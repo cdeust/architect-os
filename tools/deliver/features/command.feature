@@ -1,7 +1,8 @@
 Feature: npm run deliver, the command as a whole (the real adapters over a throwaway repository with a bare remote, a scripted client of the forge, the fixture gate and a temporary home)
   The commit "h1" is ahead of the destination "main", at "p0", and records steps/step/record.json. The trial branch is
   "sentinel/gate-1a-step", the work branch "deliver/step". No scenario reaches the network: the remote is a directory,
-  and the client of the forge a script that answers from a file.
+  and the client of the forge a script that answers from a file. The command runs from a launcher, another checkout of
+  the same repository, whose commit records the target description of this repository with the gate of the scenario.
 
   Background:
     Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
@@ -43,7 +44,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the delivery command wrote on its standard error:
         """
@@ -62,13 +63,52 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And every new pull request the delivery command asked for is asked as no draft
       And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
 
+    Scenario: a target that declares neither CI nor gate: the work branch pushed, the pull request opened, and no trial branch ever pushed
+      Given the target description of the delivery command has "appendOnly" set to '[]'
+      And the target description of the delivery command has "requires.gate" set to '"none"'
+      And the target description of the delivery command has "requires.ci" set to '"none"'
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the delivery command printed on its standard output:
+        """
+        {"outcome":"delivered","hash":"h1","checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        """
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        publication
+        """
+      And the remote of the delivery command holds "deliver/step" at the commit "h1"
+      And the remote of the delivery command holds "main" at the commit "p0"
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for no run
+      And the log of the delivery command holds 1 lines
+      And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
+
+    Scenario: a target that declares no CI but its gate: the gate judges on the host, and no trial branch is pushed
+      Given the target description of the delivery command has "requires.ci" set to '"none"'
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the delivery command printed on its standard output:
+        """
+        {"outcome":"delivered","hash":"h1","checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        """
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        porte
+        publication
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for no run
+
     Scenario: the same delivery again: no second pull request, the one opened is found
       When I run the delivery command with "step"
       And I run the delivery command with "step"
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"BODY"}}
         """
       And the scripted forge of the delivery command was asked for 1 new pull request
       And the remote of the delivery command holds "main" at the commit "p0"
@@ -121,7 +161,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"ready","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":[],"base":"p0"}
+        {"outcome":"ready","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":[],"base":"p0"}
         """
       And the delivery command wrote on its standard error:
         """
@@ -148,7 +188,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the remote of the delivery command holds "deliver/step" at the commit "h1"
       And the remote of the delivery command holds "main" at the commit "p0"
@@ -163,7 +203,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 1
       And the delivery command printed on its standard output:
         """
-        {"outcome":"stopped","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
+        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
         """
       And the delivery command wrote on its standard error:
         """
@@ -181,7 +221,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 1
       And the delivery command printed on its standard output:
         """
-        {"outcome":"stopped","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"le verdict de la porte ne nomme pas de destination"}
+        {"outcome":"stopped","hash":"h1","checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"le verdict de la porte ne nomme pas de destination"}
         """
       And the remote of the delivery command has no branch "deliver/step"
       And the scripted forge of the delivery command was asked for 0 new pull requests
@@ -240,13 +280,13 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         | --until ci        |
 
     Scenario: a descriptive file that the schema refuses
-      Given the descriptive file of the delivery command has "ciPolls" set to 0
+      Given the descriptive file of the delivery command has "pollSeconds" set to 0
       When I run the delivery command with "step"
       Then the delivery command exited 2
       And the delivery command printed nothing on its standard output
       And the delivery command wrote on its standard error:
         """
-        architect-os deliver: $.ciPolls Too small: expected number to be >=1
+        architect-os deliver: $.pollSeconds Too small: expected number to be >=1
         """
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 
@@ -264,6 +304,126 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         | file                |
         | is missing          |
         | holds 'not JSON'    |
+
+  Rule: the target description is the one the commit of the launcher records, and it names the repository of the launcher alone
+
+    Scenario: a target description that the schema refuses
+      Given the target description of the delivery command has "requires.ci.polls" set to 0
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the target description is refused: $.requires.ci.polls Too small: expected number to be >=1
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+    Scenario Outline: a target description that cannot be read: <description>
+      Given the commit of the launcher of the delivery command records <description>
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the target description cannot be read
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+      Examples:
+        | description                                            |
+        | 'not JSON' as its target description                   |
+        | a target description with a byte that is not UTF-8     |
+
+    Scenario Outline: a launcher whose commit records <recorded>: no description is read from its disk
+      Given the commit of the launcher of the delivery command records <recorded>
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the commit of the launcher records no target description
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+      Examples:
+        | recorded                          |
+        | no target description             |
+        | a link as its target description  |
+
+    Scenario Outline: a target description of the launcher that is <state> without a commit: refused, never ignored
+      Given the target description of the launcher of the delivery command is <state> without a commit
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the target description of the launcher is not the one its commit records
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+      Examples:
+        | state                |
+        | changed on the disk  |
+        | removed from the disk |
+
+    Scenario Outline: <what> of the launcher replaced on the disk by a link to a copy of it: a link is not the recorded file
+      Given <what> of the launcher of the delivery command is replaced on the disk by a link to a copy of it, without a commit
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the target description of the launcher is not the one its commit records
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+      Examples:
+        | what                                        |
+        | the target description                      |
+        | the directory of the target description     |
+
+    Scenario: a launcher that is not the top of a checkout of its own: git would answer for the repository around it
+      Given the delivery command runs from a launcher unpacked in an ignored directory of the repository to deliver, whose commit records a copy of the description at its root
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the launcher is not the top of a checkout of its own: no target description is read from it
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for 0 new pull requests
+
+    Scenario: a launcher given by a path that ends with a separator is the same checkout
+      Given the delivery command is given its launcher by a path that ends with a separator
+      When I run the delivery command with "step --until ci"
+      Then the delivery command exited 0
+
+    Scenario Outline: a worktree that is not a checkout of the repository of the launcher (<launcher>): nothing is delivered as this repository
+      Given the delivery command runs from a launcher <launcher>
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the worktree is not a checkout of the repository of this launcher: no target description names it
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for 0 new pull requests
+
+      Examples:
+        | launcher                                                  |
+        | of another repository, which commits the same description |
+        | whose repository has no commit                            |
+        | that is in no repository                                  |
+
+    Scenario: started in a directory that is no checkout: refused the same way
+      When I run the delivery command with "step" from a directory that is no checkout, without INIT_CWD
+      Then the delivery command exited 2
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the worktree is not a checkout of the repository of this launcher: no target description names it
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 
   Rule: a port that throws
 
@@ -339,6 +499,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery dependencies hold what the process gives
       And the delivery dependencies hold git, gh and the timer of node
       And the delivery dependencies hold the descriptive file of this package
+      And the delivery dependencies hold this checkout as the launcher, and the path of the target description it commits
 
     Scenario: cli.ts hands the process to the command
       When I start cli.ts of the delivery command with no argument

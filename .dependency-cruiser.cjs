@@ -142,6 +142,29 @@ module.exports = {
       to: { path: '^packages/sandbox/src/step-admission-issuer\\.ts$' },
     },
     {
+      name: 'launcher-delivery-target-only-from-the-launcher-reader',
+      comment:
+        'A gate command of a delivery runs on the host, outside any sandbox, in a tree a session wrote: only the ' +
+        'description the commit of the launcher records may declare one (docs/design/journal/152-la-cible-d-une-livraison.md). ' +
+        'The reading of a description that can yield a gate, packages/sandbox/src/launcher-delivery-target.ts, is ' +
+        'imported in production by two files only: the reader of the object store of the launcher, ' +
+        'tools/deliver/src/infrastructure/launcher-target.ts, and packages/sandbox/src/delivery-target.ts, which gives ' +
+        'every other caller (the admission of a Step among them) the reading of a description written on the host, ' +
+        'whose schema holds no gate. A caller that imported the launcher reading for a file of the host could take a ' +
+        'gate command from it. Only the scenarios of the sandbox package, of the delivery and of the root may import it.',
+      severity: 'error',
+      from: {
+        pathNot: [
+          '^tools/deliver/src/infrastructure/launcher-target\\.ts$',
+          '^packages/sandbox/src/delivery-target\\.ts$',
+          '^packages/sandbox/features/',
+          '^tools/deliver/features/',
+          '^features/',
+        ],
+      },
+      to: { path: '^packages/sandbox/src/launcher-delivery-target\\.ts$' },
+    },
+    {
       name: 'sandbox-runtime-only-in-sandbox',
       comment:
         'srt (@anthropic-ai/sandbox-runtime) is reached only by packages/sandbox (platform-v3-srt.md, §6).',

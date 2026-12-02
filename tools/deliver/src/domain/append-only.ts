@@ -1,4 +1,4 @@
-// What « append-only » means for a file of the delivery (deliver.json, `appendOnly`): the bytes it had at the base the
+// What « append-only » means for a file of the delivery (`appendOnly` of the target description): the bytes it had at the base the
 // gate judged are, unchanged, the first bytes it has at the delivered commit. A line inserted, rewritten or removed
 // anywhere before the end, a final line break removed, or the file deleted, breaks it; bytes added at the end do not.
 

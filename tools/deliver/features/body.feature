@@ -1,8 +1,9 @@
-Feature: The title and the body of the pull request a delivery opens (pure, from the record of the step alone)
+Feature: The title and the body of the pull request a delivery opens (pure, from the record of the step and what the delivery required)
   The body is rendered from the typed fields of steps/<name>/record.json of the delivered commit: the outcome of the
   step, the verdict and the findings of every review and the status of each acceptance criterion it gave, the checks,
   the SHA-256 of the inputs and of the files of the launcher, and the tree the step saw (docs/design/exigences-spec.md,
-  §4). Every value of the record is in a code span and made inert: GitHub mentions no account, links no issue and closes
+  §4). It ends with what the delivery required before it opened the pull request, from the description of its target:
+  the checks of the step, the gate, the continuous integration, each declared or said to be none (journal, §152). Every value of the record is in a code span and made inert: GitHub mentions no account, links no issue and closes
   none from it. The commit is "1111111111111111111111111111111111111111" in every scenario.
 
   Rule: the body says what the record says, and nothing else
@@ -56,6 +57,14 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Commit | Tree | Clean |
         | --- | --- | --- |
         | `cccccccccccccccccccccccccccccccccccccccc` | `dddddddddddddddddddddddddddddddddddddddd` | `true` |
+
+        ### What the delivery required
+
+        | Requirement | Declared |
+        | --- | --- |
+        | Checks of the step, passed | none declared |
+        | Gate of the host, green for this commit | `npm run gate` |
+        | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
         """
 
     Scenario: a step refused by one of its two reviews: each verdict, each finding count, each criterion and its status
@@ -110,6 +119,14 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Commit | Tree | Clean |
         | --- | --- | --- |
         | `cccccccccccccccccccccccccccccccccccccccc` | `dddddddddddddddddddddddddddddddddddddddd` | `true` |
+
+        ### What the delivery required
+
+        | Requirement | Declared |
+        | --- | --- |
+        | Checks of the step, passed | none declared |
+        | Gate of the host, green for this commit | `npm run gate` |
+        | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
         """
 
     Scenario: a step with no review, no check, no input and no file of the launcher says so
@@ -146,6 +163,14 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Commit | Tree | Clean |
         | --- | --- | --- |
         | `cccccccccccccccccccccccccccccccccccccccc` | `dddddddddddddddddddddddddddddddddddddddd` | `true` |
+
+        ### What the delivery required
+
+        | Requirement | Declared |
+        | --- | --- |
+        | Checks of the step, passed | none declared |
+        | Gate of the host, green for this commit | `npm run gate` |
+        | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
         """
 
   Rule: nothing of the record mentions an account, names an issue, closes one, or leaves its cell
@@ -203,7 +228,47 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | a star and a bang         | a*b!c( | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2Ab%21c%28/record.json |
         | a slash, an @ and a #     | a/@b#c | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2F%40b%23c/record.json |
 
-  Rule: the title is the template of the descriptive file with the name, made inert
+  Rule: the body says what the delivery required, and says it when a requirement is none
+
+    Scenario: a target that requires a check of the step, and neither gate nor CI
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the delivery of that step required '{"step":{"checks":["test"]},"gate":"none","ci":"none"}'
+      When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
+      Then the body of the pull request ends with:
+        """
+        ### What the delivery required
+
+        | Requirement | Declared |
+        | --- | --- |
+        | Checks of the step, passed | `test` |
+        | Gate of the host, green for this commit | none declared |
+        | Continuous integration, green for this commit before the work branch was pushed | none declared |
+        """
+      And every row of the tables of the body has as many cells as its header
+
+    Scenario: two checks of the step, and a workflow with one job
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the delivery of that step required '{"step":{"checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"],"attempts":3,"polls":40}}'
+      When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
+      Then the body of the pull request ends with:
+        """
+        ### What the delivery required
+
+        | Requirement | Declared |
+        | --- | --- |
+        | Checks of the step, passed | `test`, `build` |
+        | Gate of the host, green for this commit | none declared |
+        | Continuous integration, green for this commit before the work branch was pushed | workflow `CI`, jobs `Node.js v18` |
+        """
+
+    Scenario: a requirement that holds a mention, a reference, a keyword and a cell separator is inert like a value of the record
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the delivery of that step required '{"step":{"checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"],"attempts":1,"polls":1}}'
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request mentions no one, names no issue and closes none
+      And every row of the tables of the body has as many cells as its header
+
+  Rule: the title is the template of the target description with the name, made inert
 
     Scenario Outline: the template "<template>" for the name "<name>"
       Then the title of the template "<template>" for the name "<name>" is "<title>"

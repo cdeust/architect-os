@@ -39,8 +39,8 @@ function commit(fixture: GitFixture, text: string, message: string): string {
   return fixture.git(fixture.work, 'rev-parse', 'HEAD').trim();
 }
 
-Then('the committed deliver config keeps append-only exactly {string}', function (paths: string) {
-  const raw = (this.state['deliverConfig'] as { raw: { appendOnly: string[] } }).raw;
+Then('the committed target description keeps append-only exactly {string}', function (paths: string) {
+  const raw = (this.state['targetDescription'] as { raw: { appendOnly: string[] } }).raw;
   assert.deepEqual(raw.appendOnly, paths.split(', '));
 });
 

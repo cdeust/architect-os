@@ -295,6 +295,24 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
         | no XDG_CONFIG_HOME           | in the default configuration of its home       | no XDG_CONFIG_HOME                        | no XDG_CONFIG_HOME                   | HOME PATH TMPDIR                   |
         | an empty XDG_CONFIG_HOME     | in the default configuration of its home       | an empty XDG_CONFIG_HOME                  | an empty XDG_CONFIG_HOME             | HOME PATH TMPDIR XDG_CONFIG_HOME   |
 
+  Rule: the launcher of a delivery is the checkout that starts it; started in the worktree it delivers, the delivered tree judges itself
+
+    Scenario: in the launcher form, the description is the one the launcher commits, and the worktree is where the command was typed
+      Given the PATH of the launcher finds the real npm of the Node of the suite
+      And the launcher copy is a checkout that holds the delivery tool and commits a target description requiring the check "launcher-check" of the step
+      When the delivery of "step" is started in that worktree in the launcher form, by the entry and the npm prefix of the launcher
+      Then that delivery stopped at "préalables" because "un contrôle exigé manque ou n'a pas passé"
+      And the gate that the delivered commit chose has not run
+      And the remote of that delivery holds no branch but its destination
+
+    Scenario: started in the worktree it delivers, the command reads the description that worktree's commit rewrote, and runs the gate it chose
+      Given the PATH of the launcher finds the real npm of the Node of the suite
+      And the launcher copy is a checkout that holds the delivery tool and commits a target description requiring the check "launcher-check" of the step
+      When the delivery of "step" is started in that worktree by its own entry, the worktree its own launcher
+      Then that delivery stopped at "porte" because "le verdict de la porte ne nomme pas ce commit"
+      And the gate that the delivered commit chose has run on the host
+      And the remote of that delivery holds no branch but its destination
+
   Rule: the admission imports nothing but Node's built-ins and its own modules
 
     Scenario: the committed sources of the admission import only node: built-ins and #runtime modules, and no process launcher
