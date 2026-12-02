@@ -9,6 +9,7 @@ import { onlyAppended } from '../domain/append-only.js';
 import { ciState } from '../domain/ci.js';
 import { planPublication } from '../domain/plan.js';
 import type {
+  CiProgress,
   CiRun,
   Clock,
   DeliveryEntry,
@@ -21,7 +22,8 @@ import type {
   Reason,
   Repository,
 } from '../domain/ports.js';
-import type { CiRequirement, Target } from '../domain/target.js';
+import { checksHeld } from '../domain/requirements.js';
+import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
 import {
   bodyFits,
   pullRequestBody,
@@ -42,7 +44,8 @@ export interface DeliverOptions {
 export interface DeliverPorts {
   readonly repository: Repository;
   readonly forge: Forge;
-  readonly gate: Gate;
+  /** The gate of a target that declares one: built from its requirement, and only then. */
+  readonly gate: (requirement: GateRequirement) => Gate;
   readonly clock: Clock;
   readonly log: DeliveryLog;
   readonly progress: Progress;
@@ -76,6 +79,15 @@ interface Started {
   /** The title and the body of the pull request, rendered once from the record, before any push. */
   title: string;
   body: string;
+  /** The run the delivery waits for; undefined when the target declares no CI. */
+  ci: Awaited | undefined;
+}
+
+/** The CI a target declares, the trial branch whose push starts its run, and what the delivery asked of it. */
+interface Awaited {
+  requirement: CiRequirement;
+  trial: string;
+  asked: CiProgress;
 }
 
 type Start = Started | { ok: false; reason: Reason };
@@ -134,14 +146,25 @@ function prerequisites(
   if (!plan.ok) return refuse(plan.reason);
   const record = recordOf(hash, options.name, repository, parseRecord);
   if (typeof record === 'string') return refuse(record);
-  const body = pullRequestBody(record, { repository: target.repository, hash, name: record.step });
+  const { step, ci } = target.requires;
+  if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
+    return refuse("un contrôle exigé manque ou n'a pas passé");
+  }
+  const body = pullRequestBody(record, {
+    repository: target.repository,
+    hash,
+    name: record.step,
+    requires: target.requires,
+  });
   // Refused here, before any push, rather than by the forge once the work branch is pushed.
   if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');
+  // Without a declared CI nothing waits for a run: no trial branch is pushed, and the entry says none is declared.
+  const awaited: Awaited | undefined =
+    ci === 'none' ? undefined : { requirement: ci, trial: branches.trial, asked: { attempts: 0, polls: 0 } };
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash,
-    trial: branches.trial,
-    ci: { attempts: 0, polls: 0 },
+    ...(awaited === undefined ? { ci: 'none declared' } : { trial: awaited.trial, ci: awaited.asked }),
     gate: undefined,
     published: [],
   };
@@ -153,12 +176,13 @@ function prerequisites(
     push: plan.push,
     title: pullRequestTitle(target.pullRequestTitle, record.step),
     body,
+    ci: awaited,
   };
 }
 
 /** Phase 2. */
-function pushTrial(entry: DeliveryEntry, repository: Repository): Stop | undefined {
-  if (repository.push(entry.hash, entry.trial) === 'refused') {
+function pushTrial(hash: string, trial: string, repository: Repository): Stop | undefined {
+  if (repository.push(hash, trial) === 'refused') {
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
   }
   return undefined;
@@ -170,7 +194,7 @@ function pushTrial(entry: DeliveryEntry, repository: Repository): Stop | undefin
  */
 async function playGate(
   entry: DeliveryEntry,
-  target: Target,
+  appendOnly: readonly string[],
   gate: Gate,
   repository: Repository,
 ): Promise<Stop | undefined> {
@@ -188,7 +212,7 @@ async function playGate(
   if (base === undefined)
     return { phase: 'porte', reason: 'le verdict de la porte ne nomme pas de destination' };
   entry.base = base;
-  for (const path of target.appendOnly) {
+  for (const path of appendOnly) {
     if (!appendedOnly(repository, base, entry.hash, path)) {
       return { phase: 'porte', reason: "un fichier en ajout seul a changé ailleurs qu'à sa fin" };
     }
@@ -212,8 +236,8 @@ function appendedOnly(repository: Repository, base: string, hash: string, path: 
 
 /** Phase 4: the run of the workflow of the target for this commit, asked `pollSeconds` apart. */
 async function awaitCi(
-  entry: DeliveryEntry,
-  ci: CiRequirement,
+  hash: string,
+  { requirement: ci, trial, asked }: Awaited,
   pollSeconds: number,
   forge: Forge,
   clock: Clock,
@@ -226,11 +250,11 @@ async function awaitCi(
   let unnumberedRerunPending = false;
   for (let poll = 1; poll <= ci.polls; poll++) {
     if (poll > 1) await clock.sleep(pollSeconds);
-    entry.ci.polls = poll;
-    const run = forge.run(entry.hash, ci.workflow, entry.trial, jobNames);
+    asked.polls = poll;
+    const run = forge.run(hash, ci.workflow, trial, jobNames);
     if (run !== undefined) {
-      entry.ci.run = run.id;
-      if (entry.ci.attempts === 0) entry.ci.attempts = 1;
+      asked.run = run.id;
+      if (asked.attempts === 0) asked.attempts = 1;
     }
     // The forge can still show the completed attempt immediately after accepting the rerun request.
     if (run !== undefined && !run.completed) unnumberedRerunPending = false;
@@ -240,7 +264,7 @@ async function awaitCi(
         : ciState(run, ci.jobs, ci.dependencies);
     if (state === 'green') return undefined;
     if (state === 'failed') return { phase: 'CI', reason: 'CI rouge' };
-    if (state === 'no-runner' && entry.ci.attempts >= ci.attempts) {
+    if (state === 'no-runner' && asked.attempts >= ci.attempts) {
       return { phase: 'CI', reason: 'aucun runner après le nombre de tentatives permis' };
     }
     if (state === 'no-runner' && poll < ci.polls) {
@@ -249,7 +273,7 @@ async function awaitCi(
       forge.rerunFailed(rejected.id);
       requestedAttempt = rejected.attempt;
       unnumberedRerunPending = requestedAttempt === undefined;
-      entry.ci.attempts++;
+      asked.attempts++;
     }
   }
   return { phase: 'CI', reason: 'CI sans réponse' };
@@ -316,7 +340,10 @@ async function openPullRequest(
   return opened;
 }
 
-/** Phases 2 to 6, over a commit that passed the preconditions. */
+/**
+ * Phases 2 to 6, over a commit that passed the preconditions. A phase the target does not require is not played, and
+ * the entry says so: no trial branch and no question to the forge without a declared CI, no gate without a declared one.
+ */
 async function play(
   entry: DeliveryEntry,
   start: Started,
@@ -325,16 +352,25 @@ async function play(
   config: Pace,
   ports: DeliverPorts,
 ): Promise<Stop | undefined> {
-  const { progress } = ports;
-  progress.phase("branche d'essai");
-  const trial = pushTrial(entry, ports.repository);
-  if (trial !== undefined) return trial;
-  progress.phase('porte');
-  const gate = await playGate(entry, target, ports.gate, ports.repository);
-  if (gate !== undefined) return gate;
-  progress.phase('CI');
-  const ci = await awaitCi(entry, target.requires.ci, config.pollSeconds, ports.forge, ports.clock);
-  if (ci !== undefined) return ci;
+  const { progress, repository } = ports;
+  const { ci } = start;
+  const { gate } = target.requires;
+  if (ci !== undefined) {
+    progress.phase("branche d'essai");
+    const trial = pushTrial(entry.hash, ci.trial, repository);
+    if (trial !== undefined) return trial;
+  }
+  if (gate === 'none') entry.gate = 'none declared';
+  else {
+    progress.phase('porte');
+    const red = await playGate(entry, target.appendOnly, ports.gate(gate), repository);
+    if (red !== undefined) return red;
+  }
+  if (ci !== undefined) {
+    progress.phase('CI');
+    const red = await awaitCi(entry.hash, ci, config.pollSeconds, ports.forge, ports.clock);
+    if (red !== undefined) return red;
+  }
   if (options.until === 'ci') {
     entry.outcome = 'ready';
     return undefined;
@@ -342,8 +378,10 @@ async function play(
   progress.phase('publication');
   const refused = await publish(entry, start, target, config, ports);
   if (refused !== undefined) return refused;
-  progress.phase('rangement');
-  ports.repository.deleteRemoteBranch(entry.trial);
+  if (ci !== undefined) {
+    progress.phase('rangement');
+    repository.deleteRemoteBranch(ci.trial);
+  }
   return undefined;
 }
 

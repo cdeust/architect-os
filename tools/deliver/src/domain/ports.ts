@@ -18,6 +18,7 @@ export type Reason =
   | "la destination n'accepte qu'une pull request"
   | "enregistrement d'étape absent"
   | "enregistrement d'étape refusé"
+  | "un contrôle exigé manque ou n'a pas passé"
   | 'le corps de la pull request dépasse la limite de la forge'
   | "push de la branche d'essai refusé"
   | 'porte rouge'
@@ -146,15 +147,25 @@ export interface Clock {
   sleep(seconds: number): Promise<void>;
 }
 
+/** What a delivery asked the forge of the run it waits for. */
+export interface CiProgress {
+  run?: number;
+  attempts: number;
+  polls: number;
+}
+
 /** What a run that got past the preconditions leaves. */
 export interface DeliveryEntry {
   outcome: 'delivered' | 'ready' | 'stopped';
   hash: string;
-  trial: string;
+  /** The trial branch; absent when the target declares no CI, since nothing waits for a run. */
+  trial?: string;
   phase?: Phase;
   reason?: Reason;
-  ci: { run?: number; attempts: number; polls: number };
-  gate: 'reused' | 'ran' | undefined;
+  /** `'none declared'`: the target requires no CI, and the entry says so rather than nothing. */
+  ci: CiProgress | 'none declared';
+  /** `'none declared'`: the target requires no gate. */
+  gate: 'reused' | 'ran' | 'none declared' | undefined;
   /** The branches pushed by this run, in order. */
   published: string[];
   /** The destination commit the gate judged this commit against: the base of the append-only files. */

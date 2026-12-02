@@ -51,7 +51,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"d8dbddb90a12c97085c8f6070ce04041fdc08984e0d353725f0d1cc12389c9de"}}
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
         """
       And the delivery log holds exactly the result
       And the delivery clock slept 0 seconds
@@ -90,7 +90,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"d8dbddb90a12c97085c8f6070ce04041fdc08984e0d353725f0d1cc12389c9de"}}
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -103,7 +103,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"d8dbddb90a12c97085c8f6070ce04041fdc08984e0d353725f0d1cc12389c9de"}}
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -142,7 +142,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"d8dbddb90a12c97085c8f6070ce04041fdc08984e0d353725f0d1cc12389c9de"}}
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
         """
       And the delivery log holds exactly the result
 
@@ -651,7 +651,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"d8dbddb90a12c97085c8f6070ce04041fdc08984e0d353725f0d1cc12389c9de"}}
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
         """
       And the delivery clock slept 60 seconds
 
@@ -660,7 +660,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"d8dbddb90a12c97085c8f6070ce04041fdc08984e0d353725f0d1cc12389c9de"}}
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
         """
 
     Scenario: a CI that never answers within the polls
@@ -772,7 +772,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"d8dbddb90a12c97085c8f6070ce04041fdc08984e0d353725f0d1cc12389c9de"}}
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"57a001b883f6f05700045102f5bf59329827ecaa4253fe8f0d31b055edcb6ba9"}}
         """
 
     Scenario: no runner at the last permitted attempt: no rerun, stopped
@@ -1031,6 +1031,167 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
 
     Scenario: a body the forge takes, though long, is delivered
       Given the record of the step has 1000 checks
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+
+  Rule: a requirement the target does not make is not played, and the entry says so
+
+    Scenario: a target that declares no CI: no trial branch is pushed, the forge is asked for no run, and the gate still judges
+      Given the delivery target declares no CI
+      When I deliver "step" until "end"
+      Then the delivery acts are:
+        """
+        fetch
+        gate
+        fetch
+        push h1 deliver/step
+        pullRequest deliver/step main h1
+        log delivered
+        """
+      And the delivery phases reported are:
+        """
+        préalables
+        porte
+        publication
+        """
+      And the delivery calls named "ci, rerun, delete, sleep" are:
+        """
+        """
+      And the delivery result is:
+        """
+        {"outcome":"delivered","hash":"h1","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"b5d17c41991a8ddd531e1250bbcd4b456e3e7a533d3dc4866be3c31bf78401f0"}}
+        """
+      And the delivery log holds exactly the result
+      And the delivery pull request was asked from "deliver/step" to "main" with the title "Deliver the step step" and the body of the record
+
+    Scenario: a target that declares no gate: none is played, no append-only file is read, and the CI is still awaited
+      Given the delivery target declares no gate, and no append-only file
+      When I deliver "step" until "end"
+      Then the delivery acts are:
+        """
+        fetch
+        push h1 sentinel/gate-1a-step
+        fetch
+        push h1 deliver/step
+        pullRequest deliver/step main h1
+        delete sentinel/gate-1a-step
+        log delivered
+        """
+      And the delivery phases reported are:
+        """
+        préalables
+        branche d'essai
+        CI
+        publication
+        rangement
+        """
+      And the delivery calls named "verdict, gate, committedEntries, ci" are:
+        """
+        ci h1 gate sentinel/gate-1a-step
+        """
+      And the delivery result is:
+        """
+        {"outcome":"delivered","hash":"h1","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1b71b355492942f9b8f53dc87e6a9337e43c68b7d2156094b1030e26ae55de61"}}
+        """
+
+    Scenario: a target that declares neither: the record alone is required, the work branch is pushed and the pull request opened
+      Given the delivery target declares no CI
+      And the delivery target declares no gate, and no append-only file
+      When I deliver "step" until "end"
+      Then the delivery acts are:
+        """
+        fetch
+        fetch
+        push h1 deliver/step
+        pullRequest deliver/step main h1
+        log delivered
+        """
+      And the delivery phases reported are:
+        """
+        préalables
+        publication
+        """
+      And the delivery result is:
+        """
+        {"outcome":"delivered","hash":"h1","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"804572aa6c566a98398f76e54224f40db791e10dea1163210ba52c8f2f2707ed"}}
+        """
+      And the delivery log holds exactly the result
+
+    Scenario: until the CI, with neither declared: ready after the preconditions, and nothing is pushed
+      Given the delivery target declares no CI
+      And the delivery target declares no gate, and no append-only file
+      When I deliver "step" until "ci"
+      Then the delivery acts are:
+        """
+        fetch
+        log ready
+        """
+      And the delivery result is:
+        """
+        {"outcome":"ready","hash":"h1","ci":"none declared","gate":"none declared","published":[]}
+        """
+
+    Scenario: until the CI, with no CI but a gate: the gate judges, nothing is pushed
+      Given the delivery target declares no CI
+      When I deliver "step" until "ci"
+      Then the delivery acts are:
+        """
+        fetch
+        gate
+        log ready
+        """
+      And the delivery result is:
+        """
+        {"outcome":"ready","hash":"h1","ci":"none declared","gate":"ran","published":[],"base":"p0"}
+        """
+
+    Scenario: a red gate of a target without CI: stopped at the gate, and no branch was ever pushed
+      Given the delivery target declares no CI
+      And the delivery gate exits 1 and then leaves the verdict "none"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "porte" because "porte rouge"
+      And the delivery acts are:
+        """
+        fetch
+        gate
+        log stopped
+        """
+
+  Rule: the checks of the step a target requires are in the record of the commit, and passed
+
+    Scenario Outline: the target requires "<required>", the record holds "<recorded>": <outcome>
+      Given the delivery target requires the checks "<required>" of the step
+      And the record of the step holds the checks "<recorded>"
+      When I deliver "step" until "end"
+      Then the delivery outcome is "<outcome>"
+
+      Examples:
+        | required    | recorded                             | outcome   |
+        | test        | test passed                          | delivered |
+        | test        | build passed, test passed            | delivered |
+        | test, build | build passed, test passed            | delivered |
+
+    Scenario Outline: a required check that <fault> stops the delivery before any act
+      Given the delivery target requires the checks "<required>" of the step
+      And the record of the step holds the checks "<recorded>"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "un contrôle exigé manque ou n'a pas passé"
+      And the delivery acts are:
+        """
+        fetch
+        """
+      And the delivery log holds no entry
+
+      Examples:
+        | fault                                  | required    | recorded                     |
+        | is not in the record                   | test        | build passed                 |
+        | failed                                 | test        | test failed                  |
+        | failed beside another that passed      | test, build | build passed, test failed    |
+        | is missing beside another that passed  | test, build | test passed                  |
+        | has only a namesake by prefix          | test        | test-unit passed             |
+
+    Scenario: a target that requires no check of the step reads none: a record with a failed check is delivered as before
+      Given the record of the step holds the checks "test failed"
       When I deliver "step" until "end"
       Then the delivery outcome is "delivered"
 

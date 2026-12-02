@@ -117,7 +117,9 @@ function ciRun(kind: string): CiRun | undefined {
 }
 
 Given('the delivery Linux gate has a required producer', function () {
-  scene(this).target.requires.ci.dependencies = {
+  const { ci } = scene(this).target.requires;
+  assert.ok(ci !== 'none');
+  ci.dependencies = {
     'gate-linux': { producers: ['producer'], admissionStep: 'Require all producers' },
   };
 });
@@ -144,6 +146,7 @@ Given(
         pullRequestTitle: 'Deliver the step ${name}',
         trialPrefix: 'sentinel/gate-1a-',
         requires: {
+          step: { checks: 'none' },
           gate: { command: ['npm', 'run', 'gate'] },
           ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 3, polls: 5 },
         },
@@ -180,6 +183,35 @@ function setting(world: DeliverWorld, key: string, value: unknown): void {
 
 Given('the delivery setting {string} is {int}', function (key: string, value: number) {
   setting(this, key, value);
+});
+
+Given('the delivery target declares no CI', function () {
+  scene(this).target.requires.ci = 'none';
+});
+
+Given('the delivery target declares no gate, and no append-only file', function () {
+  const { target } = scene(this);
+  target.requires.gate = 'none';
+  target.appendOnly = [];
+});
+
+Given('the delivery target requires the checks {string} of the step', function (names: string) {
+  scene(this).target.requires.step.checks = names.split(', ');
+});
+
+Given('the record of the step holds the checks {string}', function (checks: string) {
+  const { repository, commit } = scene(this);
+  // `name passed` or `name failed`; a record with a failed check is the record of a refused pass.
+  const recorded = checks.split(', ').map((check) => {
+    const [name, state] = check.split(' ');
+    assert.ok(state === 'passed' || state === 'failed', check);
+    return { name: name as string, passed: state === 'passed', stopped: false, durationSeconds: 1 };
+  });
+  const outcome = recorded.every((check) => check.passed) ? 'passed' : 'refused';
+  repository.files.set(
+    `${commit} ${RECORD}`,
+    Buffer.from(JSON.stringify({ ...stepRecord(), checks: recorded, outcome })),
+  );
 });
 
 Given('the delivery tree holds a nested repository', function () {
@@ -390,7 +422,12 @@ Then(
       );
       assert.equal(
         request.body,
-        pullRequestBody(stepRecord(), { repository: 'cdeust/architect-os', hash: commit, name: 'step' }),
+        pullRequestBody(stepRecord(), {
+          repository: 'cdeust/architect-os',
+          hash: commit,
+          name: 'step',
+          requires: scene(this).target.requires,
+        }),
       );
     }
   },
@@ -398,7 +435,11 @@ Then(
 
 When('I deliver {string} until {string}', async function (name: string, until: string) {
   const s = scene(this);
-  s.result = await deliver({ name, until: until as 'end' | 'ci' }, s.target, s.config, s);
+  // The gate of the scenario is the gate of whatever command the target declares.
+  s.result = await deliver({ name, until: until as 'end' | 'ci' }, s.target, s.config, {
+    ...s,
+    gate: () => s.gate,
+  });
 });
 
 /** The result as JSON: the maps of a result become objects, the keys left undefined are absent. */

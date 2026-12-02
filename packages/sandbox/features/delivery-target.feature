@@ -4,6 +4,11 @@ Feature: The description of a delivery target (packages/sandbox/src/delivery-tar
   target, is another file (tools/deliver/deliver.json, tools/deliver/features/config.feature). The description of this
   repository is tools/deliver/targets/architect-os.json (tools/deliver/features/target.feature loads it).
 
+  Each requirement of a delivery is written: the checks of the Step, the gate, the continuous integration. One the
+  description does not make is "none", never a key left out. A gate command is a program the delivery runs on the host,
+  outside any sandbox, in a tree a session wrote: only a description the commit of the launcher records may declare
+  one, and a description an operator wrote on the host that does is refused, TARGET_GATE_OUTSIDE_LAUNCHER.
+
   Rule: the base form is accepted
 
     Scenario: the base form of these scenarios is accepted
@@ -197,6 +202,7 @@ Feature: The description of a delivery target (packages/sandbox/src/delivery-tar
         | extra               | $. Unrecognized key: "extra"                |
         | requires.extra      | $.requires Unrecognized key: "extra"        |
         | requires.gate.extra | $.requires.gate Unrecognized key: "extra"   |
+        | requires.step.extra | $.requires.step Unrecognized key: "extra"   |
         | requires.ci.extra   | $.requires.ci Unrecognized key: "extra"     |
         | gateLog             | $. Unrecognized key: "gateLog"              |
         | log                 | $. Unrecognized key: "log"                  |
@@ -226,6 +232,8 @@ Feature: The description of a delivery target (packages/sandbox/src/delivery-tar
         | requires.ci.attempts     |
         | requires.ci.polls        |
         | requires                 |
+        | requires.step            |
+        | requires.step.checks     |
         | requires.gate            |
         | requires.ci              |
 
@@ -382,3 +390,127 @@ Feature: The description of a delivery target (packages/sandbox/src/delivery-tar
       When the delivery target is parsed
       Then the delivery target is refused with the reason "$.remote a name holds no ..; $.workPrefix a prefix ends with - or /"
 
+  Rule: a requirement is written, "none" or its declaration
+
+    Scenario Outline: the requirement <field> written as none
+      Given a delivery target of the base form
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "<field>" is set to '"none"'
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | field                |
+        | requires.step.checks |
+        | requires.gate        |
+        | requires.ci          |
+
+    Scenario: a description that requires nothing but an accepted pass says so three times
+      Given a delivery target of the base form
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "requires" is set to '{"step":{"checks":"none"},"gate":"none","ci":"none"}'
+      When the delivery target is parsed
+      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":"none","ci":"none"}'
+
+    Scenario Outline: the checks of the step, declared at the edge: <value>
+      Given a delivery target of the base form
+      And the delivery target field "requires.step.checks" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | value                                   |
+        | ["test"]                                |
+        | ["a","b","c","d","e","f","g","h"]       |
+        | ["types-deliver","unit-2"]              |
+
+    Scenario Outline: a requirement that is neither none nor its declaration: <field> as <value>
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding '<reason>'
+
+      Examples:
+        | field                | value                                   | reason                                                                |
+        | requires.ci          | "nope"                                  | $.requires.ci a requirement is "none" or its declaration             |
+        | requires.ci          | 1                                       | $.requires.ci a requirement is "none" or its declaration             |
+        | requires.ci          | null                                    | $.requires.ci a requirement is "none" or its declaration             |
+        | requires.ci          | "None"                                  | $.requires.ci a requirement is "none" or its declaration             |
+        | requires.ci          | ""                                      | $.requires.ci a requirement is "none" or its declaration             |
+        | requires.gate        | "nope"                                  | $.requires.gate a requirement is "none" or its declaration           |
+        | requires.gate        | false                                   | $.requires.gate a requirement is "none" or its declaration           |
+        | requires.gate        | ["npm","run","gate"]                    | $.requires.gate                                                       |
+        | requires.step.checks | "test"                                  | $.requires.step.checks a requirement is "none" or its declaration    |
+        | requires.step.checks | null                                    | $.requires.step.checks a requirement is "none" or its declaration    |
+        | requires.step.checks | []                                      | $.requires.step.checks                                                |
+        | requires.step.checks | ["a","b","c","d","e","f","g","h","i"]   | $.requires.step.checks                                                |
+        | requires.step.checks | ["test","test"]                         | $.requires.step.checks the checks are all different                   |
+        | requires.step.checks | ["Test"]                                | $.requires.step.checks.0                                              |
+        | requires.step.checks | ["a b"]                                 | $.requires.step.checks.0                                              |
+        | requires.step.checks | [""]                                    | $.requires.step.checks.0                                              |
+        | requires.step.checks | ["none"," "]                            | $.requires.step.checks.1                                              |
+        | requires.step        | "none"                                  | $.requires.step                                                       |
+
+    Scenario Outline: append-only paths without a gate are refused: their base is the destination a gate names (<paths>)
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '<paths>'
+      When the delivery target is parsed
+      Then the delivery target is refused with the reason "$.appendOnly append-only paths need the base a gate names"
+
+      Examples:
+        | paths                             |
+        | ["docs/design/journal.md"]        |
+        | ["a","b"]                         |
+
+    Scenario: append-only paths with a gate, and none without one, are accepted
+      Given a delivery target of the base form
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+    Scenario: without a declared CI no dependency of a job is judged
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci" is set to '"none"'
+      When the delivery target is parsed
+      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":"none"}'
+
+    Scenario Outline: a description that is no object, or whose requirements are none, is refused by the schema: <value>
+      Given a delivery target that is the JSON value '<value>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "<reason>"
+
+      Examples:
+        | value                          | reason             |
+        | null                           | $. Invalid input   |
+        | 5                              | $. Invalid input   |
+        | "none"                         | $. Invalid input   |
+        | []                             | $. Invalid input   |
+        | {"requires":null}              | $.requires         |
+        | {"requires":"none"}            | $.requires         |
+        | {"requires":{"step":null}}     | $.requires.step    |
+        | {"requires":{"step":"none"}}   | $.requires.step    |
+
+  Rule: only a description the commit of the launcher records declares a gate command
+
+    Scenario: a description read on the host that declares a gate command is refused, by a named code
+      Given a delivery target of the base form
+      When the delivery target is parsed as a description read on the host
+      Then the delivery target is refused with the reason "$.requires.gate TARGET_GATE_OUTSIDE_LAUNCHER: only a description the launcher commits declares a gate command"
+
+    Scenario: the same description, recorded by the commit of the launcher, is accepted
+      Given a delivery target of the base form
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+    Scenario: a description read on the host that declares no gate is accepted
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      When the delivery target is parsed as a description read on the host
+      Then the delivery target is accepted
+
+    Scenario: a description read on the host that the schema refuses is refused by the schema, whatever its gate
+      Given a delivery target of the base form
+      And the delivery target field "remote" is set to '"or..gin"'
+      When the delivery target is parsed as a description read on the host
+      Then the delivery target is refused with the reason "$.remote a name holds no .."

@@ -18,12 +18,27 @@ export interface Target {
   /** The title of the pull request: `${name}` is replaced by the name of the delivery, once. */
   pullRequestTitle: string;
   trialPrefix: string;
-  requires: { gate: GateRequirement; ci: CiRequirement };
-  /** Files that may only grow between the destination the gate judged and the commit. */
+  /**
+   * What a delivery requires before it pushes the work branch. Each requirement is written: one the description does
+   * not make is `'none'`, never left out, and the delivery says so in its entry and in the body of its pull request.
+   */
+  requires: {
+    /** The checks of the Step record that must have passed, by the names the Step file gives them. */
+    step: { checks: string[] | None };
+    gate: GateRequirement | None;
+    ci: CiRequirement | None;
+  };
+  /** Files that may only grow between the destination the gate judged and the commit; none without a gate. */
   appendOnly: string[];
 }
 
-/** The gate as an argv, started in the delivery worktree. */
+/** A requirement the description does not make. */
+export type None = 'none';
+
+/**
+ * The gate as an argv, started in the delivery worktree, on the host and outside any sandbox: only a description the
+ * launcher commits declares one (`TARGET_GATE_OUTSIDE_LAUNCHER`).
+ */
 export interface GateRequirement {
   command: string[];
 }
@@ -51,5 +66,11 @@ export interface JobDependency {
   admissionStep: string;
 }
 
-/** Checks a parsed JSON value against the schema of a target; the reason is one line naming each fault. */
-export type ParseTarget = (raw: unknown) => { ok: true; target: Target } | { ok: false; reason: string };
+/**
+ * Checks a parsed JSON value against the schema of a target; the reason is one line naming each fault. `provenance`
+ * says where the description was read: in the commit of the launcher, or in a file an operator wrote on the host.
+ */
+export type ParseTarget = (
+  raw: unknown,
+  provenance: 'launcher' | 'host',
+) => { ok: true; target: Target } | { ok: false; reason: string };

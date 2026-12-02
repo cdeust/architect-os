@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ciState } from '../../src/domain/ci.js';
-import type { Target } from '../../src/domain/target.js';
+import type { CiRequirement, Target } from '../../src/domain/target.js';
 import { parseTarget } from '../../src/infrastructure/target-schema.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 
@@ -14,6 +14,8 @@ interface Scene {
 
 /** The target description this repository commits. */
 export const COMMITTED_TARGET = `${REPOSITORY}tools/deliver/targets/architect-os.json`;
+/** The example of a description an operator writes on the host for another repository. */
+const EXAMPLE = `${REPOSITORY}tools/deliver/examples/third-party-target.json`;
 
 const scene = (world: DeliverWorld): Scene => world.state['targetDescription'] as Scene;
 const parsed = (world: DeliverWorld): Parsed => scene(world).parsed as Parsed;
@@ -22,6 +24,13 @@ function accepted(world: DeliverWorld): Target {
   const result = parsed(world);
   assert.ok(result.ok, result.ok ? '' : result.reason);
   return result.target;
+}
+
+/** The CI the accepted description declares. */
+function declaredCi(world: DeliverWorld): CiRequirement {
+  const { ci } = accepted(world).requires;
+  assert.ok(ci !== 'none', 'the description declares no CI');
+  return ci;
 }
 
 /** The form of the committed file, written out so that a scenario does not move with the file. */
@@ -34,6 +43,7 @@ export const baseTarget = (): Record<string, unknown> => ({
   pullRequestTitle: 'Deliver the step ${name}',
   trialPrefix: 'sentinel/gate-1a-',
   requires: {
+    step: { checks: 'none' },
     gate: { command: ['npm', 'run', 'gate'] },
     ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
   },
@@ -81,14 +91,25 @@ Given(
   },
 );
 
+// Parsed as the description the commit of the launcher records, unless the scenario says it was read on the host.
 When('the target description is parsed', function () {
-  scene(this).parsed = parseTarget(scene(this).raw);
+  scene(this).parsed = parseTarget(scene(this).raw, 'launcher');
+});
+
+When('the target description is parsed as a description read on the host', function () {
+  scene(this).parsed = parseTarget(scene(this).raw, 'host');
 });
 
 When('the committed target description is loaded', function () {
   const text = readFileSync(COMMITTED_TARGET, 'utf8');
   this.state['targetDescription'] = { raw: JSON.parse(text) as Record<string, unknown> } satisfies Scene;
-  scene(this).parsed = parseTarget(scene(this).raw);
+  scene(this).parsed = parseTarget(scene(this).raw, 'launcher');
+});
+
+When('the committed example of a third-party target description is loaded, as read on the host', function () {
+  const text = readFileSync(EXAMPLE, 'utf8');
+  this.state['targetDescription'] = { raw: JSON.parse(text) as Record<string, unknown> } satisfies Scene;
+  scene(this).parsed = parseTarget(scene(this).raw, 'host');
 });
 
 Then('the target description is accepted', function () {
@@ -105,7 +126,7 @@ Then('the target description is refused with a reason holding {string}', functio
 Then(
   'the accepted target description judges the names {string} with {string} failing as {string}',
   function (names: string, failed: string, expected: string) {
-    const { ci } = accepted(this).requires;
+    const ci = declaredCi(this);
     const jobs = names.split(', ').map((name) => ({
       name,
       conclusion: name === failed ? ('failure' as const) : ('success' as const),
@@ -120,7 +141,7 @@ Then(
 Then(
   'the accepted target description judges {int} numbered lanes with {string} as {string}',
   function (count: number, observations: string, expected: string) {
-    const { ci } = accepted(this).requires;
+    const ci = declaredCi(this);
     const group = ci.dependencies?.['gate-linux'];
     assert.ok(group?.plannedProducers);
     const { prefix, suffixes } = group.plannedProducers;
@@ -155,17 +176,42 @@ Then(
   'the accepted target description requires the gate {string} and the jobs {string} of the workflow {string}',
   function (gate: string, jobs: string, workflow: string) {
     const { requires } = accepted(this);
+    const ci = declaredCi(this);
+    assert.ok(requires.gate !== 'none', 'the description declares no gate');
     assert.deepEqual(
-      [requires.gate.command.join(' '), requires.ci.jobs, requires.ci.workflow],
+      [requires.gate.command.join(' '), ci.jobs, ci.workflow],
       [gate, jobs.split(', '), workflow],
     );
   },
 );
 
 Then(
+  'the accepted target description requires no check of the step, and declares a gate and a CI',
+  function () {
+    const { step, gate, ci } = accepted(this).requires;
+    assert.equal(step.checks, 'none');
+    assert.notEqual(gate, 'none');
+    assert.notEqual(ci, 'none');
+  },
+);
+
+Then('the accepted target description requires, written out, {string}', function (expected: string) {
+  assert.equal(JSON.stringify(accepted(this).requires), expected);
+});
+
+Then('the accepted target description keeps no append-only file', function () {
+  assert.deepEqual(accepted(this).appendOnly, []);
+});
+
+Then('the committed example names the section of its design', function () {
+  const description = scene(this).raw['description'] as string;
+  assert.ok(description.includes('docs/design/journal/152-la-cible-d-une-livraison.md'));
+});
+
+Then(
   'the accepted target description asks its workflow {int} times at most and runs a job left without a runner {int} times at most',
   function (polls: number, attempts: number) {
-    const { ci } = accepted(this).requires;
+    const ci = declaredCi(this);
     assert.deepEqual([ci.polls, ci.attempts], [polls, attempts]);
   },
 );
@@ -179,7 +225,7 @@ Then('the committed target description names the section of its design', functio
 Then(
   'the committed Linux gate requires its two cucumber shards, its plan and the lanes the run planned at {string}',
   function (step: string) {
-    assert.deepEqual(accepted(this).requires.ci.dependencies, {
+    assert.deepEqual(declaredCi(this).dependencies, {
       'gate-linux': {
         producers: ['gate-linux-cucumber-1', 'gate-linux-cucumber-2', 'gate-linux-plan'],
         plannedProducers: { prefix: 'gate-linux-lane-', suffixes: [' / mutation', ' / replay'] },

@@ -63,6 +63,45 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And every new pull request the delivery command asked for is asked as no draft
       And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
 
+    Scenario: a target that declares neither CI nor gate: the work branch pushed, the pull request opened, and no trial branch ever pushed
+      Given the target description of the delivery command has "appendOnly" set to '[]'
+      And the target description of the delivery command has "requires.gate" set to '"none"'
+      And the target description of the delivery command has "requires.ci" set to '"none"'
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the delivery command printed on its standard output:
+        """
+        {"outcome":"delivered","hash":"h1","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        """
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        publication
+        """
+      And the remote of the delivery command holds "deliver/step" at the commit "h1"
+      And the remote of the delivery command holds "main" at the commit "p0"
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for no run
+      And the log of the delivery command holds 1 lines
+      And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
+
+    Scenario: a target that declares no CI but its gate: the gate judges on the host, and no trial branch is pushed
+      Given the target description of the delivery command has "requires.ci" set to '"none"'
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the delivery command printed on its standard output:
+        """
+        {"outcome":"delivered","hash":"h1","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        """
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        porte
+        publication
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for no run
+
     Scenario: the same delivery again: no second pull request, the one opened is found
       When I run the delivery command with "step"
       And I run the delivery command with "step"

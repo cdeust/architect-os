@@ -1,5 +1,5 @@
 {
-  "description": "La cible de livraison de ce dépôt (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : le dépôt et sa destination, que seule une pull request change, le nom que le checkout donne à son distant, le préfixe de la branche de travail, tête de cette pull request, et son titre, le préfixe de la branche d'essai, ce que la livraison exige (`requires` : la porte, sa commande jouée dans l'arbre livré ; la CI, son workflow, ses jobs exigés et leurs dépendances, le nombre de relances d'un job resté sans runner et le nombre de questions posées), et les fichiers en ajout seul (un chemin de fichier, ou de dossier dont chaque fichier compte : présent à la base, il garde ses octets en tête ; nouveau, il est accepté ; un lien à sa place est refusé). Ce que la commande fait sur ce poste, quelle que soit la cible, est dans tools/deliver/deliver.json.",
+  "description": "La cible de livraison de ce dépôt (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : le dépôt et sa destination, que seule une pull request change, le nom que le checkout donne à son distant, le préfixe de la branche de travail, tête de cette pull request, et son titre, le préfixe de la branche d'essai, ce que la livraison exige, chaque exigence écrite, `\"none\"` quand elle n'est pas faite (`requires` : les contrôles de l'étape qui doivent avoir passé, aucun ici, la porte les rejouant ; la porte, sa commande jouée sur l'hôte dans l'arbre livré, que seule une description commitée dans le lanceur peut déclarer ; la CI, son workflow, ses jobs exigés et leurs dépendances, le nombre de relances d'un job resté sans runner et le nombre de questions posées), et les fichiers en ajout seul (un chemin de fichier, ou de dossier dont chaque fichier compte : présent à la base, il garde ses octets en tête ; nouveau, il est accepté ; un lien à sa place est refusé). Ce que la commande fait sur ce poste, quelle que soit la cible, est dans tools/deliver/deliver.json.",
   "repository": "cdeust/architect-os",
   "remote": "origin",
   "destination": "main",
@@ -7,6 +7,9 @@
   "pullRequestTitle": "Deliver the step ${name}",
   "trialPrefix": "sentinel/gate-1a-",
   "requires": {
+    "step": {
+      "checks": "none"
+    },
     "gate": {
       "command": ["npm", "run", "gate"]
     },

@@ -12,6 +12,10 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       And the accepted target description asks its workflow 90 times at most and runs a job left without a runner 6 times at most
       And the committed target description names the section of its design
 
+    Scenario: the committed file writes each of its three requirements: no check of the step, its gate, its CI
+      When the committed target description is loaded
+      Then the accepted target description requires no check of the step, and declares a gate and a CI
+
     Scenario: a broken copy of the committed file is refused with the reason of the schema
       When the committed target description is loaded
       And the target description field "requires.ci.jobs" is set to '[]'
@@ -75,3 +79,37 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed target description is loaded
       Then the committed Linux gate requires its two cucumber shards, its plan and the lanes the run planned at "Require all producers"
 
+  Rule: the committed example of a third-party target is a description an operator writes on the host
+
+    Scenario: the committed example loads as a description read on the host: one check of the step, no gate, no CI
+      When the committed example of a third-party target description is loaded, as read on the host
+      Then the target description is accepted
+      And the accepted target description asks for a pull request on "example-owner/example-repository" to "main" from a branch under "aos/", titled "Step ${name}", by the remote "origin"
+      And the accepted target description requires, written out, '{"step":{"checks":["test"]},"gate":"none","ci":"none"}'
+      And the accepted target description keeps no append-only file
+      And the committed example names the section of its design
+
+    Scenario: a copy of the example that declares a gate command is refused: it is read on the host
+      When the committed example of a third-party target description is loaded, as read on the host
+      And the target description field "requires.gate" is set to '{"command":["npm","test"]}'
+      And the target description is parsed as a description read on the host
+      Then the target description is refused with a reason holding "TARGET_GATE_OUTSIDE_LAUNCHER"
+
+    Scenario Outline: a broken copy of the example is refused: <field> as <value>
+      When the committed example of a third-party target description is loaded, as read on the host
+      And the target description field "<field>" is set to '<value>'
+      And the target description is parsed as a description read on the host
+      Then the target description is refused with a reason holding '<reason>'
+
+      Examples:
+        | field                | value                    | reason                                                      |
+        | appendOnly           | ["CHANGELOG.md"]         | $.appendOnly append-only paths need the base a gate names   |
+        | requires.ci          | "no"                     | $.requires.ci a requirement is "none" or its declaration   |
+        | requires.step.checks | []                       | $.requires.step.checks                                      |
+        | repository           | "example-repository"     | $.repository                                                |
+
+    Scenario: a copy of the example with a key left out is refused: a requirement is never silent
+      When the committed example of a third-party target description is loaded, as read on the host
+      And the target description field "requires.ci" is removed
+      And the target description is parsed as a description read on the host
+      Then the target description is refused with a reason holding "$.requires.ci"

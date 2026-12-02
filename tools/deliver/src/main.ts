@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deliver } from './application/deliver.js';
 import type { DeliverConfig } from './domain/config.js';
+import type { GateRequirement } from './domain/target.js';
 import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
@@ -120,7 +121,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     const ports = {
       repository: new GitRepository(worktree, target.remote, deps.git, host),
       forge: new GhForge(target.repository, deps.gh.program, deps.gh.prefix, worktree, host),
-      gate: new ProcessGate(worktree, target.requires.gate.command, config.gateLog, deps.env),
+      gate: ({ command }: GateRequirement) => new ProcessGate(worktree, command, config.gateLog, deps.env),
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress: new StreamProgress(deps.stderr),

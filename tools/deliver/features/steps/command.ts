@@ -20,7 +20,7 @@ import {
   type DeliverDependencies,
 } from '../../src/main.js';
 import { createHash } from 'node:crypto';
-import { pullRequestBody } from '../../src/domain/pull-request.js';
+import { pullRequestBody, type Delivered } from '../../src/domain/pull-request.js';
 import { runToEnd } from '../../src/infrastructure/host-process.js';
 import { stepRecord, stepRecordText } from './record-fixture.js';
 import { committedNames, hostOf, temporaryDirectory } from './fixtures.js';
@@ -239,6 +239,20 @@ Given(
 );
 
 Given(
+  'the target description of the delivery command has {string} set to {string}',
+  function (path: string, value: string) {
+    changeTarget(commandOf(this), path, JSON.parse(value));
+  },
+);
+
+Then('the scripted forge of the delivery command was asked for no run', function () {
+  const runs = commandOf(this)
+    .gh.asked()
+    .filter((line) => line.includes('/actions/runs'));
+  assert.deepEqual(runs, []);
+});
+
+Given(
   'the commit of the launcher of the delivery command records {string} as its target description',
   function (text: string) {
     commitTarget(commandOf(this), text);
@@ -389,10 +403,18 @@ When(
   },
 );
 
+/** What the body of the pull request of the commit `h1` names besides its record: what the scenario's target requires. */
+const delivered = (command: Command): Delivered => ({
+  repository: REPO,
+  hash: command.git.hashOf('h1'),
+  name: 'step',
+  requires: targetOf(command)['requires'] as Delivered['requires'],
+});
+
 /** The SHA-256 of the body of the pull request of the commit `h1`. */
 const bodyOf = (command: Command): string =>
   createHash('sha256')
-    .update(pullRequestBody(stepRecord(), { repository: REPO, hash: command.git.hashOf('h1'), name: 'step' }))
+    .update(pullRequestBody(stepRecord(), delivered(command)))
     .digest('hex');
 
 /** The two hashes of the scenario by their names, and the SHA-256 of the body of its pull request as `BODY`. */
@@ -468,12 +490,7 @@ Then(
       argv.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
     assert.deepEqual(
       [field('head'), field('base'), field('title'), field('body')],
-      [
-        head,
-        base,
-        title,
-        pullRequestBody(stepRecord(), { repository: REPO, hash: command.git.hashOf('h1'), name: 'step' }),
-      ],
+      [head, base, title, pullRequestBody(stepRecord(), delivered(command))],
     );
   },
 );

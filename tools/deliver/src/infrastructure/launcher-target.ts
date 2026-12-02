@@ -82,6 +82,6 @@ export function launcherTarget(
   } catch {
     return { ok: false, reason: 'the target description cannot be read' };
   }
-  const parsed = parse(raw);
+  const parsed = parse(raw, 'launcher');
   return parsed.ok ? parsed : { ok: false, reason: `the target description is refused: ${parsed.reason}` };
 }
