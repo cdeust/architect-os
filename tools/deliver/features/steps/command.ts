@@ -1,8 +1,17 @@
 import { gateRuntime } from './gate-runtime.js';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative } from 'node:path';
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import {
   deliverDependencies,
   hostEnvironment,
@@ -18,13 +27,17 @@ import { committedNames, hostOf, temporaryDirectory } from './fixtures.js';
 import { ghForge, keyOf, pullText, REPO, type GhForgeFixture } from './gh-fixture.js';
 import { gitFixture, type GitFixture } from './git-fixture.js';
 import { REPOSITORY, Given, Then, When, type DeliverWorld } from './support.js';
+import { COMMITTED_TARGET, holder } from './target.js';
 
 // The command as a whole (command.feature): the real adapters over a throwaway repository with a bare remote, the
-// scripted client of the forge, the fixture gate and a temporary home. Nothing reaches the network.
+// scripted client of the forge, the fixture gate and a temporary home. Nothing reaches the network. The command runs
+// from a launcher: a linked worktree of that repository, whose commit records the target description.
 
 const FAKE_GATE = `${REPOSITORY}tools/deliver/fixtures/fake-gate.mjs`;
 const COMMITTED = `${REPOSITORY}tools/deliver/deliver.json`;
 const LOG = 'state/deliveries.jsonl';
+/** Where a launcher commits its target description. */
+const TARGET = 'tools/deliver/targets/architect-os.json';
 
 interface Command {
   git: GitFixture;
@@ -46,6 +59,10 @@ interface Command {
   gateDestination: boolean;
   /** The descriptive file the command is given. */
   config: string;
+  /** The checkout the command runs from. */
+  launcher: string;
+  /** What the scenario changed in the target description, in order; kept when the description is committed again. */
+  targetChanges: ((target: Record<string, unknown>) => void)[];
   stdout: string;
   stderr: string;
   code?: number;
@@ -53,17 +70,47 @@ interface Command {
 
 const commandOf = (world: DeliverWorld): Command => world.state['command'] as Command;
 
-/** The descriptive file of the repository, with the gate of the scenario as its gate command. */
-function writeConfig(command: Command): void {
+/** Commits `content` as the target description of the launcher of the command. */
+function commitTarget(command: Command, content: string | Buffer): void {
+  const path = join(command.launcher, TARGET);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+  command.git.git(command.launcher, 'add', '--all');
+  command.git.git(
+    command.launcher,
+    'commit',
+    '--quiet',
+    '--allow-empty',
+    '--message',
+    'the target description',
+  );
+}
+
+/** The target description of this repository, with the gate of the scenario as its gate command, and its changes. */
+function targetOf(command: Command): Record<string, unknown> {
   const hash = command.git.hashOf('h1');
-  const committed = JSON.parse(readFileSync(COMMITTED, 'utf8')) as Record<string, unknown>;
+  const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as Record<string, unknown>;
   const gateCommand = [process.execPath, FAKE_GATE, 'publish', command.gateCode === 0 ? hash : 'none'];
   // The report of the receipt names the destination the gate judged the commit against: `p0`, unless none.
   const destination = command.gateDestination ? command.git.hashOf('p0') : 'none';
-  writeFileSync(
-    command.config,
-    JSON.stringify({ ...committed, gateCommand: [...gateCommand, String(command.gateCode), destination] }),
-  );
+  const [gate, key] = holder(target, 'requires.gate.command');
+  gate[key] = [...gateCommand, String(command.gateCode), destination];
+  for (const change of command.targetChanges) change(target);
+  return target;
+}
+
+/** Commits the target description of the scenario in the launcher. */
+function writeTarget(command: Command): void {
+  commitTarget(command, JSON.stringify(targetOf(command)));
+}
+
+/** Sets a key of the target description by its dotted path, and commits it in the launcher. */
+function changeTarget(command: Command, path: string, value: unknown): void {
+  command.targetChanges.push((target) => {
+    const [at, key] = holder(target, path);
+    at[key] = value;
+  });
+  writeTarget(command);
 }
 
 Given(
@@ -75,9 +122,11 @@ Given(
     // What the gate leaves in the worktree is not a change of the tree.
     writeFileSync(join(git.work, '.gitignore'), 'reports/\n');
     git.commitWith(commit, parent, { file: { path: 'steps/step/record.json', text: stepRecordText() } });
-    // The runs of the forge carry the display name the committed file asks for: the push entry of the gate.
-    const { workflow } = JSON.parse(readFileSync(COMMITTED, 'utf8')) as { workflow: string };
-    const gh = ghForge(this, workflow);
+    // The runs of the forge carry the display name the committed target asks for: the push entry of the gate.
+    const committed = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
+      requires: { ci: { workflow: string } };
+    };
+    const gh = ghForge(this, committed.requires.ci.workflow);
     gh.hasRun(git.hashOf(commit), {
       id: 42,
       completed: true,
@@ -97,6 +146,9 @@ Given(
     // What the forge sees of the work branch once the delivery pushed it.
     gh.hasBranch('deliver/step', git.hashOf(commit));
     const home = temporaryDirectory(this);
+    // The launcher: another checkout of the same repository, at the destination, which commits the description.
+    const launcher = join(git.root, 'launcher');
+    git.git(git.work, 'worktree', 'add', '--quiet', '--detach', launcher, git.hashOf(parent));
     const runtime = gateRuntime(this);
     const runtimeRoot = runtime.root;
     const command: Command = {
@@ -112,22 +164,25 @@ Given(
       gateCode: 0,
       gateDestination: true,
       config: join(home, 'deliver.json'),
+      launcher,
+      targetChanges: [],
       stdout: '',
       stderr: '',
     };
     this.state['command'] = command;
-    writeConfig(command);
+    writeFileSync(command.config, readFileSync(COMMITTED));
+    writeTarget(command);
   },
 );
 
 Given('the gate of the delivery command is red from now on', function () {
   commandOf(this).gateCode = 1;
-  writeConfig(commandOf(this));
+  writeTarget(commandOf(this));
 });
 
 Given('the receipt of the gate of the delivery command names no destination', function () {
   commandOf(this).gateDestination = false;
-  writeConfig(commandOf(this));
+  writeTarget(commandOf(this));
 });
 
 Given(
@@ -176,6 +231,89 @@ Given(
   },
 );
 
+Given(
+  'the target description of the delivery command has {string} set to {int}',
+  function (path: string, value: number) {
+    changeTarget(commandOf(this), path, value);
+  },
+);
+
+Given(
+  'the commit of the launcher of the delivery command records {string} as its target description',
+  function (text: string) {
+    commitTarget(commandOf(this), text);
+  },
+);
+
+Given(
+  'the commit of the launcher of the delivery command records a target description with a byte that is not UTF-8',
+  function () {
+    const command = commandOf(this);
+    // The description of the scenario, valid but for one byte of a text of it: a loose decoding would accept it.
+    const bytes = Buffer.from(JSON.stringify({ ...targetOf(command), description: 'a?b' }));
+    bytes[bytes.indexOf('a?b') + 1] = 0xff;
+    commitTarget(command, bytes);
+  },
+);
+
+Given('the commit of the launcher of the delivery command records no target description', function () {
+  const command = commandOf(this);
+  rmSync(join(command.launcher, TARGET));
+  command.git.git(command.launcher, 'add', '--all');
+  command.git.git(command.launcher, 'commit', '--quiet', '--message', 'no target description');
+});
+
+Given(
+  'the commit of the launcher of the delivery command records a link as its target description',
+  function () {
+    const command = commandOf(this);
+    const path = join(command.launcher, TARGET);
+    // The link leads to a description the schema accepts: only its kind makes it refused.
+    writeFileSync(`${path}.kept`, readFileSync(path));
+    rmSync(path);
+    symlinkSync('architect-os.json.kept', path);
+    command.git.git(command.launcher, 'add', '--all');
+    command.git.git(command.launcher, 'commit', '--quiet', '--message', 'a link');
+  },
+);
+
+Given(
+  'the target description of the launcher of the delivery command is changed on the disk without a commit',
+  function () {
+    appendFileSync(join(commandOf(this).launcher, TARGET), '\n');
+  },
+);
+
+Given(
+  'the target description of the launcher of the delivery command is removed from the disk without a commit',
+  function () {
+    rmSync(join(commandOf(this).launcher, TARGET));
+  },
+);
+
+Given(
+  'the delivery command runs from a launcher of another repository, which commits the same description',
+  function () {
+    const command = commandOf(this);
+    const description = JSON.stringify(targetOf(command));
+    command.launcher = join(command.git.root, 'elsewhere');
+    mkdirSync(command.launcher);
+    command.git.git(command.launcher, 'init', '--quiet');
+    commitTarget(command, description);
+  },
+);
+
+Given('the delivery command runs from a launcher whose repository has no commit', function () {
+  const command = commandOf(this);
+  command.launcher = join(command.git.root, 'unborn');
+  mkdirSync(command.launcher);
+  command.git.git(command.launcher, 'init', '--quiet');
+});
+
+Given('the delivery command runs from a launcher that is in no repository', function () {
+  commandOf(this).launcher = temporaryDirectory(this);
+});
+
 Given('the descriptive file of the delivery command holds {string}', function (text: string) {
   writeFileSync(commandOf(this).config, text);
 });
@@ -184,17 +322,20 @@ Given('the descriptive file of the delivery command is missing', function () {
   commandOf(this).config = join(commandOf(this).home, 'missing.json');
 });
 
-/** The command, run with `argv`; `env` and the working directory as the scenario says. */
-async function run(world: DeliverWorld, argv: string, fromWorktree: boolean): Promise<void> {
+/**
+ * The command, run with `argv`. `from`: started elsewhere and told the worktree by INIT_CWD (`launcher`), started in
+ * the worktree without INIT_CWD (`worktree`), or started in a directory that is no checkout, without INIT_CWD (`home`).
+ */
+async function run(world: DeliverWorld, argv: string, from: 'launcher' | 'worktree' | 'home'): Promise<void> {
   const command = commandOf(world);
   const out = { stdout: '', stderr: '' };
   const dependencies: DeliverDependencies = {
     argv: argv === '' ? [] : argv.split(' '),
-    cwd: fromWorktree ? command.git.work : command.home,
+    cwd: from === 'worktree' ? command.git.work : command.home,
     env: {
       ...command.environment,
       ARCHITECT_OS_RUNTIME_ROOT: command.runtimeRoot,
-      ...(fromWorktree ? {} : { INIT_CWD: command.git.work }),
+      ...(from === 'launcher' ? { INIT_CWD: command.git.work } : {}),
     },
     stdout: { write: (text: string) => void (out.stdout += text) },
     stderr: { write: (text: string) => void (out.stderr += text) },
@@ -203,6 +344,7 @@ async function run(world: DeliverWorld, argv: string, fromWorktree: boolean): Pr
     // A timer that fires at once: the polls are not waited for.
     setTimer: (handler) => handler(),
     config: command.config,
+    launcher: { root: command.launcher, target: TARGET },
   };
   command.code = await runDeliver(dependencies);
   command.stdout = out.stdout;
@@ -230,13 +372,20 @@ Then(
 );
 
 When('I run the delivery command with {string}', async function (argv: string) {
-  await run(this, argv, false);
+  await run(this, argv, 'launcher');
 });
 
 When(
   'I run the delivery command with {string} from the worktree, without INIT_CWD',
   async function (argv: string) {
-    await run(this, argv, true);
+    await run(this, argv, 'worktree');
+  },
+);
+
+When(
+  'I run the delivery command with {string} from a directory that is no checkout, without INIT_CWD',
+  async function (argv: string) {
+    await run(this, argv, 'home');
   },
 );
 
@@ -375,6 +524,15 @@ Then('the delivery dependencies hold the descriptive file of this package', func
   assert.equal(built.config, COMMITTED);
 });
 
+Then(
+  'the delivery dependencies hold this checkout as the launcher, and the path of the target description it commits',
+  function () {
+    const { built } = this.state['dependencies'] as { built: DeliverDependencies };
+    assert.deepEqual(built.launcher, { root: REPOSITORY, target: TARGET });
+    assert.equal(join(REPOSITORY, TARGET), COMMITTED_TARGET);
+  },
+);
+
 When('I start cli.ts of the delivery command with no argument', function () {
   const keys = [
     'ARCHITECT_OS_RUNTIME_ROOT',
@@ -512,12 +670,10 @@ Then('the pre-push hook of the delivery command has run', function () {
 });
 
 Given('the delivery command has its required producer only in the preceding attempt', function () {
-  const { git, gh, config } = commandOf(this);
-  const settings = JSON.parse(readFileSync(config, 'utf8'));
-  settings.jobDependencies = {
+  const { git, gh } = commandOf(this);
+  changeTarget(commandOf(this), 'requires.ci.dependencies', {
     'gate-linux': { producers: ['producer'], admissionStep: 'Require all producers' },
-  };
-  writeFileSync(config, JSON.stringify(settings));
+  });
   const jobs = ['gate-linux', 'gate-macos'].map((name) => ({
     name,
     conclusion: 'success' as const,
@@ -539,8 +695,7 @@ Given('the delivery command has its required producer only in the preceding atte
 Given(
   'the {word} delivery command has a {word} latest pair with an older {word} lane',
   function (groups: string, pair: string, outcome: string) {
-    const { git, gh, config } = commandOf(this);
-    const settings = JSON.parse(readFileSync(config, 'utf8'));
+    const { git, gh } = commandOf(this);
     const planned = {
       'gate-linux': {
         producers: ['plan'],
@@ -556,9 +711,9 @@ Given(
       'planned-first': { ...planned, ...fixed },
     };
     assert.ok(Object.hasOwn(configurations, groups), groups);
-    settings.jobDependencies = configurations[groups as keyof typeof configurations];
-    if (Object.hasOwn(settings.jobDependencies, 'gate-macos')) names.push('mac-preflight');
-    writeFileSync(config, JSON.stringify(settings));
+    const dependencies = configurations[groups as keyof typeof configurations];
+    if (Object.hasOwn(dependencies, 'gate-macos')) names.push('mac-preflight');
+    changeTarget(commandOf(this), 'requires.ci.dependencies', dependencies);
     if (pair === 'complete') names.push('lane-1-mutation');
     const jobs = names.map((name) => ({
       name,

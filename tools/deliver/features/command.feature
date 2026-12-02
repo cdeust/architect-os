@@ -1,7 +1,8 @@
 Feature: npm run deliver, the command as a whole (the real adapters over a throwaway repository with a bare remote, a scripted client of the forge, the fixture gate and a temporary home)
   The commit "h1" is ahead of the destination "main", at "p0", and records steps/step/record.json. The trial branch is
   "sentinel/gate-1a-step", the work branch "deliver/step". No scenario reaches the network: the remote is a directory,
-  and the client of the forge a script that answers from a file.
+  and the client of the forge a script that answers from a file. The command runs from a launcher, another checkout of
+  the same repository, whose commit records the target description of this repository with the gate of the scenario.
 
   Background:
     Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
@@ -240,13 +241,13 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         | --until ci        |
 
     Scenario: a descriptive file that the schema refuses
-      Given the descriptive file of the delivery command has "ciPolls" set to 0
+      Given the descriptive file of the delivery command has "pollSeconds" set to 0
       When I run the delivery command with "step"
       Then the delivery command exited 2
       And the delivery command printed nothing on its standard output
       And the delivery command wrote on its standard error:
         """
-        architect-os deliver: $.ciPolls Too small: expected number to be >=1
+        architect-os deliver: $.pollSeconds Too small: expected number to be >=1
         """
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 
@@ -264,6 +265,94 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         | file                |
         | is missing          |
         | holds 'not JSON'    |
+
+  Rule: the target description is the one the commit of the launcher records, and it names the repository of the launcher alone
+
+    Scenario: a target description that the schema refuses
+      Given the target description of the delivery command has "requires.ci.polls" set to 0
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the target description is refused: $.requires.ci.polls Too small: expected number to be >=1
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+    Scenario Outline: a target description that cannot be read: <description>
+      Given the commit of the launcher of the delivery command records <description>
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the target description cannot be read
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+      Examples:
+        | description                                            |
+        | 'not JSON' as its target description                   |
+        | a target description with a byte that is not UTF-8     |
+
+    Scenario Outline: a launcher whose commit records <recorded>: no description is read from its disk
+      Given the commit of the launcher of the delivery command records <recorded>
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the commit of the launcher records no target description
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+      Examples:
+        | recorded                          |
+        | no target description             |
+        | a link as its target description  |
+
+    Scenario Outline: a target description of the launcher that is <state> without a commit: refused, never ignored
+      Given the target description of the launcher of the delivery command is <state> without a commit
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the target description of the launcher is not the one its commit records
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+
+      Examples:
+        | state                |
+        | changed on the disk  |
+        | removed from the disk |
+
+    Scenario Outline: a worktree that is not a checkout of the repository of the launcher (<launcher>): nothing is delivered as this repository
+      Given the delivery command runs from a launcher <launcher>
+      When I run the delivery command with "step"
+      Then the delivery command exited 2
+      And the delivery command printed nothing on its standard output
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the worktree is not a checkout of the repository of this launcher: no target description names it
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for 0 new pull requests
+
+      Examples:
+        | launcher                                                  |
+        | of another repository, which commits the same description |
+        | whose repository has no commit                            |
+        | that is in no repository                                  |
+
+    Scenario: started in a directory that is no checkout: refused the same way
+      When I run the delivery command with "step" from a directory that is no checkout, without INIT_CWD
+      Then the delivery command exited 2
+      And the delivery command wrote on its standard error:
+        """
+        architect-os deliver: the worktree is not a checkout of the repository of this launcher: no target description names it
+        """
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 
   Rule: a port that throws
 
@@ -339,6 +428,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery dependencies hold what the process gives
       And the delivery dependencies hold git, gh and the timer of node
       And the delivery dependencies hold the descriptive file of this package
+      And the delivery dependencies hold this checkout as the launcher, and the path of the target description it commits
 
     Scenario: cli.ts hands the process to the command
       When I start cli.ts of the delivery command with no argument

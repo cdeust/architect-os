@@ -21,6 +21,7 @@ import type {
   Reason,
   Repository,
 } from '../domain/ports.js';
+import type { CiRequirement, Target } from '../domain/target.js';
 import {
   bodyFits,
   pullRequestBody,
@@ -29,6 +30,9 @@ import {
   type StepRecordView,
 } from '../domain/pull-request.js';
 import { trialBranch } from '../domain/trial.js';
+
+/** The two cadences of the questions the delivery asks the forge (`tools/deliver/deliver.json`). */
+export type Pace = Pick<DeliverConfig, 'pollSeconds' | 'pullRequestPolls'>;
 
 export interface DeliverOptions {
   readonly name: string;
@@ -83,14 +87,14 @@ function refuse(reason: Reason): Start {
 /** The branches of the name, or the reason they are refused. */
 function branchesOf(
   options: DeliverOptions,
-  config: DeliverConfig,
+  target: Target,
 ): { trial: string; work: string } | { reason: Reason } {
-  const trial = trialBranch(config.trialPrefix, options.name);
+  const trial = trialBranch(target.trialPrefix, options.name);
   // The name passed the expression of the trial branch: the work branch is the other prefix and the same name.
-  const work = `${config.workPrefix}${options.name}`;
+  const work = `${target.workPrefix}${options.name}`;
   if (trial === undefined || trial === work) return { reason: "nom de branche d'essai refusé" };
   // A push to the destination is what its ruleset refuses outside a pull request: the delivery never asks for one.
-  if (trial === config.destination || work === config.destination) {
+  if (trial === target.destination || work === target.destination) {
     return { reason: "la destination n'accepte qu'une pull request" };
   }
   return { trial, work };
@@ -114,7 +118,7 @@ function recordOf(
 /** Phase 1. */
 function prerequisites(
   options: DeliverOptions,
-  config: DeliverConfig,
+  target: Target,
   repository: Repository,
   parseRecord: ParseRecord,
 ): Start {
@@ -122,7 +126,7 @@ function prerequisites(
   if (!repository.isClean()) return refuse('arbre non propre');
   const hash = repository.head();
   if (!/^[0-9a-f]{40}$/.test(hash)) return refuse('empreinte de commit invalide');
-  const branches = branchesOf(options, config);
+  const branches = branchesOf(options, target);
   if ('reason' in branches) return refuse(branches.reason);
   repository.fetch();
   const work = repository.remoteHead(branches.work);
@@ -130,7 +134,7 @@ function prerequisites(
   if (!plan.ok) return refuse(plan.reason);
   const record = recordOf(hash, options.name, repository, parseRecord);
   if (typeof record === 'string') return refuse(record);
-  const body = pullRequestBody(record, { repository: config.repository, hash, name: record.step });
+  const body = pullRequestBody(record, { repository: target.repository, hash, name: record.step });
   // Refused here, before any push, rather than by the forge once the work branch is pushed.
   if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');
   const entry: DeliveryEntry = {
@@ -147,7 +151,7 @@ function prerequisites(
     work: branches.work,
     remote: work,
     push: plan.push,
-    title: pullRequestTitle(config.pullRequestTitle, record.step),
+    title: pullRequestTitle(target.pullRequestTitle, record.step),
     body,
   };
 }
@@ -166,7 +170,7 @@ function pushTrial(entry: DeliveryEntry, repository: Repository): Stop | undefin
  */
 async function playGate(
   entry: DeliveryEntry,
-  config: DeliverConfig,
+  target: Target,
   gate: Gate,
   repository: Repository,
 ): Promise<Stop | undefined> {
@@ -184,7 +188,7 @@ async function playGate(
   if (base === undefined)
     return { phase: 'porte', reason: 'le verdict de la porte ne nomme pas de destination' };
   entry.base = base;
-  for (const path of config.appendOnly) {
+  for (const path of target.appendOnly) {
     if (!appendedOnly(repository, base, entry.hash, path)) {
       return { phase: 'porte', reason: "un fichier en ajout seul a changé ailleurs qu'à sa fin" };
     }
@@ -206,23 +210,24 @@ function appendedOnly(repository: Repository, base: string, hash: string, path: 
     );
 }
 
-/** Phase 4. */
+/** Phase 4: the run of the workflow of the target for this commit, asked `pollSeconds` apart. */
 async function awaitCi(
   entry: DeliveryEntry,
-  config: DeliverConfig,
+  ci: CiRequirement,
+  pollSeconds: number,
   forge: Forge,
   clock: Clock,
 ): Promise<Stop | undefined> {
-  const groups = Object.values(config.jobDependencies ?? {});
+  const groups = Object.values(ci.dependencies ?? {});
   const jobNames = groups.some((group) => group.plannedProducers !== undefined)
     ? 'all'
-    : [...config.requiredJobs, ...groups.flatMap((group) => group.producers)];
+    : [...ci.jobs, ...groups.flatMap((group) => group.producers)];
   let requestedAttempt: number | undefined;
   let unnumberedRerunPending = false;
-  for (let poll = 1; poll <= config.ciPolls; poll++) {
-    if (poll > 1) await clock.sleep(config.pollSeconds);
+  for (let poll = 1; poll <= ci.polls; poll++) {
+    if (poll > 1) await clock.sleep(pollSeconds);
     entry.ci.polls = poll;
-    const run = forge.run(entry.hash, config.workflow, entry.trial, jobNames);
+    const run = forge.run(entry.hash, ci.workflow, entry.trial, jobNames);
     if (run !== undefined) {
       entry.ci.run = run.id;
       if (entry.ci.attempts === 0) entry.ci.attempts = 1;
@@ -232,13 +237,13 @@ async function awaitCi(
     const state =
       unnumberedRerunPending || (run?.attempt ?? 0) <= (requestedAttempt ?? Number.NEGATIVE_INFINITY)
         ? undefined
-        : ciState(run, config.requiredJobs, config.jobDependencies);
+        : ciState(run, ci.jobs, ci.dependencies);
     if (state === 'green') return undefined;
     if (state === 'failed') return { phase: 'CI', reason: 'CI rouge' };
-    if (state === 'no-runner' && entry.ci.attempts >= config.ciAttempts) {
+    if (state === 'no-runner' && entry.ci.attempts >= ci.attempts) {
       return { phase: 'CI', reason: 'aucun runner après le nombre de tentatives permis' };
     }
-    if (state === 'no-runner' && poll < config.ciPolls) {
+    if (state === 'no-runner' && poll < ci.polls) {
       // `no-runner` is decided of a run that exists (ciState).
       const rejected = run as CiRun;
       forge.rerunFailed(rejected.id);
@@ -258,7 +263,8 @@ async function awaitCi(
 async function publish(
   entry: DeliveryEntry,
   start: Started,
-  config: DeliverConfig,
+  target: Target,
+  config: Pace,
   ports: DeliverPorts,
 ): Promise<Stop | undefined> {
   const { repository } = ports;
@@ -272,7 +278,7 @@ async function publish(
     }
     entry.published.push(start.work);
   }
-  const opened = await openPullRequest(entry, start, config, ports);
+  const opened = await openPullRequest(entry, start, target, config, ports);
   if (!opened.ok) return { phase: 'publication', reason: opened.reason };
   entry.pullRequest = {
     number: opened.number,
@@ -290,12 +296,13 @@ async function publish(
 async function openPullRequest(
   entry: DeliveryEntry,
   start: Started,
-  config: DeliverConfig,
+  target: Target,
+  config: Pace,
   ports: DeliverPorts,
 ): Promise<PullRequestResult> {
   const request = {
     head: start.work,
-    base: config.destination,
+    base: target.destination,
     hash: entry.hash,
     title: start.title,
     body: start.body,
@@ -314,7 +321,8 @@ async function play(
   entry: DeliveryEntry,
   start: Started,
   options: DeliverOptions,
-  config: DeliverConfig,
+  target: Target,
+  config: Pace,
   ports: DeliverPorts,
 ): Promise<Stop | undefined> {
   const { progress } = ports;
@@ -322,33 +330,38 @@ async function play(
   const trial = pushTrial(entry, ports.repository);
   if (trial !== undefined) return trial;
   progress.phase('porte');
-  const gate = await playGate(entry, config, ports.gate, ports.repository);
+  const gate = await playGate(entry, target, ports.gate, ports.repository);
   if (gate !== undefined) return gate;
   progress.phase('CI');
-  const ci = await awaitCi(entry, config, ports.forge, ports.clock);
+  const ci = await awaitCi(entry, target.requires.ci, config.pollSeconds, ports.forge, ports.clock);
   if (ci !== undefined) return ci;
   if (options.until === 'ci') {
     entry.outcome = 'ready';
     return undefined;
   }
   progress.phase('publication');
-  const refused = await publish(entry, start, config, ports);
+  const refused = await publish(entry, start, target, config, ports);
   if (refused !== undefined) return refused;
   progress.phase('rangement');
   ports.repository.deleteRemoteBranch(entry.trial);
   return undefined;
 }
 
+/**
+ * `target` is what the delivery is told of the repository it delivers to; `config`, how the command works on this host:
+ * the two cadences of its questions to the forge.
+ */
 export async function deliver(
   options: DeliverOptions,
-  config: DeliverConfig,
+  target: Target,
+  config: Pace,
   ports: DeliverPorts,
 ): Promise<Delivery> {
   ports.progress.phase('préalables');
-  const start = prerequisites(options, config, ports.repository, ports.parseRecord);
+  const start = prerequisites(options, target, ports.repository, ports.parseRecord);
   if (!start.ok) return { outcome: 'stopped', phase: 'préalables', reason: start.reason };
   const { entry } = start;
-  const stop = await play(entry, start, options, config, ports);
+  const stop = await play(entry, start, options, target, config, ports);
   if (stop !== undefined) {
     entry.outcome = 'stopped';
     entry.phase = stop.phase;

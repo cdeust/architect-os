@@ -1066,6 +1066,8 @@ interface Delivery {
   readonly hash: string;
   readonly home: string;
   readonly config: string;
+  /** The checkout the delivery command runs from, whose commit records the target description. */
+  readonly deliveryLauncher: string;
   readonly answers: string;
   readonly identity: string;
   readonly gateWitness: string;
@@ -1133,18 +1135,21 @@ const SCRIPTED_GATE = [
 /** The delivery command through its composition root, with the process aos made: its environment is not touched. */
 const DRIVER = [
   "import { pathToFileURL } from 'node:url';",
-  'const [main, config, gh, answers, identity] = process.argv.slice(2);',
+  'const [main, config, gh, answers, identity, root, target] = process.argv.slice(2);',
   'const { deliverDependencies, runDeliver } = await import(pathToFileURL(main).href);',
   'process.exitCode = await runDeliver({',
   '  ...deliverDependencies(process),',
   "  argv: ['step', '--until', 'ci'],",
   '  gh: { program: process.execPath, prefix: [gh, answers, identity] },',
   '  config,',
+  '  launcher: { root, target },',
   '  setTimer: (handler) => handler(),',
   '});',
 ].join('\n');
 
 const REPO = 'cdeust/architect-os';
+/** Where a checkout commits the description of the target the delivery command delivers from it. */
+const DELIVERY_TARGET = 'tools/deliver/targets/architect-os.json';
 
 /** A record of the step `step` that the schema of packages/sandbox/src/step-record.ts accepts. */
 const STEP_RECORD = JSON.stringify({
@@ -1192,17 +1197,23 @@ Given(
     writeFileSync(join(scripts, 'gate.mjs'), SCRIPTED_GATE);
     writeFileSync(join(scripts, 'deliver.mjs'), DRIVER);
     writeFileSync(identity, `fixture-identity-${basename(scripts).replaceAll(' ', '-')}`);
-    const committed = JSON.parse(readFileSync(join(ROOT, 'tools/deliver/deliver.json'), 'utf8')) as {
-      workflow: string;
-      requiredJobs: string[];
-      jobDependencies?: Record<
-        string,
-        { producers: string[]; plannedProducers?: { prefix: string; suffixes: string[] } }
-      >;
+    const committed = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
+      requires: {
+        gate: { command: string[] };
+        ci: {
+          workflow: string;
+          jobs: string[];
+          dependencies?: Record<
+            string,
+            { producers: string[]; plannedProducers?: { prefix: string; suffixes: string[] } }
+          >;
+        };
+      };
     };
+    const { ci } = committed.requires;
     const required = new Set([
-      ...committed.requiredJobs,
-      ...Object.values(committed.jobDependencies ?? {}).flatMap(({ producers, plannedProducers }) => [
+      ...ci.jobs,
+      ...Object.values(ci.dependencies ?? {}).flatMap(({ producers, plannedProducers }) => [
         ...producers,
         // The one lane a run always plans, the canary's.
         ...(plannedProducers?.suffixes ?? []).map((suffix) => plannedProducers?.prefix + '1' + suffix),
@@ -1223,7 +1234,7 @@ Given(
             workflow_runs: [
               {
                 id: 42,
-                name: committed.workflow,
+                name: ci.workflow,
                 head_sha: hash,
                 event: 'push',
                 head_branch: 'sentinel/gate-1a-step',
@@ -1238,22 +1249,26 @@ Given(
         },
       }),
     );
+    // How the command works on this host: the committed file, as it is.
     const config = join(scripts, 'deliver.json');
-    writeFileSync(
-      config,
-      JSON.stringify({
-        ...committed,
-        gateCommand: [
-          process.execPath,
-          join(scripts, 'gate.mjs'),
-          gateWitness,
-          hash,
-          join(ROOT, 'scripts/require-run.mjs'),
-          import.meta.resolve('@architect-os/sandbox/gate-receipt'),
-          parent,
-        ],
-      }),
-    );
+    writeFileSync(config, readFileSync(join(ROOT, 'tools/deliver/deliver.json')));
+    // The checkout the command runs from: another worktree of the repository to deliver, at the destination, whose
+    // commit records the target description of this repository with the gate of the scenario.
+    const deliveryLauncher = join(repository, 'launcher');
+    fixtureGit(work, 'worktree', 'add', '--quiet', '--detach', deliveryLauncher, parent);
+    committed.requires.gate.command = [
+      process.execPath,
+      join(scripts, 'gate.mjs'),
+      gateWitness,
+      hash,
+      join(ROOT, 'scripts/require-run.mjs'),
+      import.meta.resolve('@architect-os/sandbox/gate-receipt'),
+      parent,
+    ];
+    mkdirSync(dirname(join(deliveryLauncher, DELIVERY_TARGET)), { recursive: true });
+    writeFileSync(join(deliveryLauncher, DELIVERY_TARGET), JSON.stringify(committed));
+    fixtureGit(deliveryLauncher, 'add', '--all');
+    fixtureGit(deliveryLauncher, 'commit', '--quiet', '--message', 'the target description');
     const state: Delivery = {
       repository,
       work,
@@ -1261,6 +1276,7 @@ Given(
       hash,
       home,
       config,
+      deliveryLauncher,
       answers,
       identity,
       gateWitness,
@@ -1320,6 +1336,8 @@ When(
         join(state.scripts, 'gh.mjs'),
         state.answers,
         state.identity,
+        state.deliveryLauncher,
+        DELIVERY_TARGET,
       ],
       state.work,
       '',

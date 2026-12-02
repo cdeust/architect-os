@@ -618,7 +618,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the delivery log holds exactly the result
 
     Scenario: a CI that is waiting twice then green: two sleeps, none before the first poll
-      Given the delivery setting "ciPolls" is 3
+      Given the delivery setting "requires.ci.polls" is 3
       And the delivery CI answers "waiting, waiting, green"
       When I deliver "step" until "end"
       Then the delivery acts are:
@@ -664,7 +664,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
 
     Scenario: a CI that never answers within the polls
-      Given the delivery setting "ciPolls" is 3
+      Given the delivery setting "requires.ci.polls" is 3
       And the delivery CI answers "waiting"
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "CI" because "CI sans réponse"
@@ -696,7 +696,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
 
     Scenario: a CI with no run at all within the polls
-      Given the delivery setting "ciPolls" is 2
+      Given the delivery setting "requires.ci.polls" is 2
       And the delivery CI answers "missing"
       When I deliver "step" until "end"
       Then the delivery result is:
@@ -705,7 +705,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
 
     Scenario: a single poll allowed
-      Given the delivery setting "ciPolls" is 1
+      Given the delivery setting "requires.ci.polls" is 1
       And the delivery CI answers "waiting"
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "CI" because "CI sans réponse"
@@ -713,7 +713,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
 
     Scenario: a repeated observation of the rejected attempt does not spend another rerun
       Given the delivery Linux gate has a required producer
-      And the delivery setting "ciAttempts" is 2
+      And the delivery setting "requires.ci.attempts" is 2
       And the delivery CI answers "admission-1, admission-1, accepted-2"
       When I deliver "step" until "ci"
       Then the delivery acts are:
@@ -730,7 +730,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
 
     Scenario Outline: a rerun request remains pending through an incomplete forge timeline
       Given the delivery Linux gate has a required producer
-      And the delivery setting "ciAttempts" is 2
+      And the delivery setting "requires.ci.attempts" is 2
       And the delivery CI follows "<timeline>" exactly across a rerun request
       When I deliver "step" until "ci"
       Then delivery is ready after 2 attempts and <polls> polls, with one rerun
@@ -741,7 +741,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         | admission-unnumbered, admission-unnumbered, waiting, accepted-2 | 4     |
 
     Scenario: no runner twice then green, with three attempts: two reruns, each followed by a run still waiting
-      Given the delivery setting "ciAttempts" is 3
+      Given the delivery setting "requires.ci.attempts" is 3
       And the delivery CI answers "no-runner, no-runner, green"
       When I deliver "step" until "end"
       Then the delivery acts are:
@@ -776,7 +776,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
 
     Scenario: no runner at the last permitted attempt: no rerun, stopped
-      Given the delivery setting "ciAttempts" is 3
+      Given the delivery setting "requires.ci.attempts" is 3
       And the delivery CI answers "no-runner"
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "CI" because "aucun runner après le nombre de tentatives permis"
@@ -806,7 +806,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
 
     Scenario: no runner with a single attempt allowed: no rerun at all
-      Given the delivery setting "ciAttempts" is 1
+      Given the delivery setting "requires.ci.attempts" is 1
       And the delivery CI answers "no-runner"
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "CI" because "aucun runner après le nombre de tentatives permis"
@@ -848,8 +848,8 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
 
     Scenario: no runner on the last poll: no rerun nobody would watch
-      Given the delivery setting "ciPolls" is 3
-      And the delivery setting "ciAttempts" is 5
+      Given the delivery setting "requires.ci.polls" is 3
+      And the delivery setting "requires.ci.attempts" is 5
       And the delivery CI answers "no-runner"
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "CI" because "CI sans réponse"
@@ -876,8 +876,8 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
 
     Scenario: no runner on the only poll: no rerun at all
-      Given the delivery setting "ciPolls" is 1
-      And the delivery setting "ciAttempts" is 5
+      Given the delivery setting "requires.ci.polls" is 1
+      And the delivery setting "requires.ci.attempts" is 5
       And the delivery CI answers "no-runner"
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "CI" because "CI sans réponse"

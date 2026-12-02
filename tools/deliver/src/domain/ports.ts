@@ -38,11 +38,11 @@ export type PullRequestRefusal =
   | 'la destination contient déjà le commit livré'
   | 'la forge a refusé la pull request';
 
-/** What `Forge.openPullRequest` is asked: every value comes from the descriptive file, the commit or the host. */
+/** What `Forge.openPullRequest` is asked: every value comes from the target description, the commit or the host. */
 export interface PullRequestRequest {
   /** The branch already pushed, which holds `hash`. */
   head: string;
-  /** The branch the pull request asks to change: the destination of the descriptive file. */
+  /** The branch the pull request asks to change: the destination of the target description. */
   base: string;
   /** The commit the head must be at; nothing is opened otherwise. */
   hash: string;

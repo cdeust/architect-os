@@ -263,7 +263,7 @@ export interface ResultsFile {
 /**
  * `results.jsonl` : une ligne d'en-tête, puis un enregistrement par ligne, chaque ligne finie par un saut de ligne. Un
  * rejeu ajoute une ligne et n'en change aucune : la livraison refuse un commit qui retire une ligne de ce fichier
- * (`tools/deliver/deliver.json`, `appendOnly`). Lève sur un fichier refusé.
+ * (`tools/deliver/targets/architect-os.json`, `appendOnly`). Lève sur un fichier refusé.
  */
 export function parseResults(text: string): ResultsFile {
   const lines = text.split('\n');

@@ -1,0 +1,384 @@
+Feature: The description of a delivery target (packages/sandbox/src/delivery-target.ts): its schema, and every broken copy
+  What a delivery to one repository is told: the repository and its destination, the names of its branches, the gate
+  and the continuous integration it requires, its append-only files. How the command works on the host, whatever the
+  target, is another file (tools/deliver/deliver.json, tools/deliver/features/config.feature). The description of this
+  repository is tools/deliver/targets/architect-os.json (tools/deliver/features/target.feature loads it).
+
+  Rule: the base form is accepted
+
+    Scenario: the base form of these scenarios is accepted
+      Given a delivery target of the base form
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+  Rule: an optional dependency declaration binds a required aggregate to unique leaf jobs
+
+    Scenario Outline: conflicting or incomplete declarations are refused
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.dependencies" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "requires.ci.dependencies"
+
+      Examples:
+        | value                                                               |
+        | {"unknown":{"admissionStep":"Check","producers":["a"]}}             |
+        | {"gate-linux":{"admissionStep":"Check","producers":["gate-linux"]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a","a"]}}      |
+        | {"gate-linux":{"admissionStep":"Check","producers":[]}}             |
+        | {"gate-linux":{"admissionStep":"","producers":["a"]}}               |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"","suffixes":["x"]}}}          |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":[]}}}           |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x","x"]}}}    |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["a","b","c","d","e"]}}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":[""]}}}         |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-"}}}                         |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"suffixes":["x"]}}}                      |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x"],"extra":1}}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["p-a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}}      |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"gate-","suffixes":["x"]}}}     |
+
+    Scenario Outline: a dependency conflict identifies its specific cause
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.dependencies" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "<reason>"
+
+      Examples:
+        | value | reason |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a","a"]}} | the producers are all different |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a","gate-macos"]},"gate-macos":{"admissionStep":"Check","producers":["b"]}} | an aggregate must be required and its producers must be leaf jobs |
+        | {"gate-linux":{"admissionStep":"Check","producers":["p-a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}} | planned family prefixes must be disjoint from other families and fixed jobs |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"gate-m","suffixes":["x"]}}} | planned family prefixes must be disjoint from other families and fixed jobs |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x","x"]}}} | the suffixes are all different |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"lane-","suffixes":["x"]}},"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]}} | planned family prefixes must be disjoint from other families and fixed jobs |
+        | {"gate-macos":{"admissionStep":"Check","producers":["lane-preflight"]},"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"lane-","suffixes":["x"]}}} | planned family prefixes must be disjoint from other families and fixed jobs |
+
+    Scenario Outline: two planned namespaces may share letters but may never own the same job
+      Given a delivery target of the base form
+      And the Linux and macOS families of the delivery target use "<linux>" and "<macos>" in "<order>" order with a shared preflight
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "planned family prefixes must be disjoint from other families and fixed jobs"
+
+      Examples:
+        | linux      | macos      | order       |
+        | lane-      | lane-fast- | Linux first |
+        | lane-      | lane-fast- | macOS first |
+        | lane-fast- | lane-      | Linux first |
+        | lane-fast- | lane-      | macOS first |
+        | lane-      | lane-      | Linux first |
+        | lane-      | lane-      | macOS first |
+        | matrix-    | matrix-12  | Linux first |
+        | matrix-12  | matrix-    | macOS first |
+        | preflight  | mac-       | Linux first |
+
+    Scenario: two families cannot claim the same fully formed lane name in different aggregates
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}},"gate-macos":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}}}'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "planned family prefixes must be disjoint from other families and fixed jobs"
+
+    Scenario: overlapping families separated by an unrelated aggregate still conflict
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.jobs" is set to '["gate-linux","docs","gate-macos"]'
+      And the delivery target field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}},"docs":{"admissionStep":"Check","producers":["spelling"],"plannedProducers":{"prefix":"spell-","suffixes":[":s"]}},"gate-macos":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"lane-fast-","suffixes":[":r"]}}}'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "planned family prefixes must be disjoint from other families and fixed jobs"
+
+    Scenario Outline: invalid groups under numeric job names produce ordinary configuration errors
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.jobs" is set to '["0","gate-macos"]'
+      And the delivery target field "requires.ci.dependencies" is set to '<groups>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "<reason>"
+
+      Examples:
+        | groups                                                                                             | reason                         |
+        | {"0":{"producers":["job","job"],"admissionStep":"Check"}}                                          | the producers are all different |
+        | {"0":{"producers":["job"],"plannedProducers":{"prefix":"p-","suffixes":["x","x"]},"admissionStep":"Check"}} | the suffixes are all different  |
+
+    Scenario Outline: dependency records round-trip every declared job label as data
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.jobs" is set to '["<label>","gate-macos"]'
+      And the delivery target field "requires.ci.dependencies" is set to '{"<label>":{"producers":["preflight"],"admissionStep":"Check"}}'
+      When the delivery target is parsed
+      Then the delivery target is accepted
+      And the parsed delivery target dependencies equal every entry of the input
+
+      Examples:
+        | label        |
+        | custom build |
+        | 12           |
+        | constructor  |
+        | __proto__    |
+
+    Scenario Outline: the dependency record must be a JSON object
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.dependencies" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "requires.ci.dependencies"
+
+      Examples:
+        | value   |
+        | null    |
+        | []      |
+        | "build" |
+
+    Scenario Outline: a planned family at the edge of its rule is accepted
+      Given a delivery target of the base form
+      And the delivery target field "requires.ci.dependencies" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | value |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["a","b","c","d"]}}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a-p-"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"lane-","suffixes":["x"]}},"gate-macos":{"admissionStep":"Check","producers":["pre-lane-check"]}} |
+
+  Rule: a copy at the edge of a rule is accepted
+
+    Scenario Outline: a value at the edge
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | field          | value                                                  |
+        | destination    | "a"                                                    |
+        | destination    | "release/main"                                         |
+        | workPrefix     | "w-"                                                   |
+        | workPrefix     | "feat/"                                                |
+        | pullRequestTitle | "${name}"                                            |
+        | pullRequestTitle | "${name}: a title of sixty-four characters exactly, no more, and " |
+        | remote         | "a"                                                    |
+        | remote         | "a.b_c/d-e"                                            |
+        | trialPrefix    | "sentinel/"                                            |
+        | trialPrefix    | "t-"                                                   |
+        | repository     | "a.b_c-d/e.f_g-h"                                      |
+        | repository     | "a../.b"                                               |
+        | repository     | ".../..."                                              |
+        | trialPrefix    | "feat/gate-1a-"                                        |
+        | trialPrefix    | "gate-"                                               |
+        | requires.ci.jobs   | ["a"]                                                  |
+        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h"]                      |
+        | appendOnly     | []                                                     |
+        | appendOnly     | ["docs/design/journal.md","packages/sandbox/specimens/evidence"] |
+        | appendOnly     | ["a","b","c","d","e","f","g","h"]                      |
+        | requires.gate.command    | ["a"]                                                  |
+        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p"] |
+        | requires.ci.attempts     | 1                                                      |
+        | requires.ci.attempts     | 10                                                     |
+        | requires.ci.polls        | 1                                                      |
+        | requires.ci.polls        | 600                                                    |
+        | requires.ci.workflow       | "Gate CI (linux)"                                      |
+
+    Scenario Outline: a label of 64 characters
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to a string of 64 characters
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | field    |
+        | requires.ci.workflow |
+
+  Rule: a broken copy is refused, and the reason names the field
+
+    Scenario Outline: a key that is unknown, the keys of tools/deliver/deliver.json among them
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to '1'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding '<reason>'
+
+      Examples:
+        | field               | reason                                      |
+        | extra               | $. Unrecognized key: "extra"                |
+        | requires.extra      | $.requires Unrecognized key: "extra"        |
+        | requires.gate.extra | $.requires.gate Unrecognized key: "extra"   |
+        | requires.ci.extra   | $.requires.ci Unrecognized key: "extra"     |
+        | gateLog             | $. Unrecognized key: "gateLog"              |
+        | log                 | $. Unrecognized key: "log"                  |
+        | environment         | $. Unrecognized key: "environment"          |
+        | pollSeconds         | $. Unrecognized key: "pollSeconds"          |
+        | pullRequestPolls    | $. Unrecognized key: "pullRequestPolls"     |
+
+    Scenario Outline: a key that is missing
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is removed
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "$.<field>"
+
+      Examples:
+        | field          |
+        | description    |
+        | remote         |
+        | repository     |
+        | destination    |
+        | workPrefix     |
+        | pullRequestTitle |
+        | trialPrefix    |
+        | requires.ci.workflow       |
+        | requires.ci.jobs   |
+        | appendOnly     |
+        | requires.gate.command    |
+        | requires.ci.attempts     |
+        | requires.ci.polls        |
+        | requires                 |
+        | requires.gate            |
+        | requires.ci              |
+
+    Scenario Outline: a value that breaks a rule
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "<reason>"
+
+      Examples:
+        | field          | value                          | reason                                             |
+        | description    | ""                             | $.description                                      |
+        | remote         | ""                             | $.remote                                           |
+        | remote         | "-origin"                      | $.remote                                           |
+        | remote         | "_origin"                      | $.remote                                           |
+        | remote         | "or..gin"                      | $.remote a name holds no ..                        |
+        | remote         | "ori gin"                      | $.remote                                           |
+        | remote         | "origin\\n"                     | $.remote                                           |
+        | remote         | "--upload-pack=x"              | $.remote                                           |
+        | remote         | 1                              | $.remote                                           |
+        | destination    | ""                             | $.destination                                      |
+        | destination    | "-main"                        | $.destination                                      |
+        | destination    | "ma..in"                       | $.destination a name holds no ..                   |
+        | destination    | "ma in"                        | $.destination                                      |
+        | destination    | ["main"]                       | $.destination                                      |
+        | workPrefix     | "deliver"                      | $.workPrefix a prefix ends with - or /             |
+        | workPrefix     | ""                             | $.workPrefix                                       |
+        | workPrefix     | "-deliver/"                    | $.workPrefix                                       |
+        | workPrefix     | "de..liver/"                   | $.workPrefix a name holds no ..                    |
+        | pullRequestTitle | "Deliver the step"           | $.pullRequestTitle the title holds ${name} once    |
+        | pullRequestTitle | "${name} and ${name}"        | $.pullRequestTitle the title holds ${name} once    |
+        | pullRequestTitle | "@owner ${name}"             | $.pullRequestTitle the title holds no @, # nor backtick |
+        | pullRequestTitle | "${name} #1"                 | $.pullRequestTitle the title holds no @, # nor backtick |
+        | pullRequestTitle | "`${name}`"                  | $.pullRequestTitle the title holds no @, # nor backtick |
+        | pullRequestTitle | ""                           | $.pullRequestTitle                                 |
+        | pullRequestTitle | 1                            | $.pullRequestTitle                                 |
+        | pullRequestTitle | "${name}: a title of sixty-five characters exactly, no more, and n" | $.pullRequestTitle |
+        | trialPrefix    | "sentinel/gate-1a"             | $.trialPrefix a prefix ends with - or /            |
+        | trialPrefix    | "-sentinel/"                   | $.trialPrefix                                      |
+        | trialPrefix    | "sen..tinel/"                  | $.trialPrefix a name holds no ..                   |
+        | trialPrefix    | "sen tinel-"                   | $.trialPrefix                                      |
+        | trialPrefix    | ""                             | $.trialPrefix                                      |
+        | repository     | "cdeust"                       | $.repository                                       |
+        | repository     | "a/b/c"                        | $.repository                                       |
+        | repository     | "/b"                           | $.repository                                       |
+        | repository     | "a/"                           | $.repository                                       |
+        | repository     | "a b/c"                        | $.repository                                       |
+        | repository     | "a/b c"                        | $.repository                                       |
+        | repository     | "a/b\\n"                        | $.repository                                       |
+        | repository     | "./b"                          | $.repository a segment of the repository is neither . nor .. |
+        | repository     | "../b"                         | $.repository a segment of the repository is neither . nor .. |
+        | repository     | "a/."                          | $.repository a segment of the repository is neither . nor .. |
+        | repository     | "a/.."                         | $.repository a segment of the repository is neither . nor .. |
+        | destination    | "main\\n"                       | $.destination                                      |
+        | pullRequestTitle | "${name}\\n"                   | $.pullRequestTitle                                 |
+        | trialPrefix    | "sentinel/\\n"                 | $.trialPrefix                                      |
+        | trialPrefix    | "deliver/"                     | $.workPrefix a work branch is never a trial branch |
+        | trialPrefix    | "deliver/x-"                   | $.workPrefix a work branch is never a trial branch |
+        | workPrefix     | "sentinel/"                    | $.workPrefix a work branch is never a trial branch |
+        | workPrefix     | "sentinel/gate-1a-"            | $.workPrefix a work branch is never a trial branch |
+        | workPrefix     | "sentinel/gate-1a-work/"       | $.workPrefix a work branch is never a trial branch |
+        | workPrefix     | "de-liver"                     | $.workPrefix a prefix ends with - or /             |
+        | destination    | "sentinel/gate-1a-main"        | $.destination the destination is never a trial branch nor a work branch |
+        | destination    | "deliver/main"                 | $.destination the destination is never a trial branch nor a work branch |
+        | requires.ci.workflow       | ""                             | $.requires.ci.workflow                                         |
+        | requires.ci.workflow       | "ga\u0001te"                   | $.requires.ci.workflow a label is 1 to 64 characters           |
+        | requires.ci.workflow       | "ga\u007fte"                   | $.requires.ci.workflow a label is 1 to 64 characters           |
+        | requires.ci.workflow       | "gate\\n"                       | $.requires.ci.workflow a label is 1 to 64 characters           |
+        | requires.ci.workflow       | 1                              | $.requires.ci.workflow                                         |
+        | requires.ci.jobs   | []                             | $.requires.ci.jobs                                     |
+        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h","i"] | $.requires.ci.jobs                              |
+        | requires.ci.jobs   | ["a","a"]                      | $.requires.ci.jobs the jobs are all different          |
+        | requires.ci.jobs   | [""]                           | $.requires.ci.jobs.0                                   |
+        | requires.ci.jobs   | ["a\u0000b"]                   | $.requires.ci.jobs.0 a label is 1 to 64 characters     |
+        | appendOnly     | ["a","b","c","d","e","f","g","h","i"] | $.appendOnly                                |
+        | appendOnly     | ["/etc/passwd"]                | $.appendOnly.0 a repository path is relative       |
+        | appendOnly     | ["a/../b"]                     | $.appendOnly.0 a repository path is relative       |
+        | appendOnly     | [".."]                         | $.appendOnly.0 a repository path is relative       |
+        | appendOnly     | ["a\\\\b"]                     | $.appendOnly.0 a repository path is relative       |
+        | appendOnly     | ["packages/sandbox/specimens/evidence/"] | $.appendOnly.0 a path of a file or of a directory does not end with / |
+        | appendOnly     | [""]                           | $.appendOnly.0                                     |
+        | appendOnly     | "docs/design/journal.md"       | $.appendOnly                                       |
+        | requires.gate.command    | []                             | $.requires.gate.command                                      |
+        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"] | $.requires.gate.command        |
+        | requires.gate.command    | [""]                           | $.requires.gate.command.0                                    |
+        | requires.gate.command    | ["a\\u0000b"]                   | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
+        | requires.gate.command    | ["a\\u007f"]                    | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
+        | requires.gate.command    | ["a\\n"]                        | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
+        | requires.gate.command    | 1                              | $.requires.gate.command                                      |
+        | requires.gate.command    | "npm run gate"                 | $.requires.gate.command                                      |
+        | requires.ci.attempts     | 0                              | $.requires.ci.attempts                                       |
+        | requires.ci.attempts     | 11                             | $.requires.ci.attempts                                       |
+        | requires.ci.attempts     | 1.5                            | $.requires.ci.attempts                                       |
+        | requires.ci.attempts     | "6"                            | $.requires.ci.attempts                                       |
+        | requires.ci.polls        | 0                              | $.requires.ci.polls                                          |
+        | requires.ci.polls        | 601                            | $.requires.ci.polls                                          |
+
+    Scenario Outline: a label of 65 characters
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to a string of 65 characters
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "$.<field>"
+
+      Examples:
+        | field    |
+        | requires.ci.workflow |
+
+    Scenario Outline: a word of the command of 200 characters
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate.command" is set to a list of one string of 200 characters
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | field       |
+        | requires.gate.command |
+
+    Scenario Outline: a word of the command of 201 characters
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate.command" is set to a list of one string of 201 characters
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "$.requires.gate.command.0 a word of the command is 1 to 200 characters"
+
+      Examples:
+        | field       |
+        | requires.gate.command |
+
+    Scenario Outline: a list holding a label of 65 characters
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to a list of one string of 65 characters
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding "$.<field>.0 a label is 1 to 64 characters"
+
+      Examples:
+        | field        |
+        | requires.ci.jobs |
+
+    Scenario Outline: a list holding a label of 64 characters
+      Given a delivery target of the base form
+      And the delivery target field "<field>" is set to a list of one string of 64 characters
+      When the delivery target is parsed
+      Then the delivery target is accepted
+
+      Examples:
+        | field        |
+        | requires.ci.jobs |
+
+  Rule: the reason of a copy with two faults holds both, one after the other
+
+    Scenario: two faults
+      Given a delivery target of the base form
+      And the delivery target field "remote" is set to '"or..gin"'
+      And the delivery target field "workPrefix" is set to '"deliver"'
+      When the delivery target is parsed
+      Then the delivery target is refused with the reason "$.remote a name holds no ..; $.workPrefix a prefix ends with - or /"
+

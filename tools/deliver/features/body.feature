@@ -203,7 +203,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | a star and a bang         | a*b!c( | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2Ab%21c%28/record.json |
         | a slash, an @ and a #     | a/@b#c | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2F%40b%23c/record.json |
 
-  Rule: the title is the template of the descriptive file with the name, made inert
+  Rule: the title is the template of the target description with the name, made inert
 
     Scenario Outline: the template "<template>" for the name "<name>"
       Then the title of the template "<template>" for the name "<name>" is "<title>"

@@ -8,9 +8,11 @@ import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
 import { GitRepository } from './infrastructure/git-repository.js';
+import { launcherTarget, type Launcher } from './infrastructure/launcher-target.js';
 import { ProcessGate } from './infrastructure/process-gate.js';
 import { parseStepRecord } from './infrastructure/step-record.js';
 import { StreamProgress } from './infrastructure/stream-progress.js';
+import { parseTarget } from './infrastructure/target-schema.js';
 import { TimerClock } from './infrastructure/timer-clock.js';
 
 function usage(): string {
@@ -30,8 +32,13 @@ export interface DeliverDependencies {
   /** The program that runs the GitHub client, and what goes before `api` in its argv. */
   readonly gh: { readonly program: string; readonly prefix: readonly string[] };
   readonly setTimer: (handler: () => void, milliseconds: number) => unknown;
-  /** The descriptive file `deliver.json`. */
+  /** The descriptive file `deliver.json`: how the command works on this host. */
   readonly config: string;
+  /**
+   * The checkout this command runs from, and the path, in it, of the description of the one target it delivers: the
+   * repository of that checkout (journal §152).
+   */
+  readonly launcher: Launcher;
 }
 
 export interface Arguments {
@@ -105,17 +112,21 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
   const worktree = deps.env['INIT_CWD'] ?? deps.cwd;
   const host = { names: config.environment, env };
   try {
+    // Read inside the `try`: a git that cannot be run says so like a port that throws.
+    const described = launcherTarget(deps.launcher, worktree, deps.git, host, parseTarget);
+    if (!described.ok) return refuse(described.reason);
+    const { target } = described;
     // Built inside the `try`: an adapter that refuses what it is given says so like a port that throws.
     const ports = {
-      repository: new GitRepository(worktree, config.remote, deps.git, host),
-      forge: new GhForge(config.repository, deps.gh.program, deps.gh.prefix, worktree, host),
-      gate: new ProcessGate(worktree, config.gateCommand, config.gateLog, deps.env),
+      repository: new GitRepository(worktree, target.remote, deps.git, host),
+      forge: new GhForge(target.repository, deps.gh.program, deps.gh.prefix, worktree, host),
+      gate: new ProcessGate(worktree, target.requires.gate.command, config.gateLog, deps.env),
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress: new StreamProgress(deps.stderr),
       parseRecord: parseStepRecord,
     };
-    const result = await deliver(options, config, ports);
+    const result = await deliver(options, target, config, ports);
     // The line the log keeps of a run that got past the preconditions, and the refusal of one that did not.
     deps.stdout.write(`${JSON.stringify(result)}\n`);
     if (result.outcome !== 'stopped') return 0;
@@ -136,7 +147,10 @@ export interface DeliverProcess {
   cwd(): string;
 }
 
-/** The real dependencies: the streams of the process, git and gh, the timer, the file of this package. */
+/**
+ * The real dependencies: the streams of the process, git and gh, the timer, the file of this package, and the checkout
+ * that holds this file with the target description it commits.
+ */
 export function deliverDependencies(proc: DeliverProcess): DeliverDependencies {
   return {
     argv: proc.argv.slice(2),
@@ -148,5 +162,9 @@ export function deliverDependencies(proc: DeliverProcess): DeliverDependencies {
     gh: { program: 'gh', prefix: [] },
     setTimer: setTimeout,
     config: fileURLToPath(new URL('../deliver.json', import.meta.url)),
+    launcher: {
+      root: fileURLToPath(new URL('../../../', import.meta.url)),
+      target: 'tools/deliver/targets/architect-os.json',
+    },
   };
 }

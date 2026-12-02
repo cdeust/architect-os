@@ -70,7 +70,7 @@ export function code(value: string): string {
   return `\`${inert(value)}\``;
 }
 
-/** The title: the template of the descriptive file, its `${name}` replaced by the name, made inert. */
+/** The title: the template of the target description, its `${name}` replaced by the name, made inert. */
 export function pullRequestTitle(template: string, name: string): string {
   return inert(template.replace('${name}', name));
 }

@@ -1,0 +1,77 @@
+Feature: The target description of this repository, tools/deliver/targets/architect-os.json (the committed file, and the jobs a delivery to it requires)
+  The schema of a target description and every broken copy are in packages/sandbox/features/delivery-target.feature.
+  Here: the file this repository commits, read as the delivery reads it, and what its required jobs make of a run.
+
+  Rule: the committed file loads
+
+    Scenario: the target description committed in this repository is accepted by the schema
+      When the committed target description is loaded
+      Then the target description is accepted
+      And the accepted target description asks for a pull request on "cdeust/architect-os" to "main" from a branch under "deliver/", titled "Deliver the step ${name}", by the remote "origin"
+      And the accepted target description requires the gate "npm run gate" and the jobs "gate-linux, gate-macos" of the workflow "gate-push"
+      And the accepted target description asks its workflow 90 times at most and runs a job left without a runner 6 times at most
+      And the committed target description names the section of its design
+
+    Scenario: a broken copy of the committed file is refused with the reason of the schema
+      When the committed target description is loaded
+      And the target description field "requires.ci.jobs" is set to '[]'
+      And the target description is parsed
+      Then the target description is refused with a reason holding "$.requires.ci.jobs"
+
+  Rule: the required jobs and their declared dependencies judge a run
+
+    Scenario Outline: disjoint families and explicit shared dependencies keep their original outcomes
+      Given a target description of the base form
+      And the Linux and macOS families of the target description use "lane-linux-" and "lane-mac-" in "<order>" order with a shared preflight
+      When the target description is parsed
+      Then the target description is accepted
+      And the accepted target description judges the names "gate-linux, gate-macos, preflight, lane-linux-1:m, lane-mac-1:r, custom, lane-other-1:r" with "<failed>" failing as "<state>"
+
+      Examples:
+        | order       | failed       | state  |
+        | Linux first | custom       | green  |
+        | macOS first | lane-other-1:r | green  |
+        | Linux first | preflight    | failed |
+        | macOS first | lane-mac-1:r | failed |
+
+    Scenario: fixed-only aggregates can share a declared producer
+      Given a target description of the base form
+      And the target description field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"]},"gate-macos":{"admissionStep":"Check","producers":["preflight","local-mac"]}}'
+      When the target description is parsed
+      Then the target description is accepted
+      And the accepted target description judges the names "gate-linux, gate-macos, preflight, local-mac, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate-linux, gate-macos, preflight, local-mac, custom" with "preflight" failing as "failed"
+
+    Scenario: a required leaf job can also be an explicitly named upstream
+      Given a target description of the base form
+      And the target description field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["gate-macos"],"plannedProducers":{"prefix":"lane-","suffixes":[":m"]}}}'
+      When the target description is parsed
+      Then the target description is accepted
+      And the accepted target description judges the names "gate-linux, gate-macos, lane-1:m, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate-linux, gate-macos, lane-1:m, custom" with "gate-macos" failing as "failed"
+
+    Scenario Outline: numeric lane text must still produce one distinct full name per slot in the actual run
+      Given a target description of the base form
+      And the target description field "requires.ci.dependencies" is set to '{"gate-linux":{"admissionStep":"Check","producers":["preflight"],"plannedProducers":{"prefix":"custom2-","suffixes":<suffixes>}}}'
+      When the target description is parsed
+      Then the target description is accepted
+      And the accepted target description judges <lanes> numbered lanes with "<observations>" as "<state>"
+
+      Examples:
+        | suffixes     | lanes | observations | state  |
+        | ["x","1x"]   | 10    | all jobs     | green  |
+        | ["x","1x"]   | 11    | all jobs     | failed |
+        | ["1x","x"]   | 11    | all jobs     | failed |
+        | ["x","1x"]   | 11    | unique names | failed |
+        | ["x","-1x"]  | 11    | all jobs     | green  |
+
+    Scenario: the committed Linux and macOS checks ignore an unrelated job but reserve the complete Linux lane prefix
+      When the committed target description is loaded
+      Then the target description is accepted
+      And the accepted target description judges the names "gate-linux, gate-macos, gate-linux-cucumber-1, gate-linux-cucumber-2, gate-linux-plan, gate-linux-lane-1 / mutation, gate-linux-lane-1 / replay, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate-linux, gate-macos, gate-linux-cucumber-1, gate-linux-cucumber-2, gate-linux-plan, gate-linux-lane-1 / mutation, gate-linux-lane-1 / replay, gate-linux-lane-custom, custom" with "custom" failing as "failed"
+
+    Scenario: the committed aggregate binds the Linux producers and the family of its planned lanes to its admission step
+      When the committed target description is loaded
+      Then the committed Linux gate requires its two cucumber shards, its plan and the lanes the run planned at "Require all producers"
+

@@ -35,6 +35,10 @@
       "types": "./dist/src/step-record.d.ts",
       "default": "./src/step-record.ts"
     },
+    "./delivery-target": {
+      "types": "./dist/src/delivery-target.d.ts",
+      "default": "./src/delivery-target.ts"
+    },
     "./gate-reports": {
       "types": "./dist/src/gate-reports.d.ts",
       "default": "./src/gate-reports.ts"

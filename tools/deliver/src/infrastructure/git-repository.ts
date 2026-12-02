@@ -4,6 +4,65 @@ import type { Repository } from '../domain/ports.js';
 import { closedEnvironment, runToEndBytes, type Finished, type HostEnvironment } from './host-process.js';
 
 /**
+ * Runs git in `cwd` and gives its exit code and what it printed; throws only when git did not run to its end (not found,
+ * or a signal). What precedes its subcommand and its whole environment come from packages/sandbox/src/git-closed.ts,
+ * with the variables `host` took by the names of deliver.json: the delivery pushes with the rights of the owner.
+ */
+export function closedGit(git: string, cwd: string, host: HostEnvironment, args: string[]): Finished<Buffer> {
+  const finished = runToEndBytes(
+    git,
+    [...closedGitOptions(), ...args],
+    cwd,
+    hostConfiguredGitEnvironment(closedEnvironment(host, {}), { GIT_TERMINAL_PROMPT: '0' }),
+  );
+  if (finished === undefined) throw new Error('git could not be run to its end');
+  return finished;
+}
+
+/** `closedGit`, for a call that has to succeed: an exit code other than 0 and the ones `allowed` throws. */
+export function closedGitRun(
+  git: string,
+  cwd: string,
+  host: HostEnvironment,
+  args: string[],
+  ...allowed: number[]
+): Finished<Buffer> {
+  const result = closedGit(git, cwd, host, args);
+  if (result.status !== 0 && !allowed.includes(result.status))
+    throw new Error(`git ${args[0]} exited with code ${result.status}`);
+  return result;
+}
+
+/** An entry of the tree of a commit: its path, its object, and whether it is a regular file. */
+export interface TreeEntry {
+  path: string;
+  object: string;
+  regular: boolean;
+}
+
+/**
+ * The entries of a listing `git ls-tree -r -z --full-tree <commit>` whose path `matches`,
+ * `<mode> <type> <object>\t<path>\0`, compared byte for byte: a path is never given to git as a pathspec, whose magic
+ * would read it otherwise. A regular file is of mode 100644 or 100755; a link (120000) or a nested repository (160000)
+ * is not.
+ */
+export function treeEntries(listing: Buffer, matches: (path: string) => boolean): TreeEntry[] {
+  return listing
+    .toString()
+    .split('\0')
+    .filter((line) => matches(line.slice(line.indexOf('\t') + 1)))
+    .map((line) => {
+      const tab = line.indexOf('\t');
+      const [mode, , object] = line.slice(0, tab).split(' ');
+      return {
+        path: line.slice(tab + 1),
+        object: object as string,
+        regular: mode === '100644' || mode === '100755',
+      };
+    });
+}
+
+/**
  * `Repository` over git, in the delivery worktree: admission checks and fixed argv started without a shell,
  * with a closed environment: the variables of the descriptive file that the host sets, those of
  * packages/sandbox/git-closed.json, and `GIT_TERMINAL_PROMPT=0`. Nothing git prints is returned or shown: a method
@@ -77,28 +136,9 @@ export class GitRepository implements Repository {
     }));
   }
 
-  /**
-   * Every entry of the tree of the commit matching `matches`, `<mode> <type> <object>\t<path>\0`, compared byte for
-   * byte: a path is never given to git as a pathspec, whose magic would read it otherwise. A regular file is of mode
-   * 100644 or 100755; a link (120000) or a nested repository (160000) is not.
-   */
-  private entries(
-    hash: string,
-    matches: (path: string) => boolean,
-  ): { path: string; object: string; regular: boolean }[] {
-    return this.run(['ls-tree', '-r', '-z', '--full-tree', hash])
-      .out.toString()
-      .split('\0')
-      .filter((line) => matches(line.slice(line.indexOf('\t') + 1)))
-      .map((line) => {
-        const tab = line.indexOf('\t');
-        const [mode, , object] = line.slice(0, tab).split(' ');
-        return {
-          path: line.slice(tab + 1),
-          object: object as string,
-          regular: mode === '100644' || mode === '100755',
-        };
-      });
+  /** Every entry of the tree of the commit matching `matches` (`treeEntries`). */
+  private entries(hash: string, matches: (path: string) => boolean): TreeEntry[] {
+    return treeEntries(this.run(['ls-tree', '-r', '-z', '--full-tree', hash]).out, matches);
   }
 
   deleteRemoteBranch(branch: string): void {
@@ -107,23 +147,11 @@ export class GitRepository implements Repository {
 
   /** Runs git; an exit code other than 0 and the ones `allowed` throws. */
   private run(args: string[], ...allowed: number[]): Finished<Buffer> {
-    const result = this.start(args);
-    if (result.status !== 0 && !allowed.includes(result.status))
-      throw new Error(`git ${args[0]} exited with code ${result.status}`);
-    return result;
+    return closedGitRun(this.git, this.worktree, this.host, args, ...allowed);
   }
 
   /** Runs git and gives its exit code; throws only when git did not run to its end (not found, or a signal). */
   private start(args: string[]): Finished<Buffer> {
-    const finished = runToEndBytes(
-      this.git,
-      // The delivery pushes with the rights of the owner: what precedes its subcommands and its whole environment
-      // come from packages/sandbox/src/git-closed.ts, with the variables it took by the names of deliver.json.
-      [...closedGitOptions(), ...args],
-      this.worktree,
-      hostConfiguredGitEnvironment(closedEnvironment(this.host, {}), { GIT_TERMINAL_PROMPT: '0' }),
-    );
-    if (finished === undefined) throw new Error('git could not be run to its end');
-    return finished;
+    return closedGit(this.git, this.worktree, this.host, args);
   }
 }
