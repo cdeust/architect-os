@@ -1,6 +1,6 @@
 // The description of the target of a delivery (docs/design/journal/152-la-cible-d-une-livraison.md): what a delivery
-// to one repository is told. Its strict schema is in `packages/sandbox/src/delivery-target.ts`, behind `ParseTarget`;
-// the file of this repository is `tools/deliver/targets/architect-os.json`.
+// to one repository is told. Its strict schema is in `packages/sandbox/src/launcher-delivery-target.ts`; the file of
+// this repository is `tools/deliver/targets/architect-os.json`, read by `infrastructure/launcher-target.ts`.
 
 export interface Target {
   description: string;
@@ -65,12 +65,3 @@ export interface JobDependency {
   plannedProducers?: { prefix: string; suffixes: string[] };
   admissionStep: string;
 }
-
-/**
- * Checks a parsed JSON value against the schema of a target; the reason is one line naming each fault. `provenance`
- * says where the description was read: in the commit of the launcher, or in a file an operator wrote on the host.
- */
-export type ParseTarget = (
-  raw: unknown,
-  provenance: 'launcher' | 'host',
-) => { ok: true; target: Target } | { ok: false; reason: string };

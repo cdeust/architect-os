@@ -164,6 +164,7 @@ function prerequisites(
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash,
+    checks: step.checks === 'none' ? 'none declared' : step.checks,
     ...(awaited === undefined ? { ci: 'none declared' } : { trial: awaited.trial, ci: awaited.asked }),
     gate: undefined,
     published: [],

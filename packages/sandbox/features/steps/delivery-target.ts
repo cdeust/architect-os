@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { parseDeliveryTarget } from '../../src/delivery-target.js';
+import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
 import { Given, Then, When, type SandboxWorld } from './helpers.js';
 
-type Parsed = ReturnType<typeof parseDeliveryTarget>;
+type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
 
 interface Scene {
   raw: Record<string, unknown>;
@@ -97,11 +98,11 @@ Given('the delivery target field {string} is removed', function (field: string) 
 
 // Parsed as the description the commit of the launcher records, unless the scenario says it was read on the host.
 When('the delivery target is parsed', function () {
-  scene(this).parsed = parseDeliveryTarget(scene(this).raw, 'launcher');
+  scene(this).parsed = parseLauncherDeliveryTarget(scene(this).raw);
 });
 
 When('the delivery target is parsed as a description read on the host', function () {
-  scene(this).parsed = parseDeliveryTarget(scene(this).raw, 'host');
+  scene(this).parsed = parseDeliveryTarget(scene(this).raw);
 });
 
 Then('the parsed delivery target dependencies equal every entry of the input', function () {

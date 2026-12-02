@@ -158,6 +158,11 @@ export interface CiProgress {
 export interface DeliveryEntry {
   outcome: 'delivered' | 'ready' | 'stopped';
   hash: string;
+  /**
+   * The checks of the Step the target requires, each held and passed by the record of the commit; `'none declared'`
+   * when it requires none. The three requirements of a target are each said: this one, `ci` and `gate`.
+   */
+  checks: readonly string[] | 'none declared';
   /** The trial branch; absent when the target declares no CI, since nothing waits for a run. */
   trial?: string;
   phase?: Phase;

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   appendFileSync,
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -323,6 +324,50 @@ Given('the delivery command runs from a launcher whose repository has no commit'
   mkdirSync(command.launcher);
   command.git.git(command.launcher, 'init', '--quiet');
 });
+
+Given(
+  'the delivery command runs from a launcher unpacked in an ignored directory of the repository to deliver, whose commit records a copy of the description at its root',
+  function () {
+    const command = commandOf(this);
+    const { git } = command;
+    const description = JSON.stringify(targetOf(command));
+    // No checkout of its own: git answers for the repository around it, whose commit holds the same bytes at its root.
+    writeFileSync(join(git.work, '.gitignore'), 'reports/\nvendor/\n');
+    const unpacked = join(git.work, 'vendor/aos');
+    for (const root of [unpacked, git.work]) {
+      mkdirSync(dirname(join(root, TARGET)), { recursive: true });
+      writeFileSync(join(root, TARGET), description);
+    }
+    git.commitEverything();
+    command.launcher = unpacked;
+  },
+);
+
+Given('the delivery command is given its launcher by a path that ends with a separator', function () {
+  commandOf(this).launcher += '/';
+});
+
+Given(
+  'the target description of the launcher of the delivery command is replaced on the disk by a link to a copy of it, without a commit',
+  function () {
+    const path = join(commandOf(this).launcher, TARGET);
+    const copy = join(temporaryDirectory(this), 'copy.json');
+    writeFileSync(copy, readFileSync(path));
+    rmSync(path);
+    symlinkSync(copy, path);
+  },
+);
+
+Given(
+  'the directory of the target description of the launcher of the delivery command is replaced on the disk by a link to a copy of it, without a commit',
+  function () {
+    const directory = dirname(join(commandOf(this).launcher, TARGET));
+    const copy = join(temporaryDirectory(this), 'targets');
+    cpSync(directory, copy, { recursive: true });
+    rmSync(directory, { recursive: true });
+    symlinkSync(copy, directory);
+  },
+);
 
 Given('the delivery command runs from a launcher that is in no repository', function () {
   commandOf(this).launcher = temporaryDirectory(this);

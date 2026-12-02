@@ -1392,6 +1392,133 @@ Then('no configuration nor identity of the forge was copied under the runtime ro
   }
 });
 
+// The launcher of a delivery is the checkout that starts it (journal, §152): the real entry, the real npm and the real
+// script, up to the first stop of the delivery, without any forge.
+
+interface LauncherForm {
+  /** A checkout that holds the delivery tool and commits its target description: the launcher. */
+  readonly launcher: string;
+  /** A linked worktree of the same repository, whose commit rewrites that description: the worktree to deliver. */
+  readonly worktree: string;
+  readonly bare: string;
+  /** The file the gate of the rewritten description writes when it runs. */
+  readonly witness: string;
+}
+
+const launcherForm = (world: ArchitectWorld): LauncherForm => stored<LauncherForm>(world, 'launcherForm');
+
+/** What a checkout needs besides the launcher copy to run `npm run deliver`: the script, and the tool as this tree has it. */
+const DELIVERY_FILES = [
+  'scripts/require-run.mjs',
+  'tools/deliver/package.json',
+  'tools/deliver/deliver.json',
+  'tools/deliver/src',
+];
+
+Given(
+  'the launcher copy is a checkout that holds the delivery tool and commits a target description requiring the check {string} of the step',
+  function (check: string) {
+    const copy = launcher(this).copy;
+    for (const file of DELIVERY_FILES) cpSync(join(ROOT, file), join(copy, file), { recursive: true });
+    // The script of this repository, as it is; the packages it imports are those of this checkout, by links that the
+    // repository of the copy ignores.
+    const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+      scripts: { deliver: string };
+    };
+    writeFileSync(
+      join(copy, 'package.json'),
+      JSON.stringify({
+        name: 'launcher-copy',
+        private: true,
+        type: 'module',
+        scripts: { deliver: scripts.deliver },
+      }),
+    );
+    writeFileSync(join(copy, '.gitignore'), 'node_modules\npackages\nreports/\n');
+    const description = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
+      requires: { step: { checks: unknown } };
+    };
+    description.requires.step.checks = [check];
+    mkdirSync(dirname(join(copy, DELIVERY_TARGET)), { recursive: true });
+    writeFileSync(join(copy, DELIVERY_TARGET), JSON.stringify(description));
+    const repository = scratch(this, 'launcher form');
+    const bare = join(repository, 'remote.git');
+    mkdirSync(bare);
+    fixtureGit(bare, 'init', '--quiet', '--bare');
+    fixtureGit(copy, 'init', '--quiet');
+    fixtureGit(copy, 'remote', 'add', 'origin', bare);
+    fixtureGit(copy, 'add', '--all');
+    fixtureGit(copy, 'commit', '--quiet', '--message', 'the launcher');
+    fixtureGit(copy, 'push', '--quiet', 'origin', 'HEAD:refs/heads/main');
+
+    // The worktree to deliver: its commit records the step, and rewrites the description as a session could, to
+    // require nothing but a gate of its own choosing.
+    const worktree = join(repository, 'delivered');
+    const witness = join(repository, 'the gate of the delivered commit ran');
+    fixtureGit(copy, 'worktree', 'add', '--quiet', '--detach', worktree, 'HEAD');
+    const rewritten = {
+      ...description,
+      requires: {
+        step: { checks: 'none' },
+        gate: { command: ['sh', '-c', 'echo ran > "$0"', witness] },
+        ci: 'none',
+      },
+      appendOnly: [],
+    };
+    writeFileSync(join(worktree, DELIVERY_TARGET), JSON.stringify(rewritten));
+    mkdirSync(join(worktree, 'steps/step'), { recursive: true });
+    writeFileSync(join(worktree, 'steps/step/record.json'), STEP_RECORD);
+    fixtureGit(worktree, 'add', '--all');
+    fixtureGit(worktree, 'commit', '--quiet', '--message', 'a step that rewrites the target description');
+    for (const checkout of [copy, worktree]) {
+      symlinkSync(join(ROOT, 'node_modules'), join(checkout, 'node_modules'));
+      symlinkSync(join(ROOT, 'packages'), join(checkout, 'packages'));
+    }
+    const home = scratch(this, 'launcher form home');
+    launcher(this).inherited = { HOME: home };
+    this.state['launcherForm'] = { launcher: copy, worktree, bare, witness } satisfies LauncherForm;
+  },
+);
+
+When(
+  'the delivery of {string} is started in that worktree in the launcher form, by the entry and the npm prefix of the launcher',
+  function (name: string) {
+    const { launcher: from, worktree } = launcherForm(this);
+    start(
+      this,
+      join(from, 'aos'),
+      ['--', 'npm', '--prefix', from, 'run', 'deliver', '--', name],
+      worktree,
+      '',
+      180_000,
+    );
+  },
+);
+
+When(
+  'the delivery of {string} is started in that worktree by its own entry, the worktree its own launcher',
+  function (name: string) {
+    const { worktree } = launcherForm(this);
+    start(this, join(worktree, 'aos'), ['--', 'npm', 'run', 'deliver', '--', name], worktree, '', 180_000);
+  },
+);
+
+Then('that delivery stopped at {string} because {string}', function (phase: string, reason: string) {
+  const outcome = result(this);
+  assert.equal(outcome.status, 1, outcome.stderr);
+  assert.ok(outcome.stderr.includes(`stopped at ${phase}: ${reason}\n`), outcome.stderr);
+});
+
+Then('the gate that the delivered commit chose {}', function (ran: string) {
+  assert.ok(ran === 'has run on the host' || ran === 'has not run', ran);
+  assert.equal(existsSync(launcherForm(this).witness), ran === 'has run on the host');
+});
+
+Then('the remote of that delivery holds no branch but its destination', function () {
+  const branches = fixtureGit(launcherForm(this).bare, 'for-each-ref', '--format=%(refname)', 'refs/heads');
+  assert.equal(branches, 'refs/heads/main\n');
+});
+
 // The import check of the admission sources.
 
 const SOURCES = join(ROOT, 'tools/runtime/src');

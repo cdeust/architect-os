@@ -505,6 +505,12 @@ Given('the delivery setting {string} is the text {string}', function (key: strin
   setting(this, key, value);
 });
 
+Then('the entry of the delivery says it required the checks {string} of the step', function (names: string) {
+  const entry = result(this);
+  assert.ok('checks' in entry);
+  assert.deepEqual(entry.checks, names.split(', '));
+});
+
 Then('the delivery outcome is {string}', function (outcome: string) {
   assert.equal(result(this).outcome, outcome);
 });

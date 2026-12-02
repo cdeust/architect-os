@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ciState } from '../../src/domain/ci.js';
 import type { CiRequirement, Target } from '../../src/domain/target.js';
-import { parseTarget } from '../../src/infrastructure/target-schema.js';
+import { parseDeliveryTarget } from '@architect-os/sandbox/delivery-target';
+import { parseLauncherDeliveryTarget } from '@architect-os/sandbox/launcher-delivery-target';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 
-type Parsed = ReturnType<typeof parseTarget>;
+type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
 
 interface Scene {
   raw: Record<string, unknown>;
@@ -93,23 +94,23 @@ Given(
 
 // Parsed as the description the commit of the launcher records, unless the scenario says it was read on the host.
 When('the target description is parsed', function () {
-  scene(this).parsed = parseTarget(scene(this).raw, 'launcher');
+  scene(this).parsed = parseLauncherDeliveryTarget(scene(this).raw);
 });
 
 When('the target description is parsed as a description read on the host', function () {
-  scene(this).parsed = parseTarget(scene(this).raw, 'host');
+  scene(this).parsed = parseDeliveryTarget(scene(this).raw);
 });
 
 When('the committed target description is loaded', function () {
   const text = readFileSync(COMMITTED_TARGET, 'utf8');
   this.state['targetDescription'] = { raw: JSON.parse(text) as Record<string, unknown> } satisfies Scene;
-  scene(this).parsed = parseTarget(scene(this).raw, 'launcher');
+  scene(this).parsed = parseLauncherDeliveryTarget(scene(this).raw);
 });
 
 When('the committed example of a third-party target description is loaded, as read on the host', function () {
   const text = readFileSync(EXAMPLE, 'utf8');
   this.state['targetDescription'] = { raw: JSON.parse(text) as Record<string, unknown> } satisfies Scene;
-  scene(this).parsed = parseTarget(scene(this).raw, 'host');
+  scene(this).parsed = parseDeliveryTarget(scene(this).raw);
 });
 
 Then('the target description is accepted', function () {

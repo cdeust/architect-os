@@ -1,4 +1,4 @@
-Feature: The description of a delivery target (packages/sandbox/src/delivery-target.ts): its schema, and every broken copy
+Feature: The description of a delivery target (packages/sandbox/src/launcher-delivery-target.ts): its schema, its two readings, and every broken copy
   What a delivery to one repository is told: the repository and its destination, the names of its branches, the gate
   and the continuous integration it requires, its append-only files. How the command works on the host, whatever the
   target, is another file (tools/deliver/deliver.json, tools/deliver/features/config.feature). The description of this
@@ -7,7 +7,11 @@ Feature: The description of a delivery target (packages/sandbox/src/delivery-tar
   Each requirement of a delivery is written: the checks of the Step, the gate, the continuous integration. One the
   description does not make is "none", never a key left out. A gate command is a program the delivery runs on the host,
   outside any sandbox, in a tree a session wrote: only a description the commit of the launcher records may declare
-  one, and a description an operator wrote on the host that does is refused, TARGET_GATE_OUTSIDE_LAUNCHER.
+  one. The schema has two readings, each its own entry point: the one of the launcher, which the reader of the
+  launcher's object store alone imports in production (features/arch/guard.feature holds the rule), and the one of a
+  description an operator wrote on the host (packages/sandbox/src/delivery-target.ts), whose schema holds no gate:
+  whatever is written there but "none" is refused, TARGET_GATE_OUTSIDE_LAUNCHER. Unless a scenario says the description
+  is read on the host, it is parsed as the launcher's.
 
   Rule: the base form is accepted
 
@@ -490,27 +494,58 @@ Feature: The description of a delivery target (packages/sandbox/src/delivery-tar
         | {"requires":{"step":null}}     | $.requires.step    |
         | {"requires":{"step":"none"}}   | $.requires.step    |
 
-  Rule: only a description the commit of the launcher records declares a gate command
+  Rule: only the reading of the launcher yields a description that declares a gate command
 
     Scenario: a description read on the host that declares a gate command is refused, by a named code
       Given a delivery target of the base form
       When the delivery target is parsed as a description read on the host
-      Then the delivery target is refused with the reason "$.requires.gate TARGET_GATE_OUTSIDE_LAUNCHER: only a description the launcher commits declares a gate command"
+      Then the delivery target is refused with the reason '$.requires.gate TARGET_GATE_OUTSIDE_LAUNCHER: a description read on the host writes "none" for its gate; only the description the launcher commits declares a gate command'
 
-    Scenario: the same description, recorded by the commit of the launcher, is accepted
+    Scenario: the same description, recorded by the commit of the launcher, is accepted with its gate
       Given a delivery target of the base form
       When the delivery target is parsed
-      Then the delivery target is accepted
+      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
 
-    Scenario: a description read on the host that declares no gate is accepted
+    Scenario: a description read on the host that writes none for its gate is accepted, and requires no gate
       Given a delivery target of the base form
       And the delivery target field "requires.gate" is set to '"none"'
       And the delivery target field "appendOnly" is set to '[]'
       When the delivery target is parsed as a description read on the host
-      Then the delivery target is accepted
+      Then the parsed delivery target requires '{"step":{"checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
 
-    Scenario: a description read on the host that the schema refuses is refused by the schema, whatever its gate
+    Scenario Outline: on the host, whatever the gate holds but none is refused by the same code: <value>
       Given a delivery target of the base form
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "requires.gate" is set to '<value>'
+      When the delivery target is parsed as a description read on the host
+      Then the delivery target is refused with a reason holding "$.requires.gate TARGET_GATE_OUTSIDE_LAUNCHER"
+
+      Examples:
+        | value                          |
+        | {"command":["sh","-c","x"]}    |
+        | {"command":[]}                 |
+        | {}                             |
+        | "None"                         |
+        | null                           |
+        | ["npm","run","gate"]           |
+
+    Scenario: on the host, a gate left out is refused by the same code: a requirement is never silent
+      Given a delivery target of the base form
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "requires.gate" is removed
+      When the delivery target is parsed as a description read on the host
+      Then the delivery target is refused with a reason holding "$.requires.gate TARGET_GATE_OUTSIDE_LAUNCHER"
+
+    Scenario: a description read on the host is held by the rest of the schema like any other
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
       And the delivery target field "remote" is set to '"or..gin"'
       When the delivery target is parsed as a description read on the host
       Then the delivery target is refused with the reason "$.remote a name holds no .."
+
+    Scenario: on the host, append-only paths are refused: no gate names their base
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      When the delivery target is parsed as a description read on the host
+      Then the delivery target is refused with the reason "$.appendOnly append-only paths need the base a gate names"

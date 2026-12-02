@@ -13,7 +13,6 @@ import { launcherTarget, type Launcher } from './infrastructure/launcher-target.
 import { ProcessGate } from './infrastructure/process-gate.js';
 import { parseStepRecord } from './infrastructure/step-record.js';
 import { StreamProgress } from './infrastructure/stream-progress.js';
-import { parseTarget } from './infrastructure/target-schema.js';
 import { TimerClock } from './infrastructure/timer-clock.js';
 
 function usage(): string {
@@ -37,7 +36,10 @@ export interface DeliverDependencies {
   readonly config: string;
   /**
    * The checkout this command runs from, and the path, in it, of the description of the one target it delivers: the
-   * repository of that checkout (journal §152).
+   * repository of that checkout (journal §152). It is the checkout that holds this file: started as
+   * `"$LAUNCHER/aos" -- npm --prefix "$LAUNCHER" run deliver`, the launcher apart from the worktree to deliver; typed
+   * in that worktree, the worktree itself, whose commit then gives both this code and the description. Nothing here
+   * can tell the two apart for the second: the boundary is which checkout starts the command.
    */
   readonly launcher: Launcher;
 }
@@ -114,7 +116,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
   const host = { names: config.environment, env };
   try {
     // Read inside the `try`: a git that cannot be run says so like a port that throws.
-    const described = launcherTarget(deps.launcher, worktree, deps.git, host, parseTarget);
+    const described = launcherTarget(deps.launcher, worktree, deps.git, host);
     if (!described.ok) return refuse(described.reason);
     const { target } = described;
     // Built inside the `try`: an adapter that refuses what it is given says so like a port that throws.
