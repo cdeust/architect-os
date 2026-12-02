@@ -1296,10 +1296,9 @@ export function specimensCommitted(root = PKG): boolean {
     // aucun dépôt imbriqué (`--ignore-submodules=all` sur la ligne de commande, comme chaque `status` de l'hôte, qu'un
     // `.gitmodules` de l'arbre ne change pas) : un sous-module enregistré est refusé par la lecture du commit, qui ne
     // lit que des fichiers ordinaires, et un dépôt imbriqué non suivi reste visible ici comme non suivi.
-    // `--no-optional-locks` (`git help git`), que cet appelant pose pour lui-même : un `status` réécrit sinon l'index
-    // dès qu'un fichier suivi a changé de date sans changer d'octets (journal §151).
+    // Les options fermées (`git-closed.json`) portent `--no-optional-locks` : `status` ne réécrit pas l'index du lanceur.
     const status = ['status', '--porcelain', '--ignored=matching', '--ignore-submodules=all'];
-    return git(root, ['--no-optional-locks', ...status, '--', 'specimens']) === '';
+    return git(root, [...status, '--', 'specimens']) === '';
   } catch {
     return false;
   }

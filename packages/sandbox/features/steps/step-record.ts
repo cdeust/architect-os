@@ -407,6 +407,22 @@ Then('the step dependencies fingerprint the worktree', function () {
     tree: git(root, 'rev-parse', 'HEAD^{tree}'),
     clean: true,
   });
+  // Read-only by default (no objects written on a dirty tree); writeObjects=true persists the tree for pass-commit.
+  const objects = git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'objects');
+  const snapshotObjects = () => readdirSync(objects, { recursive: true }).map(String).sort();
+  const probe = join(root, 'probe-untracked.txt');
+  writeFileSync(probe, 'dirty probe\n');
+  try {
+    const before = snapshotObjects();
+    const readOnly = deps(this).fingerprint();
+    assert.equal(readOnly.clean, false);
+    assert.deepEqual(snapshotObjects(), before);
+    const persisted = deps(this).fingerprint(true);
+    assert.deepEqual(persisted, readOnly);
+    assert.equal(git(root, 'cat-file', '-t', persisted.tree), 'tree');
+  } finally {
+    rmSync(probe, { force: true });
+  }
 });
 
 Then('the step dependencies give the branch {string} of the worktree at its head', function (branch: string) {

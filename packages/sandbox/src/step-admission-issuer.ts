@@ -370,9 +370,9 @@ function verifiedStep(
 /**
  * La preuve de spécimens que l'émetteur dérive pour cette étape : celle à laquelle `issueStepAdmission` compare le
  * fichier de l'opérateur, par la même fonction (`verifiedStep`), et que le reçu portera. Pour que l'opérateur la lise et
- * la garde : rien n'est scellé, aucun reçu n'est écrit, le répertoire d'autorité n'est ni lu ni créé. L'empreinte de
- * l'arbre est celle de l'émission : sur un arbre qui n'est pas propre, elle range des objets dans le magasin du dépôt
- * cible avant le refus. Lève un `AdmissionRefusal` nommé au premier écart, sans preuve partielle.
+ * la garde : rien n'est scellé, aucun reçu n'est écrit, le répertoire d'autorité n'est ni lu ni créé, et l'empreinte de
+ * l'arbre travaille dans un dossier d'objets jetable sans rien écrire dans le dépôt cible, même sur un arbre sale. Lève
+ * un `AdmissionRefusal` nommé au premier écart, sans preuve partielle.
  */
 export function proveStepSpecimens(
   request: ProofRequest,
