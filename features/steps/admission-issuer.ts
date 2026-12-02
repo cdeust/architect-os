@@ -19,6 +19,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -41,6 +42,7 @@ import { parseStepFile } from '../../packages/sandbox/src/step-file.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
 import { fingerprintTree } from '../../packages/sandbox/src/tree-fingerprint.js';
 import {
+  evidenceFor,
   heldSpecimens,
   provenProof,
   writeHeldSpecimens,
@@ -285,10 +287,23 @@ interface ProofRun extends AdmitRun {
 }
 
 /**
+ * The launcher checkout is left so that a `git status` free to write would rewrite its index: a tracked file of
+ * `specimens/` carries a date the index has not recorded, on the bytes it has. The byte comparison of the launcher then
+ * tells a commit check that writes from one that does not.
+ */
+function unrecordedDate(world: ArchitectWorld): void {
+  const { sandbox } = world.state['launcher'] as Launcher;
+  const tracked = join(sandbox, 'specimens', 'specimens.json');
+  const later = new Date('2030-01-01T00:00:00Z');
+  if (existsSync(tracked)) utimesSync(tracked, later, later);
+}
+
+/**
  * `npm run admit -- proof` for the materialized Plan, the inputs of an admission without the operator's file, between
  * two readings of everything it could have written.
  */
 function prove(world: ArchitectWorld): ProofRun {
+  unrecordedDate(world);
   const before = writable(world);
   const run = runEntry(world, (plan, _specimens, folder, worktree) => ['proof', ...plan, folder, worktree]);
   return { ...run, before, after: writable(world) };
@@ -323,7 +338,7 @@ Then(
 );
 
 Then(
-  'npm run admit proof made no authority directory and left the home, the launcher checkout, the repository of the worktree, the Step folder and the Plan sources as they were',
+  'npm run admit proof made no authority directory and left every byte of the home, the launcher checkout, the repository of the clean worktree, the Step folder and the Plan sources as it was',
   function (this: ArchitectWorld) {
     const { before, after, home, worktree } = this.state['proofRun'] as ProofRun;
     assert.deepEqual(after, before);
@@ -331,6 +346,78 @@ Then(
     assert.equal(existsSync(join(home, '.config')), false);
     // Read after the comparison: the fingerprint of the scenario is a git of its own.
     assert.equal(fingerprintTree(worktree).clean, true);
+  },
+);
+
+/** The path, under a git directory, of the loose object that holds these bytes as a blob (SHA-1 object format). */
+function looseBlob(bytes: string): string {
+  const content = Buffer.from(bytes);
+  const id = createHash('sha1')
+    .update(Buffer.concat([Buffer.from(`blob ${content.length}\0`), content]))
+    .digest('hex');
+  return join('objects', id.slice(0, 2), id.slice(2));
+}
+
+/** The object store of the repository of the worktree, and everything else under it: refs, indexes, working files. */
+function splitObjects(repository: Record<string, string>) {
+  const store = join('repo', '.git', 'objects') + '/';
+  const objects: Record<string, string> = {};
+  const rest: Record<string, string> = {};
+  for (const [path, bytes] of Object.entries(repository))
+    (path.startsWith(store) ? objects : rest)[path] = bytes;
+  return { objects, rest };
+}
+
+Given(
+  'the worktree of the Plan holds a changed tracked file and an untracked file',
+  function (this: ArchitectWorld) {
+    const { worktree } = repoOf(this);
+    const tracked = join(worktree, 'reflection', 'errors.json');
+    const changed = readFileSync(tracked, 'utf8') + '\n';
+    const untracked = 'a file git does not track\n';
+    writeFileSync(tracked, changed);
+    writeFileSync(join(worktree, 'untracked.txt'), untracked);
+    this.state['dirtyContents'] = [changed, untracked];
+  },
+);
+
+When('the host runs npm run admit proof for the materialized Plan', function (this: ArchitectWorld) {
+  this.state['proofRun'] = prove(this);
+});
+
+Then(
+  'npm run admit proof refuses with {string}, prints no proof, and leaves every byte of the home, the launcher checkout, the Step folder, the Plan sources and of the refs, indexes and working files of the target as it was',
+  function (this: ArchitectWorld, code: string) {
+    const run = this.state['proofRun'] as ProofRun;
+    assert.deepEqual(
+      { code: run.code, out: run.out, err: run.err },
+      { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+    );
+    const { repository: repositoryBefore, ...before } = run.before;
+    const { repository: repositoryAfter, ...after } = run.after;
+    assert.deepEqual(after, before);
+    assert.deepEqual(after.home, {});
+    assert.deepEqual(splitObjects(repositoryAfter).rest, splitObjects(repositoryBefore).rest);
+  },
+);
+
+Then(
+  'the object store of the target has grown by what the shared fingerprint stored before the refusal: the two contents and their two trees, no object removed nor changed',
+  function (this: ArchitectWorld) {
+    const run = this.state['proofRun'] as ProofRun;
+    const before = splitObjects(run.before.repository).objects;
+    const after = splitObjects(run.after.repository).objects;
+    // Every object the store held is still there, byte for byte.
+    for (const [path, bytes] of Object.entries(before)) assert.equal(after[path], bytes, path);
+    const added = Object.keys(after).filter((path) => !(path in before) && !path.endsWith('/'));
+    const contents = this.state['dirtyContents'] as string[];
+    for (const content of contents)
+      assert.ok(
+        added.includes(join('repo', '.git', looseBlob(content))),
+        'a changed content is not in the store',
+      );
+    // The changed file, the untracked file, the tree of the folder of the first and the tree of the root.
+    assert.equal(added.length, 4, added.join(' '));
   },
 );
 
@@ -350,6 +437,37 @@ When(
     const receipt = JSON.parse(readFileSync(issued.path, 'utf8')) as { payload: { specimens: unknown } };
     assert.equal(JSON.stringify(receipt.payload.specimens) + '\n', saved);
     this.state['issuedAdmission'] = { worktree, folder, ...issued } satisfies Issued;
+  },
+);
+
+When(
+  'the launcher checkout then commits a fourth held replay of the build specimen, on the same hashes',
+  function (this: ArchitectWorld) {
+    const { checkout, sandbox } = this.state['launcher'] as Launcher;
+    const model = this.state['buildModel'] as string;
+    const held = heldBuild(this);
+    const specimen = held.specimens().find(({ id }) => id === 'build-anchor')!;
+    // One replay more of the same specimen for the same model, with a date and evidence of its own.
+    const { text, record } = evidenceFor(specimen, model, 'rHeld04');
+    const replayedAt = '2026-11-26T12:00:00.000Z';
+    const evidence = JSON.stringify({ ...JSON.parse(text), replayedAt });
+    held.files.set(`evidence/rHeld04.build-anchor.${model}.json`, evidence);
+    const line = {
+      ...record,
+      replayedAt,
+      evidence_sha256: createHash('sha256').update(evidence).digest('hex'),
+    };
+    held.files.set('results.jsonl', held.files.get('results.jsonl')! + JSON.stringify(line) + '\n');
+    writeHeldSpecimens(held, sandbox);
+    commitLauncher(checkout, 'hold a fourth replay of the build specimen');
+    assert.equal(
+      held.files
+        .get('results.jsonl')!
+        .trim()
+        .split('\n')
+        .filter((text) => text.includes('"build-anchor"')).length,
+      4,
+    );
   },
 );
 
@@ -454,6 +572,11 @@ const ATTACKS: Record<string, (world: ArchitectWorld, launcher: Launcher) => unk
   'held replays written on disk right after the commit check': (world, launcher) => {
     const held = dropHeldResults(launcher);
     const sandbox = launcher.sandbox;
+    // What the attacker itself writes in the launcher checkout while the entry runs: the entry did not write it.
+    world.state['attackSwap'] = {
+      path: join('packages', 'sandbox', 'specimens', 'results.jsonl'),
+      text: held,
+    };
     world.state['hostOverride'] = {
       specimensCommitted: () => {
         const committed = specimensCommitted(sandbox);
@@ -526,7 +649,7 @@ When(
 );
 
 Then(
-  'npm run admit proof refuses with {string}, prints no proof and writes nothing',
+  'npm run admit proof refuses with {string}, prints no proof, and leaves every byte of the home, the launcher checkout, the repository of the clean worktree, the Step folder and the Plan sources as it was',
   function (this: ArchitectWorld, code: string) {
     const run = this.state['proofRun'] as ProofRun;
     assert.deepEqual(
@@ -534,10 +657,12 @@ Then(
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
     assert.deepEqual(run.after.home, {});
-    // The launcher checkout is what the attack made of it; nothing else moved.
-    const { launcher: _before, ...before } = run.before;
-    const { launcher: _after, ...after } = run.after;
-    assert.deepEqual(after, before);
+    // The launcher checkout included, its index too; the one file an attacker swapped during the run holds its swap.
+    const swap = this.state['attackSwap'] as { path: string; text: string } | undefined;
+    const launcher = swap
+      ? { ...run.before.launcher, [swap.path]: createHash('sha256').update(swap.text).digest('hex') }
+      : run.before.launcher;
+    assert.deepEqual(run.after, { ...run.before, launcher });
   },
 );
 

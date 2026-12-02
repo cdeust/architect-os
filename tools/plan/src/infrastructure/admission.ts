@@ -17,8 +17,8 @@ export type Issue = (request: AdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu étroit d'un spécimen de construction, par son identifiant. */
 export type IssueSpecimen = (specimen: string) => IssuedAdmission;
 /**
- * La preuve de spécimens que l'émetteur dérive pour une étape, dans la forme du reçu : une lecture, rien n'est émis ni
- * écrit (`npm run admit -- proof`, journal §151).
+ * La preuve de spécimens que l'émetteur dérive pour une étape, celle que le reçu portera : aucun reçu n'est émis, aucun
+ * répertoire d'autorité n'est lu ni créé (`npm run admit -- proof`, journal §151).
  */
 export type Prove = (request: ProofRequest) => ReturnType<typeof proveStepSpecimens>;
 

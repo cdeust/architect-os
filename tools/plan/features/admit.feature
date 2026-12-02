@@ -2,7 +2,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
   The issuing entry (journal, §125) re-derives the manifest from the three sources, requires a reviewed Plan, the
   operator's decision on that exact preview and a specimen proof, keeps the Step folder outside every checkout, then
   hands the evidence to the issuer of the sandbox package, which verifies the folder, the tree, the launcher and the
-  specimens before writing anything. The proof form (journal, §151) takes the same inputs without the operator's
+  specimens before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
   specimens file, goes through the same refusals, and prints the proof the issuer derives, which is that file: it asks
   the issuer for no receipt.
 

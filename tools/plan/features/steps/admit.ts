@@ -67,7 +67,7 @@ const admission = (world: World): Admission => {
 /** Every call the entry made to an issuer, whatever it asked for. */
 const calls = (state: Admission) => state.requests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),

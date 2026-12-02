@@ -4,8 +4,9 @@ Feature: The production issuer writes a Step admission receipt only for what it 
   file in the host authority directory, never another, and Step revalidates it. The specimen proof is derived from the
   committed replays of the launcher that the specimen check holds, and the operator's file must agree with it (journal,
   §140). The same issuer writes the narrow receipt of the build specimen, which only that replay accepts. It also gives
-  that derived proof to read, by the derivation of the receipt and without writing anything (journal, §151): read,
-  saved and declared, it is the operator's file the issuer accepts, until the replays of the launcher change.
+  that derived proof to read, by the derivation of the receipt, sealing nothing and asking for no authority directory
+  (journal, §151): read, saved and declared, it is the operator's file the issuer accepts, until the derived proof
+  differs from it.
 
   Scenario: The issued receipt is private, new, and admitted by the Step authority reader and checker
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -30,7 +31,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a Step that invents fresh inputs                             |
       | reviews by their drafters' provider                          |
 
-  Scenario: The proof the issuer gives to read is the one it derives, in the form of the receipt, and reading it writes nothing
+  Scenario: The proof the issuer gives to read is the one it derives, in the form of the receipt, and reading it asks for no authority directory
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host reads the specimen proof of the Step
     Then the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt
@@ -70,7 +71,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a missing build specimen |
       | a failed replay          |
 
-  Scenario: A proof read before the held replays of the launcher changed is refused as the operator's file
+  Scenario: A proof read before a second specimen was held for the build role is refused as the operator's file
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host reads the specimen proof of the Step
     And the operator declares the proof read, saved as JSON and read back
@@ -95,7 +96,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | an authority of another owner         |
       | no user identity                      |
 
-  Scenario Outline: Every refusal of the proof is named, gives no proof and writes nothing: <change>
+  Scenario Outline: Every refusal of the proof is named, gives no proof and makes no authority directory: <change>
     Given an approved Step folder for a clean linked worktree with measured specimens
     And the issuance is changed by "<change>"
     When the host reads the specimen proof of the Step
@@ -262,7 +263,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a changed submodule under the specimens      | yes       |
       | an untracked repository under the specimens  | no        |
 
-  Scenario: Asking whether the specimens are committed rewrites nothing of the launcher checkout, not even its index
+  Scenario: Asking whether the specimens are committed does not rewrite the index of the launcher checkout
     Given a launcher checkout whose specimens are committed
     When the launcher checkout has "a results file touched, its bytes kept"
     Then its specimens are committed: "yes"

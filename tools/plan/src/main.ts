@@ -78,7 +78,7 @@ export function runPlan(proc: PlanProcess): number {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>';
+  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
 
 /** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
 function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
@@ -121,7 +121,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
 
 /**
  * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
- * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et rien d'émis ni d'écrit.
+ * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
  */
 function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
   const [define, proposal, policy, decision, folder, worktree] = args as [
@@ -139,9 +139,9 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
 /**
  * `npm run admit` : émet le reçu d'admission d'une étape après avoir vérifié ce qu'il atteste (journal, §125), ou, par
  * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140), ou, par `admit proof`,
- * imprime sans rien écrire la preuve de spécimens à laquelle l'émission compare le fichier de l'opérateur (journal,
+ * imprime, sans émettre de reçu, la preuve de spécimens à laquelle l'émission compare le fichier de l'opérateur (journal,
  * §151) : sa sortie standard, gardée dans un fichier, est ce fichier. Le premier mot choisit la forme : un Define nommé
- * `proof` s'écrit `./proof`. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis,
+ * `proof` s'écrit `./proof`, et l'usage le dit. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis,
  * ou preuve imprimée), 2 (refus nommé, rien sur la sortie standard), 3 (erreur inattendue, rien n'est attesté).
  */
 export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers): number {
