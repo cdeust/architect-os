@@ -80,7 +80,7 @@ Feature: the gate reads its own repository, whatever the environment it was star
 
     Scenario: the call is started with the attributes of the empty tree, no file monitor, no hook and no descent into a nested repository, before the subcommand
       When the gate asks its git for the head
-      Then the fake git of the gate was started once as "--no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null -c core.quotePath=false rev-list --parents -n 1 HEAD"
+      Then the fake git of the gate was started once as "--no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null -c core.quotePath=false rev-list --parents -n 1 HEAD"
 
   Rule: the gate reads a repository that names a program as its file monitor without that program running
 

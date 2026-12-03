@@ -1,11 +1,13 @@
 // L'empreinte de l'arbre d'un worktree (docs/design/orchestration-fable-5-2.md, §14, « L'empreinte de l'arbre ») :
 // le commit de `HEAD`, l'arbre git du répertoire de travail entier, et si cet arbre est celui du commit. Git est lancé
 // par un argv, jamais par un shell ; l'index du worktree n'est jamais touché : l'arbre se calcule dans un index
-// temporaire.
+// temporaire, et en lecture seule (`fingerprintTree`) dans un dossier d'objets jetable (le vrai magasin en alternative),
+// de sorte que rien n'est écrit dans le dépôt cible. `writeTreeFingerprint` écrit dans le vrai magasin pour le commit
+// d'une passe (`pass-commit.ts`), qui relit et commite cet arbre.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { containsGitlink, visibleNestedMarker } from './git-worktree.js';
 
@@ -74,13 +76,34 @@ function gitHash(
   return printed;
 }
 
-/** L'empreinte de l'arbre de `worktree` ; chaque appel git est borné à `timeoutMs`. */
-export function fingerprintTree(worktree: string, timeoutMs = 60_000): TreeFingerprint {
+/**
+ * Un magasin d'objets jetable sous `folder`, avec le vrai magasin du dépôt en alternative : git lit les objets du dépôt
+ * et n'y écrit ni n'y redate rien, même sur un arbre sale.
+ */
+function throwawayObjects(
+  worktree: string,
+  folder: string,
+  host: Readonly<Record<string, string>>,
+  timeoutMs: number,
+): Record<string, string> {
+  const store = resolve(
+    worktree,
+    git(worktree, ['rev-parse', '--git-path', 'objects'], host, timeoutMs).toString('utf8').trim(),
+  );
+  const objects = join(folder, 'objects');
+  mkdirSync(objects);
+  return { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: store };
+}
+
+function computeFingerprint(worktree: string, timeoutMs: number, writeObjects: boolean): TreeFingerprint {
   const host = machineIndependentGitEnvironment();
   const commit = gitHash(worktree, ['rev-parse', 'HEAD'], host, timeoutMs);
   const folder = mkdtempSync(join(tmpdir(), 'aos-tree-'));
   try {
-    const env = machineIndependentGitEnvironment({ GIT_INDEX_FILE: join(folder, 'index') });
+    const env = machineIndependentGitEnvironment({
+      GIT_INDEX_FILE: join(folder, 'index'),
+      ...(writeObjects ? {} : throwawayObjects(worktree, folder, host, timeoutMs)),
+    });
     // L'index temporaire part de celui du commit : dans un index vide, `add -A` écarterait un fichier suivi qu'une
     // règle d'exclusion nomme, et un arbre propre ne serait pas celui de son commit.
     git(worktree, ['read-tree', 'HEAD'], env, timeoutMs);
@@ -105,4 +128,20 @@ export function fingerprintTree(worktree: string, timeoutMs = 60_000): TreeFinge
   } finally {
     rmSync(folder, { recursive: true });
   }
+}
+
+/**
+ * L'empreinte en lecture seule de l'arbre de `worktree` ; chaque appel git est borné à `timeoutMs`. Aucun objet n'est
+ * écrit dans le magasin du dépôt.
+ */
+export function fingerprintTree(worktree: string, timeoutMs = 60_000): TreeFingerprint {
+  return computeFingerprint(worktree, timeoutMs, false);
+}
+
+/**
+ * L'empreinte de l'arbre de `worktree`, ses objets écrits dans le magasin du dépôt : pour le commit d'une passe
+ * (`pass-commit.ts`), qui relit et commite cet arbre.
+ */
+export function writeTreeFingerprint(worktree: string, timeoutMs = 60_000): TreeFingerprint {
+  return computeFingerprint(worktree, timeoutMs, true);
 }

@@ -1,4 +1,4 @@
-## 155. Corps de pull request pour un lecteur externe et boucle complète hors ligne (3 décembre 2026)
+## 156. Corps de pull request pour un lecteur externe et boucle complète hors ligne (3 décembre 2026)
 
 **D'où cela vient.** Troisième et dernière pull request de la conception D4 (§152, §154). La deuxième avait lié l'identité de la cible dans le reçu d'admission et imposé les six contrôles de la phase 1 avant tout push. Il restait à rendre le corps de la pull request compréhensible par un mainteneur externe qui ne connaît pas Architect OS (§2.8 de la conception) et à prouver toute la boucle hors ligne sur un dépôt tiers (Define, Plan, admission avec cible, Step avec sessions scriptées et Deliver vers un dépôt nu local et un client de forge scripté).
 

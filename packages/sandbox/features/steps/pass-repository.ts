@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import type { PassRepository } from '../../src/pass-commit.js';
 import { gitPassRepository } from '../../src/pass-repository.js';
-import { fingerprintTree, type TreeFingerprint } from '../../src/tree-fingerprint.js';
+import { writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
@@ -70,7 +70,7 @@ function gitDriver(directory: string): Driver {
     },
     remove: (path) => rmSync(join(directory, path)),
     detach: () => void fixtureGit(directory, 'checkout', '-q', '--detach'),
-    snapshot: () => fingerprintTree(directory),
+    snapshot: () => writeTreeFingerprint(directory),
     describe(commit) {
       // Not trimmed: a root commit prints an empty first line, its parents.
       const [parents, tree, seconds] = gitInFixture(directory, [
