@@ -55,7 +55,13 @@ def read_static_diagram(path):
 root = read_static_diagram(Path(sys.argv[1]))
 check_typography(root)
 for overview in sys.argv[2:]:
-    read_static_diagram(Path(overview))
+    drawing = read_static_diagram(Path(overview))
+    check_typography(drawing)
+    # A dashed blue note says what is still to prove: the group that holds it carries its own next badge.
+    for group in drawing.iter(f"{{{ns['s']}}}g"):
+        if any("stroke-dasharray" in rect.attrib for rect in group.findall("s:rect", ns)):
+            badges = [node.text for node in group.findall("s:text[@data-type-role='badge']", ns)]
+            assert "next" in badges, f"{overview}: dashed note without its next badge"
 
 # The first view traces calls. Only the isolation view draws the host and its two runtimes.
 gateway = root.find("s:g[@id='gateway-call']", ns)

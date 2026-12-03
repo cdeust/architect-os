@@ -670,20 +670,20 @@
   <text x="294" y="5062.5" data-type-role="brick-text" font-size="17" fill="#57606a">proves is removed</text>
   <rect x="453" y="4948.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="485" y="4966.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="540" y="4940.5" width="300" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <rect x="540" y="4940.5" width="310" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
   <text x="552" y="4970.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">3 · Independent review</text>
   <text x="552" y="4996.5" data-type-role="brick-text" font-size="17" fill="#57606a">a fresh session reads the change</text>
   <text x="552" y="5018.5" data-type-role="brick-text" font-size="17" fill="#57606a">against the design and cannot</text>
   <text x="552" y="5040.5" data-type-role="brick-text" font-size="17" fill="#57606a">write: a verdict, and what it could</text>
   <text x="552" y="5062.5" data-type-role="brick-text" font-size="17" fill="#57606a">not check</text>
-  <rect x="773" y="4948.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="805" y="4966.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-  <rect x="853" y="4940.5" width="265" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
-  <text x="865" y="4970.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">4 · Fresh inputs</text>
-  <text x="865" y="4996.5" data-type-role="brick-text" font-size="17" fill="#57606a">a fresh session invents inputs</text>
-  <text x="865" y="5018.5" data-type-role="brick-text" font-size="17" fill="#57606a">the scenarios do not use;</text>
-  <text x="865" y="5040.5" data-type-role="brick-text" font-size="17" fill="#57606a">by hand, and now also a</text>
-  <text x="865" y="5062.5" data-type-role="brick-text" font-size="17" fill="#57606a">Step phase (section 2)</text>
+  <rect x="776" y="4948.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="808" y="4966.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
+  <rect x="863" y="4940.5" width="255" height="136" rx="6" fill="#ffffff" stroke="#bf8700"/>
+  <text x="875" y="4970.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">4 · Fresh inputs</text>
+  <text x="875" y="4996.5" data-type-role="brick-text" font-size="17" fill="#57606a">a fresh session invents inputs</text>
+  <text x="875" y="5018.5" data-type-role="brick-text" font-size="17" fill="#57606a">the scenarios do not use;</text>
+  <text x="875" y="5040.5" data-type-role="brick-text" font-size="17" fill="#57606a">by hand, and now also a</text>
+  <text x="875" y="5062.5" data-type-role="brick-text" font-size="17" fill="#57606a">Step phase (section 2)</text>
   <rect x="1044" y="4948.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="1076" y="4966.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
   <rect x="1131" y="4940.5" width="245" height="136" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
@@ -700,17 +700,17 @@
   <rect x="282" y="5084.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
   <text x="404.5" y="5105.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">none of 891 mutants</text>
   <text x="404.5" y="5127.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">survived at the gate</text>
-  <rect x="540" y="5084.5" width="300" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="690" y="5105.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">5 reviews; 2 defects in a resume</text>
-  <rect x="853" y="5084.5" width="265" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="985.5" y="5105.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">not applied; on the next, 3</text>
-  <text x="985.5" y="5127.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">defects (§99)</text>
+  <rect x="540" y="5084.5" width="310" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="695" y="5105.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">5 reviews; 2 defects in a resume</text>
+  <rect x="863" y="5084.5" width="255" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="990.5" y="5105.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">not applied; on the next, 3</text>
+  <text x="990.5" y="5127.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#cf222e" text-anchor="middle">defects (§99)</text>
   <rect x="1131" y="5084.5" width="245" height="58" rx="4" fill="#ffffff" stroke="#d0d7de"/>
   <text x="1253.5" y="5105.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">2 answers of the forge,</text>
   <text x="1253.5" y="5127.5" data-type-role="brick-text" font-size="17" font-weight="600" fill="#1f2328" text-anchor="middle">before delivery</text>
   <line x1="404.5" y1="5142.5" x2="404.5" y2="5164.5" stroke="#cf222e" stroke-width="1.5"/>
-  <line x1="690" y1="5142.5" x2="690" y2="5164.5" stroke="#cf222e" stroke-width="1.5"/>
-  <line x1="985.5" y1="5142.5" x2="985.5" y2="5164.5" stroke="#cf222e" stroke-width="1.5"/>
+  <line x1="695" y1="5142.5" x2="695" y2="5164.5" stroke="#cf222e" stroke-width="1.5"/>
+  <line x1="990.5" y1="5142.5" x2="990.5" y2="5164.5" stroke="#cf222e" stroke-width="1.5"/>
   <line x1="1253.5" y1="5142.5" x2="1253.5" y2="5164.5" stroke="#cf222e" stroke-width="1.5"/>
   <line x1="1253.5" y1="5164.5" x2="12" y2="5164.5" stroke="#cf222e" stroke-width="1.5"/>
   <polyline points="12,5164.5 12,5030.5 24,5030.5" fill="none" stroke="#cf222e" stroke-width="1.5" marker-end="url(#r)"/>

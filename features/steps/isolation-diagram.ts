@@ -608,6 +608,36 @@ Then(
 );
 
 Then(
+  'the architecture diagram validator refuses the overview {string} broken with {string}, because {string}',
+  function (this: ArchitectWorld, overview: string, fragment: string, reason: string) {
+    const architecture = 'docs/diagrams/architecture.svg';
+    const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
+    assert.ok(overviews.includes(overview), `not a README overview: ${overview}`);
+    execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
+      cwd: ROOT,
+    });
+    const dir = mkdtempSync(join(tmpdir(), 'architecture-overview-'));
+    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const specimen = join(dir, 'overview.svg');
+    const original = readFileSync(join(ROOT, overview), 'utf8');
+    assert.equal(original.split('</svg>').length, 2, `${overview} must close its root once`);
+    writeFileSync(specimen, original.replace('</svg>', fragment + '</svg>'));
+    const others = overviews.map((path) => (path === overview ? specimen : path));
+    const run = spawnSync(
+      'python3',
+      ['-B', 'features/scripts/architecture-loop.py', architecture, ...others],
+      {
+        cwd: ROOT,
+        encoding: 'utf8',
+      },
+    );
+    assert.ifError(run.error);
+    assert.equal(run.status, 1, `${overview}: ${fragment}`);
+    assert.ok(run.stderr.includes(reason), `${overview}: expected "${reason}" in ${run.stderr}`);
+  },
+);
+
+Then(
   'the architecture diagram validator rejects each inserted fragment',
   function (table: { raw(): string[][] }) {
     const path = join(ROOT, 'docs/diagrams/architecture.svg');
