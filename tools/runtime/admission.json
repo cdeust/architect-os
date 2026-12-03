@@ -27,7 +27,7 @@
       "rootFloorBytes": "4294967296",
       "homeFloorBytes": "2147483648",
       "status": "provisional",
-      "basis": "PENDING",
+      "basis": "4 GiB on the volume of the root, 2 GiB on the volume of the home, the reserve of a hosted runner: a Claude Code cloud session is one ephemeral VM, root, rebuilt from its cached setup, that protects no interactive workstation (docs/cloud.md). Measured on 3 December 2026 in two cloud sessions: root and home on one filesystem of 270553174016 bytes with 64038387712 available before the setup and 62036746240 after the setup, the install and the sandbox scenarios; the runtime root held 337 MiB. The documentation announces about 30 GB of disk, which the workstation floor of 32 GiB would refuse; these floors leave room for it.",
       "review": "step 4: the peaks measured by repeated samples of free space during a step, a gate and two overlapping runs replace this operating choice"
     }
   },
