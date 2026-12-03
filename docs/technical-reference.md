@@ -244,7 +244,7 @@ Everything is in `baseline/`: tasks, harness, defect generator, raw data and ana
 
 [Install and verify a workstation first](../README.md#quick-start). The commands below assume that the runtime root remains exported.
 
-The runtime marker names one of `workstation`, `hosted-runner` or `server`. Use a physical path; see the [admission policy](../tools/runtime/admission.json) for each environment's storage floors and [the hosted setup](infrastructure.md) for runner provisioning.
+The runtime marker names one of `workstation`, `hosted-runner`, `server` or `cloud` (a Claude Code cloud session, [docs/cloud.md](cloud.md)). Use a physical path; see the [admission policy](../tools/runtime/admission.json) for each environment's storage floors and [the hosted setup](infrastructure.md) for runner provisioning.
 
 Use a Git checkout for repository checks and delivery. These commands run verification or, for the last command, prepare a trial branch and wait for CI. Run it only when you intend to push that trial branch:
 

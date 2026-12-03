@@ -27,6 +27,7 @@ Feature: the documents cite paths that exist
       | docs/operating.md         |
       | docs/testing.md           |
       | docs/workstation.md         |
+      | docs/cloud.md               |
       | docs/first-plan.md         |
       | docs/preview-bundle.md     |
       | docs/technical-reference.md |

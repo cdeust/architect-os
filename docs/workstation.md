@@ -46,4 +46,4 @@ This option needs a source checkout; the [preview bundle](preview-bundle.md) sto
 - **Existing directory without a valid marker:** choose a different, new runtime directory. The installer will not adopt or overwrite a preexisting unmarked directory.
 - **Not enough space:** move the runtime to a local volume with enough room and check free space in your home volume too.
 
-For a managed Linux runner, use the [hosted setup](infrastructure.md) instead of creating a workstation marker. Use a Git checkout for [Gate and Deliver](technical-reference.md#operating-and-delivery-reference).
+For a managed Linux runner, use the [hosted setup](infrastructure.md) instead of creating a workstation marker. To work from a Claude Code cloud session on claude.ai, beside this workstation, see [the cloud environment](cloud.md). Use a Git checkout for [Gate and Deliver](technical-reference.md#operating-and-delivery-reference).
