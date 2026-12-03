@@ -242,6 +242,22 @@ Feature: the image of the profiles is produced from the profile files, the hand-
       | <style>text{font-family:serif}</style>                                                                                                 | style sheet             |
       | <text data-type-role="brick-text" font-size="17">next</text>                                                                          | badge role              |
 
+  Scenario Outline: each README overview holds the declared typography: <overview>, <defect>
+    The README shows the two overviews above the architecture; the gate holds them
+    to the same scale, declared in the comment that opens each file, and each dashed
+    note to the next badge it carries.
+    Then the architecture diagram validator refuses the overview "<overview>" broken with '<fragment>', because "<reason>"
+
+    Examples:
+      | overview                            | defect                   | fragment                                                    | reason                  |
+      | docs/diagrams/setup-overview.svg    | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/setup-overview.svg    | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
+      | docs/diagrams/setup-overview.svg    | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
+      | docs/diagrams/workflow-overview.svg | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/workflow-overview.svg | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
+      | docs/diagrams/workflow-overview.svg | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
+      | docs/diagrams/workflow-overview.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+
   Scenario: the hand-drawn diagram accepts only static illustrations
     Then the architecture diagram validator rejects each inserted fragment
       | <image/>                                 |

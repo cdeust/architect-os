@@ -1,0 +1,16 @@
+## 157. S1 et S2 de Spec fusionnées, et les deux aperçus du README tenus par la porte (3 décembre 2026)
+
+**D'où cela vient.** La pull request 198 a redessiné les trois schémas du README et écrit dans `docs/diagrams/architecture.svg` que S1 et S2 de Spec sont fusionnées. Le README (« What comes next »), `docs/technical-reference.md` (le lien de planification et la ligne `next` « The first real run, end to end ») et `docs/bricks.md` disaient encore l'inverse : l'image et le texte se contredisaient. La relecture a aussi trouvé que la porte ne tenait pas la typographie des deux aperçus, que la légende de `workflow-overview.svg` montrait un badge `next` qu'aucune carte ne portait, et que sa note 03 avait perdu le « only » qui en faisait une limite.
+
+**Le fait.** Sur `cdeust/ai-architect-mcp-spec`, S1 (pull request #420) a été fusionnée sur `main` le 2 décembre 2026 à 00:16 UTC, S2 (pull request #432, « reviewed Plan surface ») le même jour à 20:15 UTC. La dernière release publiée de Spec, v0.9.0, date du 11 novembre 2026 : aucune distribution publiée ne les contient encore. Cet hôte n'a pas piloté de bundle construit depuis ce `main`. Ce qui reste, dans l'ordre : une distribution publiée qui les contient, épinglée par son SHA-256 ; un premier `npm run plan:spec` sur de vraies sessions Claude ; puis la chaîne `plan prepare` … `npm run deliver` jusqu'à une pull request ouverte sur GitHub.
+
+**Ce qui change.**
+
+1. *Le texte suit l'image.* `README.md`, `docs/technical-reference.md` (deux endroits) et `docs/bricks.md` disent la fusion, sa date, et la release épinglée qui manque encore.
+2. *`docs/diagrams/workflow-overview.svg`.* Chaque note en pointillés est dans le groupe de sa phase et porte son badge `next`, ce qui donne un sens à la légende. La note 03 dit ce qui reste (« Prove fresh inputs on live sessions ») au lieu de laisser lire un acquis. La `<desc>` redit l'état de chaque phase, dont le fait que Deliver n'a pas encore ouvert de pull request sur GitHub depuis une Step réelle.
+3. *`docs/diagrams/architecture.svg`.* La carte 3 « Independent review » s'élargit de 10 unités et la carte 4 rétrécit d'autant. Le badge `ready` de la carte 3 garde ainsi 10 unités de marge, comme ses voisines, contre 3 auparavant.
+4. *La porte tient les aperçus.* `features/scripts/architecture-loop.py` applique `check_typography` aux deux aperçus, et plus seulement la lecture statique. Elle exige aussi que chaque note en pointillés d'un aperçu soit dans un groupe qui porte son badge `next`.
+
+**Ce que les scénarios prouvent.** `features/arch/isolation-diagram.feature`, Scenario Outline « each README overview holds the declared typography » : pour chacun des deux aperçus, une copie avec une seconde famille, un statut hors du rôle `badge` ou une taille hors de l'échelle est refusée, chacune pour sa raison nommée ; une note en pointillés ajoutée à `workflow-overview.svg` sans son badge `next` est refusée aussi. Attaque jouée : la même copie cassée de `workflow-overview.svg` passe l'ancien `architecture-loop.py` (code de sortie 0) et le nouveau la refuse (« the font family belongs on the SVG root »).
+
+**Ce qui n'est pas prouvé.** Qu'aucun texte ne déborde de sa boîte se lit encore sur un rendu (`rsvg-convert -w 1400`), pas dans un scénario, comme pour l'architecture.
