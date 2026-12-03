@@ -11,6 +11,7 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       | workstation   | 1000       | 500        |
       | hosted-runner | 100        | 500        |
       | server        | 2000       | 1000       |
+      | cloud         | 300        | 200        |
     And a memory runtime filesystem where "/mnt/aos" is a directory on device 7
     And the memory runtime marker of "/mnt/aos" reads "architect-os-runtime-root/v2\nenvironment=workstation\n" on device 7
     And the memory runtime home is "/home/owner", a directory on device 8
@@ -124,6 +125,7 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
         | workstation   | 1    | 1    | 1000       | 500        | 4096       | 4096       |
         | hosted-runner | 1    | 1    | 100        | 500        | 4096       | 4096       |
         | server        | 3    | 2    | 2000       | 1000       | 12288      | 8192       |
+        | cloud         | 1    | 1    | 300        | 200        | 4096       | 4096       |
 
   Rule: the setting and the policy are checked before any disk is inspected
 
@@ -296,6 +298,8 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
         | hosted-runner | 501   | admitted               |
         | hosted-runner | 500   | RUNTIME_HOME_SPACE_LOW |
         | hosted-runner | 101   | RUNTIME_HOME_SPACE_LOW |
+        | cloud         | 301   | admitted               |
+        | cloud         | 300   | RUNTIME_ROOT_SPACE_LOW |
 
   Rule: the shared directories already there are judged before the first write
 

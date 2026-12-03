@@ -22,6 +22,13 @@
       "status": "provisional",
       "basis": "64 GiB on the volume of the root, 16 GiB on the volume of the home. A provisioning assumption of a persistent host with several sessions: twice the working-volume reserve of the workstation, and its account-volume reserve. The multiplier is an operating choice; no server observation nor measured concurrency factor stands behind it.",
       "review": "step 4: the peaks measured by repeated samples of free space during a step, a gate and two overlapping runs replace this operating choice"
+    },
+    "cloud": {
+      "rootFloorBytes": "4294967296",
+      "homeFloorBytes": "2147483648",
+      "status": "provisional",
+      "basis": "PENDING",
+      "review": "step 4: the peaks measured by repeated samples of free space during a step, a gate and two overlapping runs replace this operating choice"
     }
   },
   "outputs": {

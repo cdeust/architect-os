@@ -92,13 +92,14 @@ function policyOf(value: unknown): AdmissionPolicy {
   text(top['description'], '$.description');
   if (top['version'] !== POLICY_VERSION) throw new Offending('$.version');
   const rows = record(top['environments'], '$.environments', ENVIRONMENTS);
-  const [workstation, hostedRunner, server] = ENVIRONMENTS;
+  const [workstation, hostedRunner, server, cloud] = ENVIRONMENTS;
   return {
     version: POLICY_VERSION,
     environments: {
       [workstation]: reserve(rows[workstation], `$.environments.${workstation}`),
       [hostedRunner]: reserve(rows[hostedRunner], `$.environments.${hostedRunner}`),
       [server]: reserve(rows[server], `$.environments.${server}`),
+      [cloud]: reserve(rows[cloud], `$.environments.${cloud}`),
     },
     outputs: outputs(top['outputs']),
     retention: retention(top['retention']),

@@ -1,10 +1,10 @@
 // The admission policy, as decoded from tools/runtime/admission.json (the decoder is
-// src/infrastructure/policy-file.ts). Three named environments, each with two floors in bytes; the bound of each output
+// src/infrastructure/policy-file.ts). Four named environments, each with two floors in bytes; the bound of each output
 // channel of a session; how long what runs leave is kept.
 import type { Retention } from '#runtime/domain/retention.js';
 
 /** The environments an installer may name in the marker of a root: exactly these, no default. */
-export const ENVIRONMENTS = ['workstation', 'hosted-runner', 'server'] as const;
+export const ENVIRONMENTS = ['workstation', 'hosted-runner', 'server', 'cloud'] as const;
 export type EnvironmentName = (typeof ENVIRONMENTS)[number];
 
 /** The one policy version this code reads. */

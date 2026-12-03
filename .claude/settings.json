@@ -4,8 +4,25 @@
     "security-guidance@claude-plugins-official": true,
     "claude-security@claude-plugins-official": true
   },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/cloud-setup.sh\" session-start"
+          }
+        ]
+      }
+    ]
+  },
   "permissions": {
-    "allow": ["Bash(npm run *)", "Bash(npm test)", "Bash(npx cucumber-js *)"],
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(npm test)",
+      "Bash(npx cucumber-js *)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
