@@ -408,6 +408,7 @@ When('the host runs npm run admit proof for the materialized Plan', function (th
 When(
   'the host runs npm run admit on the dirty worktree for the materialized Plan',
   function (this: ArchitectWorld) {
+    scenarioTarget(this);
     unrecordedDate(this);
     const saved = JSON.stringify(heldProof(this));
     writeFileSync(join((this.state['planSources'] as PlanSources).root, 'specimens.json'), saved);
