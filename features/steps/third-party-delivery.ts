@@ -1,0 +1,680 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import os, { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { mock } from 'node:test';
+import { Then, When } from '@cucumber/cucumber';
+import { ClaudeBuilder } from '../../packages/sandbox/src/builder.js';
+import { InMemoryStepStore } from '../../packages/sandbox/src/step-store.js';
+import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
+import { runDeliver } from '../../tools/deliver/src/main.js';
+import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
+import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
+import type { ArchitectWorld } from '../support/world.js';
+
+const REPO_ROOT = join(import.meta.dirname, '..', '..');
+const FAKE_GH = join(REPO_ROOT, 'tools', 'deliver', 'fixtures', 'fake-gh.mjs');
+const DELIVER_CONFIG = join(REPO_ROOT, 'tools', 'deliver', 'deliver.json');
+const TARGET_REPO = 'example-owner/example-third-party';
+
+interface E2EState {
+  root: string;
+  home: string;
+  definePath: string;
+  reviewedPlanPath: string;
+  policyPath: string;
+  decisionPath: string;
+  intakeFolder: string;
+  acceptanceIds: string[];
+  bare: string;
+  mainRepo: string;
+  worktree: string;
+  baseCommit: string;
+  targetPath: string;
+  targetSha256: string;
+  launcher: string;
+  receiptPath: string;
+  approvedSha256: string;
+  passCommit: string;
+  deliverExit: number;
+  deliverStdout: string;
+  deliverStderr: string;
+  ghAnswersFile: string;
+}
+
+const e2e = (world: ArchitectWorld): E2EState => world.state['thirdPartyE2E'] as E2EState;
+
+function gitClean(cwd: string, args: readonly string[]): string {
+  return execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      '-c',
+      'commit.gpgsign=false',
+      ...args,
+    ],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_SYSTEM: '/dev/null',
+        GIT_CONFIG_NOSYSTEM: '1',
+        LC_ALL: 'C',
+      },
+    },
+  );
+}
+
+function sha256Text(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+function makeTemp(world: ArchitectWorld, prefix: string): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+async function callPlan(argv: readonly string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  let stdout = '';
+  let stderr = '';
+  const code = await runPlan({
+    argv: [process.execPath, 'plan', ...argv],
+    stdout: { write: (s: string) => (stdout += s) },
+    stderr: { write: (s: string) => (stderr += s) },
+  });
+  return { code, stdout, stderr };
+}
+
+When(
+  'the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree',
+  async function (this: ArchitectWorld) {
+    const root = makeTemp(this, 'aos-e2e-');
+    const home = join(root, 'home');
+    mkdirSync(home, { mode: 0o700 });
+    const user = os.userInfo();
+    const mocked = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
+    syncBuiltinESMExports();
+    this.cleanups.push(() => {
+      mocked.mock.restore();
+      syncBuiltinESMExports();
+    });
+
+    const defineResult = this.state['defineResult'] as
+      { code: number; stdout: string; stderr: string } | undefined;
+    assert.ok(
+      defineResult !== undefined && defineResult.code === 0,
+      defineResult?.stderr ?? 'Define result missing',
+    );
+    const defineText = defineResult.stdout;
+    assert.ok(defineText.length > 0, 'Define stdout must be present');
+    const defineObj = JSON.parse(defineText) as {
+      handoff: { run_id: string; acceptance: { id: string }[] };
+    };
+    const acceptanceIds = defineObj.handoff.acceptance.map((ac) => ac.id);
+    const definePath = join(root, 'define.json');
+    writeFileSync(definePath, defineText);
+
+    const proposal = {
+      step: 'delivery',
+      objective: 'Add the requested third-party helper and prove it offline.',
+      verification: 'Run the test check and deliver a pull request to the target repository.',
+      acceptance_ids: acceptanceIds,
+    };
+    const binding = {
+      version: 1,
+      run_id: defineObj.handoff.run_id,
+      define_sha256: sha256Text(defineText),
+      proposal_sha256: sha256Text(`${JSON.stringify(proposal)}\n`),
+    };
+    const planSha256 = sha256Text(`${JSON.stringify(binding)}\n`);
+    const clear = { status: 'clear', citations: [] };
+    const reviewedPlan = {
+      reviewed_plan: {
+        ...binding,
+        plan_sha256: planSha256,
+        proposal,
+        drafter: { provider: 'openai', model: 'fixture-drafter' },
+        reviewer: { provider: 'google', model: 'fixture-reviewer' },
+        verdict: { plan_sha256: planSha256, status: 'clear', findings: [] },
+      },
+      define_review: {
+        version: 1,
+        define_sha256: binding.define_sha256,
+        input_sha256: sha256Text('Define fixture'),
+        drafter: { provider: 'anthropic', model: 'define-author' },
+        reviewer: { provider: 'openai', model: 'define-reviewer' },
+        axes: { scope_creep: clear, missing_edge_case: clear },
+      },
+    };
+    const reviewedPlanPath = join(root, 'reviewed-plan.json');
+    writeFileSync(reviewedPlanPath, `${JSON.stringify(reviewedPlan, null, 2)}\n`);
+
+    const policy = {
+      step: {
+        build: { model: 'claude-sonnet-5-5', effort: 'high', limitSeconds: 60 },
+        scouts: [],
+        checks: [{ name: 'test', command: ['node', '-e', 'process.exit(0)'], limitSeconds: 60 }],
+        reviews: [{ name: 'security', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 60 }],
+        parallel: 1,
+      },
+      scout_questions: {},
+    };
+    const policyPath = join(root, 'policy.json');
+    writeFileSync(policyPath, `${JSON.stringify(policy, null, 2)}\n`);
+
+    const prepared = await callPlan(['prepare', definePath, reviewedPlanPath, policyPath]);
+    assert.equal(prepared.code, 0, prepared.stderr);
+    const preview = JSON.parse(prepared.stdout) as { approval_sha256: string };
+
+    const decisionPath = join(root, 'decision.json');
+    writeFileSync(
+      decisionPath,
+      `${JSON.stringify({ version: 1, decision: 'approve', approval_sha256: preview.approval_sha256 }, null, 2)}\n`,
+    );
+
+    const intakeParent = join(root, 'intake');
+    mkdirSync(intakeParent, { recursive: true });
+    const intakeFolder = join(intakeParent, 'delivery');
+    const materialized = await callPlan([
+      'materialize',
+      definePath,
+      reviewedPlanPath,
+      policyPath,
+      decisionPath,
+      intakeFolder,
+    ]);
+    assert.equal(materialized.code, 0, materialized.stderr);
+
+    this.state['thirdPartyE2E'] = {
+      root,
+      home,
+      definePath,
+      reviewedPlanPath,
+      policyPath,
+      decisionPath,
+      intakeFolder,
+      acceptanceIds,
+      bare: '',
+      mainRepo: '',
+      worktree: '',
+      baseCommit: '',
+      targetPath: '',
+      targetSha256: '',
+      launcher: '',
+      receiptPath: '',
+      approvedSha256: '',
+      passCommit: '',
+      deliverExit: -1,
+      deliverStdout: '',
+      deliverStderr: '',
+      ghAnswersFile: '',
+    } satisfies E2EState;
+  },
+);
+
+When(
+  'the operator creates a third-party fixture repository with a bare remote and an external target description',
+  function (this: ArchitectWorld) {
+    const s = e2e(this);
+    const bare = join(s.root, 'remote.git');
+    const mainRepo = join(s.root, 'third-party');
+    const worktree = join(mainRepo, '.claude', 'worktrees', 'delivery');
+
+    mkdirSync(bare);
+    gitClean(bare, ['init', '--quiet', '--bare', '--initial-branch=main']);
+
+    mkdirSync(mainRepo);
+    gitClean(mainRepo, ['init', '--quiet', '--initial-branch=main']);
+    gitClean(mainRepo, ['remote', 'add', 'origin', bare]);
+    writeFileSync(
+      join(mainRepo, 'package.json'),
+      `${JSON.stringify({ name: 'example-third-party', version: '1.0.0', scripts: { test: 'node -e "process.exit(0)"' } }, null, 2)}\n`,
+    );
+    writeFileSync(join(mainRepo, 'index.js'), 'export const value = 1;\n');
+    mkdirSync(join(mainRepo, 'reflection'), { recursive: true });
+    writeFileSync(
+      join(mainRepo, 'reflection', 'errors.json'),
+      `${JSON.stringify({ version: 1, reflected: [], provenance: [], entries: [] }, null, 2)}\n`,
+    );
+    gitClean(mainRepo, ['add', '-A']);
+    gitClean(mainRepo, ['commit', '--quiet', '-m', 'Initial third-party commit']);
+    gitClean(mainRepo, ['push', '--quiet', 'origin', 'main']);
+    const baseCommit = gitClean(mainRepo, ['rev-parse', 'HEAD']).trim();
+
+    gitClean(mainRepo, ['worktree', 'add', '--quiet', '-b', 'step/delivery', worktree, 'main']);
+    // Point origin to the canonical GitHub URL; deliver uses an offline git wrapper redirecting fetch/push to `bare`.
+    gitClean(worktree, ['remote', 'set-url', 'origin', `https://github.com/${TARGET_REPO}.git`]);
+
+    const targetPath = join(s.root, 'third-party-target.json');
+    const targetJson = `${JSON.stringify(
+      {
+        description: 'Offline third-party fixture target: pull request to main after the Step test check.',
+        repository: TARGET_REPO,
+        remote: 'origin',
+        destination: 'main',
+        workPrefix: 'aos/',
+        trialPrefix: 'aos-trial/',
+        pullRequestTitle: 'Step ${name}',
+        requires: { step: { outcome: 'passed', checks: ['test'] }, gate: 'none', ci: 'none' },
+        appendOnly: [],
+      },
+      null,
+      2,
+    )}\n`;
+    writeFileSync(targetPath, targetJson);
+
+    s.bare = bare;
+    s.mainRepo = mainRepo;
+    s.worktree = realpathSync(worktree);
+    s.baseCommit = baseCommit;
+    s.targetPath = realpathSync(targetPath);
+    s.targetSha256 = sha256Text(targetJson);
+  },
+);
+
+When('the operator admits the materialized Plan for the third-party target', function (this: ArchitectWorld) {
+  const s = e2e(this);
+  // Build a committed launcher checkout with identical sandbox/lock bytes so admission succeeds inside Stryker sandboxes.
+  const launcher = join(s.root, 'launcher');
+  const sourceSandbox = join(REPO_ROOT, 'packages', 'sandbox');
+  const launcherSandbox = join(launcher, 'packages', 'sandbox');
+  mkdirSync(launcherSandbox, { recursive: true });
+  for (const name of readdirSync(sourceSandbox))
+    if (name.endsWith('.json')) copyFileSync(join(sourceSandbox, name), join(launcherSandbox, name));
+  for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx', 'specimens'])
+    cpSync(join(sourceSandbox, folder), join(launcherSandbox, folder), { recursive: true });
+  copyFileSync(join(REPO_ROOT, 'package-lock.json'), join(launcher, 'package-lock.json'));
+  gitClean(launcher, ['init', '--quiet']);
+  gitClean(launcher, ['add', '-A']);
+  gitClean(launcher, ['commit', '--quiet', '-m', 'launcher']);
+  s.launcher = realpathSync(launcher);
+  const issuers = launcherIssuers(join(s.launcher, 'packages', 'sandbox'));
+
+  let proofStdout = '';
+  let proofStderr = '';
+  const proofCode = runAdmit(
+    {
+      argv: [
+        process.execPath,
+        'admit',
+        'proof',
+        s.definePath,
+        s.reviewedPlanPath,
+        s.policyPath,
+        s.decisionPath,
+        s.intakeFolder,
+        s.worktree,
+        s.targetPath,
+      ],
+      stdout: { write: (text: string) => (proofStdout += text) },
+      stderr: { write: (text: string) => (proofStderr += text) },
+    },
+    issuers,
+  );
+  assert.equal(proofCode, 0, proofStderr);
+  const specimensPath = join(s.root, 'specimens.json');
+  writeFileSync(specimensPath, proofStdout);
+
+  let admitStdout = '';
+  let admitStderr = '';
+  const admitCode = runAdmit(
+    {
+      argv: [
+        process.execPath,
+        'admit',
+        s.definePath,
+        s.reviewedPlanPath,
+        s.policyPath,
+        s.decisionPath,
+        specimensPath,
+        s.intakeFolder,
+        s.worktree,
+        s.targetPath,
+      ],
+      stdout: { write: (text: string) => (admitStdout += text) },
+      stderr: { write: (text: string) => (admitStderr += text) },
+    },
+    issuers,
+  );
+  assert.equal(admitCode, 0, admitStderr);
+  const issued = JSON.parse(admitStdout) as { path: string; approved_sha256: string };
+  s.receiptPath = issued.path;
+  s.approvedSha256 = issued.approved_sha256;
+});
+
+When(
+  'the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree',
+  async function (this: ArchitectWorld) {
+    const s = e2e(this);
+    const stdoutBuf: string[] = [];
+    const stderrBuf: string[] = [];
+    const stdout = new PassThrough().on('data', (chunk: Buffer) => stdoutBuf.push(chunk.toString()));
+    const stderr = new PassThrough().on('data', (chunk: Buffer) => stderrBuf.push(chunk.toString()));
+
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      INIT_CWD: s.worktree,
+      ARCHITECT_OS_STEP_EVIDENCE: s.receiptPath,
+    };
+    const proc = {
+      ...process,
+      env,
+      cwd: () => s.worktree,
+      argv: [process.execPath, 'step', s.intakeFolder],
+      stdout,
+      stderr,
+      stdin: new PassThrough(),
+    };
+    const deps = stepDependencies(proc);
+
+    const buildJsonl = [
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          id: 'msg_build',
+          model: 'claude-sonnet-5-5',
+          usage: { input_tokens: 10, output_tokens: 5 },
+        },
+      }),
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        num_turns: 2,
+        duration_ms: 8000,
+        total_cost_usd: 0.25,
+        result: 'Implemented feature.js.',
+        permission_denials: [],
+        usage: {
+          input_tokens: 10,
+          output_tokens: 100,
+          cache_read_input_tokens: 50,
+          cache_creation_input_tokens: 10,
+        },
+        modelUsage: { 'claude-sonnet-5-5': { costUSD: 0.25 } },
+      }),
+    ].join('\n');
+
+    const reviewVerdict = {
+      verdict: 'accept',
+      findings: [],
+      not_checked: [],
+      criteria: s.acceptanceIds.map((id) => ({
+        id,
+        status: 'met',
+        evidence: [{ file: 'feature.js', line: 1, quote: 'export const delivered = true;' }],
+        reason: 'Checked feature.js',
+      })),
+      claims: [],
+    };
+    const reviewJsonl = [
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          id: 'msg_review',
+          model: 'claude-opus-5-5',
+          usage: { input_tokens: 10, output_tokens: 5 },
+        },
+      }),
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        num_turns: 1,
+        duration_ms: 4000,
+        total_cost_usd: 0.125,
+        result: 'Verdict given.',
+        permission_denials: [],
+        usage: {
+          input_tokens: 10,
+          output_tokens: 50,
+          cache_read_input_tokens: 20,
+          cache_creation_input_tokens: 5,
+        },
+        modelUsage: { 'claude-opus-5-5': { costUSD: 0.125 } },
+        structured_output: reviewVerdict,
+      }),
+    ].join('\n');
+
+    const scriptedSession: typeof deps.session = async (tool, _argv, _brief, _limit, onOutput) => {
+      if (tool === 'code.json') {
+        writeFileSync(join(s.worktree, 'feature.js'), 'export const delivered = true;\n');
+        onOutput(Buffer.from(`${buildJsonl}\n`));
+        return { exitCode: 0, stopped: false };
+      }
+      if (tool === 'review.json') {
+        onOutput(Buffer.from(`${reviewJsonl}\n`));
+        return { exitCode: 0, stopped: false };
+      }
+      throw new Error(`unexpected session tool: ${tool}`);
+    };
+
+    const stepStreams = join(s.root, 'step-streams');
+    mkdirSync(stepStreams, { recursive: true });
+    try {
+      const code = await runStep({
+        ...deps,
+        store: new InMemoryStepStore(),
+        streams: () => stepStreams,
+        run: () => 'e2e-run',
+        readLauncher: (file) => readFileSync(join(s.launcher, 'packages', 'sandbox', file), 'utf8'),
+        session: scriptedSession,
+        builder: new ClaudeBuilder(scriptedSession),
+        check: async () => ({ exitCode: 0, stopped: false, output: 'ok\n', cut: false }),
+      });
+      assert.equal(code, 0, `runStep failed: ${stderrBuf.join('')}\n${stdoutBuf.join('')}`);
+    } finally {
+      deps.dispose?.();
+    }
+
+    s.passCommit = gitClean(s.worktree, ['rev-parse', 'HEAD']).trim();
+    assert.notEqual(s.passCommit, s.baseCommit);
+    assert.ok(existsSync(join(s.worktree, 'steps', 'delivery', 'record.json')));
+  },
+);
+
+When(
+  'the host delivers the step {string} to the bare remote and scripted forge client',
+  async function (this: ArchitectWorld, name: string) {
+    const s = e2e(this);
+    const gitProgram = join(s.root, 'git-offline');
+    writeFileSync(
+      gitProgram,
+      `#!/bin/sh\nfor arg in "$@"; do\n  case "$arg" in\n    fetch|push)\n      exec git -c "url.${s.bare}.insteadOf=https://github.com/${TARGET_REPO}.git" "$@"\n      ;;\n  esac\ndone\nexec git "$@"\n`,
+      { mode: 0o755 },
+    );
+
+    const ghAnswersFile = join(s.root, 'gh-answers.json');
+    const headBranch = `aos/${name}`;
+    const owner = TARGET_REPO.split('/')[0];
+    const answers = {
+      [`repos/${TARGET_REPO}`]: { stdout: JSON.stringify({ full_name: TARGET_REPO }) },
+      [`repos/${TARGET_REPO}/git/matching-refs/heads/${headBranch}`]: {
+        stdout: JSON.stringify([{ ref: `refs/heads/${headBranch}`, object: { sha: s.passCommit } }]),
+      },
+      [`repos/${TARGET_REPO}/pulls?head=${encodeURIComponent(`${owner}:${headBranch}`)}&base=main&state=open&per_page=100`]:
+        { stdout: JSON.stringify([]) },
+      [`--method POST repos/${TARGET_REPO}/pulls`]: {
+        stdout: JSON.stringify({
+          number: 7,
+          html_url: `https://github.com/${TARGET_REPO}/pull/7`,
+          state: 'open',
+          draft: false,
+          head: { ref: headBranch, sha: s.passCommit, repo: { full_name: TARGET_REPO } },
+          base: { ref: 'main' },
+        }),
+      },
+    };
+    writeFileSync(ghAnswersFile, JSON.stringify(answers));
+    s.ghAnswersFile = ghAnswersFile;
+
+    let stdout = '';
+    let stderr = '';
+    const exit = await runDeliver({
+      argv: [name],
+      cwd: s.worktree,
+      env: {
+        PATH: process.env['PATH'],
+        HOME: s.home,
+        XDG_CONFIG_HOME: s.home,
+        ARCHITECT_OS_RUNTIME_ROOT: process.env['ARCHITECT_OS_RUNTIME_ROOT'],
+      },
+      stdout: { write: (text: string) => (stdout += text) },
+      stderr: { write: (text: string) => (stderr += text) },
+      git: gitProgram,
+      gh: { program: process.execPath, prefix: [FAKE_GH, ghAnswersFile] },
+      setTimer: setTimeout,
+      config: DELIVER_CONFIG,
+      launcher: { root: s.launcher, target: 'tools/deliver/targets/architect-os.json' },
+      authorityRoot: join(s.home, '.config', 'architect-os', 'step-admission'),
+    });
+    s.deliverExit = exit;
+    s.deliverStdout = stdout;
+    s.deliverStderr = stderr;
+  },
+);
+
+Then(
+  'the third-party delivery succeeds without pushing main or a trial branch',
+  function (this: ArchitectWorld) {
+    const s = e2e(this);
+    assert.equal(s.deliverExit, 0, s.deliverStderr);
+    const entry = JSON.parse(s.deliverStdout.trim()) as {
+      outcome: string;
+      hash: string;
+      target: {
+        repository: string;
+        destination: string;
+        admittedSha256: string;
+        appliedSha256: string;
+        requirementsChanged: boolean;
+      };
+      checks: string[];
+      ci: string;
+      gate: string;
+      published: string[];
+      pullRequest: { number: number; created: boolean };
+    };
+    assert.equal(entry.outcome, 'delivered');
+    assert.equal(entry.hash, s.passCommit);
+    assert.equal(entry.target.repository, TARGET_REPO);
+    assert.equal(entry.target.destination, 'main');
+    assert.equal(entry.target.admittedSha256, s.targetSha256);
+    assert.equal(entry.target.appliedSha256, s.targetSha256);
+    assert.equal(entry.target.requirementsChanged, false);
+    assert.deepEqual(entry.checks, ['test']);
+    assert.equal(entry.ci, 'none declared');
+    assert.equal(entry.gate, 'none declared');
+    assert.deepEqual(entry.published, ['aos/delivery']);
+    assert.equal(entry.pullRequest.number, 7);
+    assert.equal(entry.pullRequest.created, true);
+
+    // Verify the bare repository refs: work branch pushed, main untouched, no trial branch.
+    const refs = gitClean(s.bare, ['for-each-ref', '--format=%(refname) %(objectname)']).trim().split('\n');
+    assert.ok(refs.includes(`refs/heads/aos/delivery ${s.passCommit}`), refs.join('\n'));
+    assert.ok(refs.includes(`refs/heads/main ${s.baseCommit}`), refs.join('\n'));
+    assert.ok(!refs.some((line) => line.includes('aos-trial/')), refs.join('\n'));
+  },
+);
+
+Then(
+  'the scripted forge receives a pull request from {string} to {string} titled {string}',
+  function (this: ArchitectWorld, head: string, base: string, title: string) {
+    const s = e2e(this);
+    const calls = readFileSync(`${s.ghAnswersFile}.argv`, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as string[]);
+    const post = calls.find((argv) => argv.includes('POST') && argv.includes(`repos/${TARGET_REPO}/pulls`));
+    assert.ok(post !== undefined, `no POST pulls call recorded: ${JSON.stringify(calls)}`);
+    assert.ok(post.includes(`head=${head}`), post.join(' '));
+    assert.ok(post.includes(`base=${base}`), post.join(' '));
+    assert.ok(post.includes(`title=${title}`), post.join(' '));
+  },
+);
+
+Then(
+  'the third-party pull request body presents the complete stranger dossier',
+  function (this: ArchitectWorld) {
+    const s = e2e(this);
+    const calls = readFileSync(`${s.ghAnswersFile}.argv`, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as string[]);
+    const post = calls.find((argv) => argv.includes('POST') && argv.includes(`repos/${TARGET_REPO}/pulls`))!;
+    const bodyArg = post.find((arg) => arg.startsWith('body='));
+    assert.ok(bodyArg !== undefined, 'missing body argument in POST pulls');
+    const body = bodyArg.slice('body='.length);
+
+    assert.ok(body.includes('This pull request was opened by Architect OS (`npm run deliver`)'), body);
+    assert.ok(body.includes('No model wrote this text:'), body);
+    assert.ok(
+      body.includes(
+        `[\`steps/delivery/brief.md\`](https://github.com/${TARGET_REPO}/blob/${s.passCommit}/steps/delivery/brief.md)`,
+      ),
+      body,
+    );
+    assert.ok(body.includes('### Sessions'), body);
+    assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
+    assert.ok(body.includes('| `review (security)` | `claude-opus-5-5` | `high` |'), body);
+    assert.ok(body.includes('| Total |  |  |'), body);
+    assert.ok(body.includes('0.3750'), body);
+    assert.ok(body.includes('| `test` | `node -e process.exit(0)` | `true` | `false` |'), body);
+    assert.ok(!body.includes('Check commands omitted'), body);
+    assert.ok(body.includes(`Admission receipt SHA-256: \`${s.approvedSha256}\`.`), body);
+    assert.ok(body.includes('| Outcome of the step | `passed` |'), body);
+    assert.ok(body.includes('| Checks of the step, passed | `test` |'), body);
+    assert.ok(body.includes('| Gate of the host, green for this commit | none declared |'), body);
+    assert.ok(
+      body.includes(
+        '| Continuous integration, green for this commit before the work branch was pushed | none declared |',
+      ),
+      body,
+    );
+    assert.ok(body.includes('| Append-only paths | none declared |'), body);
+    assert.ok(!body.includes('Requirements changed after admission'), body);
+    assert.ok(body.includes('### What this does not establish'), body);
+    assert.ok(
+      body.includes('- No continuous integration run was required or waited for by this delivery.'),
+      body,
+    );
+    assert.ok(body.includes('- No host gate was required or run by this delivery.'), body);
+    assert.ok(
+      body.includes('- Branch protection and repository rulesets were not read from the forge.'),
+      body,
+    );
+    assert.ok(body.includes("- Step checks ran on the operator's machine, not on hosted CI."), body);
+    assert.ok(
+      body.includes(
+        "- The admission receipt and session transcripts stay on the operator's host and are not published here.",
+      ),
+      body,
+    );
+    assert.ok(body.includes('### Files added under `steps/delivery/`'), body);
+    assert.ok(body.includes('- `steps/delivery/brief.md`'), body);
+    assert.ok(body.includes('- `steps/delivery/record.json`'), body);
+    assert.ok(body.includes('- `steps/delivery/step.json`'), body);
+  },
+);

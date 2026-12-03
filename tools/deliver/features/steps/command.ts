@@ -652,12 +652,23 @@ When(
 );
 
 /** What the body of the pull request of the commit `h1` names besides its record: what the scenario's target requires. */
-const delivered = (command: Command): Delivered => ({
-  repository: REPO,
-  hash: command.git.hashOf('h1'),
-  name: 'step',
-  requires: targetOf(command)['requires'] as Delivered['requires'],
-});
+const delivered = (command: Command): Delivered => {
+  const target = targetOf(command);
+  const applied = appliedTargetShaOf(command);
+  return {
+    repository: REPO,
+    hash: command.git.hashOf('h1'),
+    name: 'step',
+    requires: target['requires'] as Delivered['requires'],
+    appendOnly: (target['appendOnly'] as readonly string[] | undefined) ?? [],
+    targetDigests: {
+      admittedSha256: command.admittedTargetSha,
+      appliedSha256: applied === '' ? command.admittedTargetSha : applied,
+    },
+    checkCommands: undefined,
+    stepFiles: ['steps/step/record.json'],
+  };
+};
 
 /** The SHA-256 of the body of the pull request of the commit `h1`. */
 const bodyOf = (command: Command): string =>

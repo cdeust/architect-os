@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   bodyFits,
   inert,
   pullRequestBody,
   pullRequestTitle,
+  stepCheckCommands,
+  type Delivered,
   type StepRecordView,
 } from '../../src/domain/pull-request.js';
 import type { Target } from '../../src/domain/target.js';
@@ -17,6 +20,10 @@ interface Scene {
   record: StepRecordView;
   /** What the delivery required, when the scenario says it; `REQUIRED` otherwise. */
   requires?: Target['requires'];
+  appendOnly?: readonly string[];
+  targetDigests?: Delivered['targetDigests'];
+  checkCommands?: Delivered['checkCommands'];
+  stepFiles?: readonly string[];
   body?: string;
 }
 
@@ -26,6 +33,17 @@ const REQUIRED: Target['requires'] = {
   gate: { command: ['npm', 'run', 'gate'] },
   ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
 };
+
+const SAME_TARGET_DIGEST = '6'.repeat(64);
+const DEFAULT_TARGET_DIGESTS: Delivered['targetDigests'] = {
+  admittedSha256: SAME_TARGET_DIGEST,
+  appliedSha256: SAME_TARGET_DIGEST,
+};
+const DEFAULT_STEP_FILES: readonly string[] = [
+  'steps/step/brief.md',
+  'steps/step/record.json',
+  'steps/step/step.json',
+];
 
 const scene = (world: DeliverWorld): Scene => world.state['pullBody'] as Scene;
 
@@ -83,7 +101,16 @@ Given('the record of a step refused by one of its two reviews, with two checks',
 
 Given('the record of a step with no review, no check, no input and no file of the launcher', function () {
   this.state['pullBody'] = {
-    record: { ...stepRecord(), reviews: [], checks: [], inputs: {}, launcher: {} },
+    record: {
+      ...stepRecord(),
+      admission_sha256: undefined,
+      sessions: [],
+      reviews: [],
+      checks: [],
+      inputs: {},
+      launcher: {},
+    },
+    stepFiles: [],
   } satisfies Scene;
 });
 
@@ -94,18 +121,72 @@ Given('the record of a step whose every value is {string}', function (value: str
       step: hostile,
       tree: { commit: hostile, tree: hostile, clean: false },
       inputs: { [hostile]: hostile },
+      admission_sha256: hostile,
       launcher: { [hostile]: hostile },
+      sessions: [
+        { role: hostile, name: hostile, model: hostile, effort: hostile, durationSeconds: 1, costUsd: 0.1 },
+      ],
       checks: [{ name: hostile, passed: false, stopped: false, durationSeconds: 1 }],
+      freshInputs: {
+        runnerChanged: false,
+        received: true,
+        reasons: [hostile],
+        inputs: [{ id: hostile, outcome: hostile, durationSeconds: 1 }],
+      },
       reviews: [
         { name: hostile, verdict: hostile, findings: 1, criteria: [{ id: hostile, status: hostile }] },
       ],
       outcome: hostile,
     },
+    appendOnly: [hostile],
+    targetDigests: { admittedSha256: `${hostile}-1`, appliedSha256: `${hostile}-2` },
+    checkCommands: { [hostile]: [hostile] },
+    stepFiles: [hostile],
   } satisfies Scene;
 });
 
 Given('the delivery of that step required {string}', function (requires: string) {
   scene(this).requires = JSON.parse(requires) as Target['requires'];
+});
+
+Given('the delivery of that step had append-only paths {string}', function (paths: string) {
+  scene(this).appendOnly = paths === '' ? [] : paths.split(', ');
+});
+
+Given(
+  'the target description changed after admission from {string} to {string}',
+  function (admitted: string, applied: string) {
+    scene(this).targetDigests = { admittedSha256: admitted, appliedSha256: applied };
+  },
+);
+
+Given('the record has sessions:', function (table: { hashes(): Record<string, string>[] }) {
+  scene(this).record = {
+    ...scene(this).record,
+    sessions: table.hashes().map((row) => ({
+      role: row['role'] as string,
+      ...(row['name'] ? { name: row['name'] } : {}),
+      model: row['model'] as string,
+      effort: row['effort'] as string,
+      durationSeconds: Number(row['seconds']),
+      costUsd: row['cost'] === 'null' ? null : Number(row['cost']),
+    })),
+  };
+});
+
+Given('the commit has a verified step.json with check commands {string}', function (commands: string) {
+  scene(this).checkCommands = JSON.parse(commands) as Record<string, readonly string[]>;
+});
+
+Given('the record has invented inputs {string}', function (raw: string) {
+  scene(this).record = {
+    ...scene(this).record,
+    freshInputs: JSON.parse(raw) as StepRecordView['freshInputs'],
+  };
+});
+
+Given('the commit has files under the step folder {string}', function (files: string) {
+  scene(this).stepFiles = files === '' ? [] : files.split(', ');
 });
 
 Then('the body of the pull request ends with:', function (expected: string) {
@@ -122,6 +203,10 @@ When(
       hash: HASH,
       name: given(name),
       requires: state.requires ?? REQUIRED,
+      appendOnly: state.appendOnly ?? [],
+      targetDigests: state.targetDigests ?? DEFAULT_TARGET_DIGESTS,
+      checkCommands: state.checkCommands,
+      stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
     });
   },
 );
@@ -132,13 +217,13 @@ Then('the body of the pull request is:', function (expected: string) {
 
 Then('the body of the pull request mentions no one, names no issue and closes none', function () {
   const body = scene(this).body as string;
-  // Mentions and references: `@` or `#` before a word; a keyword followed by anything; an address but the record's.
+  // Mentions and references: `@` or `#` before a word; a keyword followed by anything; an address but the two GitHub links.
   assert.doesNotMatch(body, /@[A-Za-z0-9]/);
   assert.doesNotMatch(body, /#[A-Za-z0-9]/);
-  // The address of the record is percent-encoded: a space or a `#` cannot follow a keyword in it.
-  const text = body.replace(/\]\(https:\/\/\S+\)/, ']');
+  // The addresses of the record and brief are percent-encoded: a space or a `#` cannot follow a keyword in them.
+  const text = body.replace(/\]\(https:\/\/\S+\)/g, ']');
   assert.doesNotMatch(text, /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/i);
-  assert.equal(body.match(/:\/\//g)?.length, 1);
+  assert.equal(body.match(/:\/\//g)?.length, 2);
   for (const line of body.split('\n')) assert.equal((line.match(/`/g)?.length ?? 0) % 2, 0, line);
 });
 
@@ -157,6 +242,11 @@ Then('every row of the tables of the body has as many cells as its header', func
 
 Then('the address of the record in the body is {string}', function (address: string) {
   const found = /\]\((\S+)\) of this commit/.exec(scene(this).body as string)?.[1];
+  assert.equal(found, address);
+});
+
+Then('the address of the brief in the body is {string}', function (address: string) {
+  const found = /Brief of this step: \[[^\]]+\]\((\S+)\)\./.exec(scene(this).body as string)?.[1];
   assert.equal(found, address);
 });
 
@@ -218,6 +308,45 @@ Then('the body of the pull request holds:', function (expected: string) {
   assert.ok(body.includes(`${expected}\n`), body);
 });
 
+Then('the body of the pull request does not hold {string}', function (unexpected: string) {
+  const body = scene(this).body as string;
+  assert.ok(!body.includes(unexpected), body);
+});
+
 Then('a body of {int} characters fits the forge: {word}', function (length: number, fits: string) {
   assert.equal(bodyFits('x'.repeat(length)), fits === 'yes');
 });
+
+Then(
+  'extracting check commands from {string} with {word} digest gives {string}',
+  function (raw: string, digestMode: string, expected: string) {
+    let bytes: Uint8Array | undefined;
+    if (raw === '<absent>') {
+      bytes = undefined;
+    } else if (raw === '<invalid-utf8>') {
+      bytes = Buffer.concat([
+        Buffer.from('{"checks":[{"name":"a","command":["'),
+        Buffer.from([0xff]),
+        Buffer.from('"]}]}'),
+      ]);
+    } else {
+      bytes = Buffer.from(raw, 'utf8');
+    }
+    let digest: string | undefined;
+    if (digestMode === 'absent') {
+      digest = undefined;
+    } else if (digestMode === 'wrong') {
+      digest = '0'.repeat(64);
+    } else if (digestMode === 'matching') {
+      digest = bytes === undefined ? '0'.repeat(64) : createHash('sha256').update(bytes).digest('hex');
+    } else {
+      throw new Error(`unknown digest mode: ${digestMode}`);
+    }
+    const actual = stepCheckCommands(bytes, digest);
+    if (expected === 'undefined') {
+      assert.equal(actual, undefined);
+    } else {
+      assert.deepEqual(actual, JSON.parse(expected));
+    }
+  },
+);

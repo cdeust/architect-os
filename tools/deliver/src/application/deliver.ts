@@ -29,6 +29,7 @@ import {
   bodyFits,
   pullRequestBody,
   pullRequestTitle,
+  stepCheckCommands,
   type ParseRecord,
   type StepRecordView,
 } from '../domain/pull-request.js';
@@ -180,11 +181,23 @@ function prerequisites(
   const work = repository.remoteHead(branches.work);
   const plan = planPublication(hash, work, (ancestor) => repository.isAncestor(ancestor, hash));
   if (!plan.ok) return refuse(plan.reason);
+  const checkCommands = stepCheckCommands(
+    repository.committedFile(hash, `steps/${record.step}/step.json`),
+    record.inputs['step.json'],
+  );
+  const stepFiles = repository
+    .committedEntries(hash, `steps/${record.step}`)
+    .map((entry) => entry.path)
+    .sort();
   const body = pullRequestBody(record, {
     repository: target.repository,
     hash,
     name: record.step,
     requires: target.requires,
+    appendOnly: target.appendOnly,
+    targetDigests: { admittedSha256: receipt.target.sha256, appliedSha256: options.targetSha256 },
+    checkCommands,
+    stepFiles,
   });
   // Refused here, before any push, rather than by the forge once the work branch is pushed.
   if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');

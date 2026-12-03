@@ -2,7 +2,26 @@
 // by the host from the typed fields of `steps/<name>/record.json` of the delivered commit, and from nothing a session
 // wrote. Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
+import { createHash } from 'node:crypto';
 import type { Target } from './target.js';
+
+/** A recorded model session in `record.json` (`packages/sandbox/src/step-record.ts`). */
+export interface StepSessionView {
+  role: string;
+  name?: string | undefined;
+  model: string;
+  effort: string;
+  durationSeconds: number;
+  costUsd: number | null;
+}
+
+/** Invented inputs recorded in `record.json` (`packages/sandbox/src/step-record.ts`), when the step had them. */
+export interface StepFreshInputsView {
+  runnerChanged: boolean;
+  received: boolean;
+  reasons: readonly string[];
+  inputs: readonly { id: string; outcome: string; durationSeconds: number }[];
+}
 
 /** What the body takes of a Step record (packages/sandbox/src/step-record.ts, `StepRecord`). */
 export interface StepRecordView {
@@ -14,7 +33,9 @@ export interface StepRecordView {
   /** The SHA-256 digest of the Step admission receipt that authorized this run. */
   admission_sha256?: string | undefined;
   launcher: Readonly<Record<string, string>>;
+  sessions: readonly StepSessionView[];
   checks: readonly { name: string; passed: boolean; stopped: boolean; durationSeconds: number }[];
+  freshInputs?: StepFreshInputsView | undefined;
   reviews: readonly {
     name: string;
     verdict: string;
@@ -29,8 +50,10 @@ export interface StepRecordView {
 export type ParseRecord = (bytes: Uint8Array) => StepRecordView | undefined;
 
 /**
- * What the body names besides the record: where the record is, in the commit that holds it, and what the delivery
- * required before it opened the pull request (`requires` of the target description, which an operator wrote).
+ * What the body names besides the record: where the record is, in the commit that holds it, what the delivery required
+ * before it opened the pull request (`requires` and `appendOnly` of the target description, which an operator wrote),
+ * the target digests (admitted vs applied), the verified check commands from `step.json`, and the files under
+ * `steps/<name>/` in the delivered commit.
  */
 export interface Delivered {
   /** `owner/name`. */
@@ -38,6 +61,12 @@ export interface Delivered {
   hash: string;
   name: string;
   requires: Target['requires'];
+  appendOnly: readonly string[];
+  targetDigests: { readonly admittedSha256: string; readonly appliedSha256: string };
+  /** Check commands from `steps/<name>/step.json`, accepted only when its SHA-256 matches `record.inputs['step.json']`. */
+  checkCommands?: Readonly<Record<string, readonly string[]>> | undefined;
+  /** Paths the commit holds under `steps/<name>/`, sorted. */
+  stepFiles: readonly string[];
 }
 
 // The patterns are built inside functions: a literal at module level is evaluated once, when the file loads, and the
@@ -137,20 +166,111 @@ function departures(record: StepRecordView): string[] {
   return [...head, ...table(['Departure', 'SHA-256 of its line'], rows)];
 }
 
-function checks(record: StepRecordView): string[] {
-  const rows = record.checks.map((check) => [
-    code(check.name),
-    code(String(check.passed)),
-    code(String(check.stopped)),
-    String(check.durationSeconds),
+/**
+ * Extracts check commands from `steps/<name>/step.json` of the commit, accepted only when its SHA-256 matches
+ * `record.inputs['step.json']`. Undefined when absent, mismatched, or malformed.
+ */
+export function stepCheckCommands(
+  bytes: Uint8Array | undefined,
+  expectedSha256: string | undefined,
+): Readonly<Record<string, readonly string[]>> | undefined {
+  if (bytes === undefined || createHash('sha256').update(bytes).digest('hex') !== expectedSha256) {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    // Invalid UTF-8 or malformed JSON leaves `parsed` undefined.
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const list = (parsed as Record<string, unknown>)['checks'];
+  if (list === undefined) return {};
+  if (!Array.isArray(list)) return undefined;
+  const commands: Record<string, readonly string[]> = {};
+  for (const entry of list) {
+    if (entry === null) return undefined;
+    const item = entry as Record<string, unknown>;
+    if (
+      typeof item['name'] !== 'string' ||
+      !Array.isArray(item['command']) ||
+      !item['command'].every((arg) => typeof arg === 'string')
+    ) {
+      return undefined;
+    }
+    commands[item['name']] = item['command'];
+  }
+  return commands;
+}
+
+function sessions(record: StepRecordView): string[] {
+  const head = ['', '### Sessions', ''];
+  if (record.sessions.length === 0) return [...head, 'No session is recorded.'];
+  const totalSeconds = record.sessions.reduce((sum, session) => sum + session.durationSeconds, 0);
+  const knownCost = record.sessions.reduce((sum, session) => sum + (session.costUsd ?? 0), 0);
+  const totalCost = record.sessions.some((session) => session.costUsd === null)
+    ? `partial (${knownCost.toFixed(4)} known)`
+    : knownCost.toFixed(4);
+  const rows = record.sessions.map((session) => [
+    code(session.name === undefined ? session.role : `${session.role} (${session.name})`),
+    code(session.model),
+    code(session.effort),
+    String(session.durationSeconds),
+    session.costUsd === null ? 'unknown' : session.costUsd.toFixed(4),
   ]);
+  rows.push(['Total', '', '', String(totalSeconds), totalCost]);
+  return [...head, ...table(['Role', 'Model', 'Effort', 'Seconds', 'Cost (USD)'], rows)];
+}
+
+function checks(record: StepRecordView, delivered: Delivered): string[] {
+  const head = ['', '### Checks', ''];
+  if (record.checks.length === 0) return [...head, 'No check is recorded.'];
+  const rows = record.checks.map((check) => {
+    const command = delivered.checkCommands?.[check.name];
+    return [
+      code(check.name),
+      command === undefined ? 'unavailable' : code(command.join(' ')),
+      code(String(check.passed)),
+      code(String(check.stopped)),
+      String(check.durationSeconds),
+    ];
+  });
+  const lines = [...head, ...table(['Check', 'Command', 'Passed', 'Stopped', 'Seconds'], rows)];
+  if (delivered.checkCommands === undefined) {
+    lines.push(
+      '',
+      `Check commands omitted: ${code(`steps/${delivered.name}/step.json`)} is absent or its digest does not match the record.`,
+    );
+  }
+  return lines;
+}
+
+function freshInputs(record: StepRecordView): string[] {
+  if (record.freshInputs === undefined) return [];
+  const { inputs, reasons } = record.freshInputs;
+  const lines = ['', '### Invented inputs', ''];
+  if (inputs.length === 0) {
+    lines.push('No invented input ran.');
+  } else {
+    lines.push(
+      ...table(
+        ['Input', 'Outcome', 'Seconds'],
+        inputs.map((input) => [code(input.id), code(input.outcome), String(input.durationSeconds)]),
+      ),
+    );
+  }
+  if (reasons.length > 0) {
+    lines.push('', `Reasons: ${reasons.map(code).join(', ')}.`);
+  }
+  return lines;
+}
+
+function admission(record: StepRecordView): string[] {
   return [
     '',
-    '### Checks',
+    '### Admission',
     '',
-    ...(rows.length === 0
-      ? ['No check is recorded.']
-      : table(['Check', 'Passed', 'Stopped', 'Seconds'], rows)),
+    `Admission receipt SHA-256: ${record.admission_sha256 === undefined ? 'none recorded' : code(record.admission_sha256)}.`,
   ];
 }
 
@@ -158,36 +278,69 @@ function checks(record: StepRecordView): string[] {
  * What the delivery required before it opened this pull request: the pull request exists only because each declared
  * requirement held. One the target does not make is said, `none declared`, never left out.
  */
-function requirements({ step, gate, ci }: Target['requires']): string[] {
+function requirements(delivered: Delivered): string[] {
+  const { step, gate, ci } = delivered.requires;
   const none = 'none declared';
   const each = (values: readonly string[]): string => values.map(code).join(', ');
-  return [
+  const lines = [
     '',
     '### What the delivery required',
     '',
     ...table(
       ['Requirement', 'Declared'],
       [
+        ['Outcome of the step', code(step.outcome)],
         ['Checks of the step, passed', step.checks === 'none' ? none : each(step.checks)],
         ['Gate of the host, green for this commit', gate === 'none' ? none : code(gate.command.join(' '))],
         [
           'Continuous integration, green for this commit before the work branch was pushed',
           ci === 'none' ? none : `workflow ${code(ci.workflow)}, jobs ${each(ci.jobs)}`,
         ],
+        ['Append-only paths', delivered.appendOnly.length === 0 ? none : each(delivered.appendOnly)],
       ],
     ),
   ];
+  const { admittedSha256, appliedSha256 } = delivered.targetDigests;
+  if (admittedSha256 !== appliedSha256) {
+    lines.push(
+      '',
+      `Requirements changed after admission: admitted target SHA-256 ${code(admittedSha256)}, applied target SHA-256 ${code(appliedSha256)}.`,
+    );
+  }
+  return lines;
+}
+
+function notEstablished(requires: Target['requires']): string[] {
+  const items: string[] = [];
+  if (requires.ci === 'none') {
+    items.push('- No continuous integration run was required or waited for by this delivery.');
+  }
+  if (requires.gate === 'none') {
+    items.push('- No host gate was required or run by this delivery.');
+  }
+  items.push(
+    '- Branch protection and repository rulesets were not read from the forge.',
+    "- Step checks ran on the operator's machine, not on hosted CI.",
+    "- The admission receipt and session transcripts stay on the operator's host and are not published here.",
+  );
+  return ['', '### What this does not establish', '', ...items];
+}
+
+function addedStepFiles(delivered: Delivered): string[] {
+  const head = ['', `### Files added under ${code(`steps/${delivered.name}/`)}`, ''];
+  if (delivered.stepFiles.length === 0) return [...head, 'None.'];
+  return [...head, ...delivered.stepFiles.map((file) => `- ${code(file)}`)];
 }
 
 /** Each segment of an address, encoded: a value can neither leave its segment nor start a mention or a fragment. */
-function recordAddress(delivered: Delivered): string {
+function blobAddress(delivered: Delivered, file: string): string {
   const segments = [
     ...delivered.repository.split('/'),
     'blob',
     delivered.hash,
     'steps',
     delivered.name,
-    'record.json',
+    file,
   ];
   // `encodeURIComponent` leaves `(`, `)`, `'`, `*` and `!`: a `)` would end the address of the link.
   const encode = (segment: string): string =>
@@ -199,19 +352,26 @@ function recordAddress(delivered: Delivered): string {
 }
 
 /**
- * The body: the outcome of the step, the verdict and the findings of every review and the status of each acceptance
- * criterion it gave, the checks, the SHA-256 of the inputs and of the files of the launcher, the tree the step saw, and
- * what the delivery required. Every value of the record and of the target description is in a code span and inert; the
- * fixed text holds no keyword that closes an issue.
+ * The body for a stranger: what opened the pull request, what was asked, the sessions and costs, departures, reviews,
+ * checks with their verified commands, invented inputs when present, inputs and launcher digests, the tree the step saw,
+ * the admission digest, what the delivery required (including any post-admission change), what this does not establish,
+ * and the files added under `steps/<name>/`. Every value is in a code span and inert; the fixed text holds no keyword
+ * that closes an issue.
  */
 export function pullRequestBody(record: StepRecordView, delivered: Delivered): string {
   return [
-    `Delivery of the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
+    `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `Rendered by the host from [${code(`steps/${delivered.name}/record.json`)}](${recordAddress(delivered)}) of this commit alone: no text a session wrote is in it.`,
+    `No model wrote this text: the host rendered it from typed fields of [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) of this commit alone.`,
+    '',
+    '### What was asked',
+    '',
+    `Brief of this step: [${code(`steps/${delivered.name}/brief.md`)}](${blobAddress(delivered, 'brief.md')}).`,
+    ...sessions(record),
     ...departures(record),
     ...reviews(record),
-    ...checks(record),
+    ...checks(record, delivered),
+    ...freshInputs(record),
     ...digests('Inputs', record.inputs),
     ...digests('Launcher', record.launcher),
     '',
@@ -221,7 +381,10 @@ export function pullRequestBody(record: StepRecordView, delivered: Delivered): s
       ['Commit', 'Tree', 'Clean'],
       [[code(record.tree.commit), code(record.tree.tree), code(String(record.tree.clean))]],
     ),
-    ...requirements(delivered.requires),
+    ...admission(record),
+    ...requirements(delivered),
+    ...notEstablished(delivered.requires),
+    ...addedStepFiles(delivered),
     '',
   ].join('\n');
 }

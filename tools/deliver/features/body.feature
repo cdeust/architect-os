@@ -1,10 +1,9 @@
 Feature: The title and the body of the pull request a delivery opens (pure, from the record of the step and what the delivery required)
-  The body is rendered from the typed fields of steps/<name>/record.json of the delivered commit: the outcome of the
-  step, the verdict and the findings of every review and the status of each acceptance criterion it gave, the checks,
-  the SHA-256 of the inputs and of the files of the launcher, and the tree the step saw (docs/design/exigences-spec.md,
-  §4). It ends with what the delivery required before it opened the pull request, from the description of its target:
-  the checks of the step, the gate, the continuous integration, each declared or said to be none (journal, §152). Every value of the record is in a code span and made inert: GitHub mentions no account, links no issue and closes
-  none from it. The commit is "1111111111111111111111111111111111111111" in every scenario.
+  The body is rendered for a stranger from the typed fields of steps/<name>/record.json of the delivered commit,
+  steps/<name>/step.json when its SHA-256 matches the record, the files under steps/<name>/, and the target
+  description (docs/design/exigences-spec.md, §4; D4 §2.8). Every value is in a code span and made inert: GitHub
+  mentions no account, links no issue and closes none from it. The commit is
+  "1111111111111111111111111111111111111111" in every scenario.
 
   Rule: the body says what the record says, and nothing else
 
@@ -13,9 +12,17 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request is:
         """
-        Delivery of the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `passed`.
+        This pull request was opened by Architect OS (`npm run deliver`) for the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `passed`.
 
-        Rendered by the host from [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) of this commit alone: no text a session wrote is in it.
+        No model wrote this text: the host rendered it from typed fields of [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) of this commit alone.
+
+        ### What was asked
+
+        Brief of this step: [`steps/step/brief.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/brief.md).
+
+        ### Sessions
+
+        No session is recorded.
 
         ### Declared departures
 
@@ -35,9 +42,11 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         ### Checks
 
-        | Check | Passed | Stopped | Seconds |
-        | --- | --- | --- | --- |
-        | `types-deliver` | `true` | `false` | 3 |
+        | Check | Command | Passed | Stopped | Seconds |
+        | --- | --- | --- | --- | --- |
+        | `types-deliver` | unavailable | `true` | `false` | 3 |
+
+        Check commands omitted: `steps/step/step.json` is absent or its digest does not match the record.
 
         ### Inputs
 
@@ -58,13 +67,31 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | --- | --- | --- |
         | `cccccccccccccccccccccccccccccccccccccccc` | `dddddddddddddddddddddddddddddddddddddddd` | `true` |
 
+        ### Admission
+
+        Admission receipt SHA-256: `4444444444444444444444444444444444444444444444444444444444444444`.
+
         ### What the delivery required
 
         | Requirement | Declared |
         | --- | --- |
+        | Outcome of the step | `passed` |
         | Checks of the step, passed | none declared |
         | Gate of the host, green for this commit | `npm run gate` |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
+        | Append-only paths | none declared |
+
+        ### What this does not establish
+
+        - Branch protection and repository rulesets were not read from the forge.
+        - Step checks ran on the operator's machine, not on hosted CI.
+        - The admission receipt and session transcripts stay on the operator's host and are not published here.
+
+        ### Files added under `steps/step/`
+
+        - `steps/step/brief.md`
+        - `steps/step/record.json`
+        - `steps/step/step.json`
         """
 
     Scenario: a step refused by one of its two reviews: each verdict, each finding count, each criterion and its status
@@ -72,9 +99,17 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request is:
         """
-        Delivery of the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `refused`.
+        This pull request was opened by Architect OS (`npm run deliver`) for the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `refused`.
 
-        Rendered by the host from [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) of this commit alone: no text a session wrote is in it.
+        No model wrote this text: the host rendered it from typed fields of [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) of this commit alone.
+
+        ### What was asked
+
+        Brief of this step: [`steps/step/brief.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/brief.md).
+
+        ### Sessions
+
+        No session is recorded.
 
         ### Declared departures
 
@@ -96,10 +131,12 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         ### Checks
 
-        | Check | Passed | Stopped | Seconds |
-        | --- | --- | --- | --- |
-        | `types-deliver` | `true` | `false` | 3 |
-        | `format` | `false` | `true` | 12 |
+        | Check | Command | Passed | Stopped | Seconds |
+        | --- | --- | --- | --- | --- |
+        | `types-deliver` | unavailable | `true` | `false` | 3 |
+        | `format` | unavailable | `false` | `true` | 12 |
+
+        Check commands omitted: `steps/step/step.json` is absent or its digest does not match the record.
 
         ### Inputs
 
@@ -120,23 +157,49 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | --- | --- | --- |
         | `cccccccccccccccccccccccccccccccccccccccc` | `dddddddddddddddddddddddddddddddddddddddd` | `true` |
 
+        ### Admission
+
+        Admission receipt SHA-256: `4444444444444444444444444444444444444444444444444444444444444444`.
+
         ### What the delivery required
 
         | Requirement | Declared |
         | --- | --- |
+        | Outcome of the step | `passed` |
         | Checks of the step, passed | none declared |
         | Gate of the host, green for this commit | `npm run gate` |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
+        | Append-only paths | none declared |
+
+        ### What this does not establish
+
+        - Branch protection and repository rulesets were not read from the forge.
+        - Step checks ran on the operator's machine, not on hosted CI.
+        - The admission receipt and session transcripts stay on the operator's host and are not published here.
+
+        ### Files added under `steps/step/`
+
+        - `steps/step/brief.md`
+        - `steps/step/record.json`
+        - `steps/step/step.json`
         """
 
-    Scenario: a step with no review, no check, no input and no file of the launcher says so
+    Scenario: a step with no review, no check, no input, no file of the launcher, no admission digest and no step files says so
       Given the record of a step with no review, no check, no input and no file of the launcher
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request is:
         """
-        Delivery of the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `passed`.
+        This pull request was opened by Architect OS (`npm run deliver`) for the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `passed`.
 
-        Rendered by the host from [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) of this commit alone: no text a session wrote is in it.
+        No model wrote this text: the host rendered it from typed fields of [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) of this commit alone.
+
+        ### What was asked
+
+        Brief of this step: [`steps/step/brief.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/brief.md).
+
+        ### Sessions
+
+        No session is recorded.
 
         ### Declared departures
 
@@ -164,14 +227,171 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | --- | --- | --- |
         | `cccccccccccccccccccccccccccccccccccccccc` | `dddddddddddddddddddddddddddddddddddddddd` | `true` |
 
+        ### Admission
+
+        Admission receipt SHA-256: none recorded.
+
         ### What the delivery required
 
         | Requirement | Declared |
         | --- | --- |
+        | Outcome of the step | `passed` |
         | Checks of the step, passed | none declared |
         | Gate of the host, green for this commit | `npm run gate` |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
+        | Append-only paths | none declared |
+
+        ### What this does not establish
+
+        - Branch protection and repository rulesets were not read from the forge.
+        - Step checks ran on the operator's machine, not on hosted CI.
+        - The admission receipt and session transcripts stay on the operator's host and are not published here.
+
+        ### Files added under `steps/step/`
+
+        None.
         """
+
+  Rule: sessions show role, model, effort, duration, cost and total
+
+    Scenario: build and named review sessions with known costs
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the record has sessions:
+        | role   | name        | model             | effort | seconds | cost |
+        | build  |             | claude-opus-4-6   | high   | 42      | 0.5  |
+        | review | correctness | claude-sonnet-4-6 | medium | 18      | 0.125 |
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds:
+        """
+        ### Sessions
+
+        | Role | Model | Effort | Seconds | Cost (USD) |
+        | --- | --- | --- | --- | --- |
+        | `build` | `claude-opus-4-6` | `high` | 42 | 0.5000 |
+        | `review (correctness)` | `claude-sonnet-4-6` | `medium` | 18 | 0.1250 |
+        | Total |  |  | 60 | 0.6250 |
+        """
+      And every row of the tables of the body has as many cells as its header
+
+    Scenario: a session with an unknown cost marks the total as partial
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the record has sessions:
+        | role   | name        | model             | effort | seconds | cost  |
+        | build  |             | gpt-6.2-astra     | high   | 30      | null  |
+        | review | correctness | claude-sonnet-4-6 | medium | 15      | 0.125 |
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds:
+        """
+        ### Sessions
+
+        | Role | Model | Effort | Seconds | Cost (USD) |
+        | --- | --- | --- | --- | --- |
+        | `build` | `gpt-6.2-astra` | `high` | 30 | unknown |
+        | `review (correctness)` | `claude-sonnet-4-6` | `medium` | 15 | 0.1250 |
+        | Total |  |  | 45 | partial (0.1250 known) |
+        """
+
+  Rule: check commands come from step.json only when its digest matches the record
+
+    Scenario: verified step.json supplies the check command, and omits the warning note
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the commit has a verified step.json with check commands '{"types-deliver":["npm","run","typecheck"]}'
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds:
+        """
+        ### Checks
+
+        | Check | Command | Passed | Stopped | Seconds |
+        | --- | --- | --- | --- | --- |
+        | `types-deliver` | `npm run typecheck` | `true` | `false` | 3 |
+        """
+      And the body of the pull request does not hold "Check commands omitted"
+
+    Scenario: verified step.json that lacks a check name shows unavailable for that check without the omission note
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the commit has a verified step.json with check commands '{"other":["npm","test"]}'
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds:
+        """
+        ### Checks
+
+        | Check | Command | Passed | Stopped | Seconds |
+        | --- | --- | --- | --- | --- |
+        | `types-deliver` | unavailable | `true` | `false` | 3 |
+        """
+      And the body of the pull request does not hold "Check commands omitted"
+
+    Scenario Outline: extracting check commands from step.json (<case>)
+      Then extracting check commands from '<raw>' with <digest> digest gives '<expected>'
+
+      Examples:
+        | case                     | raw                                                                           | digest   | expected                             |
+        | file absent              | <absent>                                                                      | matching | undefined                            |
+        | digest absent            | {"checks":[{"name":"test","command":["npm","test"]}]}                         | absent   | undefined                            |
+        | digest mismatch          | {"checks":[{"name":"test","command":["npm","test"]}]}                         | wrong    | undefined                            |
+        | invalid UTF-8            | <invalid-utf8>                                                                | matching | undefined                            |
+        | malformed JSON           | {not json                                                                     | matching | undefined                            |
+        | JSON null                | null                                                                          | matching | undefined                            |
+        | JSON primitive           | 42                                                                            | matching | undefined                            |
+        | no checks key            | {}                                                                            | matching | {}                                   |
+        | checks not an array      | {"checks":""}                                                                 | matching | undefined                            |
+        | check entry null         | {"checks":[null]}                                                             | matching | undefined                            |
+        | check entry primitive    | {"checks":[1]}                                                                | matching | undefined                            |
+        | check name not string    | {"checks":[{"name":1,"command":["npm"]}]}                                     | matching | undefined                            |
+        | check command not array  | {"checks":[{"name":"test","command":"npm test"}]}                             | matching | undefined                            |
+        | check arg not string     | {"checks":[{"name":"test","command":["npm",1]}]}                              | matching | undefined                            |
+        | valid checks             | {"checks":[{"name":"test","command":["npm","test"]},{"name":"lint","command":["npm","run","lint"]}]} | matching | {"test":["npm","test"],"lint":["npm","run","lint"]} |
+
+  Rule: invented inputs are shown when the step had them
+
+    Scenario: invented inputs with passed outcomes and no reasons
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the record has invented inputs '{"runnerChanged":false,"received":true,"reasons":[],"inputs":[{"id":"fresh-1","outcome":"passed","durationSeconds":4}]}'
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds:
+        """
+        Check commands omitted: `steps/step/step.json` is absent or its digest does not match the record.
+
+        ### Invented inputs
+
+        | Input | Outcome | Seconds |
+        | --- | --- | --- |
+        | `fresh-1` | `passed` | 4 |
+        """
+      And the body of the pull request does not hold "Reasons:"
+
+    Scenario: invented inputs with a failed input and multiple reasons
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the record has invented inputs '{"runnerChanged":false,"received":true,"reasons":["FRESH_INPUT_FAILED","FRESH_INPUT_INVALID"],"inputs":[{"id":"fresh-1","outcome":"failed","durationSeconds":2}]}'
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds:
+        """
+        ### Invented inputs
+
+        | Input | Outcome | Seconds |
+        | --- | --- | --- |
+        | `fresh-1` | `failed` | 2 |
+
+        Reasons: `FRESH_INPUT_FAILED`, `FRESH_INPUT_INVALID`.
+        """
+
+    Scenario: invented inputs where no input ran because the runner changed
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the record has invented inputs '{"runnerChanged":true,"received":false,"reasons":["FRESH_RUNNER_CHANGED"],"inputs":[]}'
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds:
+        """
+        ### Invented inputs
+
+        No invented input ran.
+
+        Reasons: `FRESH_RUNNER_CHANGED`.
+        """
+
+    Scenario: a step without invented inputs omits the section
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request does not hold "### Invented inputs"
 
   Rule: nothing of the record mentions an account, names an issue, closes one, or leaves its cell
 
@@ -216,54 +436,79 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | clo{zw}ses #1            | clo{fffd}ses #{zw}1              |
         | x{wj}y{bom}z             | x{fffd}y{fffd}z                  |
 
-    Scenario Outline: the address of the record keeps each value in its segment: <case>
+    Scenario Outline: the addresses of the record and brief keep each value in its segment: <case>
       Given the record of a step that passed, with one check and one review that accepted its criterion
       When the body of its pull request is rendered for the step "<name>" of "<repository>"
-      Then the address of the record in the body is "<address>"
+      Then the address of the record in the body is "<record>"
+      And the address of the brief in the body is "<brief>"
 
       Examples:
-        | case                      | name   | repository     | address                                                                                           |
-        | a plain name              | step   | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/step/record.json |
-        | a parenthesis and a quote | a)b'c  | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%29b%27c/record.json |
-        | a star and a bang         | a*b!c( | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2Ab%21c%28/record.json |
-        | a slash, an @ and a #     | a/@b#c | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2F%40b%23c/record.json |
+        | case                      | name   | repository     | record                                                                                             | brief                                                                                             |
+        | a plain name              | step   | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/step/record.json | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/step/brief.md   |
+        | a parenthesis and a quote | a)b'c  | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%29b%27c/record.json | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%29b%27c/brief.md |
+        | a star and a bang         | a*b!c( | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2Ab%21c%28/record.json | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2Ab%21c%28/brief.md |
+        | a slash, an @ and a #     | a/@b#c | owner/name     | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2F%40b%23c/record.json | https://github.com/owner/name/blob/1111111111111111111111111111111111111111/steps/a%2F%40b%23c/brief.md |
 
-  Rule: the body says what the delivery required, and says it when a requirement is none
+  Rule: the body says what the delivery required, what changed after admission, and what this does not establish
 
     Scenario: a target that requires a check of the step, and neither gate nor CI
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"checks":["test"]},"gate":"none","ci":"none"}'
+      And the delivery of that step required '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none"}'
       When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
-      Then the body of the pull request ends with:
+      Then the body of the pull request holds:
         """
         ### What the delivery required
 
         | Requirement | Declared |
         | --- | --- |
+        | Outcome of the step | `passed` |
         | Checks of the step, passed | `test` |
         | Gate of the host, green for this commit | none declared |
         | Continuous integration, green for this commit before the work branch was pushed | none declared |
+        | Append-only paths | none declared |
+
+        ### What this does not establish
+
+        - No continuous integration run was required or waited for by this delivery.
+        - No host gate was required or run by this delivery.
+        - Branch protection and repository rulesets were not read from the forge.
+        - Step checks ran on the operator's machine, not on hosted CI.
+        - The admission receipt and session transcripts stay on the operator's host and are not published here.
         """
+      And the body of the pull request does not hold "Requirements changed after admission"
       And every row of the tables of the body has as many cells as its header
 
-    Scenario: two checks of the step, and a workflow with one job
+    Scenario: two checks of the step, append-only paths, a workflow with one job, and requirements changed after admission
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"],"attempts":3,"polls":40}}'
+      And the delivery of that step required '{"step":{"outcome":"any","checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"],"attempts":3,"polls":40}}'
+      And the delivery of that step had append-only paths "docs/design/journal, packages/sandbox/specimens/results.jsonl"
+      And the target description changed after admission from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
-      Then the body of the pull request ends with:
+      Then the body of the pull request holds:
         """
         ### What the delivery required
 
         | Requirement | Declared |
         | --- | --- |
+        | Outcome of the step | `any` |
         | Checks of the step, passed | `test`, `build` |
         | Gate of the host, green for this commit | none declared |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `CI`, jobs `Node.js v18` |
+        | Append-only paths | `docs/design/journal`, `packages/sandbox/specimens/results.jsonl` |
+
+        Requirements changed after admission: admitted target SHA-256 `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, applied target SHA-256 `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`.
+
+        ### What this does not establish
+
+        - No host gate was required or run by this delivery.
+        - Branch protection and repository rulesets were not read from the forge.
+        - Step checks ran on the operator's machine, not on hosted CI.
+        - The admission receipt and session transcripts stay on the operator's host and are not published here.
         """
 
     Scenario: a requirement that holds a mention, a reference, a keyword and a cell separator is inert like a value of the record
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"],"attempts":1,"polls":1}}'
+      And the delivery of that step required '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"],"attempts":1,"polls":1}}'
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request mentions no one, names no issue and closes none
       And every row of the tables of the body has as many cells as its header
