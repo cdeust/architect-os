@@ -20,6 +20,7 @@ import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { Then, When } from '@cucumber/cucumber';
 import { ClaudeBuilder } from '../../packages/sandbox/src/builder.js';
+import { InMemoryStepStore } from '../../packages/sandbox/src/step-store.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
 import { runDeliver } from '../../tools/deliver/src/main.js';
 import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
@@ -470,9 +471,14 @@ When(
       throw new Error(`unexpected session tool: ${tool}`);
     };
 
+    const stepStreams = join(s.root, 'step-streams');
+    mkdirSync(stepStreams, { recursive: true });
     try {
       const code = await runStep({
         ...deps,
+        store: new InMemoryStepStore(),
+        streams: () => stepStreams,
+        run: () => 'e2e-run',
         readLauncher: (file) => readFileSync(join(s.launcher, 'packages', 'sandbox', file), 'utf8'),
         session: scriptedSession,
         builder: new ClaudeBuilder(scriptedSession),
