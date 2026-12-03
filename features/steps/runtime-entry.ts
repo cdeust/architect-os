@@ -1072,6 +1072,8 @@ interface Delivery {
   readonly identity: string;
   readonly gateWitness: string;
   readonly scripts: string;
+  readonly gitProgram: string;
+  readonly authority: string;
   /** The configuration directory of the caller, when it has one of its own. */
   hostConfig?: string;
 }
@@ -1122,8 +1124,9 @@ const SCRIPTED_GH = [
  * the destination commit it is given.
  */
 const SCRIPTED_GATE = [
-  "import { appendFileSync } from 'node:fs';",
-  'const [witness, sha, guard, publisher, destination] = process.argv.slice(2);',
+  "import { appendFileSync, readFileSync } from 'node:fs';",
+  'const [witness, hashFile, guard, publisher, destination] = process.argv.slice(2);',
+  "const sha = readFileSync(hashFile, 'utf8').trim();",
   "await import((await import('node:url')).pathToFileURL(guard).href);",
   "appendFileSync(witness, `${process.env['XDG_CONFIG_HOME'] ?? '(unset)'}\\n`);",
   'const { publishGateReceipt } = await import(publisher);',
@@ -1135,14 +1138,16 @@ const SCRIPTED_GATE = [
 /** The delivery command through its composition root, with the process aos made: its environment is not touched. */
 const DRIVER = [
   "import { pathToFileURL } from 'node:url';",
-  'const [main, config, gh, answers, identity, root, target] = process.argv.slice(2);',
+  'const [main, config, gh, answers, identity, root, target, git, authorityRoot] = process.argv.slice(2);',
   'const { deliverDependencies, runDeliver } = await import(pathToFileURL(main).href);',
   'process.exitCode = await runDeliver({',
   '  ...deliverDependencies(process),',
   "  argv: ['step', '--until', 'ci'],",
+  '  git,',
   '  gh: { program: process.execPath, prefix: [gh, answers, identity] },',
   '  config,',
   '  launcher: { root, target },',
+  '  authorityRoot,',
   '  setTimer: (handler) => handler(),',
   '});',
 ].join('\n');
@@ -1151,18 +1156,84 @@ const REPO = 'cdeust/architect-os';
 /** Where a checkout commits the description of the target the delivery command delivers from it. */
 const DELIVERY_TARGET = 'tools/deliver/targets/architect-os.json';
 
+const sha256Text = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+/** Builds and writes a sealed Step admission receipt in `authority` and returns its `approved_sha256`. */
+function writeRuntimeEntryReceipt(
+  authority: string,
+  worktree: string,
+  commit: string,
+  tree: string,
+  target: { path: string; sha256: string; repository: string; destination: string },
+): { digest: string; path: string } {
+  mkdirSync(authority, { recursive: true, mode: 0o700 });
+  const review = {
+    drafter: { provider: 'openai', model: 'fixture-author' },
+    reviewer: { provider: 'google', model: 'fixture-reviewer' },
+    status: 'clear',
+  };
+  const define = sha256Text('define');
+  const manifest = {
+    version: 1,
+    run_id: 'fixture-run',
+    step: 'step',
+    source_sha256: {
+      define,
+      proposal: sha256Text('proposal'),
+      reviewed_plan: sha256Text('reviewed-plan'),
+      policy: sha256Text('policy'),
+    },
+    files_sha256: { 'brief.md': '1'.repeat(64), 'step.json': '2'.repeat(64) },
+  };
+  const expected = { verdict: 'pass', findings: [] };
+  const caseInput = { id: 'build-anchor', input_sha256: sha256Text('input'), expected };
+  const payload = {
+    step: 'step',
+    worktree: { root: worktree, commit, tree, clean: true },
+    manifest,
+    approval: { version: 1, decision: 'approve', approval_sha256: sha256Text(JSON.stringify(manifest)) },
+    inputs_sha256: { 'brief.md': '1'.repeat(64), 'step.json': '2'.repeat(64) },
+    launcher_sha256: sha256Text('launcher'),
+    define: { sha256: define, review },
+    plan: {
+      sha256: manifest.source_sha256.proposal,
+      define_sha256: define,
+      raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
+      review,
+    },
+    specimens: [
+      {
+        role: 'build',
+        model: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        prompt_sha256: sha256Text('prompt'),
+        oracle_sha256: sha256Text('oracle'),
+        cases_sha256: sha256Text(JSON.stringify([caseInput])),
+        results: [{ ...caseInput, observed: expected }],
+      },
+    ],
+    target,
+  };
+  const digest = sha256Text(JSON.stringify(payload));
+  const path = join(authority, `step-${digest}.json`);
+  writeFileSync(path, JSON.stringify({ version: 1, approved_sha256: digest, payload }), { mode: 0o600 });
+  return { digest, path };
+}
+
 /** A record of the step `step` that the schema of packages/sandbox/src/step-record.ts accepts. */
-const STEP_RECORD = JSON.stringify({
-  step: 'step',
-  startedAt: '2026-11-26T10:00:00.000Z',
-  tree: { commit: 'c'.repeat(40), tree: 'd'.repeat(40), clean: true },
-  inputs: { 'brief.md': '1'.repeat(64) },
-  launcher: {},
-  sessions: [],
-  checks: [],
-  reviews: [],
-  outcome: 'passed',
-});
+function stepRecordFor(commit: string, tree: string, admission_sha256: string): string {
+  return JSON.stringify({
+    step: 'step',
+    startedAt: '2026-11-26T10:00:00.000Z',
+    tree: { commit, tree, clean: true },
+    inputs: { 'brief.md': '1'.repeat(64) },
+    launcher: {},
+    admission_sha256,
+    sessions: [],
+    checks: [],
+    reviews: [],
+    outcome: 'passed',
+  });
+}
 
 Given(
   'a throwaway repository for a delivery through the launcher, its commit ahead of the destination, and a scripted forge',
@@ -1180,19 +1251,22 @@ Given(
     fixtureGit(work, 'commit', '--quiet', '--message', 'p0');
     fixtureGit(work, 'push', '--quiet', 'origin', 'HEAD:refs/heads/main');
     const parent = fixtureGit(work, 'rev-parse', 'HEAD').trim();
-    writeFileSync(join(work, '.gitignore'), 'reports/\n');
-    // The delivery reads the record of its step from the commit it delivers.
-    mkdirSync(join(work, 'steps/step'), { recursive: true });
-    writeFileSync(join(work, 'steps/step/record.json'), STEP_RECORD);
-    fixtureGit(work, 'add', '--all');
-    fixtureGit(work, 'commit', '--quiet', '--message', 'h1');
-    const hash = fixtureGit(work, 'rev-parse', 'HEAD').trim();
+    const parentTree = fixtureGit(work, 'rev-parse', `${parent}^{tree}`).trim();
+    fixtureGit(work, 'remote', 'set-url', 'origin', `https://github.com/${REPO}.git`);
 
     const scripts = scratch(this, 'delivery scripts');
     const home = scratch(this, 'delivery home');
+    const authority = join(scripts, 'step-admission');
     const answers = join(scripts, 'answers.json');
     const identity = join(scripts, 'identity');
     const gateWitness = join(scripts, 'gate saw');
+    const hashFile = join(scripts, 'gate-hash');
+    const gitProgram = join(scripts, 'git-offline');
+    writeFileSync(
+      gitProgram,
+      `#!/bin/sh\nfor arg in "$@"; do\n  case "$arg" in\n    fetch|push)\n      exec git -c "url.${bare}.insteadOf=https://github.com/${REPO}.git" "$@"\n      ;;\n  esac\ndone\nexec git "$@"\n`,
+      { mode: 0o755 },
+    );
     writeFileSync(join(scripts, 'gh.mjs'), SCRIPTED_GH);
     writeFileSync(join(scripts, 'gate.mjs'), SCRIPTED_GATE);
     writeFileSync(join(scripts, 'deliver.mjs'), DRIVER);
@@ -1210,6 +1284,43 @@ Given(
         };
       };
     };
+    // How the command works on this host: the committed file, as it is.
+    const config = join(scripts, 'deliver.json');
+    writeFileSync(config, readFileSync(join(ROOT, 'tools/deliver/deliver.json')));
+    // The checkout the command runs from: another worktree of the repository to deliver, at the destination, whose
+    // commit records the target description of this repository with the gate of the scenario.
+    const deliveryLauncher = join(repository, 'launcher');
+    fixtureGit(work, 'worktree', 'add', '--quiet', '--detach', deliveryLauncher, parent);
+    committed.requires.gate.command = [
+      process.execPath,
+      join(scripts, 'gate.mjs'),
+      gateWitness,
+      hashFile,
+      join(ROOT, 'scripts/require-run.mjs'),
+      import.meta.resolve('@architect-os/sandbox/gate-receipt'),
+      parent,
+    ];
+    const targetText = JSON.stringify(committed);
+    mkdirSync(dirname(join(deliveryLauncher, DELIVERY_TARGET)), { recursive: true });
+    writeFileSync(join(deliveryLauncher, DELIVERY_TARGET), targetText);
+    fixtureGit(deliveryLauncher, 'add', '--all');
+    fixtureGit(deliveryLauncher, 'commit', '--quiet', '--message', 'the target description');
+    const { digest } = writeRuntimeEntryReceipt(authority, realpathSync(work), parent, parentTree, {
+      path: realpathSync(join(deliveryLauncher, DELIVERY_TARGET)),
+      sha256: sha256Text(targetText),
+      repository: REPO,
+      destination: 'main',
+    });
+
+    writeFileSync(join(work, '.gitignore'), 'reports/\n');
+    // The delivery reads the record of its step from the commit it delivers.
+    mkdirSync(join(work, 'steps/step'), { recursive: true });
+    writeFileSync(join(work, 'steps/step/record.json'), stepRecordFor(parent, parentTree, digest));
+    fixtureGit(work, 'add', '--all');
+    fixtureGit(work, 'commit', '--quiet', '--message', 'h1');
+    const hash = fixtureGit(work, 'rev-parse', 'HEAD').trim();
+    writeFileSync(hashFile, hash);
+
     const { ci } = committed.requires;
     const required = new Set([
       ...ci.jobs,
@@ -1229,6 +1340,9 @@ Given(
     writeFileSync(
       answers,
       JSON.stringify({
+        ['repos/' + REPO]: {
+          stdout: JSON.stringify({ full_name: REPO }),
+        },
         ['repos/' + REPO + '/actions/runs?head_sha=' + hash + '&per_page=100']: {
           stdout: JSON.stringify({
             workflow_runs: [
@@ -1249,26 +1363,6 @@ Given(
         },
       }),
     );
-    // How the command works on this host: the committed file, as it is.
-    const config = join(scripts, 'deliver.json');
-    writeFileSync(config, readFileSync(join(ROOT, 'tools/deliver/deliver.json')));
-    // The checkout the command runs from: another worktree of the repository to deliver, at the destination, whose
-    // commit records the target description of this repository with the gate of the scenario.
-    const deliveryLauncher = join(repository, 'launcher');
-    fixtureGit(work, 'worktree', 'add', '--quiet', '--detach', deliveryLauncher, parent);
-    committed.requires.gate.command = [
-      process.execPath,
-      join(scripts, 'gate.mjs'),
-      gateWitness,
-      hash,
-      join(ROOT, 'scripts/require-run.mjs'),
-      import.meta.resolve('@architect-os/sandbox/gate-receipt'),
-      parent,
-    ];
-    mkdirSync(dirname(join(deliveryLauncher, DELIVERY_TARGET)), { recursive: true });
-    writeFileSync(join(deliveryLauncher, DELIVERY_TARGET), JSON.stringify(committed));
-    fixtureGit(deliveryLauncher, 'add', '--all');
-    fixtureGit(deliveryLauncher, 'commit', '--quiet', '--message', 'the target description');
     const state: Delivery = {
       repository,
       work,
@@ -1281,6 +1375,8 @@ Given(
       identity,
       gateWitness,
       scripts,
+      gitProgram,
+      authority,
     };
     this.state['delivery'] = state;
   },
@@ -1338,6 +1434,8 @@ When(
         state.identity,
         state.deliveryLauncher,
         DELIVERY_TARGET,
+        state.gitProgram,
+        state.authority,
       ],
       state.work,
       '',
@@ -1450,6 +1548,9 @@ Given(
     fixtureGit(copy, 'add', '--all');
     fixtureGit(copy, 'commit', '--quiet', '--message', 'the launcher');
     fixtureGit(copy, 'push', '--quiet', 'origin', 'HEAD:refs/heads/main');
+    const parent = fixtureGit(copy, 'rev-parse', 'HEAD').trim();
+    const parentTree = fixtureGit(copy, 'rev-parse', `${parent}^{tree}`).trim();
+    fixtureGit(copy, 'remote', 'set-url', 'origin', `https://github.com/${REPO}.git`);
 
     // The worktree to deliver: its commit records the step, and rewrites the description as a session could, to
     // require nothing but a gate of its own choosing.
@@ -1459,21 +1560,37 @@ Given(
     const rewritten = {
       ...description,
       requires: {
-        step: { checks: 'none' },
+        step: { outcome: 'passed', checks: 'none' },
         gate: { command: ['sh', '-c', 'echo ran > "$0"', witness] },
         ci: 'none',
       },
       appendOnly: [],
     };
-    writeFileSync(join(worktree, DELIVERY_TARGET), JSON.stringify(rewritten));
+    const rewrittenText = JSON.stringify(rewritten);
+    writeFileSync(join(worktree, DELIVERY_TARGET), rewrittenText);
+    const authority = join(realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission');
+    const launcherReceipt = writeRuntimeEntryReceipt(authority, realpathSync(worktree), parent, parentTree, {
+      path: realpathSync(join(copy, DELIVERY_TARGET)),
+      sha256: sha256Text(JSON.stringify(description)),
+      repository: REPO,
+      destination: 'main',
+    });
+    this.cleanups.push(() => rmSync(launcherReceipt.path, { force: true }));
     mkdirSync(join(worktree, 'steps/step'), { recursive: true });
-    writeFileSync(join(worktree, 'steps/step/record.json'), STEP_RECORD);
+    writeFileSync(
+      join(worktree, 'steps/step/record.json'),
+      stepRecordFor(parent, parentTree, launcherReceipt.digest),
+    );
     fixtureGit(worktree, 'add', '--all');
     fixtureGit(worktree, 'commit', '--quiet', '--message', 'a step that rewrites the target description');
     for (const checkout of [copy, worktree]) {
       symlinkSync(join(ROOT, 'node_modules'), join(checkout, 'node_modules'));
       symlinkSync(join(ROOT, 'packages'), join(checkout, 'packages'));
     }
+    // Stub `gh` on PATH so Phase 1's canonicalName() check succeeds offline without reaching the network.
+    const fakeBin = scratch(this, 'launcher form bin');
+    writeFileSync(join(fakeBin, 'gh'), `#!/bin/sh\nprintf '{"full_name":"${REPO}"}\\n'\n`, { mode: 0o755 });
+    launcher(this).path = `${fakeBin}:${launcher(this).path}`;
     const home = scratch(this, 'launcher form home');
     launcher(this).inherited = { HOME: home };
     this.state['launcherForm'] = { launcher: copy, worktree, bare, witness } satisfies LauncherForm;
@@ -1499,6 +1616,23 @@ When(
   'the delivery of {string} is started in that worktree by its own entry, the worktree its own launcher',
   function (name: string) {
     const { worktree } = launcherForm(this);
+    const parent = fixtureGit(worktree, 'rev-parse', 'HEAD^1').trim();
+    const parentTree = fixtureGit(worktree, 'rev-parse', `${parent}^{tree}`).trim();
+    const targetPath = realpathSync(join(worktree, DELIVERY_TARGET));
+    const authority = join(realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission');
+    const inTreeReceipt = writeRuntimeEntryReceipt(authority, realpathSync(worktree), parent, parentTree, {
+      path: targetPath,
+      sha256: sha256Text(readFileSync(targetPath, 'utf8')),
+      repository: REPO,
+      destination: 'main',
+    });
+    this.cleanups.push(() => rmSync(inTreeReceipt.path, { force: true }));
+    writeFileSync(
+      join(worktree, 'steps/step/record.json'),
+      stepRecordFor(parent, parentTree, inTreeReceipt.digest),
+    );
+    fixtureGit(worktree, 'add', 'steps/step/record.json');
+    fixtureGit(worktree, 'commit', '--quiet', '--amend', '--no-edit');
     start(this, join(worktree, 'aos'), ['--', 'npm', 'run', 'deliver', '--', name], worktree, '', 180_000);
   },
 );

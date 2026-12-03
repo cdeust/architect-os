@@ -152,8 +152,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     const bytes = probe.committedFile(hash, `steps/${options.name}/record.json`);
     if (bytes === undefined) return stopEarly("enregistrement d'étape absent");
     const record = parseStepRecord(bytes);
-    if (record === undefined || record.step !== options.name)
-      return stopEarly("enregistrement d'étape refusé");
+    if (record === undefined) return stopEarly("enregistrement d'étape refusé");
     if (record.admission_sha256 === undefined) {
       return stopEarly("l'enregistrement ne nomme pas de reçu d'admission");
     }

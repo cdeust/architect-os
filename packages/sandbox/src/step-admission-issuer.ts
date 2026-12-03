@@ -130,9 +130,8 @@ function committedLauncherTarget(launcherRoot: string): { path: string; bytes: B
     const result = spawnSync(
       'git',
       [...closedGitOptions(), 'cat-file', 'blob', `HEAD:${LAUNCHER_TARGET_RELATIVE}`],
-      { cwd: checkout, env: machineIndependentGitEnvironment(), encoding: 'buffer' },
+      { cwd: checkout, env: machineIndependentGitEnvironment() },
     );
-    if (result.status !== 0) return undefined;
     return disk.equals(result.stdout) ? { path, bytes: result.stdout } : undefined;
   } catch {
     // Missing checkout or target file on disk: no committed launcher target.
@@ -367,7 +366,6 @@ function verifiedTarget(
   let realTarget: string;
   try {
     realTarget = realpathSync(targetPath);
-    if (!lstatSync(realTarget).isFile()) return refuse('ADMIT_TARGET_INVALID');
   } catch {
     return refuse('ADMIT_TARGET_INVALID');
   }

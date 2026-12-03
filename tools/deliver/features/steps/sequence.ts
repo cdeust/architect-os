@@ -321,8 +321,7 @@ Given(
   'the admissions authority returns a receipt naming {string} for {string}',
   function (actualStep: string, requestedStep: string) {
     const s = scene(this);
-    s.admissions = new InMemoryAdmissions(s.journal);
-    s.admissions.addForStep(requestedStep, DEFAULT_ADMISSION_DIGEST, {
+    const wrongReceipt = {
       step: actualStep,
       worktree: { commit: s.parent, tree: DEFAULT_TREE },
       target: {
@@ -331,7 +330,14 @@ Given(
         repository: s.target.repository,
         destination: s.target.destination,
       },
-    });
+    };
+    s.admissions = {
+      add: () => undefined,
+      receipt: (step: string, digest: string) => {
+        s.journal.record('admission', step, digest);
+        return step === requestedStep && digest === DEFAULT_ADMISSION_DIGEST ? wrongReceipt : undefined;
+      },
+    } as unknown as InMemoryAdmissions;
   },
 );
 
