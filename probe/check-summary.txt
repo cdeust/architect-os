@@ -1,0 +1,52 @@
+9336 scenarios (46 failed, 9290 passed)
+39157 steps (29 failed, 256 skipped, 38872 passed)
+13m21.725s (executing steps: 12m16.913s)
+1) Scenario: the files of the tree hold a word only inside the list | features/arch/no-container-command.feature:90
+2) Scenario: a new file with a word in an argv array is refused for its own path | features/arch/no-container-command.feature:105
+3) Scenario: a new file with a shell script is refused for its own path | features/arch/no-container-command.feature:106
+4) Scenario: a new file with the word in upper case is refused for its own path | features/arch/no-container-command.feature:107
+5) Scenario: a new file with a word in a data file is refused for its own path | features/arch/no-container-command.feature:108
+6) Scenario: a new file with another illustration is refused for its own path | features/arch/no-container-command.feature:109
+7) Scenario: a new Markdown file that holds a word is not read | features/arch/no-container-command.feature:117
+8) Scenario: a new file under a results folder that holds a word is not read | features/arch/no-container-command.feature:118
+9) Scenario: a new record of a step that holds a word is not read | features/arch/no-container-command.feature:119
+10) Scenario: a new text given to a session that holds a word is not read | features/arch/no-container-command.feature:120
+11) Scenario: a new evidence of a replay that holds a word is not read | features/arch/no-container-command.feature:121
+12) Scenario: a step.json that holds a word is refused for its own path | features/arch/no-container-command.feature:129
+13) Scenario: the watchdog stops the server and removes its directory within seconds of the SIGKILL of its owner | features/infra/postgres-watchdog.feature:6
+14) Scenario: the repository is formatted | features/repository/repository.feature:9
+15) Scenario: Every refusal is named and writes nothing: an authority closed to writing | packages/sandbox/features/step-admission-issuer.feature:241
+16) Scenario: the real readSource of a process whose worktree is named by INIT_CWD | packages/sandbox/features/step-tool.feature:1507
+17) Scenario: the real readSource of a process whose worktree is named by cwd | packages/sandbox/features/step-tool.feature:1508
+18) Scenario: the real readSource of a process whose worktree is named by a link | packages/sandbox/features/step-tool.feature:1509
+19) Scenario: the real readRunnerFile refuses any link, even inside the worktree, when the worktree is named by INIT_CWD | packages/sandbox/features/step-tool.feature:1531
+20) Scenario: the real readRunnerFile refuses any link, even inside the worktree, when the worktree is named by cwd | packages/sandbox/features/step-tool.feature:1532
+21) Scenario: the real readRunnerFile refuses any link, even inside the worktree, when the worktree is named by a link | packages/sandbox/features/step-tool.feature:1533
+22) Scenario: the guard refuses a throwaway repository with a directory it cannot list with its fixed message, whether asked for the cleanliness or the markers | packages/sandbox/features/tree-fingerprint.feature:493
+23) Scenario: creates a running run and reads it back | data/features/data-store-contract.feature:20
+24) Scenario: orders events by a per-run sequence starting at 0 | data/features/data-store-contract.feature:40
+25) Scenario: completes a run once and refuses a second completion with INVALID_OPERATION | data/features/data-store-contract.feature:60
+26) Scenario: reports an unknown run as NOT_FOUND on every run operation | data/features/data-store-contract.feature:81
+27) Scenario: finds inserted memories by text, without non-matching ones, within the limit | data/features/data-store-contract.feature:104
+28) Scenario: ranks by cosine similarity when an embedding is given | data/features/data-store-contract.feature:121
+29) Scenario: keeps usage records and sums them per task, layer and model, in bytewise order, absent model first | data/features/data-store-contract.feature:161
+30) Scenario: opens a task, ends it once with its reason, and knows no other | data/features/data-store-contract.feature:194
+31) Scenario: reserves a Step once, keeps its events in order and its artifacts once each, with their bytes and SHA-256 | data/features/data-store-contract.feature:258
+32) Scenario: the data process over Postgres keeps the usage records it is sent over MCP | data/features/mcp-server.feature:93
+33) Scenario: a usage record cannot be changed nor removed: UPDATE, DELETE and TRUNCATE are refused by the database | data/features/sql-store.feature:213
+34) Scenario: an ended task cannot change, an open task can only end, and no task is removed | data/features/sql-store.feature:223
+35) Scenario: nothing of a Step changes once written: UPDATE, DELETE and TRUNCATE of its three tables are refused by the database | data/features/sql-store.feature:233
+36) Scenario: two appends to one Step at the same time both succeed, numbered in the order they took the Step | data/features/sql-store.feature:259
+37) Scenario: two appends to one run at the same time both succeed, numbered in the order they took the run | data/features/sql-store.feature:268
+38) Scenario: a completed run takes the number of its next event and nothing else; no run renumbers its events | data/features/sql-store.feature:278
+39) Scenario: the migration numbers the next event of a run that already has events after its last | data/features/sql-store.feature:301
+40) Scenario: runtime filesystem node fails a shared directory it cannot inspect | tools/runtime/features/filesystem.feature:113
+41) Scenario: runtime filesystem node allocates no run when run is closed to entries | tools/runtime/features/filesystem.feature:199
+42) Scenario: runtime filesystem node fails a shared directory it cannot make | tools/runtime/features/filesystem.feature:210
+43) Scenario: runtime filesystem node makes directories and files only inside an allocated run, and only where nothing is | tools/runtime/features/filesystem.feature:239
+44) Scenario: host: a directory that refuses a change of its entries stops a creation, a removal and a rename | tools/runtime/features/janitor.feature:171
+45) Scenario: a source under a directory the gate cannot search is an error of the open that failed, not of another call | tools/test-gate/features/mutation-perimeter.feature:145
+46) Scenario: the workspace that cannot replace a receipt, when the directory refuses a new file, keeps the old one whole | tools/test-gate/features/replay-limit.feature:172
+--- leaked child at 15:25 UTC (suite ended 14:16):
+  PID  PPID     ELAPSED COMMAND
+17521  1229    01:18:59 /opt/hostedtoolcache/node/26.11.1/x64/bin/node -e setInterval(() => {}, 1000)

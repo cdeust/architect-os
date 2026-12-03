@@ -1,0 +1,59 @@
+
+### date -u; git log -1 --oneline; ls -d /opt/hostedtoolcache/node/*/x64 2>&1; ls /var/lib/architect-os-runtime 2>&1; df -B1 /
+Thu Dec  3 14:02:32 UTC 2026
+ed19e7f Give the cloud reserve its basis
+ls: cannot access '/opt/hostedtoolcache/node/*/x64': No such file or directory
+ls: cannot access '/var/lib/architect-os-runtime': No such file or directory
+Filesystem        1B-blocks       Used   Available Use% Mounted on
+/dev/vda       270553174016 9792970752 64020127744  14% /
+### rc=0 elapsed_ms=28
+
+### rm -f /tmp/envf; touch /tmp/envf; CLAUDE_CODE_REMOTE=true CLAUDE_ENV_FILE=/tmp/envf bash "$PWD/scripts/cloud-setup.sh" session-start; echo "env file bytes: $(wc -c < /tmp/envf)"
+Architect OS cloud setup missing or stale (Node of .nvmrc v26.11.1): paste scripts/cloud-setup.sh again as the setup script of this environment (docs/cloud.md).
+env file bytes: 0
+### rc=0 elapsed_ms=30
+
+### bash scripts/cloud-setup.sh
+debconf: delaying package configuration, since apt-utils is not installed
+
+added 419 packages in 11s
+npm notice
+npm notice New major version of npm available! 11.20.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+cloud-setup: ready: Node 26.11.1, bubblewrap socat ripgrep, runtime root /var/lib/architect-os-runtime
+### rc=0 elapsed_ms=21820
+
+### rm -rf node_modules; rm -f /tmp/envf; touch /tmp/envf; cd /tmp && CLAUDE_CODE_REMOTE=true CLAUDE_ENV_FILE=/tmp/envf CLAUDE_PROJECT_DIR=/home/user/architect-os bash "/home/user/architect-os/scripts/cloud-setup.sh" session-start; echo "rc=$?"; cat /tmp/envf
+
+added 419 packages in 7s
+rc=0
+export ARCHITECT_OS_RUNTIME_ROOT=/var/lib/architect-os-runtime
+export PATH=/opt/hostedtoolcache/node/26.11.1/x64/bin:"$PATH"
+### rc=0 elapsed_ms=8815
+
+### cd /tmp && CLAUDE_CODE_REMOTE=true CLAUDE_ENV_FILE=/tmp/envf2 bash "/home/user/architect-os/scripts/cloud-setup.sh" session-start; echo "second hook rc=$?"
+second hook rc=0
+### rc=0 elapsed_ms=22
+
+### . /tmp/envf; type -a node npm | head -2; echo ROOT=$ARCHITECT_OS_RUNTIME_ROOT; ./aos -- npm run typecheck
+node is /opt/hostedtoolcache/node/26.11.1/x64/bin/node
+node is /opt/node22/bin/node
+ROOT=/var/lib/architect-os-runtime
+
+> architect-os@0.1.0 typecheck
+> node scripts/require-run.mjs && tsc -b
+
+### rc=0 elapsed_ms=18678
+
+### . /tmp/envf; ./aos -- npx cucumber-js --profile replay features/descriptive/cloud-setup.feature tools/runtime/features/policy.feature tools/runtime/features/admit.feature 2>&1 | tail -8
+This Node.js version (v26.11.1) has not been tested with this version of Cucumber; it should work normally, but please raise an issue if you see anything unexpected.
+..................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+
+201 scenarios (201 passed)
+1475 steps (1475 passed)
+0m03.005s (executing steps: 0m00.158s)
+### rc=0 elapsed_ms=7927
+
+### . /tmp/envf; ./aos -- npm run check > probe/check.log 2>&1; rc=$?; echo check-rc=$rc; grep -E "^[0-9]+ (scenarios|steps)|^[0-9]+m[0-9]" probe/check.log; grep -E "^[0-9]+\) Scenario" probe/check.log | sed "s/ # / | /" | cut -c1-220
