@@ -20,8 +20,10 @@ export class InMemoryRepository implements Repository {
   readonly deleted = new Set<string>();
   /** The branches of the remote, as last fetched. */
   private fetched = new Map<string, string>();
-  /** The parents of a commit. */
-  private readonly parents = new Map<string, Set<string>>();
+  /** The parents of a commit, in insertion order. */
+  private readonly ancestry = new Map<string, Set<string>>();
+  /** Effective push addresses configured for the remote. */
+  addresses: string[] = [];
   /** `<hash> <path>` to the bytes of the regular file the commit records there. */
   readonly files = new Map<string, Uint8Array>();
   /** `<hash> <path>` of the entries the commit records that are not regular files: links, nested repositories. */
@@ -36,7 +38,7 @@ export class InMemoryRepository implements Repository {
 
   /** Makes `parent` a parent of `child`. */
   link(parent: string, child: string): void {
-    this.parents.set(child, this.parentsOf(child).add(parent));
+    this.ancestry.set(child, this.parentsOf(child).add(parent));
   }
 
   /** A file of the worktree changes. */
@@ -57,6 +59,16 @@ export class InMemoryRepository implements Repository {
   head(): string {
     this.journal.record('head');
     return this.hash;
+  }
+
+  parents(hash: string): readonly string[] {
+    this.journal.record('parents', hash);
+    return [...this.parentsOf(hash)];
+  }
+
+  pushAddresses(): readonly string[] {
+    this.journal.record('pushAddresses');
+    return [...this.addresses];
   }
 
   fetch(): void {
@@ -122,6 +134,6 @@ export class InMemoryRepository implements Repository {
 
   /** The parents of `hash`; a commit the history does not know has none. */
   private parentsOf(hash: string): Set<string> {
-    return this.parents.get(hash) ?? new Set<string>();
+    return this.ancestry.get(hash) ?? new Set<string>();
   }
 }

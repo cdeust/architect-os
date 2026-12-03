@@ -286,6 +286,13 @@ When('I append to the delivery log an entry with the pull request {string}', fun
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash: '0'.repeat(40),
+    target: {
+      repository: 'owner/name',
+      destination: 'main',
+      admittedSha256: 'a'.repeat(64),
+      appliedSha256: 'a'.repeat(64),
+      requirementsChanged: false,
+    },
     checks: 'none declared',
     trial: 'sentinel/gate-1a-x',
     ci: { attempts: 1, polls: 1 },

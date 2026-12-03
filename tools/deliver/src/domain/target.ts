@@ -23,8 +23,8 @@ export interface Target {
    * not make is `'none'`, never left out, and the delivery says so in its entry and in the body of its pull request.
    */
   requires: {
-    /** The checks of the Step record that must have passed, by the names the Step file gives them. */
-    step: { checks: string[] | None };
+    /** The outcome and checks of the Step record that must have held, by the names the Step file gives them. */
+    step: { outcome: 'passed' | 'any'; checks: string[] | None };
     gate: GateRequirement | None;
     ci: CiRequirement | None;
   };

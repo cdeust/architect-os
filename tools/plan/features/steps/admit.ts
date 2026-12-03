@@ -67,7 +67,7 @@ const admission = (world: World): Admission => {
 /** Every call the entry made to an issuer, whatever it asked for. */
 const calls = (state: Admission) => state.requests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -157,7 +157,16 @@ function changedArguments(world: World, change: string): string[] {
   const folder = world.state['planFolder'] as string;
   const specimens = join(item.root, 'specimens.json');
   writeFileSync(specimens, JSON.stringify([{ role: 'build' }]));
-  let args = [item.define, item.proposal, item.policy, item.decision, specimens, folder, '/the/worktree'];
+  let args = [
+    item.define,
+    item.proposal,
+    item.policy,
+    item.decision,
+    specimens,
+    folder,
+    '/the/worktree',
+    '/the/target.json',
+  ];
   const set = (index: number, value: string) => (args[index] = value);
   const checkout = () => {
     const repo = join(item.root, 'checkout');
@@ -233,14 +242,14 @@ function changedArguments(world: World, change: string): string[] {
       set(5, join(item.root, 'alias', 'delivery'));
       break;
     }
-    case 'six arguments':
-      args = args.slice(0, 6);
+    case 'seven arguments':
+      args = args.slice(0, 7);
       break;
-    case 'eight arguments':
+    case 'nine arguments':
       args = [...args, 'extra'];
       break;
     case 'an empty argument':
-      set(6, '');
+      set(7, '');
       break;
     case 'the specimen form without a specimen':
       args = ['specimen'];
@@ -257,14 +266,14 @@ function changedArguments(world: World, change: string): string[] {
     case 'the specimen form':
       args = ['specimen', 'build-anchor'];
       break;
-    case 'the proof form with five inputs':
-      args = ['proof', ...args.slice(0, 5)];
+    case 'the proof form with six inputs':
+      args = ['proof', ...args.slice(0, 6)];
       break;
-    case 'the proof form with seven inputs':
+    case 'the proof form with eight inputs':
       args = ['proof', ...args];
       break;
     case 'the proof form with an empty input':
-      args = ['proof', item.define, item.proposal, item.policy, item.decision, folder, ''];
+      args = ['proof', item.define, item.proposal, item.policy, item.decision, folder, '/the/worktree', ''];
       break;
     case 'the proof form alone':
       args = ['proof'];
@@ -284,8 +293,8 @@ When('the host runs admit with {string}', function (this: World, change: string)
 
 When('the host runs admit proof with {string}', function (this: World, change: string) {
   // The inputs of the Step form without the operator's specimens file, after the word that chooses the form.
-  const [define, proposal, policy, decision, , folder, worktree] = changedArguments(this, change);
-  run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!]);
+  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(this, change);
+  run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!]);
 });
 
 Then('admit refuses with {string} before the issuer', function (this: World, code: string) {
@@ -346,6 +355,7 @@ Then(
       specimens: [{ role: 'build' }],
       folder: this.state['planFolder'],
       worktree: '/the/worktree',
+      target: '/the/target.json',
     });
     // The digest the issuer will check is the one the operator approved.
     assert.equal(request!.plan.approval_sha256, hash(JSON.stringify(manifest)));
@@ -363,7 +373,12 @@ Then(
     const state = admission(this);
     // The request of a receipt without the operator's file: no key more, and no other call.
     assert.deepEqual(state.proofs, [
-      { plan: approvedPlan(this), folder: this.state['planFolder'], worktree: '/the/worktree' },
+      {
+        plan: approvedPlan(this),
+        folder: this.state['planFolder'],
+        worktree: '/the/worktree',
+        target: '/the/target.json',
+      },
     ]);
     assert.equal(calls(state), 1);
   },

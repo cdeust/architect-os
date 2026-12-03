@@ -1,14 +1,18 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deliver } from './application/deliver.js';
+import { deliver, type Refusal } from './application/deliver.js';
 import type { DeliverConfig } from './domain/config.js';
+import type { Reason } from './domain/ports.js';
 import type { GateRequirement } from './domain/target.js';
 import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
+import { FileAdmissions } from './infrastructure/file-admissions.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
-import { GitRepository } from './infrastructure/git-repository.js';
+import { closedGit, GitRepository } from './infrastructure/git-repository.js';
+import { hostTarget } from './infrastructure/host-target.js';
 import { launcherTarget, type Launcher } from './infrastructure/launcher-target.js';
 import { ProcessGate } from './infrastructure/process-gate.js';
 import { parseStepRecord } from './infrastructure/step-record.js';
@@ -42,6 +46,8 @@ export interface DeliverDependencies {
    * can tell the two apart for the second: the boundary is which checkout starts the command.
    */
   readonly launcher: Launcher;
+  /** Optional override for the host step-admission authority directory (defaults to `stepAdmissionAuthority()`). */
+  readonly authorityRoot?: string;
 }
 
 export interface Arguments {
@@ -98,6 +104,15 @@ function loadConfig(path: string): { ok: true; config: DeliverConfig } | { ok: f
   return parseDeliverConfig(raw);
 }
 
+function isLauncherTargetPath(launcher: Launcher, targetPath: string): boolean {
+  try {
+    return join(realpathSync(launcher.root), launcher.target) === targetPath;
+  } catch {
+    // Missing launcher root cannot match any target path.
+  }
+  return false;
+}
+
 /** Runs the command and gives its exit code: 0 delivered or ready, 1 stopped, 2 refused before any act, 3 a port threw. */
 export async function runDeliver(deps: DeliverDependencies): Promise<number> {
   const refuse = (reason: string): number => {
@@ -115,10 +130,42 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
   const worktree = deps.env['INIT_CWD'] ?? deps.cwd;
   const host = { names: config.environment, env };
   try {
+    const progress = new StreamProgress(deps.stderr);
+    const admissions = new FileAdmissions(worktree, deps.authorityRoot);
+    const stopEarly = (reason: Reason): number => {
+      progress.phase('préalables');
+      const result: Refusal = { outcome: 'stopped', phase: 'préalables', reason };
+      deps.stdout.write(`${JSON.stringify(result)}\n`);
+      deps.stderr.write(`stopped at préalables: ${reason}\n`);
+      return 1;
+    };
+    const headCheck = closedGit(deps.git, worktree, host, ['rev-parse', '--verify', 'HEAD^{commit}']);
+    if (headCheck.status !== 0) {
+      return refuse(
+        'the worktree is not a checkout of the repository of this launcher: no target description names it',
+      );
+    }
+    const probe = new GitRepository(worktree, undefined, deps.git, host);
+    if (probe.holdsNestedRepository()) return stopEarly("dépôt imbriqué dans l'arbre");
+    if (!probe.isClean()) return stopEarly('arbre non propre');
+    const hash = headCheck.out.toString().trim();
+    const bytes = probe.committedFile(hash, `steps/${options.name}/record.json`);
+    if (bytes === undefined) return stopEarly("enregistrement d'étape absent");
+    const record = parseStepRecord(bytes);
+    if (record === undefined) return stopEarly("enregistrement d'étape refusé");
+    if (record.admission_sha256 === undefined) {
+      return stopEarly("l'enregistrement ne nomme pas de reçu d'admission");
+    }
+    const receipt = admissions.receipt(options.name, record.admission_sha256);
+    if (receipt === undefined) {
+      return stopEarly("reçu d'admission absent ou refusé");
+    }
     // Read inside the `try`: a git that cannot be run says so like a port that throws.
-    const described = launcherTarget(deps.launcher, worktree, deps.git, host);
+    const described = isLauncherTargetPath(deps.launcher, receipt.target.path)
+      ? launcherTarget(deps.launcher, worktree, deps.git, host)
+      : hostTarget(receipt.target.path);
     if (!described.ok) return refuse(described.reason);
-    const { target } = described;
+    const { target, sha256 } = described;
     // Built inside the `try`: an adapter that refuses what it is given says so like a port that throws.
     const ports = {
       repository: new GitRepository(worktree, target.remote, deps.git, host),
@@ -126,10 +173,11 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       gate: ({ command }: GateRequirement) => new ProcessGate(worktree, command, config.gateLog, deps.env),
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
-      progress: new StreamProgress(deps.stderr),
+      progress,
+      admissions,
       parseRecord: parseStepRecord,
     };
-    const result = await deliver(options, target, config, ports);
+    const result = await deliver({ ...options, targetSha256: sha256 }, target, config, ports);
     // The line the log keeps of a run that got past the preconditions, and the refusal of one that did not.
     deps.stdout.write(`${JSON.stringify(result)}\n`);
     if (result.outcome !== 'stopped') return 0;

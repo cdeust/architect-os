@@ -9,6 +9,7 @@ import { onlyAppended } from '../domain/append-only.js';
 import { ciState } from '../domain/ci.js';
 import { planPublication } from '../domain/plan.js';
 import type {
+  Admissions,
   CiProgress,
   CiRun,
   Clock,
@@ -22,7 +23,7 @@ import type {
   Reason,
   Repository,
 } from '../domain/ports.js';
-import { checksHeld } from '../domain/requirements.js';
+import { checksHeld, outcomeHeld, remoteMatchesRepository } from '../domain/requirements.js';
 import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
 import {
   bodyFits,
@@ -39,6 +40,8 @@ export type Pace = Pick<DeliverConfig, 'pollSeconds' | 'pullRequestPolls'>;
 export interface DeliverOptions {
   readonly name: string;
   readonly until: 'end' | 'ci';
+  /** SHA-256 of the target description bytes applied by this delivery. */
+  readonly targetSha256: string;
 }
 
 export interface DeliverPorts {
@@ -49,6 +52,8 @@ export interface DeliverPorts {
   readonly clock: Clock;
   readonly log: DeliveryLog;
   readonly progress: Progress;
+  /** The host authority that holds sealed Step admission receipts. */
+  readonly admissions: Admissions;
   /** The schema of the Step record, over the text the commit holds. */
   readonly parseRecord: ParseRecord;
 }
@@ -131,25 +136,50 @@ function recordOf(
 function prerequisites(
   options: DeliverOptions,
   target: Target,
-  repository: Repository,
-  parseRecord: ParseRecord,
+  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord'>,
 ): Start {
+  const { repository, forge, admissions, parseRecord } = ports;
   if (repository.holdsNestedRepository()) return refuse("dépôt imbriqué dans l'arbre");
   if (!repository.isClean()) return refuse('arbre non propre');
   const hash = repository.head();
   if (!/^[0-9a-f]{40}$/.test(hash)) return refuse('empreinte de commit invalide');
   const branches = branchesOf(options, target);
   if ('reason' in branches) return refuse(branches.reason);
+  const record = recordOf(hash, options.name, repository, parseRecord);
+  if (typeof record === 'string') return refuse(record);
+  if (record.admission_sha256 === undefined) {
+    return refuse("l'enregistrement ne nomme pas de reçu d'admission");
+  }
+  const receipt = admissions.receipt(options.name, record.admission_sha256);
+  if (receipt === undefined || receipt.step !== options.name) {
+    return refuse("reçu d'admission absent ou refusé");
+  }
+  if (receipt.worktree.commit !== record.tree.commit || receipt.worktree.tree !== record.tree.tree) {
+    return refuse("le reçu d'admission n'est pas celui de cet enregistrement");
+  }
+  if (repository.parents(hash)[0] !== record.tree.commit) {
+    return refuse("l'enregistrement n'est pas celui de ce commit");
+  }
+  if (receipt.target.repository !== target.repository || receipt.target.destination !== target.destination) {
+    return refuse("la cible n'est pas celle du reçu d'admission");
+  }
+  const { step, ci } = target.requires;
+  if (!outcomeHeld(record.outcome, step.outcome)) {
+    return refuse("l'étape n'a pas l'issue exigée");
+  }
+  if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
+    return refuse("un contrôle exigé manque ou n'a pas passé");
+  }
+  if (!remoteMatchesRepository(repository.pushAddresses(), target.repository)) {
+    return refuse('le distant ne désigne pas le dépôt de la cible');
+  }
+  if (forge.canonicalName() !== target.repository) {
+    return refuse('la forge ne connaît pas le dépôt de la cible sous ce nom');
+  }
   repository.fetch();
   const work = repository.remoteHead(branches.work);
   const plan = planPublication(hash, work, (ancestor) => repository.isAncestor(ancestor, hash));
   if (!plan.ok) return refuse(plan.reason);
-  const record = recordOf(hash, options.name, repository, parseRecord);
-  if (typeof record === 'string') return refuse(record);
-  const { step, ci } = target.requires;
-  if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
-    return refuse("un contrôle exigé manque ou n'a pas passé");
-  }
   const body = pullRequestBody(record, {
     repository: target.repository,
     hash,
@@ -164,6 +194,13 @@ function prerequisites(
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash,
+    target: {
+      repository: target.repository,
+      destination: target.destination,
+      admittedSha256: receipt.target.sha256,
+      appliedSha256: options.targetSha256,
+      requirementsChanged: receipt.target.sha256 !== options.targetSha256,
+    },
     checks: step.checks === 'none' ? 'none declared' : step.checks,
     ...(awaited === undefined ? { ci: 'none declared' } : { trial: awaited.trial, ci: awaited.asked }),
     gate: undefined,
@@ -397,7 +434,7 @@ export async function deliver(
   ports: DeliverPorts,
 ): Promise<Delivery> {
   ports.progress.phase('préalables');
-  const start = prerequisites(options, target, ports.repository, ports.parseRecord);
+  const start = prerequisites(options, target, ports);
   if (!start.ok) return { outcome: 'stopped', phase: 'préalables', reason: start.reason };
   const { entry } = start;
   const stop = await play(entry, start, options, target, config, ports);

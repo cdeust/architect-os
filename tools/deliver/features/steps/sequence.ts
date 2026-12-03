@@ -4,6 +4,7 @@ import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
 import type { CiRun } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
+import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
 import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
 import { InMemoryGate } from '../../src/infrastructure/in-memory-gate.js';
@@ -12,11 +13,23 @@ import { InMemoryLog } from '../../src/infrastructure/in-memory-log.js';
 import { InMemoryProgress } from '../../src/infrastructure/in-memory-progress.js';
 import { InMemoryRepository } from '../../src/infrastructure/in-memory-repository.js';
 import { parseStepRecord } from '../../src/infrastructure/step-record.js';
-import { stepRecord, stepRecordText } from './record-fixture.js';
+import { DEFAULT_ADMISSION_DIGEST, stepRecord } from './record-fixture.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
+
+const DEFAULT_TARGET_SHA = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const CHANGED_TARGET_SHA = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+const DEFAULT_TREE = 'd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
+
+function recordFor(parentHash: string, step = 'step') {
+  return {
+    ...stepRecord(step),
+    tree: { commit: parentHash, tree: DEFAULT_TREE, clean: true },
+  };
+}
 
 interface Scene {
   target: Target;
+  targetSha256: string;
   /** The cadences of the command, the same for every target. */
   config: Pace;
   /** The commit to deliver and its parent, as hexadecimal hashes. */
@@ -29,6 +42,7 @@ interface Scene {
   clock: InMemoryClock;
   log: InMemoryLog;
   progress: InMemoryProgress;
+  admissions: InMemoryAdmissions;
   parseRecord: typeof parseStepRecord;
   result?: Delivery;
 }
@@ -131,11 +145,26 @@ Given(
     const repository = new InMemoryRepository(journal, hex(commit));
     repository.link(hex(parent), hex(commit));
     repository.remotes.set('main', hex(parent));
-    repository.files.set(`${hex(commit)} ${RECORD}`, Buffer.from(stepRecordText()));
+    repository.addresses = ['https://github.com/cdeust/architect-os.git'];
+    repository.files.set(
+      `${hex(commit)} ${RECORD}`,
+      Buffer.from(`${JSON.stringify(recordFor(hex(parent)), null, 2)}\n`),
+    );
     const forge = new InMemoryForge(journal, 'cdeust/architect-os', repository.remotes);
     forge.script(hex(commit), TRIAL, [ciRun('green')]);
     const gate = new InMemoryGate(journal);
     gate.afterRun = { hash: hex(commit), destination: hex(parent) };
+    const admissions = new InMemoryAdmissions(journal);
+    admissions.add(DEFAULT_ADMISSION_DIGEST, {
+      step: 'step',
+      worktree: { commit: hex(parent), tree: DEFAULT_TREE },
+      target: {
+        path: '/host/target.json',
+        sha256: DEFAULT_TARGET_SHA,
+        repository: 'cdeust/architect-os',
+        destination: 'main',
+      },
+    });
     this.state['delivery'] = {
       target: {
         description: 'scenario',
@@ -146,12 +175,13 @@ Given(
         pullRequestTitle: 'Deliver the step ${name}',
         trialPrefix: 'sentinel/gate-1a-',
         requires: {
-          step: { checks: 'none' },
+          step: { outcome: 'passed', checks: 'none' },
           gate: { command: ['npm', 'run', 'gate'] },
           ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 3, polls: 5 },
         },
         appendOnly: ['docs/design/journal.md'],
       },
+      targetSha256: DEFAULT_TARGET_SHA,
       config: { pollSeconds: 30, pullRequestPolls: 3 },
       commit: hex(commit),
       parent: hex(parent),
@@ -162,6 +192,7 @@ Given(
       clock: new InMemoryClock(journal),
       log: new InMemoryLog(journal),
       progress: new InMemoryProgress(),
+      admissions,
       parseRecord: parseStepRecord,
     } satisfies Scene;
   },
@@ -195,12 +226,139 @@ Given('the delivery target declares no gate, and no append-only file', function 
   target.appendOnly = [];
 });
 
+Given('the delivery target requires the step outcome {string}', function (outcome: string) {
+  assert.ok(outcome === 'passed' || outcome === 'any', outcome);
+  scene(this).target.requires.step.outcome = outcome;
+});
+
+Given('the record of the step has outcome {string}', function (outcome: string) {
+  const { repository, commit, parent } = scene(this);
+  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify({ ...recordFor(parent), outcome })));
+});
+
+Given('the record of the step names no admission receipt', function () {
+  const { repository, commit, parent } = scene(this);
+  const record = recordFor(parent) as Record<string, unknown>;
+  delete record['admission_sha256'];
+  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify(record)));
+});
+
+Given('the admission receipt is absent', function () {
+  const s = scene(this);
+  s.admissions = new InMemoryAdmissions(s.journal);
+});
+
+Given(
+  'the admission receipt names commit {string} and tree {string}',
+  function (commitLabel: string, tree: string) {
+    const s = scene(this);
+    s.admissions.add(DEFAULT_ADMISSION_DIGEST, {
+      step: 'step',
+      worktree: { commit: hex(commitLabel), tree },
+      target: {
+        path: '/host/target.json',
+        sha256: DEFAULT_TARGET_SHA,
+        repository: 'cdeust/architect-os',
+        destination: 'main',
+      },
+    });
+  },
+);
+
+Given(
+  'the admission receipt names target repository {string} and destination {string}',
+  function (repository: string, destination: string) {
+    const s = scene(this);
+    s.admissions.add(DEFAULT_ADMISSION_DIGEST, {
+      step: 'step',
+      worktree: { commit: s.parent, tree: DEFAULT_TREE },
+      target: {
+        path: '/host/target.json',
+        sha256: DEFAULT_TARGET_SHA,
+        repository,
+        destination,
+      },
+    });
+  },
+);
+
+Given('the applied target description has a different digest', function () {
+  scene(this).targetSha256 = CHANGED_TARGET_SHA;
+});
+
+Given('the delivery commit has no parent', function () {
+  const s = scene(this);
+  const repo = new InMemoryRepository(s.journal, s.commit);
+  repo.remotes.set('main', s.parent);
+  repo.addresses = [...s.repository.addresses];
+  for (const [k, v] of s.repository.files) repo.files.set(k, v);
+  s.repository = repo;
+});
+
+Given('the delivery commit parent is {string}', function (otherParent: string) {
+  const s = scene(this);
+  const repo = new InMemoryRepository(s.journal, s.commit);
+  repo.link(hex(otherParent), s.commit);
+  repo.remotes.set('main', s.parent);
+  repo.addresses = [...s.repository.addresses];
+  for (const [k, v] of s.repository.files) repo.files.set(k, v);
+  s.repository = repo;
+});
+
+Given('the delivery remote push addresses are {string}', function (addresses: string) {
+  scene(this).repository.addresses = addresses === '' ? [] : addresses.split(', ');
+});
+
+Given('the forge reports canonical name {string}', function (name: string) {
+  scene(this).forge.canonical = name;
+});
+
+Given('the forge does not know the repository', function () {
+  scene(this).forge.canonical = undefined;
+});
+
+Given(
+  'the admissions authority returns a receipt naming {string} for {string}',
+  function (actualStep: string, requestedStep: string) {
+    const s = scene(this);
+    const wrongReceipt = {
+      step: actualStep,
+      worktree: { commit: s.parent, tree: DEFAULT_TREE },
+      target: {
+        path: '/host/target.json',
+        sha256: DEFAULT_TARGET_SHA,
+        repository: s.target.repository,
+        destination: s.target.destination,
+      },
+    };
+    s.admissions = {
+      add: () => undefined,
+      receipt: (step: string, digest: string) => {
+        s.journal.record('admission', step, digest);
+        return step === requestedStep && digest === DEFAULT_ADMISSION_DIGEST ? wrongReceipt : undefined;
+      },
+    } as unknown as InMemoryAdmissions;
+  },
+);
+
+Then('the delivery entry records that requirements changed after admission', function () {
+  const entry = result(this);
+  assert.ok('target' in entry);
+  assert.deepEqual(entry.target, {
+    repository: 'cdeust/architect-os',
+    destination: 'main',
+    admittedSha256: DEFAULT_TARGET_SHA,
+    appliedSha256: CHANGED_TARGET_SHA,
+    requirementsChanged: true,
+  });
+});
+
 Given('the delivery target requires the checks {string} of the step', function (names: string) {
   scene(this).target.requires.step.checks = names.split(', ');
 });
 
 Given('the record of the step holds the checks {string}', function (checks: string) {
-  const { repository, commit } = scene(this);
+  const { repository, commit, parent } = scene(this);
   // `name passed` or `name failed`; a record with a failed check is the record of a refused pass.
   const recorded = checks.split(', ').map((check) => {
     const [name, state] = check.split(' ');
@@ -210,7 +368,7 @@ Given('the record of the step holds the checks {string}', function (checks: stri
   const outcome = recorded.every((check) => check.passed) ? 'passed' : 'refused';
   repository.files.set(
     `${commit} ${RECORD}`,
-    Buffer.from(JSON.stringify({ ...stepRecord(), checks: recorded, outcome })),
+    Buffer.from(JSON.stringify({ ...recordFor(parent), checks: recorded, outcome })),
   );
 });
 
@@ -317,8 +475,11 @@ Given('the delivery commit records as the record of the step the text {string}',
 Given(
   'the delivery commit records as the record of the step the record of the step {string}',
   function (step: string) {
-    const { repository, commit } = scene(this);
-    repository.files.set(`${commit} ${RECORD}`, Buffer.from(stepRecordText(step)));
+    const { repository, commit, parent } = scene(this);
+    repository.files.set(
+      `${commit} ${RECORD}`,
+      Buffer.from(`${JSON.stringify(recordFor(parent, step), null, 2)}\n`),
+    );
   },
 );
 
@@ -365,7 +526,7 @@ Given(
 );
 
 Given('the record of the step has {int} checks', function (count: number) {
-  const { repository, commit } = scene(this);
+  const { repository, commit, parent } = scene(this);
   const checks = Array.from({ length: count }, (_, i) => ({
     // Names of 32 characters, the longest the schema takes: about 70 characters a row of the body.
     name: `check-${String(i).padStart(26, '0')}`,
@@ -373,7 +534,7 @@ Given('the record of the step has {int} checks', function (count: number) {
     stopped: false,
     durationSeconds: 1,
   }));
-  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify({ ...stepRecord(), checks })));
+  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify({ ...recordFor(parent), checks })));
 });
 
 Given(
@@ -390,9 +551,22 @@ Given('the forge of the delivery sequence opens pull requests again', function (
 Given(
   'the delivery commit {string} follows {string}, records the record of the step, and is the one to deliver',
   function (commit: string, parent: string) {
-    const { repository, forge, gate } = scene(this);
+    const { repository, forge, gate, admissions } = scene(this);
     repository.link(hex(parent), hex(commit));
-    repository.files.set(`${hex(commit)} ${RECORD}`, Buffer.from(stepRecordText()));
+    repository.files.set(
+      `${hex(commit)} ${RECORD}`,
+      Buffer.from(`${JSON.stringify(recordFor(hex(parent)), null, 2)}\n`),
+    );
+    admissions.add(DEFAULT_ADMISSION_DIGEST, {
+      step: 'step',
+      worktree: { commit: hex(parent), tree: DEFAULT_TREE },
+      target: {
+        path: '/host/target.json',
+        sha256: DEFAULT_TARGET_SHA,
+        repository: 'cdeust/architect-os',
+        destination: 'main',
+      },
+    });
     repository.hash = hex(commit);
     forge.script(hex(commit), TRIAL, [ciRun('green')]);
     gate.afterRun = { hash: hex(commit), destination: scene(this).parent };
@@ -422,7 +596,7 @@ Then(
       );
       assert.equal(
         request.body,
-        pullRequestBody(stepRecord(), {
+        pullRequestBody(recordFor(scene(this).parent), {
           repository: 'cdeust/architect-os',
           hash: commit,
           name: 'step',
@@ -436,10 +610,15 @@ Then(
 When('I deliver {string} until {string}', async function (name: string, until: string) {
   const s = scene(this);
   // The gate of the scenario is the gate of whatever command the target declares.
-  s.result = await deliver({ name, until: until as 'end' | 'ci' }, s.target, s.config, {
-    ...s,
-    gate: () => s.gate,
-  });
+  s.result = await deliver(
+    { name, until: until as 'end' | 'ci', targetSha256: s.targetSha256 },
+    s.target,
+    s.config,
+    {
+      ...s,
+      gate: () => s.gate,
+    },
+  );
 });
 
 /** The result as JSON: the maps of a result become objects, the keys left undefined are absent. */

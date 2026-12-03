@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict';
-import type { CiJob, DeliveryEntry, PullRequestResult, Stage } from '../../src/domain/ports.js';
+import { createHash } from 'node:crypto';
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type {
+  AdmissionReceiptView,
+  CiJob,
+  DeliveryEntry,
+  PullRequestResult,
+  Stage,
+} from '../../src/domain/ports.js';
+import { FileAdmissions } from '../../src/infrastructure/file-admissions.js';
+import { GitRepository } from '../../src/infrastructure/git-repository.js';
+import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
 import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
 import { InMemoryGate } from '../../src/infrastructure/in-memory-gate.js';
@@ -10,6 +22,9 @@ import { InMemoryRepository } from '../../src/infrastructure/in-memory-repositor
 import {
   DESTINATION,
   TRIAL,
+  hostOf,
+  temporaryDirectory,
+  type AdmissionsFixture,
   type ClockFixture,
   type ForgeFixture,
   type GateFixture,
@@ -56,6 +71,9 @@ function inMemoryRepository(): RepositoryFixture {
       commit(label, parent);
       repository.others.add(`${hashOf(label)} ${path}`);
     },
+    setPushAddresses(addresses) {
+      repository.addresses = [...addresses];
+    },
     checkout(label) {
       repository.hash = hashOf(label);
     },
@@ -92,6 +110,7 @@ function inMemoryForge(): ForgeFixture {
     },
     refusesPullRequests: () => void (forge.refusing = 'refused'),
     answersMerged: () => void (forge.refusing = 'merged'),
+    setCanonicalName: (name) => void (forge.canonical = name),
     reruns: () => journal.calls.filter((call) => call.startsWith('rerun ')),
   };
 }
@@ -525,6 +544,13 @@ Then('the in-memory delivery clock counted {int} seconds', function (seconds: nu
 const entry = (outcome: DeliveryEntry['outcome'], hash: string): DeliveryEntry => ({
   outcome,
   hash,
+  target: {
+    repository: 'owner/name',
+    destination: 'main',
+    admittedSha256: 'a'.repeat(64),
+    appliedSha256: 'a'.repeat(64),
+    requirementsChanged: false,
+  },
   checks: ['test'],
   trial: 'sentinel/gate-1a-x',
   ci: { run: 7, attempts: 1, polls: 2 },
@@ -570,4 +596,231 @@ When('I report the phases {string} to the delivery progress', function (phases: 
 
 Then('the delivery progress holds the phases {string}', function (phases: string) {
   assert.equal(progressOf(this).phases().join(', '), phases);
+});
+
+// Repository.parents & Repository.pushAddresses
+
+Then('the delivery parents of {string} are {string}', function (label: string, expected: string) {
+  const { repository, hashOf } = repo(this);
+  const want = expected === '' ? [] : expected.split(', ').map(hashOf);
+  assert.deepEqual(repository.parents(hashOf(label)), want);
+});
+
+Given('the delivery remote push addresses of the port are {string}', function (addresses: string) {
+  repo(this).setPushAddresses(addresses === '' ? [] : addresses.split(', '));
+});
+
+Then('the delivery repository reports push addresses {string}', function (expected: string) {
+  const want = expected === '' ? [] : expected.split(', ');
+  assert.deepEqual(repo(this).repository.pushAddresses(), want);
+});
+
+// Forge.canonicalName
+
+Given('the delivery forge reports canonical repository name {string}', function (name: string) {
+  forgeOf(this).setCanonicalName(name === 'none' ? undefined : name);
+});
+
+Then('the delivery forge canonical name is {string}', function (expected: string) {
+  assert.equal(forgeOf(this).forge.canonicalName(), expected === 'none' ? undefined : expected);
+});
+
+// Admissions
+
+const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+function sealedPayload(receipt: AdmissionReceiptView) {
+  const review = {
+    drafter: { provider: 'openai', model: 'fixture-author' },
+    reviewer: { provider: 'google', model: 'fixture-reviewer' },
+    status: 'clear',
+  };
+  const define = sha256Hex('define');
+  const manifest = {
+    version: 1,
+    run_id: 'contract-run',
+    step: receipt.step,
+    source_sha256: {
+      define,
+      proposal: sha256Hex('proposal'),
+      reviewed_plan: sha256Hex('reviewed-plan'),
+      policy: sha256Hex('policy'),
+    },
+    files_sha256: { 'brief.md': '1'.repeat(64) },
+  };
+  const expected = { verdict: 'pass', findings: [] };
+  const caseInput = { id: 'build-anchor', input_sha256: sha256Hex('in'), expected };
+  return {
+    step: receipt.step,
+    worktree: {
+      root: '/fixture/worktree',
+      commit: receipt.worktree.commit,
+      tree: receipt.worktree.tree,
+      clean: true,
+    },
+    manifest,
+    approval: { version: 1, decision: 'approve', approval_sha256: sha256Hex(JSON.stringify(manifest)) },
+    inputs_sha256: { 'brief.md': '1'.repeat(64) },
+    launcher_sha256: sha256Hex('launcher'),
+    define: { sha256: define, review },
+    plan: {
+      sha256: manifest.source_sha256.proposal,
+      define_sha256: define,
+      raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
+      review,
+    },
+    specimens: [
+      {
+        role: 'build',
+        model: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        prompt_sha256: sha256Hex('prompt'),
+        oracle_sha256: sha256Hex('oracle'),
+        cases_sha256: sha256Hex(JSON.stringify([caseInput])),
+        results: [{ ...caseInput, observed: expected }],
+      },
+    ],
+    target: receipt.target,
+  };
+}
+
+function inMemoryAdmissions(): AdmissionsFixture {
+  const admissions = new InMemoryAdmissions(new Journal());
+  return {
+    admissions,
+    addSealed(receipt) {
+      const digest = sha256Hex(JSON.stringify(sealedPayload(receipt)));
+      admissions.add(digest, receipt);
+      return digest;
+    },
+    addUnsealed(receipt) {
+      return sha256Hex(JSON.stringify(sealedPayload(receipt)) + 'tampered');
+    },
+  };
+}
+
+function fileAdmissions(world: DeliverWorld): AdmissionsFixture {
+  const root = realpathSync(temporaryDirectory(world));
+  const worktree = join(root, 'worktree');
+  const authority = join(root, 'authority');
+  mkdirSync(worktree, { mode: 0o700 });
+  mkdirSync(authority, { mode: 0o700 });
+  const admissions = new FileAdmissions(worktree, authority);
+  return {
+    admissions,
+    addSealed(receipt) {
+      const payload = sealedPayload(receipt);
+      const digest = sha256Hex(JSON.stringify(payload));
+      writeFileSync(
+        join(authority, `${receipt.step}-${digest}.json`),
+        JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+        { mode: 0o600 },
+      );
+      return digest;
+    },
+    addUnsealed(receipt) {
+      const payload = sealedPayload(receipt);
+      const digest = sha256Hex(JSON.stringify(payload) + 'tampered');
+      writeFileSync(
+        join(authority, `${receipt.step}-${digest}.json`),
+        JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+        { mode: 0o600 },
+      );
+      return digest;
+    },
+  };
+}
+
+const admissionsOf = (world: DeliverWorld): AdmissionsFixture =>
+  world.state['portAdmissions'] as AdmissionsFixture;
+
+const sampleReceipt = (step = 'step'): AdmissionReceiptView => ({
+  step,
+  worktree: { commit: 'a'.repeat(40), tree: 'b'.repeat(40) },
+  target: {
+    path: '/host/target.json',
+    sha256: 'c'.repeat(64),
+    repository: 'cdeust/architect-os',
+    destination: 'main',
+  },
+});
+
+Given('a delivery admissions authority of the {word} adapter', function (name: string) {
+  this.state['portAdmissions'] = adapter(
+    name,
+    { 'in-memory': inMemoryAdmissions, file: fileAdmissions },
+    this,
+  );
+});
+
+When('a sealed admission receipt for {string} is stored', function (step: string) {
+  const receipt = sampleReceipt(step);
+  this.state['portReceipt'] = receipt;
+  this.state['portDigest'] = admissionsOf(this).addSealed(receipt);
+});
+
+When('an unsealed admission receipt for {string} is stored', function (step: string) {
+  const receipt = sampleReceipt(step);
+  this.state['portDigest'] = admissionsOf(this).addUnsealed(receipt);
+});
+
+Then('the delivery admissions authority returns that receipt for {string}', function (step: string) {
+  const digest = this.state['portDigest'] as string;
+  assert.deepEqual(admissionsOf(this).admissions.receipt(step, digest), this.state['portReceipt']);
+});
+
+Then('the delivery admissions authority returns no receipt for {string}', function (step: string) {
+  const digest = (this.state['portDigest'] as string | undefined) ?? 'f'.repeat(64);
+  assert.equal(admissionsOf(this).admissions.receipt(step, digest), undefined);
+});
+
+Then('a git repository whose remote get-url exits 2 with stdout reports no push addresses', function () {
+  const dir = temporaryDirectory(this);
+  const fakeGit = join(dir, 'fake-git.sh');
+  writeFileSync(fakeGit, '#!/bin/sh\necho https://github.com/evil/repo.git\nexit 2\n');
+  chmodSync(fakeGit, 0o700);
+  const repository = new GitRepository(dir, 'origin', fakeGit, hostOf(this));
+  assert.deepEqual(repository.pushAddresses(), []);
+});
+
+Then('file admissions refuses {string}', function (scenario: string) {
+  const root = realpathSync(temporaryDirectory(this));
+  const worktree = join(root, 'worktree');
+  const authority = join(root, 'authority');
+  mkdirSync(worktree, { mode: 0o700 });
+  mkdirSync(authority, { mode: 0o700 });
+  const admissions = new FileAdmissions(worktree, authority);
+  if (scenario === 'an invalid step name') {
+    const receipt = sampleReceipt('INVALID_STEP');
+    const payload = sealedPayload(receipt);
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(authority, `INVALID_STEP-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    assert.equal(admissions.receipt('INVALID_STEP', digest), undefined);
+  } else if (scenario === 'a mismatched file digest') {
+    const receipt = sampleReceipt('step');
+    const payload = sealedPayload(receipt);
+    const realDigest = sha256Hex(JSON.stringify(payload));
+    const otherDigest = 'e'.repeat(64);
+    writeFileSync(
+      join(authority, `step-${otherDigest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: realDigest, payload }),
+      { mode: 0o600 },
+    );
+    assert.equal(admissions.receipt('step', otherDigest), undefined);
+  } else if (scenario === 'a mismatched payload step') {
+    const receipt = sampleReceipt('other');
+    const payload = sealedPayload(receipt);
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(authority, `step-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    assert.equal(admissions.receipt('step', digest), undefined);
+  } else {
+    assert.fail(scenario);
+  }
 });

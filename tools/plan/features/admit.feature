@@ -110,8 +110,8 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
 
     Examples:
       | shape                                    |
-      | six arguments                            |
-      | eight arguments                          |
+      | seven arguments                          |
+      | nine arguments                           |
       | an empty argument                        |
       | the specimen form without a specimen     |
       | the specimen form with an empty specimen |
@@ -119,8 +119,8 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | two arguments of another form            |
       | the proof form alone                     |
       | the proof form with one input            |
-      | the proof form with five inputs          |
-      | the proof form with seven inputs         |
+      | the proof form with six inputs           |
+      | the proof form with eight inputs         |
       | the proof form with an empty input       |
 
   Scenario: admit specimen asks the issuer of the specimen receipt for that specimen alone, and prints its receipt

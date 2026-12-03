@@ -178,8 +178,9 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
     // What a delivery requires before it pushes the work branch. Each key is written: a requirement that is not
     // made says so, `"none"`, and is never left out.
     requires: z.strictObject({
-      // The checks of the Step record that must have passed, by the names the Step file gives them (at most 8 there).
+      // The outcome and checks of the Step record that must have held, by the names the Step file gives them (at most 8 there).
       step: z.strictObject({
+        outcome: z.enum(['passed', 'any']),
         checks: requirement(
           written.checks,
           z
