@@ -1,7 +1,7 @@
 Feature: no production file that starts git gives process.env to a launch (docs/design/orchestration-fable-5-2.md §14)
   This file checks the closed launch environments as text. It covers the module that builds the environment of every
   git of the host, the fingerprint, the gate, the delivery, the guard of the checkout they share, and the launcher of
-  the specimen command, whose commit check adds `--no-optional-locks` to its own call.
+  the specimen command.
   The scenarios on the suite itself are in features/descriptive/closed-git-environment.feature.
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.

@@ -12,7 +12,7 @@ Feature: one file and one module give the git of the host what precedes its subc
 
   Scenario: the committed file loads against its schema, with each option, variable and name
     When the committed closed git file is loaded
-    Then the closed git options are "--no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null"
+    Then the closed git options are "--no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null"
     And the closed git variables are "GIT_ATTR_NOSYSTEM=1 GIT_NO_REPLACE_OBJECTS=1"
     And the closed git variables of a call that reads no configuration of the machine are "GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1"
     And the closed git names taken from the host are "PATH LANG LC_ALL LC_CTYPE TMPDIR"
@@ -156,10 +156,10 @@ Feature: one file and one module give the git of the host what precedes its subc
   Rule: the module gives each caller the whole of what precedes its subcommand
 
     Scenario: a caller that adds nothing is given the options of the file
-      Then the closed git options of a caller that adds "" are "--no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null"
+      Then the closed git options of a caller that adds "" are "--no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null"
 
     Scenario: what a caller adds for itself follows the options of the file, each value after its own -c
-      Then the closed git options of a caller that adds "core.quotePath=false color.ui=never" are "--no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null -c core.quotePath=false -c color.ui=never"
+      Then the closed git options of a caller that adds "core.quotePath=false color.ui=never" are "--no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null -c core.quotePath=false -c color.ui=never"
 
     Scenario: the options are those of the copy the caller reads
       Given a copy of the committed closed git file with the change "an option and a configuration added"

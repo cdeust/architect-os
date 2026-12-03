@@ -8,8 +8,7 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
   checkout of the scenario whose files are committed, and the refusal is named on stderr with exit code 2.
   `npm run admit -- proof` (journal, §151) prints that derived proof for the same inputs, by the same derivation:
   saved, its standard output is the operator's file. It issues no receipt, makes no authority directory and changes no
-  ref, index nor working file of the launcher or of the target; on a target tree that is not clean, the fingerprint it
-  shares with the issuance stores objects in the target's object store before the refusal. The comparison stays: a
+  byte of the launcher checkout or of the target repository (its object store included, even on a dirty tree). The comparison stays: a
   saved proof is refused once the derived proof differs from it (a specimen added for a role, here), and a further held
   replay of the same specimen changes nothing of it.
 
@@ -55,12 +54,17 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
     Then the saved proof is one line of JSON, the proof the held replays of the launcher give, and names no path of the host
     And npm run admit proof made no authority directory and left every byte of the home, the launcher checkout, the repository of the clean worktree, the Step folder and the Plan sources as it was
 
-  Scenario: On a target tree that is not clean, npm run admit proof refuses and prints no proof, and only the object store of the target has grown
+  Scenario: On a target tree that is not clean, npm run admit proof refuses, prints no proof, and writes no object into the target repository
     Given a launcher checkout whose specimens hold for the materialized Plan
     And the worktree of the Plan holds a changed tracked file and an untracked file
     When the host runs npm run admit proof for the materialized Plan
-    Then npm run admit proof refuses with "ADMIT_TREE_DIRTY", prints no proof, and leaves every byte of the home, the launcher checkout, the Step folder, the Plan sources and of the refs, indexes and working files of the target as it was
-    And the object store of the target has grown by what the shared fingerprint stored before the refusal: the two contents and their two trees, no object removed nor changed
+    Then npm run admit proof refuses with "ADMIT_TREE_DIRTY", prints no proof, and leaves every byte of the home, the launcher checkout, the repository of the worktree, the Step folder and the Plan sources as it was
+
+  Scenario: On a target tree that is not clean, npm run admit refuses and writes no receipt nor any object into the target repository
+    Given a launcher checkout whose specimens hold for the materialized Plan
+    And the worktree of the Plan holds a changed tracked file and an untracked file
+    When the host runs npm run admit on the dirty worktree for the materialized Plan
+    Then npm run admit refuses with "ADMIT_TREE_DIRTY", writes no receipt, and leaves every byte of the home, the launcher checkout, the repository of the worktree, the Step folder and the Plan sources as it was
 
   Scenario: A proof saved before a further held replay of the same specimen was committed is still accepted
     Given a launcher checkout whose specimens hold for the materialized Plan

@@ -389,25 +389,6 @@ Then(
   },
 );
 
-/** The path, under a git directory, of the loose object that holds these bytes as a blob (SHA-1 object format). */
-function looseBlob(bytes: string): string {
-  const content = Buffer.from(bytes);
-  const id = createHash('sha1')
-    .update(Buffer.concat([Buffer.from(`blob ${content.length}\0`), content]))
-    .digest('hex');
-  return join('objects', id.slice(0, 2), id.slice(2));
-}
-
-/** The object store of the repository of the worktree, and everything else under it: refs, indexes, working files. */
-function splitObjects(repository: Record<string, string>) {
-  const store = join('repo', '.git', 'objects') + '/';
-  const objects: Record<string, string> = {};
-  const rest: Record<string, string> = {};
-  for (const [path, bytes] of Object.entries(repository))
-    (path.startsWith(store) ? objects : rest)[path] = bytes;
-  return { objects, rest };
-}
-
 Given(
   'the worktree of the Plan holds a changed tracked file and an untracked file',
   function (this: ArchitectWorld) {
@@ -417,7 +398,6 @@ Given(
     const untracked = 'a file git does not track\n';
     writeFileSync(tracked, changed);
     writeFileSync(join(worktree, 'untracked.txt'), untracked);
-    this.state['dirtyContents'] = [changed, untracked];
   },
 );
 
@@ -425,39 +405,44 @@ When('the host runs npm run admit proof for the materialized Plan', function (th
   this.state['proofRun'] = prove(this);
 });
 
+When(
+  'the host runs npm run admit on the dirty worktree for the materialized Plan',
+  function (this: ArchitectWorld) {
+    scenarioTarget(this);
+    unrecordedDate(this);
+    const saved = JSON.stringify(heldProof(this));
+    writeFileSync(join((this.state['planSources'] as PlanSources).root, 'specimens.json'), saved);
+    const before = writable(this);
+    const run = admit(this, saved);
+    this.state['admitDirtyRun'] = { ...run, before, after: writable(this) } satisfies ProofRun;
+  },
+);
+
 Then(
-  'npm run admit proof refuses with {string}, prints no proof, and leaves every byte of the home, the launcher checkout, the Step folder, the Plan sources and of the refs, indexes and working files of the target as it was',
+  'npm run admit proof refuses with {string}, prints no proof, and leaves every byte of the home, the launcher checkout, the repository of the worktree, the Step folder and the Plan sources as it was',
   function (this: ArchitectWorld, code: string) {
     const run = this.state['proofRun'] as ProofRun;
     assert.deepEqual(
       { code: run.code, out: run.out, err: run.err },
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
-    const { repository: repositoryBefore, ...before } = run.before;
-    const { repository: repositoryAfter, ...after } = run.after;
-    assert.deepEqual(after, before);
-    assert.deepEqual(after.home, {});
-    assert.deepEqual(splitObjects(repositoryAfter).rest, splitObjects(repositoryBefore).rest);
+    assert.deepEqual(run.after, run.before);
+    assert.deepEqual(run.after.home, {});
+    assert.equal(existsSync(join(run.home, '.config')), false);
   },
 );
 
 Then(
-  'the object store of the target has grown by what the shared fingerprint stored before the refusal: the two contents and their two trees, no object removed nor changed',
-  function (this: ArchitectWorld) {
-    const run = this.state['proofRun'] as ProofRun;
-    const before = splitObjects(run.before.repository).objects;
-    const after = splitObjects(run.after.repository).objects;
-    // Every object the store held is still there, byte for byte.
-    for (const [path, bytes] of Object.entries(before)) assert.equal(after[path], bytes, path);
-    const added = Object.keys(after).filter((path) => !(path in before) && !path.endsWith('/'));
-    const contents = this.state['dirtyContents'] as string[];
-    for (const content of contents)
-      assert.ok(
-        added.includes(join('repo', '.git', looseBlob(content))),
-        'a changed content is not in the store',
-      );
-    // The changed file, the untracked file, the tree of the folder of the first and the tree of the root.
-    assert.equal(added.length, 4, added.join(' '));
+  'npm run admit refuses with {string}, writes no receipt, and leaves every byte of the home, the launcher checkout, the repository of the worktree, the Step folder and the Plan sources as it was',
+  function (this: ArchitectWorld, code: string) {
+    const run = this.state['admitDirtyRun'] as ProofRun;
+    assert.deepEqual(
+      { code: run.code, out: run.out, err: run.err },
+      { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+    );
+    assert.deepEqual(run.after, run.before);
+    assert.deepEqual(run.after.home, {});
+    assert.equal(existsSync(join(run.home, '.config')), false);
   },
 );
 

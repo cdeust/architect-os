@@ -101,7 +101,7 @@ import {
   requireStepAdmission,
   type StepAdmissionSubject,
 } from './step-admission.js';
-import { fingerprintTree, type TreeFingerprint } from './tree-fingerprint.js';
+import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
 import { resolveWorktree } from './worktree.js';
 
 export type { StepSession, ToolFile } from './builder.js';
@@ -148,8 +148,11 @@ export interface StepDependencies {
   readonly date: () => Date;
   /** La racine du worktree où l'étape tourne ; lève si le répertoire de lancement n'est pas cette racine. */
   readonly root: () => string;
-  /** L'empreinte du worktree où l'étape tourne ; lève un message fixe si git échoue. */
-  readonly fingerprint: () => TreeFingerprint;
+  /**
+   * L'empreinte du worktree où l'étape tourne ; lève un message fixe si git échoue. En lecture seule par défaut ;
+   * `writeObjects: true` écrit les objets dans le magasin du dépôt pour le commit de la passe.
+   */
+  readonly fingerprint: (writeObjects?: boolean) => TreeFingerprint;
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
   readonly admit: (subject: StepAdmissionSubject) => string;
@@ -1183,7 +1186,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       name,
       branch,
       start: tree,
-      end: deps.fingerprint(),
+      end: deps.fingerprint(true),
       published: Object.keys(published),
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
@@ -1467,7 +1470,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     now: () => Date.now(),
     date: () => new Date(),
     root,
-    fingerprint: () => fingerprintTree(root()),
+    fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher,
     admit: (subject) => {
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());

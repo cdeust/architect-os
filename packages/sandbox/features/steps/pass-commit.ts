@@ -31,7 +31,7 @@ import { requireStepAdmission } from '../../src/step-admission.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import { rootOf, runStep, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder } from '../../src/steps-folder.js';
-import { fingerprintTree, type TreeFingerprint } from '../../src/tree-fingerprint.js';
+import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { admittedFixture } from './admission-fixture.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
@@ -410,7 +410,7 @@ async function play(world: SandboxWorld, name: string, build: (worktree: string)
     now: () => 0,
     date: () => new Date(SECONDS * 1000),
     root,
-    fingerprint: () => fingerprintTree(root()),
+    fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
     admit: (subject) => requireStepAdmission(admittedFixture(subject), subject),
     steps: stepsFolder(root),
@@ -776,7 +776,7 @@ const names = Object.keys(process.env).filter((name) => name !== '__CF_USER_TEXT
 const own = Object.fromEntries(names.filter((name) => /^GIT_(AUTHOR|COMMITTER)_/.test(name)).map((name) => [name, process.env[name]]));
 const input = args.includes('--stdin') ? fs.readFileSync(0).toString('base64') : '';
 fs.appendFileSync(path.join(__dirname, 'calls.log'), JSON.stringify([args, names, own, input]) + '\\n');
-const call = args.slice(10).join(' ');
+const call = args.slice(11).join(' ');
 const answer = answers[call];
 if (answer && answer.fail) {
   process.stdout.write('MARKER\\n');
@@ -873,14 +873,14 @@ Then(
   'the fake git of the pass commit was called, in this order, with:',
   function (table: { raw: () => string[][] }) {
     assert.deepEqual(
-      fakeCalls(this).map(([args]) => args.slice(10).join(' ')),
+      fakeCalls(this).map(([args]) => args.slice(11).join(' ')),
       table.raw().map(([call]) => (call as string).trim()),
     );
   },
 );
 
 Then('each call of the fake git of the pass commit came after the closed options of the host', function () {
-  for (const [args] of fakeCalls(this)) assert.deepEqual(args.slice(0, 10), closedGitOptions());
+  for (const [args] of fakeCalls(this)) assert.deepEqual(args.slice(0, 11), closedGitOptions());
 });
 
 const CONFIGURATION = [
@@ -906,7 +906,7 @@ Then(
       GIT_COMMITTER_NAME: PASS_IDENTITY.name,
     };
     for (const [args, names, own] of fakeCalls(this)) {
-      const committing = args[10] === 'commit-tree';
+      const committing = args[11] === 'commit-tree';
       assert.deepEqual(
         names,
         [...host, ...CONFIGURATION, ...(committing ? Object.keys(identity) : [])].sort(),
@@ -938,7 +938,7 @@ Then('the pass commit is refused with {string}', function (code: string) {
 Then(
   'the fake git of the pass commit gave check-ignore the bytes {string} on its input',
   function (bytes: string) {
-    const checks = fakeCalls(this).filter(([args]) => args[10] === 'check-ignore');
+    const checks = fakeCalls(this).filter(([args]) => args[11] === 'check-ignore');
     assert.equal(checks.length, 1);
     assert.equal(Buffer.from(checks[0]?.[3] ?? '', 'base64').toString('utf8'), bytes.replaceAll('\\0', '\0'));
   },
@@ -948,7 +948,7 @@ Then(
   'the fake git of the pass commit was asked whether the start commit holds {string} and {string}',
   function (one: string, two: string) {
     const asked = fakeCalls(this)
-      .map(([args]) => args.slice(10).join(' '))
+      .map(([args]) => args.slice(11).join(' '))
       .filter((call) => call.startsWith('--literal-pathspecs ls-tree'));
     assert.deepEqual(
       asked,

@@ -41,15 +41,31 @@ Feature: the fingerprint of the tree of a worktree
     And I take the fingerprint of the repository again
     Then the two fingerprints have two different trees
 
-  Scenario: the index of the worktree is not touched, and no temporary directory is left
+  Scenario: the index and the object store of the worktree are not touched, and no temporary directory is left
     Given a throwaway repository with one commit
     And the file "a.txt" of the repository holds "changed\n"
     And the file "new.txt" of the repository holds "new\n"
     And a temporary directory that the fingerprint must leave empty
-    When I take the fingerprint of the repository, noting the status and the index before and after
-    Then the status and the index file are the same before and after
+    When I take the fingerprint of the repository, noting the status, the index and the object store before and after
+    Then the status, the index file and the object store are the same before and after
     And the status still lists the untracked file "new.txt"
     And the temporary directory is empty
+
+  Scenario: the read-only fingerprint of a dirty linked worktree writes nothing into the common object store
+    Given a throwaway repository with one commit
+    And a linked worktree of the repository holds a changed tracked file and an untracked file
+    When I take the fingerprint of the linked worktree, noting its common object store before and after
+    Then the fingerprint is not clean
+    And the common object store is the same before and after
+
+  Scenario: the write-objects fingerprint writes the tree and blobs into the object store, with the same hash
+    Given a throwaway repository with one commit
+    And the file "a.txt" of the repository holds "changed\n"
+    And the file "new.txt" of the repository holds "new\n"
+    When I take the fingerprint of the repository
+    And I take the write-objects fingerprint of the repository
+    Then the two fingerprints are the same
+    And the object store of the repository holds the fingerprint tree
 
   Scenario: a directory that is not a repository throws the fixed message
     Given a directory that is not a repository
@@ -70,27 +86,29 @@ Feature: the fingerprint of the tree of a worktree
     And the temporary directory is empty
 
     Examples:
-      | call           |
-      | rev-parse HEAD |
-      | read-tree HEAD |
-      | ls-files -s -z |
-      | add -A         |
-      | write-tree     |
+      | call                      |
+      | rev-parse HEAD            |
+      | rev-parse --git-path objects |
+      | read-tree HEAD            |
+      | ls-files -s -z            |
+      | add -A                    |
+      | write-tree                |
 
-  Scenario: the six git calls are argv with the options that switch off the monitor, the hooks, the attributes of the tree and the descent into a nested repository, and the temporary index
+  Scenario: the seven git calls are argv with the closed options, the temporary index and the throwaway object store
     Given a fake git that records its calls
     And a temporary directory that the fingerprint must leave empty
     And a throwaway directory
     When I take the fingerprint of the directory
     Then the fake git was called, in this order, with:
-      | --no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null rev-parse HEAD        | no index  |
-      | --no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null read-tree HEAD        | the index |
-      | --no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null ls-files -s -z        | the index |
-      | --no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null add -A                | the index |
-      | --no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null write-tree            | the index |
-      | --no-replace-objects --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null rev-parse HEAD^{tree} | no index  |
+      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null rev-parse HEAD               | no index  |
+      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null rev-parse --git-path objects | no index  |
+      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null read-tree HEAD               | the index |
+      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null ls-files -s -z               | the index |
+      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null add -A                       | the index |
+      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null write-tree                   | the index |
+      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null rev-parse HEAD^{tree}        | no index  |
     And the fake git ran in the directory
-    And the temporary index was in the temporary directory
+    And the temporary index and throwaway object store were in the temporary directory
     And the temporary directory is empty
 
   Scenario: a tree that differs from the tree of the commit is not clean, and the same tree is
@@ -113,9 +131,10 @@ Feature: the fingerprint of the tree of a worktree
     And the temporary directory is empty
 
     Examples:
-      | call                | answer                                                                |
-      | rev-parse HEAD      | the exit code 3 and a marker                                          |
-      | read-tree HEAD      | the exit code 3 and a marker                                          |
+      | call                         | answer                                                                |
+      | rev-parse HEAD               | the exit code 3 and a marker                                          |
+      | rev-parse --git-path objects | the exit code 3 and a marker                                          |
+      | read-tree HEAD               | the exit code 3 and a marker                                          |
       | ls-files -s -z      | the exit code 3 and a marker                                          |
       | add -A              | the exit code 3 and a marker                                          |
       | write-tree          | the exit code 3 and a marker                                          |

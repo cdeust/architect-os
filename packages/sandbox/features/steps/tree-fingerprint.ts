@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { checkoutIsClean, firstGitlinkPath, visibleNestedMarker } from '../../src/git-worktree.js';
-import { fingerprintTree, type TreeFingerprint } from '../../src/tree-fingerprint.js';
+import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { commitDistinctIgnorePaths, gitBytesInFixture, gitInFixture } from '../git-fixture.js';
 import { Given, ROOT, Then, When } from './helpers.js';
 
@@ -27,8 +27,11 @@ interface Fingerprinting {
   /** What the fingerprint of the first call, and of the last, gave. */
   results: TreeFingerprint[];
   error?: unknown;
-  before?: { status: string; index: Buffer };
-  after?: { status: string; index: Buffer };
+  before?: { status: string; index: Buffer; objects: Record<string, Buffer> };
+  after?: { status: string; index: Buffer; objects: Record<string, Buffer> };
+  worktree?: string;
+  objectsBefore?: Record<string, Buffer>;
+  objectsAfter?: Record<string, Buffer>;
   /** The directory that is the TMPDIR of the fingerprint, which must be left empty. */
   tmp?: string;
   /** The log of the fake git. */
@@ -176,7 +179,9 @@ Then('the witness program of the nested repository has run', function () {
 Then('the fingerprint tree holds the file {string} with the bytes it has on disk', function (file: string) {
   const state = fp(this);
   const raw = git(state.directory, 'hash-object', '--no-filters', '--', file);
-  const entry = git(state.directory, 'ls-tree', state.results[0]?.tree ?? '', '--', file);
+  const written = writeTreeFingerprint(state.directory);
+  assert.equal(state.results[0]?.tree, written.tree);
+  const entry = git(state.directory, 'ls-tree', written.tree, '--', file);
   assert.equal(entry.split(/\s+/)[2], raw);
 });
 
@@ -263,6 +268,59 @@ When('I take the fingerprint of the repository again', function () {
 When('I take the fingerprint of the directory', function () {
   take(fp(this));
 });
+When('I take the write-objects fingerprint of the repository', function () {
+  const state = fp(this);
+  state.results.push(writeTreeFingerprint(state.directory));
+});
+
+const snapshotObjects = (objectsDir: string): Record<string, Buffer> => {
+  const found: Record<string, Buffer> = {};
+  const walk = (dir: string, prefix: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
+      const full = join(dir, entry.name);
+      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) walk(full, rel);
+      else found[rel] = readFileSync(full);
+    }
+  };
+  walk(objectsDir, '');
+  return found;
+};
+
+Given('a linked worktree of the repository holds a changed tracked file and an untracked file', function () {
+  const state = fp(this);
+  const wt = mkdtempSync(join(ROOT_TMP, 'aos-fp-wt-'));
+  this.cleanups.push(() => rmSync(wt, { recursive: true, force: true }));
+  const worktree = join(wt, 'linked');
+  git(state.directory, 'worktree', 'add', '-q', '-b', 'wt-branch', worktree, 'HEAD');
+  writeFileSync(join(worktree, 'a.txt'), 'changed in worktree\n');
+  writeFileSync(join(worktree, 'untracked.txt'), 'new in worktree\n');
+  state.worktree = worktree;
+});
+
+When(
+  'I take the fingerprint of the linked worktree, noting its common object store before and after',
+  function () {
+    const state = fp(this);
+    const objectsDir = join(state.directory, '.git', 'objects');
+    state.objectsBefore = snapshotObjects(objectsDir);
+    state.results.push(fingerprintTree(state.worktree as string));
+    state.objectsAfter = snapshotObjects(objectsDir);
+  },
+);
+
+Then('the common object store is the same before and after', function () {
+  const { objectsBefore, objectsAfter } = fp(this);
+  assert.ok(objectsBefore && objectsAfter);
+  assert.deepEqual(objectsAfter, objectsBefore);
+});
+
+Then('the object store of the repository holds the fingerprint tree', function () {
+  const state = fp(this);
+  assert.equal(git(state.directory, 'cat-file', '-t', state.results[1]?.tree ?? ''), 'tree');
+});
 
 const attempt = (state: Fingerprinting, timeoutMs?: number): void => {
   try {
@@ -287,16 +345,18 @@ When(
 const status = (directory: string): string => git(directory, 'status', '--porcelain');
 
 When(
-  'I take the fingerprint of the repository, noting the status and the index before and after',
+  'I take the fingerprint of the repository, noting the status, the index and the object store before and after',
   function () {
     const state = fp(this);
     const index = () => readFileSync(join(state.directory, '.git', 'index'));
+    const objects = () => snapshotObjects(join(state.directory, '.git', 'objects'));
     // Git refreshes the index when it reads the status: the bytes are read after it, and before the next one.
     const beforeStatus = status(state.directory);
-    state.before = { status: beforeStatus, index: index() };
+    state.before = { status: beforeStatus, index: index(), objects: objects() };
     take(state);
     const afterIndex = index();
-    state.after = { status: status(state.directory), index: afterIndex };
+    const afterObjects = objects();
+    state.after = { status: status(state.directory), index: afterIndex, objects: afterObjects };
   },
 );
 
@@ -339,11 +399,12 @@ Then('the two fingerprints have two different trees', function () {
   assert.equal(results[2]?.commit, results[1]?.commit);
 });
 
-Then('the status and the index file are the same before and after', function () {
+Then('the status, the index file and the object store are the same before and after', function () {
   const { before, after } = fp(this);
   assert.ok(before && after);
   assert.equal(after.status, before.status);
   assert.ok(after.index.equals(before.index));
+  assert.deepEqual(after.objects, before.objects);
 });
 
 Then('the status still lists the untracked file {string}', function (file: string) {
@@ -386,10 +447,11 @@ const args = process.argv.slice(2);
 // macOS adds __CF_USER_TEXT_ENCODING to every process it starts: it is not a variable the fingerprint gave.
 const names = Object.keys(process.env).filter((name) => name !== '__CF_USER_TEXT_ENCODING').sort();
 const configuration = [process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_SYSTEM, process.env.GIT_ATTR_NOSYSTEM];
-const line = [args.join(' '), process.env.GIT_INDEX_FILE ?? '', fs.realpathSync(process.cwd()), names, configuration];
+const objectEnv = [process.env.GIT_OBJECT_DIRECTORY ?? '', process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES ?? ''];
+const line = [args.join(' '), process.env.GIT_INDEX_FILE ?? '', fs.realpathSync(process.cwd()), names, configuration, objectEnv];
 fs.appendFileSync(path.join(__dirname, 'calls.log'), JSON.stringify(line) + '\\n');
-// The ten arguments before the subcommand are the options the fingerprint gives every call (git-closed.json).
-if (args.slice(10).join(' ') === read('on')) {
+// The eleven arguments before the subcommand are the options the fingerprint gives every call (git-closed.json).
+if (args.slice(11).join(' ') === read('on')) {
   if (read('sleep') !== '') setTimeout(() => {}, Number(read('sleep')) * 1000);
   else {
     process.stdout.write(read('text') + '\\n');
@@ -436,7 +498,7 @@ Given('a fake git with immediate responses before its deliberately silent call',
     [
       '#!/bin/sh',
       'set -eu',
-      'shift 10',
+      'shift 11',
       'IFS= read -r silent < "${0%/*}/on" || [ -n "$silent" ]',
       'printf "%s\\n" "$*" >> "${0%/*}/calls.log"',
       'if [ "$*" = "$silent" ]; then exec /bin/sleep 60; fi',
@@ -479,7 +541,7 @@ const calls = (world: { state: Record<string, unknown> }) =>
   readFileSync(fp(world).log as string, 'utf8')
     .split('\n')
     .filter((line) => line !== '')
-    .map((line) => JSON.parse(line) as [string, string, string, string[], string[]]);
+    .map((line) => JSON.parse(line) as [string, string, string, string[], string[], [string, string]]);
 
 Then('the fake git was called, in this order, with:', function (table: { raw: () => string[][] }) {
   const expected = table.raw().map(([args, index]) => [args?.trim(), index?.trim()]);
@@ -494,7 +556,7 @@ Then('the fake git ran in the directory', function () {
   for (const [, , cwd] of calls(this)) assert.equal(cwd, directory);
 });
 
-Then('the temporary index was in the temporary directory', function () {
+Then('the temporary index and throwaway object store were in the temporary directory', function () {
   const { tmp } = fp(this);
   const indexes = calls(this)
     .map(([, index]) => index)
@@ -505,6 +567,10 @@ Then('the temporary index was in the temporary directory', function () {
   assert.equal(dirname(folder), tmp);
   assert.match(basename(folder), /^aos-tree-/);
   assert.equal(basename(indexes[0] as string), 'index');
+  const objects = calls(this)
+    .filter(([, index]) => index !== '')
+    .map(([, , , , , [objectDir]]) => objectDir);
+  assert.deepEqual(objects, Array(4).fill(join(folder, 'objects')));
 });
 
 const CONFIGURATION = [
@@ -524,10 +590,12 @@ Then(
     assert.ok(had.includes('LANG') && had.includes('LC_CTYPE') && !had.includes('LC_ALL'));
     assert.ok(Object.keys(process.env).length > had.length);
     const recorded = calls(this);
-    assert.equal(recorded.length, 6);
-    for (const [, index, , names, configuration] of recorded) {
-      assert.deepEqual(names, [...had, ...CONFIGURATION, ...(index === '' ? [] : ['GIT_INDEX_FILE'])].sort());
+    assert.equal(recorded.length, 7);
+    const privateEnv = ['GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY'];
+    for (const [, index, , names, configuration, [, alternate]] of recorded) {
+      assert.deepEqual(names, [...had, ...CONFIGURATION, ...(index === '' ? [] : privateEnv)].sort());
       assert.deepEqual(configuration, ['/dev/null', '/dev/null', '1']);
+      if (index !== '') assert.notEqual(alternate, '/nowhere/objects');
     }
   },
 );
@@ -538,12 +606,10 @@ Then(
     const list = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
     assert.ok(list.every((name) => process.env[name] !== undefined));
     const recorded = calls(this);
-    assert.equal(recorded.length, 6);
+    assert.equal(recorded.length, 7);
+    const privateEnv = ['GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY'];
     for (const [, index, , names, configuration] of recorded) {
-      assert.deepEqual(
-        names,
-        [...list, ...CONFIGURATION, ...(index === '' ? [] : ['GIT_INDEX_FILE'])].sort(),
-      );
+      assert.deepEqual(names, [...list, ...CONFIGURATION, ...(index === '' ? [] : privateEnv)].sort());
       assert.deepEqual(configuration, ['/dev/null', '/dev/null', '1']);
     }
   },
