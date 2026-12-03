@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
@@ -601,6 +602,10 @@ Then(
           hash: commit,
           name: 'step',
           requires: scene(this).target.requires,
+          appendOnly: scene(this).target.appendOnly,
+          targetDigests: { admittedSha256: DEFAULT_TARGET_SHA, appliedSha256: scene(this).targetSha256 },
+          checkCommands: undefined,
+          stepFiles: [RECORD],
         }),
       );
     }
@@ -720,3 +725,28 @@ Then(
     );
   },
 );
+
+Given(
+  'the commit holds a verified step.json with check command {string} for {string} and extra step files {string}',
+  function (command: string, checkName: string, extraFiles: string) {
+    const s = scene(this);
+    const stepJson = JSON.stringify({ checks: [{ name: checkName, command: command.split(' ') }] });
+    const stepJsonSha = createHash('sha256').update(stepJson).digest('hex');
+    const updated = {
+      ...recordFor(s.parent),
+      inputs: { ...recordFor(s.parent).inputs, 'step.json': stepJsonSha },
+    };
+    s.repository.files.set(`${s.commit} ${RECORD}`, Buffer.from(JSON.stringify(updated)));
+    s.repository.files.set(`${s.commit} steps/step/step.json`, Buffer.from(stepJson));
+    for (const file of extraFiles.split(', ')) {
+      s.repository.files.set(`${s.commit} ${file}`, Buffer.from('content\n'));
+    }
+  },
+);
+
+Then('the delivery pull request body holds:', function (expected: string) {
+  const { forge } = scene(this);
+  assert.ok(forge.requests.length > 0);
+  const body = forge.requests[0]!.body;
+  assert.ok(body.includes(expected), body);
+});
