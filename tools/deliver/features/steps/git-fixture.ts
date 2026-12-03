@@ -115,6 +115,16 @@ export function gitFixture(world: DeliverWorld): GitFixture {
     commit: (label, parent) => commitWith(label, parent, {}),
     commitFile: (label, parent, path, text) => commitWith(label, parent, { file: { path, text } }),
     commitLink: (label, parent, path, target) => commitWith(label, parent, { link: { path, target } }),
+    setPushAddresses: (addresses) => {
+      if (addresses.length === 0) {
+        git(work, 'remote', 'remove', 'origin');
+      } else {
+        git(work, 'remote', 'set-url', '--push', 'origin', addresses[0]!);
+        for (const extra of addresses.slice(1)) {
+          git(work, 'remote', 'set-url', '--push', '--add', 'origin', extra);
+        }
+      }
+    },
     checkout: (label) => void git(work, 'checkout', '--quiet', '--detach', hashOf(label)),
     setRemote: (branch, label) =>
       void git(work, 'push', '--quiet', 'origin', `${hashOf(label)}:refs/heads/${branch}`),

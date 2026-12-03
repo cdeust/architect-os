@@ -38,6 +38,7 @@ export interface GhForgeFixture extends ForgeFixture {
 }
 
 const keys: Record<string, (subject: string) => string> = {
+  repo: () => `repos/${REPO}`,
   runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=100`,
   jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`,
   run: (id) => `repos/${REPO}/actions/runs/${id}`,
@@ -89,6 +90,7 @@ const jobText = (job: CiJob) => ({
 export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture {
   const file = join(temporaryDirectory(world), 'answers.json');
   const planned: Record<string, Answer> = {
+    [`repos/${REPO}`]: { stdout: JSON.stringify({ full_name: REPO }) },
     [`repos/${REPO}/actions/runs`]: { stdout: JSON.stringify({ workflow_runs: [] }) },
   };
   const write = (): void => writeFileSync(file, JSON.stringify(planned));
@@ -218,6 +220,13 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
           ],
         }),
       });
+    },
+    setCanonicalName(name) {
+      answers(
+        'repo',
+        '',
+        name === undefined ? { exit: 1, stdout: '{}' } : { stdout: JSON.stringify({ full_name: name }) },
+      );
     },
     created: () => asked().filter((line) => line.startsWith(`api ${keyOf('open', '')}`)),
     createdArguments: () => {

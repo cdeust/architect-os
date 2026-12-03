@@ -18,6 +18,14 @@ export type Reason =
   | "la destination n'accepte qu'une pull request"
   | "enregistrement d'étape absent"
   | "enregistrement d'étape refusé"
+  | "l'enregistrement ne nomme pas de reçu d'admission"
+  | "reçu d'admission absent ou refusé"
+  | "le reçu d'admission n'est pas celui de cet enregistrement"
+  | "l'enregistrement n'est pas celui de ce commit"
+  | "la cible n'est pas celle du reçu d'admission"
+  | 'le distant ne désigne pas le dépôt de la cible'
+  | 'la forge ne connaît pas le dépôt de la cible sous ce nom'
+  | "l'étape n'a pas l'issue exigée"
   | "un contrôle exigé manque ou n'a pas passé"
   | 'le corps de la pull request dépasse la limite de la forge'
   | "push de la branche d'essai refusé"
@@ -89,6 +97,10 @@ export interface Repository {
   isClean(): boolean;
   /** The full hash of the commit to deliver (40 hexadecimal characters). */
   head(): string;
+  /** The parent commit hashes of `hash`, in git order (first parent first); empty for a root commit. */
+  parents(hash: string): readonly string[];
+  /** The effective push addresses configured for the remote, after git's rewriting rules. */
+  pushAddresses(): readonly string[];
   fetch(): void;
   /** The hash of the branch on the remote, as last fetched. */
   remoteHead(branch: string): string | undefined;
@@ -110,6 +122,11 @@ export interface Repository {
 }
 
 export interface Forge {
+  /**
+   * The canonical `owner/name` the forge knows this repository under, or undefined when the forge does not know it
+   * (or the credential cannot see it).
+   */
+  canonicalName(): string | undefined;
   /**
    * The run of `workflow` started by the push of `hash` to `branch`: no run of another event or of another branch, even
    * at the same commit. 'all' reads the effective jobs of every numbered attempt when a family has no fixed membership.
@@ -154,10 +171,42 @@ export interface CiProgress {
   polls: number;
 }
 
+/** What a delivery reads from a sealed Step admission receipt. */
+export interface AdmissionReceiptView {
+  readonly step: string;
+  readonly worktree: { readonly commit: string; readonly tree: string };
+  readonly target: {
+    readonly path: string;
+    readonly sha256: string;
+    readonly repository: string;
+    readonly destination: string;
+  };
+}
+
+/** The host authority that holds sealed Step admission receipts. */
+export interface Admissions {
+  /**
+   * The sealed receipt `<step>-<digest>.json` from the host authority: valid by the admission schema, sealed to
+   * `digest`, and naming `step`. Undefined when absent, unreadable, unsealed, or refused.
+   */
+  receipt(step: string, digest: string): AdmissionReceiptView | undefined;
+}
+
+/** What a delivery entry records of the target it delivered to. */
+export interface DeliveryTargetEntry {
+  repository: string;
+  destination: string;
+  admittedSha256: string;
+  appliedSha256: string;
+  requirementsChanged: boolean;
+}
+
 /** What a run that got past the preconditions leaves. */
 export interface DeliveryEntry {
   outcome: 'delivered' | 'ready' | 'stopped';
   hash: string;
+  /** The target identity, both target-description digests (admitted vs applied), and whether requirements changed. */
+  target: DeliveryTargetEntry;
   /**
    * The checks of the Step the target requires, each held and passed by the record of the commit; `'none declared'`
    * when it requires none. The three requirements of a target are each said: this one, `ci` and `gate`.

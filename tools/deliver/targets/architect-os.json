@@ -8,6 +8,7 @@
   "trialPrefix": "sentinel/gate-1a-",
   "requires": {
     "step": {
+      "outcome": "passed",
       "checks": "none"
     },
     "gate": {

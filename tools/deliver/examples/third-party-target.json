@@ -8,6 +8,7 @@
   "trialPrefix": "aos-trial/",
   "requires": {
     "step": {
+      "outcome": "passed",
       "checks": ["test"]
     },
     "gate": "none",

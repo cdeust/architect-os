@@ -63,6 +63,12 @@ const manifest = z.strictObject({
   source_sha256: z.strictObject({ define: sha, proposal: sha, reviewed_plan: sha, policy: sha }),
   files_sha256: z.record(z.string(), sha),
 });
+const admittedTarget = z.strictObject({
+  path: z.string().min(1),
+  sha256: sha,
+  repository: z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/),
+  destination: z.string().min(1),
+});
 const payload = z.strictObject({
   step: z.string(),
   worktree: z.strictObject({ root: z.string(), commit: z.string(), tree: z.string(), clean: z.boolean() }),
@@ -73,6 +79,7 @@ const payload = z.strictObject({
   define: z.strictObject({ sha256: sha, review: independence }),
   plan: z.strictObject({ sha256: sha, define_sha256: sha, raw_receipt_sha256: sha, review: independence }),
   specimens: specimenProofs,
+  target: admittedTarget,
 });
 const authority = z.strictObject({
   version: z.literal(1),
@@ -216,8 +223,20 @@ function attestsCriteria(role: string, proof: z.infer<typeof promptProof>) {
 type AdmissionPayload = z.infer<typeof payload>;
 /** Le reçu d'admission entier, tel que Step le lit. */
 export type StepAdmissionAuthority = z.infer<typeof authority>;
+export type AdmittedTarget = z.infer<typeof admittedTarget>;
 export type Specimens = z.infer<typeof promptProof>[];
 export type ReviewIndependence = z.infer<typeof independence>;
+
+/**
+ * Parses and verifies the seal of a Step admission receipt (never a specimen receipt).
+ * Returns the parsed receipt if valid and its `approved_sha256` matches its payload, or `undefined` otherwise.
+ */
+export function parseSealedStepAdmission(value: unknown): StepAdmissionAuthority | undefined {
+  const parsed = authority.safeParse(value);
+  if (!parsed.success) return undefined;
+  if (parsed.data.approved_sha256 !== admissionDigest(JSON.stringify(parsed.data.payload))) return undefined;
+  return parsed.data;
+}
 
 function fileDigestsMatch(
   recorded: Readonly<Record<string, string>>,

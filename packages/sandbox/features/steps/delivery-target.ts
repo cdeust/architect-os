@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseDeliveryTarget } from '../../src/delivery-target.js';
+import { parseDeliveryTarget, parseLauncherTargetForAdmission } from '../../src/delivery-target.js';
 import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
 import { Given, Then, When, type SandboxWorld } from './helpers.js';
 
@@ -8,6 +8,7 @@ type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
 interface Scene {
   raw: Record<string, unknown>;
   parsed?: Parsed;
+  admitted?: ReturnType<typeof parseLauncherTargetForAdmission>;
 }
 
 const scene = (world: SandboxWorld): Scene => world.state['deliveryTarget'] as Scene;
@@ -23,7 +24,7 @@ const base = (): Record<string, unknown> => ({
   pullRequestTitle: 'Deliver the step ${name}',
   trialPrefix: 'sentinel/gate-1a-',
   requires: {
-    step: { checks: 'none' },
+    step: { outcome: 'passed', checks: 'none' },
     gate: { command: ['npm', 'run', 'gate'] },
     ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
   },
@@ -135,4 +136,27 @@ Then('the delivery target is refused with the reason {string}', function (reason
   const result = parsed(this);
   assert.equal(result.ok, false);
   assert.equal(result.ok ? '' : result.reason, reason);
+});
+
+When('the launcher delivery target is parsed for admission', function () {
+  scene(this).admitted = parseLauncherTargetForAdmission(scene(this).raw);
+});
+
+Then(
+  'the admitted target metadata is accepted for {string} to {string} with checks {string}',
+  function (repository: string, destination: string, checks: string) {
+    const result = scene(this).admitted;
+    assert.ok(result && result.ok, result && !result.ok ? result.reason : 'not parsed');
+    assert.deepEqual(result.target, {
+      repository,
+      destination,
+      checks: checks === 'none' ? 'none' : checks.split(','),
+    });
+  },
+);
+
+Then('the admitted target metadata is refused with a reason holding {string}', function (reason: string) {
+  const result = scene(this).admitted;
+  assert.ok(result && !result.ok);
+  assert.ok(result.reason.includes(reason), result.reason);
 });

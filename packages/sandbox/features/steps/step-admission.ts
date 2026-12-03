@@ -8,6 +8,7 @@ import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
 import {
   freezeStepLauncher,
+  parseSealedStepAdmission,
   readStepAdmission,
   requireStepAdmission,
   stepAdmissionAuthority,
@@ -66,6 +67,18 @@ function approval() {
     receipt,
   };
 }
+
+Then('Step admission refuses a receipt without a delivery target', function () {
+  const { original, receipt } = approval();
+  const payloadWithoutTarget = { ...receipt.payload } as Record<string, unknown>;
+  delete payloadWithoutTarget['target'];
+  const withoutTarget = {
+    version: 1,
+    approved_sha256: sha(JSON.stringify(payloadWithoutTarget)),
+    payload: payloadWithoutTarget,
+  };
+  assert.throws(() => requireStepAdmission(withoutTarget, original));
+});
 
 Then('the Step admission matches the approved tree, digests and role models', function () {
   const { original, receipt } = approval();
@@ -724,4 +737,44 @@ Then('Step admission refuses a review by dimension whose proof has {string}', fu
     () => requireStepAdmission({ ...receipt, approved_sha256: sha(JSON.stringify(payload)) }, original),
     { message: 'STEP_ADMISSION_SPECIMENS_REQUIRED' },
   );
+});
+
+Then('parseSealedStepAdmission accepts a valid sealed Step receipt', function () {
+  const { receipt } = approval();
+  assert.deepEqual(parseSealedStepAdmission(receipt), receipt);
+});
+
+Then('parseSealedStepAdmission returns undefined for {string}', function (condition: string) {
+  const { receipt } = approval();
+  let candidate: unknown;
+  switch (condition) {
+    case 'a specimen receipt':
+      candidate = { ...receipt, kind: 'specimen' };
+      break;
+    case 'a malformed receipt':
+      candidate = { version: 1 };
+      break;
+    case 'a tampered approved_sha256':
+      candidate = { ...receipt, approved_sha256: '0'.repeat(64) };
+      break;
+    case 'a prefixed target repository': {
+      const payload = {
+        ...receipt.payload,
+        target: { ...receipt.payload.target, repository: ' owner/repo' },
+      };
+      candidate = { version: 1, approved_sha256: sha(JSON.stringify(payload)), payload };
+      break;
+    }
+    case 'a suffixed target repository': {
+      const payload = {
+        ...receipt.payload,
+        target: { ...receipt.payload.target, repository: 'owner/repo ' },
+      };
+      candidate = { version: 1, approved_sha256: sha(JSON.stringify(payload)), payload };
+      break;
+    }
+    default:
+      assert.fail(condition);
+  }
+  assert.equal(parseSealedStepAdmission(candidate), undefined);
 });

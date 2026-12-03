@@ -85,7 +85,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed example of a third-party target description is loaded, as read on the host
       Then the target description is accepted
       And the accepted target description asks for a pull request on "example-owner/example-repository" to "main" from a branch under "aos/", titled "Step ${name}", by the remote "origin"
-      And the accepted target description requires, written out, '{"step":{"checks":["test"]},"gate":"none","ci":"none"}'
+      And the accepted target description requires, written out, '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none"}'
       And the accepted target description keeps no append-only file
       And the committed example names the section of its design
 
@@ -113,3 +113,23 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       And the target description field "requires.ci" is removed
       And the target description is parsed as a description read on the host
       Then the target description is refused with a reason holding "$.requires.ci"
+
+  Rule: hostTarget reads an operator-written target description from the host filesystem
+
+    Scenario: hostTarget accepts a valid host target file and returns its exact SHA-256
+      When hostTarget reads a valid host target file
+      Then hostTarget accepted the target with its exact SHA-256
+
+    Scenario Outline: hostTarget refuses a host target file that is <kind>
+      When hostTarget reads a host target file that is "<kind>"
+      Then hostTarget refused the target with exact reason "the target description cannot be read"
+
+      Examples:
+        | kind          |
+        | missing       |
+        | not JSON      |
+        | invalid UTF-8 |
+
+    Scenario: hostTarget refuses a host target file declaring a gate
+      When hostTarget reads a host target file that is "declaring a gate"
+      Then hostTarget refused the target with reason prefix "the target description is refused: " and holding "TARGET_GATE_OUTSIDE_LAUNCHER"
