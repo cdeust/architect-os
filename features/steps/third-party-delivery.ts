@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -292,7 +295,20 @@ When(
 
 When('the operator admits the materialized Plan for the third-party target', function (this: ArchitectWorld) {
   const s = e2e(this);
-  s.launcher = realpathSync(REPO_ROOT);
+  // Build a committed launcher checkout with identical sandbox/lock bytes so admission succeeds inside Stryker sandboxes.
+  const launcher = join(s.root, 'launcher');
+  const sourceSandbox = join(REPO_ROOT, 'packages', 'sandbox');
+  const launcherSandbox = join(launcher, 'packages', 'sandbox');
+  mkdirSync(launcherSandbox, { recursive: true });
+  for (const name of readdirSync(sourceSandbox))
+    if (name.endsWith('.json')) copyFileSync(join(sourceSandbox, name), join(launcherSandbox, name));
+  for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx', 'specimens'])
+    cpSync(join(sourceSandbox, folder), join(launcherSandbox, folder), { recursive: true });
+  copyFileSync(join(REPO_ROOT, 'package-lock.json'), join(launcher, 'package-lock.json'));
+  gitClean(launcher, ['init', '--quiet']);
+  gitClean(launcher, ['add', '-A']);
+  gitClean(launcher, ['commit', '--quiet', '-m', 'launcher']);
+  s.launcher = realpathSync(launcher);
   const issuers = launcherIssuers(join(s.launcher, 'packages', 'sandbox'));
 
   let proofStdout = '';
