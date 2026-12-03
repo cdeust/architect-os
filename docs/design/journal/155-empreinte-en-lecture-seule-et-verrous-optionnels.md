@@ -1,4 +1,4 @@
-## 154. Empreinte en lecture seule et verrous optionnels dans git fermé (2 décembre 2026)
+## 155. Empreinte en lecture seule et verrous optionnels dans git fermé (2 décembre 2026)
 
 **D'où cela vient.** Le §151 a relevé que le git de l'hôte écrivait dans des dépôts qu'il ne fait que lire : l'empreinte de l'arbre (`packages/sandbox/src/tree-fingerprint.ts`, partagée entre `npm run admit`, `npm run admit -- proof`, le départ d'une étape et `prepare-project`) lançait `add -A` et `write-tree` dans le magasin d'objets du dépôt cible (laissant quatre objets libres sur un arbre sale avant `ADMIT_TREE_DIRTY`), et seul `specimensCommitted` posait `--no-optional-locks` pour ne pas réécrire l'index.
 
