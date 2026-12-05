@@ -21,6 +21,9 @@ import { reviewedProposal } from './verified-proposal.js';
 type Tool = 'start_pipeline' | 'submit_action_result' | 'get_pipeline_state';
 type Entry = SpecHostJournal['history'][number];
 type Batch = Extract<SpecHostAction, { kind: 'spawn_subagents' }>;
+type Write = Extract<SpecHostAction, { kind: 'write_file' }>;
+type ShaPage = ReturnType<typeof specActionPage.parse>;
+type ReadPage = (offset: { invocation_offset: number } | { content_offset: number }) => Promise<ShaPage>;
 
 export interface SpecHost extends SubscriptionModelDispatcher {
   checkStartup(): Promise<void>;
@@ -41,13 +44,57 @@ function runId(text: string) {
   return specRunId.parse(JSON.parse(text)?.run_id);
 }
 
+async function readWrite(request: ReadPage, first: ShaPage, write: Write): Promise<Write> {
+  const { run_id, __page: initial } = first;
+  if (!write.content_sha256 && !initial.action_sha256) {
+    // Older pinned producers describe every unsliced non-batch action with zero units.
+    if (initial.count !== 0 || initial.total !== 0 || initial.next_offset !== null)
+      throw Error('SPEC_ACTION_PAGE_INVALID');
+    return write;
+  }
+  if (!write.content_sha256 || !initial.action_sha256) throw Error('SPEC_ACTION_PAGE_INVALID');
+  const chunks: string[] = [];
+  let page = first;
+  let offset = 0;
+  for (;;) {
+    const { action, __page: cursor } = page;
+    if (
+      page.run_id !== run_id ||
+      action.kind !== 'write_file' ||
+      action.path !== write.path ||
+      action.content_sha256 !== write.content_sha256 ||
+      cursor.action_sha256 !== initial.action_sha256 ||
+      cursor.total !== initial.total ||
+      cursor.offset !== offset
+    )
+      throw Error('SPEC_ACTION_PAGE_CHANGED');
+    const end = offset + action.content.length;
+    if (
+      cursor.count !== action.content.length ||
+      end > initial.total ||
+      (end < initial.total && end === offset) ||
+      cursor.next_offset !== (end === initial.total ? null : end)
+    )
+      throw Error('SPEC_ACTION_PAGE_INVALID');
+    chunks.push(action.content);
+    if (cursor.next_offset === null) break;
+    offset = cursor.next_offset;
+    page = await request({ content_offset: offset });
+  }
+  const content = chunks.join('');
+  if (fileDigest(content) !== write.content_sha256) throw Error('SPEC_WRITE_DIGEST_MISMATCH');
+  return { ...write, content };
+}
+
 async function pendingAction(host: SpecHost, run_id: string): Promise<SpecHostAction> {
-  const request = async (invocation_offset: number) =>
+  const request: ReadPage = async (offset) =>
     specActionPage.parse(
-      JSON.parse(await host.call('get_pipeline_state', { run_id, format: 'action', invocation_offset })),
+      JSON.parse(await host.call('get_pipeline_state', { run_id, format: 'action', ...offset })),
     );
-  const page = await request(0);
+  // Zero invocation offset is understood by both generations, even before we know the action kind.
+  const page = await request({ invocation_offset: 0 });
   if (page.run_id !== run_id || page.__page.offset !== 0) throw Error('SPEC_ACTION_RUN_MISMATCH');
+  if (page.action.kind === 'write_file') return readWrite(request, page, page.action);
   if (page.action.kind !== 'spawn_subagents') {
     if (page.__page.next_offset !== null) throw Error('SPEC_ACTION_PAGE_INVALID');
     return page.action;
@@ -63,8 +110,13 @@ async function pendingAction(host: SpecHost, run_id: string): Promise<SpecHostAc
     const offset = paging.next_offset;
     if (offset === null) break;
     if (offset !== batch.invocations.length || offset >= total) throw Error('SPEC_ACTION_PAGE_INVALID');
-    const next = await request(offset);
-    if (next.run_id !== run_id || next.__page.offset !== offset) throw Error('SPEC_ACTION_PAGE_CHANGED');
+    const next = await request({ invocation_offset: offset });
+    if (
+      next.run_id !== run_id ||
+      next.__page.offset !== offset ||
+      next.__page.action_sha256 !== page.__page.action_sha256
+    )
+      throw Error('SPEC_ACTION_PAGE_CHANGED');
     switch (next.action.kind) {
       case 'spawn_subagents':
         if (next.action.batch_id !== batch.batch_id || next.action.purpose !== batch.purpose)
@@ -250,6 +302,30 @@ function artifactPath(run: string, path: string) {
   return parts[2]!;
 }
 
+function confirmWrite(host: SpecHost, run: string, action: Write, saved?: SpecHostResult) {
+  const path = artifactPath(run, action.path);
+  const expected = action.content_sha256 ?? fileDigest(action.content);
+  if (!saved) host.writeArtifact(path, action.content);
+  const bytes = host.readArtifact(path);
+  const result = {
+    kind: 'file_written' as const,
+    path: action.path,
+    bytes: bytes.byteLength,
+    content_sha256: fileDigest(bytes),
+  };
+  if (result.content_sha256 !== expected) throw Error('SPEC_WRITE_ARTIFACT_MISMATCH');
+  if (
+    saved &&
+    (saved.kind !== 'file_written' ||
+      saved.path !== result.path ||
+      saved.bytes !== result.bytes ||
+      (saved.content_sha256 !== result.content_sha256 &&
+        (saved.content_sha256 !== undefined || action.content_sha256 !== undefined)))
+  )
+    throw Error('SPEC_SAVED_RESULT_MISMATCH');
+  return result;
+}
+
 export async function driveSpec(
   host: SpecHost,
   config: SpecPlanningConfig,
@@ -296,8 +372,15 @@ export async function driveSpec(
     const sha = actionDigest(action);
     let entry = state.history.at(-1);
     if (entry?.phase === 'submitting') {
-      if (actionDigest(entry.action) === sha) throw Error('SPEC_SUBMISSION_OUTCOME_UNKNOWN');
-      entry.phase = 'acknowledged';
+      if (actionDigest(entry.action) !== sha) entry.phase = 'acknowledged';
+      // A digest-bearing write is safe to submit again only while that same action is pending.
+      // confirmWrite below verifies the recorded result and the stored bytes; it does not rewrite.
+      else if (
+        action.kind !== 'write_file' ||
+        !action.content_sha256 ||
+        entry.result?.kind !== 'file_written'
+      )
+        throw Error('SPEC_SUBMISSION_OUTCOME_UNKNOWN');
     }
     if (!entry || entry.phase === 'acknowledged') {
       // A new entry follows acknowledgment of its predecessor. An earlier matching batch cannot run again.
@@ -347,7 +430,9 @@ export async function driveSpec(
     }
 
     let result = entry.result;
-    if (!result) {
+    if (action.kind === 'write_file') {
+      result = confirmWrite(host, run_id, action, result);
+    } else if (!result) {
       if (action.kind === 'ask_user') {
         if (!answer) return { status: 'question' as const, run_id, action_sha256: sha, action };
         if (answer.run_id !== run_id || answer.action_sha256 !== sha) throw Error('SPEC_ANSWER_MISMATCH');
@@ -358,9 +443,6 @@ export async function driveSpec(
           freeform: answer.freeform,
         };
         answer = undefined;
-      } else if (action.kind === 'write_file') {
-        host.writeArtifact(artifactPath(run_id, action.path), action.content);
-        result = { kind: 'file_written', path: action.path, bytes: Buffer.byteLength(action.content) };
       } else {
         result = await dispatchBatch(host, state, entry, action, authority);
       }

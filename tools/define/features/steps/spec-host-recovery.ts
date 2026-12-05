@@ -273,6 +273,8 @@ Then('the Spec host refuses the {string} page', async function (change: string) 
       action.invocations.push(action.invocations[0]!);
       value.__page = { offset: 0, count: 2, total: 1, next_offset: null };
     }
+    if (change === 'next digest')
+      return json({ ...value, __page: { ...value.__page, action_sha256: hash(later ? 'new' : 'old') } });
     if (change === 'count') value.__page.count = 0;
     if (change === 'total changed' && later) value.__page.total = 3;
     if (change === 'excess turns') value.__page.total = 0;
@@ -412,7 +414,12 @@ Then('the Spec host checks {string} before accepting a native result', async fun
 Then('the Spec host checkpoints each side effect and safely resubmits recorded writes', async function () {
   const { host, config } = fixture();
   const item = { kind: 'write_file' as const, path: 'prd-output/run_host/file', content: 'hello' };
-  const result = { kind: 'file_written' as const, path: item.path, bytes: 5 };
+  const result = {
+    kind: 'file_written' as const,
+    path: item.path,
+    bytes: 5,
+    content_sha256: hash(item.content),
+  };
   const saved: SpecHostJournal[] = [];
   const store = host.save;
   host.save = (state) => {
@@ -431,7 +438,7 @@ Then('the Spec host checkpoints each side effect and safely resubmits recorded w
       return json({ run_id: run });
     }
     if (count === 0) assert.equal(host.load()?.run_id, run);
-    return json(page(count ? failed : item));
+    return json(page(count ? failed : item, 0, 0, 0));
   };
   await driveSpec(host, config, false);
   const phases = saved.map((s) => {
@@ -578,13 +585,18 @@ Then('the Spec host rejects a malformed producer run identifier', async function
 });
 
 Then('the Spec host acknowledges the same producer file twice', async function () {
-  const { host, config } = fixture();
+  const { host, config, files } = fixture();
   let submissions = 0;
   let writes = 0;
   host.call = async (tool, args) => {
     if (tool === 'start_pipeline') return json({ run_id: run });
     if (tool === 'submit_action_result') {
-      assert.deepEqual(args['result'], { kind: 'file_written', path: 'prd-output/run_host/note', bytes: 4 });
+      assert.deepEqual(args['result'], {
+        kind: 'file_written',
+        path: 'prd-output/run_host/note',
+        bytes: 4,
+        content_sha256: hash('note'),
+      });
       assert.ok(++submissions <= 2);
       return json({ run_id: run });
     }
@@ -593,12 +605,16 @@ Then('the Spec host acknowledges the same producer file twice', async function (
         submissions === 2
           ? failed
           : { kind: 'write_file', path: 'prd-output/run_host/note', content: 'note' },
+        0,
+        0,
+        0,
       ),
     );
   };
   host.writeArtifact = (path, text) => {
     assert.equal(path, 'note');
     assert.equal(text, 'note');
+    files.set(path, text);
     writes++;
   };
   assert.equal((await driveSpec(host, config, false)).status, 'failed');
@@ -851,3 +867,179 @@ Then(
     ]);
   },
 );
+
+Then('the Spec host checks the {string} write before receipt', async function (variant: string) {
+  const { host, files, config } = fixture();
+  const path = 'prd-output/run_host/note';
+  const content = variant === 'empty' ? '' : 'é😀漢';
+  const first = content.slice(0, 3);
+  const last = content.slice(3);
+  const digest = hash(content);
+  const same = hash('whole action');
+  const paged = variant !== 'empty' && variant !== 'single' && variant !== 'corrupt stored bytes';
+  const request = { run_id: run, format: 'action' };
+  const full = { kind: 'write_file' as const, path, content, content_sha256: digest };
+  const expected = { kind: 'file_written', path, bytes: Buffer.byteLength(content), content_sha256: digest };
+  let reads = 0;
+  let submissions = 0;
+  host.call = async (tool, args) => {
+    if (tool === 'start_pipeline') return json({ run_id: run });
+    if (tool === 'submit_action_result') {
+      assert.deepEqual(args['result'], expected);
+      assert.equal(files.get('note'), content);
+      assert.equal(host.load()?.history[0]?.phase, 'submitting');
+      assert.deepEqual(host.load()?.history[0]?.action, full);
+      submissions++;
+      return json({ run_id: run });
+    }
+    if (submissions) return json(page(failed));
+    if (variant.startsWith('legacy with ')) {
+      const action = { kind: 'write_file', path, content };
+      const count = variant === 'legacy with count' ? 1 : 0;
+      const total = variant === 'legacy with total' ? 1 : 0;
+      return json(page(action, 0, count, total, variant === 'legacy with next' ? 1 : null));
+    }
+    const later = reads++ === 1;
+    assert.deepEqual(args, {
+      ...request,
+      ...(later ? { content_offset: first.length } : { invocation_offset: 0 }),
+    });
+    let text = paged ? (later ? last : first) : content;
+    if (variant === 'changed content' && later) text = 'X';
+    if (variant === 'no progress') text = '';
+    if (variant === 'overrun' && later) text += 'X';
+    const value = page(
+      variant === 'changed kind' && later
+        ? question
+        : {
+            ...full,
+            content: text,
+            path: variant === 'changed path' && later ? 'prd-output/run_host/other' : path,
+            content_sha256:
+              variant === 'missing content digest'
+                ? undefined
+                : variant === 'changed content digest' && later
+                  ? hash('other')
+                  : digest,
+          },
+      later ? first.length : 0,
+      text.length,
+      content.length,
+      !paged || later || variant === 'missing continuation' ? null : first.length,
+    );
+    if (variant === 'zero continuation') value.__page.next_offset = 0;
+    if (variant === 'extra continuation' && later) value.__page.next_offset = content.length;
+    if (variant === 'changed run' && later) value.run_id = 'run_other_id';
+    if (variant === 'changed offset' && later) value.__page.offset++;
+    if (variant === 'changed total' && later) value.__page.total++;
+    if (variant === 'bad count') value.__page.count++;
+    return json({
+      ...value,
+      __page: {
+        ...value.__page,
+        action_sha256:
+          variant === 'missing action digest'
+            ? undefined
+            : variant === 'changed action digest' && later
+              ? hash('other')
+              : same,
+      },
+    });
+  };
+  if (variant === 'corrupt stored bytes')
+    host.writeArtifact = (file) => {
+      files.set(file, 'changed');
+    };
+  if (['multipage', 'empty', 'single'].includes(variant)) {
+    assert.equal((await driveSpec(host, config, false)).status, 'failed');
+    assert.equal(submissions, 1);
+    assert.equal(reads, paged ? 2 : 1);
+    return;
+  }
+  const failures: Record<string, string> = {
+    'changed content': 'SPEC_WRITE_DIGEST_MISMATCH',
+    'corrupt stored bytes': 'SPEC_WRITE_ARTIFACT_MISMATCH',
+  };
+  const reason =
+    failures[variant] ??
+    (variant.startsWith('changed') ? 'SPEC_ACTION_PAGE_CHANGED' : 'SPEC_ACTION_PAGE_INVALID');
+  await assert.rejects(driveSpec(host, config, false), { message: reason });
+  assert.equal(submissions, 0);
+  assert.equal(files.size, variant === 'corrupt stored bytes' ? 1 : 0);
+});
+
+Then('the Spec host checks a {string} saved write before resubmission', async function (variant: string) {
+  const { host, files, config } = fixture();
+  const path = 'prd-output/run_host/note';
+  const content = 'é😀';
+  const legacy = variant.startsWith('old producer');
+  const submitting = variant.endsWith('submitting');
+  const action = {
+    kind: 'write_file' as const,
+    path,
+    content,
+    ...(legacy ? {} : { content_sha256: hash(content) }),
+  };
+  const receipt = {
+    kind: 'file_written' as const,
+    path,
+    bytes: Buffer.byteLength(content),
+    content_sha256: hash(content),
+  };
+  const result =
+    legacy || variant === 'missing digest'
+      ? { kind: receipt.kind, path, bytes: receipt.bytes }
+      : { ...receipt };
+  if (variant === 'changed path') result.path += 'x';
+  if (variant === 'changed bytes') result.bytes++;
+  if (variant === 'changed digest' && 'content_sha256' in result) result.content_sha256 = hash('different');
+  host.save(
+    specHostJournal.parse({
+      version: 1,
+      run_id: run,
+      config_sha256: actionDigest(config),
+      history: [
+        {
+          action,
+          phase: submitting ? 'submitting' : 'pending',
+          reservations: [],
+          receipts: [],
+          result:
+            variant === 'missing result submitting'
+              ? undefined
+              : variant.startsWith('wrong kind')
+                ? { kind: 'user_answer', question_id: 'q', selected: [], freeform: '' }
+                : result,
+        },
+      ],
+    }),
+  );
+  files.set('note', variant.startsWith('changed disk') ? 'different' : content);
+  host.writeArtifact = () => assert.fail('rewrote the saved artifact');
+  let submitted = false;
+  host.call = async (tool, args) => {
+    if (tool === 'submit_action_result') {
+      assert.deepEqual(args['result'], receipt);
+      submitted = true;
+      return json({ run_id: run });
+    }
+    if (submitted) return json(page(failed));
+    if (legacy) return json(page(action, 0, 0, 0));
+    const size = content.length;
+    const value = page(action, 0, size, size);
+    return json({ ...value, __page: { ...value.__page, action_sha256: hash('action') } });
+  };
+  if (['old producer', 'exact', 'exact submitting'].includes(variant)) {
+    assert.equal((await driveSpec(host, config, true)).status, 'failed');
+    assert.equal(submitted, true);
+  } else {
+    await assert.rejects(driveSpec(host, config, true), {
+      message: variant.startsWith('changed disk')
+        ? 'SPEC_WRITE_ARTIFACT_MISMATCH'
+        : ['old producer submitting', 'wrong kind submitting', 'missing result submitting'].includes(variant)
+          ? 'SPEC_SUBMISSION_OUTCOME_UNKNOWN'
+          : 'SPEC_SAVED_RESULT_MISMATCH',
+    });
+    assert.equal(submitted, false);
+  }
+});

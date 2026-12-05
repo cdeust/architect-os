@@ -47,6 +47,7 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | next offset         |
       | next kind           |
       | next batch          |
+      | next digest         |
       | next purpose        |
       | missing last page   |
       | duplicate turn      |
@@ -132,3 +133,51 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | the review in the drafter's session      | accepted | refused  |
       | the review after refused drafts          | refused  | accepted |
       | an empty review session                  | accepted | refused  |
+
+  Scenario Outline: Assemble all UTF-16 content pages before writing, then hash the bytes actually stored
+    Then the Spec host checks the "<case>" write before receipt
+
+    Examples:
+      | case                   |
+      | multipage              |
+      | empty                  |
+      | single                 |
+      | missing action digest  |
+      | missing content digest |
+      | changed action digest  |
+      | changed content digest |
+      | changed content        |
+      | changed kind           |
+      | changed path           |
+      | changed total          |
+      | changed offset         |
+      | changed run            |
+      | missing continuation   |
+      | extra continuation     |
+      | zero continuation      |
+      | no progress            |
+      | overrun                |
+      | bad count              |
+      | corrupt stored bytes   |
+      | legacy with count      |
+      | legacy with total      |
+      | legacy with next       |
+
+  Scenario Outline: Bind a saved write receipt to its immutable artifact before submitting on resume
+    Then the Spec host checks a "<case>" saved write before resubmission
+
+    Examples:
+      | case           |
+      | exact          |
+      | old producer   |
+      | missing digest |
+      | changed path   |
+      | changed bytes  |
+      | changed digest |
+      | changed disk   |
+      | wrong kind                |
+      | exact submitting          |
+      | old producer submitting   |
+      | wrong kind submitting     |
+      | missing result submitting |
+      | changed disk submitting   |

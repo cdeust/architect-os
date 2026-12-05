@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -303,6 +304,10 @@ Then(
     host.writeArtifact = (name, text) => {
       writes.push([name, text]);
     };
+    host.readArtifact = (name) => {
+      assert.equal(writes[0]?.[0], name);
+      return Buffer.from(writes[0]![1], 'utf8');
+    };
     host.call = async (tool, args) => {
       if (tool === 'start_pipeline') return JSON.stringify({ run_id });
       if (tool === 'submit_action_result') {
@@ -315,7 +320,7 @@ Then(
       return JSON.stringify({
         run_id,
         action,
-        __page: { offset: 0, count: 1, total: 1, next_offset: null },
+        __page: { offset: 0, count: 0, total: 0, next_offset: null },
       });
     };
     if (outcome === 'written') {
@@ -326,6 +331,7 @@ Then(
         kind: 'file_written',
         path,
         bytes: Buffer.byteLength(content),
+        content_sha256: createHash('sha256').update(content).digest('hex'),
       });
     } else {
       await assert.rejects(driveSpec(host, config, false), /SPEC_ARTIFACT_PATH_REFUSED/);
