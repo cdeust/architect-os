@@ -508,13 +508,21 @@ function brokenLoopDiagram(original: string, mutation: string): string {
       return mutateLoopCard(original, 'Define v1 · ready', (card) =>
         card.replace(/\n  <rect x="269" [^>]+>\n/, '\n'),
       );
-    case 'two ready cards overlapping in the same column':
-      return mutateLoopCard(original, 'Plan v1 · ready', (card) =>
+    case 'a Define card without write and receipt verification':
+      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
+        card.replace('Verify paged writes and replay SHA-256 receipts.', 'Track artifact writes.'),
+      );
+    case 'two ready cards overlapping in the same column': {
+      const planTop = /aria-label="Plan v1 · ready">\s+<rect x="269" y="(\d+)" width="570"/.exec(original);
+      assert.ok(planTop, 'the Plan card must have a frame');
+      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
         card.replace(
-          /<rect x="269" y="\d+" width="570" height="\d+"/,
-          '<rect x="269" y="1125" width="570" height="85"',
+          /<rect x="269" y="(\d+)" width="570" height="\d+"/,
+          (_, top: string) =>
+            `<rect x="269" y="${top}" width="570" height="${Number(planTop[1]) - Number(top) + 1}"`,
         ),
       );
+    }
     // The section moved 100 units up, then down, from where the committed image places it: the same two attacks
     // whatever height the loop above it takes.
     case 'the isolation section placed over delivery':
@@ -607,33 +615,56 @@ Then(
   },
 );
 
+function refuseBrokenOverview(
+  world: ArchitectWorld,
+  overview: string,
+  reason: string,
+  mutate: (source: string) => string,
+): void {
+  const architecture = 'docs/diagrams/architecture.svg';
+  const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
+  assert.ok(overviews.includes(overview), `not a README overview: ${overview}`);
+  execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
+    cwd: ROOT,
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'architecture-overview-'));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const specimen = join(dir, 'overview.svg');
+  const original = readFileSync(join(ROOT, overview), 'utf8');
+  const broken = mutate(original);
+  assert.notEqual(broken, original);
+  writeFileSync(specimen, broken);
+  const others = overviews.map((path) => (path === overview ? specimen : path));
+  const run = spawnSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...others], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1, `${overview} must be refused: ${reason}`);
+  assert.ok(run.stderr.includes(reason), `${overview}: expected "${reason}" in ${run.stderr}`);
+}
+
 Then(
   'the architecture diagram validator refuses the overview {string} broken with {string}, because {string}',
   function (this: ArchitectWorld, overview: string, fragment: string, reason: string) {
-    const architecture = 'docs/diagrams/architecture.svg';
-    const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
-    assert.ok(overviews.includes(overview), `not a README overview: ${overview}`);
-    execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
-      cwd: ROOT,
-    });
-    const dir = mkdtempSync(join(tmpdir(), 'architecture-overview-'));
-    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-    const specimen = join(dir, 'overview.svg');
-    const original = readFileSync(join(ROOT, overview), 'utf8');
-    assert.equal(original.split('</svg>').length, 2, `${overview} must close its root once`);
-    writeFileSync(specimen, original.replace('</svg>', fragment + '</svg>'));
-    const others = overviews.map((path) => (path === overview ? specimen : path));
-    const run = spawnSync(
-      'python3',
-      ['-B', 'features/scripts/architecture-loop.py', architecture, ...others],
-      {
-        cwd: ROOT,
-        encoding: 'utf8',
-      },
+    refuseBrokenOverview(this, overview, reason, (original) =>
+      original.replace('</svg>', fragment + '</svg>'),
     );
-    assert.ifError(run.error);
-    assert.equal(run.status, 1, `${overview}: ${fragment}`);
-    assert.ok(run.stderr.includes(reason), `${overview}: expected "${reason}" in ${run.stderr}`);
+  },
+);
+
+Then(
+  'the architecture diagram validator refuses a renamed workflow without Spec write verification',
+  function (this: ArchitectWorld) {
+    refuseBrokenOverview(
+      this,
+      'docs/diagrams/workflow-overview.svg',
+      'workflow must show verification of Spec writes in Define and Plan',
+      (original) =>
+        original
+          .replace('From requirement to pull request</title>', 'Different title</title>')
+          .replace('Verify paged Spec writes.', 'Track artifact writes.'),
+    );
   },
 );
 

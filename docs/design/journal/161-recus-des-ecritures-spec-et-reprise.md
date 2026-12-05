@@ -1,0 +1,16 @@
+## 161. L’hôte vérifie les écritures paginées de Spec et reprend sur leur reçu (5 décembre 2026)
+
+**Décision.** Le même pilote `plan:spec` relit les pages de contenu de Spec dans l’ordre (`content_offset` en unités UTF‑16). Il compare l’empreinte d’action déclarée entre les pages, puis recalcule celle du fichier entier avant de l’écrire. Il lit les octets stockés dans le journal privé pour envoyer leur longueur UTF‑8 et leur SHA‑256 dans `file_written`. Au redémarrage, si le serveur attend toujours exactement la même écriture moderne et que le reçu local est valide, l’hôte le resoumet sans réécrire. Un résultat d’une autre sorte, ou l’incertitude d’un ancien bundle sans empreinte, reste refusé. Déployer l’hôte avant d’épingler un bundle Spec qui exige ce reçu.
+
+**Rejeux effectués.** Sur l’hôte au commit `f067919f899e3becd5ab5134e076fc4cbeb461c5`, le bundle de la [PR Spec #437](https://github.com/cdeust/ai-architect-mcp-spec/pull/437) était celui du commit `0d7189fb6365959202e7cdbab48f52c69469501f`, SHA‑256 `d3d0d8a9d470e1692cd727eb5271f3fab422336928dda9eb818e424714ba58ea`. Le bundle historique au commit `60a6b1d87f50421327e6b244a341272bd5bd2cff` avait pour SHA‑256 `9d6b743ca5d826b4177dd16f1f4b3e266e25f822f5ae2ee3d24a3876633ce960`.
+
+| Producteur | Coupure | Octets UTF‑8 / pages | Ce que le rejeu constate |
+| --- | --- | ---: | --- |
+| #437 | Après acceptation du reçu | 359 017 / 4 | Reçu identique accepté par Spec sans faire avancer le run ; au redémarrage de l’hôte, passage au fichier suivant sans resoumettre l’ancien reçu. |
+| #437 | Après acceptation du reçu | 183 / 1 | Même constat sur un fichier Unicode non paginé. |
+| #437 | Avant envoi du reçu | 375 125 / 4 | Quatre pages relues, une relecture disque en reprise, une seule écriture totale, une seule soumission réelle, acceptée avec l’empreinte attendue. |
+| Historique | Avant envoi du reçu | 141 / 1 | Refus `SPEC_SUBMISSION_OUTCOME_UNKNOWN`, sans réécriture, relecture disque ni soumission en reprise. |
+
+**Pour rejouer.** Dans un dossier privé isolé, créer par `newPipelineState` un run à l’étape `file_export`, avec une section Unicode de taille différente par cas, puis conserver le résultat de `step` avec `RunFiles.write`. Ouvrir le journal avec `openPlanningJournal`, lancer le vrai bundle stdio épinglé par `withPlanningSpec`, et appeler `driveSpec` avec une panne injectée juste avant ou après `submit_action_result`. Fermer puis rouvrir le client stdio et le journal ; vérifier le fichier, le nombre d’écritures, le statut de la soumission et le checkpoint suivant. Les scripts de l’essai étaient locaux ; les scénarios committés dans `tools/define/features/spec-host-recovery.feature` couvrent séparément le contrat de pages et de reprise. Aucun modèle, jeton ou compte de souscription n’a été utilisé. Ce n’est ni un parcours Define → Plan à partir de sessions réelles, ni une validation d’un bundle publié.
+
+**Vues et garde.** Le [schéma d’architecture](../../diagrams/architecture.svg) et l’[aperçu du parcours](../../diagrams/workflow-overview.svg) montrent le nouveau contrôle dans la même phase. L’aperçu d’installation ne change pas : sa prévisualisation locale n’utilise pas Spec. Le garde d’architecture refuse notamment l’omission de ce contrôle dans le parcours même si le diagramme est retitré ; le rendu reste le contrôle du chevauchement.

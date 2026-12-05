@@ -158,6 +158,10 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | no progress            |
       | overrun                |
       | bad count              |
+      | unsigned action only   |
+      | unsigned cursor only   |
+      | progress past total    |
+      | offset overlap             |
       | corrupt stored bytes   |
       | legacy with count      |
       | legacy with total      |
@@ -181,3 +185,12 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | wrong kind submitting     |
       | missing result submitting |
       | changed disk submitting   |
+      | old producer wrong digest |
+
+  Scenario Outline: Decode a whole SHA-256, not a substring
+    Then the Spec wire decoder refuses a digest with a "<part>"
+
+    Examples:
+      | part   |
+      | prefix |
+      | suffix |

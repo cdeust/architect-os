@@ -205,14 +205,15 @@ Feature: the image of the profiles is produced from the profile files, the hand-
 
   Scenario: The loop keeps ready bricks in green cards on the left and next bricks in dashed blue cards on the right
     Then the architecture diagram validator refuses each broken loop copy
-      | mutation                                       | reason                            |
-      | a ready card placed in the right column        | ready card must be in left column |
-      | a next card placed in the left column          | next card must be in right column |
-      | a ready card without a green border            | ready card must have green border |
-      | a ready card without an outer card frame       | outer card rect does not enclose  |
-      | two ready cards overlapping in the same column | overlapping ready cards           |
-      | the isolation section placed over delivery     | runtime isolation overlaps delivery |
-      | the isolation section placed over verification | runtime isolation overlaps verification |
+      | mutation                                             | reason                                                  |
+      | a ready card placed in the right column              | ready card must be in left column                       |
+      | a next card placed in the left column                | next card must be in right column                       |
+      | a ready card without a green border                  | ready card must have green border                       |
+      | a ready card without an outer card frame             | outer card rect does not enclose                        |
+      | a Define card without write and receipt verification | Brief must show the implemented Spec write verification |
+      | two ready cards overlapping in the same column       | overlapping ready cards                                 |
+      | the isolation section placed over delivery           | runtime isolation overlaps delivery                     |
+      | the isolation section placed over verification       | runtime isolation overlaps verification                 |
 
   Scenario: The linked reference puts the SBX builder with its proof and keeps only the open trial on the roadmap
     Given the text of the committed file "README.md"
@@ -257,6 +258,9 @@ Feature: the image of the profiles is produced from the profile files, the hand-
       | docs/diagrams/workflow-overview.svg | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
       | docs/diagrams/workflow-overview.svg | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
       | docs/diagrams/workflow-overview.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+
+  Scenario: renaming the workflow does not remove its Spec obligation
+    Then the architecture diagram validator refuses a renamed workflow without Spec write verification
 
   Scenario: the hand-drawn diagram accepts only static illustrations
     Then the architecture diagram validator rejects each inserted fragment

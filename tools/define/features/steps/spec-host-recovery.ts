@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
 import { Then } from '@cucumber/cucumber';
 import {
+  specActionPage,
   specHostJournal,
   specPlanningConfig,
   type SpecHostJournal,
@@ -876,7 +877,13 @@ Then('the Spec host checks the {string} write before receipt', async function (v
   const last = content.slice(3);
   const digest = hash(content);
   const same = hash('whole action');
-  const paged = variant !== 'empty' && variant !== 'single' && variant !== 'corrupt stored bytes';
+  const paged = ![
+    'empty',
+    'single',
+    'corrupt stored bytes',
+    'unsigned action only',
+    'unsigned cursor only',
+  ].includes(variant);
   const request = { run_id: run, format: 'action' };
   const full = { kind: 'write_file' as const, path, content, content_sha256: digest };
   const expected = { kind: 'file_written', path, bytes: Buffer.byteLength(content), content_sha256: digest };
@@ -907,6 +914,7 @@ Then('the Spec host checks the {string} write before receipt', async function (v
     let text = paged ? (later ? last : first) : content;
     if (variant === 'changed content' && later) text = 'X';
     if (variant === 'no progress') text = '';
+    if (variant === 'progress past total') text = content + 'X';
     if (variant === 'overrun' && later) text += 'X';
     const value = page(
       variant === 'changed kind' && later
@@ -916,7 +924,7 @@ Then('the Spec host checks the {string} write before receipt', async function (v
             content: text,
             path: variant === 'changed path' && later ? 'prd-output/run_host/other' : path,
             content_sha256:
-              variant === 'missing content digest'
+              variant === 'missing content digest' || variant === 'unsigned action only'
                 ? undefined
                 : variant === 'changed content digest' && later
                   ? hash('other')
@@ -927,18 +935,28 @@ Then('the Spec host checks the {string} write before receipt', async function (v
       content.length,
       !paged || later || variant === 'missing continuation' ? null : first.length,
     );
-    if (variant === 'zero continuation') value.__page.next_offset = 0;
+    if (variant === 'zero continuation' || variant === 'no progress') value.__page.next_offset = 0;
+    if (variant.startsWith('unsigned ')) {
+      value.__page.count = 0;
+      value.__page.total = 0;
+    }
+
     if (variant === 'extra continuation' && later) value.__page.next_offset = content.length;
+    if (variant === 'progress past total') value.__page.next_offset = content.length + 1;
+    if (variant === 'offset overlap') value.__page.next_offset = first.length - 1;
     if (variant === 'changed run' && later) value.run_id = 'run_other_id';
     if (variant === 'changed offset' && later) value.__page.offset++;
     if (variant === 'changed total' && later) value.__page.total++;
-    if (variant === 'bad count') value.__page.count++;
+    if (variant === 'bad count') {
+      value.__page.count--;
+      value.__page.next_offset = value.__page.count;
+    }
     return json({
       ...value,
       __page: {
         ...value.__page,
         action_sha256:
-          variant === 'missing action digest'
+          variant === 'missing action digest' || variant === 'unsigned cursor only'
             ? undefined
             : variant === 'changed action digest' && later
               ? hash('other')
@@ -992,7 +1010,8 @@ Then('the Spec host checks a {string} saved write before resubmission', async fu
       : { ...receipt };
   if (variant === 'changed path') result.path += 'x';
   if (variant === 'changed bytes') result.bytes++;
-  if (variant === 'changed digest' && 'content_sha256' in result) result.content_sha256 = hash('different');
+  if (variant === 'changed digest' || variant === 'old producer wrong digest')
+    Object.assign(result, { content_sha256: hash('different') });
   host.save(
     specHostJournal.parse({
       version: 1,
@@ -1042,4 +1061,18 @@ Then('the Spec host checks a {string} saved write before resubmission', async fu
     });
     assert.equal(submitted, false);
   }
+});
+
+Then('the Spec wire decoder refuses a digest with a {string}', function (position: string) {
+  const sha = hash('whole action');
+  const malformed = position === 'prefix' ? 'x' + sha : sha + 'x';
+  const value = page({ kind: 'write_file', path: 'prd-output/run_host/note', content: '' }, 0, 0, 0);
+  assert.equal(
+    specActionPage.safeParse({ ...value, __page: { ...value.__page, action_sha256: sha } }).success,
+    true,
+  );
+  assert.equal(
+    specActionPage.safeParse({ ...value, __page: { ...value.__page, action_sha256: malformed } }).success,
+    false,
+  );
 });

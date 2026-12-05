@@ -46,13 +46,18 @@ function runId(text: string) {
 
 async function readWrite(request: ReadPage, first: ShaPage, write: Write): Promise<Write> {
   const { run_id, __page: initial } = first;
-  if (!write.content_sha256 && !initial.action_sha256) {
+  if (write.content_sha256 === undefined) {
     // Older pinned producers describe every unsliced non-batch action with zero units.
-    if (initial.count !== 0 || initial.total !== 0 || initial.next_offset !== null)
+    if (
+      initial.action_sha256 !== undefined ||
+      initial.count !== 0 ||
+      initial.total !== 0 ||
+      initial.next_offset !== null
+    )
       throw Error('SPEC_ACTION_PAGE_INVALID');
     return write;
   }
-  if (!write.content_sha256 || !initial.action_sha256) throw Error('SPEC_ACTION_PAGE_INVALID');
+  if (initial.action_sha256 === undefined) throw Error('SPEC_ACTION_PAGE_INVALID');
   const chunks: string[] = [];
   let page = first;
   let offset = 0;
@@ -60,25 +65,29 @@ async function readWrite(request: ReadPage, first: ShaPage, write: Write): Promi
     const { action, __page: cursor } = page;
     if (
       page.run_id !== run_id ||
-      action.kind !== 'write_file' ||
-      action.path !== write.path ||
-      action.content_sha256 !== write.content_sha256 ||
       cursor.action_sha256 !== initial.action_sha256 ||
       cursor.total !== initial.total ||
       cursor.offset !== offset
     )
       throw Error('SPEC_ACTION_PAGE_CHANGED');
-    const end = offset + action.content.length;
-    if (
-      cursor.count !== action.content.length ||
-      end > initial.total ||
-      (end < initial.total && end === offset) ||
-      cursor.next_offset !== (end === initial.total ? null : end)
-    )
-      throw Error('SPEC_ACTION_PAGE_INVALID');
-    chunks.push(action.content);
-    if (cursor.next_offset === null) break;
-    offset = cursor.next_offset;
+    switch (action.kind) {
+      case 'write_file':
+        if (action.path !== write.path || action.content_sha256 !== write.content_sha256)
+          throw Error('SPEC_ACTION_PAGE_CHANGED');
+        if (cursor.count !== action.content.length) throw Error('SPEC_ACTION_PAGE_INVALID');
+        chunks.push(action.content);
+        break;
+      default:
+        throw Error('SPEC_ACTION_PAGE_CHANGED');
+    }
+    const end = offset + cursor.count;
+    const next = cursor.next_offset;
+    if (next === null) {
+      if (end !== initial.total) throw Error('SPEC_ACTION_PAGE_INVALID');
+      break;
+    }
+    if (next <= offset || next >= initial.total || next !== end) throw Error('SPEC_ACTION_PAGE_INVALID');
+    offset = next;
     page = await request({ content_offset: offset });
   }
   const content = chunks.join('');
@@ -314,16 +323,26 @@ function confirmWrite(host: SpecHost, run: string, action: Write, saved?: SpecHo
     content_sha256: fileDigest(bytes),
   };
   if (result.content_sha256 !== expected) throw Error('SPEC_WRITE_ARTIFACT_MISMATCH');
-  if (
-    saved &&
-    (saved.kind !== 'file_written' ||
-      saved.path !== result.path ||
-      saved.bytes !== result.bytes ||
-      (saved.content_sha256 !== result.content_sha256 &&
-        (saved.content_sha256 !== undefined || action.content_sha256 !== undefined)))
-  )
-    throw Error('SPEC_SAVED_RESULT_MISMATCH');
-  return result;
+  if (!saved) return result;
+  switch (saved.kind) {
+    case 'file_written':
+      if (
+        saved.path === result.path &&
+        saved.bytes === result.bytes &&
+        (saved.content_sha256 === result.content_sha256 ||
+          (saved.content_sha256 === undefined && action.content_sha256 === undefined))
+      )
+        return result;
+  }
+  throw Error('SPEC_SAVED_RESULT_MISMATCH');
+}
+
+function retryableWrite(action: SpecHostAction, result: SpecHostResult | undefined) {
+  switch (action.kind) {
+    case 'write_file':
+      return action.content_sha256 !== undefined && result?.kind === 'file_written';
+  }
+  return false;
 }
 
 export async function driveSpec(
@@ -375,12 +394,7 @@ export async function driveSpec(
       if (actionDigest(entry.action) !== sha) entry.phase = 'acknowledged';
       // A digest-bearing write is safe to submit again only while that same action is pending.
       // confirmWrite below verifies the recorded result and the stored bytes; it does not rewrite.
-      else if (
-        action.kind !== 'write_file' ||
-        !action.content_sha256 ||
-        entry.result?.kind !== 'file_written'
-      )
-        throw Error('SPEC_SUBMISSION_OUTCOME_UNKNOWN');
+      else if (!retryableWrite(action, entry.result)) throw Error('SPEC_SUBMISSION_OUTCOME_UNKNOWN');
     }
     if (!entry || entry.phase === 'acknowledged') {
       // A new entry follows acknowledgment of its predecessor. An earlier matching batch cannot run again.
