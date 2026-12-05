@@ -5,6 +5,7 @@ export const specRoute = z.strictObject({
   model: z.string().regex(/^[a-z0-9][a-z0-9._:-]*$/),
 });
 const id = z.string().min(1);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const specInvocation = z.object({
   invocation_id: id,
   subagent_type: id,
@@ -30,7 +31,13 @@ export const specHostAction = z.discriminatedUnion('kind', [
     options: z.array(z.object({ label: id, description: z.string().optional() })).nullable(),
     multi_select: z.boolean().default(false),
   }),
-  z.object({ kind: z.literal('write_file'), path: id, content: z.string() }),
+  z.object({
+    kind: z.literal('write_file'),
+    path: id,
+    content: z.string(),
+    // Older pinned producers send one unpaged write without a digest.
+    content_sha256: digest.optional(),
+  }),
   z.object({
     kind: z.literal('done'),
     summary: z.string(),
@@ -50,7 +57,13 @@ const offset = z.number().int().nonnegative();
 export const specActionPage = z.object({
   run_id: specRunId,
   action: specHostAction,
-  __page: z.object({ offset, count: offset, total: offset, next_offset: offset.nullable() }),
+  __page: z.object({
+    offset,
+    count: offset,
+    total: offset,
+    next_offset: offset.nullable(),
+    action_sha256: digest.optional(),
+  }),
 });
 /**
  * The host's receipt for one reply: the route that served it and the session it answered in. Field names, the session
@@ -72,11 +85,11 @@ export const specHostResult = z.discriminatedUnion('kind', [
     responses: z.array(modelReceipt),
   }),
   z.object({ kind: z.literal('user_answer'), question_id: id, selected: z.array(id), freeform: z.string() }),
-  z.object({ kind: z.literal('file_written'), path: id, bytes: offset }),
+  // Optional only when decoding existing v1 journals. The driver always emits a digest.
+  z.object({ kind: z.literal('file_written'), path: id, bytes: offset, content_sha256: digest.optional() }),
 ]);
 export type SpecHostResult = z.infer<typeof specHostResult>;
 
-const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const authority = z.strictObject({
   route: specRoute,
   account: id,

@@ -52,11 +52,20 @@ def read_static_diagram(path):
     return root
 
 
+# The caller supplies both README overviews in setup, workflow order, or only
+# the architecture. A title in the diagram cannot select a weaker check.
+assert len(sys.argv) in (2, 4), "expected architecture, optionally followed by setup and workflow"
 root = read_static_diagram(Path(sys.argv[1]))
 check_typography(root)
-for overview in sys.argv[2:]:
+for role, overview in zip(("setup", "workflow"), sys.argv[2:]):
     drawing = read_static_diagram(Path(overview))
     check_typography(drawing)
+    if role == "workflow":
+        define = drawing.find("s:g[@aria-label='Define and plan']", ns)
+        assert define is not None, "workflow is missing Define and Plan"
+        assert "Verify paged Spec writes." in [node.text for node in define.findall("s:text", ns)], (
+            "workflow must show verification of Spec writes in Define and Plan"
+        )
     # A dashed blue note says what is still to prove: the group that holds it carries its own next badge.
     for group in drawing.iter(f"{{{ns['s']}}}g"):
         if any("stroke-dasharray" in rect.attrib for rect in group.findall("s:rect", ns)):
@@ -78,6 +87,14 @@ names = ["brief", "scouts", "build", "checks", "replay", "reviews", "gate", "del
 phases = loop.findall("s:g", ns)
 ids = [phase.attrib["id"] for phase in phases]
 assert ids == [f"loop-{name}" for name in names], ids
+
+# Spec's paged writes and replay receipts are implemented on the same host route as Define.
+# Keep them on that card, not in the live-session qualification to its right.
+define = phases[0].find("s:g[@data-components='tools/define']", ns)
+assert define is not None, "Brief is missing the Define host"
+assert "Verify paged writes and replay SHA-256 receipts." in [node.text for node in define.findall("s:text", ns)], (
+    "Brief must show the implemented Spec write verification and receipt replay on the Define host"
+)
 
 
 def bounds(rect):
