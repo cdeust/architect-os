@@ -122,6 +122,37 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | the proof form with six inputs           |
       | the proof form with eight inputs         |
       | the proof form with an empty input       |
+      | the next form alone                      |
+      | the next form with four inputs           |
+      | the next form with six inputs            |
+      | the next form with an empty input        |
+
+  Scenario: admit next hands the validated next folder and paths to the next issuer and prints its receipt
+    When the host runs admit next with "a valid next folder"
+    Then admit asked the next issuer for "delivery-p2" alone and prints its receipt
+
+  Scenario Outline: Every refusal of the next form before the issuer is named: <change>
+    When the host runs admit next with "<change>"
+    Then admit refuses with "ADMIT_FOLDER_INVALID" before the issuer
+
+    Examples:
+      | change                               |
+      | a relative next folder               |
+      | a non-normalized next folder         |
+      | an absent next folder                |
+      | a next folder inside a checkout      |
+      | a next folder linked into a checkout |
+      | a next folder with an invalid name   |
+
+  Scenario: A refusal of the next issuer keeps its name
+    Given the issuer refuses with "ADMIT_PREVIOUS_RECEIPT_MISMATCH"
+    When the host runs admit next with "a valid next folder"
+    Then admit exits with 2 and the diagnostic "ADMIT_PREVIOUS_RECEIPT_MISMATCH"
+
+  Scenario: An unexpected failure of the next issuer attests nothing
+    Given the issuer fails with "an unnamed error"
+    When the host runs admit next with "a valid next folder"
+    Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
 
   Scenario: admit specimen asks the issuer of the specimen receipt for that specimen alone, and prints its receipt
     When the host runs admit with "the specimen form"

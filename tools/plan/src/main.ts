@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { parsePlanApproval } from '@architect-os/contracts';
 import { preparePlan } from './application/prepare.js';
 import { approvedReviewedPlan } from './application/admit.js';
@@ -7,6 +8,7 @@ import {
   productionIssuers,
   type AdmissionIssuers,
   type Issue,
+  type IssueNext,
   type Prove,
 } from './infrastructure/admission.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
@@ -78,7 +80,7 @@ export function runPlan(proc: PlanProcess): number {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
+  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
 
 /** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
 function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
@@ -139,6 +141,27 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
   return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
 }
 
+/** Le reçu d'une passe suivante écrite par `npm run step:next` après un refus. */
+function admitNext(args: readonly string[], issueNext: IssueNext): Record<string, unknown> {
+  const [previousReceipt, published, retained, folder, worktree] = args as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const step = basename(folder);
+  if (!isStepName(step)) throw new Error('ADMIT_FOLDER_INVALID');
+  const issued = issueNext({
+    previousReceipt,
+    published,
+    retained,
+    folder: admissionFolder(folder, step),
+    worktree,
+  });
+  return { status: 'issued', step, ...issued };
+}
+
 /**
  * `npm run admit` : émet le reçu d'admission d'une étape après avoir vérifié ce qu'il atteste (journal, §125), ou, par
  * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140), ou, par `admit proof`,
@@ -154,13 +177,16 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
     return code;
   };
   const specimen = args.length === 2 && args[0] === 'specimen';
-  if (!(specimen || args.length === 8) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  const next = args.length === 6 && args[0] === 'next';
+  if (!(specimen || next || args.length === 8) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
   try {
     const printed = specimen
       ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
-      : args[0] === 'proof'
-        ? stepProof(args.slice(1), issuers.proof)
-        : admitStep(args, issuers.step);
+      : next
+        ? admitNext(args.slice(1), issuers.next)
+        : args[0] === 'proof'
+          ? stepProof(args.slice(1), issuers.proof)
+          : admitStep(args, issuers.step);
     proc.stdout.write(`${JSON.stringify(printed)}\n`);
     return 0;
   } catch (error) {

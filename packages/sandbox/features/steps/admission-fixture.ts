@@ -106,6 +106,16 @@ export function admittedFixture(
       repository: 'cdeust/architect-os',
       destination: 'main',
     },
+    ...(subject.step.pass === undefined
+      ? {}
+      : {
+          relaunch: {
+            pass: subject.step.pass.number,
+            after: subject.step.pass.after,
+            previous_admission_sha256: hash('fixture previous admission'),
+            record_sha256: subject.step.pass.record_sha256,
+          },
+        }),
   };
   return { version: 1, approved_sha256: hash(JSON.stringify(payload)), payload };
 }
