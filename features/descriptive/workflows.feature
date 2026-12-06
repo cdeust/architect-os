@@ -72,7 +72,7 @@ Feature: GitHub workflows
     Examples:
       | line                                                          |
       | id-token: write                                               |
-      | anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}           |
+      | claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }} |
       | curl https://api.anthropic.com/v1/messages                    |
 
   Scenario Outline: a live workflow <kind> is rejected

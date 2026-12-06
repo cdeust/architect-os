@@ -1,6 +1,6 @@
 Feature: The Claude review
   claude-review.yml runs the official mode of anthropics/claude-code-action (examples/pr-review-comprehensive.yml at
-  v1.0.290: track_progress, the action's comment tools) with the repository secret ANTHROPIC_API_KEY, and keeps this repository's
+  v1.0.290: track_progress, the action's comment tools) on the owner's subscription, and keeps this repository's
   stricter rules (docs/infrastructure.md, "The Claude review"): managed settings that deny the shell, the web, writes,
   reads of .git and outside the checkout, with a hook that refuses a comment holding a mention, a misplaced verdict or
   a credential before it is posted; both installed by a trusted step from the commit of the run; a diff written by a
