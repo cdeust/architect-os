@@ -83,7 +83,7 @@ jobs:
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The mode is set, not left to the action: from v1.0.290 a session starts in auto mode unless one of
           # several inputs is set (defaultsToAutoMode, src/modes/permission-mode.ts). acceptEdits lets Claude edit
           # the files of the checkout, which is what the bot is asked for; the action adds its git wrappers and comment tool.

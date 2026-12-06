@@ -1,6 +1,6 @@
 name: Claude security review
 
-# Advisory security review of a pull request by Claude, using the repository secret ANTHROPIC_API_KEY (docs/infrastructure.md,
+# Advisory security review of a pull request by Claude, on the owner's subscription (docs/infrastructure.md,
 # "The Claude security review"). It blocks nothing: neither the resolver of pipeline-after-merge.yml nor the
 # ruleset of main names it. The reviewer publishes nothing: it returns JSON, and the job `publish`, without a
 # model or a secret, validates it, neutralises @mentions and `Verdict:` lines, and posts one comment as
@@ -65,7 +65,7 @@ jobs:
       - name: Look for the review credential
         id: credential
         env:
-          PRESENT: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          PRESENT: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: |
           if [ "$PRESENT" = true ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -75,11 +75,11 @@ jobs:
       - name: Say the review was skipped
         if: steps.credential.outputs.present != 'true'
         run: |
-          echo "::notice title=Claude security review::skipped: the repository secret ANTHROPIC_API_KEY is not set"
+          echo "::notice title=Claude security review::skipped: the repository secret CLAUDE_CODE_OAUTH_TOKEN is not set"
           {
             echo '### Claude security review'
             echo
-            echo 'Skipped: the repository secret ANTHROPIC_API_KEY is not set (docs/infrastructure.md).'
+            echo 'Skipped: the repository secret CLAUDE_CODE_OAUTH_TOKEN is not set (docs/infrastructure.md).'
           } >> "$GITHUB_STEP_SUMMARY"
       # Managed settings stand above every other source: no Bash, no web, no write, no hook, no read outside
       # the working directory nor of .git (where the engine writes its token in the origin URL). A prompt
@@ -151,7 +151,7 @@ jobs:
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job's own token, not the OIDC exchange of the Claude app: no identity token, and comments by
           # github-actions[bot], which the merge resolver never reads as a verdict.
           github_token: ${{ github.token }}

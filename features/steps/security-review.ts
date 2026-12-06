@@ -248,8 +248,8 @@ function assertClaudeCodeAction(engine: Step): void {
   assert.equal(engine.uses, reviewPin, 'the engine is the action pinned by claude-review.yml');
   assert.deepEqual(Object.keys(inputs).sort(), [
     'allowed_bots',
-    'anthropic_api_key',
     'claude_args',
+    'claude_code_oauth_token',
     'github_token',
     'prompt',
   ]);
@@ -341,7 +341,7 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     at(
       yaml,
       '          OUTCOME: ${{ steps.engine.outcome }}\n',
-      '          OUTCOME: ${{ steps.engine.outcome }}\n          TOKEN: ${{ secrets.ANTHROPIC_API_KEY }}\n',
+      '          OUTCOME: ${{ steps.engine.outcome }}\n          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
   'with a second secret for the engine': (yaml) =>
     at(
@@ -353,7 +353,7 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     at(
       yaml,
       '          GH_TOKEN: ${{ github.token }}\n',
-      '          GH_TOKEN: ${{ secrets.ANTHROPIC_API_KEY }}\n',
+      '          GH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
   'without the bound of the diff': (yaml) =>
     at(yaml, "MAX_DIFF_BYTES: '1048576'", "MAX_DIFF_BYTES: '999999999999'"),
@@ -385,7 +385,7 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     at(
       yaml,
       '          FINDINGS: ${{ needs.security-review.outputs.findings }}\n',
-      '          FINDINGS: ${{ needs.security-review.outputs.findings }}\n          KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n',
+      '          FINDINGS: ${{ needs.security-review.outputs.findings }}\n          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
   'with a publish job that may write contents': (yaml) =>
     at(
