@@ -1,6 +1,6 @@
 Feature: The Claude security review
   claude-security-review.yml (docs/infrastructure.md, "The Claude security review") reviews a trusted pull request
-  for security on the owner's subscription, once, and blocks nothing. Its guards hold whatever engine runs in its
+  for security with the repository secret ANTHROPIC_API_KEY, once, and blocks nothing. Its guards hold whatever engine runs in its
   step `engine`: the trust rule of claude-review.yml, the default branch as Claude's working directory, the review
   files taken from the commit of the run alone, the credential looked for before anything uses it, Claude Code
   restricted to reading by managed settings, a diff written by a trusted step, one secret and no expression in a
