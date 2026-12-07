@@ -39,6 +39,20 @@ Feature: The Step admission receipt binds the approved work and its launcher
   Scenario: Unordered digest keys retain the approved input identity
     Then Step admission accepts reverse-ordered file digest keys
 
+  Scenario Outline: Two tables of file digests are compared by their names and digests, never by the order of their keys: <case>
+    Then the file digests <left> and <right> are <verdict>
+
+    Examples:
+      | case                                    | left                                                    | right                                                   | verdict   |
+      | the same entries, the right one sorted  | {"brief.md":"a","step.json":"b","scout.history.md":"c"} | {"brief.md":"a","scout.history.md":"c","step.json":"b"} | the same  |
+      | the same entries, the left one sorted   | {"brief.md":"a","scout.history.md":"c","step.json":"b"} | {"brief.md":"a","step.json":"b","scout.history.md":"c"} | the same  |
+      | the same entries, neither sorted        | {"step.json":"b","brief.md":"a","scout.history.md":"c"} | {"scout.history.md":"c","step.json":"b","brief.md":"a"} | the same  |
+      | a name the right one lacks              | {"brief.md":"a","step.json":"b","scout.history.md":"c"} | {"brief.md":"a","step.json":"b"}                        | different |
+      | a name the left one lacks               | {"brief.md":"a","step.json":"b"}                        | {"brief.md":"a","step.json":"b","scout.history.md":"c"} | different |
+      | another name with the same digest       | {"brief.md":"a","step.json":"b","scout.history.md":"c"} | {"brief.md":"a","step.json":"b","scout.other.md":"c"}   | different |
+      | a different digest under the same name  | {"brief.md":"a","step.json":"b","scout.history.md":"c"} | {"brief.md":"a","step.json":"b","scout.history.md":"d"} | different |
+      | two digests exchanged between two names | {"brief.md":"a","step.json":"b"}                        | {"brief.md":"b","step.json":"a"}                        | different |
+
   Scenario: Resolve the fixed location of host admission receipts
     Then the Step authority is located in the operating-system user's configuration directory
 
