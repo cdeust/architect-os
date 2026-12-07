@@ -15,6 +15,8 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | case                | reason                  |
       | fast                | ADMIT_SPECIMENS_NOT_HELD |
       | route read error    | FEATURE_ROUTE_UNVERIFIED |
+      | prefixed route error| FEATURE_ROUTE_UNVERIFIED |
+      | suffixed route error| FEATURE_ROUTE_UNVERIFIED |
       | route value error   | FEATURE_ROUTE_UNVERIFIED |
       | uppercase preset    | MODEL_PRESET_INVALID     |
       | extra preset key    | MODEL_PRESET_INVALID     |
@@ -29,14 +31,14 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | missing policy      | FEATURE_REQUEST_USAGE    |
       | missing preset      | FEATURE_REQUEST_USAGE    |
       | empty description   | FEATURE_REQUEST_USAGE    |
-      | relative request    | FEATURE_OUTPUT_REFUSED   |
-      | relative policy     | FEATURE_OUTPUT_REFUSED   |
-      | dirty request path  | FEATURE_OUTPUT_REFUSED   |
-      | dirty policy path   | FEATURE_OUTPUT_REFUSED   |
-      | different parents   | FEATURE_OUTPUT_REFUSED   |
+      | relative request    | FEATURE_OUTPUT_ABSOLUTE_REQUIRED   |
+      | relative policy     | FEATURE_OUTPUT_ABSOLUTE_REQUIRED   |
+      | dirty request path  | FEATURE_OUTPUT_CANONICAL_REQUIRED   |
+      | dirty policy path   | FEATURE_OUTPUT_CANONICAL_REQUIRED   |
+      | different parents   | FEATURE_OUTPUT_PARENT_MISMATCH   |
       | public directory    | FEATURE_OUTPUT_REFUSED   |
       | linked directory    | FEATURE_OUTPUT_REFUSED   |
-      | checkout directory  | FEATURE_OUTPUT_REFUSED   |
+      | checkout directory  | FEATURE_OUTPUT_INSIDE_CHECKOUT   |
       | occupied request    | FEATURE_OUTPUT_REFUSED   |
       | occupied policy     | FEATURE_OUTPUT_REFUSED   |
       | identical paths     | FEATURE_OUTPUT_REFUSED   |
@@ -44,3 +46,7 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
   Scenario: the Plan entry delegates its feature-request subcommand
     When the Plan command receives feature-request without arguments
     Then the Plan command returns a feature-request usage refusal
+
+  Scenario: the Plan entry retains the established prepare and summary usage
+    When the Plan command receives summary without arguments
+    Then the Plan command returns the established summary usage refusal

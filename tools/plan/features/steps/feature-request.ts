@@ -83,7 +83,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       args[5] = '';
       break;
     case 'missing preset':
-      args.splice(6, 2);
+      delete args[6];
       break;
     case 'empty description':
       args[7] = '';
@@ -166,6 +166,8 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
         throw Error('ADMIT_SPECIMENS_NOT_HELD');
       }
       if (variant === 'route read error') throw Error('unreadable');
+      if (variant === 'prefixed route error') throw Error('internal text ADMIT_SPECIMENS_NOT_HELD');
+      if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
       if (variant === 'route value error') throw 'unreadable';
     },
   );
@@ -250,4 +252,20 @@ Then('the Plan command returns a feature-request usage refusal', function () {
     code: 2,
     err: 'architect-os plan feature-request: FEATURE_REQUEST_USAGE\n',
   });
+});
+
+When('the Plan command receives summary without arguments', async function () {
+  let err = '';
+  const code = await runPlanCommand({
+    argv: ['node', 'plan', 'summary'],
+    env: {},
+    stdout: { write: () => assert.fail('unexpected stdout') },
+    stderr: { write: (text) => (err += text) },
+  });
+  result.set(this, { code, err });
+});
+
+Then('the Plan command returns the established summary usage refusal', function () {
+  assert.equal(result.get(this)?.code, 2);
+  assert.match(result.get(this)?.err ?? '', /architect-os plan: usage: plan prepare.*plan summary/u);
 });

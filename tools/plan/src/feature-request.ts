@@ -14,20 +14,21 @@ interface RequestProcess {
 
 const serialize = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
+class OutputRefusal extends Error {}
+
 // The caller chooses two new files in one existing private host directory, never in the target checkout.
 // Exclusive writes refuse an occupied path. If the second publication fails, remove only the first created here.
 function publish(requestPath: string, policyPath: string, request: unknown, policy: unknown): void {
   const parent = dirname(requestPath);
-  if (
-    !isAbsolute(requestPath) ||
-    !isAbsolute(policyPath) ||
-    resolve(requestPath) !== requestPath ||
-    resolve(policyPath) !== policyPath ||
-    parent !== dirname(policyPath)
-  )
-    throw new Error('FEATURE_OUTPUT_INVALID');
+  if (!isAbsolute(requestPath) || !isAbsolute(policyPath)) {
+    throw new OutputRefusal('FEATURE_OUTPUT_ABSOLUTE_REQUIRED');
+  }
+  if (resolve(requestPath) !== requestPath || resolve(policyPath) !== policyPath) {
+    throw new OutputRefusal('FEATURE_OUTPUT_CANONICAL_REQUIRED');
+  }
+  if (parent !== dirname(policyPath)) throw new OutputRefusal('FEATURE_OUTPUT_PARENT_MISMATCH');
   checkPrivateDirectory(parent, lstatSync(parent, { bigint: true }).dev);
-  if (insideCheckout(parent)) throw new Error('FEATURE_OUTPUT_INVALID');
+  if (insideCheckout(parent)) throw new OutputRefusal('FEATURE_OUTPUT_INSIDE_CHECKOUT');
   const options = { mode: 0o600, flag: 'wx' } as const;
   writeFileSync(requestPath, serialize(request), options);
   try {
@@ -82,13 +83,13 @@ export function runFeatureRequest(proc: RequestProcess, check = preflightStepPol
   try {
     check(step);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : '';
-    return fail(/^ADMIT_[A-Z_]+$/.test(reason) ? reason : 'FEATURE_ROUTE_UNVERIFIED');
+    if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message)) return fail(error.message);
+    return fail('FEATURE_ROUTE_UNVERIFIED');
   }
   try {
     publish(requestPath, policyPath, request, { step, scout_questions: {} });
-  } catch {
-    return fail('FEATURE_OUTPUT_REFUSED');
+  } catch (error) {
+    return fail(error instanceof OutputRefusal ? error.message : 'FEATURE_OUTPUT_REFUSED');
   }
   proc.stdout.write(
     `${JSON.stringify({
