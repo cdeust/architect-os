@@ -126,6 +126,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | the next form with four inputs           |
       | the next form with six inputs            |
       | the next form with an empty input        |
+      | six arguments of another form            |
 
   Scenario: admit next hands the validated next folder and paths to the next issuer and prints its receipt
     When the host runs admit next with "a valid next folder"
@@ -153,6 +154,10 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     Given the issuer fails with "an unnamed error"
     When the host runs admit next with "a valid next folder"
     Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
+
+  Scenario: The production next issuer refuses an invalid worktree by name, and writes nothing
+    When the host runs admit next with the production issuers on an invalid worktree
+    Then admit exits with 2, says "ADMIT_WORKTREE_INVALID" and prints nothing
 
   Scenario: admit specimen asks the issuer of the specimen receipt for that specimen alone, and prints its receipt
     When the host runs admit with "the specimen form"

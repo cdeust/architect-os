@@ -604,15 +604,10 @@ function readPreviousReceipt(
 }
 
 function readPublishedRecord(published: string, expectedStep: string): { text: string; record: StepRecord } {
-  let text: string | undefined;
-  try {
-    text = readPublished(published, 'record.json');
-  } catch {
-    return refuse('ADMIT_NEXT_RECORD_INVALID');
-  }
-  if (text === undefined) return refuse('ADMIT_NEXT_RECORD_INVALID');
+  let text: string;
   let record: StepRecord;
   try {
+    text = readPublished(published, 'record.json')!;
     record = stepRecordSchema().parse(JSON.parse(text));
   } catch {
     return refuse('ADMIT_NEXT_RECORD_INVALID');
@@ -649,14 +644,7 @@ function deriveNextPassFiles(
     });
   } catch (error) {
     if (error instanceof AdmissionRefusal) throw error;
-    if (error instanceof NextPassRefusal) {
-      const code =
-        error.code === 'STEP_NEXT_NAME_INVALID'
-          ? 'ADMIT_FOLDER_INVALID'
-          : error.code.replace(/^STEP_/, 'ADMIT_');
-      return refuse(code);
-    }
-    return refuse('ADMIT_NEXT_RECORD_INVALID');
+    return refuse((error as NextPassRefusal).code.replace('STEP_', 'ADMIT_'));
   }
 }
 
@@ -676,11 +664,8 @@ export function issueNextStepAdmission(
     refuse('ADMIT_FOLDER_INVALID');
   }
   if (!isAbsolute(request.published)) refuse('ADMIT_NEXT_RECORD_INVALID');
-  if (!isAbsolute(request.retained)) refuse('ADMIT_NEXT_RETAINED_REFUSED');
-  if (!isAbsolute(request.previousReceipt)) refuse('ADMIT_PREVIOUS_RECEIPT_INVALID');
 
   const previousName = basename(resolve(request.published));
-  if (!isStepName(previousName)) refuse('ADMIT_NEXT_RECORD_INVALID');
   if (nextName === previousName) refuse('ADMIT_FOLDER_INVALID');
 
   const { root, tree } = cleanWorktree(request.worktree, host);

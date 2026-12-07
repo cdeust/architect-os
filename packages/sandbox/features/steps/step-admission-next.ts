@@ -9,10 +9,12 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { Writable } from 'node:stream';
 import * as issuer from '../../src/step-admission-issuer.js';
 import {
@@ -284,7 +286,6 @@ Given(
       fingerprint: (wt) => fingerprintTree(wt),
       authority: () => authority,
       uid: () => process.getuid?.(),
-      env,
     };
 
     const pass1Receipt = issuer.issueStepAdmission(
@@ -371,6 +372,20 @@ Given('the next-pass admission is altered by {string}', function (defect: string
       item.previousReceiptPath = otherPath;
       item.receiptCountBefore = readdirSync(item.authority).length;
     },
+    'a previous receipt from another step with matching digest': () => {
+      const raw = JSON.parse(readFileSync(item.previousReceiptPath, 'utf8')) as StepAdmissionAuthority;
+      const otherPayload = { ...raw.payload, step: 'other-step' };
+      const otherDigest = hash(JSON.stringify(otherPayload));
+      const otherPath = join(item.authority, `other-step-${otherDigest}.json`);
+      privateJson(otherPath, { version: 1, approved_sha256: otherDigest, payload: otherPayload });
+      const recordPath = join(item.publishedFolder, 'record.json');
+      const record = JSON.parse(readFileSync(recordPath, 'utf8')) as Record<string, unknown>;
+      record['admission_sha256'] = otherDigest;
+      writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`);
+      commitAllInFixture(item.worktree, 'bind record to other step receipt');
+      item.previousReceiptPath = otherPath;
+      item.receiptCountBefore = readdirSync(item.authority).length;
+    },
     'a published record without admission_sha256': () => {
       const recordPath = join(item.publishedFolder, 'record.json');
       const record = JSON.parse(readFileSync(recordPath, 'utf8')) as Record<string, unknown>;
@@ -385,13 +400,44 @@ Given('the next-pass admission is altered by {string}', function (defect: string
       item.previousReceiptPath = brokenPath;
       item.receiptCountBefore = readdirSync(item.authority).length;
     },
+    'a missing previous receipt': () => {
+      item.previousReceiptPath = join(item.authority, `missing-${'b'.repeat(64)}.json`);
+    },
     'a specimen receipt used as previous receipt': () => {
       const spec = issuer.issueSpecimenAdmission('build-anchor', item.host);
       item.previousReceiptPath = spec.path;
       item.receiptCountBefore = readdirSync(item.authority).length;
     },
+    'a missing published record.json': () => {
+      unlinkSync(join(item.publishedFolder, 'record.json'));
+      commitAllInFixture(item.worktree, 'remove record.json');
+    },
+    'a published record.json for another step': () => {
+      const recordPath = join(item.publishedFolder, 'record.json');
+      const record = JSON.parse(readFileSync(recordPath, 'utf8')) as Record<string, unknown>;
+      record['step'] = 'another-step';
+      writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`);
+      commitAllInFixture(item.worktree, 'wrong step in record.json');
+    },
+    'a relative published folder': () => {
+      item.publishedFolder = relative(process.cwd(), item.publishedFolder);
+    },
+    'a symlinked brief.md in the published folder': () => {
+      const briefPath = join(item.publishedFolder, 'brief.md');
+      const target = join(item.root, 'external-brief.md');
+      writeFileSync(target, readFileSync(briefPath, 'utf8'));
+      unlinkSync(briefPath);
+      symlinkSync(target, briefPath);
+      commitAllInFixture(item.worktree, 'symlink brief.md');
+    },
     'a missing retained state folder': () => {
       rmSync(item.retainedFolder, { recursive: true, force: true });
+    },
+    'an unreadable retained verdict file': () => {
+      chmodSync(join(item.retainedFolder, 'review.quality.verdict.json'), 0o644);
+    },
+    'an unreadable retained check file': () => {
+      chmodSync(join(item.retainedFolder, 'check.unit.json'), 0o644);
     },
     'a tampered retained verdict': () => {
       const verdictPath = join(item.retainedFolder, 'review.quality.verdict.json');
@@ -416,6 +462,68 @@ Given('the next-pass admission is altered by {string}', function (defect: string
     },
     'a next folder named the same as the previous': () => {
       item.nextFolder = join(item.root, 'intake', 'delivery');
+    },
+    'a relative next folder': () => {
+      item.nextFolder = relative(process.cwd(), item.nextFolder);
+    },
+    'a non-normalized next folder': () => {
+      item.nextFolder = `${dirname(item.nextFolder)}/./delivery-p2`;
+    },
+    'a next folder with an invalid name': () => {
+      const bad = join(item.root, 'intake', 'BAD_STEP');
+      mkdirSync(bad, { recursive: true });
+      item.nextFolder = bad;
+    },
+    'a launcher inside the worktree': () => {
+      item.host = { ...item.host, launcherRoot: item.worktree };
+    },
+    'a previous receipt whose target is inside the worktree': () => {
+      const raw = JSON.parse(readFileSync(item.previousReceiptPath, 'utf8')) as StepAdmissionAuthority;
+      const insidePayload = {
+        ...raw.payload,
+        target: { ...raw.payload.target, path: join(item.worktree, 'target.json') },
+      };
+      const insideDigest = hash(JSON.stringify(insidePayload));
+      const insidePath = join(item.authority, `delivery-${insideDigest}.json`);
+      privateJson(insidePath, { version: 1, approved_sha256: insideDigest, payload: insidePayload });
+      item.previousReceiptPath = insidePath;
+      item.receiptCountBefore = readdirSync(item.authority).length;
+    },
+    'an unreadable launcher file': () => {
+      const baseRead = item.host.readLauncher;
+      item.host = {
+        ...item.host,
+        readLauncher: (file) => {
+          if (file === 'prompts/review.md') throw new Error('missing launcher file');
+          return baseRead(file);
+        },
+      };
+    },
+    'a launcher prompt changed since the previous receipt': () => {
+      const baseRead = item.host.readLauncher;
+      item.host = {
+        ...item.host,
+        readLauncher: (file) => (file === 'prompts/review.md' ? `${baseRead(file)}\n` : baseRead(file)),
+      };
+    },
+    'a previous receipt whose approval does not match its manifest': () => {
+      const raw = JSON.parse(readFileSync(item.previousReceiptPath, 'utf8')) as StepAdmissionAuthority;
+      const badPayload = {
+        ...raw.payload,
+        approval: { ...raw.payload.approval, approval_sha256: 'f'.repeat(64) },
+      };
+      const badDigest = hash(JSON.stringify(badPayload));
+      const badPath = join(item.authority, `delivery-${badDigest}.json`);
+      privateJson(badPath, { version: 1, approved_sha256: badDigest, payload: badPayload });
+      const recordPath = join(item.publishedFolder, 'record.json');
+      const record = JSON.parse(readFileSync(recordPath, 'utf8')) as Record<string, unknown>;
+      record['admission_sha256'] = badDigest;
+      writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`);
+      commitAllInFixture(item.worktree, 'bind record to bad approval receipt');
+      rmSync(item.nextFolder, { recursive: true, force: true });
+      runStepNextFixture(item.env, item.publishedFolder, item.retainedFolder, item.nextFolder);
+      item.previousReceiptPath = badPath;
+      item.receiptCountBefore = readdirSync(item.authority).length;
     },
   };
   const apply = actions[defect];
@@ -578,4 +686,154 @@ Then('requireStepAdmission refuses the pass 2 receipt on the pass 1 folder', fun
   assert.throws(() => requireStepAdmission(pass2Raw, subject), {
     message: 'STEP_ADMISSION_EVIDENCE_MISMATCH',
   });
+});
+
+Then('requireStepAdmission enforces every relaunch invariant and scout digest check', function () {
+  const item = nextIssuance(this);
+  assert.ok(item.issued, 'expected issued pass 2 receipt');
+  const sealed = parseSealedStepAdmission(
+    readStepAdmission(item.issued.path, item.worktree, item.authority),
+  )!;
+  const subject = subjectForFolder(item.nextFolder, 'delivery-p2', item.worktree, item.host);
+  const reseal = (payload: StepAdmissionAuthority['payload']): StepAdmissionAuthority => ({
+    version: 1,
+    approved_sha256: hash(JSON.stringify(payload)),
+    payload,
+  });
+
+  // 1. relaunch.after regex anchors (^ and $).
+  for (const badAfter of ['!delivery', 'delivery!']) {
+    const p = { ...sealed.payload, relaunch: { ...sealed.payload.relaunch!, after: badAfter } };
+    assert.equal(parseSealedStepAdmission(reseal(p)), undefined);
+  }
+
+  // 2. First-pass receipt (relaunch undefined) with matching manifest.step and manifest.files_sha256,
+  //    but subject.step.pass is defined -> refused.
+  const pass1LikeManifest = {
+    ...sealed.payload.manifest,
+    step: subject.name,
+    files_sha256: sealed.payload.inputs_sha256,
+  };
+  const { relaunch: _drop, ...withoutRelaunch } = sealed.payload;
+  const pass1ForRelaunchSubject = reseal({
+    ...withoutRelaunch,
+    manifest: pass1LikeManifest,
+    approval: {
+      ...sealed.payload.approval,
+      approval_sha256: hash(JSON.stringify(pass1LikeManifest)),
+    },
+  });
+  assert.throws(() => requireStepAdmission(pass1ForRelaunchSubject, subject), {
+    message: 'STEP_ADMISSION_EVIDENCE_MISMATCH',
+  });
+
+  // 3. Relaunch receipt on a subject whose step.pass is undefined (same step name and inputs).
+  const subjectNoPass: StepAdmissionSubject = {
+    ...subject,
+    step: { ...subject.step, pass: undefined },
+  };
+  assert.throws(() => requireStepAdmission(sealed, subjectNoPass), {
+    message: 'STEP_ADMISSION_EVIDENCE_MISMATCH',
+  });
+
+  // 4. relaunch.pass mismatch (3 vs 2).
+  assert.throws(
+    () =>
+      requireStepAdmission(
+        reseal({ ...sealed.payload, relaunch: { ...sealed.payload.relaunch!, pass: 3 } }),
+        subject,
+      ),
+    { message: 'STEP_ADMISSION_EVIDENCE_MISMATCH' },
+  );
+
+  // 5. relaunch.after mismatch.
+  assert.throws(
+    () =>
+      requireStepAdmission(
+        reseal({ ...sealed.payload, relaunch: { ...sealed.payload.relaunch!, after: 'other-step' } }),
+        subject,
+      ),
+    { message: 'STEP_ADMISSION_EVIDENCE_MISMATCH' },
+  );
+
+  // 6. relaunch.record_sha256 mismatch.
+  assert.throws(
+    () =>
+      requireStepAdmission(
+        reseal({
+          ...sealed.payload,
+          relaunch: { ...sealed.payload.relaunch!, record_sha256: '0'.repeat(64) },
+        }),
+        subject,
+      ),
+    { message: 'STEP_ADMISSION_EVIDENCE_MISMATCH' },
+  );
+
+  // 7. subject.name === relaunch.after (even when subject.step.pass.after matches).
+  const selfAfterSubject: StepAdmissionSubject = {
+    ...subject,
+    step: { ...subject.step, pass: { ...subject.step.pass!, after: subject.name } },
+  };
+  assert.throws(
+    () =>
+      requireStepAdmission(
+        reseal({ ...sealed.payload, relaunch: { ...sealed.payload.relaunch!, after: subject.name } }),
+        selfAfterSubject,
+      ),
+    { message: 'STEP_ADMISSION_EVIDENCE_MISMATCH' },
+  );
+
+  // 8. Scout digest mismatch between manifest.files_sha256 and subject.inputs (even when inputs_sha256 matches).
+  const tamperedInputs: Record<string, string> = {
+    ...subject.inputs,
+    'scout.history.md': 'Tampered scout question\n',
+  };
+  const tamperedHashes = Object.fromEntries(
+    Object.keys(tamperedInputs)
+      .sort()
+      .map((k) => [k, hash(tamperedInputs[k]!)]),
+  );
+  assert.throws(
+    () =>
+      requireStepAdmission(reseal({ ...sealed.payload, inputs_sha256: tamperedHashes }), {
+        ...subject,
+        inputs: tamperedInputs,
+      }),
+    { message: 'STEP_ADMISSION_EVIDENCE_MISMATCH' },
+  );
+
+  // 9. Multiple scouts listed in reverse key order in manifest.files_sha256 -> accepted (exercises sort).
+  const twoScoutInputs: Record<string, string> = {
+    ...subject.inputs,
+    'scout.alpha.md': 'Alpha question\n',
+    'scout.zeta.md': 'Zeta question\n',
+  };
+  const twoScoutHashes = Object.fromEntries(
+    Object.keys(twoScoutInputs)
+      .sort()
+      .map((k) => [k, hash(twoScoutInputs[k]!)]),
+  );
+  const reverseManifest = {
+    ...sealed.payload.manifest,
+    files_sha256: {
+      'step.json': sealed.payload.manifest.files_sha256['step.json']!,
+      'brief.md': sealed.payload.manifest.files_sha256['brief.md']!,
+      'scout.zeta.md': hash('Zeta question\n'),
+      'scout.history.md': sealed.payload.manifest.files_sha256['scout.history.md']!,
+      'scout.alpha.md': hash('Alpha question\n'),
+    },
+  };
+  const twoScoutReceipt = reseal({
+    ...sealed.payload,
+    manifest: reverseManifest,
+    approval: {
+      ...sealed.payload.approval,
+      approval_sha256: hash(JSON.stringify(reverseManifest)),
+    },
+    inputs_sha256: twoScoutHashes,
+  });
+  assert.equal(
+    requireStepAdmission(twoScoutReceipt, { ...subject, inputs: twoScoutInputs }),
+    twoScoutReceipt.approved_sha256,
+  );
 });

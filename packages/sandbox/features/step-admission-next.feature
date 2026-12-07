@@ -29,23 +29,40 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
     Then the next-pass issuer refuses with "<code>" and writes no new receipt
 
     Examples:
-      | defect                                          | code                            |
-      | a tampered brief.md in the next folder          | ADMIT_INPUTS_MISMATCH           |
-      | a tampered step.json in the next folder         | ADMIT_INPUTS_MISMATCH           |
-      | a previous step whose outcome is passed         | ADMIT_NEXT_NOT_REFUSED          |
-      | a previous receipt from another step            | ADMIT_PREVIOUS_RECEIPT_MISMATCH |
-      | a published record without admission_sha256     | ADMIT_PREVIOUS_RECEIPT_MISMATCH |
-      | a previous receipt with a broken seal           | ADMIT_PREVIOUS_RECEIPT_INVALID  |
-      | a specimen receipt used as previous receipt     | ADMIT_PREVIOUS_RECEIPT_INVALID  |
-      | a missing retained state folder                 | ADMIT_NEXT_RETAINED_REFUSED     |
-      | a tampered retained verdict                     | ADMIT_NEXT_VERDICT_MISMATCH     |
-      | a tampered retained check                       | ADMIT_NEXT_CHECK_MISMATCH       |
-      | a credential shape in the retained state        | ADMIT_NEXT_CREDENTIAL           |
-      | a dirty worktree                                | ADMIT_TREE_DIRTY                |
-      | a next folder named the same as the previous    | ADMIT_FOLDER_INVALID            |
+      | defect                                                       | code                            |
+      | a tampered brief.md in the next folder                       | ADMIT_INPUTS_MISMATCH           |
+      | a tampered step.json in the next folder                      | ADMIT_INPUTS_MISMATCH           |
+      | a previous step whose outcome is passed                      | ADMIT_NEXT_NOT_REFUSED          |
+      | a previous receipt from another step                         | ADMIT_PREVIOUS_RECEIPT_MISMATCH |
+      | a previous receipt from another step with matching digest    | ADMIT_PREVIOUS_RECEIPT_MISMATCH |
+      | a published record without admission_sha256                  | ADMIT_PREVIOUS_RECEIPT_MISMATCH |
+      | a previous receipt with a broken seal                        | ADMIT_PREVIOUS_RECEIPT_INVALID  |
+      | a missing previous receipt                                   | ADMIT_PREVIOUS_RECEIPT_INVALID  |
+      | a specimen receipt used as previous receipt                  | ADMIT_PREVIOUS_RECEIPT_INVALID  |
+      | a missing published record.json                              | ADMIT_NEXT_RECORD_INVALID       |
+      | a published record.json for another step                     | ADMIT_NEXT_RECORD_INVALID       |
+      | a relative published folder                                  | ADMIT_NEXT_RECORD_INVALID       |
+      | a symlinked brief.md in the published folder                 | ADMIT_NEXT_INPUTS_MISMATCH      |
+      | a missing retained state folder                              | ADMIT_NEXT_RETAINED_REFUSED     |
+      | an unreadable retained verdict file                          | ADMIT_NEXT_RETAINED_REFUSED     |
+      | an unreadable retained check file                            | ADMIT_NEXT_RETAINED_REFUSED     |
+      | a tampered retained verdict                                  | ADMIT_NEXT_VERDICT_MISMATCH     |
+      | a tampered retained check                                    | ADMIT_NEXT_CHECK_MISMATCH       |
+      | a credential shape in the retained state                     | ADMIT_NEXT_CREDENTIAL           |
+      | a dirty worktree                                             | ADMIT_TREE_DIRTY                |
+      | a next folder named the same as the previous                 | ADMIT_FOLDER_INVALID            |
+      | a relative next folder                                       | ADMIT_FOLDER_INVALID            |
+      | a non-normalized next folder                                 | ADMIT_FOLDER_INVALID            |
+      | a next folder with an invalid name                           | ADMIT_FOLDER_INVALID            |
+      | a launcher inside the worktree                               | ADMIT_LAUNCHER_INSIDE_WORKTREE  |
+      | a previous receipt whose target is inside the worktree       | ADMIT_TARGET_INSIDE_WORKTREE    |
+      | an unreadable launcher file                                  | ADMIT_LAUNCHER_UNREADABLE       |
+      | a launcher prompt changed since the previous receipt         | ADMIT_SPECIMENS_REQUIRED        |
+      | a previous receipt whose approval does not match its manifest | ADMIT_EVIDENCE_MISMATCH        |
 
-  Scenario: Step revalidation refuses cross-pass receipt reuse
+  Scenario: Step revalidation enforces relaunch invariants and scout digest order
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
     When the host issues the next-pass admission receipt
     Then requireStepAdmission refuses the pass 1 receipt on "delivery-p2"
     And requireStepAdmission refuses the pass 2 receipt on the pass 1 folder
+    And requireStepAdmission enforces every relaunch invariant and scout digest check

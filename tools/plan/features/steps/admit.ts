@@ -309,6 +309,9 @@ function changedArguments(world: World, change: string): string[] {
     case 'the next form with an empty input':
       args = ['next', '/prev.json', '/published', '/retained', folder, ''];
       break;
+    case 'six arguments of another form':
+      args = ['other', '/prev.json', '/published', '/retained', folder, '/the/worktree'];
+      break;
     default:
       throw new Error(change);
   }
@@ -578,6 +581,30 @@ When(
     );
   },
 );
+
+When('the host runs admit next with the production issuers on an invalid worktree', function (this: World) {
+  const item = sources(this);
+  const nextFolder = join(item.root, 'next-prod', 'delivery-p2');
+  mkdirSync(nextFolder, { recursive: true });
+  const state = admission(this);
+  state.code = runAdmit(
+    {
+      argv: [
+        process.execPath,
+        'admit',
+        'next',
+        '/authority/delivery-prev.json',
+        '/worktree/steps/delivery',
+        '/runtime/state/steps/r1/delivery',
+        nextFolder,
+        join(item.root, 'not-a-worktree'),
+      ],
+      stdout: { write: (text) => (state.out += text) },
+      stderr: { write: (text) => (state.err += text) },
+    },
+    launcherIssuers(launcherRoot(this)),
+  );
+});
 
 Then('admit exits with 2, says {string} and prints nothing', function (this: World, code: string) {
   const state = admission(this);
