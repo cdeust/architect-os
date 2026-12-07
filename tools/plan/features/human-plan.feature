@@ -90,7 +90,7 @@ Feature: Human-readable Plan summary and interactive approval
     When I run plan approve using the terminal input stream with "approve\n"
     Then plan approve succeeds and writes a valid sealed decision file
 
-  Scenario Outline: readLineFromFd decodes lines and EOF cleanly
+  Scenario Outline: the terminal reader requires a complete line and distinguishes EOF
     When I read a line from a simulated terminal containing "<raw>"
     Then the decoded line is "<expected>"
 
@@ -98,7 +98,8 @@ Feature: Human-readable Plan summary and interactive approval
       | raw          | expected |
       | approve\n    | approve  |
       | yes\r\n      | yes      |
-      | y            | y        |
+      | y            | <null>   |
+      | approve      | <null>   |
       | \n           |          |
       |              | <null>   |
 
@@ -140,3 +141,9 @@ Feature: Human-readable Plan summary and interactive approval
       | redirected output   | PLAN_APPROVAL_TERMINAL_REQUIRED |
       | read failure        | PLAN_APPROVAL_INPUT_UNAVAILABLE |
       | line too long       | PLAN_APPROVAL_DECLINED           |
+      | unfinished command  | PLAN_APPROVAL_DECLINED           |
+
+  Scenario: the exact maximum length is accepted on a split terminal line
+    Given a minimal delivery Plan fixture
+    When I approve with exactly 64 bytes before Enter using separate terminal chunks
+    Then plan approve succeeds and writes a valid sealed decision file

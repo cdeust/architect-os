@@ -579,11 +579,30 @@ When('I attempt operator approval with {string}', async function (this: World, s
       item.result = await invokePlan(
         args,
         undefined,
-        simulatedTerminal('approve' + ' '.repeat(64) + '\n'),
+        simulatedTerminal('approve' + ' '.repeat(58) + '\n'),
         true,
       );
+      return;
+    case 'unfinished command':
+      item.result = await invokePlan(args, undefined, simulatedTerminal('approve'), true);
       return;
     default:
       assert.fail(source);
   }
 });
+
+When(
+  'I approve with exactly 64 bytes before Enter using separate terminal chunks',
+  async function (this: World) {
+    const item = getFixture(this);
+    const input = Object.assign(Readable.from(['app', Buffer.from('rove' + ' '.repeat(57)), '\nignored']), {
+      isTTY: true,
+    });
+    item.result = await invokePlan(
+      ['approve', item.define, item.proposal, item.policy, item.decision],
+      undefined,
+      input,
+      true,
+    );
+  },
+);

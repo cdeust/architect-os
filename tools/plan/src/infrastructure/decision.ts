@@ -1,22 +1,23 @@
 import { realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 import type { recordPlanApproval } from '../application/summary.js';
 
-export function readApprovalLine(input: Readable): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    const lines = createInterface({ input, terminal: false, crlfDelay: Infinity });
-    lines.once('line', (line) => {
-      resolve(Buffer.byteLength(line) <= 64 ? line : null);
-      lines.close();
-    });
-    lines.once('close', () => resolve(null));
-    lines.once('error', (error) => {
-      reject(error);
-      lines.close();
-    });
-  });
+export async function readApprovalLine(input: Readable): Promise<string | null> {
+  const line = Buffer.alloc(64);
+  let length = 0;
+  const stream: AsyncIterable<Buffer | string> = input.iterator({ destroyOnReturn: false });
+  for await (const value of stream) {
+    const bytes = typeof value === 'string' ? Buffer.from(value) : value;
+    const newline = bytes.indexOf(0x0a);
+    const count = newline < 0 ? bytes.length : newline;
+    if (length + count > line.length) return null;
+    bytes.copy(line, length, 0, count);
+    length += count;
+    if (newline >= 0) return line.toString('utf8', 0, length).replace(/\r$/, '');
+  }
+  // An incomplete line at EOF is not an explicit confirmation.
+  return null;
 }
 
 export function writeDecisionFile(decisionPath: string, record: ReturnType<typeof recordPlanApproval>): void {
