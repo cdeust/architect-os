@@ -1,0 +1,36 @@
+Feature: Configurable Anthropic default model preset
+
+  Scenario: the committed model preset routes Fable 5.2, Sonnet/Haiku, and Opus 5.5
+    When I load the default model preset
+    Then the model preset defines the Anthropic Fable 5.2, Sonnet/Haiku, and Opus 5.5 routing
+
+  Scenario: a custom override path replaces the default model preset without code changes
+    Given a custom model preset override file
+    When I load the model preset from the override path
+    Then the loaded model preset matches the custom override
+    And the Anthropic preset accepts the full supported effort range
+
+  Scenario Outline: malformed or missing model presets are rejected
+    Given a broken model preset "<defect>"
+    When I attempt to load that model preset
+    Then loading the model preset fails
+
+    Examples:
+      | defect              |
+      | missing file        |
+      | malformed json      |
+      | byte order mark     |
+      | wrong version       |
+      | extra field         |
+      | invalid provider    |
+      | wrong id prefix     |
+      | wrong id suffix     |
+      | google execution    |
+      | other provider review |
+      | invalid effort      |
+      | same planning model |
+
+  Scenario: invalid UTF-8 is refused by the decoder before parsing
+    Given a broken model preset "invalid utf8"
+    When I attempt to load that model preset
+    Then the model loader refuses to repair the invalid UTF-8

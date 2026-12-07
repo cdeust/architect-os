@@ -43,11 +43,11 @@ export ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)"
 Then run the included example from the installation directory:
 
 ```sh
-./aos -- npm run --silent plan -- prepare \
+./aos -- npm run --silent plan -- summary \
   docs/examples/first-plan/define.json docs/examples/first-plan/proposal.json docs/examples/first-plan/policy.json
 ```
 
-**Expected:** a JSON preview with `"status":"pending"`, a brief, a proposed Step and an approval fingerprint. This doesn't approve anything, start an agent or change your project. See [how to read the preview](docs/first-plan.md).
+**Expected:** a Markdown Plan with the objective, verification, acceptance criteria, host policy and execution fingerprint. This doesn't approve anything, start an agent or change your project. See [how to read the preview](docs/first-plan.md).
 
 Keep the runtime export for new shells. The runtime keeps private receipts, logs and temporary files outside the checkout.
 

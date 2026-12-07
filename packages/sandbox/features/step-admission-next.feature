@@ -6,12 +6,17 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
   folder matches byte-for-byte, carries forward the verified planning, approval, specimen and target evidence, binds
   the current clean worktree, launcher and inputs, and seals a new private receipt that Step admits.
 
-  Scenario: A refused pass 1 folder prepared by step:next is admitted and passes Step revalidation
-    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
+  Scenario Outline: A refused pass 1 keeps the original approval through next-pass admission
+    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2" using approval version <version>
     When the host issues the next-pass admission receipt
     Then the next-pass receipt is a private file named for "delivery-p2" in the authority directory
     And the Step authority reads the next-pass receipt and admits "delivery-p2"
     And the next-pass receipt carries forward define, plan, approval, manifest, specimens and target with relaunch pass 2 after "delivery"
+
+    Examples:
+      | version |
+      | 1       |
+      | 2       |
 
   Scenario: The previous private receipt is also readable with a UTF-8 byte order mark
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"

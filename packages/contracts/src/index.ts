@@ -9,5 +9,6 @@ export * from './modules.js';
 export * from './evidence.js';
 export * from './define.js';
 export * from './plan.js';
+export * from './models.js';
 export * from './spec-pipeline.js';
 export { ticketsSchema } from './tickets.js';

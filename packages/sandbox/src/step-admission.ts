@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
+import { planApprovalReceiptSchema } from '@architect-os/contracts';
 import { tmpdir, userInfo } from 'node:os';
 import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
@@ -79,7 +80,7 @@ const payload = z.strictObject({
   step: z.string(),
   worktree: z.strictObject({ root: z.string(), commit: z.string(), tree: z.string(), clean: z.boolean() }),
   manifest,
-  approval: z.strictObject({ version: z.literal(1), decision: z.literal('approve'), approval_sha256: sha }),
+  approval: planApprovalReceiptSchema(),
   inputs_sha256: z.record(z.string(), sha),
   launcher_sha256: sha,
   define: z.strictObject({ sha256: sha, review: independence }),

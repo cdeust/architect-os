@@ -443,7 +443,7 @@ function approvedPlan(world: World) {
   const { define, proposal, reviewed_plan } = manifest.source_sha256;
   return {
     manifest,
-    approval_sha256,
+    approval: { version: 1, decision: 'approve', approval_sha256 },
     define: { sha256: define, review: reviews.define },
     plan: {
       sha256: proposal,
@@ -471,7 +471,7 @@ Then(
       target: '/the/target.json',
     });
     // The digest the issuer will check is the one the operator approved.
-    assert.equal(request!.plan.approval_sha256, hash(JSON.stringify(manifest)));
+    assert.equal(request!.plan.approval.approval_sha256, hash(JSON.stringify(manifest)));
     assert.equal(
       JSON.stringify(Object.keys(request!.plan.manifest.source_sha256)),
       JSON.stringify(Object.keys(manifest.source_sha256)),

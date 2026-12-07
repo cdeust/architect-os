@@ -21,6 +21,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import type { PlanApprovalReceipt } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { userInfo } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
@@ -74,7 +75,7 @@ export interface ApprovedPlan {
     };
     readonly files_sha256: Readonly<Record<string, string>>;
   };
-  readonly approval_sha256: string;
+  readonly approval: PlanApprovalReceipt;
   readonly define: { readonly sha256: string; readonly review: ReviewIndependence };
   readonly plan: {
     readonly sha256: string;
@@ -467,7 +468,7 @@ function verifiedStep(
   const subject: StepAdmissionSubject = {
     name,
     worktree: root,
-    approval_sha256: plan.approval_sha256,
+    approval_sha256: plan.approval.approval_sha256,
     tree,
     inputs,
     step,
@@ -520,7 +521,7 @@ export function issueStepAdmission(
       step: name,
       worktree: { root, commit: tree.commit, tree: tree.tree, clean: tree.clean },
       manifest: plan.manifest,
-      approval: { version: 1, decision: 'approve', approval_sha256: plan.approval_sha256 },
+      approval: plan.approval,
       inputs_sha256: digests(inputs),
       launcher_sha256: sha256(JSON.stringify(digests(launcher))),
       define: plan.define,

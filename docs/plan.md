@@ -30,7 +30,18 @@ The host policy is a JSON object with `step` (build, scouts, checks, reviews and
 
 The preview contains the exact UTF-8 output texts and their manifest. The manifest binds the Define run and Step name to SHA-256 fingerprints of the three source files and every output file. The approval fingerprint is SHA-256 of the manifest encoded by `JSON.stringify`. Keep the preview and the decision file with the planning evidence outside the repository's `steps/` archive.
 
-After inspecting the preview and its inputs, an operator may record an explicit decision in a separate local file. The file has `version: 1`, `decision: "approve"` and `approval_sha256` copied from the reviewed preview. This is a local decision record. It has no cryptographic identity attestation. The producer's implementation decision is independent and this command leaves it untouched.
+Read the human Plan in Markdown, then approve it in a terminal. The approval is a separate action; answering a clarification does not approve the Plan.
+
+```sh
+./aos -- npm run --silent plan -- summary define.json proposal.json policy.json > plan.md
+./aos -- npm run --silent plan -- approve define.json proposal.json policy.json decision.json
+```
+
+`plan summary` prints the objective, verification, requirements, tickets, acceptance and their requirement links, all execution policy fields and scout questions, independent planning review routes, and the full execution fingerprint. `plan approve` presents the same bytes on standard output and asks on standard error. Type `approve` and press Enter to confirm (case-insensitive, outer whitespace ignored). Redirected input or output, refusal, EOF, overlong input or an input error leave no decision. The command creates a new local file with mode `0600` in an existing, trusted, stable physical directory. A symlink in the parent path or an existing final path is refused; on macOS, use the physical path rather than an alias such as `/tmp`.
+
+The v2 decision binds the SHA-256 of the displayed Markdown and the SHA-256 of the execution manifest. Keep `plan.md`, the decision and the input files together as local evidence. Both `materialize` and `admit` re-derive and check the two digests before taking any action. Admission retains the validated versioned decision under the existing receipt approval field; Step checks the receipt and does not render the operator document. Existing v1 manual decisions retain manifest-only verification; they are not evidence of displayed Markdown. This local file is neither a cryptographic identity attestation nor the producer's implementation decision.
+
+The schema-validated Anthropic preset in `tools/plan/models.json` declares `claude-fable-5-2` for planning, `claude-sonnet-5-5` and `claude-haiku-5-5` for normal and fast builds, and `claude-opus-5-5` for independent review. It is preparatory data. It does not choose models at runtime: `plan:spec` uses its request file and Step uses its approved host policy. The loader accepts an explicit alternate file and refuses non-Anthropic routes or identical planning roles. Invoking a model still depends on the configured transport and account.
 
 ```sh
 ./aos -- npm run --silent plan -- materialize define.json proposal.json policy.json decision.json /absolute/intake/delivery

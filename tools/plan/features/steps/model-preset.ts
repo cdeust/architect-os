@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { After, Given, Then, When } from '@cucumber/cucumber';
+import { parseModelPreset, type ModelPreset } from '@architect-os/contracts';
+import { defaultModelPresetPath, loadModelPreset } from '../../src/infrastructure/model-preset.js';
+
+interface World {
+  state: Record<string, unknown>;
+}
+
+interface PresetFixture {
+  root: string;
+  path?: string;
+  loaded?: ModelPreset;
+  error?: unknown;
+}
+
+const presetFixtures = new WeakMap<World, PresetFixture>();
+
+function getPresetFixture(world: World): PresetFixture {
+  let item = presetFixtures.get(world);
+  if (!item) {
+    item = { root: mkdtempSync(join(tmpdir(), 'aos-model-preset-')) };
+    presetFixtures.set(world, item);
+  }
+  return item;
+}
+
+After<World>(function () {
+  const item = presetFixtures.get(this);
+  if (item) rmSync(item.root, { recursive: true, force: true });
+});
+
+When('I load the default model preset', function (this: World) {
+  const item = getPresetFixture(this);
+  assert.ok(defaultModelPresetPath().endsWith(join('tools', 'plan', 'models.json')));
+  item.loaded = loadModelPreset();
+});
+
+Then(
+  'the model preset defines the Anthropic Fable 5.2, Sonnet\\/Haiku, and Opus 5.5 routing',
+  function (this: World) {
+    const item = getPresetFixture(this);
+    assert.deepEqual(item.loaded, {
+      version: 1,
+      planning: {
+        drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
+        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      },
+      execution: {
+        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' },
+        build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'medium' },
+        review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium' },
+      },
+    });
+  },
+);
+
+Given('a custom model preset override file', function (this: World) {
+  const item = getPresetFixture(this);
+  item.path = join(item.root, 'custom-models.json');
+  writeFileSync(
+    item.path,
+    JSON.stringify({
+      version: 1,
+      planning: {
+        drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      },
+      execution: {
+        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
+        build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
+        review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
+      },
+    }),
+  );
+});
+
+When('I load the model preset from the override path', function (this: World) {
+  const item = getPresetFixture(this);
+  item.loaded = loadModelPreset(item.path!);
+});
+
+Then('the loaded model preset matches the custom override', function (this: World) {
+  const item = getPresetFixture(this);
+  assert.deepEqual(item.loaded, {
+    version: 1,
+    planning: {
+      drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+      reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+    },
+    execution: {
+      build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
+      build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
+      review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
+    },
+  });
+});
+
+Given('a broken model preset {string}', function (this: World, defect: string) {
+  const item = getPresetFixture(this);
+  item.path = join(item.root, 'broken-models.json');
+  const valid = loadModelPreset();
+  const copy = JSON.parse(JSON.stringify(valid));
+  switch (defect) {
+    case 'missing file':
+      item.path = join(item.root, 'does-not-exist.json');
+      return;
+    case 'malformed json':
+      writeFileSync(item.path, '{');
+      return;
+    case 'invalid utf8':
+      writeFileSync(item.path, Buffer.from([0x7b, 0xff, 0x7d]));
+      return;
+    case 'byte order mark':
+      writeFileSync(item.path, `\uFEFF${JSON.stringify(copy)}`);
+      return;
+    case 'wrong version':
+      copy.version = 2;
+      break;
+    case 'extra field':
+      copy.extra = true;
+      break;
+    case 'invalid provider':
+      copy.planning.drafter.provider = 'openai';
+      break;
+    case 'wrong id prefix':
+      copy.execution.build.model = '_model';
+      break;
+    case 'wrong id suffix':
+      copy.execution.build.model = 'model!';
+      break;
+    case 'google execution':
+      copy.execution.build.provider = 'google';
+      break;
+    case 'other provider review':
+      copy.execution.review.provider = 'openai';
+      break;
+    case 'invalid effort':
+      copy.execution.review.effort = 'ultra';
+      break;
+    case 'same planning model':
+      copy.planning.reviewer.model = copy.planning.drafter.model;
+      break;
+    default:
+      assert.fail(defect);
+  }
+  writeFileSync(item.path, JSON.stringify(copy));
+});
+
+When('I attempt to load that model preset', function (this: World) {
+  const item = getPresetFixture(this);
+  try {
+    loadModelPreset(item.path!);
+  } catch (error) {
+    item.error = error;
+  }
+});
+
+Then('loading the model preset fails', function (this: World) {
+  const item = getPresetFixture(this);
+  assert.ok(item.error instanceof Error);
+});
+
+Then('the Anthropic preset accepts the full supported effort range', function () {
+  const valid = loadModelPreset();
+  const expected = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+  for (const effort of expected) {
+    const candidate = {
+      ...valid,
+      execution: { ...valid.execution, build: { ...valid.execution.build, effort } },
+    };
+    assert.deepEqual(parseModelPreset(candidate), candidate);
+  }
+});
+
+Then('the model loader refuses to repair the invalid UTF-8', function (this: World) {
+  const { error } = getPresetFixture(this);
+  assert.ok(error instanceof TypeError);
+  assert.equal((error as NodeJS.ErrnoException).code, 'ERR_ENCODING_INVALID_ENCODED_DATA');
+});
