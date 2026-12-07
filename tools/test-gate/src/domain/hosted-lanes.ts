@@ -12,6 +12,12 @@ export interface LanePolicy {
   readonly maxLanes: number;
 }
 
+/** Estimated cost and maximum span-containment depth of one production file in the hosted perimeter. */
+export interface FileProfile {
+  readonly cost: number;
+  readonly maxDepth: number;
+}
+
 /**
  * The rule that opens a lane: with `n` lanes each holds about `cost / n`, so one more lane is worth its dry run only
  * while `cost / (n + 1)` is at least `laneTargetMs`. Hence the whole part of `cost / laneTargetMs`, never fewer than
@@ -19,4 +25,23 @@ export interface LanePolicy {
  */
 export function lanesWorth(cost: number, policy: LanePolicy): number {
   return Math.max(1, Math.min(policy.maxLanes, Math.floor(cost / policy.laneTargetMs)));
+}
+
+/**
+ * How many lanes to open for a set of production files. Starts from `lanesWorth(totalCost, policy)`. When the
+ * perimeter already opens more than one lane, widens up to `maxLanes` so any file heavier than `laneTargetMs` whose
+ * nesting depth would otherwise force it whole into a single lane (`maxDepth >= count`) can be split into antichains
+ * across lanes.
+ */
+export function lanesForFiles(files: readonly FileProfile[], policy: LanePolicy): number {
+  const total = files.reduce((sum, { cost }) => sum + cost, 0);
+  const base = lanesWorth(total, policy);
+  if (base <= 1) return base;
+  let count = base;
+  for (const { cost, maxDepth } of files) {
+    if (cost > policy.laneTargetMs && maxDepth >= count && maxDepth + 1 <= policy.maxLanes) {
+      count = maxDepth + 1;
+    }
+  }
+  return count;
 }

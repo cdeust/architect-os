@@ -129,6 +129,26 @@ function syntheticFile(file: string, plain: number, loaded: number): Lot {
   return lot(file, mutants, false);
 }
 
+function syntheticNestedFile(file: string, total: number, depth: number): Lot {
+  const mutants: Mutant[] = [];
+  const chainLength = depth + 1;
+  let line = 1;
+  for (let index = 0; index < total; index++) {
+    const level = index % chainLength;
+    const mutatorName = level === 0 ? 'BlockStatement' : 'ConditionalExpression';
+    mutants.push(
+      mutant(
+        mutatorName,
+        point(line + level, 1),
+        point(line + 2 * depth + 1 - level, 1),
+        `${mutatorName}-${index}`,
+      ),
+    );
+    if (level === chainLength - 1) line += 2 * depth + 2;
+  }
+  return lot(file, mutants, false);
+}
+
 const share = (total: number, parts: number, index: number) =>
   Math.floor(total / parts) + (index < total % parts ? 1 : 0);
 
@@ -167,6 +187,24 @@ Given(
   },
 );
 
+Given(
+  'a synthetic hosted inventory of {int} mutants in {int} files nested to depth {int}',
+  function (total: number, files: number, depth: number) {
+    const lots = Array.from({ length: files }, (_, index) =>
+      syntheticNestedFile(
+        `src/nested-${String(index).padStart(2, '0')}.mjs`,
+        share(total, files, index),
+        depth,
+      ),
+    );
+    assert.equal(
+      lots.reduce((sum, { mutants }) => sum + mutants.length, 0),
+      total,
+    );
+    this.state['synthetic inventory'] = [...lots, canaryLot()];
+  },
+);
+
 When(
   'the hosted planner slices it for a lane worth {int} plain mutants, at most {int} lanes',
   function (worth: number, maxLanes: number) {
@@ -178,6 +216,14 @@ When(
     );
   },
 );
+
+When('the hosted planner slices it with the committed hosted lane policy and mutation costs', function () {
+  const costs = parseMutationCosts(readFileSync(COMMITTED('hosted-mutation-cost.json'), 'utf8'));
+  assert.ok(!('failure' in costs), JSON.stringify(costs));
+  const policy = parseLanePolicy(readFileSync(COMMITTED('hosted-lanes.json'), 'utf8'));
+  assert.ok(!('failure' in policy), JSON.stringify(policy));
+  slice(this, this.state['synthetic inventory'] as Lot[], costs, policy);
+});
 
 Then('every mutant of the synthetic inventory is in exactly one hosted slice', function () {
   const { lots, slices } = planned(this);
@@ -218,6 +264,25 @@ Then('no hosted slice is without a production mutant unless it is the only one',
 
 Then('the hosted planner opens {int} lanes', function (lanes: number) {
   assert.equal(planned(this).slices.length, lanes);
+});
+
+Then('the hosted planner opens at least {int} lanes', function (lanes: number) {
+  assert.ok(
+    planned(this).slices.length >= lanes,
+    `expected at least ${lanes} lanes, got ${planned(this).slices.length}`,
+  );
+});
+
+Then('no production file in the hosted plan is collapsed whole into a single slice', function () {
+  const { lots, slices } = planned(this);
+  for (const { file, mutants } of lots) {
+    if (file === CANARY || mutants.length === 0) continue;
+    const appearances = slices.filter(({ lots: sliced }) => sliced.some((entry) => entry.file === file));
+    assert.ok(
+      appearances.length > 1,
+      `production file ${file} was collapsed whole into ${appearances.length} slice(s)`,
+    );
+  }
 });
 
 Then('slicing the same synthetic inventory again gives the same slices, byte for byte', function () {
@@ -391,7 +456,17 @@ Then('it names the runs its measurements come from', function () {
   const { provenance } = this.state['descriptive'] as { provenance: { runs: string[] } };
   assert.deepEqual(
     provenance.runs.map((run) => run.replace('https://github.com/cdeust/architect-os/actions/runs/', '')),
-    ['45739094567', '45744632805', '45743125948', '45767197864', '45770810106', '45771449037'],
+    [
+      '45739094567',
+      '45744632805',
+      '45743125948',
+      '45767197864',
+      '45770810106',
+      '45771449037',
+      '47716968129',
+      '47728341417',
+      '47733329851',
+    ],
   );
 });
 

@@ -43,6 +43,43 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
   Scenario: a lane that would be left without a production mutant is not opened
     Then one mutant measured at 500, for a lane worth 100 and at most 5 lanes, opens a single lane that holds it
 
+  Scenario: a 231-mutant perimeter with deeply nested files opens enough lanes under the committed policy to stay below 25 minutes per lane
+    Given a synthetic hosted inventory of 231 mutants in 3 files nested to depth 5
+    When the hosted planner slices it with the committed hosted lane policy and mutation costs
+    Then every mutant of the synthetic inventory is in exactly one hosted slice
+    And every hosted slice mutates the canary, whole
+    And no hosted slice is without a production mutant unless it is the only one
+    And the hosted planner opens at least 8 lanes
+    And no production file in the hosted plan is collapsed whole into a single slice
+    And slicing the same synthetic inventory again gives the same slices, byte for byte
+
+  Scenario: a multi-lane perimeter widens to split a heavy nested file instead of collapsing it whole
+    Given a synthetic hosted inventory of 30 mutants in 1 files nested to depth 5
+    When the hosted planner slices it for a lane worth 10 plain mutants, at most 16 lanes
+    Then every mutant of the synthetic inventory is in exactly one hosted slice
+    And every hosted slice mutates the canary, whole
+    And no hosted slice is without a production mutant unless it is the only one
+    And the hosted planner opens 6 lanes
+    And no production file in the hosted plan is collapsed whole into a single slice
+
+  Scenario: a tiny nested perimeter stays on one lane
+    Given a synthetic hosted inventory of 10 mutants in 1 files nested to depth 5
+    When the hosted planner slices it for a lane worth 10 plain mutants, at most 16 lanes
+    Then every mutant of the synthetic inventory is in exactly one hosted slice
+    And the hosted planner opens 1 lanes
+
+  Scenario: a tiny nested perimeter stays on one lane under the committed policy
+    Given a synthetic hosted inventory of 10 mutants in 1 files nested to depth 5
+    When the hosted planner slices it with the committed hosted lane policy and mutation costs
+    Then every mutant of the synthetic inventory is in exactly one hosted slice
+    And the hosted planner opens 1 lanes
+
+  Scenario: a file nested deeper than the lane ceiling stays within maxLanes and keeps every mutant
+    Given a synthetic hosted inventory of 30 mutants in 1 files nested to depth 7
+    When the hosted planner slices it for a lane worth 10 plain mutants, at most 5 lanes
+    Then every mutant of the synthetic inventory is in exactly one hosted slice
+    And the hosted planner opens 1 lanes
+
   Scenario: a mutant outside every function body costs what a load-time mutant was measured to cost, unless it has its own sample
     Then a mutant no function body encloses is estimated at the cost of a load-time mutant
     And a mutant inside a block body or an arrow body keeps the fallback of its file
