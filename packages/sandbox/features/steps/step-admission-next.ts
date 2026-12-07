@@ -14,9 +14,12 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
-import { Writable } from 'node:stream';
+import { syncBuiltinESMExports } from 'node:module';
+import os, { tmpdir } from 'node:os';
+import { basename, dirname, join, relative } from 'node:path';
+import { PassThrough, Writable } from 'node:stream';
+import { mock } from 'node:test';
+import { ClaudeBuilder } from '../../src/builder.js';
 import * as issuer from '../../src/step-admission-issuer.js';
 import {
   parseSealedStepAdmission,
@@ -27,8 +30,9 @@ import {
 } from '../../src/step-admission.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { runStepNext, stepNextDependencies } from '../../src/step-next-tool.js';
+import { stepRecordSchema } from '../../src/step-record.js';
 import { artifactFile } from '../../src/step-store.js';
-import { launcherFiles } from '../../src/step-tool.js';
+import { launcherFiles, runStep, stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof } from './specimen-fixture.js';
@@ -217,135 +221,169 @@ function runStepNextFixture(
   assert.equal(code, 0, `step:next failed: ${err} (${out})`);
 }
 
+/** What the issuer and Step share of a first pass: its intake folder, its sealed receipt and the host that issued it. */
+interface FirstPass {
+  root: string;
+  runtimeRoot: string;
+  worktree: string;
+  authority: string;
+  host: issuer.AdmissionHost;
+  env: NodeJS.ProcessEnv;
+  folder: string;
+  files: Record<string, string>;
+  receipt: issuer.IssuedAdmission;
+}
+
+/**
+ * The first pass `name`, admitted by the production issuer on the scenario's worktree. Its files are named in the
+ * order `runStep` records their digests (`inputs` of src/step-tool.ts): the brief, the step file, then each scout.
+ */
+function admitFirstPass(
+  world: SandboxWorld,
+  version: 1 | 2,
+  name: string,
+  step: Record<string, unknown>,
+): FirstPass {
+  const { worktree } = repoOf(world);
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
+  world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+
+  const runtimeRoot = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
+  assert.ok(runtimeRoot, 'test must run under ./aos');
+  const env: NodeJS.ProcessEnv = process.env;
+
+  const folder = join(root, 'intake', name);
+  mkdirSync(folder, { recursive: true });
+  const files: Record<string, string> = {
+    'brief.md': '# Approved plan inputs\n\nDeliver the verified commit.\n',
+    'step.json': `${JSON.stringify(step, null, 2)}\n`,
+    'scout.history.md': 'Where is the CI-only stop enforced?\n',
+  };
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text);
+
+  const define = hash('reviewed Define');
+  const manifest = {
+    version: 1 as const,
+    run_id: 'run_delivery_demo',
+    step: name,
+    source_sha256: {
+      define,
+      proposal: hash('reviewed proposal'),
+      reviewed_plan: hash('reviewed Plan receipt'),
+      policy: hash('policy'),
+    },
+    files_sha256: Object.fromEntries(Object.entries(files).map(([file, text]) => [file, hash(text)])),
+  };
+  const review = (drafter: string, reviewer: string) => ({
+    drafter: { provider: 'openai' as const, model: drafter },
+    reviewer: { provider: 'google' as const, model: reviewer },
+    status: 'clear' as const,
+  });
+  const approval_sha256 = hash(JSON.stringify(manifest));
+  const plan: issuer.ApprovedPlan = {
+    manifest,
+    approval:
+      version === 1
+        ? { version, decision: 'approve', approval_sha256 }
+        : { version, decision: 'approve', approval_sha256, document_sha256: hash('# Operator Plan\n') },
+    define: { sha256: define, review: review('define-author', 'define-reviewer') },
+    plan: {
+      sha256: manifest.source_sha256.proposal,
+      define_sha256: define,
+      raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
+      review: review('plan-author', 'plan-reviewer'),
+    },
+  };
+  const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
+  const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
+  const target = join(root, 'target.json');
+  writeFileSync(
+    target,
+    JSON.stringify({
+      description: 'Fixture delivery target.',
+      repository: 'cdeust/architect-os',
+      remote: 'origin',
+      destination: 'main',
+      workPrefix: 'deliver/',
+      pullRequestTitle: 'Deliver the step ${name}',
+      trialPrefix: 'sentinel/gate-1a-',
+      requires: { step: { outcome: 'passed', checks: ['unit'] }, gate: 'none', ci: 'none' },
+      appendOnly: [],
+    }),
+  );
+
+  const held = heldSpecimens();
+  const host: issuer.AdmissionHost = {
+    readLauncher,
+    launcherRoot: PKG,
+    specimens: () => held.sources,
+    specimensCommitted: () => true,
+    fingerprint: (wt) => fingerprintTree(wt),
+    authority: () => authority,
+    uid: () => process.getuid?.(),
+  };
+
+  const receipt = issuer.issueStepAdmission(
+    {
+      plan,
+      specimens: provenProof(parseStepFile(step), held.specimens()),
+      folder,
+      worktree,
+      target,
+    },
+    host,
+  );
+  return { root, runtimeRoot, worktree, authority, host, env, folder, files, receipt };
+}
+
+/** The state the scenarios of the next-pass issuer work on, once `published` and `retained` hold a refused pass. */
+function refusedFirstPass(
+  world: SandboxWorld,
+  first: FirstPass,
+  published: string,
+  retained: string,
+  nextFolder: string,
+): void {
+  world.state['nextIssuance'] = {
+    root: first.root,
+    runtimeRoot: first.runtimeRoot,
+    worktree: first.worktree,
+    authority: first.authority,
+    host: first.host,
+    env: first.env,
+    pass1Folder: first.folder,
+    pass1Receipt: first.receipt,
+    previousReceiptPath: first.receipt.path,
+    publishedFolder: published,
+    retainedFolder: retained,
+    nextFolder,
+    receiptCountBefore: readdirSync(first.authority).length,
+  } satisfies NextIssuance;
+}
+
 const prepareRefusedStep = (version: 1 | 2) =>
   function (this: SandboxWorld, nextName: string) {
-    const { worktree } = repoOf(this);
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
-    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-
-    const runtimeRoot = process.env.ARCHITECT_OS_RUNTIME_ROOT!;
-    assert.ok(runtimeRoot, 'test must run under ./aos');
-    const runId = `test-admit-next-${randomUUID().slice(0, 8)}`;
-    const runStateRoot = join(runtimeRoot, 'state', 'steps', runId);
-    this.cleanups.push(() => rmSync(runStateRoot, { recursive: true, force: true }));
-    const env: NodeJS.ProcessEnv = process.env;
-
-    const folder = join(root, 'intake', 'delivery');
-    mkdirSync(folder, { recursive: true });
-    const step = {
+    const first = admitFirstPass(this, version, 'delivery', {
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
       scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
       checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
       reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
       acceptance: ['AC-001'],
-    };
-    const files: Record<string, string> = {
-      'brief.md': '# Approved plan inputs\n\nDeliver the verified commit.\n',
-      'scout.history.md': 'Where is the CI-only stop enforced?\n',
-      'step.json': `${JSON.stringify(step, null, 2)}\n`,
-    };
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
-
-    const define = hash('reviewed Define');
-    const manifest = {
-      version: 1 as const,
-      run_id: 'run_delivery_demo',
-      step: 'delivery',
-      source_sha256: {
-        define,
-        proposal: hash('reviewed proposal'),
-        reviewed_plan: hash('reviewed Plan receipt'),
-        policy: hash('policy'),
-      },
-      files_sha256: Object.fromEntries(Object.entries(files).map(([name, text]) => [name, hash(text)])),
-    };
-    const review = (drafter: string, reviewer: string) => ({
-      drafter: { provider: 'openai' as const, model: drafter },
-      reviewer: { provider: 'google' as const, model: reviewer },
-      status: 'clear' as const,
     });
-    const approval_sha256 = hash(JSON.stringify(manifest));
-    const plan: issuer.ApprovedPlan = {
-      manifest,
-      approval:
-        version === 1
-          ? { version, decision: 'approve', approval_sha256 }
-          : { version, decision: 'approve', approval_sha256, document_sha256: hash('# Operator Plan\n') },
-      define: { sha256: define, review: review('define-author', 'define-reviewer') },
-      plan: {
-        sha256: manifest.source_sha256.proposal,
-        define_sha256: define,
-        raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
-        review: review('plan-author', 'plan-reviewer'),
-      },
-    };
-    const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
-    const authority = join(root, 'home', '.config', 'architect-os', 'step-admission');
-    const target = join(root, 'target.json');
-    writeFileSync(
-      target,
-      JSON.stringify({
-        description: 'Fixture delivery target.',
-        repository: 'cdeust/architect-os',
-        remote: 'origin',
-        destination: 'main',
-        workPrefix: 'deliver/',
-        pullRequestTitle: 'Deliver the step ${name}',
-        trialPrefix: 'sentinel/gate-1a-',
-        requires: { step: { outcome: 'passed', checks: ['unit'] }, gate: 'none', ci: 'none' },
-        appendOnly: [],
-      }),
-    );
-
-    const held = heldSpecimens();
-    const host: issuer.AdmissionHost = {
-      readLauncher,
-      launcherRoot: PKG,
-      specimens: () => held.sources,
-      specimensCommitted: () => true,
-      fingerprint: (wt) => fingerprintTree(wt),
-      authority: () => authority,
-      uid: () => process.getuid?.(),
-    };
-
-    const pass1Receipt = issuer.issueStepAdmission(
-      {
-        plan,
-        specimens: provenProof(parseStepFile(step), held.specimens()),
-        folder,
-        worktree,
-        target,
-      },
-      host,
-    );
-
+    const runId = `test-admit-next-${randomUUID().slice(0, 8)}`;
+    const runStateRoot = join(first.runtimeRoot, 'state', 'steps', runId);
+    this.cleanups.push(() => rmSync(runStateRoot, { recursive: true, force: true }));
     const { published, retained } = writePublishedAndRetained(
-      worktree,
-      runtimeRoot,
+      first.worktree,
+      first.runtimeRoot,
       runId,
       'delivery',
-      files,
-      pass1Receipt.approved_sha256,
+      first.files,
+      first.receipt.approved_sha256,
     );
-
-    const nextFolder = join(root, 'intake', nextName);
-    runStepNextFixture(env, published, retained, nextFolder);
-
-    this.state['nextIssuance'] = {
-      root,
-      runtimeRoot,
-      worktree,
-      authority,
-      host,
-      env,
-      pass1Folder: folder,
-      pass1Receipt,
-      previousReceiptPath: pass1Receipt.path,
-      publishedFolder: published,
-      retainedFolder: retained,
-      nextFolder,
-      receiptCountBefore: readdirSync(authority).length,
-    } satisfies NextIssuance;
+    const nextFolder = join(first.root, 'intake', nextName);
+    runStepNextFixture(first.env, published, retained, nextFolder);
+    refusedFirstPass(this, first, published, retained, nextFolder);
   };
 
 Given(
@@ -358,6 +396,155 @@ Given(
   function (this: SandboxWorld, nextName: string, version: number) {
     assert.ok(version === 1 || version === 2);
     prepareRefusedStep(version).call(this, nextName);
+  },
+);
+
+// --- the joint: the production Step, step:next, the issuer, then the production Step again ---------------------
+
+/** One pass of the production Step, as its process ended it. */
+interface PlayedPass {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * One pass of `npm run step` on `folder`, with the dependencies of production (`stepDependencies`): its file store
+ * under the admitted run, its reading of the worktree, its git, its publication and its `admit`, which reads
+ * `receipt` from the authority directory of the host. Three ports alone are scripted, those whose adapter of
+ * production starts a model or a sandbox: the sessions answer the committed streams (as features/steps/pass-commit.ts
+ * plays its build), and the check ends with `checkExit`. The home of the host is the one of the scenario for the
+ * time of the pass (as features/steps/step-tool.ts isolates its Step host), so the authority `admit` computes is the
+ * directory the issuer wrote, never the operator's own.
+ */
+async function playProductionStep(
+  world: SandboxWorld,
+  item: NextIssuance,
+  folder: string,
+  receipt: string,
+  script: { review: string; checkExit: number },
+): Promise<PlayedPass> {
+  const name = basename(folder);
+  const run = process.env.ARCHITECT_OS_RUN_DIR!;
+  assert.ok(run, 'test must run under ./aos');
+  // What the store of production reserves for this pass (src/step-outputs.ts), removed with the scenario.
+  for (const reserved of [
+    join(item.runtimeRoot, 'state', 'steps', basename(run), name),
+    join(run, 'tmp', 'steps', name),
+  ])
+    world.cleanups.push(() => rmSync(reserved, { recursive: true, force: true }));
+  const played: PlayedPass = { code: -1, stdout: '', stderr: '' };
+  const stdout = new PassThrough().on('data', (chunk: Buffer) => (played.stdout += chunk.toString()));
+  const stderr = new PassThrough().on('data', (chunk: Buffer) => (played.stderr += chunk.toString()));
+  const streams: Record<string, string> = {
+    'scout.json': 'scout-facts-a.jsonl',
+    'code.json': 'build-exact.jsonl',
+    'review.json': script.review,
+  };
+  const session: StepDependencies['session'] = async (tool, _argv, _brief, _limit, onOutput) => {
+    const stream = streams[tool];
+    assert.ok(stream, `no stream scripted for ${tool}`);
+    onOutput(readFileSync(join(PKG, 'fixtures', stream)));
+    return { exitCode: 0, stopped: false };
+  };
+  const user = os.userInfo();
+  const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: join(item.root, 'home') }));
+  syncBuiltinESMExports();
+  try {
+    const production = stepDependencies({
+      ...process,
+      argv: [process.execPath, 'step', folder],
+      env: { ...process.env, INIT_CWD: item.worktree, ARCHITECT_OS_STEP_EVIDENCE: receipt },
+      cwd: () => item.worktree,
+      stdout,
+      stderr,
+      stdin: new PassThrough(),
+    } as unknown as Parameters<typeof stepDependencies>[0]);
+    played.code = await runStep({
+      ...production,
+      session,
+      builder: new ClaudeBuilder(session),
+      check: async () => ({
+        exitCode: script.checkExit,
+        stopped: false,
+        output: 'unit: 1 failing\n',
+        cut: false,
+      }),
+    });
+  } finally {
+    info.mock.restore();
+    syncBuiltinESMExports();
+  }
+  return played;
+}
+
+const publishedRecord = (worktree: string, name: string) =>
+  stepRecordSchema().parse(JSON.parse(readFileSync(join(worktree, 'steps', name, 'record.json'), 'utf8')));
+
+Given(
+  'a pass {string} with one scout, admitted by the issuer, that the production Step played and refused',
+  async function (this: SandboxWorld, name: string) {
+    const { worktree } = repoOf(this);
+    // The file the committed streams of the scout and of the reviews quote, in the tree before the pass starts.
+    mkdirSync(join(worktree, 'src'));
+    writeFileSync(
+      join(worktree, 'src', 'a.ts'),
+      'export const a = 1;\nconst b = 2;\nexport const x = a + b;\n',
+    );
+    commitAllInFixture(worktree, 'the source the sessions quote');
+    const first = admitFirstPass(this, 1, name, {
+      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
+      scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
+      checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
+      reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+    });
+    const published = join(worktree, 'steps', name);
+    const retained = join(
+      first.runtimeRoot,
+      'state',
+      'steps',
+      basename(process.env.ARCHITECT_OS_RUN_DIR!),
+      name,
+    );
+    // No next folder yet: step:next writes it from what this pass leaves.
+    refusedFirstPass(this, first, published, retained, join(first.root, 'intake', 'not-written'));
+    const played = await playProductionStep(this, nextIssuance(this), first.folder, first.receipt.path, {
+      review: 'review-request-changes.jsonl',
+      checkExit: 1,
+    });
+    assert.deepEqual({ code: played.code, stderr: played.stderr }, { code: 1, stderr: '' });
+    const record = publishedRecord(worktree, name);
+    assert.equal(record.outcome, 'refused');
+    assert.equal(record.admission_sha256, first.receipt.approved_sha256);
+    // The order `runStep` writes, which is not the sorted order of the receipt: the joint must hold on it.
+    assert.deepEqual(Object.keys(record.inputs), ['brief.md', 'step.json', 'scout.history.md']);
+    assert.equal(fingerprintTree(worktree).clean, true);
+  },
+);
+
+Given(
+  'step:next wrote the pass folder {string} from what the production Step published and kept',
+  function (this: SandboxWorld, nextName: string) {
+    const item = nextIssuance(this);
+    item.nextFolder = join(item.root, 'intake', nextName);
+    runStepNextFixture(item.env, item.publishedFolder, item.retainedFolder, item.nextFolder);
+  },
+);
+
+Then(
+  'the production Step admits the pass folder {string} by the next-pass receipt and its pass passes',
+  async function (this: SandboxWorld, name: string) {
+    const item = nextIssuance(this);
+    assert.ok(item.issued, 'expected issued receipt');
+    assert.equal(basename(item.nextFolder), name);
+    const played = await playProductionStep(this, item, item.nextFolder, item.issued.path, {
+      review: 'review-accept-proposal.jsonl',
+      checkExit: 0,
+    });
+    assert.deepEqual({ code: played.code, stderr: played.stderr }, { code: 0, stderr: '' });
+    const record = publishedRecord(item.worktree, name);
+    assert.equal(record.outcome, 'passed');
+    assert.equal(record.admission_sha256, item.issued.approved_sha256);
   },
 );
 
@@ -509,6 +696,16 @@ Given('the next-pass admission is altered by {string}', function (defect: string
     'a record with an inconsistent input digest': () => {
       updateFixtureRecord(item, (record) => {
         (record['inputs'] as Record<string, string>)['brief.md'] = 'b'.repeat(64);
+      });
+    },
+    'a record with an input the previous receipt does not name': () => {
+      updateFixtureRecord(item, (record) => {
+        (record['inputs'] as Record<string, string>)['scout.other.md'] = 'b'.repeat(64);
+      });
+    },
+    'a record without an input the previous receipt names': () => {
+      updateFixtureRecord(item, (record) => {
+        delete (record['inputs'] as Record<string, string>)['scout.history.md'];
       });
     },
     'a completion proof with another record digest': () => {
@@ -708,8 +905,8 @@ When(
     assert.ok(item.issued, 'pass 2 receipt must be issued first');
     const inputs: Record<string, string> = {
       'brief.md': readFileSync(join(item.nextFolder, 'brief.md'), 'utf8'),
-      'scout.history.md': readFileSync(join(item.nextFolder, 'scout.history.md'), 'utf8'),
       'step.json': readFileSync(join(item.nextFolder, 'step.json'), 'utf8'),
+      'scout.history.md': readFileSync(join(item.nextFolder, 'scout.history.md'), 'utf8'),
     };
     const runId2 = `test-admit-next-${randomUUID().slice(0, 8)}`;
     const runStateRoot2 = join(item.runtimeRoot, 'state', 'steps', runId2);
