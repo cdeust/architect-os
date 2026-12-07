@@ -174,8 +174,8 @@ function handleRequest(flags, booleans) {
     flags.get('model-preset') ?? '',
     JSON.stringify(descriptor),
   ]);
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
+  process.stdout.write(result.stdout);
+  process.stderr.write(result.stderr);
   return result.status;
 }
 
@@ -254,7 +254,7 @@ function handleAdmit(flags) {
       if (proof.stderr) process.stderr.write(proof.stderr);
       return proof.status;
     }
-    writeFileSync(specimensPath, proof.stdout, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    writeFileSync(specimensPath, proof.stdout, { mode: 0o600, flag: 'wx' });
 
     const issued = runAos(launcher, launcher.launcherDir, 'admit', [
       defineFile,
