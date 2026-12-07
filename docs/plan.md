@@ -30,7 +30,24 @@ The host policy is a JSON object with `step` (build, scouts, checks, reviews and
 
 The preview contains the exact UTF-8 output texts and their manifest. The manifest binds the Define run and Step name to SHA-256 fingerprints of the three source files and every output file. The approval fingerprint is SHA-256 of the manifest encoded by `JSON.stringify`. Keep the preview and the decision file with the planning evidence outside the repository's `steps/` archive.
 
-After inspecting the preview and its inputs, an operator may record an explicit decision in a separate local file. The file has `version: 1`, `decision: "approve"` and `approval_sha256` copied from the reviewed preview. This is a local decision record. It has no cryptographic identity attestation. The producer's implementation decision is independent and this command leaves it untouched.
+After inspecting the preview and its inputs, an operator may record an explicit decision in a separate local file. To avoid reading raw JSON or writing `decision.json` by hand, use `plan summary` and `plan approve`:
+
+```sh
+./aos -- npm run --silent plan -- summary define.json proposal.json policy.json
+./aos -- npm run --silent plan -- approve define.json proposal.json policy.json decision.json
+```
+
+`plan summary` prints a deterministic Markdown summary of the prepared Plan (step name, run ID, 12-character approval fingerprint, objective, tickets, acceptance criteria, execution policy, and independent planning review provenance) without raw JSON. `plan approve` prints that same summary, prompts on standard input for explicit confirmation (`approve`, `yes`, or `y`, case-insensitive), refuses any other input or EOF with `PLAN_APPROVAL_DECLINED` without writing, and otherwise creates `decision.json` exclusively (`0600`, without following symlinks; `PLAN_DECISION_WRITE_REFUSED` if the path already exists or its parent is missing) with `version: 1`, `decision: "approve"` and the matching `approval_sha256`. This is a local decision record. It has no cryptographic identity attestation. The producer's implementation decision is independent and this command leaves it untouched.
+
+The default Anthropic model routing preset lives in `tools/plan/models.json`, validated by `parseModelPreset` (`packages/contracts/src/models.ts`) and loaded via `loadModelPreset` (`tools/plan/src/infrastructure/model-preset.ts`):
+
+- `planning.drafter`: `anthropic` / `claude-fable-5-2`
+- `planning.reviewer`: `anthropic` / `claude-opus-5-5`
+- `execution.build`: `anthropic` / `claude-sonnet-5-5` (`medium`)
+- `execution.build_fast`: `anthropic` / `claude-haiku-4-5` (`medium`)
+- `execution.review`: `anthropic` / `claude-opus-5-5` (`medium`)
+
+Updating model versions or selecting a custom preset file path requires no code changes; the schema enforces that `planning.drafter.model` and `planning.reviewer.model` remain distinct.
 
 ```sh
 ./aos -- npm run --silent plan -- materialize define.json proposal.json policy.json decision.json /absolute/intake/delivery

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parsePlanApproval } from '@architect-os/contracts';
 import { preparePlan } from './application/prepare.js';
+import { isApprovalConfirmation, renderPlanSummary } from './application/summary.js';
 import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
@@ -11,6 +12,7 @@ import {
   type IssueNext,
   type Prove,
 } from './infrastructure/admission.js';
+import { readLineFromFd, writeDecisionFile } from './infrastructure/decision.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 
@@ -18,6 +20,7 @@ interface PlanProcess {
   readonly argv: readonly string[];
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
+  readonly readLine?: () => string | null;
 }
 
 function readText(path: string): string {
@@ -35,10 +38,14 @@ export function runPlan(proc: PlanProcess): number {
     !define ||
     !proposal ||
     !policy ||
-    !((action === 'prepare' && extra.length === 0) || (action === 'materialize' && extra.length === 2))
+    !(
+      ((action === 'prepare' || action === 'summary') && extra.length === 0) ||
+      (action === 'approve' && extra.length === 1 && extra[0] !== '') ||
+      (action === 'materialize' && extra.length === 2)
+    )
   ) {
     return refuse(
-      'usage: plan prepare <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <decision> <folder>',
+      'usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> <decision-out> | plan materialize <define> <proposal> <policy> <decision> <folder>',
     );
   }
 
@@ -56,6 +63,23 @@ export function runPlan(proc: PlanProcess): number {
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
   if (action === 'prepare') {
     proc.stdout.write(`${JSON.stringify({ status: 'pending', ...draft })}\n`);
+    return 0;
+  }
+  if (action === 'summary') {
+    proc.stdout.write(renderPlanSummary(draft));
+    return 0;
+  }
+  if (action === 'approve') {
+    const decisionOut = extra[0]!;
+    proc.stdout.write(`${renderPlanSummary(draft)}\nApprove this plan? [approve/yes/y]: `);
+    const answer = proc.readLine ? proc.readLine() : readLineFromFd(0);
+    if (!isApprovalConfirmation(answer)) return refuse('PLAN_APPROVAL_DECLINED');
+    try {
+      writeDecisionFile(decisionOut, draft.approval_sha256);
+    } catch {
+      return refuse('PLAN_DECISION_WRITE_REFUSED');
+    }
+    proc.stdout.write(`Approved (${draft.approval_sha256.slice(0, 12)}): ${decisionOut}\n`);
     return 0;
   }
 
