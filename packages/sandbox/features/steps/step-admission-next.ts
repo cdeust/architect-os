@@ -454,7 +454,8 @@ Given('the next-pass admission is altered by {string}', function (defect: string
     'a credential shape in the retained state': () => {
       const checkPath = join(item.retainedFolder, 'check.unit.json');
       const check = JSON.parse(readFileSync(checkPath, 'utf8')) as Record<string, unknown>;
-      check['output'] = 'leaked token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789';
+      const token = ['sk', 'ant', 'api03', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('-');
+      check['output'] = `leaked token ${token}`;
       privateJson(checkPath, check);
     },
     'a dirty worktree': () => {
