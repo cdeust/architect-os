@@ -176,7 +176,7 @@ export function planHostedSlices(
   const count = lanesForFiles(
     production.map(({ own }) => ({
       cost: costOf(own),
-      maxDepth: own.reduce((max, { depth }) => Math.max(max, depth), -1),
+      maxDepth: own.reduce((max, { depth }) => Math.max(max, depth), 0),
     })),
     policy,
   );

@@ -4,7 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lanesWorth, type LanePolicy } from '../../src/domain/hosted-lanes.js';
+import { lanesForFiles, lanesWorth, type LanePolicy } from '../../src/domain/hosted-lanes.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import {
   HOSTED_COSTS,
@@ -297,6 +297,27 @@ Then(
   'an estimated cost of {int} is worth {int} lanes for a lane worth {int}, at most {int} lanes',
   function (cost: number, lanes: number, laneTargetMs: number, maxLanes: number) {
     assert.equal(lanesWorth(cost, { loadTimeMutantMs: 1, laneTargetMs, maxLanes }), lanes);
+  },
+);
+
+Then(
+  'a file of cost {int} and depth {int}, with another of cost {int}, opens {int} lanes for a lane worth {int}, at most {int} lanes',
+  function (
+    fileCost: number,
+    maxDepth: number,
+    otherCost: number,
+    lanes: number,
+    laneTargetMs: number,
+    maxLanes: number,
+  ) {
+    const files =
+      otherCost > 0
+        ? [
+            { cost: fileCost, maxDepth },
+            { cost: otherCost, maxDepth: 0 },
+          ]
+        : [{ cost: fileCost, maxDepth }];
+    assert.equal(lanesForFiles(files, { loadTimeMutantMs: 1, laneTargetMs, maxLanes }), lanes);
   },
 );
 

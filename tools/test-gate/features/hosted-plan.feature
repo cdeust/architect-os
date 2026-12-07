@@ -80,6 +80,17 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     Then every mutant of the synthetic inventory is in exactly one hosted slice
     And the hosted planner opens 1 lanes
 
+  Scenario Outline: depth widening follows the exact boundaries of cost, depth and maxLanes (<case>)
+    Then a file of cost <fileCost> and depth <depth>, with another of cost <otherCost>, opens <lanes> lanes for a lane worth 100, at most <maxLanes> lanes
+
+    Examples:
+      | case                                  | fileCost | depth | otherCost | maxLanes | lanes |
+      | light file below target does not widen | 99       | 5     | 201       | 16       | 3     |
+      | file at exact target does not widen   | 100      | 5     | 200       | 16       | 3     |
+      | heavy file at depth equal to base     | 200      | 2     | 0         | 16       | 3     |
+      | heavy file widening right to maxLanes | 200      | 4     | 0         | 5        | 5     |
+      | heavy file one deeper than maxLanes   | 200      | 5     | 0         | 5        | 2     |
+
   Scenario: a mutant outside every function body costs what a load-time mutant was measured to cost, unless it has its own sample
     Then a mutant no function body encloses is estimated at the cost of a load-time mutant
     And a mutant inside a block body or an arrow body keeps the fallback of its file
