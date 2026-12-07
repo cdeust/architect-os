@@ -1,8 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { parsePlanApproval } from '@architect-os/contracts';
+import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
-import { isApprovalConfirmation, renderPlanSummary } from './application/summary.js';
+import {
+  isApprovalConfirmation,
+  verifiedPlanApproval,
+  recordPlanApproval,
+  renderPlanSummary,
+} from './application/summary.js';
 import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
@@ -12,15 +17,16 @@ import {
   type IssueNext,
   type Prove,
 } from './infrastructure/admission.js';
-import { readLineFromFd, writeDecisionFile } from './infrastructure/decision.js';
+import { readApprovalLine, writeDecisionFile } from './infrastructure/decision.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 
 interface PlanProcess {
   readonly argv: readonly string[];
-  readonly stdout: { write(text: string): unknown };
+  readonly stdin?: Readable & { readonly isTTY?: boolean };
+  readonly stdout: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly stderr: { write(text: string): unknown };
-  readonly readLine?: () => string | null;
+  readonly readLine?: () => string | null | Promise<string | null>;
 }
 
 function readText(path: string): string {
@@ -28,7 +34,7 @@ function readText(path: string): string {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
 }
 
-export function runPlan(proc: PlanProcess): number {
+export async function runPlan(proc: PlanProcess): Promise<number> {
   const [action, define, proposal, policy, ...extra] = proc.argv.slice(2);
   const refuse = (error: string): number => {
     proc.stderr.write(`architect-os plan: ${error}\n`);
@@ -62,7 +68,8 @@ export function runPlan(proc: PlanProcess): number {
   }
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
   if (action === 'prepare') {
-    proc.stdout.write(`${JSON.stringify({ status: 'pending', ...draft })}\n`);
+    const { approvalView: _internal, ...preview } = draft;
+    proc.stdout.write(`${JSON.stringify({ status: 'pending', ...preview })}\n`);
     return 0;
   }
   if (action === 'summary') {
@@ -71,22 +78,30 @@ export function runPlan(proc: PlanProcess): number {
   }
   if (action === 'approve') {
     const decisionOut = extra[0]!;
-    proc.stdout.write(`${renderPlanSummary(draft)}\nApprove this plan? [approve/yes/y]: `);
-    const answer = proc.readLine ? proc.readLine() : readLineFromFd(0);
+    if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY))
+      return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
+    const displayed = renderPlanSummary(draft);
+    proc.stdout.write(displayed);
+    proc.stderr.write('\nType approve to approve this displayed Plan: ');
+    let answer: string | null;
+    try {
+      answer = await (proc.readLine ? proc.readLine() : readApprovalLine(proc.stdin!));
+    } catch {
+      return refuse('PLAN_APPROVAL_INPUT_UNAVAILABLE');
+    }
     if (!isApprovalConfirmation(answer)) return refuse('PLAN_APPROVAL_DECLINED');
     try {
-      writeDecisionFile(decisionOut, draft.approval_sha256);
+      writeDecisionFile(decisionOut, recordPlanApproval(draft, displayed));
     } catch {
       return refuse('PLAN_DECISION_WRITE_REFUSED');
     }
-    proc.stdout.write(`Approved (${draft.approval_sha256.slice(0, 12)}): ${decisionOut}\n`);
+    proc.stderr.write('Approved: decision saved.\n');
     return 0;
   }
 
   const [decisionPath, folder] = extra;
   try {
-    const decision = parsePlanApproval(JSON.parse(readText(decisionPath!)));
-    if (decision.approval_sha256 !== draft.approval_sha256) return refuse('PLAN_NOT_APPROVED');
+    if (!verifiedPlanApproval(draft, JSON.parse(readText(decisionPath!)))) return refuse('PLAN_NOT_APPROVED');
   } catch {
     return refuse('PLAN_NOT_APPROVED');
   }

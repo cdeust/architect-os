@@ -112,7 +112,7 @@ Given('an approved Step folder for a clean linked worktree with measured specime
   });
   const plan: ApprovedPlan = {
     manifest,
-    approval_sha256: hash(JSON.stringify(manifest)),
+    approval: { version: 1, decision: 'approve', approval_sha256: hash(JSON.stringify(manifest)) },
     define: { sha256: define, review: review('define-author', 'define-reviewer') },
     plan: {
       sha256: manifest.source_sha256.proposal,
@@ -206,7 +206,9 @@ function reapprove(item: Issuance, files: Record<string, string>, order?: readon
   manifest.files_sha256 = Object.fromEntries(
     (order ?? Object.keys(merged)).map((name) => [name, merged[name]!]),
   );
-  Object.assign(item.request.plan, { approval_sha256: hash(JSON.stringify(item.request.plan.manifest)) });
+  Object.assign(item.request.plan.approval, {
+    approval_sha256: hash(JSON.stringify(item.request.plan.manifest)),
+  });
 }
 
 const variants: Record<string, (item: Issuance) => void> = {
@@ -504,7 +506,7 @@ const changes: Record<string, (item: Issuance) => void> = {
   'a Plan digest other than the manifest': (item) =>
     Object.assign(item.request.plan.plan, { sha256: hash('another proposal') }),
   'an approval of another manifest': (item) =>
-    Object.assign(item.request.plan, { approval_sha256: hash('another manifest') }),
+    Object.assign(item.request.plan.approval, { approval_sha256: hash('another manifest') }),
   'a Define review by one model': (item) =>
     Object.assign(item.request.plan.define.review.reviewer, { model: 'define-author' }),
   'a Plan review by one model': (item) =>
@@ -902,7 +904,7 @@ Then('the Step authority reads the issued receipt and admits the exact subject',
   assert.equal(
     requireStepAdmission(receipt, {
       ...subjectOf(item),
-      approval_sha256: plan.approval_sha256,
+      approval_sha256: plan.approval.approval_sha256,
       define_sha256: plan.define.sha256,
       proposal_sha256: plan.plan.sha256,
       reviewed_plan_sha256: plan.plan.raw_receipt_sha256,

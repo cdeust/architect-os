@@ -62,10 +62,10 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const load = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const json = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value));
 
-function launch(args: readonly string[]): TextResult {
+async function launch(args: readonly string[]): Promise<TextResult> {
   let out = '';
   let err = '';
-  const code = runPlan({
+  const code = await runPlan({
     argv: [process.execPath, 'plan', ...args],
     stdout: {
       write: (text) => {
@@ -203,7 +203,7 @@ Given('the Plan policy includes a named scout', function (this: World) {
   scout(scenario(this));
 });
 
-Given('the Plan input is changed to {string}', function (this: World, change: string) {
+Given('the Plan input is changed to {string}', async function (this: World, change: string) {
   const item = scenario(this);
   const define = load(item.define);
   const proposal = load(item.proposal);
@@ -301,20 +301,20 @@ Given('the Plan input is changed to {string}', function (this: World, change: st
   json(item.policy, policy);
 });
 
-function prepare(item: Scenario): TextResult {
-  const result = launch(['prepare', item.define, item.proposal, item.policy]);
+async function prepare(item: Scenario): Promise<TextResult> {
+  const result = await launch(['prepare', item.define, item.proposal, item.policy]);
   item.result = result;
   if (result.code === 0) item.preview = JSON.parse(result.out);
   return result;
 }
-When('I prepare the Plan once', function (this: World) {
-  prepare(scenario(this));
+When('I prepare the Plan once', async function (this: World) {
+  await prepare(scenario(this));
 });
-When('I prepare the Plan twice', function (this: World) {
+When('I prepare the Plan twice', async function (this: World) {
   const item = scenario(this);
-  const first = prepare(item);
+  const first = await prepare(item);
   assert.equal(first.code, 0, first.err);
-  assert.deepEqual(prepare(item), first);
+  assert.deepEqual(await prepare(item), first);
 });
 Then('the Plan digest is stable and no Step folder exists', function (this: World) {
   const item = scenario(this);
@@ -330,12 +330,12 @@ When('the operator records an approval of the preview', function (this: World) {
   approve(scenario(this));
 });
 
-When('the Plan decision is {string}', function (this: World, kind: string) {
+When('the Plan decision is {string}', async function (this: World, kind: string) {
   const item = scenario(this);
   if (kind === 'missing') return;
   if (kind === 'changed question') {
     scout(item);
-    prepare(item);
+    await prepare(item);
     approve(item);
     const policy = load(item.policy);
     policy.scout_questions.history = 'Another host question.';
@@ -372,9 +372,16 @@ When('the Plan decision is {string}', function (this: World, kind: string) {
   json(item.decision, decision);
 });
 
-When('I materialize the Plan', function (this: World) {
+When('I materialize the Plan', async function (this: World) {
   const item = scenario(this);
-  item.result = launch(['materialize', item.define, item.proposal, item.policy, item.decision, item.folder]);
+  item.result = await launch([
+    'materialize',
+    item.define,
+    item.proposal,
+    item.policy,
+    item.decision,
+    item.folder,
+  ]);
   this.state['planFolder'] = item.folder;
   this.state['planManifest'] = item.preview?.manifest;
   this.state['planSources'] = {
@@ -482,7 +489,7 @@ Then('the Step folder contains the exact host scout question', function (this: W
   );
 });
 
-When('I call Plan with an invalid {string} invocation', function (this: World, mode: string) {
+When('I call Plan with an invalid {string} invocation', async function (this: World, mode: string) {
   const x = scenario(this);
   const args: Record<string, string[]> = {
     action: ['unknown', x.define, x.proposal, x.policy],
@@ -493,7 +500,7 @@ When('I call Plan with an invalid {string} invocation', function (this: World, m
     'unknown materialize': ['unknown', x.define, x.proposal, x.policy, x.decision, x.folder],
     materialize: ['materialize', x.define, x.proposal, x.policy, x.decision],
   };
-  x.result = launch(args[mode]!);
+  x.result = await launch(args[mode]!);
 });
 Then('Plan prints usage and publishes nothing', function (this: World) {
   const item = scenario(this);
@@ -517,7 +524,7 @@ Then('the Plan validation identifies the rejected coverage or question', functio
   }
 });
 
-When('I simulate a failed write of the approved Step policy', function (this: World) {
+When('I simulate a failed write of the approved Step policy', async function (this: World) {
   const item = scenario(this);
   const realWrite = fs.writeFileSync;
   const io = mock.method(
@@ -531,7 +538,7 @@ When('I simulate a failed write of the approved Step policy', function (this: Wo
   const mkdir = mock.method(fs, 'mkdirSync');
   syncBuiltinESMExports();
   try {
-    item.result = launch([
+    item.result = await launch([
       'materialize',
       item.define,
       item.proposal,

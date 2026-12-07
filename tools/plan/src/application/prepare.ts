@@ -99,6 +99,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs) {
     manifest,
     approval_sha256: sha256(JSON.stringify(manifest)),
     files,
+    approvalView: { data, policy: inputs.step, questions: inputs.questions },
     ...(receipt
       ? {
           independent_reviews: {

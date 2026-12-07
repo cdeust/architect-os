@@ -1,24 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import fs, {
-  closeSync,
+import {
   existsSync,
   lstatSync,
+  mkdirSync,
+  realpathSync,
   mkdtempSync,
-  openSync,
   readFileSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { mock } from 'node:test';
+import { dirname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
-import { runPlan } from '../../src/main.js';
-import { readLineFromFd } from '../../src/infrastructure/decision.js';
+import { runAdmit, runPlan } from '../../src/main.js';
+import { readApprovalLine } from '../../src/infrastructure/decision.js';
 
 interface World {
   state: Record<string, unknown>;
@@ -38,6 +37,8 @@ interface HumanPlanFixture {
   decision: string;
   folder: string;
   symlinkTarget?: string;
+  linkedParentTarget?: string;
+  visibleChange?: string;
   approvalSha256?: string;
   firstResult?: CommandResult;
   result?: CommandResult;
@@ -55,12 +56,19 @@ function getFixture(world: World): HumanPlanFixture {
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value));
 
-function invokePlan(args: readonly string[], readLine?: () => string | null): CommandResult {
+async function invokePlan(
+  args: readonly string[],
+  readLine?: () => string | null | Promise<string | null>,
+  stdin?: Readable & { isTTY?: boolean },
+  stdoutTTY?: boolean,
+): Promise<CommandResult> {
   let out = '';
   let err = '';
-  const code = runPlan({
+  const code = await runPlan({
     argv: [process.execPath, 'plan', ...args],
+    ...(stdin === undefined ? {} : { stdin }),
     stdout: {
+      ...(stdoutTTY === undefined ? {} : { isTTY: stdoutTTY }),
       write: (text) => {
         out += text;
       },
@@ -76,7 +84,7 @@ function invokePlan(args: readonly string[], readLine?: () => string | null): Co
 }
 
 function createBaseFixture(world: World): HumanPlanFixture {
-  const root = mkdtempSync(join(tmpdir(), 'aos-human-plan-'));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-human-plan-'));
   const item: HumanPlanFixture = {
     root,
     define: join(root, 'define.json'),
@@ -126,16 +134,16 @@ After<World>(function () {
   if (item) rmSync(item.root, { recursive: true, force: true });
 });
 
-Given('a minimal delivery Plan fixture', function (this: World) {
+Given('a minimal delivery Plan fixture', async function (this: World) {
   const item = createBaseFixture(this);
-  const prepared = invokePlan(['prepare', item.define, item.proposal, item.policy]);
+  const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
   assert.equal(prepared.code, 0, prepared.err);
   item.approvalSha256 = (JSON.parse(prepared.out) as { approval_sha256: string }).approval_sha256;
 });
 
 Given(
   'a delivery Plan fixture with tickets, checks, reviews, and independent planning review',
-  function (this: World) {
+  async function (this: World) {
     const item = createBaseFixture(this);
     const define = JSON.parse(readFileSync(item.define, 'utf8'));
     define.handoff.tickets = [
@@ -187,7 +195,7 @@ Given(
       scout_questions: {},
     });
 
-    const prepared = invokePlan(['prepare', item.define, item.proposal, item.policy]);
+    const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
     assert.equal(prepared.code, 0, prepared.err);
     item.approvalSha256 = (JSON.parse(prepared.out) as { approval_sha256: string }).approval_sha256;
   },
@@ -214,6 +222,13 @@ Given('the decision output path is {string}', function (this: World, target: str
     item.symlinkTarget = join(item.root, 'real-target.json');
     writeFileSync(item.symlinkTarget, 'keep-symlink-target');
     symlinkSync(item.symlinkTarget, item.decision);
+  } else if (target === 'linked parent') {
+    const directory = join(item.root, 'physical-parent');
+    const alias = join(item.root, 'linked-parent');
+    mkdirSync(directory);
+    symlinkSync(directory, alias, 'dir');
+    item.decision = join(alias, 'decision.json');
+    item.linkedParentTarget = join(directory, 'decision.json');
   } else if (target === 'absent parent') {
     item.decision = join(item.root, 'missing-dir', 'decision.json');
   } else {
@@ -221,18 +236,18 @@ Given('the decision output path is {string}', function (this: World, target: str
   }
 });
 
-When('I run plan summary once', function (this: World) {
+When('I run plan summary once', async function (this: World) {
   const item = getFixture(this);
-  item.result = invokePlan(['summary', item.define, item.proposal, item.policy]);
+  item.result = await invokePlan(['summary', item.define, item.proposal, item.policy]);
 });
 
-When('I run plan summary twice', function (this: World) {
+When('I run plan summary twice', async function (this: World) {
   const item = getFixture(this);
-  item.firstResult = invokePlan(['summary', item.define, item.proposal, item.policy]);
-  item.result = invokePlan(['summary', item.define, item.proposal, item.policy]);
+  item.firstResult = await invokePlan(['summary', item.define, item.proposal, item.policy]);
+  item.result = await invokePlan(['summary', item.define, item.proposal, item.policy]);
 });
 
-When('I invoke the human Plan command with invalid {string}', function (this: World, shape: string) {
+When('I invoke the human Plan command with invalid {string}', async function (this: World, shape: string) {
   const item = getFixture(this);
   const argvByShape: Record<string, readonly string[]> = {
     'summary-extra': ['summary', item.define, item.proposal, item.policy, 'extra'],
@@ -240,64 +255,52 @@ When('I invoke the human Plan command with invalid {string}', function (this: Wo
     'approve-extra': ['approve', item.define, item.proposal, item.policy, item.decision, 'extra'],
     'approve-empty': ['approve', item.define, item.proposal, item.policy, ''],
   };
-  item.result = invokePlan(argvByShape[shape]!);
+  item.result = await invokePlan(argvByShape[shape]!);
 });
 
-When('I run plan approve with confirmation {string}', function (this: World, reply: string) {
+When('I run plan approve with confirmation {string}', async function (this: World, reply: string) {
   const item = getFixture(this);
   const input = reply === '<EOF>' ? null : reply === '<whitespace>' ? '   \t  ' : reply;
-  item.result = invokePlan(['approve', item.define, item.proposal, item.policy, item.decision], () => input);
+  item.result = await invokePlan(
+    ['approve', item.define, item.proposal, item.policy, item.decision],
+    () => input,
+  );
 });
 
 When(
-  'I run plan approve using the default stdin descriptor with {string}',
-  function (this: World, raw: string) {
+  'I run plan approve using the terminal input stream with {string}',
+  async function (this: World, raw: string) {
     const item = getFixture(this);
     const decoded = raw.replace(/\\n/g, '\n');
-    const data = Buffer.from(decoded, 'utf8');
-    let offset = 0;
-    const realReadSync = fs.readSync;
-    const stub = mock.method(
-      fs,
-      'readSync',
-      (fd: number, buffer: NodeJS.ArrayBufferView, ...rest: unknown[]) => {
-        if (fd !== 0) return (realReadSync as (...args: unknown[]) => number)(fd, buffer, ...rest);
-        if (offset >= data.length) return 0;
-        (buffer as Buffer)[0] = data[offset++]!;
-        return 1;
-      },
+    item.result = await invokePlan(
+      ['approve', item.define, item.proposal, item.policy, item.decision],
+      undefined,
+      simulatedTerminal(decoded),
+      true,
     );
-    syncBuiltinESMExports();
-    try {
-      item.result = invokePlan(['approve', item.define, item.proposal, item.policy, item.decision]);
-    } finally {
-      stub.mock.restore();
-      syncBuiltinESMExports();
-    }
   },
 );
 
-When('I read a line from a descriptor containing {string}', function (this: World, raw: string) {
-  const root = mkdtempSync(join(tmpdir(), 'aos-fd-line-'));
-  const file = join(root, 'input.txt');
-  const content = raw.replace(/\\r/g, '\r').replace(/\\n/g, '\n');
-  writeFileSync(file, content, 'utf8');
-  const fd = openSync(file, 'r');
-  try {
-    const item: HumanPlanFixture = {
+function simulatedTerminal(raw: string, isTTY = true) {
+  return Object.assign(Readable.from([Buffer.from(raw, 'utf8')]), { isTTY });
+}
+
+When(
+  'I read a line from a simulated terminal containing {string}',
+  async function (this: World, raw: string) {
+    const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-fd-line-'));
+    const content = raw.replace(/\\r/g, '\r').replace(/\\n/g, '\n');
+    fixtures.set(this, {
       root,
       define: '',
       proposal: '',
       policy: '',
       decision: '',
       folder: '',
-      decodedLine: readLineFromFd(fd),
-    };
-    fixtures.set(this, item);
-  } finally {
-    closeSync(fd);
-  }
-});
+      decodedLine: await readApprovalLine(simulatedTerminal(content)),
+    });
+  },
+);
 
 Then('the decoded line is {string}', function (this: World, expected: string) {
   const item = getFixture(this);
@@ -314,80 +317,56 @@ Then('both summaries are identical and no Step folder exists', function (this: W
 
 Then('the summary renders all Plan sections without raw JSON', function (this: World) {
   const item = getFixture(this);
-  const expected = [
+  assert.equal(item.result?.code, 0, item.result?.err ?? '');
+  const output = item.result!.out;
+  const text = [
     '# Plan: delivery',
-    '',
-    '- Run: run_human_demo',
-    `- Approval fingerprint: ${item.approvalSha256!.slice(0, 12)}`,
-    '',
+    'Run:',
+    '    run_human_demo',
+    'Execution fingerprint (SHA-256): ' + item.approvalSha256,
     '## Objective',
-    '',
-    'Deliver human-readable plan validation.',
-    '',
+    '    Deliver human-readable plan validation.',
+    '## Verification',
+    '    Verify Markdown summary and sealed approval flow.',
+    '## Requirements',
+    '### FR-001',
+    '### NFR-002',
     '## Tickets',
-    '',
-    '| ID | Points | Depends on | Acceptance |',
-    '| --- | --- | --- | --- |',
     '| TICKET-001 | 3 | none | AC-001 |',
     '| TICKET-002 | 5 | TICKET-001 | AC-002 |',
-    '',
     '## Acceptance criteria (2)',
-    '',
-    '- AC-001: Show a scannable Markdown summary without raw JSON.',
-    '- AC-002: Write a sealed decision file only after explicit confirmation.',
-    '',
+    '### AC-001 (FR-001)',
+    '### AC-002 (NFR-002)',
     '## Execution policy',
-    '',
-    '- Build: claude-sonnet-5-5 (medium)',
-    '- Checks: lint, arch',
-    '- Independent reviews: correctness (claude-opus-5-5, medium), security (claude-opus-5-5, high)',
-    '',
+    '* 0: `"npm"`',
+    '* limitSeconds: 60',
+    '## Scout questions',
     '## Independent planning review',
-    '',
-    '- Define: claude-fable-5-2 -> claude-opus-5-5 (clear)',
-    '- Plan: claude-fable-5-2 -> claude-opus-5-5 (clear)',
-    '',
-  ].join('\n');
-  assert.equal(item.result?.out, expected);
-  assert.equal(item.result?.out.includes('```json'), false);
-  assert.equal(item.result?.out.includes('{'), false);
+    '- Define: anthropic / claude-fable-5-2 -> anthropic / claude-opus-5-5 (clear)',
+    '- Plan: anthropic / claude-fable-5-2 -> anthropic / claude-opus-5-5 (clear)',
+  ];
+  for (const line of text)
+    assert.ok(
+      output.split('\n').includes(line) || output.split('\n').some((value) => value.trimStart() === line),
+      line,
+    );
+  assert.equal(output.includes('```json'), false);
 });
 
 Then('the summary shows empty tickets, checks, reviews, and unreviewed provenance', function (this: World) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
   assert.equal(item.result?.err, '');
-  const expected = [
-    '# Plan: delivery',
-    '',
-    '- Run: run_human_demo',
-    `- Approval fingerprint: ${item.approvalSha256!.slice(0, 12)}`,
-    '',
-    '## Objective',
-    '',
-    'Deliver human-readable plan validation.',
-    '',
-    '## Tickets',
-    '',
-    'None',
-    '',
-    '## Acceptance criteria (2)',
-    '',
-    '- AC-001: Show a scannable Markdown summary without raw JSON.',
-    '- AC-002: Write a sealed decision file only after explicit confirmation.',
-    '',
-    '## Execution policy',
-    '',
-    '- Build: claude-sonnet-5-5 (medium)',
-    '- Checks: none',
-    '- Independent reviews: none',
-    '',
-    '## Independent planning review',
-    '',
+  for (const line of [
+    '## Tickets\n\nNone',
+    '* scouts: none',
+    '* checks: none',
+    '* reviews: none',
+    '## Scout questions\n\nNone',
     'None (unreviewed proposal)',
-    '',
-  ].join('\n');
-  assert.equal(item.result?.out, expected);
+  ]) {
+    assert.ok(item.result!.out.includes(line), line);
+  }
 });
 
 Then('the human Plan command refuses with {string}', function (this: World, error: string) {
@@ -405,27 +384,31 @@ Then('the human Plan command prints usage', function (this: World) {
   );
 });
 
-Then('plan approve succeeds and writes a valid sealed decision file', function (this: World) {
+Then('plan approve succeeds and writes a valid sealed decision file', async function (this: World) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
-  assert.equal(item.result?.err, '');
-  assert.ok(item.result?.out.includes('# Plan: delivery\n'));
-  assert.ok(item.result?.out.includes('\nApprove this plan? [approve/yes/y]: '));
-  assert.ok(item.result?.out.endsWith(`Approved (${item.approvalSha256!.slice(0, 12)}): ${item.decision}\n`));
+  assert.equal(
+    item.result?.err,
+    '\nType approve to approve this displayed Plan: Approved: decision saved.\n',
+  );
+  const summary = await invokePlan(['summary', item.define, item.proposal, item.policy]);
+  assert.equal(item.result?.out, summary.out);
+  assert.ok(item.result?.out.startsWith('# Plan: delivery\n'));
   assert.equal(existsSync(item.decision), true);
   assert.equal(statSync(item.decision).mode & 0o777, 0o600);
   const raw = readFileSync(item.decision, 'utf8');
   assert.ok(raw.endsWith('\n'));
   assert.deepEqual(JSON.parse(raw), {
-    version: 1,
+    version: 2,
     decision: 'approve',
     approval_sha256: item.approvalSha256,
+    document_sha256: sha256(summary.out),
   });
 });
 
-Then('plan materialize accepts the written decision file', function (this: World) {
+Then('plan materialize accepts the written decision file', async function (this: World) {
   const item = getFixture(this);
-  const materialized = invokePlan([
+  const materialized = await invokePlan([
     'materialize',
     item.define,
     item.proposal,
@@ -441,13 +424,10 @@ Then('plan materialize accepts the written decision file', function (this: World
 Then('plan approve refuses with {string} and writes no decision file', function (this: World, error: string) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 2);
-  assert.equal(item.result?.err, `architect-os plan: ${error}\n`);
-  if (error === 'PLAN_APPROVAL_DECLINED') {
-    assert.ok(item.result?.out.includes('Approve this plan? [approve/yes/y]: '));
-    assert.equal(item.result?.out.includes('Approved ('), false);
-  } else {
-    assert.equal(item.result?.out, '');
-  }
+  const shown = error === 'PLAN_APPROVAL_DECLINED' || error === 'PLAN_APPROVAL_INPUT_UNAVAILABLE';
+  const prompt = '\nType approve to approve this displayed Plan: ';
+  assert.equal(item.result?.err, (shown ? prompt : '') + `architect-os plan: ${error}\n`);
+  assert.equal(item.result!.out.startsWith('# Plan: delivery'), shown);
   assert.equal(existsSync(item.decision), false);
 });
 
@@ -456,8 +436,14 @@ Then(
   function (this: World, error: string) {
     const item = getFixture(this);
     assert.equal(item.result?.code, 2);
-    assert.equal(item.result?.err, `architect-os plan: ${error}\n`);
-    if (item.symlinkTarget) {
+    assert.equal(
+      item.result?.err,
+      `\nType approve to approve this displayed Plan: architect-os plan: ${error}\n`,
+    );
+    if (item.linkedParentTarget) {
+      assert.equal(lstatSync(dirname(item.decision)).isSymbolicLink(), true);
+      assert.equal(existsSync(item.linkedParentTarget), false);
+    } else if (item.symlinkTarget) {
       assert.equal(lstatSync(item.decision).isSymbolicLink(), true);
       assert.equal(readFileSync(item.symlinkTarget, 'utf8'), 'keep-symlink-target');
     } else if (existsSync(item.decision)) {
@@ -465,3 +451,139 @@ Then(
     }
   },
 );
+
+When(
+  'I compare the human Plan before and after changing {string}',
+  async function (this: World, field: string) {
+    const item = getFixture(this);
+    // A plain proposal lets this scenario mutate data without editing a reviewed receipt.
+    const proposal = JSON.parse(readFileSync(item.proposal, 'utf8')).reviewed_plan.proposal;
+    const define = JSON.parse(readFileSync(item.define, 'utf8'));
+    const policy = JSON.parse(readFileSync(item.policy, 'utf8'));
+    policy.step.scouts = [{ name: 'scope', model: 'example-model', effort: 'low', limitSeconds: 10 }];
+    policy.scout_questions.scope = 'Initial scope question.';
+    writeJson(item.proposal, proposal);
+    writeJson(item.policy, policy);
+    item.firstResult = await invokePlan(['summary', item.define, item.proposal, item.policy]);
+    if (field === 'verification') {
+      proposal.verification = 'Watch for a report in a new browser.';
+      item.visibleChange = '    ' + proposal.verification;
+    } else if (field === 'requirement') {
+      define.handoff.requirements[0].text = 'Retain the review on file.';
+      item.visibleChange = '    ' + define.handoff.requirements[0].text;
+    } else if (field === 'criterion links') {
+      define.handoff.acceptance[0].requirement_ids.push('NFR-002');
+      item.visibleChange = '### AC-001 (FR-001, NFR-002)';
+    } else if (field === 'check argv') {
+      policy.step.checks[0].command = ['npm', 'run', 'inspect documentation'];
+      item.visibleChange = '* 2: `"inspect documentation"`';
+    } else if (field === 'budget') {
+      policy.step.build.limitSeconds = 17;
+      item.visibleChange = '* limitSeconds: 17';
+    } else if (field === 'scout question') {
+      policy.scout_questions.scope = 'Which docs should the new user follow?';
+      item.visibleChange = '    ' + policy.scout_questions.scope;
+    } else if (field === 'plan prose') {
+      proposal.objective = 'First paragraph.\n\n# Notes\nNext\tline.';
+      item.visibleChange = '    # Notes\n    Next\\u{9}line.';
+    } else {
+      assert.fail(field);
+    }
+    writeJson(item.define, define);
+    writeJson(item.proposal, proposal);
+    writeJson(item.policy, policy);
+    item.result = await invokePlan(['summary', item.define, item.proposal, item.policy]);
+  },
+);
+
+Then('the changed field appears in the new human Plan', function (this: World) {
+  const item = getFixture(this);
+  assert.equal(item.firstResult?.code, 0, item.firstResult?.err ?? '');
+  assert.equal(item.result?.code, 0, item.result?.err ?? '');
+  assert.ok(!item.firstResult!.out.includes(item.visibleChange!));
+  assert.ok(item.result!.out.includes(item.visibleChange!), item.result!.out);
+});
+
+When('I approve and then change the {string}', async function (this: World, field: string) {
+  const item = getFixture(this);
+  const approved = await invokePlan(
+    ['approve', item.define, item.proposal, item.policy, item.decision],
+    () => 'approve',
+  );
+  assert.equal(approved.code, 0, approved.err);
+  const decision = JSON.parse(readFileSync(item.decision, 'utf8'));
+  if (field === 'document digest') decision.document_sha256 = sha256('not the displayed Markdown');
+  else if (field === 'manifest digest') decision.approval_sha256 = sha256('not the execution manifest');
+  else if (field === 'missing digest') delete decision.document_sha256;
+  else if (field === 'input') {
+    const policy = JSON.parse(readFileSync(item.policy, 'utf8'));
+    policy.step.build.limitSeconds = 900;
+    writeJson(item.policy, policy);
+  } else assert.fail(field);
+  writeJson(item.decision, decision);
+});
+
+Then('materialize and admission refuse the changed approval and write nothing', async function (this: World) {
+  const item = getFixture(this);
+  const rejected = await invokePlan([
+    'materialize',
+    item.define,
+    item.proposal,
+    item.policy,
+    item.decision,
+    item.folder,
+  ]);
+  assert.deepEqual(rejected, { code: 2, out: '', err: 'architect-os plan: PLAN_NOT_APPROVED\n' });
+  assert.equal(existsSync(item.folder), false);
+  let stderr = '';
+  const code = runAdmit({
+    argv: [
+      process.execPath,
+      'admit',
+      'proof',
+      item.define,
+      item.proposal,
+      item.policy,
+      item.decision,
+      item.folder,
+      item.root,
+      'target.json',
+    ],
+    stdout: { write: assert.fail },
+    stderr: {
+      write: (text) => {
+        stderr += text;
+      },
+    },
+  });
+  assert.equal(code, 2);
+  assert.equal(stderr, 'architect-os admit: ADMIT_NOT_APPROVED\n');
+});
+
+When('I attempt operator approval with {string}', async function (this: World, source: string) {
+  const item = getFixture(this);
+  const args = ['approve', item.define, item.proposal, item.policy, item.decision];
+  switch (source) {
+    case 'redirected input':
+      item.result = await invokePlan(args, undefined, simulatedTerminal('approve\n', false), true);
+      return;
+    case 'redirected output':
+      item.result = await invokePlan(args, undefined, simulatedTerminal('approve\n'), false);
+      return;
+    case 'read failure':
+      item.result = await invokePlan(args, () => {
+        throw new Error('test input unavailable');
+      });
+      return;
+    case 'line too long':
+      item.result = await invokePlan(
+        args,
+        undefined,
+        simulatedTerminal('approve' + ' '.repeat(64) + '\n'),
+        true,
+      );
+      return;
+    default:
+      assert.fail(source);
+  }
+});

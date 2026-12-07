@@ -30,15 +30,24 @@ export function parsePlanPolicy(raw: unknown) {
     .parse(raw);
 }
 
-export function parsePlanApproval(raw: unknown) {
-  return z
-    .strictObject({
+export function planApprovalReceiptSchema() {
+  const digest = z.string().regex(/^[a-f0-9]{64}$/);
+  return z.discriminatedUnion('version', [
+    z.strictObject({
       version: z.literal(1),
       decision: z.literal('approve'),
-      approval_sha256: z.string(),
-    })
-    .parse(raw);
+      approval_sha256: digest,
+    }),
+    z.strictObject({
+      version: z.literal(2),
+      decision: z.literal('approve'),
+      approval_sha256: digest,
+      document_sha256: digest,
+    }),
+  ]);
 }
+
+export type PlanApprovalReceipt = z.infer<ReturnType<typeof planApprovalReceiptSchema>>;
 
 /** ai-architect-mcp-spec packages/orchestration/src/verified-plan.ts, verified_plan_v1. */
 export function parseVerifiedPlanReply(content: readonly unknown[]) {

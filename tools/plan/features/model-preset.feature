@@ -8,6 +8,7 @@ Feature: Configurable Anthropic default model preset
     Given a custom model preset override file
     When I load the model preset from the override path
     Then the loaded model preset matches the custom override
+    And the Anthropic preset accepts the full supported effort range
 
   Scenario Outline: malformed or missing model presets are rejected
     Given a broken model preset "<defect>"
@@ -23,6 +24,9 @@ Feature: Configurable Anthropic default model preset
       | wrong version       |
       | extra field         |
       | invalid provider    |
-      | invalid model id    |
+      | wrong id prefix     |
+      | wrong id suffix     |
+      | google execution    |
+      | other provider review |
       | invalid effort      |
       | same planning model |

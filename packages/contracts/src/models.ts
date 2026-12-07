@@ -1,19 +1,20 @@
 import { z } from 'zod';
+import { specRoute } from './spec-pipeline.js';
 
-const modelIdSchema = () => z.string().regex(/^[a-z0-9][a-z0-9._:-]*$/);
-const providerSchema = () => z.enum(['anthropic', 'openai', 'google']);
+// An Anthropic preset is data for the existing Claude roles, not a provider router.
+const providerSchema = () => z.literal('anthropic');
 const effortSchema = () => z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
 const planningRoleSchema = () =>
   z.strictObject({
     provider: providerSchema(),
-    model: modelIdSchema(),
+    model: specRoute.shape.model,
   });
 
 const executionRoleSchema = () =>
   z.strictObject({
     provider: providerSchema(),
-    model: modelIdSchema(),
+    model: specRoute.shape.model,
     effort: effortSchema(),
   });
 

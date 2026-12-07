@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { After, Given, Then, When } from '@cucumber/cucumber';
-import type { ModelPreset } from '@architect-os/contracts';
+import { parseModelPreset, type ModelPreset } from '@architect-os/contracts';
 import { defaultModelPresetPath, loadModelPreset } from '../../src/infrastructure/model-preset.js';
 
 interface World {
@@ -66,11 +66,11 @@ Given('a custom model preset override file', function (this: World) {
     JSON.stringify({
       version: 1,
       planning: {
-        drafter: { provider: 'openai', model: 'gpt-6.2-astra' },
-        reviewer: { provider: 'google', model: 'gemini-3.5-pro' },
+        drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
       },
       execution: {
-        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'high' },
+        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
         build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
         review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
       },
@@ -88,11 +88,11 @@ Then('the loaded model preset matches the custom override', function (this: Worl
   assert.deepEqual(item.loaded, {
     version: 1,
     planning: {
-      drafter: { provider: 'openai', model: 'gpt-6.2-astra' },
-      reviewer: { provider: 'google', model: 'gemini-3.5-pro' },
+      drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+      reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
     },
     execution: {
-      build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'high' },
+      build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
       build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
       review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
     },
@@ -124,10 +124,19 @@ Given('a broken model preset {string}', function (this: World, defect: string) {
       copy.extra = true;
       break;
     case 'invalid provider':
-      copy.planning.drafter.provider = 'unknown';
+      copy.planning.drafter.provider = 'openai';
       break;
-    case 'invalid model id':
-      copy.execution.build.model = 'Bad Model!';
+    case 'wrong id prefix':
+      copy.execution.build.model = '_model';
+      break;
+    case 'wrong id suffix':
+      copy.execution.build.model = 'model!';
+      break;
+    case 'google execution':
+      copy.execution.build.provider = 'google';
+      break;
+    case 'other provider review':
+      copy.execution.review.provider = 'openai';
       break;
     case 'invalid effort':
       copy.execution.review.effort = 'ultra';
@@ -153,4 +162,16 @@ When('I attempt to load that model preset', function (this: World) {
 Then('loading the model preset fails', function (this: World) {
   const item = getPresetFixture(this);
   assert.ok(item.error instanceof Error);
+});
+
+Then('the Anthropic preset accepts the full supported effort range', function () {
+  const valid = loadModelPreset();
+  const expected = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+  for (const effort of expected) {
+    const candidate = {
+      ...valid,
+      execution: { ...valid.execution, build: { ...valid.execution.build, effort } },
+    };
+    assert.deepEqual(parseModelPreset(candidate), candidate);
+  }
 });

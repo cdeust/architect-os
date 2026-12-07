@@ -1,95 +1,126 @@
+import { createHash } from 'node:crypto';
+import { planApprovalReceiptSchema } from '@architect-os/contracts';
 import type { preparePlan } from './prepare.js';
 
-export type PreparedPlan = ReturnType<typeof preparePlan>;
+type PreparedPlan = ReturnType<typeof preparePlan>;
 
-interface BriefData {
-  readonly objective: string;
-  readonly acceptance_ids: readonly string[];
-  readonly acceptance: readonly { readonly id: string; readonly text: string }[];
-  readonly tickets?: readonly {
-    readonly id: string;
-    readonly story_points: number;
-    readonly depends_on: readonly string[];
-    readonly acceptance_ids: readonly string[];
-  }[];
+const sha256 = (document: string) => createHash('sha256').update(document).digest('hex');
+
+/** Plain text for a terminal, not terminal instructions. Keep only the LF that forms the displayed lines. */
+function displayText(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (character) =>
+    character === '\n' ? character : '\\u{' + character.codePointAt(0)!.toString(16) + '}',
+  );
 }
 
-interface StepPolicyData {
-  readonly build: { readonly model: string; readonly effort: string };
-  readonly checks: readonly { readonly name: string }[];
-  readonly reviews: readonly { readonly name: string; readonly model: string; readonly effort: string }[];
+/** Indent input text, so Markdown syntax in it is shown as data, not interpreted as document structure. */
+function literalBlock(text: string): string {
+  return displayText(text)
+    .split('\n')
+    .map((line) => '    ' + line)
+    .join('\n');
+}
+
+/** Preserve every policy field including argv boundaries, not only the names chosen for displays. */
+function policyLines(value: object, indent: string): string[] {
+  return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {
+    const label = indent + '* ' + key + ':';
+    if (typeof child === 'object' && child !== null) {
+      const nested = policyLines(child, indent + '  ');
+      return nested.length ? [label, ...nested] : [label + ' none'];
+    }
+    const shown =
+      typeof child === 'string'
+        ? '`' + JSON.stringify(displayText(child)).replace(/\x60/g, '\\u0060') + '`'
+        : String(child);
+    return [label + ' ' + shown];
+  });
 }
 
 export function isApprovalConfirmation(input: string | null): boolean {
-  if (input === null) return false;
-  const normalized = input.trim().toLowerCase();
-  return normalized === 'approve' || normalized === 'yes' || normalized === 'y';
+  return input?.trim().toLowerCase() === 'approve';
 }
 
+/** The one versioned human document shared by preview, confirmation and verification. */
 export function renderPlanSummary(prepared: PreparedPlan): string {
-  const brief = prepared.files['brief.md'];
-  const data = JSON.parse(
-    brief.slice(brief.indexOf('```json\n') + 8, brief.lastIndexOf('\n```')),
-  ) as BriefData;
-  const step = JSON.parse(prepared.files['step.json']) as StepPolicyData;
-  const acceptanceById = new Map(data.acceptance.map(({ id, text }) => [id, text]));
-
-  const lines: string[] = [
-    `# Plan: ${prepared.manifest.step}`,
+  const { data, policy, questions } = prepared.approvalView;
+  const criteria = new Map(data.acceptance.map((entry) => [entry.id, entry]));
+  const lines = [
+    '# Plan: ' + prepared.manifest.step,
     '',
-    `- Run: ${prepared.manifest.run_id}`,
-    `- Approval fingerprint: ${prepared.approval_sha256.slice(0, 12)}`,
+    'Run:',
+    '',
+    literalBlock(prepared.manifest.run_id),
+    '',
+    'Execution fingerprint (SHA-256): ' + prepared.approval_sha256,
     '',
     '## Objective',
     '',
-    data.objective,
+    literalBlock(data.objective),
     '',
-    '## Tickets',
+    '## Verification',
+    '',
+    literalBlock(data.verification),
+    '',
+    '## Requirements',
     '',
   ];
+  for (const requirement of data.requirements) {
+    lines.push('### ' + requirement.id, '', literalBlock(requirement.text), '');
+  }
 
+  lines.push('## Tickets', '');
   if (data.tickets) {
     lines.push('| ID | Points | Depends on | Acceptance |', '| --- | --- | --- | --- |');
     for (const ticket of data.tickets) {
       const deps = ticket.depends_on.length > 0 ? ticket.depends_on.join(', ') : 'none';
-      lines.push(`| ${ticket.id} | ${ticket.story_points} | ${deps} | ${ticket.acceptance_ids.join(', ')} |`);
+      lines.push(
+        '| ' + [ticket.id, ticket.story_points, deps, ticket.acceptance_ids.join(', ')].join(' | ') + ' |',
+      );
     }
   } else {
     lines.push('None');
   }
-
-  lines.push('', `## Acceptance criteria (${data.acceptance_ids.length})`, '');
+  lines.push('', '## Acceptance criteria (' + data.acceptance_ids.length + ')', '');
   for (const id of data.acceptance_ids) {
-    lines.push(`- ${id}: ${acceptanceById.get(id)}`);
+    // preparePlan proves the exact coverage and uniqueness of the same handoff.
+    const { text, requirement_ids } = criteria.get(id)!;
+    lines.push('### ' + id + ' (' + requirement_ids.join(', ') + ')', '', literalBlock(text), '');
   }
 
-  const checks = step.checks.length > 0 ? step.checks.map(({ name }) => name).join(', ') : 'none';
-  const reviews =
-    step.reviews.length > 0
-      ? step.reviews.map(({ name, model, effort }) => `${name} (${model}, ${effort})`).join(', ')
-      : 'none';
+  lines.push('## Execution policy', '', ...policyLines(policy, ''), '', '## Scout questions', '');
+  for (const [file, text] of Object.entries(questions)) {
+    lines.push('### ' + file, '', literalBlock(text), '');
+  }
+  if (Object.keys(questions).length === 0) lines.push('None', '');
 
-  lines.push(
-    '',
-    '## Execution policy',
-    '',
-    `- Build: ${step.build.model} (${step.build.effort})`,
-    `- Checks: ${checks}`,
-    `- Independent reviews: ${reviews}`,
-    '',
-    '## Independent planning review',
-    '',
-  );
-
+  lines.push('## Independent planning review', '');
   if (prepared.independent_reviews) {
     const { define, plan } = prepared.independent_reviews;
+    const route = ({ provider, model }: typeof define.drafter) => provider + ' / ' + model;
     lines.push(
-      `- Define: ${define.drafter.model} -> ${define.reviewer.model} (${define.status})`,
-      `- Plan: ${plan.drafter.model} -> ${plan.reviewer.model} (${plan.status})`,
+      '- Define: ' + route(define.drafter) + ' -> ' + route(define.reviewer) + ' (' + define.status + ')',
+      '- Plan: ' + route(plan.drafter) + ' -> ' + route(plan.reviewer) + ' (' + plan.status + ')',
     );
   } else {
     lines.push('None (unreviewed proposal)');
   }
+  return lines.join('\n') + '\n';
+}
 
-  return `${lines.join('\n')}\n`;
+export function recordPlanApproval(prepared: PreparedPlan, displayed: string) {
+  return {
+    version: 2,
+    decision: 'approve',
+    approval_sha256: prepared.approval_sha256,
+    document_sha256: sha256(displayed),
+  } as const;
+}
+
+export function verifiedPlanApproval(prepared: PreparedPlan, raw: unknown) {
+  const decision = planApprovalReceiptSchema().parse(raw);
+  if (decision.approval_sha256 !== prepared.approval_sha256) return undefined;
+  if (decision.version === 2 && decision.document_sha256 !== sha256(renderPlanSummary(prepared)))
+    return undefined;
+  return decision;
 }

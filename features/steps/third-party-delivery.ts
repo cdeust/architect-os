@@ -96,11 +96,15 @@ function makeTemp(world: ArchitectWorld, prefix: string): string {
   return dir;
 }
 
-async function callPlan(argv: readonly string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+async function callPlan(
+  argv: readonly string[],
+  readLine?: () => string,
+): Promise<{ code: number; stdout: string; stderr: string }> {
   let stdout = '';
   let stderr = '';
   const code = await runPlan({
     argv: [process.execPath, 'plan', ...argv],
+    ...(readLine ? { readLine } : {}),
     stdout: { write: (s: string) => (stdout += s) },
     stderr: { write: (s: string) => (stderr += s) },
   });
@@ -189,10 +193,17 @@ When(
     const preview = JSON.parse(prepared.stdout) as { approval_sha256: string };
 
     const decisionPath = join(root, 'decision.json');
-    writeFileSync(
-      decisionPath,
-      `${JSON.stringify({ version: 1, decision: 'approve', approval_sha256: preview.approval_sha256 }, null, 2)}\n`,
+    const approved = await callPlan(
+      ['approve', definePath, reviewedPlanPath, policyPath, decisionPath],
+      () => 'approve',
     );
+    assert.equal(approved.code, 0, approved.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(decisionPath, 'utf8')), {
+      version: 2,
+      decision: 'approve',
+      approval_sha256: preview.approval_sha256,
+      document_sha256: sha256Text(approved.stdout),
+    });
 
     const intakeParent = join(root, 'intake');
     mkdirSync(intakeParent, { recursive: true });
@@ -360,6 +371,8 @@ When('the operator admits the materialized Plan for the third-party target', fun
   );
   assert.equal(admitCode, 0, admitStderr);
   const issued = JSON.parse(admitStdout) as { path: string; approved_sha256: string };
+  const receipt = JSON.parse(readFileSync(issued.path, 'utf8'));
+  assert.deepEqual(receipt.payload.approval, JSON.parse(readFileSync(s.decisionPath, 'utf8')));
   s.receiptPath = issued.path;
   s.approvedSha256 = issued.approved_sha256;
 });

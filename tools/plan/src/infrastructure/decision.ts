@@ -1,19 +1,28 @@
-import { readSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { realpathSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
+import type { recordPlanApproval } from '../application/summary.js';
 
-export function readLineFromFd(fd: number): string | null {
-  const bytes: number[] = [];
-  const buf = Buffer.alloc(1);
-  while (readSync(fd, buf, 0, 1, null) > 0) {
-    if (buf[0] === 0x0a) break;
-    bytes.push(buf[0]!);
-  }
-  return bytes.length === 0 ? null : Buffer.from(bytes).toString('utf8').replace(/\r$/, '');
+export function readApprovalLine(input: Readable): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const lines = createInterface({ input, terminal: false, crlfDelay: Infinity });
+    lines.once('line', (line) => {
+      resolve(Buffer.byteLength(line) <= 64 ? line : null);
+      lines.close();
+    });
+    lines.once('close', () => resolve(null));
+    lines.once('error', (error) => {
+      reject(error);
+      lines.close();
+    });
+  });
 }
 
-export function writeDecisionFile(decisionPath: string, approvalSha256: string): void {
-  const parent = realpathSync(dirname(decisionPath));
-  const target = join(parent, basename(decisionPath));
-  const record = { version: 1, decision: 'approve', approval_sha256: approvalSha256 };
-  writeFileSync(target, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+export function writeDecisionFile(decisionPath: string, record: ReturnType<typeof recordPlanApproval>): void {
+  const target = resolve(decisionPath);
+  const parent = dirname(target);
+  // A trusted, stable physical directory is required. wx also refuses an existing leaf (including a symlink).
+  if (realpathSync.native(dirname(decisionPath)) !== parent) throw new Error();
+  writeFileSync(target, JSON.stringify(record, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 }

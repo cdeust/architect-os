@@ -267,7 +267,7 @@ Given(
     });
     const plan: issuer.ApprovedPlan = {
       manifest,
-      approval_sha256: hash(JSON.stringify(manifest)),
+      approval: { version: 1, decision: 'approve', approval_sha256: hash(JSON.stringify(manifest)) },
       define: { sha256: define, review: review('define-author', 'define-reviewer') },
       plan: {
         sha256: manifest.source_sha256.proposal,

@@ -43,9 +43,7 @@ Feature: Human-readable Plan summary and interactive approval
     Examples:
       | reply      |
       | approve    |
-      | yes        |
-      | y          |
-      |   YES      |
+      |   APPROVE  |
       | Approve    |
 
   Scenario Outline: plan approve refuses non-affirmative input without writing a decision file
@@ -56,6 +54,8 @@ Feature: Human-readable Plan summary and interactive approval
     Examples:
       | reply          |
       | no             |
+      | yes            |
+      | y              |
       |                |
       | <whitespace>   |
       | approve please |
@@ -71,6 +71,7 @@ Feature: Human-readable Plan summary and interactive approval
       | target         |
       | existing file  |
       | symlink        |
+      | linked parent  |
       | absent parent  |
 
   Scenario Outline: plan approve refuses invalid inputs without prompting or writing
@@ -86,11 +87,11 @@ Feature: Human-readable Plan summary and interactive approval
 
   Scenario: plan approve reads from stdin descriptor when no reader is injected
     Given a minimal delivery Plan fixture
-    When I run plan approve using the default stdin descriptor with "yes\n"
+    When I run plan approve using the terminal input stream with "approve\n"
     Then plan approve succeeds and writes a valid sealed decision file
 
   Scenario Outline: readLineFromFd decodes lines and EOF cleanly
-    When I read a line from a descriptor containing "<raw>"
+    When I read a line from a simulated terminal containing "<raw>"
     Then the decoded line is "<expected>"
 
     Examples:
@@ -98,5 +99,44 @@ Feature: Human-readable Plan summary and interactive approval
       | approve\n    | approve  |
       | yes\r\n      | yes      |
       | y            | y        |
-      | \n           | <null>   |
+      | \n           |          |
       |              | <null>   |
+
+  Scenario Outline: every significant approved input is visible in the Markdown
+    Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
+    When I compare the human Plan before and after changing "<field>"
+    Then the changed field appears in the new human Plan
+
+    Examples:
+      | field                |
+      | verification         |
+      | requirement          |
+      | criterion links      |
+      | check argv           |
+      | budget               |
+      | scout question       |
+      | plan prose           |
+
+  Scenario Outline: processing an approval refuses evidence drift
+    Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
+    When I approve and then change the "<field>"
+    Then materialize and admission refuse the changed approval and write nothing
+
+    Examples:
+      | field             |
+      | document digest   |
+      | manifest digest   |
+      | missing digest    |
+      | input             |
+
+  Scenario Outline: Plan approval fails closed if the terminal cannot ask the operator
+    Given a minimal delivery Plan fixture
+    When I attempt operator approval with "<source>"
+    Then plan approve refuses with "<reason>" and writes no decision file
+
+    Examples:
+      | source              | reason                          |
+      | redirected input    | PLAN_APPROVAL_TERMINAL_REQUIRED |
+      | redirected output   | PLAN_APPROVAL_TERMINAL_REQUIRED |
+      | read failure        | PLAN_APPROVAL_INPUT_UNAVAILABLE |
+      | line too long       | PLAN_APPROVAL_DECLINED           |
