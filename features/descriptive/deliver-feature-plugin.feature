@@ -129,6 +129,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | step-wrong-record             | STEP_SUMMARY_UNREADABLE      |
       | step-wrong-commit             | STEP_SUMMARY_UNREADABLE      |
       | step-number-commit            | STEP_SUMMARY_UNREADABLE      |
+      | step-array-commit             | STEP_SUMMARY_UNREADABLE      |
       | step-json-null                | STEP_SUMMARY_UNREADABLE      |
       | step-commit-long-prefix       | STEP_SUMMARY_UNREADABLE      |
       | step-commit-long-suffix       | STEP_SUMMARY_UNREADABLE      |

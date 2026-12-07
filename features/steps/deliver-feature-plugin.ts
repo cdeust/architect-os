@@ -234,6 +234,7 @@ if (scriptName === 'step') {
     outcome: mode === 'step-unexpected' ? 'unknown' : mode === 'step-refused-but-zero' ? 'refused' : 'passed',
     record: mode === 'step-wrong-record' ? 'steps/other/record.json' : recordRel,
     commit: mode === 'step-wrong-commit' ? 'present' : mode === 'step-number-commit' ? 42 :
+      mode === 'step-array-commit' ? ['a'.repeat(40)] :
       mode === 'step-commit-long-prefix' ? 'x' + '2'.repeat(40) :
       mode === 'step-commit-long-suffix' ? '2'.repeat(40) + 'x' : '2'.repeat(40),
     costUsd: mode === 'step-zero' ? 0 : mode === 'step-unknown-cost' ? null : mode === 'step-negative-cost' ? -1 : 0.34,

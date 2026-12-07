@@ -157,7 +157,7 @@ function handleRequest(flags, booleans) {
       feature_description: feature,
       plan_step: step,
       prd_context: prdContext,
-      ...(requestSize !== undefined ? { request_size: requestSize } : {}),
+      request_size: requestSize,
       session_limit_seconds: sessionLimit,
       verdict_cap: verdictCap,
       drafter: authority,
