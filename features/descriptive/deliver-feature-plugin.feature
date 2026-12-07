@@ -1,0 +1,83 @@
+Feature: Human-piloted deliver-feature plugin skill and unified architect-os-deliver tool
+  Internal host primitives (plan:spec, plan prepare/materialize, admit proof, admit, admit next,
+  step, step:next, deliver, specimens.json, decision.json, ARCHITECT_OS_STEP_EVIDENCE) stay hidden
+  behind the plugins/architect-os/ deliver-feature skill and architect-os-deliver executable.
+
+  Scenario: deliver-feature skill exists with valid frontmatter and human-first contract
+    Given the committed plugin skill "plugins/architect-os/skills/deliver-feature/SKILL.md"
+    Then the plugin skill has valid frontmatter named "deliver-feature" with manual invocation
+    And the plugin skill enforces the human-first delivery contract
+
+  Scenario: a broken copy of deliver-feature skill frontmatter is rejected
+    Then a plugin skill copy with missing manual invocation or unknown frontmatter field is rejected
+
+  Scenario: architect-os-deliver refuses a relative launcher path
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with a relative launcher path
+    Then the deliver tool exits with code 2 and stderr containing "must be absolute"
+
+  Scenario: architect-os-deliver refuses a symlinked aos launcher
+    Given a stubbed Architect OS deliver workspace with a symlinked aos launcher
+    When architect-os-deliver runs "plan-summary" against the symlinked launcher
+    Then the deliver tool exits with code 2 and stderr containing "symbolic links are not accepted"
+
+  Scenario: architect-os-deliver request uses default Anthropic model preset and operator-pinned bundle SHA-256
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with default models
+    Then the deliver tool exits with code 0
+    And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
+    And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
+
+  Scenario: architect-os-deliver request refuses when --bundle-sha256 is omitted
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" without "--bundle-sha256"
+    Then the deliver tool exits with code 2 and stderr containing "BUNDLE_SHA256_REQUIRED"
+
+  Scenario: architect-os-deliver request with --fast selects claude-haiku-5-5 for build
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with "--fast"
+    Then the deliver tool exits with code 0
+    And the generated policy JSON uses build model "claude-haiku-5-5" and review model "claude-opus-5-5"
+
+  Scenario: architect-os-deliver request supports --model-preset override and refuses invalid presets
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with a non-Anthropic model preset
+    Then the deliver tool exits with code 2 and stderr containing "MODEL_PRESET_INVALID"
+
+  Scenario: architect-os-deliver plan subcommands delegate cleanly to host primitives
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs the planning and delivery wrappers
+    Then every planning and delivery wrapper delegates to the launcher with the expected arguments
+
+  Scenario: architect-os-deliver admit runs admit proof then admit in one call
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "admit"
+    Then the deliver tool exits with code 0
+    And the admit command ran proof before issuing the receipt
+
+  Scenario: architect-os-deliver admit propagates refusal when proof fails
+    Given a stubbed Architect OS deliver workspace where "admit proof" refuses with "ADMIT_SPECIMENS_DISAGREE"
+    When architect-os-deliver runs "admit"
+    Then the deliver tool exits with code 2 and stderr containing "ADMIT_SPECIMENS_DISAGREE"
+
+  Scenario: architect-os-deliver run-step automatically relaunches via step:next and admit next on refusal
+    Given a stubbed Architect OS deliver workspace where pass 1 is refused and pass 2 passes
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 0
+    And the run-step output reports status "passed" after 2 passes with automatic relaunch
+
+  Scenario: architect-os-deliver run-step escalates cleanly when host passes are exhausted
+    Given a stubbed Architect OS deliver workspace where step:next refuses with "STEP_NEXT_PASSES_EXHAUSTED"
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 1
+    And the run-step output reports status "exhausted" with reason "STEP_NEXT_PASSES_EXHAUSTED"
+
+  Scenario: architect-os-deliver run-step refuses unsafe kept.run path traversal in record.json
+    Given a stubbed Architect OS deliver workspace where record.json carries a traversal kept.run
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 2 and stderr containing "STEP_RETAINED_RUN_INVALID"
+
+  Scenario: architect-os-deliver run-step propagates host refusal without retrying
+    Given a stubbed Architect OS deliver workspace where step refuses with code 2
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 2 and stderr containing "STEP_ADMISSION_INVALID"

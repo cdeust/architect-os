@@ -45,7 +45,7 @@
     "format:check": "node scripts/require-run.mjs && prettier --check .",
     "pretest": "node scripts/require-run.mjs && tsc -b",
     "test": "node scripts/require-run.mjs && cucumber-js",
-    "arch": "node scripts/require-run.mjs && depcruise --config .dependency-cruiser.cjs packages data gateway services modules tools",
+    "arch": "node scripts/require-run.mjs && depcruise --config .dependency-cruiser.cjs packages data gateway services modules tools plugins",
     "lint": "node scripts/require-run.mjs && npm run format:check --silent && npm run typecheck --silent",
     "check": "node scripts/require-run.mjs && npm test",
     "gate": "node scripts/require-run.mjs && sh tools/test-gate/gate.sh",

@@ -1,7 +1,7 @@
 {
   "name": "architect-os",
   "version": "0.1.0",
-  "description": "Verify a local Architect OS installation and prepare a reviewable Step preview.",
+  "description": "Verify a local Architect OS installation, preview Plans, and deliver features to audited pull requests.",
   "author": { "name": "ai-architect.tools" },
   "repository": "https://github.com/cdeust/architect-os",
   "license": "MIT"

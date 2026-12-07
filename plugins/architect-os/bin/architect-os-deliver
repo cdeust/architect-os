@@ -1,0 +1,6 @@
+#!/bin/sh
+# Human-piloted Architect OS delivery entry point.
+# Never select or execute a launcher from the current project.
+set -eu
+script_dir=$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd -P)
+exec node -- "$script_dir/../lib/deliver.mjs" "$@"
