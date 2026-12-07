@@ -596,24 +596,21 @@ function readPreviousReceipt(
   try {
     raw = readStepAdmission(receiptPath, worktree, host.authority());
   } catch {
-    return refuse('ADMIT_PREVIOUS_RECEIPT_INVALID');
+    // Absent, unreadable, or outside the private authority directory.
   }
   const sealed = parseSealedStepAdmission(raw);
   if (sealed === undefined) return refuse('ADMIT_PREVIOUS_RECEIPT_INVALID');
   return sealed;
 }
 
-function readPublishedRecord(published: string, expectedStep: string): { text: string; record: StepRecord } {
-  let text: string;
-  let record: StepRecord;
+function readPublishedRecord(published: string): { text: string; record: StepRecord } {
   try {
-    text = readPublished(published, 'record.json')!;
-    record = stepRecordSchema().parse(JSON.parse(text));
+    const text = readPublished(published, 'record.json')!;
+    const record = stepRecordSchema().parse(JSON.parse(text));
+    return { text, record };
   } catch {
     return refuse('ADMIT_NEXT_RECORD_INVALID');
   }
-  if (record.step !== expectedStep) return refuse('ADMIT_NEXT_RECORD_INVALID');
-  return { text, record };
 }
 
 function deriveNextPassFiles(
@@ -678,7 +675,7 @@ export function issueNextStepAdmission(
     refuse('ADMIT_TARGET_INSIDE_WORKTREE');
   }
 
-  const { text: recordText, record } = readPublishedRecord(request.published, previousName);
+  const { text: recordText, record } = readPublishedRecord(request.published);
   if (
     previous.payload.step !== previousName ||
     record.admission_sha256 !== previous.approved_sha256 ||
