@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -103,7 +104,7 @@ if (scriptName === 'plan:spec') {
 if (scriptName === 'plan') {
   if (subArgs[0] === 'feature-request') {
     const [, mode, request, policy, presetPath, descriptor] = subArgs;
-    if (presetPath) {
+    if (presetPath && path.basename(presetPath) === 'bad-models.json') {
       process.stderr.write('architect-os plan feature-request: MODEL_PRESET_INVALID\\n');
       process.exit(2);
     }
@@ -112,7 +113,7 @@ if (scriptName === 'plan') {
       process.exit(2);
     }
     const { input, buildLimit, reviewLimit } = JSON.parse(descriptor);
-    const models = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'tools/plan/models.json'), 'utf8'));
+    const models = JSON.parse(fs.readFileSync(presetPath || path.join(process.cwd(), 'tools/plan/models.json'), 'utf8'));
     fs.writeFileSync(request, JSON.stringify({
       ...input, drafter: {...input.drafter, route: models.planning.drafter},
       reviewer: {...input.reviewer, route: models.planning.reviewer},
@@ -129,8 +130,8 @@ if (scriptName === 'plan') {
     process.exit(0);
   }
   if (subArgs[0] === 'approve') {
-    process.stderr.write('Approved: decision saved.\\n');
-    process.exit(0);
+    // Observe the delegation only. This stub supplies no approval and writes no decision.
+    process.exit(7);
   }
   if (subArgs[0] === 'materialize') {
     process.stdout.write(JSON.stringify({ status: 'materialized', folder: subArgs[5] }) + '\\n');
@@ -147,20 +148,30 @@ if (scriptName === 'admit') {
     process.exit(0);
   }
   if (subArgs[0] === 'next') {
+    if (mode === 'relaunch-pass-2-null-receipt') { process.stdout.write('null\\n'); process.exit(0); }
     const nextFolder = subArgs[4];
     const nextStep = path.basename(nextFolder);
     const nextReceipt = path.join(path.dirname(subArgs[1]), nextStep + '.receipt.json');
+    if (mode === 'relaunch-pass-2-admit-refuses') {
+      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_NOT_HELD\\n');
+      process.exit(2);
+    }
     fs.writeFileSync(nextReceipt, JSON.stringify({ step: nextStep }));
     process.stdout.write(JSON.stringify({
-      status: 'issued',
-      step: nextStep,
-      path: nextReceipt,
+      status: mode === 'relaunch-pass-2-wrong-receipt-status' ? 'unknown' : 'issued',
+      step: mode === 'relaunch-pass-2-wrong-receipt-step' ? 'other' : nextStep,
+      path: mode === 'relaunch-pass-2-relative-receipt' ? 'relative-receipt.json' :
+        mode === 'relaunch-pass-2-missing-receipt' ? null : nextReceipt,
       approved_sha256: 'b'.repeat(64),
     }) + '\\n');
     process.exit(0);
   }
   // Normal admit: verify specimens file exists and is valid JSON
   const specimensPath = subArgs[4];
+  if ((fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
+    process.stderr.write('test fixture: expected private specimens file\\n');
+    process.exit(2);
+  }
   const parsed = JSON.parse(fs.readFileSync(specimensPath, 'utf8'));
   if (!parsed || parsed.version !== 1) {
     process.stderr.write('architect-os admit: ADMIT_SPECIMENS_REQUIRED\\n');
@@ -175,6 +186,7 @@ if (scriptName === 'admit') {
   process.exit(0);
 }
 if (scriptName === 'step') {
+  if (mode === 'step-json-null') { process.stdout.write('null\\n'); process.exit(0); }
   if (mode === 'step-refuse-2') {
     process.stderr.write('architect-os step: STEP_ADMISSION_INVALID\\n');
     process.exit(2);
@@ -219,9 +231,11 @@ if (scriptName === 'step') {
   }
   fs.writeFileSync(recordAbs, JSON.stringify({ outcome: 'passed', kept: { run: runId, files: {} } }));
   process.stdout.write(JSON.stringify({
-    outcome: mode === 'step-unexpected' ? 'unknown' : 'passed',
+    outcome: mode === 'step-unexpected' ? 'unknown' : mode === 'step-refused-but-zero' ? 'refused' : 'passed',
     record: mode === 'step-wrong-record' ? 'steps/other/record.json' : recordRel,
-    commit: mode === 'step-wrong-commit' ? 'present' : '2'.repeat(40),
+    commit: mode === 'step-wrong-commit' ? 'present' : mode === 'step-number-commit' ? 42 :
+      mode === 'step-commit-long-prefix' ? 'x' + '2'.repeat(40) :
+      mode === 'step-commit-long-suffix' ? '2'.repeat(40) + 'x' : '2'.repeat(40),
     costUsd: mode === 'step-zero' ? 0 : mode === 'step-unknown-cost' ? null : mode === 'step-negative-cost' ? -1 : 0.34,
   }) + '\\n');
   process.exit(0);
@@ -231,10 +245,11 @@ if (scriptName === 'step:next') {
     process.stderr.write('architect-os step:next: STEP_NEXT_PASSES_EXHAUSTED\\n');
     process.exit(2);
   }
+  if (mode === 'relaunch-pass-2-null-prepared') { process.stdout.write('null\\n'); process.exit(0); }
   const nextFolder = subArgs[2];
   fs.mkdirSync(nextFolder, { recursive: true });
   process.stdout.write(JSON.stringify({
-    status: 'written',
+    status: mode === 'relaunch-pass-2-not-written' ? 'unknown' : 'written',
     step: path.basename(nextFolder),
     pass: mode === 'relaunch-pass-2-wrong-pass' ? 3 : 2,
     after: path.basename(subArgs[0]),
@@ -315,6 +330,8 @@ function runDeliverBin(args: readonly string[], runtimeRoot: string): DeliverRun
   process.env['ARCHITECT_OS_RUNTIME_ROOT'] = runtimeRoot;
   let stdout = '';
   let stderr = '';
+  let timestamp = 1500;
+  const clock = mock.method(performance, 'now', () => (timestamp += 1000));
   const out = mock.method(process.stdout, 'write', (chunk: unknown) => {
     stdout += String(chunk);
     return true;
@@ -326,6 +343,7 @@ function runDeliverBin(args: readonly string[], runtimeRoot: string): DeliverRun
   try {
     return { status: runDelivery(args), stdout, stderr };
   } finally {
+    clock.mock.restore();
     out.mock.restore();
     err.mock.restore();
     if (previous === undefined) delete process.env['ARCHITECT_OS_RUNTIME_ROOT'];
@@ -731,6 +749,49 @@ Then(
   'the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256',
   function () {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    const result = stored<DeliverRunResult>(this, 'deliverResult');
+    assert.deepEqual(JSON.parse(result.stdout), {
+      status: 'prepared',
+      request: ws.requestOut,
+      policy: ws.policyOut,
+    });
+    assert.equal(result.stderr, '');
+    const lines = readFileSync(ws.logFile, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.equal(lines.length, 1);
+    const call = lines[0];
+    assert.deepEqual(call.args.slice(0, -1), [
+      '--',
+      'npm',
+      '--prefix',
+      realpathSync(ws.launcher),
+      'run',
+      '--silent',
+      'plan',
+      '--',
+      'feature-request',
+      'normal',
+      ws.requestOut,
+      ws.policyOut,
+      '',
+    ]);
+    const authority = { account: 'operator-subscription', billing: 'subscription', quota: 24 };
+    assert.deepEqual(JSON.parse(call.args.at(-1)), {
+      input: {
+        bundle_sha256: ws.bundleSha256,
+        feature_description: 'Add widget support',
+        plan_step: 'add-widget',
+        prd_context: 'feature',
+        session_limit_seconds: 600,
+        verdict_cap: 60,
+        drafter: authority,
+        reviewer: authority,
+      },
+      buildLimit: 900,
+      reviewLimit: 600,
+    });
     const parsed = specPlanningConfig.parse(JSON.parse(readFileSync(ws.requestOut, 'utf8')));
     assert.equal(parsed.bundle_sha256, ws.bundleSha256);
     assert.equal(parsed.plan_step, 'add-widget');
@@ -809,6 +870,23 @@ Then(
     assert.equal(payload.status, expectedStatus);
     assert.equal(payload.passes_run, expectedPasses);
     assert.equal(payload.step, 'add-widget-p2');
+    assert.deepEqual(
+      { ...payload, durationSeconds: 0 },
+      {
+        status: 'passed',
+        step: 'add-widget-p2',
+        passes_run: 2,
+        record: 'steps/add-widget-p2/record.json',
+        commit: '2'.repeat(40),
+        costUsd: 0.46,
+        durationSeconds: 0,
+      },
+    );
+    assert.ok(
+      'durationSeconds' in payload &&
+        typeof payload.durationSeconds === 'number' &&
+        payload.durationSeconds > 0,
+    );
     const lines = readFileSync(ws.logFile, 'utf8')
       .trim()
       .split('\n')
@@ -832,6 +910,24 @@ Then(
     const payload = JSON.parse(result.stdout) as { status: string; reason: string };
     assert.equal(payload.status, expectedStatus);
     assert.equal(payload.reason, expectedReason);
+    assert.deepEqual(
+      { ...payload, durationSeconds: 0 },
+      {
+        status: 'exhausted',
+        reason: expectedReason,
+        step: 'add-widget',
+        passes_run: 1,
+        record: 'steps/add-widget/record.json',
+        commit: '1'.repeat(40),
+        costUsd: 0.25,
+        durationSeconds: 0,
+      },
+    );
+    assert.ok(
+      'durationSeconds' in payload &&
+        typeof payload.durationSeconds === 'number' &&
+        payload.durationSeconds > 0,
+    );
   },
 );
 
@@ -852,6 +948,174 @@ Then(
     const payload = JSON.parse(result.stdout);
     assert.equal(payload.costUsd, JSON.parse(value));
     assert.equal(typeof payload.durationSeconds, 'number');
-    assert.ok(payload.durationSeconds > 0);
+    assert.equal(payload.durationSeconds, 1);
   },
 );
+
+Then('the delivery adapter has called Step exactly once', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const calls = readFileSync(ws.logFile, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { args: string[] });
+  assert.equal(calls.filter(({ args }) => args.at(6) === 'step').length, 1);
+});
+
+When('the operator supplies explicit feature preparation settings', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const preset = join(ws.staging, 'chosen-models.json');
+  copyFileSync(join(ROOT, 'tools/plan/models.json'), preset);
+  this.state['deliverResult'] = runDeliverBin(
+    [
+      'request',
+      '--launcher',
+      ws.launcher,
+      '--step',
+      'add-widget',
+      '--feature',
+      ' Add a navigation shortcut ',
+      '--bundle-sha256',
+      ws.bundleSha256,
+      '--request-out',
+      ws.requestOut,
+      '--policy-out',
+      ws.policyOut,
+      '--model-preset',
+      preset,
+      '--prd-context',
+      'bug',
+      '--request-size',
+      'tiny',
+      '--account',
+      ' design-account ',
+      '--quota',
+      '3',
+      '--session-limit',
+      '15',
+      '--verdict-cap',
+      '4',
+      '--build-limit',
+      '30',
+      '--review-limit',
+      '20',
+    ],
+    ws.runtimeRoot,
+  );
+});
+
+Then('the launcher receives the exact feature, policy settings, and preset path', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  assert.equal(call.args.at(-2), join(ws.staging, 'chosen-models.json'));
+  const authority = { account: 'design-account', billing: 'subscription', quota: 3 };
+  assert.deepEqual(JSON.parse(call.args.at(-1)), {
+    input: {
+      bundle_sha256: ws.bundleSha256,
+      feature_description: 'Add a navigation shortcut',
+      plan_step: 'add-widget',
+      prd_context: 'bug',
+      request_size: 'tiny',
+      session_limit_seconds: 15,
+      verdict_cap: 4,
+      drafter: authority,
+      reviewer: authority,
+    },
+    buildLimit: 30,
+    reviewLimit: 20,
+  });
+});
+
+When(
+  'the adapter hands off the approval prompt with terminal input {string} and output {string}',
+  function (input: string, output: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    // Model terminal availability, not input: the fixture never reads an answer or writes a decision.
+    const inputDescriptor = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    const outputDescriptor = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
+    Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: input === 'terminal' });
+    Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: output === 'terminal' });
+    try {
+      this.state['deliverResult'] = runDeliverBin(
+        [
+          'plan-approve',
+          '--launcher',
+          ws.launcher,
+          '--define',
+          ws.defineFile,
+          '--plan',
+          ws.planFile,
+          '--policy',
+          ws.policyFile,
+          '--decision-out',
+          ws.decisionFile,
+        ],
+        ws.runtimeRoot,
+      );
+    } finally {
+      if (inputDescriptor) Object.defineProperty(process.stdin, 'isTTY', inputDescriptor);
+      else Reflect.deleteProperty(process.stdin, 'isTTY');
+      if (outputDescriptor) Object.defineProperty(process.stdout, 'isTTY', outputDescriptor);
+      else Reflect.deleteProperty(process.stdout, 'isTTY');
+    }
+  },
+);
+
+Then('the approval prompt is delegated {string}', function (expected: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const result = stored<DeliverRunResult>(this, 'deliverResult');
+  assert.equal(readFileSync(ws.decisionFile, 'utf8'), '{}');
+  if (expected === 'once') {
+    assert.equal(result.status, 7);
+    const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+    assert.deepEqual(call.args.slice(6), [
+      'plan',
+      '--',
+      'approve',
+      ws.defineFile,
+      ws.planFile,
+      ws.policyFile,
+      ws.decisionFile,
+    ]);
+  } else {
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /PLAN_APPROVAL_TERMINAL_REQUIRED/);
+    assert.equal(existsSync(ws.logFile), false);
+  }
+});
+
+When('the operator names an occupied specimens output', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const occupied = join(ws.staging, 'specimens.json');
+  writeFileSync(occupied, 'operator notes', { mode: 0o600 });
+  this.state['deliverResult'] = runDeliverBin(
+    [
+      'admit',
+      '--launcher',
+      ws.launcher,
+      '--define',
+      ws.defineFile,
+      '--plan',
+      ws.planFile,
+      '--policy',
+      ws.policyFile,
+      '--decision',
+      ws.decisionFile,
+      '--step-folder',
+      ws.stepFolder,
+      '--worktree',
+      ws.worktree,
+      '--target',
+      ws.target,
+      '--specimens-out',
+      occupied,
+    ],
+    ws.runtimeRoot,
+  );
+});
+
+Then('the operator notes remain unchanged and no receipt is issued', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(readFileSync(join(ws.staging, 'specimens.json'), 'utf8'), 'operator notes');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'proof']);
+});
