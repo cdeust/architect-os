@@ -157,9 +157,17 @@ const replayFileSchema = () =>
     }),
   );
 
+/** The host's final commit and the exact public record it published, written once before the branch advances. */
+export const passCommitArtifactSchema = () =>
+  z.strictObject({
+    commit: z.string().regex(/^[0-9a-f]{40}$/),
+    record_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  });
+
 /** Le schéma du contenu de chaque genre JSON ; un genre absent est un texte (brief, rapport, scénario), que rien ne contraint. */
 function contentSchemas(): Partial<Record<StepArtifactKind, () => z.ZodType>> {
   return {
+    'pass.commit': passCommitArtifactSchema,
     'scout.measure': measureFileSchema,
     'scout.facts': factsFileSchema,
     'build.measure': measureFileSchema,

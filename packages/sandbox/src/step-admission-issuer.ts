@@ -22,10 +22,12 @@ import {
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { userInfo } from 'node:os';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { PKG } from './code-tool.js';
 import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
+import { nextPass, NextPassRefusal } from './refusal-brief.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
@@ -36,8 +38,10 @@ import {
   type SpecimenSources,
 } from './specimen-tool.js';
 import {
+  parseSealedStepAdmission,
   parseSpecimens,
   promptRoutes,
+  readStepAdmission,
   requireStepAdmission,
   parseStepAdmissionPayload,
   specimensAttest,
@@ -49,7 +53,9 @@ import {
   type StepAdmissionSubject,
 } from './step-admission.js';
 import type { StepFile } from './step-file.js';
-import { isStepName, sha256 } from './step-record.js';
+import { readPublished, readRetainedText, retainedOf } from './step-next-tool.js';
+import { isStepName, sha256, stepRecordSchema, type StepRecord } from './step-record.js';
+import { artifactFile, passCommitArtifactSchema } from './step-store.js';
 import { launcherFiles, readStepFolder, readStepFolderFile } from './step-tool.js';
 import { fingerprintTree, type TreeFingerprint } from './tree-fingerprint.js';
 import { resolveWorktree } from './worktree.js';
@@ -98,6 +104,20 @@ export interface AdmissionRequest extends ProofRequest {
   readonly specimens: unknown;
 }
 
+/** La demande d'admission d'une passe suivante écrite par `npm run step:next` après un refus. */
+export interface NextAdmissionRequest {
+  /** Le chemin absolu du reçu d'admission de la passe refusée, dans le répertoire d'autorité de l'hôte. */
+  readonly previousReceipt: string;
+  /** Le chemin absolu du dossier publié de la passe refusée (`steps/<nom>`). */
+  readonly published: string;
+  /** Le chemin absolu du dossier gardé par l'hôte (`<racine admise>/state/steps/<run>/<nom>`). */
+  readonly retained: string;
+  /** Le chemin absolu du dossier d'entrée de la passe suivante, hors de tout checkout. */
+  readonly folder: string;
+  /** La racine canonique du worktree lié où la passe suivante tournera. */
+  readonly worktree: string;
+}
+
 /** Ce que l'émetteur lit de l'hôte. */
 export interface AdmissionHost {
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` : celui que Step lira. */
@@ -117,6 +137,8 @@ export interface AdmissionHost {
   readonly uid: () => number | undefined;
   /** La description de cible commitée du lanceur, si présente et inchangée sur disque. */
   readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
+  /** L'environnement du processus hôte pour la vérification du dossier gardé d'une passe suivante. */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 const LAUNCHER_TARGET_RELATIVE = 'tools/deliver/targets/architect-os.json';
@@ -150,6 +172,7 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
     authority: stepAdmissionAuthority,
     uid: () => process.getuid?.(),
     launcherTarget: () => committedLauncherTarget(root),
+    env: process.env,
   };
 }
 
@@ -563,4 +586,193 @@ export function issueSpecimenAdmission(
   const path = join(privateAuthority(host, checkout), `specimen.${id}-${approved_sha256}.json`);
   writeNew(path, `${JSON.stringify({ version: 1, kind: 'specimen', approved_sha256, payload })}\n`);
   return { path, approved_sha256 };
+}
+
+function readPreviousReceipt(
+  receiptPath: string,
+  worktree: string,
+  host: AdmissionHost,
+): StepAdmissionAuthority {
+  let raw: unknown;
+  try {
+    raw = readStepAdmission(receiptPath, worktree, host.authority());
+  } catch {
+    // Absent, unreadable, or outside the private authority directory.
+  }
+  const sealed = parseSealedStepAdmission(raw);
+  if (sealed === undefined) return refuse('ADMIT_PREVIOUS_RECEIPT_INVALID');
+  return sealed;
+}
+
+function readPublishedRecord(published: string): { text: string; record: StepRecord } {
+  try {
+    if (realpathSync(published) !== published) throw new Error();
+    const text = readPublished(published, 'record.json')!;
+    const record = stepRecordSchema().parse(JSON.parse(text));
+    return { text, record };
+  } catch {
+    return refuse('ADMIT_NEXT_RECORD_INVALID');
+  }
+}
+
+function deriveNextPassFiles(
+  previousName: string,
+  nextName: string,
+  published: string,
+  recordText: string,
+  record: StepRecord,
+  retainedPath: string,
+  head: string,
+  env: NodeJS.ProcessEnv,
+): Record<string, string> {
+  const guarded = <Value>(code: string, read: () => Value): Value => {
+    try {
+      return read();
+    } catch {
+      return refuse(code);
+    }
+  };
+  const retained = guarded('ADMIT_NEXT_RETAINED_REFUSED', () => retainedOf(env)(retainedPath, previousName));
+  const kept = record.kept;
+  if (kept === undefined || basename(dirname(retained)) !== kept.run)
+    return refuse('ADMIT_NEXT_RETAINED_REFUSED');
+  const proof = guarded('ADMIT_NEXT_COMMIT_MISMATCH', () =>
+    passCommitArtifactSchema().parse(
+      JSON.parse(readRetainedText(retained, artifactFile('pass.commit', undefined))!),
+    ),
+  );
+  if (proof.commit !== head || proof.record_sha256 !== sha256(recordText))
+    refuse('ADMIT_NEXT_COMMIT_MISMATCH');
+  const read = (file: string): unknown =>
+    guarded('ADMIT_NEXT_RETAINED_REFUSED', () => {
+      // Un fichier absent n'est pas un texte : sha256 lève, comme pour toute lecture refusée.
+      const text = readRetainedText(retained, file)!;
+      if (sha256(text) !== kept.files[file]) throw new Error();
+      return JSON.parse(text);
+    });
+  try {
+    return nextPass({
+      name: previousName,
+      next: nextName,
+      places: { root: env.ARCHITECT_OS_RUNTIME_ROOT!, home: userInfo().homedir },
+      recordText,
+      read: (file) => guarded('ADMIT_NEXT_INPUTS_MISMATCH', () => readPublished(published, file)),
+      verdict: (review) => read(`review.${review}.verdict.json`),
+      check: (check) => read(`check.${check}.json`),
+    });
+  } catch (error) {
+    if (error instanceof NextPassRefusal) return refuse('ADMIT_' + error.code.slice(5));
+    throw error;
+  }
+}
+
+/**
+ * Émet le reçu d'admission d'une passe suivante écrite par `npm run step:next` après un refus : vérifie le reçu scellé
+ * de la passe refusée dans le répertoire d'autorité, confirme qu'il correspond à `steps/<nom>/record.json`, re-dérive
+ * `nextPass` depuis le dossier publié et l'état gardé par l'hôte, vérifie que `<next-folder>` correspond octet pour
+ * octet, re-dérive les spécimens pour le lanceur courant, reconduit `define`, `plan`, `approval`, `manifest`, `specimens` et `target`, lie l'arbre propre courant,
+ * le lanceur, les entrées et `relaunch`, puis scelle et écrit le nouveau reçu privé.
+ */
+export function issueNextStepAdmission(
+  request: NextAdmissionRequest,
+  host: AdmissionHost = productionAdmissionHost(),
+): IssuedAdmission {
+  const nextName = basename(request.folder);
+  if (!isAbsolute(request.folder) || normalize(request.folder) !== request.folder || !isStepName(nextName)) {
+    refuse('ADMIT_FOLDER_INVALID');
+  }
+  const previousName = basename(resolve(request.published));
+  if (nextName === previousName) refuse('ADMIT_FOLDER_INVALID');
+
+  const { root, tree } = cleanWorktree(request.worktree, host);
+  if (!relative(root, realpathSync(host.launcherRoot)).startsWith('..' + sep)) {
+    refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
+  }
+
+  const previous = readPreviousReceipt(request.previousReceipt, root, host);
+  if (!relative(root, previous.payload.target.path).startsWith('..' + sep)) {
+    refuse('ADMIT_TARGET_INSIDE_WORKTREE');
+  }
+
+  if (request.published !== join(root, 'steps', previousName)) refuse('ADMIT_NEXT_RECORD_INVALID');
+  const { text: recordText, record } = readPublishedRecord(request.published);
+  if (record.step !== previousName) refuse('ADMIT_NEXT_RECORD_INVALID');
+  if (record.outcome !== 'refused') refuse('ADMIT_NEXT_NOT_REFUSED');
+  if (
+    previous.payload.worktree.root !== root ||
+    previous.payload.worktree.commit !== record.tree.commit ||
+    previous.payload.worktree.tree !== record.tree.tree ||
+    previous.payload.step !== previousName ||
+    record.admission_sha256 !== previous.approved_sha256 ||
+    !sameDigests(previous.payload.inputs_sha256, record.inputs)
+  ) {
+    refuse('ADMIT_PREVIOUS_RECEIPT_MISMATCH');
+  }
+
+  const derivedFiles = deriveNextPassFiles(
+    previousName,
+    nextName,
+    request.published,
+    recordText,
+    record,
+    request.retained,
+    tree.commit,
+    host.env ?? process.env,
+  );
+  const { step, inputs } = folderInputs(request.folder);
+  if (!sameDigests(digests(derivedFiles), digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
+
+  let launcher: Record<string, string> | undefined;
+  try {
+    launcher = launcherFiles(host.readLauncher, step);
+  } catch {
+    // Un fichier du lanceur manque : Step refuserait aussi.
+  }
+  if (!launcher) return refuse('ADMIT_LAUNCHER_UNREADABLE');
+
+  const subject: StepAdmissionSubject = {
+    name: nextName,
+    worktree: root,
+    approval_sha256: previous.payload.approval.approval_sha256,
+    tree,
+    inputs,
+    step,
+    launcher,
+    define_sha256: previous.payload.define.sha256,
+    proposal_sha256: previous.payload.plan.sha256,
+    reviewed_plan_sha256: previous.payload.plan.raw_receipt_sha256,
+    define_review: previous.payload.define.review,
+    plan_review: previous.payload.plan.review,
+  };
+  const specimens = derivedSpecimens(subject, host);
+  if (!agrees(previous.payload.specimens, specimens)) refuse('ADMIT_SPECIMENS_DISAGREE');
+
+  let receipt: StepAdmissionAuthority;
+  try {
+    receipt = seal({
+      step: nextName,
+      worktree: { root, commit: tree.commit, tree: tree.tree, clean: tree.clean },
+      manifest: previous.payload.manifest,
+      approval: previous.payload.approval,
+      inputs_sha256: digests(inputs),
+      launcher_sha256: sha256(JSON.stringify(digests(launcher))),
+      define: previous.payload.define,
+      plan: previous.payload.plan,
+      specimens,
+      target: previous.payload.target,
+      relaunch: {
+        pass: step.pass!.number,
+        after: previousName,
+        previous_admission_sha256: previous.approved_sha256,
+        record_sha256: sha256(recordText),
+      },
+    });
+    requireStepAdmission(receipt, subject);
+  } catch {
+    return refuse('ADMIT_EVIDENCE_MISMATCH');
+  }
+
+  const path = join(privateAuthority(host, root), `${nextName}-${receipt.approved_sha256}.json`);
+  writeNew(path, `${JSON.stringify(receipt)}\n`);
+  return { path, approved_sha256: receipt.approved_sha256 };
 }

@@ -59,6 +59,7 @@ export function runStepNext(deps: StepNextDependencies): number {
       name,
       next,
       places: deps.places,
+      recordText: guarded('STEP_NEXT_INPUTS_MISMATCH', () => deps.readPublished(published!, 'record.json')),
       read: (file) => guarded('STEP_NEXT_INPUTS_MISMATCH', () => deps.readPublished(published!, file)),
       verdict: (review) =>
         guarded('STEP_NEXT_RETAINED_REFUSED', () =>
@@ -86,7 +87,7 @@ export function runStepNext(deps: StepNextDependencies): number {
 }
 
 /** Un fichier du dossier publié : un fichier ordinaire, sans suivre de lien, en UTF-8 valide (sa marque d'ordre gardée). */
-function readPublished(folder: string, file: string): string | undefined {
+export function readPublished(folder: string, file: string): string | undefined {
   const path = join(folder, file);
   const entry = lstatSync(path, { throwIfNoEntry: false });
   if (entry === undefined) return undefined;
@@ -98,7 +99,7 @@ function readPublished(folder: string, file: string): string | undefined {
  * Le dossier gardé de l'étape : `<racine admise>/state/steps/<run>/<nom>`, son chemin réel, un dossier privé de l'hôte
  * sur le volume de la racine. Seul l'hôte crée des dossiers sous `state/steps/` (`reserveStepOutputs`).
  */
-function retainedOf(env: NodeJS.ProcessEnv) {
+export function retainedOf(env: NodeJS.ProcessEnv) {
   return (folder: string, name: string): string => {
     if (!hasAdmittedRun(env)) throw new Error();
     const root = env.ARCHITECT_OS_RUNTIME_ROOT!;
@@ -110,12 +111,18 @@ function retainedOf(env: NodeJS.ProcessEnv) {
   };
 }
 
-/** Un fichier gardé : absent, ou un fichier privé de l'hôte (`readPrivateText`) qui porte du JSON. */
-function readRetained(folder: string, file: string): unknown {
+/** Les octets textuels d'un fichier gardé, avant toute lecture du JSON. */
+export function readRetainedText(folder: string, file: string): string | undefined {
   const path = join(folder, file);
   if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return undefined;
   // Stryker disable next-line StringLiteral: équivalent: `guarded` remplace toute erreur de ce lecteur par STEP_NEXT_RETAINED_REFUSED
-  return JSON.parse(readPrivateText(path, process.getuid!(), 'STEP_NEXT_RETAINED_REFUSED')) as unknown;
+  return readPrivateText(path, process.getuid!(), 'STEP_NEXT_RETAINED_REFUSED', true);
+}
+
+/** Un fichier gardé : absent, ou le JSON d'un fichier privé de l'hôte. */
+export function readRetained(folder: string, file: string): unknown {
+  const text = readRetainedText(folder, file);
+  return text === undefined ? undefined : (JSON.parse(text) as unknown);
 }
 
 /** Les dépendances réelles : les fichiers du disque, la racine admise du processus, ses flux. */

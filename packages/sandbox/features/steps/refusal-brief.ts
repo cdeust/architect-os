@@ -274,6 +274,7 @@ function render(r: Refused, next: string) {
     return nextPass({
       name: r.name,
       next,
+      recordText: r.record,
       places: r.places ?? { root: '/srv/aos', home: '/home/me' },
       read: (file) => files.get(file),
       verdict: (name) => r.reviews.get(name)?.file,

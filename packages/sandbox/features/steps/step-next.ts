@@ -200,6 +200,8 @@ const PUBLISHED: Record<string, (folder: string, world: SandboxWorld) => void> =
   },
   'a brief removed': (folder) => rmSync(join(folder, 'brief.md')),
   'a record removed': (folder) => rmSync(join(folder, 'record.json')),
+  'a record that is not UTF-8': (folder) =>
+    writeFileSync(join(folder, 'record.json'), Buffer.from([0xff, 0x0a])),
   'a brief with a byte order mark, recorded as such': (folder) => {
     const brief = `\ufeff${readFileSync(join(folder, 'brief.md'), 'utf8')}`;
     writeFileSync(join(folder, 'brief.md'), brief);

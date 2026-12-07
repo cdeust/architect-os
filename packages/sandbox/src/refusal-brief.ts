@@ -33,6 +33,8 @@ export interface RefusedPass {
   readonly name: string;
   /** Le nom de la passe suivante : celui du dossier à écrire. */
   readonly next: string;
+  /** Le texte exact du record, lu une seule fois par l’hôte. */
+  readonly recordText: string | undefined;
   /** Le texte d'un fichier du dossier publié, `undefined` s'il manque. */
   readonly read: (file: string) => string | undefined;
   /** Le contenu JSON de `review.<nom>.verdict.json` gardé par l'hôte, `undefined` s'il manque. */
@@ -232,7 +234,7 @@ function buildSection(record: StepRecord): string[] {
  * octet, puis la section des refus), `step.json` (la même politique, `pass` avancé) et chaque `scout.<nom>.md` tel quel.
  */
 export function nextPass(input: RefusedPass): Record<string, string> {
-  const recordText = input.read('record.json');
+  const { recordText } = input;
   let record: StepRecord;
   try {
     // `JSON.parse` refuse `undefined` comme un texte qui n'est pas du JSON : un enregistrement absent est invalide.

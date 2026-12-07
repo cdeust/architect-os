@@ -18,6 +18,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import type {
   AdmissionRequest,
   IssuedAdmission,
+  NextAdmissionRequest,
   ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
 import { runAdmit } from '../../src/main.js';
@@ -44,6 +45,8 @@ interface Sources {
 }
 interface Admission {
   requests: AdmissionRequest[];
+  /** The next-pass requests the issuer was asked for. */
+  nextRequests: NextAdmissionRequest[];
   /** The specimens the issuer of a specimen receipt was asked for. */
   specimens: string[];
   /** The Steps whose specimen proof the issuer was asked to derive. */
@@ -61,13 +64,21 @@ const sources = (world: World) => {
   return value;
 };
 const admission = (world: World): Admission => {
-  world.state['admission'] ??= { requests: [], specimens: [], proofs: [], out: '', err: '' };
+  world.state['admission'] ??= {
+    requests: [],
+    nextRequests: [],
+    specimens: [],
+    proofs: [],
+    out: '',
+    err: '',
+  };
   return world.state['admission'] as Admission;
 };
 /** Every call the entry made to an issuer, whatever it asked for. */
-const calls = (state: Admission) => state.requests.length + state.specimens.length + state.proofs.length;
+const calls = (state: Admission) =>
+  state.requests.length + state.nextRequests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -134,6 +145,11 @@ function run(world: World, args: readonly string[]): void {
     {
       step: (request) => {
         state.requests.push(request);
+        if (state.failure) state.failure();
+        return ISSUED;
+      },
+      next: (request) => {
+        state.nextRequests.push(request);
         if (state.failure) state.failure();
         return ISSUED;
       },
@@ -281,6 +297,21 @@ function changedArguments(world: World, change: string): string[] {
     case 'the proof form with one input':
       args = ['proof', item.define];
       break;
+    case 'the next form alone':
+      args = ['next'];
+      break;
+    case 'the next form with four inputs':
+      args = ['next', '/prev.json', '/published', '/retained', folder];
+      break;
+    case 'the next form with six inputs':
+      args = ['next', '/prev.json', '/published', '/retained', folder, '/the/worktree', 'extra'];
+      break;
+    case 'the next form with an empty input':
+      args = ['next', '/prev.json', '/published', '/retained', folder, ''];
+      break;
+    case 'six arguments of another form':
+      args = ['other', '/prev.json', '/published', '/retained', folder, '/the/worktree'];
+      break;
     default:
       throw new Error(change);
   }
@@ -296,6 +327,88 @@ When('the host runs admit proof with {string}', function (this: World, change: s
   const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(this, change);
   run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!]);
 });
+
+When('the host runs admit next with {string}', function (this: World, change: string) {
+  const item = sources(this);
+  const nextFolder = join(item.root, 'next-intake', 'delivery-p2');
+  mkdirSync(nextFolder, { recursive: true });
+  const checkout = () => {
+    const repo = join(item.root, 'next-checkout');
+    mkdirSync(join(repo, 'intake'), { recursive: true });
+    writeFileSync(join(repo, '.git'), 'gitdir: /some/repo/.git/worktrees/next-checkout');
+    return repo;
+  };
+  let folder = nextFolder;
+  switch (change) {
+    case 'a valid next folder':
+      break;
+    case 'a relative next folder':
+      folder = relative(process.cwd(), nextFolder);
+      break;
+    case 'a non-normalized next folder':
+      folder = dirname(nextFolder) + '/./delivery-p2';
+      break;
+    case 'an absent next folder':
+      folder = join(item.root, 'absent', 'delivery-p2');
+      break;
+    case 'a next folder inside a checkout': {
+      const inside = join(checkout(), 'intake', 'delivery-p2');
+      renameSync(nextFolder, inside);
+      folder = inside;
+      break;
+    }
+    case 'a next folder linked into a checkout': {
+      const inside = join(checkout(), 'intake', 'delivery-p2');
+      renameSync(nextFolder, inside);
+      mkdirSync(join(item.root, 'next-alias'), { recursive: true });
+      symlinkSync(inside, join(item.root, 'next-alias', 'delivery-p2'));
+      folder = join(item.root, 'next-alias', 'delivery-p2');
+      break;
+    }
+    case 'a next folder with an invalid name': {
+      const bad = join(item.root, 'next-intake', 'BAD_NAME');
+      mkdirSync(bad, { recursive: true });
+      folder = bad;
+      break;
+    }
+    default:
+      throw new Error(change);
+  }
+  this.state['nextFolder'] = folder;
+  run(this, [
+    'next',
+    '/authority/delivery-prev.json',
+    '/worktree/steps/delivery',
+    '/runtime/state/steps/r1/delivery',
+    folder,
+    '/the/worktree',
+  ]);
+});
+
+Then(
+  'admit asked the next issuer for {string} alone and prints its receipt',
+  function (this: World, step: string) {
+    const state = admission(this);
+    assert.deepEqual(
+      { code: state.code, err: state.err, calls: calls(state), nextRequests: state.nextRequests },
+      {
+        code: 0,
+        err: '',
+        calls: 1,
+        nextRequests: [
+          {
+            previousReceipt: '/authority/delivery-prev.json',
+            published: '/worktree/steps/delivery',
+            retained: '/runtime/state/steps/r1/delivery',
+            folder: this.state['nextFolder'],
+            worktree: '/the/worktree',
+          },
+        ],
+      },
+    );
+    assert.equal(state.out, JSON.stringify({ status: 'issued', step, ...ISSUED }) + '\n');
+  },
+);
 
 Then('admit refuses with {string} before the issuer', function (this: World, code: string) {
   const state = admission(this);
@@ -468,6 +581,30 @@ When(
     );
   },
 );
+
+When('the host runs admit next with the production issuers on an invalid worktree', function (this: World) {
+  const item = sources(this);
+  const nextFolder = join(item.root, 'next-prod', 'delivery-p2');
+  mkdirSync(nextFolder, { recursive: true });
+  const state = admission(this);
+  state.code = runAdmit(
+    {
+      argv: [
+        process.execPath,
+        'admit',
+        'next',
+        '/authority/delivery-prev.json',
+        '/worktree/steps/delivery',
+        '/runtime/state/steps/r1/delivery',
+        nextFolder,
+        join(item.root, 'not-a-worktree'),
+      ],
+      stdout: { write: (text) => (state.out += text) },
+      stderr: { write: (text) => (state.err += text) },
+    },
+    launcherIssuers(launcherRoot(this)),
+  );
+});
 
 Then('admit exits with 2, says {string} and prints nothing', function (this: World, code: string) {
   const state = admission(this);

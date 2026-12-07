@@ -69,6 +69,12 @@ const admittedTarget = z.strictObject({
   repository: z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/),
   destination: z.string().min(1),
 });
+const relaunch = z.strictObject({
+  pass: z.number().int().min(2).max(3),
+  after: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+  previous_admission_sha256: sha,
+  record_sha256: sha,
+});
 const payload = z.strictObject({
   step: z.string(),
   worktree: z.strictObject({ root: z.string(), commit: z.string(), tree: z.string(), clean: z.boolean() }),
@@ -80,6 +86,7 @@ const payload = z.strictObject({
   plan: z.strictObject({ sha256: sha, define_sha256: sha, raw_receipt_sha256: sha, review: independence }),
   specimens: specimenProofs,
   target: admittedTarget,
+  relaunch: relaunch.optional(),
 });
 const authority = z.strictObject({
   version: z.literal(1),
@@ -245,20 +252,42 @@ function fileDigestsMatch(
   return JSON.stringify(digestEntryOrder(recorded)) === JSON.stringify(actual);
 }
 
+function scoutDigests(hashes: Readonly<Record<string, string>>) {
+  return Object.fromEntries(
+    Object.keys(hashes)
+      .filter((name) => name !== 'brief.md' && name !== 'step.json')
+      .sort()
+      .map((name) => [name, hashes[name]]),
+  );
+}
+
 function manifestApprovesStep(
   proof: AdmissionPayload,
   subject: StepAdmissionSubject,
   inputHashes: Readonly<Record<string, string>>,
 ) {
-  const { manifest, approval, define, plan } = proof;
-  return (
-    manifest.step === subject.name &&
+  const { manifest, approval, define, plan, relaunch: passProof } = proof;
+  const approvedOrigin =
     approval.approval_sha256 === admissionDigest(JSON.stringify(manifest)) &&
     (!subject.approval_sha256 || subject.approval_sha256 === approval.approval_sha256) &&
-    fileDigestsMatch(manifest.files_sha256, inputHashes) &&
     manifest.source_sha256.define === define.sha256 &&
     manifest.source_sha256.proposal === plan.sha256 &&
-    manifest.source_sha256.reviewed_plan === plan.raw_receipt_sha256
+    manifest.source_sha256.reviewed_plan === plan.raw_receipt_sha256;
+  if (!approvedOrigin) return false;
+  if (passProof === undefined) {
+    return (
+      subject.step.pass === undefined &&
+      manifest.step === subject.name &&
+      fileDigestsMatch(manifest.files_sha256, inputHashes)
+    );
+  }
+  return (
+    subject.step.pass !== undefined &&
+    subject.step.pass.number === passProof.pass &&
+    subject.step.pass.after === passProof.after &&
+    subject.step.pass.record_sha256 === passProof.record_sha256 &&
+    subject.name !== passProof.after &&
+    JSON.stringify(scoutDigests(manifest.files_sha256)) === JSON.stringify(scoutDigests(inputHashes))
   );
 }
 

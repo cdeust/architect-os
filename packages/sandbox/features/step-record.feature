@@ -19,6 +19,7 @@ Feature: the step leaves its brief and its record in the worktree
       Then the step exits with 0
       And the folder steps/ was prepared once, before any session
       And the step published the folder "demo" and nothing else
+      And the host has no private pass completion proof
       And the published files are exactly "brief.md record.json scout.files.md step.json"
       And the published input files are those of the step folder, byte for byte
       And the published record is accepted by the schema
@@ -137,6 +138,19 @@ Feature: the step leaves its brief and its record in the worktree
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
       And the work branch of the step is at the commit of the pass, which holds the folder "demo"
+      And the host keeps the exact completion proof of the refused pass "demo"
+
+    Scenario: a refused pass does not advance the branch if the private proof cannot be written
+      Given a step folder
+      And the step folder holds a step.json with a build and "a review"
+      And the build session writes the fixture "build-exact.jsonl"
+      And the review session writes the fixture "review-request-changes.jsonl"
+      And the retained folder of the step already holds the file "pass.commit.json"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_PROOF_WRITE_REFUSED"
+      And the step stdout is empty
+      And the work branch of the step is still at its start commit
 
   Rule: a step that is refused publishes too, with the sessions and the checks that ran
 

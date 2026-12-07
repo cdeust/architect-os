@@ -170,3 +170,8 @@ Feature: The StepStore port: what a Step retains, behind a port
 
     And the run of the Step "store" is the name of the admitted run
     And the run of the Step "other" is refused with "STEP_NOT_RESERVED"
+
+  Rule: A refused pass has a private completion proof with two typed digests
+
+    Scenario: The completion proof validates its commit ID and record fingerprint independently
+      Then the pass completion proof accepts only exact lowercase hexadecimal digests
