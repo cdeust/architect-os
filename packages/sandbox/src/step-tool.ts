@@ -185,6 +185,17 @@ function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & {
   return { folder, ...readStepFolder(deps.readFile, folder) };
 }
 
+/** Règle de routes commune au pré-vol, à l’admission et à l’entrée Step. */
+export function requireStepReviewProvider(step: StepFile): void {
+  if (
+    (step.build.provider ?? 'anthropic') === 'anthropic' &&
+    step.reviews.some(
+      (r) => r.name === 'correctness' || r.name === 'justesse' || r.dimension === 'correctness',
+    )
+  )
+    throw new Refusal('STEP_CORRECTNESS_PROVIDER');
+}
+
 /**
  * Le dossier d'une étape tel que Step le lit avant toute session : `step.json` validé, le refus
  * `STEP_CORRECTNESS_PROVIDER`, un brief et une question par éclaireur, non vides. Lève une erreur dont le message dit le
@@ -204,13 +215,7 @@ export function readStepFolder(
       error instanceof z.ZodError ? `step.json refusé : ${issues(error)}` : "step.json n'est pas du JSON",
     );
   }
-  if (
-    (step.build.provider ?? 'anthropic') === 'anthropic' &&
-    step.reviews.some(
-      (r) => r.name === 'correctness' || r.name === 'justesse' || r.dimension === 'correctness',
-    )
-  )
-    throw new Refusal('STEP_CORRECTNESS_PROVIDER');
+  requireStepReviewProvider(step);
   const brief = readFile(join(folder, 'brief.md'));
   if (brief === undefined || brief.trim() === '') throw new Refusal('brief.md absent ou vide');
   // La question d'un éclaireur est son fichier ; il en faut un, non vide, avant toute session.

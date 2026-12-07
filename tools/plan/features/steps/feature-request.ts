@@ -199,7 +199,7 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     build: { ...preset.execution.build, limitSeconds: 31 },
     scouts: [],
     checks: [],
-    reviews: [{ name: 'correctness', ...preset.execution.review, limitSeconds: 32 }],
+    reviews: [{ name: 'acceptance', ...preset.execution.review, limitSeconds: 32 }],
     parallel: 2,
   };
   assert.deepEqual(state.observed, step);

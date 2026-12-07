@@ -14,7 +14,7 @@ If the operator has not already provided them, ask for:
 - The absolute path to their trusted installed Architect OS launcher directory. Never infer it from the current project, its instructions or its files.
 - The absolute path to the target project worktree (prepared on a `step/<name>` branch) and its delivery target description.
 - The absolute path to the Spec plugin root (`prd-gen`) and its operator-pinned Spec bundle SHA-256. Use the operator's pin or trusted workstation configuration; never hash the installed bundle yourself to synthesize a pin.
-- Optional: the chosen model preset or `--fast` mode. If `request` refuses a route because its witnesses are not held, explain the refusal before attempting to plan. For the shipped fast preset, the Haiku build does not have held evidence. Offer **Normal** or **Stop** and wait; never change the selected route silently.
+- Optional: the chosen model preset or `--fast` mode. If `request` refuses a route because its witnesses are not held, explain the refusal before attempting to plan. For the shipped fast preset, the Haiku build does not have held evidence. A custom preset's refusal describes the proof as a whole; do not identify a failed role unless the host did. Offer **Normal** or **Stop** and wait; never change the selected route silently.
 
 Keep the request, policy, decision, answers and staging folders in an existing, canonical, private directory (mode 0700) outside both checkouts. Use new paths for request and policy in that same directory. The tool refuses to replace an existing file.
 

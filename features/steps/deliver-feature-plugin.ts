@@ -119,7 +119,7 @@ if (scriptName === 'plan') {
     }));
     fs.writeFileSync(policy, JSON.stringify({step: {
       build: {...models.execution.build, limitSeconds: buildLimit},
-      reviews: [{name:'correctness', ...models.execution.review, limitSeconds: reviewLimit}],
+      reviews: [{name:'acceptance', ...models.execution.review, limitSeconds: reviewLimit}],
     }, scout_questions: {}}));
     process.stdout.write(JSON.stringify({status:'prepared', request, policy}) + '\\n');
     process.exit(0);
@@ -753,7 +753,7 @@ Then(
     assert.equal(step.build.model, buildModel);
     assert.equal(step.reviews.length, 1);
     assert.equal(step.reviews[0]?.model, reviewModel);
-    assert.equal(step.reviews[0]?.name, 'correctness');
+    assert.equal(step.reviews[0]?.name, 'acceptance');
     assert.equal(step.reviews[0]?.dimension, undefined);
     assert.deepEqual(raw.scout_questions, {});
   },

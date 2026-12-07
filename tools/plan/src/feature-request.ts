@@ -73,8 +73,8 @@ export function runFeatureRequest(proc: RequestProcess, check = preflightStepPol
     });
     step = parseStepPolicy({
       build: { ...selected, limitSeconds: buildLimit },
-      // `correctness` is the role name, not a specialized (unattested) rubric.
-      reviews: [{ name: 'correctness', ...preset.execution.review, limitSeconds: reviewLimit }],
+      // `acceptance` applies the general review; Step reserves correctness labels for cross-provider review.
+      reviews: [{ name: 'acceptance', ...preset.execution.review, limitSeconds: reviewLimit }],
     });
   } catch {
     return fail('FEATURE_REQUEST_INVALID');
