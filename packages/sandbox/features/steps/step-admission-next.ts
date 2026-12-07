@@ -217,9 +217,8 @@ function runStepNextFixture(
   assert.equal(code, 0, `step:next failed: ${err} (${out})`);
 }
 
-Given(
-  'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}',
-  function (nextName: string) {
+const prepareRefusedStep = (version: 1 | 2) =>
+  function (this: SandboxWorld, nextName: string) {
     const { worktree } = repoOf(this);
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
     this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
@@ -265,9 +264,13 @@ Given(
       reviewer: { provider: 'google' as const, model: reviewer },
       status: 'clear' as const,
     });
+    const approval_sha256 = hash(JSON.stringify(manifest));
     const plan: issuer.ApprovedPlan = {
       manifest,
-      approval: { version: 1, decision: 'approve', approval_sha256: hash(JSON.stringify(manifest)) },
+      approval:
+        version === 1
+          ? { version, decision: 'approve', approval_sha256 }
+          : { version, decision: 'approve', approval_sha256, document_sha256: hash('# Operator Plan\n') },
       define: { sha256: define, review: review('define-author', 'define-reviewer') },
       plan: {
         sha256: manifest.source_sha256.proposal,
@@ -343,6 +346,18 @@ Given(
       nextFolder,
       receiptCountBefore: readdirSync(authority).length,
     } satisfies NextIssuance;
+  };
+
+Given(
+  'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}',
+  prepareRefusedStep(1),
+);
+
+Given(
+  'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string} using approval version {int}',
+  function (this: SandboxWorld, nextName: string, version: number) {
+    assert.ok(version === 1 || version === 2);
+    prepareRefusedStep(version).call(this, nextName);
   },
 );
 
