@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { lanesWorth, type LanePolicy } from '../domain/hosted-lanes.js';
+import { lanesForFiles, type LanePolicy } from '../domain/hosted-lanes.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { parseJson } from './json.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
@@ -173,8 +173,11 @@ export function planHostedSlices(
   const production = lots
     .filter((lot) => lot !== proof)
     .map((lot) => ({ lot, own: groupsOf(lot, estimate(lot, read(lot.file), costs, policy)) }));
-  const count = lanesWorth(
-    production.reduce((sum, { own }) => sum + costOf(own), 0),
+  const count = lanesForFiles(
+    production.map(({ own }) => ({
+      cost: costOf(own),
+      maxDepth: own.reduce((max, { depth }) => Math.max(max, depth), 0),
+    })),
     policy,
   );
   const buckets: Bucket[] = Array.from({ length: count }, () => ({ groups: [], cost: 0, whole: [] }));

@@ -4,8 +4,8 @@
   "earlierNativeReference": "https://github.com/cdeust/architect-os/actions/runs/44913444875/attempts/1",
   "previousReference": "https://github.com/cdeust/architect-os/actions/runs/44909476888/attempts/1",
   "unit": "milliseconds",
-  "observations": "Median native duration plus median independent replay time, with the latest measured component preferred. Canaries are excluded from production weights. Shared controls are charged to their first case. The global fallback, 3150, is the mean mutation time of a mutant inside a function body, fitted on the hosted runs 45771449037, 45770810106 and 45767197864 (tools/test-gate/hosted-lanes.json, provenance.loadTime); it was 661, the median of the samples, which made the 784 mutants of run 45767197864 weigh a third of the 2916 s they took.",
-  "fallback": 3150,
+  "observations": "Median native duration plus median independent replay time, with the latest measured component preferred. Canaries are excluded from production weights. Shared controls are charged to their first case. The global fallback, 12100, is the mean mutation time per mutant fitted on the hosted runs 47728341417 (237 mutants, ~2554 s pure mutation after 3 × 318 s dry-run overhead) and 47733329851 (231 mutants, 0 surviving, ~3122 s pure mutation): (2554 + 3122) / (237 + 231) = 12.13 s/mutant. It was 3150 (fitted on runs 45771449037, 45770810106 and 45767197864), which under-estimated PR #205 perimeters by ~4x and opened only 3 lanes (up to 56m51s / 34m08s on a single lane).",
+  "fallback": 12100,
   "files": {
     "tools/deliver/src/application/deliver.ts": {
       "fallback": 6741,
