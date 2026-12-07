@@ -49,3 +49,31 @@ ln -s -- "$host/aos" "$scratch/linked launcher/aos"
 assert_refused "symbolic links are not accepted" "$check" "$scratch/linked launcher"
 assert_refused "RUNTIME_ROOT_REQUIRED" env -u ARCHITECT_OS_RUNTIME_ROOT "$check" "$host"
 "$check" "$host"
+
+# Exercise the packaged entry through the real Plan/Admit preflight, without a model session.
+mkdir -m 700 "$scratch/normal" "$scratch/fast"
+pin=$(printf '%064d' 0)
+feature_request() {
+  intake=$1
+  shift
+  "$deliver" request --launcher "$host" --step check-heading --feature 'Render a readable heading' \
+    --bundle-sha256 "$pin" --request-out "$intake/request.json" --policy-out "$intake/policy.json" "$@"
+}
+feature_request "$scratch/normal"
+node --input-type=module -e '
+  import { readFileSync, statSync } from "node:fs";
+  const [, request, policy] = process.argv;
+  const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+  const { build, reviews: [review] } = read(policy).step;
+  if ((statSync(request).mode & 0o777) !== 0o600 || (statSync(policy).mode & 0o777) !== 0o600 ||
+    read(request).plan_step !== "check-heading" || build.model !== "claude-sonnet-5-5" || review.name !== "correctness" ||
+    review.model !== "claude-opus-5-5" || Object.hasOwn(review, "dimension")) process.exit(1);
+' "$scratch/normal/request.json" "$scratch/normal/policy.json"
+assert_refused ADMIT_SPECIMENS_NOT_HELD feature_request "$scratch/fast" --fast
+test ! -e "$scratch/fast/request.json"
+test ! -e "$scratch/fast/policy.json"
+
+assert_refused PLAN_APPROVAL_TERMINAL_REQUIRED "$deliver" plan-approve --launcher "$host" \
+  --define "$scratch/normal/unused-define.json" --plan "$scratch/normal/unused-plan.json" \
+  --policy "$scratch/normal/policy.json" --decision-out "$scratch/normal/decision.json"
+test ! -e "$scratch/normal/decision.json"

@@ -1,0 +1,46 @@
+Feature: Delivery intake uses Plan's canonical preset and the Step admission evidence
+  Scenario: the normal request yields a concrete policy and unprivileged files
+    When Plan feature intake is invoked with "normal"
+    Then Plan feature intake produces the normal binding in new private files
+
+  Scenario: a compatible explicit model preset is respected without a fallback
+    When Plan feature intake is invoked with "custom normal"
+    Then Plan feature intake produces the normal binding in new private files
+
+  Scenario Outline: Plan feature intake refuses before returning files or preserves occupied paths
+    When Plan feature intake is invoked with "<case>"
+    Then Plan feature intake refuses with "<reason>" and no files of its own
+
+    Examples:
+      | case                | reason                  |
+      | fast                | ADMIT_SPECIMENS_NOT_HELD |
+      | route read error    | FEATURE_ROUTE_UNVERIFIED |
+      | route value error   | FEATURE_ROUTE_UNVERIFIED |
+      | uppercase preset    | MODEL_PRESET_INVALID     |
+      | extra preset key    | MODEL_PRESET_INVALID     |
+      | no preset file      | MODEL_PRESET_INVALID     |
+      | invalid JSON        | FEATURE_REQUEST_INVALID  |
+      | invalid context     | FEATURE_REQUEST_INVALID  |
+      | invalid limits      | FEATURE_REQUEST_INVALID  |
+      | relative preset     | FEATURE_REQUEST_USAGE    |
+      | invalid mode        | FEATURE_REQUEST_USAGE    |
+      | extra argument      | FEATURE_REQUEST_USAGE    |
+      | missing request     | FEATURE_REQUEST_USAGE    |
+      | missing policy      | FEATURE_REQUEST_USAGE    |
+      | missing preset      | FEATURE_REQUEST_USAGE    |
+      | empty description   | FEATURE_REQUEST_USAGE    |
+      | relative request    | FEATURE_OUTPUT_REFUSED   |
+      | relative policy     | FEATURE_OUTPUT_REFUSED   |
+      | dirty request path  | FEATURE_OUTPUT_REFUSED   |
+      | dirty policy path   | FEATURE_OUTPUT_REFUSED   |
+      | different parents   | FEATURE_OUTPUT_REFUSED   |
+      | public directory    | FEATURE_OUTPUT_REFUSED   |
+      | linked directory    | FEATURE_OUTPUT_REFUSED   |
+      | checkout directory  | FEATURE_OUTPUT_REFUSED   |
+      | occupied request    | FEATURE_OUTPUT_REFUSED   |
+      | occupied policy     | FEATURE_OUTPUT_REFUSED   |
+      | identical paths     | FEATURE_OUTPUT_REFUSED   |
+
+  Scenario: the Plan entry delegates its feature-request subcommand
+    When the Plan command receives feature-request without arguments
+    Then the Plan command returns a feature-request usage refusal

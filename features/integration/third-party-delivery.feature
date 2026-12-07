@@ -14,3 +14,6 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
     Then the third-party delivery succeeds without pushing main or a trial branch
     And the scripted forge receives a pull request from "aos/delivery" to "main" titled "Step delivery"
     And the third-party pull request body presents the complete stranger dossier
+
+  Scenario: packaged normal and fast routes are checked against committed host evidence before planning
+    When the operator preflights packaged delivery routes on a committed launcher fixture with real held evidence

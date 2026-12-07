@@ -178,7 +178,7 @@ export interface PromptRoute {
 }
 
 /** Les rôles que l'étape lance, dans l'ordre : la construction, les éclaireurs, les revues, la session des entrées. */
-export function promptRoutes(subject: StepAdmissionSubject): PromptRoute[] {
+export function promptRoutes(subject: Pick<StepAdmissionSubject, 'step' | 'launcher'>): PromptRoute[] {
   const route = (role: string, tool: string, model: string, provider = 'anthropic') => {
     const definition = parseTool(JSON.parse(subject.launcher[tool]!));
     return {
@@ -355,7 +355,10 @@ export function parseSpecimens(value: unknown): Specimens {
  * donnera, chaque rejeu égal à son attendu, un cas à critères pour une revue ; et aucune preuve de plus. Le même
  * jugement pour l'émetteur et pour Step.
  */
-export function specimensAttest(specimens: Specimens, subject: StepAdmissionSubject): boolean {
+export function specimensAttest(
+  specimens: Specimens,
+  subject: Pick<StepAdmissionSubject, 'step' | 'launcher'>,
+): boolean {
   const required = promptRoutes(subject);
   const byRole = new Map(specimens.map((item) => [item.role, item]));
   return (

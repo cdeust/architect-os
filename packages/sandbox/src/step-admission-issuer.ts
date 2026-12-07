@@ -353,7 +353,10 @@ function committedSpecimens(host: AdmissionHost): Omit<SpecimenSources, 'readLau
  * laquelle son fichier est comparé. Rien n'est relu du disque entre la lecture et la dérivation : ce qui change pendant
  * l'admission n'y entre pas.
  */
-function derivedSpecimens(subject: StepAdmissionSubject, host: AdmissionHost): Specimens {
+function derivedSpecimens(
+  subject: Pick<StepAdmissionSubject, 'step' | 'launcher'>,
+  host: AdmissionHost,
+): Specimens {
   const committed = committedSpecimens(host);
   let derived: Specimens;
   try {
@@ -363,6 +366,12 @@ function derivedSpecimens(subject: StepAdmissionSubject, host: AdmissionHost): S
   }
   if (!specimensAttest(derived, subject)) refuse('ADMIT_SPECIMENS_REQUIRED');
   return derived;
+}
+
+/** Vérifie seulement les routes de la politique avant de demander un Plan. Ne scelle ni ne publie rien ;
+ * l'admission finale conserve tous ses contrôles et redérive ses preuves sous le sujet approuvé. */
+export function preflightStepPolicy(step: StepFile, host: AdmissionHost = productionAdmissionHost()): void {
+  derivedSpecimens({ step, launcher: launcherFiles(host.readLauncher, step) }, host);
 }
 
 /**

@@ -7,7 +7,8 @@
       "services/*/src/**/*.ts",
       "services/*/worker/**/*.ts",
       "modules/*/src/**/*.ts",
-      "tools/*/src/**/*.ts"
+      "tools/*/src/**/*.ts",
+      "plugins/*/lib/**/*.mjs"
     ],
     "exclude": ["**/*.d.ts"]
   },

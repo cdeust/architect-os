@@ -33,11 +33,11 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When architect-os-deliver runs "request" without "--bundle-sha256"
     Then the deliver tool exits with code 2 and stderr containing "BUNDLE_SHA256_REQUIRED"
 
-  Scenario: architect-os-deliver request with --fast selects claude-haiku-5-5 for build
+  Scenario: architect-os-deliver propagates the host’s refusal of an unverified fast route
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" with "--fast"
-    Then the deliver tool exits with code 0
-    And the generated policy JSON uses build model "claude-haiku-5-5" and review model "claude-opus-5-5"
+    Then the deliver tool exits with code 2 and stderr containing "ADMIT_SPECIMENS_NOT_HELD"
+    And no planning inputs were published by the delivery adapter
 
   Scenario: architect-os-deliver request supports --model-preset override and refuses invalid presets
     Given a stubbed Architect OS deliver workspace
@@ -81,3 +81,29 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Given a stubbed Architect OS deliver workspace where step refuses with code 2
     When architect-os-deliver runs "run-step"
     Then the deliver tool exits with code 2 and stderr containing "STEP_ADMISSION_INVALID"
+
+  Scenario Outline: Step cost is honest across known and unknown pass costs
+    Given the delivery adapter is wired to the host fixture "<host>"
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 0
+    And the delivery adapter reports Step cost "<cost>" and a positive elapsed duration
+
+    Examples:
+      | host                    | cost |
+      | step-zero               | 0    |
+      | step-unknown-cost       | null |
+      | step-negative-cost      | null |
+      | relaunch-pass-2-unknown | null |
+
+  Scenario Outline: malformed host summaries never enable a new pass
+    Given the delivery adapter is wired to the host fixture "<host>"
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 3 and stderr containing "<reason>"
+
+    Examples:
+      | host                          | reason                       |
+      | step-unexpected               | STEP_SUMMARY_UNREADABLE      |
+      | step-wrong-record             | STEP_SUMMARY_UNREADABLE      |
+      | step-wrong-commit             | STEP_SUMMARY_UNREADABLE      |
+      | relaunch-pass-2-wrong-pass    | STEP_NEXT_SUMMARY_UNREADABLE |
+      | relaunch-pass-2-wrong-folder  | STEP_NEXT_SUMMARY_UNREADABLE |

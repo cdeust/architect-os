@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { mock } from 'node:test';
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,10 +17,10 @@ import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { specPlanningConfig } from '@architect-os/contracts';
+import { main as runDelivery } from '../../plugins/architect-os/lib/deliver.mjs';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
-const DELIVER_BIN = join(ROOT, 'plugins/architect-os/bin/architect-os-deliver');
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
 
 const PluginSkillSchema = z.strictObject({
@@ -100,6 +101,29 @@ if (scriptName === 'plan:spec') {
   process.exit(0);
 }
 if (scriptName === 'plan') {
+  if (subArgs[0] === 'feature-request') {
+    const [, mode, request, policy, presetPath, descriptor] = subArgs;
+    if (presetPath) {
+      process.stderr.write('architect-os plan feature-request: MODEL_PRESET_INVALID\\n');
+      process.exit(2);
+    }
+    if (mode === 'fast') {
+      process.stderr.write('architect-os plan feature-request: ADMIT_SPECIMENS_NOT_HELD\\n');
+      process.exit(2);
+    }
+    const { input, buildLimit, reviewLimit } = JSON.parse(descriptor);
+    const models = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'tools/plan/models.json'), 'utf8'));
+    fs.writeFileSync(request, JSON.stringify({
+      ...input, drafter: {...input.drafter, route: models.planning.drafter},
+      reviewer: {...input.reviewer, route: models.planning.reviewer},
+    }));
+    fs.writeFileSync(policy, JSON.stringify({step: {
+      build: {...models.execution.build, limitSeconds: buildLimit},
+      reviews: [{name:'correctness', ...models.execution.review, limitSeconds: reviewLimit}],
+    }, scout_questions: {}}));
+    process.stdout.write(JSON.stringify({status:'prepared', request, policy}) + '\\n');
+    process.exit(0);
+  }
   if (subArgs[0] === 'summary') {
     process.stdout.write('# Plan Summary\\n\\nHuman readable summary.\\n');
     process.exit(0);
@@ -166,20 +190,20 @@ if (scriptName === 'step') {
     process.stdout.write(JSON.stringify({
       outcome: 'refused',
       record: recordRel,
-      commit: '1111111',
+      commit: '1'.repeat(40),
       costUsd: 0.12,
     }) + '\\n');
     process.exit(1);
   }
   const retainedDir = path.join(process.env.ARCHITECT_OS_RUNTIME_ROOT, 'state', 'steps', runId, stepName);
   fs.mkdirSync(retainedDir, { recursive: true });
-  if (mode === 'relaunch-pass-2' && !stepName.endsWith('-p2')) {
+  if (mode.startsWith('relaunch-pass-2') && !stepName.endsWith('-p2')) {
     fs.writeFileSync(recordAbs, JSON.stringify({ outcome: 'refused', kept: { run: runId, files: {} } }));
     process.stdout.write(JSON.stringify({
       outcome: 'refused',
       record: recordRel,
-      commit: '1111111',
-      costUsd: 0.12,
+      commit: '1'.repeat(40),
+      costUsd: mode === 'relaunch-pass-2-unknown' ? null : 0.12,
     }) + '\\n');
     process.exit(1);
   }
@@ -188,17 +212,17 @@ if (scriptName === 'step') {
     process.stdout.write(JSON.stringify({
       outcome: 'refused',
       record: recordRel,
-      commit: '1111111',
+      commit: '1'.repeat(40),
       costUsd: 0.25,
     }) + '\\n');
     process.exit(1);
   }
   fs.writeFileSync(recordAbs, JSON.stringify({ outcome: 'passed', kept: { run: runId, files: {} } }));
   process.stdout.write(JSON.stringify({
-    outcome: 'passed',
-    record: recordRel,
-    commit: '2222222',
-    costUsd: 0.34,
+    outcome: mode === 'step-unexpected' ? 'unknown' : 'passed',
+    record: mode === 'step-wrong-record' ? 'steps/other/record.json' : recordRel,
+    commit: mode === 'step-wrong-commit' ? 'present' : '2'.repeat(40),
+    costUsd: mode === 'step-zero' ? 0 : mode === 'step-unknown-cost' ? null : mode === 'step-negative-cost' ? -1 : 0.34,
   }) + '\\n');
   process.exit(0);
 }
@@ -212,9 +236,9 @@ if (scriptName === 'step:next') {
   process.stdout.write(JSON.stringify({
     status: 'written',
     step: path.basename(nextFolder),
-    pass: 2,
+    pass: mode === 'relaunch-pass-2-wrong-pass' ? 3 : 2,
     after: path.basename(subArgs[0]),
-    folder: nextFolder,
+    folder: mode === 'relaunch-pass-2-wrong-folder' ? '/tmp/other' : nextFolder,
   }) + '\\n');
   process.exit(0);
 }
@@ -287,18 +311,26 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
 }
 
 function runDeliverBin(args: readonly string[], runtimeRoot: string): DeliverRunResult {
-  const result = spawnSync(DELIVER_BIN, args, {
-    encoding: 'utf8',
-    env: {
-      PATH: process.env['PATH'] ?? '',
-      ARCHITECT_OS_RUNTIME_ROOT: runtimeRoot,
-    },
+  const previous = process.env['ARCHITECT_OS_RUNTIME_ROOT'];
+  process.env['ARCHITECT_OS_RUNTIME_ROOT'] = runtimeRoot;
+  let stdout = '';
+  let stderr = '';
+  const out = mock.method(process.stdout, 'write', (chunk: unknown) => {
+    stdout += String(chunk);
+    return true;
   });
-  return {
-    status: result.status,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-  };
+  const err = mock.method(process.stderr, 'write', (chunk: unknown) => {
+    stderr += String(chunk);
+    return true;
+  });
+  try {
+    return { status: runDelivery(args), stdout, stderr };
+  } finally {
+    out.mock.restore();
+    err.mock.restore();
+    if (previous === undefined) delete process.env['ARCHITECT_OS_RUNTIME_ROOT'];
+    else process.env['ARCHITECT_OS_RUNTIME_ROOT'] = previous;
+  }
 }
 
 Given('the committed plugin skill {string}', function (path: string) {
@@ -721,7 +753,8 @@ Then(
     assert.equal(step.build.model, buildModel);
     assert.equal(step.reviews.length, 1);
     assert.equal(step.reviews[0]?.model, reviewModel);
-    assert.equal(step.reviews[0]?.dimension, 'correctness');
+    assert.equal(step.reviews[0]?.name, 'correctness');
+    assert.equal(step.reviews[0]?.dimension, undefined);
     assert.deepEqual(raw.scout_questions, {});
   },
 );
@@ -731,23 +764,23 @@ Then(
   function () {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
     const runs = stored<DeliverRunResult[]>(this, 'wrapperRuns');
-    for (const r of runs) {
-      assert.equal(r.status, 0, `wrapper failed: ${r.stderr}`);
+    for (const [index, run] of runs.entries()) {
+      assert.equal(run.status, index === 3 ? 2 : 0, `wrapper failed: ${run.stderr}`);
     }
+    assert.match(runs[3]!.stderr, /PLAN_APPROVAL_TERMINAL_REQUIRED/);
     const lines = readFileSync(ws.logFile, 'utf8')
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as { args: string[]; cwd: string });
-    assert.equal(lines.length, 6);
+    assert.equal(lines.length, 5);
     assert.ok(lines[0]!.args.includes('plan:spec') && lines[0]!.args.includes('start'));
     assert.ok(lines[1]!.args.includes('plan:spec') && lines[1]!.args.includes('resume'));
     assert.ok(lines[2]!.args.includes('plan') && lines[2]!.args.includes('summary'));
-    assert.ok(lines[3]!.args.includes('plan') && lines[3]!.args.includes('approve'));
-    assert.ok(lines[4]!.args.includes('plan') && lines[4]!.args.includes('materialize'));
+    assert.ok(lines[3]!.args.includes('plan') && lines[3]!.args.includes('materialize'));
     assert.ok(
-      lines[5]!.args.includes('deliver') &&
-        lines[5]!.args.includes('--until') &&
-        lines[5]!.args.includes('ci'),
+      lines[4]!.args.includes('deliver') &&
+        lines[4]!.args.includes('--until') &&
+        lines[4]!.args.includes('ci'),
     );
   },
 );
@@ -799,5 +832,26 @@ Then(
     const payload = JSON.parse(result.stdout) as { status: string; reason: string };
     assert.equal(payload.status, expectedStatus);
     assert.equal(payload.reason, expectedReason);
+  },
+);
+
+Given('the delivery adapter is wired to the host fixture {string}', function (mode: string) {
+  this.state['deliverWs'] = createWorkspace(mode);
+});
+
+Then('no planning inputs were published by the delivery adapter', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(ws.requestOut), false);
+  assert.equal(existsSync(ws.policyOut), false);
+});
+
+Then(
+  'the delivery adapter reports Step cost {string} and a positive elapsed duration',
+  function (value: string) {
+    const result = stored<DeliverRunResult>(this, 'deliverResult');
+    const payload = JSON.parse(result.stdout);
+    assert.equal(payload.costUsd, JSON.parse(value));
+    assert.equal(typeof payload.durationSeconds, 'number');
+    assert.ok(payload.durationSeconds > 0);
   },
 );
