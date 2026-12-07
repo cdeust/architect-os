@@ -152,6 +152,7 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
         | a brief that is a link    | STEP_NEXT_INPUTS_MISMATCH |
         | a brief removed           | STEP_NEXT_INPUTS_MISMATCH |
         | a record removed          | STEP_NEXT_RECORD_INVALID  |
+        | a record that is not UTF-8 | STEP_NEXT_INPUTS_MISMATCH |
 
     Scenario: a brief with a byte order mark keeps it, and the hash still binds it
       When the published folder is changed to a brief with a byte order mark, recorded as such
