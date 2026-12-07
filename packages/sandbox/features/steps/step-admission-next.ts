@@ -467,7 +467,7 @@ async function playProductionStep(
       check: async () => ({
         exitCode: script.checkExit,
         stopped: false,
-        output: 'unit: 1 failing\n',
+        output: `unit ended with ${script.checkExit}\n`,
         cut: false,
       }),
     });
