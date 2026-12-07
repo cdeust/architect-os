@@ -175,3 +175,9 @@ Then('the Anthropic preset accepts the full supported effort range', function ()
     assert.deepEqual(parseModelPreset(candidate), candidate);
   }
 });
+
+Then('the model loader refuses to repair the invalid UTF-8', function (this: World) {
+  const { error } = getPresetFixture(this);
+  assert.ok(error instanceof TypeError);
+  assert.equal((error as NodeJS.ErrnoException).code, 'ERR_ENCODING_INVALID_ENCODED_DATA');
+});

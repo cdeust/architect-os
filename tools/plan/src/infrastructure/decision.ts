@@ -8,7 +8,7 @@ export async function readApprovalLine(input: Readable): Promise<string | null> 
   let length = 0;
   const stream: AsyncIterable<Buffer | string> = input.iterator({ destroyOnReturn: false });
   for await (const value of stream) {
-    const bytes = typeof value === 'string' ? Buffer.from(value) : value;
+    const bytes = Buffer.from(value);
     const newline = bytes.indexOf(0x0a);
     const count = newline < 0 ? bytes.length : newline;
     if (length + count > line.length) return null;

@@ -19,7 +19,6 @@ Feature: Configurable Anthropic default model preset
       | defect              |
       | missing file        |
       | malformed json      |
-      | invalid utf8        |
       | byte order mark     |
       | wrong version       |
       | extra field         |
@@ -30,3 +29,8 @@ Feature: Configurable Anthropic default model preset
       | other provider review |
       | invalid effort      |
       | same planning model |
+
+  Scenario: invalid UTF-8 is refused by the decoder before parsing
+    Given a broken model preset "invalid utf8"
+    When I attempt to load that model preset
+    Then the model loader refuses to repair the invalid UTF-8

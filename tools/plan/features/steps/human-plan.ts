@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit, runPlan } from '../../src/main.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
@@ -304,7 +304,7 @@ When(
 
 Then('the decoded line is {string}', function (this: World, expected: string) {
   const item = getFixture(this);
-  assert.equal(item.decodedLine, expected === '<null>' ? null : expected);
+  assert.equal(item.decodedLine, expected === '<null>' ? null : expected.replace('<CR>', '\r'));
 });
 
 Then('both summaries are identical and no Step folder exists', function (this: World) {
@@ -606,3 +606,20 @@ When(
     );
   },
 );
+
+When('the terminal stays open after Enter', async function (this: World) {
+  const item = getFixture(this);
+  const input = Object.assign(new PassThrough(), { isTTY: true });
+  input.write('approve\n');
+  try {
+    item.result = await invokePlan(
+      ['approve', item.define, item.proposal, item.policy, item.decision],
+      undefined,
+      input,
+      true,
+    );
+    assert.equal(input.destroyed, false);
+  } finally {
+    input.destroy();
+  }
+});

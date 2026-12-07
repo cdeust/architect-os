@@ -85,7 +85,7 @@ Feature: Human-readable Plan summary and interactive approval
       | malformed policy | PLAN_INPUT_INVALID |
       | unsafe step name | PLAN_STEP_INVALID  |
 
-  Scenario: plan approve reads from stdin descriptor when no reader is injected
+  Scenario: plan approve reads from the terminal stream when no reader is injected
     Given a minimal delivery Plan fixture
     When I run plan approve using the terminal input stream with "approve\n"
     Then plan approve succeeds and writes a valid sealed decision file
@@ -96,6 +96,7 @@ Feature: Human-readable Plan summary and interactive approval
 
     Examples:
       | raw          | expected |
+      | ap\\rprove\\n | ap<CR>prove |
       | approve\n    | approve  |
       | yes\r\n      | yes      |
       | y            | <null>   |
@@ -146,4 +147,9 @@ Feature: Human-readable Plan summary and interactive approval
   Scenario: the exact maximum length is accepted on a split terminal line
     Given a minimal delivery Plan fixture
     When I approve with exactly 64 bytes before Enter using separate terminal chunks
+    Then plan approve succeeds and writes a valid sealed decision file
+
+  Scenario: the borrowed input stream remains open after approval
+    Given a minimal delivery Plan fixture
+    When the terminal stays open after Enter
     Then plan approve succeeds and writes a valid sealed decision file
