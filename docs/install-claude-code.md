@@ -1,6 +1,6 @@
 # Install the Architect OS plugin in Claude Code
 
-This is a repository-hosted marketplace. It is not the Anthropic directory and it does not install the engine, change permissions, or register a gateway. It ships two skills that require an explicit user invocation and an executable for the host verification.
+This is a repository-hosted marketplace. It is not the Anthropic directory and it does not install the engine, change permissions, or register a gateway. It ships three skills that require an explicit user invocation (`verify`, `plan-preview`, `deliver-feature`) and two host entry executables (`architect-os-check`, `architect-os-deliver`).
 
 ## Install and verify
 
@@ -22,7 +22,9 @@ This is a repository-hosted marketplace. It is not the Anthropic directory and i
 
 3. Start a new Claude Code session if prompted, then run `/architect-os:verify` with the absolute path to the trusted launcher directory. You can approve the requested shell action using Claude Code's usual permission prompt. The command runs compilation and the dependency-architecture check through the actual host launcher. It is not the full delivery gate and it does not need a provider key.
 
-Use `/architect-os:plan-preview` after [Define](define.md) to prepare a local [Plan preview](plan.md#prepare-and-approve-one-step-input-bundle) with your chosen inputs and policy. It stops before approval. The operator still reviews the exact preview, supplies the decision and uses the existing admission and Step process. The plugin does not issue receipts, launch a model or submit a pull request. It does not contain or request a broker key or gateway token.
+Use `/architect-os:plan-preview` after [Define](define.md) to prepare a local [Plan preview](plan.md#prepare-and-approve-one-step-input-bundle) with your chosen inputs and policy. It stops before approval. The operator still reviews the exact preview, supplies the decision and uses the existing admission and Step process.
+
+Use `/architect-os:deliver-feature` to drive the end-to-end feature delivery workflow through `architect-os-deliver` while hiding internal host plumbing (`plan:spec`, `plan prepare`/`materialize`, `admit proof`, `admit`, `admit next`, `step`, `step:next`, `deliver`, `specimens.json`, `decision.json`, `ARCHITECT_OS_STEP_EVIDENCE`). The operator only answers plain-language clarifying questions, approves or rejects the human-readable Markdown Plan summary, and reviews the final audited pull request; review refusals are automatically retried behind the scenes within the host pass limit. The plugin does not contain or request a broker key or gateway token.
 
 ## Maintainer smoke test
 

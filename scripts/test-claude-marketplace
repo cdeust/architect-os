@@ -21,7 +21,7 @@ cd "$scratch/unrelated"
 "$claude" plugin install architect-os@architect-os
 inventory=$("$claude" plugin details architect-os@architect-os)
 printf '%s\n' "$inventory"
-printf '%s\n' "$inventory" | grep -q 'plan-preview, verify'
+printf '%s\n' "$inventory" | grep -q 'deliver-feature, plan-preview, verify'
 installed=$("$claude" plugin list --json | node --input-type=module -e '
   import { readFileSync } from "node:fs";
   const found = JSON.parse(readFileSync(0, "utf8")).filter(
@@ -31,7 +31,9 @@ installed=$("$claude" plugin list --json | node --input-type=module -e '
   console.log(found[0].installPath);
 ')
 check=$installed/bin/architect-os-check
+deliver=$installed/bin/architect-os-deliver
 test -x "$check"
+test -x "$deliver"
 
 assert_refused() {
   expected=$1
