@@ -91,6 +91,11 @@ Then('the host keeps the exact completion proof of the refused pass {string}', f
   assert.equal(published.get(name)!['pass.commit.json'], undefined);
 });
 
+Then('the host has no private pass completion proof', function () {
+  const { retained } = playedStep(this);
+  assert.throws(() => readFileSync(join(retained, 'pass.commit.json')), { code: 'ENOENT' });
+});
+
 const unescape = (text: string): string => text.replaceAll('\\n', '\n');
 
 Given('the steps folder already holds the step {string}', function (name: string) {

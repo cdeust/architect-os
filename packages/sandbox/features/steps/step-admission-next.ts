@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -345,6 +346,23 @@ Given(
   },
 );
 
+function updateFixtureRecord(item: NextIssuance, change: (record: Record<string, unknown>) => void): void {
+  const path = join(item.publishedFolder, 'record.json');
+  const record = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+  change(record);
+  writeFileSync(path, JSON.stringify(record) + '\n');
+  commitAllInFixture(item.worktree, 'write synthetic refused pass record');
+  privateJson(join(item.retainedFolder, artifactFile('pass.commit', undefined)), {
+    commit: fingerprintTree(item.worktree).commit,
+    record_sha256: hash(readFileSync(path, 'utf8')),
+  });
+}
+
+Given('the previous private receipt has a UTF-8 byte order mark', function () {
+  const path = nextIssuance(this).previousReceiptPath;
+  writeFileSync(path, '\uFEFF' + readFileSync(path, 'utf8'));
+});
+
 Given('the next-pass admission is altered by {string}', function (defect: string) {
   const item = nextIssuance(this);
   const actions: Record<string, () => void> = {
@@ -453,6 +471,93 @@ Given('the next-pass admission is altered by {string}', function (defect: string
     'the host did not retain a pass completion proof': () => {
       unlinkSync(join(item.retainedFolder, artifactFile('pass.commit', undefined)));
     },
+    'a record without a retained run': () => {
+      updateFixtureRecord(item, (record) => {
+        delete record['kept'];
+      });
+    },
+    'a record naming another retained run': () => {
+      updateFixtureRecord(item, (record) => {
+        (record['kept'] as { run: string }).run = 'test-admit-next-other';
+      });
+    },
+    'a record with an inconsistent start commit': () => {
+      updateFixtureRecord(item, (record) => {
+        (record['tree'] as { commit: string }).commit = 'b'.repeat(40);
+      });
+    },
+    'a record with an inconsistent start tree': () => {
+      updateFixtureRecord(item, (record) => {
+        (record['tree'] as { tree: string }).tree = 'b'.repeat(40);
+      });
+    },
+    'a record with an inconsistent input digest': () => {
+      updateFixtureRecord(item, (record) => {
+        (record['inputs'] as Record<string, string>)['brief.md'] = 'b'.repeat(64);
+      });
+    },
+    'a completion proof with another record digest': () => {
+      privateJson(join(item.retainedFolder, artifactFile('pass.commit', undefined)), {
+        commit: fingerprintTree(item.worktree).commit,
+        record_sha256: 'b'.repeat(64),
+      });
+    },
+    'a completion proof whose commit is not lowercase hex': () => {
+      privateJson(join(item.retainedFolder, artifactFile('pass.commit', undefined)), {
+        commit: 'G'.repeat(40),
+        record_sha256: hash(readFileSync(join(item.publishedFolder, 'record.json'), 'utf8')),
+      });
+    },
+    'a missing retained check report': () => {
+      unlinkSync(join(item.retainedFolder, 'check.unit.json'));
+    },
+    'a retained check report with a byte order mark': () => {
+      const path = join(item.retainedFolder, 'check.unit.json');
+      writeFileSync(path, '\uFEFF' + readFileSync(path, 'utf8'));
+    },
+    'an archived folder outside steps': () => {
+      const path = join(item.root, 'delivery');
+      mkdirSync(path);
+      for (const file of readdirSync(item.publishedFolder)) {
+        writeFileSync(join(path, file), readFileSync(join(item.publishedFolder, file)));
+      }
+      item.publishedFolder = path;
+    },
+    'a missing published brief after host publication': () => {
+      unlinkSync(join(item.publishedFolder, 'brief.md'));
+      updateFixtureRecord(item, () => {});
+    },
+    'an unreadable published brief after host publication': () => {
+      writeFileSync(join(item.publishedFolder, 'brief.md'), Buffer.from([0xff]));
+      updateFixtureRecord(item, () => {});
+    },
+    'a record under a noncanonical fixture directory': () => {
+      const original = join(item.worktree, 'steps');
+      const archive = join(item.worktree, 'archive');
+      renameSync(original, archive);
+      symlinkSync('archive', original);
+      commitAllInFixture(item.worktree, 'move the fixture archive');
+    },
+    'a previous receipt naming a different checkout': () => {
+      const previous = JSON.parse(readFileSync(item.previousReceiptPath, 'utf8')) as StepAdmissionAuthority;
+      const payload = {
+        ...previous.payload,
+        worktree: { ...previous.payload.worktree, root: join(item.root, 'different-checkout') },
+      };
+      const approved_sha256 = hash(JSON.stringify(payload));
+      item.previousReceiptPath = join(item.authority, 'delivery-' + approved_sha256 + '.json');
+      privateJson(item.previousReceiptPath, { version: 1, approved_sha256, payload });
+      updateFixtureRecord(item, (record) => {
+        record['admission_sha256'] = approved_sha256;
+      });
+    },
+    'new valid specimens disagree with the previous proof': () => {
+      const held = heldSpecimens({}, (catalogue) => {
+        const build = catalogue.specimens.find((specimen) => specimen['id'] === 'build-anchor')!;
+        build['expected']['files'][0]['contains'] = 'export function';
+      });
+      item.host = { ...item.host, specimens: () => held.sources };
+    },
     'a launcher with no committed specimens': () => {
       item.host = { ...item.host, specimensCommitted: () => false };
     },
@@ -542,11 +647,9 @@ Given('the next-pass admission is altered by {string}', function (defect: string
       const badDigest = hash(JSON.stringify(badPayload));
       const badPath = join(item.authority, `delivery-${badDigest}.json`);
       privateJson(badPath, { version: 1, approved_sha256: badDigest, payload: badPayload });
-      const recordPath = join(item.publishedFolder, 'record.json');
-      const record = JSON.parse(readFileSync(recordPath, 'utf8')) as Record<string, unknown>;
-      record['admission_sha256'] = badDigest;
-      writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`);
-      commitAllInFixture(item.worktree, 'bind record to bad approval receipt');
+      updateFixtureRecord(item, (record) => {
+        record['admission_sha256'] = badDigest;
+      });
       rmSync(item.nextFolder, { recursive: true, force: true });
       runStepNextFixture(item.env, item.publishedFolder, item.retainedFolder, item.nextFolder);
       item.previousReceiptPath = badPath;

@@ -59,6 +59,7 @@ export function runStepNext(deps: StepNextDependencies): number {
       name,
       next,
       places: deps.places,
+      recordText: guarded('STEP_NEXT_INPUTS_MISMATCH', () => deps.readPublished(published!, 'record.json')),
       read: (file) => guarded('STEP_NEXT_INPUTS_MISMATCH', () => deps.readPublished(published!, file)),
       verdict: (review) =>
         guarded('STEP_NEXT_RETAINED_REFUSED', () =>

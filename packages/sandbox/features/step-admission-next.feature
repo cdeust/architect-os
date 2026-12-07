@@ -13,6 +13,12 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
     And the Step authority reads the next-pass receipt and admits "delivery-p2"
     And the next-pass receipt carries forward define, plan, approval, manifest, specimens and target with relaunch pass 2 after "delivery"
 
+  Scenario: The previous private receipt is also readable with a UTF-8 byte order mark
+    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
+    And the previous private receipt has a UTF-8 byte order mark
+    When the host issues the next-pass admission receipt
+    Then the Step authority reads the next-pass receipt and admits "delivery-p2"
+
   Scenario: A refused pass 2 folder prepared by step:next is admitted as pass 3
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
     When the host issues the next-pass admission receipt
@@ -45,6 +51,21 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | a symlinked brief.md in the published folder                 | ADMIT_NEXT_COMMIT_MISMATCH      |
       | the worktree advanced after the refused pass                 | ADMIT_NEXT_COMMIT_MISMATCH      |
       | the host did not retain a pass completion proof              | ADMIT_NEXT_COMMIT_MISMATCH      |
+      | a record without a retained run                               | ADMIT_NEXT_RETAINED_REFUSED      |
+      | a record naming another retained run                         | ADMIT_NEXT_RETAINED_REFUSED      |
+      | a record with an inconsistent start commit                    | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
+      | a record with an inconsistent start tree                      | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
+      | a record with an inconsistent input digest                    | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
+      | a completion proof with another record digest                 | ADMIT_NEXT_COMMIT_MISMATCH       |
+      | a completion proof whose commit is not lowercase hex          | ADMIT_NEXT_COMMIT_MISMATCH       |
+      | a missing retained check report                              | ADMIT_NEXT_RETAINED_REFUSED      |
+      | a retained check report with a byte order mark                | ADMIT_NEXT_RETAINED_REFUSED      |
+      | an archived folder outside steps                             | ADMIT_NEXT_RECORD_INVALID       |
+      | a missing published brief after host publication              | ADMIT_NEXT_INPUTS_MISMATCH      |
+      | an unreadable published brief after host publication          | ADMIT_NEXT_INPUTS_MISMATCH      |
+      | a record under a noncanonical fixture directory             | ADMIT_NEXT_RECORD_INVALID       |
+      | a previous receipt naming a different checkout               | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
+      | new valid specimens disagree with the previous proof         | ADMIT_SPECIMENS_DISAGREE         |
       | a launcher with no committed specimens                       | ADMIT_SPECIMENS_UNCOMMITTED     |
       | a missing retained state folder                              | ADMIT_NEXT_RETAINED_REFUSED     |
       | an unreadable retained verdict file                          | ADMIT_NEXT_RETAINED_REFUSED     |
@@ -61,7 +82,7 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | a previous receipt whose target is inside the worktree       | ADMIT_TARGET_INSIDE_WORKTREE    |
       | an unreadable launcher file                                  | ADMIT_LAUNCHER_UNREADABLE       |
       | a launcher prompt changed since the previous receipt         | ADMIT_SPECIMENS_NOT_HELD        |
-      | a previous receipt whose approval does not match its manifest | ADMIT_NEXT_COMMIT_MISMATCH        |
+      | a previous receipt whose approval does not match its manifest | ADMIT_EVIDENCE_MISMATCH           |
 
   Scenario: Step revalidation enforces relaunch invariants and scout digest order
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"

@@ -6,6 +6,7 @@ import { measureSession } from '../../src/measure.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import {
   InMemoryStepStore,
+  passCommitArtifactSchema,
   StepStoreError,
   type StepArtifactKind,
   type StepRecorder,
@@ -13,6 +14,29 @@ import {
 } from '../../src/step-store.js';
 import { stepDependencies } from '../../src/step-tool.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
+
+Then('the pass completion proof accepts only exact lowercase hexadecimal digests', function () {
+  const schema = passCommitArtifactSchema();
+  const proof = {
+    commit: '0123456789abcdef'.repeat(3).slice(0, 40),
+    record_sha256: '0123456789abcdef'.repeat(4),
+  };
+  assert.deepEqual(schema.parse(proof), proof);
+  for (const [key, value] of Object.entries(proof)) {
+    const malformed = [
+      value.slice(1),
+      value + 'a',
+      'x' + value,
+      value + 'x',
+      'x' + value.slice(1),
+      'A' + value.slice(1),
+      ':' + value.slice(1),
+    ];
+    for (const candidate of malformed) {
+      assert.equal(schema.safeParse({ ...proof, [key]: candidate }).success, false, key + ': ' + candidate);
+    }
+  }
+});
 
 interface StoreFixture {
   adapter: 'file' | 'in-memory';

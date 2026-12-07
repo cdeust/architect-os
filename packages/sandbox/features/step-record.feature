@@ -19,6 +19,7 @@ Feature: the step leaves its brief and its record in the worktree
       Then the step exits with 0
       And the folder steps/ was prepared once, before any session
       And the step published the folder "demo" and nothing else
+      And the host has no private pass completion proof
       And the published files are exactly "brief.md record.json scout.files.md step.json"
       And the published input files are those of the step folder, byte for byte
       And the published record is accepted by the schema

@@ -606,7 +606,7 @@ function readPreviousReceipt(
 
 function readPublishedRecord(published: string): { text: string; record: StepRecord } {
   try {
-    if (realpathSync(published) !== published) return refuse('ADMIT_NEXT_RECORD_INVALID');
+    if (realpathSync(published) !== published) throw new Error();
     const text = readPublished(published, 'record.json')!;
     const record = stepRecordSchema().parse(JSON.parse(text));
     return { text, record };
@@ -645,9 +645,9 @@ function deriveNextPassFiles(
     refuse('ADMIT_NEXT_COMMIT_MISMATCH');
   const read = (file: string): unknown =>
     guarded('ADMIT_NEXT_RETAINED_REFUSED', () => {
-      const text = readRetainedText(retained, file);
-      if (text === undefined || sha256(text) !== kept.files[file])
-        return refuse('ADMIT_NEXT_RETAINED_REFUSED');
+      // Un fichier absent n'est pas un texte : sha256 lève, comme pour toute lecture refusée.
+      const text = readRetainedText(retained, file)!;
+      if (sha256(text) !== kept.files[file]) throw new Error();
       return JSON.parse(text);
     });
   try {
@@ -655,16 +655,14 @@ function deriveNextPassFiles(
       name: previousName,
       next: nextName,
       places: { root: env.ARCHITECT_OS_RUNTIME_ROOT!, home: userInfo().homedir },
-      read: (file) =>
-        file === 'record.json'
-          ? recordText
-          : guarded('ADMIT_NEXT_INPUTS_MISMATCH', () => readPublished(published, file)),
+      recordText,
+      read: (file) => guarded('ADMIT_NEXT_INPUTS_MISMATCH', () => readPublished(published, file)),
       verdict: (review) => read(`review.${review}.verdict.json`),
       check: (check) => read(`check.${check}.json`),
     });
   } catch (error) {
-    if (error instanceof AdmissionRefusal) throw error;
-    return refuse((error as NextPassRefusal).code.replace('STEP_', 'ADMIT_'));
+    if (error instanceof NextPassRefusal) return refuse('ADMIT_' + error.code.slice(5));
+    throw error;
   }
 }
 
@@ -683,8 +681,6 @@ export function issueNextStepAdmission(
   if (!isAbsolute(request.folder) || normalize(request.folder) !== request.folder || !isStepName(nextName)) {
     refuse('ADMIT_FOLDER_INVALID');
   }
-  if (!isAbsolute(request.published)) refuse('ADMIT_NEXT_RECORD_INVALID');
-
   const previousName = basename(resolve(request.published));
   if (nextName === previousName) refuse('ADMIT_FOLDER_INVALID');
 
@@ -751,7 +747,7 @@ export function issueNextStepAdmission(
   const specimens = derivedSpecimens(subject, host);
   if (!agrees(previous.payload.specimens, specimens)) refuse('ADMIT_SPECIMENS_DISAGREE');
 
-  let receipt: StepAdmissionAuthority | undefined;
+  let receipt: StepAdmissionAuthority;
   try {
     receipt = seal({
       step: nextName,
@@ -773,9 +769,8 @@ export function issueNextStepAdmission(
     });
     requireStepAdmission(receipt, subject);
   } catch {
-    receipt = undefined;
+    return refuse('ADMIT_EVIDENCE_MISMATCH');
   }
-  if (!receipt) return refuse('ADMIT_EVIDENCE_MISMATCH');
 
   const path = join(privateAuthority(host, root), `${nextName}-${receipt.approved_sha256}.json`);
   writeNew(path, `${JSON.stringify(receipt)}\n`);
