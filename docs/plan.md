@@ -44,7 +44,7 @@ The default Anthropic model routing preset lives in `tools/plan/models.json`, va
 - `planning.drafter`: `anthropic` / `claude-fable-5-2`
 - `planning.reviewer`: `anthropic` / `claude-opus-5-5`
 - `execution.build`: `anthropic` / `claude-sonnet-5-5` (`medium`)
-- `execution.build_fast`: `anthropic` / `claude-haiku-4-5` (`medium`)
+- `execution.build_fast`: `anthropic` / `claude-haiku-5-5` (`medium`)
 - `execution.review`: `anthropic` / `claude-opus-5-5` (`medium`)
 
 Updating model versions or selecting a custom preset file path requires no code changes; the schema enforces that `planning.drafter.model` and `planning.reviewer.model` remain distinct.

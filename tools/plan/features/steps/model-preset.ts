@@ -51,7 +51,7 @@ Then(
       },
       execution: {
         build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' },
-        build_fast: { provider: 'anthropic', model: 'claude-haiku-4-5', effort: 'medium' },
+        build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'medium' },
         review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium' },
       },
     });
@@ -71,7 +71,7 @@ Given('a custom model preset override file', function (this: World) {
       },
       execution: {
         build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'high' },
-        build_fast: { provider: 'anthropic', model: 'claude-haiku-4-5', effort: 'low' },
+        build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
         review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
       },
     }),
@@ -93,7 +93,7 @@ Then('the loaded model preset matches the custom override', function (this: Worl
     },
     execution: {
       build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'high' },
-      build_fast: { provider: 'anthropic', model: 'claude-haiku-4-5', effort: 'low' },
+      build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
       review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
     },
   });
