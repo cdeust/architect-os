@@ -54,6 +54,7 @@ export type PassRefusalCode =
   | 'PASS_BRANCH_REFUSED'
   | 'PASS_START_DIRTY'
   | 'PASS_BRANCH_MOVED'
+  | 'PASS_PROOF_WRITE_REFUSED'
   | 'PASS_OUTSIDE_CHANGE'
   | 'PASS_UNRECORDED_IGNORE';
 
@@ -124,6 +125,8 @@ export interface PassToCommit {
   readonly record: string;
   /** La date du commit, en secondes : celle du départ de la passe, que l'enregistrement donne aussi. */
   readonly seconds: number;
+  /** Conserve la preuve privée avant que le commit devienne accessible par la branche. */
+  readonly beforeAdvance?: (commit: string) => void;
 }
 
 /**
@@ -152,6 +155,11 @@ export function commitPass(repository: PassRepository, pass: PassToCommit): stri
     ...passMessage(name, pass.record),
     seconds: pass.seconds,
   });
+  try {
+    pass.beforeAdvance?.(commit);
+  } catch {
+    throw new PassRefusal('PASS_PROOF_WRITE_REFUSED');
+  }
   if (!repository.advance(branch, start.commit, commit)) throw new PassRefusal('PASS_BRANCH_MOVED');
   repository.settleIndex(commit);
   return commit;

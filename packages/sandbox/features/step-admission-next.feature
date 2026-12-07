@@ -2,7 +2,7 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
   After a refused Step, `npm run step:next` writes the next pass folder with the host-built refusal brief appended to
   `brief.md` and `pass` advanced in `step.json`. `npm run admit -- next` verifies the previous sealed admission receipt
   in the host authority directory, confirms the refused `steps/<name>/record.json` carries that `admission_sha256`,
-  re-derives `nextPass` deterministically from the published step folder and host-retained state, verifies the next
+  binds the exact refused commit and retained bytes, re-derives `nextPass` deterministically from the published step folder and host-retained state, verifies the next
   folder matches byte-for-byte, carries forward the verified planning, approval, specimen and target evidence, binds
   the current clean worktree, launcher and inputs, and seals a new private receipt that Step admits.
 
@@ -42,13 +42,16 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | a missing published record.json                              | ADMIT_NEXT_RECORD_INVALID       |
       | a published record.json for another step                     | ADMIT_NEXT_RECORD_INVALID       |
       | a relative published folder                                  | ADMIT_NEXT_RECORD_INVALID       |
-      | a symlinked brief.md in the published folder                 | ADMIT_NEXT_INPUTS_MISMATCH      |
+      | a symlinked brief.md in the published folder                 | ADMIT_NEXT_COMMIT_MISMATCH      |
+      | the worktree advanced after the refused pass                 | ADMIT_NEXT_COMMIT_MISMATCH      |
+      | the host did not retain a pass completion proof              | ADMIT_NEXT_COMMIT_MISMATCH      |
+      | a launcher with no committed specimens                       | ADMIT_SPECIMENS_UNCOMMITTED     |
       | a missing retained state folder                              | ADMIT_NEXT_RETAINED_REFUSED     |
       | an unreadable retained verdict file                          | ADMIT_NEXT_RETAINED_REFUSED     |
       | an unreadable retained check file                            | ADMIT_NEXT_RETAINED_REFUSED     |
-      | a tampered retained verdict                                  | ADMIT_NEXT_VERDICT_MISMATCH     |
-      | a tampered retained check                                    | ADMIT_NEXT_CHECK_MISMATCH       |
-      | a credential shape in the retained state                     | ADMIT_NEXT_CREDENTIAL           |
+      | a tampered retained verdict                                  | ADMIT_NEXT_RETAINED_REFUSED     |
+      | a tampered retained check                                    | ADMIT_NEXT_RETAINED_REFUSED       |
+      | a credential shape in the retained state                     | ADMIT_NEXT_RETAINED_REFUSED           |
       | a dirty worktree                                             | ADMIT_TREE_DIRTY                |
       | a next folder named the same as the previous                 | ADMIT_FOLDER_INVALID            |
       | a relative next folder                                       | ADMIT_FOLDER_INVALID            |
@@ -57,8 +60,8 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | a launcher inside the worktree                               | ADMIT_LAUNCHER_INSIDE_WORKTREE  |
       | a previous receipt whose target is inside the worktree       | ADMIT_TARGET_INSIDE_WORKTREE    |
       | an unreadable launcher file                                  | ADMIT_LAUNCHER_UNREADABLE       |
-      | a launcher prompt changed since the previous receipt         | ADMIT_SPECIMENS_REQUIRED        |
-      | a previous receipt whose approval does not match its manifest | ADMIT_EVIDENCE_MISMATCH        |
+      | a launcher prompt changed since the previous receipt         | ADMIT_SPECIMENS_NOT_HELD        |
+      | a previous receipt whose approval does not match its manifest | ADMIT_NEXT_COMMIT_MISMATCH        |
 
   Scenario: Step revalidation enforces relaunch invariants and scout digest order
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"

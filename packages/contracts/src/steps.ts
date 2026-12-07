@@ -8,7 +8,7 @@ import { z } from 'zod';
 export const StepNameSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 
 /**
- * What `npm run step` retains of a Step, by kind. The kinds of a session or a check carry its name; the four others
+ * What `npm run step` retains of a Step, by kind. The kinds of a session or a check carry its name; the unnamed kinds
  * are one per Step.
  */
 export const StepArtifactKindSchema = z.enum([
@@ -31,6 +31,7 @@ export const StepArtifactKindSchema = z.enum([
   'review.measure',
   'review.replay',
   'review.verdict',
+  'pass.commit',
 ]);
 export type StepArtifactKind = z.infer<typeof StepArtifactKindSchema>;
 
@@ -45,6 +46,7 @@ export const UNNAMED_STEP_ARTIFACT_KINDS: readonly StepArtifactKind[] = [
   'fresh.measure',
   'fresh.inputs',
   'review.brief',
+  'pass.commit',
 ];
 
 /** The bound of the bytes of one artifact, on every adapter: 1 MiB, the bound of a file the host reads to cite. */

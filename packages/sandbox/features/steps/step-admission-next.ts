@@ -26,6 +26,7 @@ import {
 } from '../../src/step-admission.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { runStepNext, stepNextDependencies } from '../../src/step-next-tool.js';
+import { artifactFile } from '../../src/step-store.js';
 import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
@@ -135,14 +136,10 @@ function writePublishedAndRetained(
   admissionSha: string,
   verdictReason = 'Missing edge case check.',
 ) {
+  const tree = fingerprintTree(worktree);
   const published = join(worktree, 'steps', stepName);
   mkdirSync(published, { recursive: true });
   for (const [file, text] of Object.entries(inputs)) writeFileSync(join(published, file), text);
-  const tree = fingerprintTree(worktree);
-  const record = makeRefusedRecord(stepName, inputs, tree, admissionSha);
-  writeFileSync(join(published, 'record.json'), `${JSON.stringify(record, null, 2)}\n`);
-  commitAllInFixture(worktree, `record refused pass ${stepName}`);
-
   const retained = join(runtimeRoot, 'state', 'steps', runId, stepName);
   privateDir(retained);
   privateJson(join(retained, 'check.unit.json'), {
@@ -167,6 +164,25 @@ function writePublishedAndRetained(
     not_checked: [],
     criteria: [{ id: 'AC-001', status: 'unmet', evidence: [], reason: verdictReason }],
     claims: [],
+  });
+  const record = {
+    ...makeRefusedRecord(stepName, inputs, tree, admissionSha),
+    kept: {
+      run: runId,
+      files: Object.fromEntries(
+        ['check.unit.json', 'review.quality.verdict.json'].map((file) => [
+          file,
+          hash(readFileSync(join(retained, file), 'utf8')),
+        ]),
+      ),
+    },
+  };
+  const recordText = JSON.stringify(record, null, 2) + '\n';
+  writeFileSync(join(published, 'record.json'), recordText);
+  commitAllInFixture(worktree, 'record refused pass ' + stepName);
+  privateJson(join(retained, artifactFile('pass.commit', undefined)), {
+    commit: fingerprintTree(worktree).commit,
+    record_sha256: hash(recordText),
   });
   return { published, retained };
 }
@@ -429,6 +445,16 @@ Given('the next-pass admission is altered by {string}', function (defect: string
       unlinkSync(briefPath);
       symlinkSync(target, briefPath);
       commitAllInFixture(item.worktree, 'symlink brief.md');
+    },
+    'the worktree advanced after the refused pass': () => {
+      writeFileSync(join(item.worktree, 'notes.txt'), 'Operator notes\n');
+      commitAllInFixture(item.worktree, 'add notes after Step');
+    },
+    'the host did not retain a pass completion proof': () => {
+      unlinkSync(join(item.retainedFolder, artifactFile('pass.commit', undefined)));
+    },
+    'a launcher with no committed specimens': () => {
+      item.host = { ...item.host, specimensCommitted: () => false };
     },
     'a missing retained state folder': () => {
       rmSync(item.retainedFolder, { recursive: true, force: true });

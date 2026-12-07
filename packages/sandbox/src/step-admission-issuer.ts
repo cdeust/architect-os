@@ -53,8 +53,9 @@ import {
   type StepAdmissionSubject,
 } from './step-admission.js';
 import type { StepFile } from './step-file.js';
-import { readPublished, readRetained, retainedOf } from './step-next-tool.js';
+import { readPublished, readRetainedText, retainedOf } from './step-next-tool.js';
 import { isStepName, sha256, stepRecordSchema, type StepRecord } from './step-record.js';
+import { artifactFile, passCommitArtifactSchema } from './step-store.js';
 import { launcherFiles, readStepFolder, readStepFolderFile } from './step-tool.js';
 import { fingerprintTree, type TreeFingerprint } from './tree-fingerprint.js';
 import { resolveWorktree } from './worktree.js';
@@ -605,6 +606,7 @@ function readPreviousReceipt(
 
 function readPublishedRecord(published: string): { text: string; record: StepRecord } {
   try {
+    if (realpathSync(published) !== published) return refuse('ADMIT_NEXT_RECORD_INVALID');
     const text = readPublished(published, 'record.json')!;
     const record = stepRecordSchema().parse(JSON.parse(text));
     return { text, record };
@@ -617,7 +619,10 @@ function deriveNextPassFiles(
   previousName: string,
   nextName: string,
   published: string,
+  recordText: string,
+  record: StepRecord,
   retainedPath: string,
+  head: string,
   env: NodeJS.ProcessEnv,
 ): Record<string, string> {
   const guarded = <Value>(code: string, read: () => Value): Value => {
@@ -628,16 +633,34 @@ function deriveNextPassFiles(
     }
   };
   const retained = guarded('ADMIT_NEXT_RETAINED_REFUSED', () => retainedOf(env)(retainedPath, previousName));
+  const kept = record.kept;
+  if (kept === undefined || basename(dirname(retained)) !== kept.run)
+    return refuse('ADMIT_NEXT_RETAINED_REFUSED');
+  const proof = guarded('ADMIT_NEXT_COMMIT_MISMATCH', () =>
+    passCommitArtifactSchema().parse(
+      JSON.parse(readRetainedText(retained, artifactFile('pass.commit', undefined))!),
+    ),
+  );
+  if (proof.commit !== head || proof.record_sha256 !== sha256(recordText))
+    refuse('ADMIT_NEXT_COMMIT_MISMATCH');
+  const read = (file: string): unknown =>
+    guarded('ADMIT_NEXT_RETAINED_REFUSED', () => {
+      const text = readRetainedText(retained, file);
+      if (text === undefined || sha256(text) !== kept.files[file])
+        return refuse('ADMIT_NEXT_RETAINED_REFUSED');
+      return JSON.parse(text);
+    });
   try {
     return nextPass({
       name: previousName,
       next: nextName,
       places: { root: env.ARCHITECT_OS_RUNTIME_ROOT!, home: userInfo().homedir },
-      read: (file) => guarded('ADMIT_NEXT_INPUTS_MISMATCH', () => readPublished(published, file)),
-      verdict: (review) =>
-        guarded('ADMIT_NEXT_RETAINED_REFUSED', () => readRetained(retained, `review.${review}.verdict.json`)),
-      check: (check) =>
-        guarded('ADMIT_NEXT_RETAINED_REFUSED', () => readRetained(retained, `check.${check}.json`)),
+      read: (file) =>
+        file === 'record.json'
+          ? recordText
+          : guarded('ADMIT_NEXT_INPUTS_MISMATCH', () => readPublished(published, file)),
+      verdict: (review) => read(`review.${review}.verdict.json`),
+      check: (check) => read(`check.${check}.json`),
     });
   } catch (error) {
     if (error instanceof AdmissionRefusal) throw error;
@@ -649,7 +672,7 @@ function deriveNextPassFiles(
  * Émet le reçu d'admission d'une passe suivante écrite par `npm run step:next` après un refus : vérifie le reçu scellé
  * de la passe refusée dans le répertoire d'autorité, confirme qu'il correspond à `steps/<nom>/record.json`, re-dérive
  * `nextPass` depuis le dossier publié et l'état gardé par l'hôte, vérifie que `<next-folder>` correspond octet pour
- * octet, reconduit `define`, `plan`, `approval`, `manifest`, `specimens` et `target`, lie l'arbre propre courant,
+ * octet, re-dérive les spécimens pour le lanceur courant, reconduit `define`, `plan`, `approval`, `manifest`, `specimens` et `target`, lie l'arbre propre courant,
  * le lanceur, les entrées et `relaunch`, puis scelle et écrit le nouveau reçu privé.
  */
 export function issueNextStepAdmission(
@@ -675,8 +698,14 @@ export function issueNextStepAdmission(
     refuse('ADMIT_TARGET_INSIDE_WORKTREE');
   }
 
+  if (request.published !== join(root, 'steps', previousName)) refuse('ADMIT_NEXT_RECORD_INVALID');
   const { text: recordText, record } = readPublishedRecord(request.published);
+  if (record.step !== previousName) refuse('ADMIT_NEXT_RECORD_INVALID');
+  if (record.outcome !== 'refused') refuse('ADMIT_NEXT_NOT_REFUSED');
   if (
+    previous.payload.worktree.root !== root ||
+    previous.payload.worktree.commit !== record.tree.commit ||
+    previous.payload.worktree.tree !== record.tree.tree ||
     previous.payload.step !== previousName ||
     record.admission_sha256 !== previous.approved_sha256 ||
     !sameDigests(previous.payload.inputs_sha256, record.inputs)
@@ -688,7 +717,10 @@ export function issueNextStepAdmission(
     previousName,
     nextName,
     request.published,
+    recordText,
+    record,
     request.retained,
+    tree.commit,
     host.env ?? process.env,
   );
   const { step, inputs } = folderInputs(request.folder);
@@ -716,7 +748,8 @@ export function issueNextStepAdmission(
     define_review: previous.payload.define.review,
     plan_review: previous.payload.plan.review,
   };
-  if (!specimensAttest(previous.payload.specimens, subject)) refuse('ADMIT_SPECIMENS_REQUIRED');
+  const specimens = derivedSpecimens(subject, host);
+  if (!agrees(previous.payload.specimens, specimens)) refuse('ADMIT_SPECIMENS_DISAGREE');
 
   let receipt: StepAdmissionAuthority | undefined;
   try {
@@ -729,7 +762,7 @@ export function issueNextStepAdmission(
       launcher_sha256: sha256(JSON.stringify(digests(launcher))),
       define: previous.payload.define,
       plan: previous.payload.plan,
-      specimens: previous.payload.specimens,
+      specimens,
       target: previous.payload.target,
       relaunch: {
         pass: step.pass!.number,

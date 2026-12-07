@@ -18,6 +18,7 @@ import { PassThrough } from 'node:stream';
 import type { CodeProcess } from '../../src/code-tool.js';
 import type { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import { stepRecordSchema } from '../../src/step-record.js';
+import { playedStep } from './step-tool.js';
 import { stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder, type StepsFolder } from '../../src/steps-folder.js';
 import type { TreeFingerprint } from '../../src/tree-fingerprint.js';
@@ -78,6 +79,17 @@ Then(
     );
   },
 );
+
+Then('the host keeps the exact completion proof of the refused pass {string}', function (name: string) {
+  const { repository, published } = step(this);
+  const { retained } = playedStep(this);
+  const raw = readFileSync(join(retained, 'pass.commit.json'), 'utf8');
+  assert.deepEqual(JSON.parse(raw), {
+    commit: repository.branches.get('step/demo'),
+    record_sha256: sha256(published.get(name)!['record.json']!),
+  });
+  assert.equal(published.get(name)!['pass.commit.json'], undefined);
+});
 
 const unescape = (text: string): string => text.replaceAll('\\n', '\n');
 

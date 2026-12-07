@@ -110,12 +110,18 @@ export function retainedOf(env: NodeJS.ProcessEnv) {
   };
 }
 
-/** Un fichier gardé : absent, ou un fichier privé de l'hôte (`readPrivateText`) qui porte du JSON. */
-export function readRetained(folder: string, file: string): unknown {
+/** Les octets textuels d'un fichier gardé, avant toute lecture du JSON. */
+export function readRetainedText(folder: string, file: string): string | undefined {
   const path = join(folder, file);
   if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return undefined;
   // Stryker disable next-line StringLiteral: équivalent: `guarded` remplace toute erreur de ce lecteur par STEP_NEXT_RETAINED_REFUSED
-  return JSON.parse(readPrivateText(path, process.getuid!(), 'STEP_NEXT_RETAINED_REFUSED')) as unknown;
+  return readPrivateText(path, process.getuid!(), 'STEP_NEXT_RETAINED_REFUSED', true);
+}
+
+/** Un fichier gardé : absent, ou le JSON d'un fichier privé de l'hôte. */
+export function readRetained(folder: string, file: string): unknown {
+  const text = readRetainedText(folder, file);
+  return text === undefined ? undefined : (JSON.parse(text) as unknown);
 }
 
 /** Les dépendances réelles : les fichiers du disque, la racine admise du processus, ses flux. */

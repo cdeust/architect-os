@@ -1190,6 +1190,16 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       published: Object.keys(published),
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
+      ...(record.outcome === 'refused'
+        ? {
+            beforeAdvance: (commit: string) =>
+              outputs.state.record(
+                'pass.commit',
+                undefined,
+                json({ commit, record_sha256: sha256(recordText) }),
+              ),
+          }
+        : {}),
     });
     const summary = {
       outcome: record.outcome,

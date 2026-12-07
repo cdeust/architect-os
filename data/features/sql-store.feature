@@ -205,7 +205,7 @@ Feature: SQL store, statement table and migrations
 
   Scenario: applies each versioned migration once, in order
     When I migrate twice from the committed migrations directory with an in-memory ledger
-    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql"
+    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql"
     And the second migration applies nothing
     And the migration statements include "CREATE EXTENSION IF NOT EXISTS vector"
 
@@ -228,6 +228,13 @@ Feature: SQL store, statement table and migrations
     And the database refuses "DELETE FROM tasks" with SQLSTATE "55000"
     When I execute "tasks.end" with the input '{"task":"t1","ending":"cancelled"}'
     Then the database refuses "UPDATE tasks SET ending = 'completed'" with SQLSTATE "55000"
+
+  @postgres
+  Scenario: the refused pass completion proof is a unique unnamed Step artifact
+    Given the postgres data store
+    When I execute "steps.reserve" with the input '{"run":"r1","step":"s"}'
+    And I execute "steps.recordArtifact" with the input '{"run":"r1","step":"s","kind":"pass.commit","bytes":"e30="}'
+    Then the answer holds to the output schema of "steps.recordArtifact"
 
   @postgres
   Scenario: nothing of a Step changes once written: UPDATE, DELETE and TRUNCATE of its three tables are refused by the database

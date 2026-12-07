@@ -2,7 +2,7 @@ import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 
 // Same input bound as the native Plan receipt. An appended byte also invalidates the read.
 const maxBytes = 1024 * 1024;
-export function readPrivateText(path: string, uid: number, refusal: string): string {
+export function readPrivateText(path: string, uid: number, refusal: string, preserveBom = false): string {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
@@ -23,7 +23,9 @@ export function readPrivateText(path: string, uid: number, refusal: string): str
       if (offset === buffer.length) throw new Error(refusal);
     }
     if (offset !== stat.size) throw new Error(refusal);
-    return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, offset));
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: preserveBom }).decode(
+      buffer.subarray(0, offset),
+    );
   } finally {
     closeSync(fd);
   }
