@@ -138,6 +138,7 @@ Feature: Human-readable Plan summary and interactive approval
 
     Examples:
       | source              | reason                          |
+      | missing input       | PLAN_APPROVAL_TERMINAL_REQUIRED |
       | redirected input    | PLAN_APPROVAL_TERMINAL_REQUIRED |
       | redirected output   | PLAN_APPROVAL_TERMINAL_REQUIRED |
       | read failure        | PLAN_APPROVAL_INPUT_UNAVAILABLE |

@@ -25,7 +25,7 @@ function literalBlock(text: string): string {
 function policyLines(value: object, indent: string): string[] {
   return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {
     const label = indent + '* ' + key + ':';
-    if (typeof child === 'object' && child !== null) {
+    if (child instanceof Object) {
       const nested = policyLines(child, indent + '  ');
       return nested.length ? [label, ...nested] : [label + ' none'];
     }

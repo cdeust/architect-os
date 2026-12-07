@@ -148,7 +148,13 @@ Given(
     const define = JSON.parse(readFileSync(item.define, 'utf8'));
     define.handoff.tickets = [
       { id: 'TICKET-001', story_points: 3, depends_on: [], acceptance_ids: ['AC-001'] },
-      { id: 'TICKET-002', story_points: 5, depends_on: ['TICKET-001'], acceptance_ids: ['AC-002'] },
+      { id: 'TICKET-002', story_points: 5, depends_on: ['TICKET-001'], acceptance_ids: ['AC-001', 'AC-002'] },
+      {
+        id: 'TICKET-003',
+        story_points: 2,
+        depends_on: ['TICKET-001', 'TICKET-002'],
+        acceptance_ids: ['AC-002'],
+      },
     ];
     writeJson(item.define, define);
 
@@ -318,55 +324,166 @@ Then('both summaries are identical and no Step folder exists', function (this: W
 Then('the summary renders all Plan sections without raw JSON', function (this: World) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
-  const output = item.result!.out;
-  const text = [
+  const expected = [
     '# Plan: delivery',
+    '',
     'Run:',
+    '',
     '    run_human_demo',
+    '',
     'Execution fingerprint (SHA-256): ' + item.approvalSha256,
+    '',
     '## Objective',
+    '',
     '    Deliver human-readable plan validation.',
+    '',
     '## Verification',
+    '',
     '    Verify Markdown summary and sealed approval flow.',
+    '',
     '## Requirements',
+    '',
     '### FR-001',
+    '',
+    '    Render readable plan summaries.',
+    '',
     '### NFR-002',
+    '',
+    '    Seal explicit operator approval.',
+    '',
     '## Tickets',
+    '',
+    '| ID | Points | Depends on | Acceptance |',
+    '| --- | --- | --- | --- |',
     '| TICKET-001 | 3 | none | AC-001 |',
-    '| TICKET-002 | 5 | TICKET-001 | AC-002 |',
+    '| TICKET-002 | 5 | TICKET-001 | AC-001, AC-002 |',
+    '| TICKET-003 | 2 | TICKET-001, TICKET-002 | AC-002 |',
+    '',
     '## Acceptance criteria (2)',
+    '',
     '### AC-001 (FR-001)',
+    '',
+    '    Show a scannable Markdown summary without raw JSON.',
+    '',
     '### AC-002 (NFR-002)',
+    '',
+    '    Write a sealed decision file only after explicit confirmation.',
+    '',
     '## Execution policy',
-    '* 0: `"npm"`',
-    '* limitSeconds: 60',
+    '',
+    '* build:',
+    '  * model: `"claude-sonnet-5-5"`',
+    '  * effort: `"medium"`',
+    '  * limitSeconds: 60',
+    '* scouts: none',
+    '* checks:',
+    '  * 0:',
+    '    * name: `"lint"`',
+    '    * command:',
+    '      * 0: `"npm"`',
+    '      * 1: `"run"`',
+    '      * 2: `"lint"`',
+    '    * limitSeconds: 60',
+    '  * 1:',
+    '    * name: `"arch"`',
+    '    * command:',
+    '      * 0: `"npm"`',
+    '      * 1: `"run"`',
+    '      * 2: `"arch"`',
+    '    * limitSeconds: 60',
+    '* reviews:',
+    '  * 0:',
+    '    * model: `"claude-opus-5-5"`',
+    '    * effort: `"medium"`',
+    '    * limitSeconds: 120',
+    '    * name: `"correctness"`',
+    '  * 1:',
+    '    * model: `"claude-opus-5-5"`',
+    '    * effort: `"high"`',
+    '    * limitSeconds: 120',
+    '    * name: `"security"`',
+    '* parallel: 2',
+    '',
     '## Scout questions',
+    '',
+    'None',
+    '',
     '## Independent planning review',
+    '',
     '- Define: anthropic / claude-fable-5-2 -> anthropic / claude-opus-5-5 (clear)',
     '- Plan: anthropic / claude-fable-5-2 -> anthropic / claude-opus-5-5 (clear)',
-  ];
-  for (const line of text)
-    assert.ok(
-      output.split('\n').includes(line) || output.split('\n').some((value) => value.trimStart() === line),
-      line,
-    );
-  assert.equal(output.includes('```json'), false);
+    '',
+  ].join('\n');
+  assert.equal(item.result!.out, expected);
+  assert.equal(item.result!.out.includes('```json'), false);
 });
 
 Then('the summary shows empty tickets, checks, reviews, and unreviewed provenance', function (this: World) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
   assert.equal(item.result?.err, '');
-  for (const line of [
-    '## Tickets\n\nNone',
+  const expected = [
+    '# Plan: delivery',
+    '',
+    'Run:',
+    '',
+    '    run_human_demo',
+    '',
+    'Execution fingerprint (SHA-256): ' + item.approvalSha256,
+    '',
+    '## Objective',
+    '',
+    '    Deliver human-readable plan validation.',
+    '',
+    '## Verification',
+    '',
+    '    Verify Markdown summary and sealed approval flow.',
+    '',
+    '## Requirements',
+    '',
+    '### FR-001',
+    '',
+    '    Render readable plan summaries.',
+    '',
+    '### NFR-002',
+    '',
+    '    Seal explicit operator approval.',
+    '',
+    '## Tickets',
+    '',
+    'None',
+    '',
+    '## Acceptance criteria (2)',
+    '',
+    '### AC-001 (FR-001)',
+    '',
+    '    Show a scannable Markdown summary without raw JSON.',
+    '',
+    '### AC-002 (NFR-002)',
+    '',
+    '    Write a sealed decision file only after explicit confirmation.',
+    '',
+    '## Execution policy',
+    '',
+    '* build:',
+    '  * model: `"claude-sonnet-5-5"`',
+    '  * effort: `"medium"`',
+    '  * limitSeconds: 60',
     '* scouts: none',
     '* checks: none',
     '* reviews: none',
-    '## Scout questions\n\nNone',
+    '* parallel: 2',
+    '',
+    '## Scout questions',
+    '',
+    'None',
+    '',
+    '## Independent planning review',
+    '',
     'None (unreviewed proposal)',
-  ]) {
-    assert.ok(item.result!.out.includes(line), line);
-  }
+    '',
+  ].join('\n');
+  assert.equal(item.result!.out, expected);
 });
 
 Then('the human Plan command refuses with {string}', function (this: World, error: string) {
@@ -475,8 +592,8 @@ When(
       define.handoff.acceptance[0].requirement_ids.push('NFR-002');
       item.visibleChange = '### AC-001 (FR-001, NFR-002)';
     } else if (field === 'check argv') {
-      policy.step.checks[0].command = ['npm', 'run', 'inspect documentation'];
-      item.visibleChange = '* 2: `"inspect documentation"`';
+      policy.step.checks[0].command = ['npm', 'run', 'inspect `docs`'];
+      item.visibleChange = '* 2: `"inspect \\u0060docs\\u0060"`';
     } else if (field === 'budget') {
       policy.step.build.limitSeconds = 17;
       item.visibleChange = '* limitSeconds: 17';
@@ -500,6 +617,12 @@ Then('the changed field appears in the new human Plan', function (this: World) {
   const item = getFixture(this);
   assert.equal(item.firstResult?.code, 0, item.firstResult?.err ?? '');
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
+  assert.ok(
+    item.firstResult!.out.includes(
+      '## Scout questions\n\n### scout.scope.md\n\n    Initial scope question.\n\n## Independent planning review\n',
+    ),
+    item.firstResult!.out,
+  );
   assert.ok(!item.firstResult!.out.includes(item.visibleChange!));
   assert.ok(item.result!.out.includes(item.visibleChange!), item.result!.out);
 });
@@ -564,6 +687,9 @@ When('I attempt operator approval with {string}', async function (this: World, s
   const item = getFixture(this);
   const args = ['approve', item.define, item.proposal, item.policy, item.decision];
   switch (source) {
+    case 'missing input':
+      item.result = await invokePlan(args, undefined, undefined, true);
+      return;
     case 'redirected input':
       item.result = await invokePlan(args, undefined, simulatedTerminal('approve\n', false), true);
       return;
