@@ -8,6 +8,9 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the plugin skill has valid frontmatter named "deliver-feature" with manual invocation
     And the plugin skill enforces the human-first delivery contract
 
+  Scenario: a broken copy of deliver-feature skill frontmatter is rejected
+    Then a plugin skill copy with missing manual invocation or unknown frontmatter field is rejected
+
   Scenario: architect-os-deliver refuses a relative launcher path
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" with a relative launcher path
@@ -18,12 +21,17 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When architect-os-deliver runs "plan-summary" against the symlinked launcher
     Then the deliver tool exits with code 2 and stderr containing "symbolic links are not accepted"
 
-  Scenario: architect-os-deliver request uses default Anthropic model preset and computes bundle SHA-256
+  Scenario: architect-os-deliver request uses default Anthropic model preset and operator-pinned bundle SHA-256
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" with default models
     Then the deliver tool exits with code 0
-    And the generated request JSON matches the default Anthropic planning models and bundle SHA-256
+    And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
     And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
+
+  Scenario: architect-os-deliver request refuses when --bundle-sha256 is omitted
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" without "--bundle-sha256"
+    Then the deliver tool exits with code 2 and stderr containing "BUNDLE_SHA256_REQUIRED"
 
   Scenario: architect-os-deliver request with --fast selects claude-haiku-5-5 for build
     Given a stubbed Architect OS deliver workspace
@@ -63,6 +71,11 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When architect-os-deliver runs "run-step"
     Then the deliver tool exits with code 1
     And the run-step output reports status "exhausted" with reason "STEP_NEXT_PASSES_EXHAUSTED"
+
+  Scenario: architect-os-deliver run-step refuses unsafe kept.run path traversal in record.json
+    Given a stubbed Architect OS deliver workspace where record.json carries a traversal kept.run
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 2 and stderr containing "STEP_RETAINED_RUN_INVALID"
 
   Scenario: architect-os-deliver run-step propagates host refusal without retrying
     Given a stubbed Architect OS deliver workspace where step refuses with code 2

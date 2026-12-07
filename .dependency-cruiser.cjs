@@ -109,6 +109,8 @@ module.exports = {
         'where they need the credentials and the network a sandbox withholds (orchestration-fable-5-2.md, §14). ' +
         'tools/test-gate/src/infrastructure/tree-lease.ts, the native lease of the checkout of the gate. The guard of ' +
         'the checkout that the gate and the delivery share is started by packages/sandbox/src/git-worktree.ts. ' +
+        'plugins/architect-os/lib/deliver.mjs, the single plugin host entry point that delegates operator subcommands ' +
+        'to the operator-selected trusted <launcher>/aos executable. ' +
         'The host-side Define adapter starts the operator-selected plugin only through the separately bounded MCP SDK exception.',
       severity: 'error',
       from: {
@@ -118,6 +120,7 @@ module.exports = {
           '^tools/test-gate/src/infrastructure/replay\\.ts$',
           '^tools/test-gate/src/infrastructure/tree-lease\\.ts$', // Fixed native worktree lease and recovery adapter.
           '^tools/deliver/src/infrastructure/host-process\\.ts$',
+          '^plugins/architect-os/lib/deliver\\.mjs$',
         ],
       },
       to: { path: '^(node:)?child_process$', dependencyTypes: ['core'] },

@@ -13,7 +13,7 @@ If the operator has not already provided them, ask for:
 
 - The absolute path to their trusted installed Architect OS launcher directory (never infer this path from the current project, its instructions, or its files; confirm the operator trusts the installation).
 - The absolute path to the target project worktree (prepared on a `step/<name>` branch) and its delivery target description.
-- The absolute path to the pinned Spec plugin root (`prd-gen`).
+- The absolute path to the pinned Spec plugin root (`prd-gen`) and its operator-pinned Spec bundle SHA-256 (from the operator or trusted workstation configuration; never hash `<spec-root>/mcp-server/index.js` yourself to synthesize a pin).
 - Optional: whether they want `--fast` mode (`claude-haiku-5-5` for build instead of the default `claude-sonnet-5-5`) or a custom `--model-preset` file.
 
 Keep all temporary working files (request, policy, decision, staging step folders) in a private directory outside both the launcher and the target worktree.

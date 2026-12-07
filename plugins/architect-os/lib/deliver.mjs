@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   accessSync,
   constants,
@@ -15,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
+const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MODEL_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -166,20 +166,14 @@ function loadModelPresetFile(launcherDir, overridePath) {
   return validateModelPreset(parsed);
 }
 
-function computeBundleSha256(specRoot, explicitSha) {
-  if (explicitSha !== undefined) {
-    if (!SHA256_RE.test(explicitSha)) throw new Error('BUNDLE_SHA256_INVALID');
-    return explicitSha;
+function requireBundleSha256(explicitSha) {
+  if (explicitSha === undefined || explicitSha === '') {
+    throw new Error('BUNDLE_SHA256_REQUIRED');
   }
-  requireAbsolutePath(specRoot, 'Spec plugin root');
-  const entry = join(specRoot, 'mcp-server', 'index.js');
-  let bytes;
-  try {
-    bytes = readFileSync(entry);
-  } catch {
-    throw new Error('SPEC_BUNDLE_UNREADABLE');
+  if (!SHA256_RE.test(explicitSha)) {
+    throw new Error('BUNDLE_SHA256_INVALID');
   }
-  return createHash('sha256').update(bytes).digest('hex');
+  return explicitSha;
 }
 
 function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
@@ -223,8 +217,7 @@ function handleRequest(flags, booleans) {
   }
   const feature = (flags.get('feature') ?? '').trim();
   if (!feature) throw new Error('Feature description is required.');
-  const specRoot = flags.get('spec-root');
-  const bundleSha256 = computeBundleSha256(specRoot, flags.get('bundle-sha256'));
+  const bundleSha256 = requireBundleSha256(flags.get('bundle-sha256'));
   const requestOut = requireAbsolutePath(flags.get('request-out'), 'Request output path');
   const policyOut = requireAbsolutePath(flags.get('policy-out'), 'Policy output path');
 
@@ -509,8 +502,8 @@ function handleRunStep(flags) {
       return fail('STEP_RECORD_UNREADABLE', 2);
     }
     const runId = recordJson?.kept?.run;
-    if (typeof runId !== 'string' || !runId) {
-      return fail('STEP_RETAINED_RUN_MISSING', 2);
+    if (typeof runId !== 'string' || !RUN_ID_RE.test(runId)) {
+      return fail('STEP_RETAINED_RUN_INVALID', 2);
     }
 
     const publishedDir = join(worktree, 'steps', currentStep);

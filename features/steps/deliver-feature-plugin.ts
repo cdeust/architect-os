@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   chmodSync,
   copyFileSync,
@@ -21,6 +20,7 @@ import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const DELIVER_BIN = join(ROOT, 'plugins/architect-os/bin/architect-os-deliver');
+const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
 
 const PluginSkillSchema = z.strictObject({
   name: z.string().regex(/^[a-z][a-z0-9-]*$/),
@@ -28,6 +28,12 @@ const PluginSkillSchema = z.strictObject({
   'disable-model-invocation': z.literal(true),
   'argument-hint': z.string().min(1).optional(),
 });
+
+function parsePluginSkillFrontmatter(text: string): z.infer<typeof PluginSkillSchema> {
+  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+  assert.ok(match !== null && (match[2] ?? '').trim().length > 0, 'skill must have frontmatter and body');
+  return PluginSkillSchema.parse(parse(match[1] ?? ''));
+}
 
 interface DeliverRunResult {
   readonly status: number | null;
@@ -154,7 +160,17 @@ if (scriptName === 'step') {
   const recordRel = 'steps/' + stepName + '/record.json';
   const recordAbs = path.join(process.cwd(), recordRel);
   fs.mkdirSync(path.dirname(recordAbs), { recursive: true });
-  const runId = 'run-stub-01';
+  const runId = mode === 'unsafe-kept-run' ? '../escape' : 'run-stub-01';
+  if (mode === 'unsafe-kept-run') {
+    fs.writeFileSync(recordAbs, JSON.stringify({ outcome: 'refused', kept: { run: runId, files: {} } }));
+    process.stdout.write(JSON.stringify({
+      outcome: 'refused',
+      record: recordRel,
+      commit: '1111111',
+      costUsd: 0.12,
+    }) + '\\n');
+    process.exit(1);
+  }
   const retainedDir = path.join(process.env.ARCHITECT_OS_RUNTIME_ROOT, 'state', 'steps', runId, stepName);
   fs.mkdirSync(retainedDir, { recursive: true });
   if (mode === 'relaunch-pass-2' && !stepName.endsWith('-p2')) {
@@ -237,10 +253,6 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   writeStubAos(launcher, logFile, mode);
   symlinkSync(join(launcher, 'aos'), join(symlinkLauncher, 'aos'));
 
-  const bundleContent = '// pinned spec bundle fixture\nexport const version = 1;\n';
-  writeFileSync(join(specRoot, 'mcp-server', 'index.js'), bundleContent, 'utf8');
-  const bundleSha256 = createHash('sha256').update(bundleContent).digest('hex');
-
   const defineFile = join(staging, 'define.json');
   const planFile = join(staging, 'reviewed-plan.json');
   const policyFile = join(staging, 'policy.json');
@@ -270,7 +282,7 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
     stepFolder,
     receiptFile,
     logFile,
-    bundleSha256,
+    bundleSha256: PINNED_BUNDLE_SHA256,
   };
 }
 
@@ -297,9 +309,7 @@ Then(
   'the plugin skill has valid frontmatter named {string} with manual invocation',
   function (expectedName: string) {
     const text = stored<string>(this, 'pluginSkillText');
-    const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
-    assert.ok(match !== null && (match[2] ?? '').trim().length > 0, 'skill must have frontmatter and body');
-    const parsed = PluginSkillSchema.parse(parse(match[1] ?? ''));
+    const parsed = parsePluginSkillFrontmatter(text);
     assert.equal(parsed.name, expectedName);
   },
 );
@@ -314,7 +324,19 @@ Then('the plugin skill enforces the human-first delivery contract', function () 
   assert.match(text, /ARCHITECT_OS_STEP_EVIDENCE/, 'skill must mention hiding ARCHITECT_OS_STEP_EVIDENCE');
   assert.match(text, /plan-summary/, 'skill must use plan-summary for human review');
   assert.match(text, /Approve|approve/, 'skill must ask for plain human approval');
+  assert.match(text, /never hash/i, 'skill must forbid self-hashing the Spec bundle');
 });
+
+Then(
+  'a plugin skill copy with missing manual invocation or unknown frontmatter field is rejected',
+  function () {
+    const missingManual = '---\nname: deliver-feature\ndescription: Deliver a feature.\n---\n\nBody.\n';
+    assert.throws(() => parsePluginSkillFrontmatter(missingManual));
+    const unknownField =
+      '---\nname: deliver-feature\ndescription: Deliver a feature.\ndisable-model-invocation: true\nextra_flag: 1\n---\n\nBody.\n';
+    assert.throws(() => parsePluginSkillFrontmatter(unknownField));
+  },
+);
 
 Given('a stubbed Architect OS deliver workspace', function () {
   this.state['deliverWs'] = createWorkspace('default');
@@ -344,6 +366,10 @@ Given(
   },
 );
 
+Given('a stubbed Architect OS deliver workspace where record.json carries a traversal kept.run', function () {
+  this.state['deliverWs'] = createWorkspace('unsafe-kept-run');
+});
+
 Given('a stubbed Architect OS deliver workspace where step refuses with code 2', function () {
   this.state['deliverWs'] = createWorkspace('step-refuse-2');
 });
@@ -359,8 +385,8 @@ When('architect-os-deliver runs {string} with a relative launcher path', functio
       'add-widget',
       '--feature',
       'Add widget',
-      '--spec-root',
-      ws.specRoot,
+      '--bundle-sha256',
+      ws.bundleSha256,
       '--request-out',
       ws.requestOut,
       '--policy-out',
@@ -399,8 +425,8 @@ When('architect-os-deliver runs {string} with default models', function (subcomm
       'add-widget',
       '--feature',
       'Add widget support',
-      '--spec-root',
-      ws.specRoot,
+      '--bundle-sha256',
+      ws.bundleSha256,
       '--request-out',
       ws.requestOut,
       '--policy-out',
@@ -409,6 +435,30 @@ When('architect-os-deliver runs {string} with default models', function (subcomm
     ws.runtimeRoot,
   );
 });
+
+When(
+  'architect-os-deliver runs {string} without {string}',
+  function (subcommand: string, omittedFlag: string) {
+    assert.equal(omittedFlag, '--bundle-sha256');
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    this.state['deliverResult'] = runDeliverBin(
+      [
+        subcommand,
+        '--launcher',
+        ws.launcher,
+        '--step',
+        'add-widget',
+        '--feature',
+        'Add widget support',
+        '--request-out',
+        ws.requestOut,
+        '--policy-out',
+        ws.policyOut,
+      ],
+      ws.runtimeRoot,
+    );
+  },
+);
 
 When('architect-os-deliver runs {string} with {string}', function (subcommand: string, flag: string) {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
@@ -421,8 +471,8 @@ When('architect-os-deliver runs {string} with {string}', function (subcommand: s
       'add-widget',
       '--feature',
       'Add widget support',
-      '--spec-root',
-      ws.specRoot,
+      '--bundle-sha256',
+      ws.bundleSha256,
       '--request-out',
       ws.requestOut,
       '--policy-out',
@@ -461,8 +511,8 @@ When('architect-os-deliver runs {string} with a non-Anthropic model preset', fun
       'add-widget',
       '--feature',
       'Add widget support',
-      '--spec-root',
-      ws.specRoot,
+      '--bundle-sha256',
+      ws.bundleSha256,
       '--request-out',
       ws.requestOut,
       '--policy-out',
@@ -646,7 +696,7 @@ Then(
 );
 
 Then(
-  'the generated request JSON matches the default Anthropic planning models and bundle SHA-256',
+  'the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256',
   function () {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
     const parsed = specPlanningConfig.parse(JSON.parse(readFileSync(ws.requestOut, 'utf8')));
