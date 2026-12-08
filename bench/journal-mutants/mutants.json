@@ -1,7 +1,7 @@
 {
   "description": "The frozen set of mutants of features/steps/journal.ts, the verifier of the journal of the design, played against features/descriptive/journal.feature by bench/journal-mutants/replay.mjs (bench/journal-mutants/README.md). Each mutant replaces one text, found exactly once in the target, by another; two mutants that give the same file are one. expected is killed (a verdict of the feature goes red) or equivalent (the feature stays green, and equivalence says why no input can tell the mutant from the code). This list is the contract of section 168 of the journal: a mutant outside it is not owed.",
   "target": "features/steps/journal.ts",
-  "targetSha256": "bcadc3d53e2a61e185d4b56f5afbc92484b295a620058bc32c5c58d6a3e519c5",
+  "targetSha256": "de0f5c4aac29402c66a562872817bc608462abddfdc0dac7748f858167126821",
   "feature": "features/descriptive/journal.feature",
   "generatedWith": {
     "weapon-regex": {
@@ -18,7 +18,8 @@
       "mutate-r4.py and weapon-r4.mjs (author, round 4)",
       "rev-r4-mutate.py (reviewer, round 4)",
       "rev-r4-witness.mjs (reviewer, round 4: the inputs that tell its survivors from the code)",
-      "the brief of round 5, items 2 to 5"
+      "the brief of round 5, items 2 to 5",
+      "the brief of round 6, items 1 and 2 (written by hand; m184 and m240 frozen again on the new reading of the title)"
     ]
   },
   "fixtureMessages": [
@@ -1757,7 +1758,7 @@
         "rev-r4-mutate.py: section dated on whole text",
         "brief item 4: DATED read on the whole text"
       ],
-      "replaced": "DATED.test(section.text.slice(0, section.text.indexOf('\\n')))",
+      "replaced": "DATED.test(title)",
       "replacement": "DATED.test(section.text)",
       "expected": "killed"
     },
@@ -2275,7 +2276,7 @@
         "rev-r4-mutate.py: section dated on whole text m",
         "rev-r4-witness.mjs; brief item 4: DATED read on the whole text, multiline"
       ],
-      "replaced": "DATED.test(section.text.slice(0, section.text.indexOf('\\n')))",
+      "replaced": "DATED.test(title)",
       "replacement": "new RegExp(DATED.source, \"m\").test(section.text)",
       "expected": "killed"
     },
@@ -2322,6 +2323,24 @@
       ],
       "replaced": "if (defect !== null) return defect;",
       "replacement": "if (defect !== null) return defect; else break;",
+      "expected": "killed"
+    },
+    {
+      "id": "m246",
+      "labels": [
+        "brief of round 6, item 1: heading check: the space after the dot removed"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+)\\.\\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m247",
+      "labels": [
+        "brief of round 6, item 2: the title read up to the index of a line break, as before the fix"
+      ],
+      "replaced": "const [title = ''] = section.text.split('\\n', 1);",
+      "replacement": "const title = section.text.slice(0, section.text.indexOf('\\n'));",
       "expected": "killed"
     }
   ]

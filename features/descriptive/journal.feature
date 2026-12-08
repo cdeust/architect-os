@@ -111,15 +111,16 @@ Feature: the journal of the design keeps every section, and each new section is 
     Then the journal is accepted
 
     Examples:
-      | change                                                                                    |
-      | its first number-named section file with a numbered subsection, ### 2.                    |
-      | its first number-named section file with a line "## 2) " that is not a numbered section   |
-      | its first number-named section file with a line "## . " that is not a numbered section    |
-      | its first number-named section file with a line "## A. " that is not a numbered section   |
-      | its first number-named section file with a line "## 2.Une" that is not a numbered section |
-      | its first number-named section file with a dot in its title before its date               |
-      | its first number-named section file renumbered 170                                        |
-      | its first number-named section file renumbered 9007199254740993                           |
+      | change                                                                                      |
+      | its first number-named section file with a numbered subsection, ### 2.                      |
+      | its first number-named section file with a line "## 2) " that is not a numbered section     |
+      | its first number-named section file with a line "## . " that is not a numbered section      |
+      | its first number-named section file with a line "## A. " that is not a numbered section     |
+      | its first number-named section file with a line "## 2.Une" that is not a numbered section   |
+      | its first number-named section file with a dot in its title before its date                 |
+      | its first number-named section file reduced to its heading, without a line break at its end |
+      | its first number-named section file renumbered 170                                          |
+      | its first number-named section file renumbered 9007199254740993                             |
 
   Scenario Outline: a section dated otherwise than by a day from 1 to 31, a month and a year of four digits is refused: <date>
     Given the journal of the design, closed at its section 143

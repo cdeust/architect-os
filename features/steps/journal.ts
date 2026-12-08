@@ -135,7 +135,10 @@ function sectionDefectOf(section: SectionFile): string | null {
   if (heading[1] !== name.number)
     return 'a section file is headed with another number than the one of its name';
   if (numbersOf(section.text).length > 1) return 'a section file holds more than one numbered section';
-  if (!DATED.test(section.text.slice(0, section.text.indexOf('\n'))))
+  // The date is read on the first line alone, its title, whether a line break ends it or not: cut at the index of a
+  // line break, a file without one would lose its last character, and a title dated at its end would not be dated.
+  const [title = ''] = section.text.split('\n', 1);
+  if (!DATED.test(title))
     return 'a section file is not dated at the end of its title, (<day> <month> <year>)';
   return null;
 }
@@ -243,9 +246,17 @@ const without =
     sections: journal.sections.filter((section) => section.name !== name),
   });
 
+/** The first line of a text, its title, whether a line break ends it or not. */
+const titleOf = (text: string): string => {
+  const [title = ''] = text.split('\n', 1);
+  return title;
+};
+
 /** The text of a section with `added` at the end of its first line, its title. */
-const titleEndedWith = (text: string, added: string): string =>
-  `${text.slice(0, text.indexOf('\n'))}${added}${text.slice(text.indexOf('\n'))}`;
+const titleEndedWith = (text: string, added: string): string => {
+  const title = titleOf(text);
+  return `${title}${added}${text.slice(title.length)}`;
+};
 
 /**
  * The ten ways the text of a section file can be wrong, on the first file of each form of name. Its heading is its
@@ -286,7 +297,7 @@ const TEXT_BROKEN = (['slug-named', 'number-named'] as const).flatMap(
     ],
     [
       `its first ${form} section file without its heading`,
-      firstAs(form, ({ name, text }) => [{ name, text: text.slice(text.indexOf('\n') + 1) }]),
+      firstAs(form, ({ name, text }) => [{ name, text: text.slice(titleOf(text).length + 1) }]),
     ],
     [
       `its first ${form} section file with a line of text before its heading`,
@@ -465,6 +476,11 @@ const COPIES: Record<string, (journal: Journal, closedAt: number) => Journal> = 
   'its first number-named section file with a dot in its title before its date': firstAs(
     'number-named',
     ({ name, text, number }) => [{ name, text: text.replace(`## ${number}. `, `## ${number}. Titre. `) }],
+  ),
+  // Its title alone, without a line break at its end: the date is read on the first line, whether a line break ends it.
+  'its first number-named section file reduced to its heading, without a line break at its end': firstAs(
+    'number-named',
+    ({ name, text }) => [{ name, text: titleOf(text) }],
   ),
   'its first number-named section file renumbered 170': firstAs('number-named', (section) => [
     renumbered(section, 170, '170.md'),
