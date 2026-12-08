@@ -53,6 +53,7 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | intent without Problem        | INTENT_SECTION_MISSING: Problem |
       | intent and description        | FEATURE_REQUEST_INVALID         |
       | relative intent               | FEATURE_REQUEST_INVALID         |
+      | intent without input          | FEATURE_REQUEST_INVALID         |
       | numeric intent                | FEATURE_REQUEST_INVALID         |
       | null descriptor               | FEATURE_REQUEST_INVALID         |
       | linked intent                 | INTENT_FILE_REFUSED             |

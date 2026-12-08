@@ -57,8 +57,9 @@ export function parseIntent(form: IntentForm, source: string): Intent {
     const index = form.sections.findIndex((section) => section.title === part.title);
     if (index < 0) throw new IntentRefusal('INTENT_SECTION_UNKNOWN');
     const name = form.sections[index]!.title;
-    if (texts.has(name)) throw new IntentRefusal('INTENT_SECTION_DUPLICATE', name);
-    if (index < last) throw new IntentRefusal('INTENT_SECTION_ORDER', name);
+    // A part repeated right after itself is a duplicate; any other part at or before the last one is out of order.
+    if (index <= last)
+      throw new IntentRefusal(index === last ? 'INTENT_SECTION_DUPLICATE' : 'INTENT_SECTION_ORDER', name);
     last = index;
     texts.set(name, part.lines.join('\n').trim());
   }

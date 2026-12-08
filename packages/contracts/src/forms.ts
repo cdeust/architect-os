@@ -21,26 +21,19 @@ const intentFormSchema = () =>
       /** The lines `<label>: <value>` under the heading, in this order (the playbook's author and status). */
       fields: z.array(z.strictObject({ label: title(), required: z.boolean(), prompt: prompt() })),
       /** The `## <title>` parts, in this order. `spec` names the field of Spec's feature form the part answers. */
-      sections: z
-        .array(
-          z.strictObject({
-            title: title(),
-            required: z.boolean(),
-            prompt: prompt(),
-            spec: title().optional(),
-          }),
-        )
-        .min(1),
+      sections: z.array(
+        z.strictObject({
+          title: title(),
+          required: z.boolean(),
+          prompt: prompt(),
+          spec: title().optional(),
+        }),
+      ),
     })
-    .refine(({ fields }) => unique(fields.map(({ label }) => label)), {
-      message: 'INTENT_FORM_FIELD_DUPLICATE',
-    })
-    .refine(({ sections }) => unique(sections.map((section) => section.title)), {
-      message: 'INTENT_FORM_SECTION_DUPLICATE',
-    })
-    .refine(({ sections }) => sections.some(({ required }) => required), {
-      message: 'INTENT_FORM_NOTHING_REQUIRED',
-    });
+    .refine(({ fields }) => unique(fields.map(({ label }) => label)))
+    .refine(({ sections }) => unique(sections.map((section) => section.title)))
+    // At least one part is required, so a form always has one.
+    .refine(({ sections }) => sections.some(({ required }) => required));
 
 export type IntentForm = z.infer<ReturnType<typeof intentFormSchema>>;
 
@@ -76,12 +69,8 @@ const planFormSchema = () =>
         .array(z.strictObject({ key: z.enum(PLAN_SECTION_KEYS), title: title(), required: z.boolean() }))
         .length(PLAN_SECTION_KEYS.length),
     })
-    .refine(({ sections }) => unique(sections.map(({ key }) => key)), {
-      message: 'PLAN_FORM_SECTION_DUPLICATE',
-    })
-    .refine(({ sections }) => unique(sections.map((section) => section.title)), {
-      message: 'PLAN_FORM_TITLE_DUPLICATE',
-    });
+    .refine(({ sections }) => unique(sections.map(({ key }) => key)))
+    .refine(({ sections }) => unique(sections.map((section) => section.title)));
 
 export type PlanForm = z.infer<ReturnType<typeof planFormSchema>>;
 

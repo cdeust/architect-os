@@ -19,7 +19,10 @@ import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
-import { INTENT_MAX_BYTES, loadIntentForm } from '../../src/infrastructure/forms.js';
+import { loadIntentForm } from '../../src/infrastructure/forms.js';
+
+/** 64 KiB, written here as a number: the bound is checked against the value, not against the constant. */
+const INTENT_MAX_BYTES = 65536;
 
 interface Evidence {
   root: string;
@@ -112,6 +115,9 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       break;
     case 'relative intent':
       descriptor.intent = 'intent.md';
+      break;
+    case 'intent without input':
+      delete (descriptor as Partial<typeof descriptor>).input;
       break;
     case 'numeric intent':
       descriptor.intent = 7;

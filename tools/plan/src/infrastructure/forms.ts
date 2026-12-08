@@ -34,10 +34,10 @@ export const INTENT_MAX_BYTES = 64 * 1024;
 export function readIntentFile(path: string): string {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    if (!fstatSync(fd).isFile()) throw new Error('INTENT_FILE_REFUSED');
+    if (!fstatSync(fd).isFile()) throw new Error();
     // Counted on the bytes read, not on the size announced before: the file may grow between the two.
     const bytes = readFileSync(fd);
-    if (bytes.length > INTENT_MAX_BYTES) throw new Error('INTENT_FILE_REFUSED');
+    if (bytes.length > INTENT_MAX_BYTES) throw new Error();
     return strict(bytes);
   } finally {
     closeSync(fd);

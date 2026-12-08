@@ -33,6 +33,15 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | comment in prompt      |
       | two-line title         |
       | markdown in title      |
+      | title of 65 characters |
+      | section extra field    |
+      | prompt opens a comment |
+      | prompt with a carriage return |
+      | empty prompt           |
+
+  Scenario: a form whose titles reach the edges of the title rule is accepted
+    Given a copy of the intent form whose titles reach the edges of the title rule
+    Then that intent form is accepted with those titles
 
   Scenario: an ill-formed byte in a form is refused by the decoder, never repaired
     Given a broken copy of the intent form "invalid utf8"
@@ -83,4 +92,5 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | stray header line      | INTENT_LINE_UNEXPECTED                       |
       | unknown part           | INTENT_SECTION_UNKNOWN                       |
       | Problem twice          | INTENT_SECTION_DUPLICATE: Problem            |
+      | Problem again at the end | INTENT_SECTION_ORDER: Problem              |
       | parts out of order     | INTENT_SECTION_ORDER: Problem                |

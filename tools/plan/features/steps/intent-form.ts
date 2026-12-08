@@ -151,6 +151,21 @@ Given('a broken copy of the intent form {string}', function (defect: string) {
       case 'markdown in title':
         first.title = '## Problem';
         return true;
+      case 'title of 65 characters':
+        first.title = 'A' + 'b'.repeat(63) + 'c';
+        return true;
+      case 'section extra field':
+        first.hidden = true;
+        return true;
+      case 'prompt opens a comment':
+        first.prompt = 'Required. Opens <!-- a comment.';
+        return true;
+      case 'prompt with a carriage return':
+        first.prompt = 'Required. Two\rlines.';
+        return true;
+      case 'empty prompt':
+        first.prompt = '';
+        return true;
     }
     return false;
   });
@@ -227,7 +242,8 @@ const PARTS: Record<string, string> = {
   'Alternatives considered': 'A status line by SMS: refused, no consent.',
   'Open questions': 'Do loss adjusters need access too?',
 };
-const part = (title: string, text = PARTS[title]!) => ['', `## ${title}`, '', `<!-- guidance -->`, text, ''];
+// The heading keeps a trailing space: the host trims a heading before it compares it with the form.
+const part = (title: string, text = PARTS[title]!) => ['', `## ${title} `, '', `<!-- guidance -->`, text, ''];
 const all = Object.keys(PARTS);
 const required = all.slice(0, 4);
 
@@ -272,6 +288,9 @@ function intentText(variant: string): string {
       extra.push('', '## Risks', '', 'None known.');
       break;
     case 'Problem twice':
+      titles = ['Problem', ...all];
+      break;
+    case 'Problem again at the end':
       extra.push(...part('Problem'));
       break;
     case 'parts out of order':
@@ -314,4 +333,24 @@ Then('the intent is refused with {string}', function (refusal: string) {
   assert.ok(error instanceof IntentRefusal);
   assert.equal(error.message, refusal);
   assert.equal(error.code, refusal.split(':')[0]);
+});
+
+Given('a copy of the intent form whose titles reach the edges of the title rule', function () {
+  const item = state(this);
+  const copy = JSON.parse(readFileSync(defaultIntentFormPath(), 'utf8'));
+  // Every character a title may hold, each kind of first and last character, the shortest and the longest title.
+  const titles = ["aQ0 ,'/()-Z", 'Ab', 'A9', 'A(b)', 'A' + 'b'.repeat(62) + 'c'];
+  titles.forEach((title, index) => (copy.sections[index].title = title));
+  item.path = join(item.root, 'edges.json');
+  writeFileSync(item.path, JSON.stringify(copy));
+});
+
+Then('that intent form is accepted with those titles', function () {
+  const item = state(this);
+  assert.deepEqual(
+    loadIntentForm(item.path!)
+      .sections.slice(0, 5)
+      .map(({ title }) => title),
+    ["aQ0 ,'/()-Z", 'Ab', 'A9', 'A(b)', 'A' + 'b'.repeat(62) + 'c'],
+  );
 });
