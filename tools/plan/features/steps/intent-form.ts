@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { After, Then, When, Given } from '@cucumber/cucumber';
+import type { IntentForm, PlanForm } from '@architect-os/contracts';
+import {
+  canonicalIntent,
+  IntentRefusal,
+  parseIntent,
+  renderIntentTemplate,
+} from '../../src/application/intent.js';
+import {
+  defaultIntentFormPath,
+  defaultPlanFormPath,
+  loadIntentForm,
+  loadPlanForm,
+  pluginIntentTemplatePath,
+} from '../../src/infrastructure/forms.js';
+
+interface FormEvidence {
+  root: string;
+  path?: string;
+  intentForm?: IntentForm;
+  planForm?: PlanForm;
+  error?: unknown;
+  canonical?: string;
+}
+
+const evidence = new WeakMap<object, FormEvidence>();
+function state(world: object): FormEvidence {
+  let item = evidence.get(world);
+  if (!item) {
+    item = { root: mkdtempSync(join(tmpdir(), 'aos-forms-')) };
+    evidence.set(world, item);
+  }
+  return item;
+}
+After(function () {
+  const item = evidence.get(this);
+  if (item) rmSync(item.root, { recursive: true, force: true });
+});
+
+const list = (text: string) => text.split(', ');
+
+When('I load the committed intent form', function () {
+  assert.ok(defaultIntentFormPath().endsWith(join('tools', 'plan', 'intent-form.json')));
+  state(this).intentForm = loadIntentForm();
+});
+
+Then('the intent form has the parts {string} in that order', function (titles: string) {
+  assert.deepEqual(
+    state(this).intentForm!.sections.map(({ title }) => title),
+    list(titles),
+  );
+});
+
+Then('the intent form requires every part but {string}', function (optional: string) {
+  const form = state(this).intentForm!;
+  assert.deepEqual(
+    form.sections.filter(({ required }) => !required).map(({ title }) => title),
+    list(optional),
+  );
+  assert.equal(form.title_prompt.startsWith('Required.'), true);
+  for (const { required, prompt } of form.sections)
+    assert.equal(prompt.startsWith(required ? 'Required.' : 'Optional.'), true, prompt);
+});
+
+Then("the intent form answers Spec's feature form {string}", function (labels: string) {
+  // spec:.github/ISSUE_TEMPLATE/feature.yml, its four textarea labels, in their order.
+  assert.deepEqual(
+    state(this)
+      .intentForm!.sections.filter(({ spec }) => spec !== undefined)
+      .map(({ spec }) => spec),
+    list(labels),
+  );
+});
+
+Then('the intent form asks for the fields {string}', function (labels: string) {
+  const { fields } = state(this).intentForm!;
+  assert.deepEqual(
+    fields.map(({ label }) => label),
+    list(labels),
+  );
+  assert.equal(
+    fields.every(({ required }) => required),
+    true,
+  );
+});
+
+When('I load the committed Plan form', function () {
+  assert.ok(defaultPlanFormPath().endsWith(join('tools', 'plan', 'plan-form.json')));
+  state(this).planForm = loadPlanForm();
+});
+
+Then('the Plan form has the parts {string} in that order', function (titles: string) {
+  assert.deepEqual(
+    state(this).planForm!.sections.map(({ title }) => title),
+    list(titles),
+  );
+});
+
+Then('the Plan form requires every part but {string}', function (optional: string) {
+  assert.deepEqual(
+    state(this)
+      .planForm!.sections.filter(({ required }) => !required)
+      .map(({ title }) => title),
+    list(optional),
+  );
+});
+
+function brokenCopy(item: FormEvidence, name: string, defect: string, edit: (copy: any) => boolean): void {
+  item.path = join(item.root, name);
+  if (defect === 'missing file') {
+    item.path = join(item.root, 'absent.json');
+    return;
+  }
+  if (defect === 'malformed json') return writeFileSync(item.path, '{');
+  if (defect === 'invalid utf8') return writeFileSync(item.path, Buffer.from([0x7b, 0xff, 0x7d]));
+  const source = name === 'intent-form.json' ? defaultIntentFormPath() : defaultPlanFormPath();
+  const copy = JSON.parse(readFileSync(source, 'utf8'));
+  if (defect === 'byte order mark') return writeFileSync(item.path, `﻿${JSON.stringify(copy)}`);
+  if (defect === 'wrong version') copy.version = 2;
+  else if (defect === 'extra field') copy.note = 'informational';
+  else assert.ok(edit(copy), defect);
+  writeFileSync(item.path, JSON.stringify(copy));
+}
+
+Given('a broken copy of the intent form {string}', function (defect: string) {
+  brokenCopy(state(this), 'intent-form.json', defect, (copy) => {
+    const [first, second] = copy.sections;
+    switch (defect) {
+      case 'no section':
+        copy.sections = [];
+        return true;
+      case 'duplicate section':
+        second.title = first.title.toUpperCase();
+        return true;
+      case 'duplicate field':
+        copy.fields[1].label = copy.fields[0].label;
+        return true;
+      case 'nothing required':
+        for (const section of copy.sections) section.required = false;
+        return true;
+      case 'comment in prompt':
+        first.prompt = 'Required. Ends the comment --> early.';
+        return true;
+      case 'two-line title':
+        first.title = 'Problem\nStatement';
+        return true;
+      case 'markdown in title':
+        first.title = '## Problem';
+        return true;
+    }
+    return false;
+  });
+});
+
+When('I attempt to load that intent form', function () {
+  const item = state(this);
+  try {
+    loadIntentForm(item.path!);
+  } catch (error) {
+    item.error = error;
+  }
+});
+
+Given('a broken copy of the Plan form {string}', function (defect: string) {
+  brokenCopy(state(this), 'plan-form.json', defect, (copy) => {
+    const [first, second] = copy.sections;
+    switch (defect) {
+      case 'missing part':
+        copy.sections = copy.sections.filter(({ key }: { key: string }) => key !== 'policy');
+        return true;
+      case 'duplicate part':
+        second.key = first.key;
+        return true;
+      case 'unknown part':
+        first.key = 'risks';
+        return true;
+      case 'duplicate title':
+        second.title = first.title;
+        return true;
+      case 'part extra field':
+        first.hidden = true;
+        return true;
+    }
+    return false;
+  });
+});
+
+When('I attempt to load that Plan form', function () {
+  const item = state(this);
+  try {
+    loadPlanForm(item.path!);
+  } catch (error) {
+    item.error = error;
+  }
+});
+
+Then('loading that form fails', function () {
+  assert.ok(state(this).error instanceof Error);
+});
+
+Then('the form loader refuses the invalid UTF-8', function () {
+  const { error } = state(this);
+  assert.ok(error instanceof TypeError);
+  assert.equal((error as NodeJS.ErrnoException).code, 'ERR_ENCODING_INVALID_ENCODED_DATA');
+});
+
+Then('the committed plugin intent template equals the template rendered from the intent form', function () {
+  assert.equal(readFileSync(pluginIntentTemplatePath(), 'utf8'), renderIntentTemplate(loadIntentForm()));
+});
+
+const HEADER = [
+  '<!-- a note -->',
+  '# Intent: Claim status self-service',
+  '',
+  'Author: J. Ortiz',
+  'Status: draft',
+];
+const PARTS: Record<string, string> = {
+  Problem: 'Customers phone to ask where their claim is.\n\nHandlers spend a third of calls on it.',
+  'Proposed outcome': 'Customers see the status in the portal.',
+  'Affected users and systems': 'Claims handlers, portal team.',
+  Constraints: 'No new PII in the portal session. MEDIUM.',
+  'Alternatives considered': 'A status line by SMS: refused, no consent.',
+  'Open questions': 'Do loss adjusters need access too?',
+};
+const part = (title: string, text = PARTS[title]!) => ['', `## ${title}`, '', `<!-- guidance -->`, text, ''];
+const all = Object.keys(PARTS);
+const required = all.slice(0, 4);
+
+/** Each case is the complete intent with one change. */
+function intentText(variant: string): string {
+  const header = [...HEADER];
+  let titles = all;
+  const extra: string[] = [];
+  switch (variant) {
+    case 'complete':
+      break;
+    case 'required parts only':
+      titles = required;
+      break;
+    case 'without Problem':
+      titles = all.filter((title) => title !== 'Problem');
+      break;
+    case 'without Constraints':
+      titles = all.filter((title) => title !== 'Constraints');
+      break;
+    case 'empty Problem':
+      return [
+        ...header,
+        ...part('Problem', '<!-- still to write -->'),
+        ...all.slice(1).flatMap((t) => part(t)),
+      ].join('\n');
+    case 'unfilled template':
+      return renderIntentTemplate(loadIntentForm());
+    case 'without heading':
+      header.splice(1, 1);
+      break;
+    case 'without Author':
+      header.splice(3, 1);
+      break;
+    case 'Status twice':
+      header.push('Status: ready');
+      break;
+    case 'stray header line':
+      header.push('Owner: claims');
+      break;
+    case 'unknown part':
+      extra.push('', '## Risks', '', 'None known.');
+      break;
+    case 'Problem twice':
+      extra.push(...part('Problem'));
+      break;
+    case 'parts out of order':
+      titles = ['Proposed outcome', 'Problem', ...all.slice(2)];
+      break;
+    default:
+      assert.fail(variant);
+  }
+  return [...header, ...titles.flatMap((title) => part(title)), ...extra].join('\r\n');
+}
+
+When('the host reads the intent {string}', function (variant: string) {
+  const item = state(this);
+  const form = loadIntentForm();
+  try {
+    item.canonical = canonicalIntent(form, parseIntent(form, intentText(variant)));
+  } catch (error) {
+    item.error = error;
+  }
+});
+
+Then('the intent is accepted with the canonical text {string}', function (variant: string) {
+  const titles = variant === 'complete' ? all : required;
+  assert.equal(state(this).error, undefined);
+  assert.equal(
+    state(this).canonical,
+    [
+      '# Intent: Claim status self-service',
+      '',
+      'Author: J. Ortiz',
+      'Status: draft',
+      ...titles.flatMap((title) => ['', `## ${title}`, '', PARTS[title]!]),
+    ].join('\n'),
+  );
+});
+
+Then('the intent is refused with {string}', function (refusal: string) {
+  const { error, canonical } = state(this);
+  assert.equal(canonical, undefined);
+  assert.ok(error instanceof IntentRefusal);
+  assert.equal(error.message, refusal);
+  assert.equal(error.code, refusal.split(':')[0]);
+});

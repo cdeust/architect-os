@@ -3,6 +3,14 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     When Plan feature intake is invoked with "normal"
     Then Plan feature intake produces the normal binding in new private files
 
+  Scenario: an intent file in the intent form becomes the description Spec receives
+    When Plan feature intake is invoked with "intent"
+    Then Plan feature intake produces the normal binding in new private files
+
+  Scenario: an intent file of exactly the size bound is read
+    When Plan feature intake is invoked with "intent at the size limit"
+    Then Plan feature intake accepts the intent at its size limit
+
   Scenario: a compatible explicit model preset is respected without a fallback
     When Plan feature intake is invoked with "custom normal"
     Then Plan feature intake produces the normal binding in new private files
@@ -42,6 +50,16 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | occupied request    | FEATURE_OUTPUT_REFUSED   |
       | occupied policy     | FEATURE_OUTPUT_REFUSED   |
       | identical paths     | FEATURE_OUTPUT_REFUSED   |
+      | intent without Problem        | INTENT_SECTION_MISSING: Problem |
+      | intent and description        | FEATURE_REQUEST_INVALID         |
+      | relative intent               | FEATURE_REQUEST_INVALID         |
+      | numeric intent                | FEATURE_REQUEST_INVALID         |
+      | null descriptor               | FEATURE_REQUEST_INVALID         |
+      | linked intent                 | INTENT_FILE_REFUSED             |
+      | intent directory              | INTENT_FILE_REFUSED             |
+      | intent over the size limit    | INTENT_FILE_REFUSED             |
+      | intent in ill-formed UTF-8    | INTENT_FILE_REFUSED             |
+      | intent with an unreadable form | INTENT_FORM_INVALID            |
 
   Scenario: the Plan entry delegates its feature-request subcommand
     When the Plan command receives feature-request without arguments

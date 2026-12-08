@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { planApprovalReceiptSchema } from '@architect-os/contracts';
+import { planApprovalReceiptSchema, type PlanForm, type PlanSectionKey } from '@architect-os/contracts';
 import type { preparePlan } from './prepare.js';
 
 type PreparedPlan = ReturnType<typeof preparePlan>;
@@ -41,71 +41,97 @@ export function isApprovalConfirmation(input: string | null): boolean {
   return input?.trim().toLowerCase() === 'approve';
 }
 
-/** The one versioned human document shared by preview, confirmation and verification. */
-export function renderPlanSummary(prepared: PreparedPlan): string {
+type PlanContent = Record<PlanSectionKey, string[] | undefined>;
+
+/** What each part of the form shows; `undefined` when the producer gave nothing for it. */
+function planContent(prepared: PreparedPlan): PlanContent {
   const { data, policy, questions } = prepared.approvalView;
   const criteria = new Map(data.acceptance.map((entry) => [entry.id, entry]));
-  const lines = [
-    '# Plan: ' + prepared.manifest.step,
-    '',
-    'Run:',
-    '',
-    literalBlock(prepared.manifest.run_id),
-    '',
-    'Execution fingerprint (SHA-256): ' + prepared.approval_sha256,
-    '',
-    '## Objective',
-    '',
-    literalBlock(data.objective),
-    '',
-    '## Verification',
-    '',
-    literalBlock(data.verification),
-    '',
-    '## Requirements',
-    '',
-  ];
-  for (const requirement of data.requirements) {
-    lines.push('### ' + requirement.id, '', literalBlock(requirement.text), '');
-  }
+  const items = (entries: string[][]) => entries.flatMap((entry, index) => (index ? ['', ...entry] : entry));
+  const reviews = prepared.independent_reviews;
+  const route = ({ provider, model }: NonNullable<typeof reviews>['define']['drafter']) =>
+    provider + ' / ' + model;
+  return {
+    objective: [literalBlock(data.objective)],
+    verification: [literalBlock(data.verification)],
+    requirements: items(data.requirements.map(({ id, text }) => ['### ' + id, '', literalBlock(text)])),
+    tickets: data.tickets && [
+      '| ID | Points | Depends on | Acceptance |',
+      '| --- | --- | --- | --- |',
+      ...data.tickets.map(
+        (ticket) =>
+          '| ' +
+          [
+            ticket.id,
+            ticket.story_points,
+            ticket.depends_on.length > 0 ? ticket.depends_on.join(', ') : 'none',
+            ticket.acceptance_ids.join(', '),
+          ].join(' | ') +
+          ' |',
+      ),
+    ],
+    acceptance: items(
+      data.acceptance_ids.map((id) => {
+        // preparePlan proves the exact coverage and uniqueness of the same handoff.
+        const { text, requirement_ids } = criteria.get(id)!;
+        return ['### ' + id + ' (' + requirement_ids.join(', ') + ')', '', literalBlock(text)];
+      }),
+    ),
+    policy: policyLines(policy, ''),
+    scout_questions:
+      Object.keys(questions).length > 0
+        ? items(Object.entries(questions).map(([file, text]) => ['### ' + file, '', literalBlock(text)]))
+        : undefined,
+    independent_review: reviews && [
+      '- Define: ' +
+        route(reviews.define.drafter) +
+        ' -> ' +
+        route(reviews.define.reviewer) +
+        ' (' +
+        reviews.define.status +
+        ')',
+      '- Plan: ' +
+        route(reviews.plan.drafter) +
+        ' -> ' +
+        route(reviews.plan.reviewer) +
+        ' (' +
+        reviews.plan.status +
+        ')',
+    ],
+  };
+}
 
-  lines.push('## Tickets', '');
-  if (data.tickets) {
-    lines.push('| ID | Points | Depends on | Acceptance |', '| --- | --- | --- | --- |');
-    for (const ticket of data.tickets) {
-      const deps = ticket.depends_on.length > 0 ? ticket.depends_on.join(', ') : 'none';
-      lines.push(
-        '| ' + [ticket.id, ticket.story_points, deps, ticket.acceptance_ids.join(', ')].join(' | ') + ' |',
-      );
-    }
-  } else {
-    lines.push('None');
-  }
-  lines.push('', '## Acceptance criteria (' + data.acceptance_ids.length + ')', '');
-  for (const id of data.acceptance_ids) {
-    // preparePlan proves the exact coverage and uniqueness of the same handoff.
-    const { text, requirement_ids } = criteria.get(id)!;
-    lines.push('### ' + id + ' (' + requirement_ids.join(', ') + ')', '', literalBlock(text), '');
-  }
+/** What an absent part shows: the same words as before the form (journal, §191), so no approved document changes. */
+const ABSENT: Partial<Record<PlanSectionKey, string>> = { independent_review: 'None (unreviewed proposal)' };
 
-  lines.push('## Execution policy', '', ...policyLines(policy, ''), '', '## Scout questions', '');
-  for (const [file, text] of Object.entries(questions)) {
-    lines.push('### ' + file, '', literalBlock(text), '');
-  }
-  if (Object.keys(questions).length === 0) lines.push('None', '');
+/** The title of the first part the form requires and the producer left empty, if any. */
+export function missingPlanSection(prepared: PreparedPlan, form: PlanForm): string | undefined {
+  const content = planContent(prepared);
+  return form.sections.find(({ key, required }) => required && content[key] === undefined)?.title;
+}
 
-  lines.push('## Independent planning review', '');
-  if (prepared.independent_reviews) {
-    const { define, plan } = prepared.independent_reviews;
-    const route = ({ provider, model }: typeof define.drafter) => provider + ' / ' + model;
-    lines.push(
-      '- Define: ' + route(define.drafter) + ' -> ' + route(define.reviewer) + ' (' + define.status + ')',
-      '- Plan: ' + route(plan.drafter) + ' -> ' + route(plan.reviewer) + ' (' + plan.status + ')',
-    );
-  } else {
-    lines.push('None (unreviewed proposal)');
-  }
-  return lines.join('\n') + '\n';
+/** The one versioned human document shared by preview, confirmation and verification, in the order of the Plan form. */
+export function renderPlanSummary(prepared: PreparedPlan, form: PlanForm): string {
+  const content = planContent(prepared);
+  const count = prepared.approvalView.data.acceptance_ids.length;
+  const sections = form.sections.map(({ key, title }) => [
+    '## ' + title + (key === 'acceptance' ? ' (' + count + ')' : ''),
+    '',
+    ...(content[key] ?? [ABSENT[key] ?? 'None']),
+  ]);
+  return (
+    [
+      '# Plan: ' + prepared.manifest.step,
+      '',
+      'Run:',
+      '',
+      literalBlock(prepared.manifest.run_id),
+      '',
+      'Execution fingerprint (SHA-256): ' + prepared.approval_sha256,
+      '',
+      ...sections.flatMap((lines, index) => (index ? ['', ...lines] : lines)),
+    ].join('\n') + '\n'
+  );
 }
 
 export function recordPlanApproval(prepared: PreparedPlan, displayed: string) {
@@ -117,10 +143,10 @@ export function recordPlanApproval(prepared: PreparedPlan, displayed: string) {
   } as const;
 }
 
-export function verifiedPlanApproval(prepared: PreparedPlan, raw: unknown) {
+export function verifiedPlanApproval(prepared: PreparedPlan, raw: unknown, form: PlanForm) {
   const decision = planApprovalReceiptSchema().parse(raw);
   if (decision.approval_sha256 !== prepared.approval_sha256) return undefined;
-  if (decision.version === 2 && decision.document_sha256 !== sha256(renderPlanSummary(prepared)))
+  if (decision.version === 2 && decision.document_sha256 !== sha256(renderPlanSummary(prepared, form)))
     return undefined;
   return decision;
 }

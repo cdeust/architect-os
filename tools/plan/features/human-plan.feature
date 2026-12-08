@@ -154,3 +154,30 @@ Feature: Human-readable Plan summary and interactive approval
     Given a minimal delivery Plan fixture
     When the terminal stays open after Enter
     Then plan approve succeeds and writes a valid sealed decision file
+
+  Scenario: the displayed Plan follows the order and the titles of the Plan form
+    Given a minimal delivery Plan fixture
+    When I run plan "summary" under a Plan form that "reverses and renames its parts"
+    Then the summary shows the parts in the order and with the titles of that form
+
+  Scenario Outline: a Plan that lacks a part the Plan form requires, or a broken form, is refused before anything is shown
+    Given a minimal delivery Plan fixture
+    When I run plan "<action>" under a Plan form that "<form>"
+    Then the human Plan command refuses with "<error>"
+
+    Examples:
+      | action  | form                            | error                                              |
+      | summary | requires the independent review | PLAN_SECTION_REQUIRED: Independent planning review |
+      | approve | requires the scout questions    | PLAN_SECTION_REQUIRED: Scout questions             |
+      | prepare | cannot be read                  | PLAN_FORM_INVALID                                  |
+
+  Scenario Outline: admission reads the Plan form of the launcher and refuses by name
+    Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
+    When I run plan approve with confirmation "approve"
+    And admission proof runs under a Plan form that "<form>"
+    Then admission refuses with "<error>"
+
+    Examples:
+      | form                         | error                       |
+      | requires the scout questions | ADMIT_PLAN_SECTION_REQUIRED |
+      | cannot be read               | ADMIT_PLAN_FORM_INVALID     |

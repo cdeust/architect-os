@@ -1,8 +1,8 @@
 // Ce que Plan apporte au reçu d'admission de Step (journal, §125) : le manifeste re-dérivé des trois sources, son
 // approbation, et les deux revues indépendantes d'un Plan revu. Le reste (dossier, arbre, lanceur, spécimens) est
 // vérifié par l'émetteur de `@architect-os/sandbox`.
-import type { PlanApprovalReceipt } from '@architect-os/contracts';
-import { verifiedPlanApproval } from './summary.js';
+import type { PlanApprovalReceipt, PlanForm } from '@architect-os/contracts';
+import { missingPlanSection, verifiedPlanApproval } from './summary.js';
 import type { preparePlan } from './prepare.js';
 
 type Draft = ReturnType<typeof preparePlan>;
@@ -26,16 +26,22 @@ type Review = NonNullable<Draft['independent_reviews']>['define'];
 
 /**
  * Le Plan que la décision approuve, s'il a été revu par deux acteurs indépendants ; lève `ADMIT_REVIEWED_PLAN_REQUIRED`
- * pour une proposition sans revue, `ADMIT_NOT_APPROVED` pour une décision illisible, autre ou malformée.
+ * pour une proposition sans revue, `ADMIT_PLAN_SECTION_REQUIRED` pour un Plan auquel manque une partie que la forme du
+ * Plan exige (journal, §191), `ADMIT_NOT_APPROVED` pour une décision illisible, autre ou malformée.
  */
-export function approvedReviewedPlan(draft: Draft, readDecision: () => string): AdmissionPlan {
+export function approvedReviewedPlan(
+  draft: Draft,
+  readDecision: () => string,
+  form: PlanForm,
+): AdmissionPlan {
   const { manifest, independent_reviews: reviews } = draft;
   if (!reviews) throw new Error('ADMIT_REVIEWED_PLAN_REQUIRED');
+  if (missingPlanSection(draft, form) !== undefined) throw new Error('ADMIT_PLAN_SECTION_REQUIRED');
   // `preparePlan` sets the reviews and this digest from the same reviewed receipt: one is never without the other.
   const reviewed = manifest.source_sha256.reviewed_plan as string;
   let approval: PlanApprovalReceipt | undefined;
   try {
-    approval = verifiedPlanApproval(draft, JSON.parse(readDecision()));
+    approval = verifiedPlanApproval(draft, JSON.parse(readDecision()), form);
   } catch {
     // Absente, pas du JSON, ou pas une décision d'approbation.
   }

@@ -134,8 +134,14 @@ function handleRequest(flags, booleans) {
   if (!step || !STEP_NAME_RE.test(step)) {
     throw new Error('Step name must match ^[a-z][a-z0-9-]{0,31}$.');
   }
+  // The feature is a description (--feature) or an intent file in the form of tools/plan/intent-form.json (--intent),
+  // never both. The host reads the intent and refuses by name what the form requires and it lacks (journal, §191).
+  const intentFlag = flags.get('intent');
+  if (intentFlag !== undefined && flags.has('feature'))
+    throw new Error('FEATURE_OR_INTENT: give --feature or --intent, not both.');
+  const intent = intentFlag === undefined ? undefined : requireAbsolutePath(intentFlag, 'Intent file path');
   const feature = (flags.get('feature') ?? '').trim();
-  if (!feature) throw new Error('Feature description is required.');
+  if (intent === undefined && !feature) throw new Error('Feature description or intent file is required.');
   const bundleSha256 = requireBundleSha256(flags.get('bundle-sha256'));
   const requestOut = requireAbsolutePath(flags.get('request-out'), 'Request output path');
   const policyOut = requireAbsolutePath(flags.get('policy-out'), 'Policy output path');
@@ -152,9 +158,10 @@ function handleRequest(flags, booleans) {
 
   const authority = { account, billing: 'subscription', quota };
   const descriptor = {
+    ...(intent === undefined ? {} : { intent }),
     input: {
       bundle_sha256: bundleSha256,
-      feature_description: feature,
+      ...(intent === undefined ? { feature_description: feature } : {}),
       plan_step: step,
       prd_context: prdContext,
       request_size: requestSize,

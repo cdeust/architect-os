@@ -18,6 +18,8 @@ import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit, runPlan } from '../../src/main.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
+import { loadPlanForm } from '../../src/infrastructure/forms.js';
+import type { PlanForm } from '@architect-os/contracts';
 
 interface World {
   state: Record<string, unknown>;
@@ -61,25 +63,29 @@ async function invokePlan(
   readLine?: () => string | null | Promise<string | null>,
   stdin?: Readable & { isTTY?: boolean },
   stdoutTTY?: boolean,
+  readForm?: () => PlanForm,
 ): Promise<CommandResult> {
   let out = '';
   let err = '';
-  const code = await runPlan({
-    argv: [process.execPath, 'plan', ...args],
-    ...(stdin === undefined ? {} : { stdin }),
-    stdout: {
-      ...(stdoutTTY === undefined ? {} : { isTTY: stdoutTTY }),
-      write: (text) => {
-        out += text;
+  const code = await runPlan(
+    {
+      argv: [process.execPath, 'plan', ...args],
+      ...(stdin === undefined ? {} : { stdin }),
+      stdout: {
+        ...(stdoutTTY === undefined ? {} : { isTTY: stdoutTTY }),
+        write: (text) => {
+          out += text;
+        },
       },
-    },
-    stderr: {
-      write: (text) => {
-        err += text;
+      stderr: {
+        write: (text) => {
+          err += text;
+        },
       },
+      ...(readLine ? { readLine } : {}),
     },
-    ...(readLine ? { readLine } : {}),
-  });
+    readForm,
+  );
   return { code, out, err };
 }
 
@@ -748,4 +754,95 @@ When('the terminal stays open after Enter', async function (this: World) {
   } finally {
     input.destroy();
   }
+});
+
+/** A Plan form derived from the committed one (journal, §191). */
+function planFormVariant(variant: string): () => PlanForm {
+  const form = loadPlanForm();
+  switch (variant) {
+    case 'requires the scout questions':
+      return () => ({
+        ...form,
+        sections: form.sections.map((part) =>
+          part.key === 'scout_questions' ? { ...part, required: true } : part,
+        ),
+      });
+    case 'requires the independent review':
+      return () => ({
+        ...form,
+        sections: form.sections.map((part) =>
+          part.key === 'independent_review' ? { ...part, required: true } : part,
+        ),
+      });
+    case 'cannot be read':
+      return () => loadPlanForm('/nonexistent/plan-form.json');
+    case 'reverses and renames its parts':
+      return () => ({
+        ...form,
+        sections: [...form.sections]
+          .reverse()
+          .map((part) => ({ ...part, title: 'Part ' + part.key.length + part.key[0] })),
+      });
+  }
+  assert.fail(variant);
+}
+
+When(
+  'I run plan {string} under a Plan form that {string}',
+  async function (this: World, action: string, variant: string) {
+    const item = getFixture(this);
+    const args = action === 'approve' ? [item.decision] : [];
+    item.result = await invokePlan(
+      [action, item.define, item.proposal, item.policy, ...args],
+      () => 'approve',
+      undefined,
+      undefined,
+      planFormVariant(variant),
+    );
+  },
+);
+
+Then('the summary shows the parts in the order and with the titles of that form', function (this: World) {
+  const item = getFixture(this);
+  assert.equal(item.result?.code, 0, item.result?.err ?? '');
+  const headings = item.result!.out.split('\n').filter((line) => line.startsWith('## '));
+  const expected = [...loadPlanForm().sections]
+    .reverse()
+    .map(({ key }) => '## Part ' + key.length + key[0] + (key === 'acceptance' ? ' (2)' : ''));
+  assert.deepEqual(headings, expected);
+  assert.ok(item.result!.out.includes('\n## Part 6p\n\n* '));
+});
+
+When('admission proof runs under a Plan form that {string}', function (this: World, variant: string) {
+  const item = getFixture(this);
+  let err = '';
+  const code = runAdmit(
+    {
+      argv: [
+        process.execPath,
+        'admit',
+        'proof',
+        item.define,
+        item.proposal,
+        item.policy,
+        item.decision,
+        item.folder,
+        item.root,
+        'target.json',
+      ],
+      stdout: { write: assert.fail },
+      stderr: {
+        write: (text) => {
+          err += text;
+        },
+      },
+    },
+    undefined,
+    planFormVariant(variant),
+  );
+  item.result = { code, out: '', err };
+});
+
+Then('admission refuses with {string}', function (this: World, error: string) {
+  assert.deepEqual(getFixture(this).result, { code: 2, out: '', err: `architect-os admit: ${error}\n` });
 });

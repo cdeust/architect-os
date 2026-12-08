@@ -1,6 +1,6 @@
 # Install the Architect OS plugin in Claude Code
 
-This is a repository-hosted marketplace. It is not the Anthropic directory and it does not install the engine, change permissions, or register a gateway. It ships three skills that require an explicit user invocation (`verify`, `plan-preview`, `deliver-feature`) and two host entry executables (`architect-os-check`, `architect-os-deliver`).
+This is a repository-hosted marketplace. It is not the Anthropic directory and it does not install the engine, change permissions, or register a gateway. It ships four skills that require an explicit user invocation (`verify`, `capture-intent`, `plan-preview`, `deliver-feature`), one template (`templates/intent.md`) and two host entry executables (`architect-os-check`, `architect-os-deliver`).
 
 ## Install and verify
 
@@ -22,11 +22,15 @@ This is a repository-hosted marketplace. It is not the Anthropic directory and i
 
 3. Start a new Claude Code session if prompted, then run `/architect-os:verify` with the absolute path to the trusted launcher directory. You can approve the requested shell action using Claude Code's usual permission prompt. The command runs compilation and the dependency-architecture check through the actual host launcher. It is not the full delivery gate and it does not need a provider key.
 
-Use `/architect-os:plan-preview` after [Define](define.md) to prepare a local [Plan preview](plan.md#prepare-and-approve-one-step-input-bundle) with your chosen inputs and policy. It stops before approval. The operator still reviews the exact preview, supplies the decision and uses the existing admission and Step process.
+Use `/architect-os:plan-preview` after [Define](define.md) to prepare a local [Plan preview](plan.md#prepare-and-approve-one-step-input-bundle) with your chosen inputs and policy. The plugin has no Plan template: the host renders the Plan in the parts and order of `tools/plan/plan-form.json`. It stops before approval. The operator still reviews the exact preview, supplies the decision and uses the existing admission and Step process.
+
+## Capture an intent
+
+Run `/architect-os:capture-intent` and describe the problem in your own words. The skill asks the questions an analyst would ask and fills the template `templates/intent.md` with your answers: problem, proposed outcome, affected users and systems, constraints, and optionally alternatives considered and open questions, with an author and a status. It writes the draft as a new file in your existing private directory (mode `0700`), outside every checkout, and never commits it. The template is written whole from the host's intent form, `tools/plan/intent-form.json`, by `./aos -- npm run intent:template`; its parts answer the fields of Spec's feature form (Problem, Proposed solution, Scope assessment, Alternatives considered). The skill only helps: the host reads the file and refuses by name a required part it lacks, for example `INTENT_SECTION_MISSING: Problem`.
 
 ## Deliver a feature
 
-Run `/architect-os:deliver-feature` in Claude Code and describe the change. Use the launcher and a Spec bundle whose digest you have pinned. The skill uses structured choices through `AskUserQuestion` when available; the host still verifies the answer against the pending question. A clarification is not an approval.
+Run `/architect-os:deliver-feature` in Claude Code and describe the change, or give it the intent file: it passes the file with `architect-os-deliver request --intent <file>` instead of `--feature`, never both. Use the launcher and a Spec bundle whose digest you have pinned. The skill uses structured choices through `AskUserQuestion` when available; the host still verifies the answer against the pending question. A clarification is not an approval.
 
 The request and policy go in two new files in the same existing private host directory (mode `0700`), outside the target checkout. Before publishing either file, the host validates the preset and checks that the selected Step routes have committed prompt evidence. The normal preset selects Sonnet 5.5 and an independent Opus 5.5 review of the acceptance criteria, without a dimension-specific rubric. Fast requests currently stop with `ADMIT_SPECIMENS_NOT_HELD`: the default Haiku 5.5 build route has no committed build specimen. The host does not silently choose another route. This early check does not issue an admission receipt.
 
@@ -34,7 +38,7 @@ Read the Markdown Plan. Approve only the exact displayed Plan in your own termin
 
 ## Maintainer smoke test
 
-With the host installed and an admitted runtime already configured, run the smoke test from the marketplace checkout. It uses a fresh Claude Code profile, installs the real marketplace package, checks that all three skills are discoverable and runs the packaged executables against the selected host from an unrelated directory.
+With the host installed and an admitted runtime already configured, run the smoke test from the marketplace checkout. It uses a fresh Claude Code profile, installs the real marketplace package, checks that all four skills are discoverable and runs the packaged executables against the selected host from an unrelated directory.
 
 ```sh
 sh scripts/test-claude-marketplace /absolute/path/to/trusted/architect-os

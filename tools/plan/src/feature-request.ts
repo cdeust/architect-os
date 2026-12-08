@@ -1,10 +1,12 @@
 import { lstatSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { specPlanningConfig } from '@architect-os/contracts';
+import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
 import { insideCheckout, parseStepPolicy } from '@architect-os/sandbox';
 import { checkPrivateDirectory } from '@architect-os/sandbox/state-journal';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
+import { loadIntentForm, readIntentFile } from './infrastructure/forms.js';
+import { canonicalIntent, parseIntent } from './application/intent.js';
 
 interface RequestProcess {
   readonly argv: readonly string[];
@@ -39,8 +41,17 @@ function publish(requestPath: string, policyPath: string, request: unknown, poli
   }
 }
 
-/** Host-side preparation for the installed delivery client. No model session and no admission receipt. */
-export function runFeatureRequest(proc: RequestProcess, check = preflightStepPolicy): number {
+/**
+ * Host-side preparation for the installed delivery client. No model session and no admission receipt. The feature is
+ * either a description (`input.feature_description`) or an intent file (`intent`, absolute), never both: the host reads
+ * the intent in the form of `tools/plan/intent-form.json`, refuses by name what it lacks, and gives Spec its canonical
+ * text as the description (journal, §191).
+ */
+export function runFeatureRequest(
+  proc: RequestProcess,
+  check = preflightStepPolicy,
+  readForm: () => IntentForm = loadIntentForm,
+): number {
   const [mode, requestPath, policyPath, presetPath, descriptor, ...extra] = proc.argv.slice(3);
   const fail = (reason: string): number => {
     proc.stderr.write(`architect-os plan feature-request: ${reason}\n`);
@@ -63,12 +74,44 @@ export function runFeatureRequest(proc: RequestProcess, check = preflightStepPol
     return fail('MODEL_PRESET_INVALID');
   }
   const selected = mode === 'fast' ? preset.execution.build_fast : preset.execution.build;
+  // The descriptor is checked below, field by field and by `specPlanningConfig`.
+  let parsed: ReturnType<typeof JSON.parse>;
+  try {
+    parsed = JSON.parse(descriptor);
+  } catch {
+    return fail('FEATURE_REQUEST_INVALID');
+  }
+  let described: { feature_description: string } | undefined;
+  if (parsed?.intent !== undefined) {
+    const { intent } = parsed;
+    if (typeof intent !== 'string' || !isAbsolute(intent) || parsed.input?.feature_description !== undefined)
+      return fail('FEATURE_REQUEST_INVALID');
+    let form: IntentForm;
+    try {
+      form = readForm();
+    } catch {
+      return fail('INTENT_FORM_INVALID');
+    }
+    let text: string;
+    try {
+      text = readIntentFile(intent);
+    } catch {
+      return fail('INTENT_FILE_REFUSED');
+    }
+    try {
+      described = { feature_description: canonicalIntent(form, parseIntent(form, text)) };
+    } catch (error) {
+      // parseIntent throws only its named refusals (application/intent.ts).
+      return fail((error as Error).message);
+    }
+  }
   let request: ReturnType<typeof specPlanningConfig.parse>;
   let step: ReturnType<typeof parseStepPolicy>;
   try {
-    const { input, buildLimit, reviewLimit } = JSON.parse(descriptor);
+    const { input, buildLimit, reviewLimit } = parsed;
     request = specPlanningConfig.parse({
       ...input,
+      ...described,
       drafter: { ...input.drafter, route: preset.planning.drafter },
       reviewer: { ...input.reviewer, route: preset.planning.reviewer },
     });

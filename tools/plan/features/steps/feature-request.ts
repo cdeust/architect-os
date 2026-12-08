@@ -19,6 +19,7 @@ import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
+import { INTENT_MAX_BYTES, loadIntentForm } from '../../src/infrastructure/forms.js';
 
 interface Evidence {
   root: string;
@@ -29,12 +30,48 @@ interface Evidence {
   stderr: string;
   observed?: ReturnType<typeof parseStepPolicy>;
   occupied?: string;
+  intent?: boolean;
 }
 const intake = new WeakMap<object, Evidence>();
 const result = new WeakMap<object, { code: number; err: string }>();
 const feature = 'Render Unicode accents: épreuve';
 const account = { account: 'fixture', billing: 'subscription', quota: 17 };
 const pin = 'f'.repeat(64);
+const INTENT = [
+  '# Intent: Readable heading',
+  'Author: fixture',
+  'Status: ready',
+  '## Problem',
+  'The heading is unreadable.',
+  '## Proposed outcome',
+  'The heading reads well.',
+  '## Affected users and systems',
+  'Readers.',
+  '## Constraints',
+  'No new dependency.',
+].join('\n');
+const CANONICAL = [
+  '# Intent: Readable heading',
+  '',
+  'Author: fixture',
+  'Status: ready',
+  '',
+  '## Problem',
+  '',
+  'The heading is unreadable.',
+  '',
+  '## Proposed outcome',
+  '',
+  'The heading reads well.',
+  '',
+  '## Affected users and systems',
+  '',
+  'Readers.',
+  '',
+  '## Constraints',
+  '',
+  'No new dependency.',
+].join('\n');
 
 After(function () {
   const evidence = intake.get(this);
@@ -45,7 +82,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-intake-'));
   const request = join(root, 'request.json');
   const policy = join(root, 'policy.json');
-  const descriptor = {
+  const descriptor: { input: Record<string, unknown>; intent?: unknown } & Record<string, unknown> = {
     input: {
       bundle_sha256: pin,
       feature_description: feature,
@@ -60,6 +97,45 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     buildLimit: 31,
     reviewLimit: variant === 'invalid limits' ? 10000 : 32,
   };
+  const intentPath = join(root, 'intent.md');
+  if (variant.includes('intent')) {
+    descriptor.intent = intentPath;
+    delete descriptor.input['feature_description'];
+    writeFileSync(intentPath, INTENT);
+  }
+  switch (variant) {
+    case 'intent without Problem':
+      writeFileSync(intentPath, INTENT.replace('## Problem\nThe heading is unreadable.\n', ''));
+      break;
+    case 'intent and description':
+      descriptor.input['feature_description'] = feature;
+      break;
+    case 'relative intent':
+      descriptor.intent = 'intent.md';
+      break;
+    case 'numeric intent':
+      descriptor.intent = 7;
+      break;
+    case 'linked intent':
+      symlinkSync(intentPath, join(root, 'linked.md'));
+      descriptor.intent = join(root, 'linked.md');
+      break;
+    case 'intent directory':
+      descriptor.intent = root;
+      break;
+    case 'intent at the size limit':
+    case 'intent over the size limit': {
+      const room = INTENT_MAX_BYTES - Buffer.byteLength(INTENT) - 1;
+      writeFileSync(
+        intentPath,
+        INTENT + '\n' + 'x'.repeat(variant === 'intent at the size limit' ? room : room + 1),
+      );
+      break;
+    }
+    case 'intent in ill-formed UTF-8':
+      writeFileSync(intentPath, Buffer.concat([Buffer.from(INTENT), Buffer.from([0xff])]));
+      break;
+  }
   const args = [
     'node',
     'plan',
@@ -68,9 +144,10 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     request,
     policy,
     '',
-    JSON.stringify(descriptor),
+    variant === 'null descriptor' ? 'null' : JSON.stringify(descriptor),
   ];
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };
+  state.intent = variant === 'intent';
   intake.set(this, state);
   switch (variant) {
     case 'extra argument':
@@ -170,6 +247,9 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
       if (variant === 'route value error') throw 'unreadable';
     },
+    variant === 'intent with an unreadable form'
+      ? () => loadIntentForm(join(root, 'absent.json'))
+      : undefined,
   );
 });
 
@@ -183,6 +263,10 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     assert.match(readFileSync(name, 'utf8'), /\n$/u);
   }
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  if (state.intent) {
+    assert.equal(request.feature_description, CANONICAL);
+    request.feature_description = feature;
+  }
   const preset = loadModelPreset(
     existsSync(join(state.root, 'models.json')) ? join(state.root, 'models.json') : undefined,
   );
@@ -268,4 +352,14 @@ When('the Plan command receives summary without arguments', async function () {
 Then('the Plan command returns the established summary usage refusal', function () {
   assert.equal(result.get(this)?.code, 2);
   assert.match(result.get(this)?.err ?? '', /architect-os plan: usage: plan prepare.*plan summary/u);
+});
+
+Then('Plan feature intake accepts the intent at its size limit', function () {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  assert.equal(
+    request.feature_description,
+    CANONICAL + '\n' + 'x'.repeat(INTENT_MAX_BYTES - Buffer.byteLength(INTENT) - 1),
+  );
 });
