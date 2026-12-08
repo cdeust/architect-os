@@ -187,7 +187,7 @@
   <text x="283" y="1190" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Plan v1</text>
   <rect x="757" y="1170" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="1189" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1218" data-type-role="brick-text" font-size="17" fill="#57606a">Host checks routes; operator approves exact Plan in terminal.</text>
+  <text x="283" y="1218" data-type-role="brick-text" font-size="17" fill="#57606a">Approval typed in terminal is recorded in host authority.</text>
 </g>
 <g role="group" aria-label="Reflection · ready">
   <rect x="269" y="1250" width="570" height="89" rx="6" fill="#ffffff" stroke="#1a7f37"/>
@@ -280,7 +280,7 @@
   <text x="283" y="1934" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Production receipt issuer</text>
   <rect x="757" y="1914" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="1933" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="1962" data-type-role="brick-text" font-size="17" fill="#57606a">npm run admit checks the Plan, folder, tree and launcher,</text>
+  <text x="283" y="1962" data-type-role="brick-text" font-size="17" fill="#57606a">admit reads the approval there; checks folder, tree, launcher;</text>
   <text x="283" y="1986" data-type-role="brick-text" font-size="17" fill="#57606a">derives specimens from held replays; proof prints them.</text>
 </g>
 <g role="group" aria-label="Independent scenarios · next">

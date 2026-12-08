@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { planApprovalReceiptSchema } from '@architect-os/contracts';
+import type { PlanApprovalDecision } from '@architect-os/contracts';
 import type { preparePlan } from './prepare.js';
 
 type PreparedPlan = ReturnType<typeof preparePlan>;
@@ -108,19 +108,24 @@ export function renderPlanSummary(prepared: PreparedPlan): string {
   return lines.join('\n') + '\n';
 }
 
-export function recordPlanApproval(prepared: PreparedPlan, displayed: string) {
+/** The decision the operator typed on the displayed Plan, as the issuer records it in the host authority (§172). */
+export function planApprovalOf(prepared: PreparedPlan, displayed: string): PlanApprovalDecision {
   return {
     version: 2,
     decision: 'approve',
     approval_sha256: prepared.approval_sha256,
     document_sha256: sha256(displayed),
-  } as const;
+  };
 }
 
-export function verifiedPlanApproval(prepared: PreparedPlan, raw: unknown) {
-  const decision = planApprovalReceiptSchema().parse(raw);
-  if (decision.approval_sha256 !== prepared.approval_sha256) return undefined;
-  if (decision.version === 2 && decision.document_sha256 !== sha256(renderPlanSummary(prepared)))
-    return undefined;
-  return decision;
+/**
+ * The decision read from the authority, if it approves the Markdown rendered again from the same sources. The reader of
+ * the authority found it under the manifest digest of this Plan and refused a content that names another, or any
+ * version other than 2 (`readPlanApproval` of the issuer, journal §172): the document digest is what remains to check.
+ */
+export function verifiedPlanApproval(
+  prepared: PreparedPlan,
+  decision: PlanApprovalDecision,
+): PlanApprovalDecision | undefined {
+  return decision.document_sha256 === sha256(renderPlanSummary(prepared)) ? decision : undefined;
 }

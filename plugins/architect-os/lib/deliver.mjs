@@ -197,7 +197,14 @@ function handlePlanSpec(mode, flags) {
   return result.status;
 }
 
+// The approval of a Plan is recorded by the host issuer in its authority directory and read there (journal, §172): a
+// decision path is never taken, and an old command line that still passes one is refused by name, not ignored.
+function decisionArgument(flags) {
+  return flags.has('decision') || flags.has('decision-out');
+}
+
 function handlePlan(action, flags) {
+  if (decisionArgument(flags)) return fail('PLAN_DECISION_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const defineFile = requireAbsolutePath(flags.get('define'), 'Define file path');
   const planFile = requireAbsolutePath(flags.get('plan'), 'Plan file path');
@@ -205,13 +212,11 @@ function handlePlan(action, flags) {
   const args = [action, defineFile, planFile, policyFile];
 
   if (action === 'approve') {
-    args.push(requireAbsolutePath(flags.get('decision-out'), 'Decision output path'));
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('PLAN_APPROVAL_TERMINAL_REQUIRED');
     const result = runAos(launcher, launcher.launcherDir, 'plan', args, { inherit: true });
     return result.status;
   }
   if (action === 'materialize') {
-    args.push(requireAbsolutePath(flags.get('decision'), 'Decision file path'));
     args.push(requireAbsolutePath(flags.get('step-folder'), 'Step folder path'));
   }
   const result = runAos(launcher, launcher.launcherDir, 'plan', args);
@@ -221,11 +226,11 @@ function handlePlan(action, flags) {
 }
 
 function handleAdmit(flags) {
+  if (decisionArgument(flags)) return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const defineFile = requireAbsolutePath(flags.get('define'), 'Define file path');
   const planFile = requireAbsolutePath(flags.get('plan'), 'Plan file path');
   const policyFile = requireAbsolutePath(flags.get('policy'), 'Policy file path');
-  const decisionFile = requireAbsolutePath(flags.get('decision'), 'Decision file path');
   const stepFolder = requireAbsolutePath(flags.get('step-folder'), 'Step folder path');
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const targetFile = requireAbsolutePath(flags.get('target'), 'Delivery target path');
@@ -245,7 +250,6 @@ function handleAdmit(flags) {
       defineFile,
       planFile,
       policyFile,
-      decisionFile,
       stepFolder,
       worktree,
       targetFile,
@@ -260,7 +264,6 @@ function handleAdmit(flags) {
       defineFile,
       planFile,
       policyFile,
-      decisionFile,
       specimensPath,
       stepFolder,
       worktree,

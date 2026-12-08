@@ -3,9 +3,12 @@
 // l'étape, l'arbre propre du worktree, les octets du lanceur, les deux revues indépendantes et les spécimens de chaque
 // rôle, dérivés des rejeux commités du lanceur (journal, §140). Il est distinct de ses consommateurs : seul l'adaptateur
 // d'émission de Plan l'importe (règle `step-admission-issuer-only-from-the-issuing-host` de `.dependency-cruiser.cjs`) ;
-// `npm run step` ne l'appelle jamais. Il n'écrit qu'un fichier, nouveau, jamais un autre. Il émet aussi le reçu étroit
-// du spécimen de la construction (`kind: "specimen"`), que seul le rejeu de ce spécimen accepte. Il donne enfin à lire,
-// sans rien sceller et sans reçu ni répertoire d'autorité, la preuve de spécimens qu'il dérive pour une étape
+// `npm run step` ne l'appelle jamais. Il est le seul écrivain du répertoire d'autorité, pour deux actes : enregistrer
+// l'approbation d'un Plan tapée au terminal (`writePlanApproval`, journal §172) et sceller un reçu ; chaque fois un
+// fichier nouveau, jamais un autre. Il émet aussi le reçu étroit du spécimen de la construction (`kind: "specimen"`),
+// que seul le rejeu de ce spécimen accepte. Il ne scelle que sur une approbation version 2 lue dans l'autorité
+// (`readPlanApproval`, la seule lecture d'une approbation, celle de `plan materialize`, `admit` et `admit -- proof`).
+// Il donne enfin à lire, sans rien sceller ni rien créer, la preuve de spécimens qu'il dérive pour une étape
 // (`proveStepSpecimens`, journal §151) : celle à laquelle il compare le fichier de l'opérateur.
 import {
   closeSync,
@@ -19,15 +22,22 @@ import {
   realpathSync,
   unlinkSync,
   writeSync,
+  type Stats,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import type { PlanApprovalReceipt } from '@architect-os/contracts';
+import {
+  planApprovalDecisionSchema,
+  planApprovalReceiptSchema,
+  type PlanApprovalDecision,
+  type PlanApprovalReceipt,
+} from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { userInfo } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { PKG } from './code-tool.js';
 import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
+import { readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
@@ -311,6 +321,100 @@ function writeNew(path: string, text: string): void {
   if (failure) refuse(failure);
 }
 
+/** Le nom de l'approbation d'un Plan dans l'autorité : un point, qu'aucun nom d'étape ne porte, la tient hors des reçus. */
+const approvalPath = (authority: string, approval_sha256: string) =>
+  join(authority, `approval.${approval_sha256}.json`);
+
+/** Ce que l'écriture d'une approbation refuse, sous le nom de l'approbation plutôt que de celui du reçu. */
+const APPROVAL_WRITE_REFUSALS: Readonly<Record<string, string>> = {
+  ADMIT_RECEIPT_EXISTS: 'ADMIT_APPROVAL_EXISTS',
+  ADMIT_RECEIPT_WRITE_FAILED: 'ADMIT_APPROVAL_WRITE_FAILED',
+};
+
+/**
+ * Enregistre dans le répertoire d'autorité l'approbation d'un Plan que l'opérateur a tapée au terminal (journal, §172) :
+ * version 2 seule, sous le nom de son `approval_sha256`, 0600, jamais par-dessus une autre (`ADMIT_APPROVAL_EXISTS` :
+ * une seconde approbation du même Plan laisse la première intacte). L'autorité est exigée hors du checkout du lanceur,
+ * comme pour le reçu d'un spécimen. `plan approve` l'appelle, par l'adaptateur d'émission seul.
+ */
+export function writePlanApproval(
+  decision: PlanApprovalDecision,
+  host: AdmissionHost = productionAdmissionHost(),
+): { readonly path: string } {
+  let recorded: PlanApprovalDecision | undefined;
+  try {
+    recorded = planApprovalDecisionSchema().parse(decision);
+  } catch {
+    // Pas une décision version 2 : rien n'est écrit.
+  }
+  if (!recorded) return refuse('ADMIT_APPROVAL_INVALID');
+  const checkout = resolve(host.launcherRoot, '..', '..');
+  const path = approvalPath(privateAuthority(host, checkout), recorded.approval_sha256);
+  try {
+    writeNew(path, `${JSON.stringify(recorded)}\n`);
+  } catch (error) {
+    return refuse(APPROVAL_WRITE_REFUSALS[(error as Error).message] ?? (error as Error).message);
+  }
+  return { path };
+}
+
+/**
+ * L'approbation du Plan dont `approval_sha256` est l'empreinte re-dérivée des trois sources, lue dans le répertoire
+ * d'autorité : la seule lecture d'une approbation (`plan materialize`, `admit`, `admit -- proof` et les deux
+ * scellements). Elle ne crée rien. Répertoire ou fichier absent : `ADMIT_NOT_APPROVED`. Un répertoire qui n'est pas
+ * privé, au propriétaire effectif et canonique : `ADMIT_AUTHORITY_UNSAFE`. Un fichier qui n'est pas ordinaire, privé, à
+ * un seul lien, en JSON d'une approbation : `ADMIT_APPROVAL_INVALID` ; en version 1 : `ADMIT_APPROVAL_VERSION_REFUSED` ;
+ * dont le contenu ne dit pas son nom : `ADMIT_APPROVAL_MISMATCH`.
+ */
+export function readPlanApproval(
+  approval_sha256: string,
+  host: AdmissionHost = productionAdmissionHost(),
+): PlanApprovalDecision {
+  if (!/^[a-f0-9]{64}$/.test(approval_sha256)) refuse('ADMIT_NOT_APPROVED');
+  const root = host.authority();
+  const uid = host.uid();
+  if (!isAbsolute(root)) refuse('ADMIT_AUTHORITY_UNSAFE');
+  let found: Stats | undefined;
+  try {
+    found = lstatSync(root);
+  } catch {
+    // Pas de répertoire d'autorité : aucune approbation, et rien n'est créé.
+  }
+  if (!found) return refuse('ADMIT_NOT_APPROVED');
+  // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
+  if (!found.isDirectory() || found.uid !== uid || (found.mode & 0o077) !== 0 || realpathSync(root) !== root)
+    refuse('ADMIT_AUTHORITY_UNSAFE');
+  let text: string;
+  try {
+    // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, le catch nomme le refus par le code de l'erreur
+    text = readPrivateText(approvalPath(root, approval_sha256), uid!, 'ADMIT_APPROVAL_INVALID');
+  } catch (error) {
+    return refuse(
+      (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'ADMIT_NOT_APPROVED' : 'ADMIT_APPROVAL_INVALID',
+    );
+  }
+  let approval: PlanApprovalReceipt | undefined;
+  try {
+    approval = planApprovalReceiptSchema().parse(JSON.parse(text));
+  } catch {
+    // Pas du JSON, ou pas une approbation.
+  }
+  if (!approval) return refuse('ADMIT_APPROVAL_INVALID');
+  if (approval.version !== 2) return refuse('ADMIT_APPROVAL_VERSION_REFUSED');
+  if (approval.approval_sha256 !== approval_sha256) refuse('ADMIT_APPROVAL_MISMATCH');
+  return approval;
+}
+
+/**
+ * L'approbation qu'un reçu nouveau scellera : version 2, et celle que l'autorité tient pour ce Plan, octet pour octet.
+ * Une approbation version 1, même portée par un reçu déjà scellé, n'entre dans aucun reçu nouveau.
+ */
+function requireRecordedApproval(approval: PlanApprovalReceipt, host: AdmissionHost): void {
+  if (approval.version !== 2) refuse('ADMIT_APPROVAL_VERSION_REFUSED');
+  const recorded = readPlanApproval(approval.approval_sha256, host);
+  if (JSON.stringify(recorded) !== JSON.stringify(approval)) refuse('ADMIT_APPROVAL_MISMATCH');
+}
+
 /**
  * La preuve déclarée est la preuve dérivée, rôle par rôle, à l'ordre des rôles près. La déclarée est lue par le schéma
  * du reçu (`parseSpecimens`), qui écrit ses clés dans son ordre : l'ordre des clés du fichier ne compte pas. La dérivée
@@ -446,13 +550,15 @@ function verifiedTarget(
  * Ce que l'émetteur vérifie d'une étape avant de comparer, de sceller ou d'écrire : le sujet que Step jugera, la cible
  * de livraison liée et la preuve de spécimens dérivée pour ses rôles. Une seule fonction pour l'émission et pour la
  * lecture de la preuve (`proveStepSpecimens`) : ce que l'opérateur lit est ce à quoi son fichier sera comparé. Lève un
- * `AdmissionRefusal` nommé au premier écart ; ne lit ni ne crée le répertoire d'autorité.
+ * `AdmissionRefusal` nommé au premier écart ; lit l'approbation dans le répertoire d'autorité et n'y crée rien.
  */
 function verifiedStep(
   request: ProofRequest,
   host: AdmissionHost,
 ): { subject: StepAdmissionSubject; specimens: Specimens; target: AdmittedTarget } {
   const { plan } = request;
+  // Rien n'est attesté ni dérivé sans l'approbation que l'opérateur a tapée, lue dans l'autorité (journal, §172).
+  requireRecordedApproval(plan.approval, host);
   const name = plan.manifest.step;
   // Le nom entre dans le nom du reçu : seul un nom que Step accepte, celui du dossier, y entre.
   if (!isStepName(name) || !isAbsolute(request.folder) || basename(request.folder) !== name)
@@ -491,9 +597,9 @@ function verifiedStep(
 /**
  * La preuve de spécimens que l'émetteur dérive pour cette étape : celle à laquelle `issueStepAdmission` compare le
  * fichier de l'opérateur, par la même fonction (`verifiedStep`), et que le reçu portera. Pour que l'opérateur la lise et
- * la garde : rien n'est scellé, aucun reçu n'est écrit, le répertoire d'autorité n'est ni lu ni créé, et l'empreinte de
- * l'arbre travaille dans un dossier d'objets jetable sans rien écrire dans le dépôt cible, même sur un arbre sale. Lève
- * un `AdmissionRefusal` nommé au premier écart, sans preuve partielle.
+ * la garde : rien n'est scellé, aucun reçu n'est écrit, l'approbation est lue dans le répertoire d'autorité et rien n'y
+ * est créé, et l'empreinte de l'arbre travaille dans un dossier d'objets jetable sans rien écrire dans le dépôt cible,
+ * même sur un arbre sale. Lève un `AdmissionRefusal` nommé au premier écart, sans preuve partielle.
  */
 export function proveStepSpecimens(
   request: ProofRequest,
@@ -697,6 +803,8 @@ export function issueNextStepAdmission(
   }
 
   const previous = readPreviousReceipt(request.previousReceipt, root, host);
+  // Le reçu précédent a pu être scellé avant le §172 : son approbation n'est reconduite que si l'autorité la tient.
+  requireRecordedApproval(previous.payload.approval, host);
   if (!relative(root, previous.payload.target.path).startsWith('..' + sep)) {
     refuse('ADMIT_TARGET_INSIDE_WORKTREE');
   }

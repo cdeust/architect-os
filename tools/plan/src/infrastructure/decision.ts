@@ -1,7 +1,6 @@
-import { realpathSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+// The confirmation the operator types on the displayed Plan. The decision itself is recorded by the issuer in the host
+// authority directory (journal, §172): no file of the caller holds it.
 import type { Readable } from 'node:stream';
-import type { recordPlanApproval } from '../application/summary.js';
 
 export async function readApprovalLine(input: Readable): Promise<string | null> {
   const line = Buffer.alloc(64);
@@ -18,12 +17,4 @@ export async function readApprovalLine(input: Readable): Promise<string | null> 
   }
   // An incomplete line at EOF is not an explicit confirmation.
   return null;
-}
-
-export function writeDecisionFile(decisionPath: string, record: ReturnType<typeof recordPlanApproval>): void {
-  const target = resolve(decisionPath);
-  const parent = dirname(target);
-  // A trusted, stable physical directory is required. wx also refuses an existing leaf (including a symlink).
-  if (realpathSync.native(dirname(decisionPath)) !== parent) throw new Error();
-  writeFileSync(target, JSON.stringify(record, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 }

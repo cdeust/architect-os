@@ -1,5 +1,6 @@
 // L'adaptateur d'émission du reçu d'admission : le seul fichier de production qui importe l'émetteur de
-// `@architect-os/sandbox` (règle `step-admission-issuer-only-from-the-issuing-host`).
+// `@architect-os/sandbox` (règle `step-admission-issuer-only-from-the-issuing-host`). `plan approve` y enregistre
+// l'approbation tapée au terminal, `plan materialize`, `admit` et `admit -- proof` l'y lisent (journal, §172).
 import { realpathSync } from 'node:fs';
 import { basename, isAbsolute, normalize } from 'node:path';
 import {
@@ -9,11 +10,14 @@ import {
   preflightStepPolicy,
   productionAdmissionHost,
   proveStepSpecimens,
+  readPlanApproval,
+  writePlanApproval,
   type AdmissionRequest,
   type IssuedAdmission,
   type NextAdmissionRequest,
   type ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
+import type { PlanApprovalDecision } from '@architect-os/contracts';
 import { insideCheckout } from './publish.js';
 
 export type Issue = (request: AdmissionRequest) => IssuedAdmission;
@@ -22,17 +26,27 @@ export type IssueNext = (request: NextAdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu étroit d'un spécimen de construction, par son identifiant. */
 export type IssueSpecimen = (specimen: string) => IssuedAdmission;
 /**
- * La preuve de spécimens que l'émetteur dérive pour une étape, celle que le reçu portera : aucun reçu n'est émis, aucun
- * répertoire d'autorité n'est lu ni créé (`npm run admit -- proof`, journal §151).
+ * La preuve de spécimens que l'émetteur dérive pour une étape, celle que le reçu portera : aucun reçu n'est émis ;
+ * l'approbation est lue dans le répertoire d'autorité, où rien n'est créé (`npm run admit -- proof`, journal §151 et
+ * §172).
  */
 export type Prove = (request: ProofRequest) => ReturnType<typeof proveStepSpecimens>;
+/** L'approbation d'un Plan, par l'empreinte re-dérivée de ses trois sources, lue dans le répertoire d'autorité. */
+export type ReadApproval = (approval_sha256: string) => PlanApprovalDecision;
+/** Enregistre dans le répertoire d'autorité l'approbation tapée au terminal, jamais par-dessus une autre. */
+export type WriteApproval = (decision: PlanApprovalDecision) => { readonly path: string };
 
-/** Ce que `npm run admit` demande à l'émetteur : le reçu d'une étape, d'une passe suivante, d'un spécimen, la preuve. */
+/**
+ * Ce que `npm run plan` et `npm run admit` demandent à l'émetteur : le reçu d'une étape, d'une passe suivante, d'un
+ * spécimen, la preuve, et l'écriture et la lecture de l'approbation d'un Plan.
+ */
 export interface AdmissionIssuers {
   readonly step: Issue;
   readonly next: IssueNext;
   readonly specimen: IssueSpecimen;
   readonly proof: Prove;
+  readonly approval: ReadApproval;
+  readonly approve: WriteApproval;
 }
 
 /**
@@ -53,8 +67,8 @@ export function admissionFolder(folder: string, step: string): string {
 
 /**
  * Les émetteurs de production sur le lanceur de `root`, chemin de son `packages/sandbox` (celui de ce checkout quand il
- * est absent) : le reçu d'une étape, celui d'un spécimen de construction, et la preuve de spécimens d'une étape, lue du
- * même lanceur que le reçu. Chacun lit l'hôte à son appel.
+ * est absent) : le reçu d'une étape, celui d'un spécimen de construction, la preuve de spécimens d'une étape, lue du
+ * même lanceur que le reçu, et l'approbation d'un Plan dans le répertoire d'autorité. Chacun lit l'hôte à son appel.
  */
 export function launcherIssuers(root?: string): AdmissionIssuers {
   return {
@@ -62,6 +76,8 @@ export function launcherIssuers(root?: string): AdmissionIssuers {
     next: (request) => issueNextStepAdmission(request, productionAdmissionHost(root)),
     specimen: (specimen) => issueSpecimenAdmission(specimen, productionAdmissionHost(root)),
     proof: (request) => proveStepSpecimens(request, productionAdmissionHost(root)),
+    approval: (approval_sha256) => readPlanApproval(approval_sha256, productionAdmissionHost(root)),
+    approve: (decision) => writePlanApproval(decision, productionAdmissionHost(root)),
   };
 }
 

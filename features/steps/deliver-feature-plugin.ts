@@ -134,7 +134,7 @@ if (scriptName === 'plan') {
     process.exit(7);
   }
   if (subArgs[0] === 'materialize') {
-    process.stdout.write(JSON.stringify({ status: 'materialized', folder: subArgs[5] }) + '\\n');
+    process.stdout.write(JSON.stringify({ status: 'materialized', folder: subArgs[4] }) + '\\n');
     process.exit(0);
   }
 }
@@ -167,7 +167,7 @@ if (scriptName === 'admit') {
     process.exit(0);
   }
   // Normal admit: verify specimens file exists and is valid JSON
-  const specimensPath = subArgs[4];
+  const specimensPath = subArgs[3];
   if ((fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
     process.stderr.write('test fixture: expected private specimens file\\n');
     process.exit(2);
@@ -179,7 +179,7 @@ if (scriptName === 'admit') {
   }
   process.stdout.write(JSON.stringify({
     status: 'issued',
-    step: path.basename(subArgs[5]),
+    step: path.basename(subArgs[4]),
     path: '/tmp/issued-receipt.json',
     approved_sha256: 'a'.repeat(64),
   }) + '\\n');
@@ -370,7 +370,8 @@ Then('the plugin skill enforces the human-first delivery contract', function () 
   assert.match(text, /architect-os-deliver/, 'skill must direct the agent to architect-os-deliver');
   assert.match(text, /raw JSON/i, 'skill must forbid showing raw JSON to the human');
   assert.match(text, /SHA-256/i, 'skill must forbid showing SHA-256 digests to the human');
-  assert.match(text, /decision\.json/, 'skill must mention hiding decision.json');
+  assert.match(text, /no decision file/i, 'skill must say there is no decision file to show, write or pass');
+  assert.doesNotMatch(text, /decision\.json/, 'skill must not name a decision file');
   assert.match(text, /specimens\.json/, 'skill must mention hiding specimens.json');
   assert.match(text, /ARCHITECT_OS_STEP_EVIDENCE/, 'skill must mention hiding ARCHITECT_OS_STEP_EVIDENCE');
   assert.match(text, /plan-summary/, 'skill must use plan-summary for human review');
@@ -639,8 +640,6 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
         ws.planFile,
         '--policy',
         ws.policyFile,
-        '--decision-out',
-        ws.decisionFile,
       ],
       ws.runtimeRoot,
     ),
@@ -655,8 +654,6 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
         ws.planFile,
         '--policy',
         ws.policyFile,
-        '--decision',
-        ws.decisionFile,
         '--step-folder',
         ws.stepFolder,
       ],
@@ -694,8 +691,6 @@ When('architect-os-deliver runs {string}', function (subcommand: string) {
         ws.planFile,
         '--policy',
         ws.policyFile,
-        '--decision',
-        ws.decisionFile,
         '--step-folder',
         ws.stepFolder,
         '--worktree',
@@ -860,6 +855,13 @@ Then('the admit command ran proof before issuing the receipt', function () {
   assert.equal(lines.length, 2);
   assert.ok(lines[0]!.args.includes('proof'), 'first call must be admit proof');
   assert.ok(!lines[1]!.args.includes('proof'), 'second call must be admit');
+  // Neither takes a decision: both read the approval in the host authority directory (journal, §172).
+  const sources = [ws.defineFile, ws.planFile, ws.policyFile];
+  const step = [ws.stepFolder, ws.worktree, ws.target];
+  assert.deepEqual(lines[0]!.args.slice(-7), ['proof', ...sources, ...step]);
+  assert.deepEqual(lines[1]!.args.slice(-7, -4), sources);
+  assert.deepEqual(lines[1]!.args.slice(-3), step);
+  assert.equal(lines[1]!.args.length, lines[0]!.args.length);
 });
 
 Then(
@@ -1047,8 +1049,6 @@ When(
           ws.planFile,
           '--policy',
           ws.policyFile,
-          '--decision-out',
-          ws.decisionFile,
         ],
         ws.runtimeRoot,
       );
@@ -1068,6 +1068,7 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
   if (expected === 'once') {
     assert.equal(result.status, 7);
     const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+    // No decision path: the issuer records the approval in the host authority directory (journal, §172).
     assert.deepEqual(call.args.slice(6), [
       'plan',
       '--',
@@ -1075,7 +1076,6 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
       ws.defineFile,
       ws.planFile,
       ws.policyFile,
-      ws.decisionFile,
     ]);
   } else {
     assert.equal(result.status, 2);
@@ -1099,8 +1099,6 @@ When('the operator names an occupied specimens output', function () {
       ws.planFile,
       '--policy',
       ws.policyFile,
-      '--decision',
-      ws.decisionFile,
       '--step-folder',
       ws.stepFolder,
       '--worktree',
@@ -1119,4 +1117,33 @@ Then('the operator notes remain unchanged and no receipt is issued', function ()
   assert.equal(readFileSync(join(ws.staging, 'specimens.json'), 'utf8'), 'operator notes');
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'proof']);
+});
+
+When('architect-os-deliver is given the path of a decision file for {string}', function (subcommand: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const sources = ['--define', ws.defineFile, '--plan', ws.planFile, '--policy', ws.policyFile];
+  const args: Record<string, string[]> = {
+    'plan-approve': ['--decision-out', ws.decisionFile],
+    'plan-materialize': ['--decision', ws.decisionFile, '--step-folder', ws.stepFolder],
+    admit: [
+      '--decision',
+      ws.decisionFile,
+      '--step-folder',
+      ws.stepFolder,
+      '--worktree',
+      ws.worktree,
+      '--target',
+      ws.target,
+    ],
+  };
+  this.state['deliverResult'] = runDeliverBin(
+    [subcommand, '--launcher', ws.launcher, ...sources, ...args[subcommand]!],
+    ws.runtimeRoot,
+  );
+});
+
+Then('nothing was delegated to the launcher and the decision file is as it was', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(ws.logFile), false);
+  assert.equal(readFileSync(ws.decisionFile, 'utf8'), '{}');
 });

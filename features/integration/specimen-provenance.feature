@@ -52,7 +52,7 @@ Feature: npm run admit derives the specimen proof from the replays committed in 
     Given a launcher checkout whose specimens hold for the materialized Plan
     When the operator saves the specimen proof npm run admit proof prints for the materialized Plan on a clean linked worktree
     Then the saved proof is one line of JSON, the proof the held replays of the launcher give, and names no path of the host
-    And npm run admit proof made no authority directory and left every byte of the home, the launcher checkout, the repository of the clean worktree, the Step folder and the Plan sources as it was
+    And npm run admit proof created nothing in the authority directory and left every byte of the home, the launcher checkout, the repository of the clean worktree, the Step folder and the Plan sources as it was
 
   Scenario: On a target tree that is not clean, npm run admit proof refuses, prints no proof, and writes no object into the target repository
     Given a launcher checkout whose specimens hold for the materialized Plan

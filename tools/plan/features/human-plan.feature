@@ -34,11 +34,11 @@ Feature: Human-readable Plan summary and interactive approval
       | approve-extra |
       | approve-empty |
 
-  Scenario Outline: plan approve accepts human confirmation and writes a decision accepted by materialize
+  Scenario Outline: plan approve accepts human confirmation and the issuer records a decision materialize accepts
     Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
     When I run plan approve with confirmation "<reply>"
-    Then plan approve succeeds and writes a valid sealed decision file
-    And plan materialize accepts the written decision file
+    Then plan approve succeeds and the authority directory holds the decision alone
+    And plan materialize accepts the recorded decision
 
     Examples:
       | reply      |
@@ -46,10 +46,10 @@ Feature: Human-readable Plan summary and interactive approval
       |   APPROVE  |
       | Approve    |
 
-  Scenario Outline: plan approve refuses non-affirmative input without writing a decision file
+  Scenario Outline: plan approve refuses non-affirmative input and records no decision
     Given a minimal delivery Plan fixture
     When I run plan approve with confirmation "<reply>"
-    Then plan approve refuses with "PLAN_APPROVAL_DECLINED" and writes no decision file
+    Then plan approve refuses with "PLAN_APPROVAL_DECLINED" and records no decision
 
     Examples:
       | reply          |
@@ -61,24 +61,48 @@ Feature: Human-readable Plan summary and interactive approval
       | approve please |
       | <EOF>          |
 
-  Scenario Outline: plan approve refuses to overwrite an existing file or symlink
+  Scenario Outline: plan approve never records over what the authority holds, nor in an unsafe one: <held>
     Given a minimal delivery Plan fixture
-    And the decision output path is "<target>"
+    And the authority directory already holds "<held>"
     When I run plan approve with confirmation "approve"
-    Then plan approve refuses with "PLAN_DECISION_WRITE_REFUSED" without replacing the target
+    Then plan approve refuses with "<error>" and leaves the authority as it was
 
     Examples:
-      | target         |
-      | existing file  |
-      | symlink        |
-      | linked parent  |
-      | absent parent  |
+      | held                               | error                 |
+      | the approval of this Plan          | PLAN_APPROVAL_EXISTS  |
+      | a link at the name of the approval | PLAN_APPROVAL_EXISTS  |
+      | a mode that others can read        | PLAN_AUTHORITY_UNSAFE |
+      | a link in place of the directory   | PLAN_AUTHORITY_UNSAFE |
+
+  Scenario Outline: A failure of the issuer that names no refusal is Plan's own refusal: <failure> on <action>
+    Given a minimal delivery Plan fixture
+    When the issuer fails with "<failure>" when plan runs "<action>"
+    Then the human Plan command refuses with "<code>" after its prompt when it asks
+
+    Examples:
+      | action      | failure            | code                       |
+      | approve     | an unnamed error   | PLAN_APPROVAL_WRITE_FAILED |
+      | approve     | a code with a tail | PLAN_APPROVAL_WRITE_FAILED |
+      | approve     | a code with a head | PLAN_APPROVAL_WRITE_FAILED |
+      | approve     | a thrown string    | PLAN_APPROVAL_WRITE_FAILED |
+      | approve     | a named refusal    | PLAN_AUTHORITY_UNSAFE      |
+      | materialize | an unnamed error   | PLAN_NOT_APPROVED          |
+      | materialize | a code with a tail | PLAN_NOT_APPROVED          |
+      | materialize | a code with a head | PLAN_NOT_APPROVED          |
+      | materialize | a thrown string    | PLAN_NOT_APPROVED          |
+      | materialize | a named refusal    | PLAN_AUTHORITY_UNSAFE      |
+
+  Scenario: plan approve refuses the path of a decision file by name, before it prompts, and records nothing
+    Given a minimal delivery Plan fixture
+    When I run plan approve with the path of a decision file to write
+    Then the human Plan command refuses with "PLAN_DECISION_ARGUMENT_REFUSED"
+    And plan approve recorded no decision and wrote no decision file
 
   Scenario Outline: plan approve refuses invalid inputs without prompting or writing
     Given a minimal delivery Plan fixture
     And the human Plan fixture is corrupted with "<defect>"
     When I run plan approve with confirmation "approve"
-    Then plan approve refuses with "<error>" and writes no decision file
+    Then plan approve refuses with "<error>" and records no decision
 
     Examples:
       | defect           | error              |
@@ -88,7 +112,7 @@ Feature: Human-readable Plan summary and interactive approval
   Scenario: plan approve reads from the terminal stream when no reader is injected
     Given a minimal delivery Plan fixture
     When I run plan approve using the terminal input stream with "approve\n"
-    Then plan approve succeeds and writes a valid sealed decision file
+    Then plan approve succeeds and the authority directory holds the decision alone
 
   Scenario Outline: the terminal reader requires a complete line and distinguishes EOF
     When I read a line from a simulated terminal containing "<raw>"
@@ -119,22 +143,24 @@ Feature: Human-readable Plan summary and interactive approval
       | scout question       |
       | plan prose           |
 
-  Scenario Outline: processing an approval refuses evidence drift
+  Scenario Outline: processing an approval refuses evidence drift: <field>
     Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
     When I approve and then change the "<field>"
-    Then materialize and admission refuse the changed approval and write nothing
+    Then materialize and admission refuse the changed approval with "<code>" and write nothing
 
     Examples:
-      | field             |
-      | document digest   |
-      | manifest digest   |
-      | missing digest    |
-      | input             |
+      | field           | code                     |
+      | document digest | APPROVAL_MISMATCH        |
+      | manifest digest | APPROVAL_MISMATCH        |
+      | missing digest  | APPROVAL_INVALID         |
+      | version         | APPROVAL_VERSION_REFUSED |
+      | name            | NOT_APPROVED             |
+      | input           | NOT_APPROVED             |
 
   Scenario Outline: Plan approval fails closed if the terminal cannot ask the operator
     Given a minimal delivery Plan fixture
     When I attempt operator approval with "<source>"
-    Then plan approve refuses with "<reason>" and writes no decision file
+    Then plan approve refuses with "<reason>" and records no decision
 
     Examples:
       | source              | reason                          |
@@ -148,9 +174,9 @@ Feature: Human-readable Plan summary and interactive approval
   Scenario: the exact maximum length is accepted on a split terminal line
     Given a minimal delivery Plan fixture
     When I approve with exactly 64 bytes before Enter using separate terminal chunks
-    Then plan approve succeeds and writes a valid sealed decision file
+    Then plan approve succeeds and the authority directory holds the decision alone
 
   Scenario: the borrowed input stream remains open after approval
     Given a minimal delivery Plan fixture
     When the terminal stays open after Enter
-    Then plan approve succeeds and writes a valid sealed decision file
+    Then plan approve succeeds and the authority directory holds the decision alone

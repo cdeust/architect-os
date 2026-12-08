@@ -20,3 +20,10 @@ Feature: A Plan approval attests exact digests under its own version
       | 1       | trailing | approval_sha256 |
       | 2       | leading  | document_sha256 |
       | 2       | trailing | document_sha256 |
+
+  Scenario: The decision recorded in the host authority is version 2 alone; version 1 is read only from sealed receipts
+    Given a valid Plan approval contract for version 2
+    Then the Plan approval decision schema accepts the evidence byte for byte
+    Given a valid Plan approval contract for version 1
+    Then the Plan approval decision schema refuses the evidence
+    And the Plan approval schema accepts the evidence byte for byte

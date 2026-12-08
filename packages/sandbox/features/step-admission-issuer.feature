@@ -31,12 +31,12 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a Step that invents fresh inputs                             |
       | reviews by their drafters' provider                          |
 
-  Scenario: The proof the issuer gives to read is the one it derives, in the form of the receipt, and reading it asks for no authority directory
+  Scenario: The proof the issuer gives to read is the one it derives, in the form of the receipt, and reading it creates nothing in the authority directory
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host reads the specimen proof of the Step
     Then the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt
     And the proof read holds only hashes, verdicts, the roles and models of the Step, and identifiers the specimens file of the launcher states
-    And reading the proof asked for no authority directory and no user identity, and made none
+    And reading the proof read the approval in the authority directory and created nothing there
 
   Scenario: The proof read, saved and declared as the operator's file, is the one the issuer accepts and the receipt carries
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -84,7 +84,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     And the issuance is changed by "<change>"
     When the host reads the specimen proof of the Step
     Then the proof read is the one the held replays of the launcher give, role by role, in the form of the receipt
-    And reading the proof asked for no authority directory and no user identity, and made none
+    And reading the proof read the approval in the authority directory and created nothing there
 
     Examples:
       | change                                |
@@ -92,18 +92,24 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | an approval of another manifest       |
       | a Define review by one model          |
       | a Plan bound to another Define        |
-      | a relative authority                  |
-      | an authority of another owner         |
-      | no user identity                      |
+      | an authority closed to writing        |
 
-  Scenario Outline: Every refusal of the proof is named, gives no proof and makes no authority directory: <change>
+  Scenario Outline: Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: <change>
     Given an approved Step folder for a clean linked worktree with measured specimens
     And the issuance is changed by "<change>"
     When the host reads the specimen proof of the Step
-    Then the proof is refused with "<code>", no proof is given and no authority directory is made
+    Then the proof is refused with "<code>", no proof is given and nothing is created in the authority directory
 
     Examples:
       | change                                                         | code                           |
+      | no approval in the authority                                   | ADMIT_NOT_APPROVED             |
+      | an absent authority directory                                  | ADMIT_NOT_APPROVED             |
+      | a version 1 approval in the Plan                               | ADMIT_APPROVAL_VERSION_REFUSED |
+      | a version 1 approval in the authority                          | ADMIT_APPROVAL_VERSION_REFUSED |
+      | an approval of another document in the authority               | ADMIT_APPROVAL_MISMATCH        |
+      | a relative authority                                           | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority of another owner                                  | ADMIT_AUTHORITY_UNSAFE         |
+      | no user identity                                               | ADMIT_AUTHORITY_UNSAFE         |
       | a forged results line                                          | ADMIT_SPECIMENS_REFUSED        |
       | evidence with one changed byte                                 | ADMIT_SPECIMENS_REFUSED        |
       | an unreadable results file                                     | ADMIT_SPECIMENS_REFUSED        |
@@ -230,8 +236,13 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a Define review by one model                                   | ADMIT_EVIDENCE_MISMATCH        |
       | a Plan review by one model                                     | ADMIT_EVIDENCE_MISMATCH        |
       | a Plan bound to another Define                                 | ADMIT_EVIDENCE_MISMATCH        |
+      | no approval in the authority                                   | ADMIT_NOT_APPROVED             |
+      | an absent authority directory                                  | ADMIT_NOT_APPROVED             |
+      | a version 1 approval in the Plan                               | ADMIT_APPROVAL_VERSION_REFUSED |
+      | a version 1 approval in the authority                          | ADMIT_APPROVAL_VERSION_REFUSED |
+      | an approval of another document in the authority               | ADMIT_APPROVAL_MISMATCH        |
       | a shared authority directory                                   | ADMIT_AUTHORITY_UNSAFE         |
-      | an authority inside the worktree                               | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority inside the worktree                               | ADMIT_NOT_APPROVED             |
       | a relative authority                                           | ADMIT_AUTHORITY_UNSAFE         |
       | an authority that is a file                                    | ADMIT_AUTHORITY_UNSAFE         |
       | an authority that is a link                                    | ADMIT_AUTHORITY_UNSAFE         |

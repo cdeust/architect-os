@@ -5,7 +5,7 @@ import { preparePlan } from './application/prepare.js';
 import {
   isApprovalConfirmation,
   verifiedPlanApproval,
-  recordPlanApproval,
+  planApprovalOf,
   renderPlanSummary,
 } from './application/summary.js';
 import { approvedReviewedPlan } from './application/admit.js';
@@ -16,8 +16,9 @@ import {
   type Issue,
   type IssueNext,
   type Prove,
+  type ReadApproval,
 } from './infrastructure/admission.js';
-import { readApprovalLine, writeDecisionFile } from './infrastructure/decision.js';
+import { readApprovalLine } from './infrastructure/decision.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 
@@ -34,24 +35,39 @@ function readText(path: string): string {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
 }
 
-export async function runPlan(proc: PlanProcess): Promise<number> {
+/**
+ * The refusal of `plan` for a refusal of the issuer: its name, under the prefix of Plan (`ADMIT_NOT_APPROVED` is
+ * `PLAN_NOT_APPROVED`); anything else, which names nothing, is `fallback`.
+ */
+function planRefusal(error: unknown, fallback: string): string {
+  return error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message)
+    ? 'PLAN_' + error.message.slice('ADMIT_'.length)
+    : fallback;
+}
+
+export async function runPlan(
+  proc: PlanProcess,
+  issuers: AdmissionIssuers = productionIssuers,
+): Promise<number> {
   const [action, define, proposal, policy, ...extra] = proc.argv.slice(2);
   const refuse = (error: string): number => {
     proc.stderr.write(`architect-os plan: ${error}\n`);
     return 2;
   };
+  // The command line of before §172, where the caller named the file of the decision: refused by name, never read.
+  if ((action === 'approve' && extra.length === 1) || (action === 'materialize' && extra.length === 2))
+    return refuse('PLAN_DECISION_ARGUMENT_REFUSED');
   if (
     !define ||
     !proposal ||
     !policy ||
     !(
-      ((action === 'prepare' || action === 'summary') && extra.length === 0) ||
-      (action === 'approve' && extra.length === 1 && extra[0] !== '') ||
-      (action === 'materialize' && extra.length === 2)
+      ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
+      (action === 'materialize' && extra.length === 1)
     )
   ) {
     return refuse(
-      'usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> <decision-out> | plan materialize <define> <proposal> <policy> <decision> <folder>',
+      'usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
     );
   }
 
@@ -77,7 +93,6 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
     return 0;
   }
   if (action === 'approve') {
-    const decisionOut = extra[0]!;
     if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY))
       return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
     const displayed = renderPlanSummary(draft);
@@ -91,19 +106,21 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
     }
     if (!isApprovalConfirmation(answer)) return refuse('PLAN_APPROVAL_DECLINED');
     try {
-      writeDecisionFile(decisionOut, recordPlanApproval(draft, displayed));
-    } catch {
-      return refuse('PLAN_DECISION_WRITE_REFUSED');
+      // The issuer alone writes the host authority directory (journal, §172).
+      issuers.approve(planApprovalOf(draft, displayed));
+    } catch (error) {
+      return refuse(planRefusal(error, 'PLAN_APPROVAL_WRITE_FAILED'));
     }
-    proc.stderr.write('Approved: decision saved.\n');
+    proc.stderr.write('Approved: decision recorded in the host authority directory.\n');
     return 0;
   }
 
-  const [decisionPath, folder] = extra;
+  const [folder] = extra;
   try {
-    if (!verifiedPlanApproval(draft, JSON.parse(readText(decisionPath!)))) return refuse('PLAN_NOT_APPROVED');
-  } catch {
-    return refuse('PLAN_NOT_APPROVED');
+    if (!verifiedPlanApproval(draft, issuers.approval(draft.approval_sha256)))
+      return refuse('PLAN_APPROVAL_MISMATCH');
+  } catch (error) {
+    return refuse(planRefusal(error, 'PLAN_NOT_APPROVED'));
   }
   // A reviewed Plan is materialized like any other: the folder starts nothing until `npm run admit` has verified its
   // specimens and issued the receipt Step requires (journal, §125).
@@ -119,10 +136,13 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
+  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next';
 
-/** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
-function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
+/**
+ * Le Plan revu et approuvé, re-dérivé de ses trois sources ; l'approbation de l'opérateur est lue dans le répertoire
+ * d'autorité sous l'empreinte qu'elles donnent, jamais à un chemin de l'appelant (journal, §172).
+ */
+function approvedPlan(define: string, proposal: string, policy: string, readApproval: ReadApproval) {
   let draft: ReturnType<typeof preparePlan>;
   try {
     const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
@@ -130,13 +150,16 @@ function approvedPlan(define: string, proposal: string, policy: string, decision
   } catch {
     throw new Error('ADMIT_INPUT_INVALID');
   }
-  return approvedReviewedPlan(draft, () => readText(decision));
+  return approvedReviewedPlan(draft, readApproval);
 }
 
 /** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
-function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
-  const [define, proposal, policy, decision, specimens, folder, worktree, target] = args as [
-    string,
+function admitStep(
+  args: readonly string[],
+  issue: Issue,
+  readApproval: ReadApproval,
+): Record<string, unknown> {
+  const [define, proposal, policy, specimens, folder, worktree, target] = args as [
     string,
     string,
     string,
@@ -145,7 +168,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
     string,
     string,
   ];
-  const plan = approvedPlan(define, proposal, policy, decision);
+  const plan = approvedPlan(define, proposal, policy, readApproval);
   let declared: unknown;
   try {
     declared = JSON.parse(readText(specimens));
@@ -166,9 +189,8 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
  * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
  * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
  */
-function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
-  const [define, proposal, policy, decision, folder, worktree, target] = args as [
-    string,
+function stepProof(args: readonly string[], prove: Prove, readApproval: ReadApproval): ReturnType<Prove> {
+  const [define, proposal, policy, folder, worktree, target] = args as [
     string,
     string,
     string,
@@ -176,7 +198,7 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
     string,
     string,
   ];
-  const plan = approvedPlan(define, proposal, policy, decision);
+  const plan = approvedPlan(define, proposal, policy, readApproval);
   return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
 }
 
@@ -206,8 +228,10 @@ function admitNext(args: readonly string[], issueNext: IssueNext): Record<string
  * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140), ou, par `admit proof`,
  * imprime, sans émettre de reçu, la preuve de spécimens à laquelle l'émission compare le fichier de l'opérateur (journal,
  * §151) : sa sortie standard, gardée dans un fichier, est ce fichier. Le premier mot choisit la forme : un Define nommé
- * `proof` s'écrit `./proof`, et l'usage le dit. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis,
- * ou preuve imprimée), 2 (refus nommé, rien sur la sortie standard), 3 (erreur inattendue, rien n'est attesté).
+ * `proof` s'écrit `./proof`, et l'usage le dit. L'approbation du Plan est lue dans le répertoire d'autorité, jamais
+ * prise d'un argument : la forme d'avant le §172, qui nommait le fichier de la décision, est refusée par son nom
+ * (`ADMIT_DECISION_ARGUMENT_REFUSED`). Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie :
+ * 0 (émis, ou preuve imprimée), 2 (refus nommé, rien sur la sortie standard), 3 (erreur inattendue, rien n'est attesté).
  */
 export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers): number {
   const args = proc.argv.slice(2);
@@ -215,17 +239,21 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
     proc.stderr.write(`architect-os admit: ${message}\n`);
     return code;
   };
+  // The two forms of before §172 that named the file of the decision, eight arguments: refused by name, never read.
+  if (args.length === 8) return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
   const specimen = args.length === 2 && args[0] === 'specimen';
   const next = args.length === 6 && args[0] === 'next';
-  if (!(specimen || next || args.length === 8) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  // Seven arguments are the Step form, or the proof form after `proof`; after `next`, never the Step form.
+  const step = args.length === 7 && args[0] !== 'next';
+  if (!(specimen || next || step) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
   try {
     const printed = specimen
       ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
       : next
         ? admitNext(args.slice(1), issuers.next)
         : args[0] === 'proof'
-          ? stepProof(args.slice(1), issuers.proof)
-          : admitStep(args, issuers.step);
+          ? stepProof(args.slice(1), issuers.proof, issuers.approval)
+          : admitStep(args, issuers.step, issuers.approval);
     proc.stdout.write(`${JSON.stringify(printed)}\n`);
     return 0;
   } catch (error) {

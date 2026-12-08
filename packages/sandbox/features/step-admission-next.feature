@@ -6,17 +6,31 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
   folder matches byte-for-byte, carries forward the verified planning, approval, specimen and target evidence, binds
   the current clean worktree, launcher and inputs, and seals a new private receipt that Step admits.
 
-  Scenario Outline: A refused pass 1 keeps the original approval through next-pass admission
-    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2" using approval version <version>
+  Scenario: A refused pass 1 keeps the original approval through next-pass admission
+    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2" using approval version 2
     When the host issues the next-pass admission receipt
     Then the next-pass receipt is a private file named for "delivery-p2" in the authority directory
     And the Step authority reads the next-pass receipt and admits "delivery-p2"
     And the next-pass receipt carries forward define, plan, approval, manifest, specimens and target with relaunch pass 2 after "delivery"
 
-    Examples:
-      | version |
-      | 1       |
-      | 2       |
+  Scenario: A receipt sealed before the approval was recorded in the authority, with a version 1 approval, is not carried into a new one
+    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2" using approval version 1
+    When the host issues the next-pass admission receipt
+    Then the next-pass issuer refuses with "ADMIT_APPROVAL_VERSION_REFUSED" and writes no new receipt
+
+  Scenario: A series whose approval the authority does not hold resumes once the same Plan is approved again
+    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
+    And the authority directory no longer holds the approval of the Plan
+    And the operator approves the same Plan again, which records the same decision
+    When the host issues the next-pass admission receipt
+    Then the next-pass receipt is a private file named for "delivery-p2" in the authority directory
+    And the Step authority reads the next-pass receipt and admits "delivery-p2"
+
+  Scenario: An approval the authority no longer holds is not carried into a next-pass receipt
+    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
+    And the authority directory no longer holds the approval of the Plan
+    When the host issues the next-pass admission receipt
+    Then the next-pass issuer refuses with "ADMIT_NOT_APPROVED" and writes no new receipt
 
   Scenario: A refused pass the production Step played is relaunched through step:next, the issuer and Step again
     Given a pass "relaunch" with one scout, admitted by the issuer, that the production Step played and refused

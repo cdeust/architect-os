@@ -1,6 +1,7 @@
 Feature: npm run admit issues the Step admission receipt only for an approved, independently reviewed Plan
   The issuing entry (journal, §125) re-derives the manifest from the three sources, requires a reviewed Plan, the
-  operator's decision on that exact preview and a specimen proof, keeps the Step folder outside every checkout, then
+  operator's decision on that exact preview, read in the host authority directory where plan approve recorded it and
+  never from a path of the caller (journal, §172), and a specimen proof, keeps the Step folder outside every checkout, then
   hands the evidence to the issuer of the sandbox package, which verifies the folder, the tree, the launcher and the
   specimens before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
   specimens file, goes through the same refusals, and prints the proof the issuer derives, which is that file: it asks
@@ -22,10 +23,13 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no decision                     | ADMIT_NOT_APPROVED           |
-      | a decision that is not JSON     | ADMIT_NOT_APPROVED           |
-      | a decision for another preview  | ADMIT_NOT_APPROVED           |
-      | a rejected decision             | ADMIT_NOT_APPROVED           |
+      | no approval in the authority    | ADMIT_NOT_APPROVED              |
+      | an approval that is not JSON    | ADMIT_APPROVAL_INVALID          |
+      | an approval for another preview | ADMIT_APPROVAL_MISMATCH         |
+      | an approval of another document | ADMIT_APPROVAL_MISMATCH         |
+      | a rejected decision             | ADMIT_APPROVAL_INVALID          |
+      | a version 1 approval            | ADMIT_APPROVAL_VERSION_REFUSED  |
+      | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | no specimens                    | ADMIT_SPECIMENS_REQUIRED     |
       | specimens that are not JSON     | ADMIT_SPECIMENS_REQUIRED     |
       | a relative folder               | ADMIT_FOLDER_INVALID         |
@@ -49,10 +53,13 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no decision                     | ADMIT_NOT_APPROVED           |
-      | a decision that is not JSON     | ADMIT_NOT_APPROVED           |
-      | a decision for another preview  | ADMIT_NOT_APPROVED           |
-      | a rejected decision             | ADMIT_NOT_APPROVED           |
+      | no approval in the authority    | ADMIT_NOT_APPROVED              |
+      | an approval that is not JSON    | ADMIT_APPROVAL_INVALID          |
+      | an approval for another preview | ADMIT_APPROVAL_MISMATCH         |
+      | an approval of another document | ADMIT_APPROVAL_MISMATCH         |
+      | a rejected decision             | ADMIT_APPROVAL_INVALID          |
+      | a version 1 approval            | ADMIT_APPROVAL_VERSION_REFUSED  |
+      | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | a relative folder               | ADMIT_FOLDER_INVALID         |
       | a folder of another name        | ADMIT_FOLDER_INVALID         |
       | a non-normalized folder         | ADMIT_FOLDER_INVALID         |
@@ -110,7 +117,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
 
     Examples:
       | shape                                    |
-      | seven arguments                          |
+      | six arguments                            |
       | nine arguments                           |
       | an empty argument                        |
       | the specimen form without a specimen     |
@@ -119,7 +126,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | two arguments of another form            |
       | the proof form alone                     |
       | the proof form with one input            |
-      | the proof form with six inputs           |
+      | the proof form with five inputs          |
       | the proof form with eight inputs         |
       | the proof form with an empty input       |
       | the next form alone                      |
