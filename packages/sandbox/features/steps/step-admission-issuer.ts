@@ -49,7 +49,7 @@ import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
-import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { Given, PKG, Then, When, caseVariant, foldsCase, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -724,6 +724,13 @@ const changes: Record<string, (item: Issuance) => void> = {
     commitAllInFixture(item.worktree, 'commit target inside worktree');
     Object.assign(item.request, { target: inside });
   },
+  // The same committed file, named through the worktree in the other case: the disk alone says where it is.
+  'a target file inside the worktree, named by a case variant of the worktree': (item) => {
+    const inside = join(item.worktree, 'target-inside.json');
+    writeFileSync(inside, readFileSync(item.request.target));
+    commitAllInFixture(item.worktree, 'commit target inside worktree');
+    Object.assign(item.request, { target: join(caseVariant(item.worktree), 'target-inside.json') });
+  },
   'a target symlink pointing inside the worktree': (item) => {
     const inside = join(item.worktree, 'target-linked.json');
     writeFileSync(inside, readFileSync(item.request.target));
@@ -1028,6 +1035,19 @@ Then(
     assert.deepEqual(readFileSync(first.path), stored<Buffer>(this, 'firstBytes'));
     const name = (this.state['firstName'] as string | undefined) ?? `delivery-${first.approved_sha256}.json`;
     assert.deepEqual(receiptsIn(item.authority), [name]);
+  },
+);
+
+Then(
+  'the issuer refuses with {string} where the file system folds case and with {string} where it keeps it, and writes no receipt',
+  function (folded: string, kept: string) {
+    const item = issuance(this);
+    assert.equal(item.refusal, foldsCase(dirname(item.worktree)) ? folded : kept);
+    const authority = item.host.authority();
+    const receipts = existsSync(authority)
+      ? readdirSync(authority).filter((name) => !name.startsWith('approval.'))
+      : [];
+    assert.deepEqual(receipts, []);
   },
 );
 

@@ -179,6 +179,12 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     When the host issues the Step admission receipt
     Then the Step authority reads the issued receipt and admits the exact subject
 
+  Scenario: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "a target file inside the worktree, named by a case variant of the worktree"
+    When the host issues the Step admission receipt
+    Then the issuer refuses with "ADMIT_TARGET_INSIDE_WORKTREE" where the file system folds case and with "ADMIT_TARGET_INVALID" where it keeps it, and writes no receipt
+
   Scenario Outline: Every refusal is named and writes nothing: <change>
     Given an approved Step folder for a clean linked worktree with measured specimens
     And the issuance is changed by "<change>"

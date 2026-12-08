@@ -19,7 +19,7 @@ import fs, {
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { mock } from 'node:test';
 import type { PlanApprovalDecision } from '@architect-os/contracts';
 import {
@@ -28,7 +28,7 @@ import {
   writePlanApproval,
   type AdmissionHost,
 } from '../../src/step-admission-issuer.js';
-import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { Given, PKG, Then, When, caseVariant, foldsCase, stored, type SandboxWorld } from './helpers.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -43,8 +43,12 @@ interface Recording {
   first?: string;
   read?: PlanApprovalDecision;
   refusal?: string;
-  /** What the authority held right before the reading. */
+  /** What the root of the scenario held right before the recording or the reading. */
   before?: Record<string, string>;
+  /** The worktree the reader judges, when a change gives one. */
+  worktree?: string;
+  /** A launcher checkout of the scenario, when a change makes one. */
+  checkout?: string;
   restore: (() => void)[];
 }
 const recording = (world: SandboxWorld) => stored<Recording>(world, 'approvalRecording');
@@ -100,6 +104,7 @@ Given('a host authority directory for the approval of a Plan', function () {
 });
 
 function recordApproval(item: Recording): void {
+  item.before = entries(item.root);
   try {
     item.path = writePlanApproval(item.decision as PlanApprovalDecision, item.host).path;
     item.refusal = undefined;
@@ -152,6 +157,37 @@ Then(
   },
 );
 
+/** The authority of the scenario in another spelling of the same path, built by hand: `join` would normalize it. */
+const SPELLINGS: Record<string, (authority: string) => string> = {
+  'a dot segment': (authority) => `${dirname(authority)}/./${basename(authority)}`,
+  'a double slash': (authority) => `${dirname(authority)}//${basename(authority)}`,
+  'a final slash': (authority) => `${authority}/`,
+};
+
+/** A launcher under `below`, at `<below>/checkout/packages/sandbox`: its checkout is `<below>/checkout`. */
+function launcherUnder(item: Recording, below: string): void {
+  const launcher = join(below, 'checkout', 'packages', 'sandbox');
+  mkdirSync(launcher, { recursive: true, mode: 0o700 });
+  Object.assign(item.host, { launcherRoot: launcher });
+}
+
+/**
+ * `<outside>/link/../<name>`, `link` pointing at the `packages` of the real checkout: lexically outside the checkout,
+ * for the kernel `<checkout>/<name>`, the name no authority may create.
+ */
+function backIntoCheckout(item: Recording): string {
+  const link = join(item.root, 'outside', 'link');
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(join(CHECKOUT, 'packages'), link);
+  return `${link}/../${basename(NEVER_CREATED)}`;
+}
+
+/** The authority of the host and of the scenario, named `authority`. */
+function nameAuthority(item: Recording, authority: string): void {
+  Object.assign(item.host, { authority: () => authority });
+  item.authority = authority;
+}
+
 /** What a change does to the recording: to the decision, the authority or the host. */
 const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
   'a version 1 decision': (item) => {
@@ -193,6 +229,48 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     Object.assign(item.host, { authority: () => below });
     item.authority = below;
   },
+  'a relative authority': (item) => nameAuthority(item, 'step-admission'),
+  ...Object.fromEntries(
+    Object.entries(SPELLINGS).map(([spelling, spell]) => [
+      `an authority named with ${spelling}`,
+      (item: Recording) => nameAuthority(item, spell(item.authority)),
+    ]),
+  ),
+  'an authority named through a link, then back by a dot-dot into the launcher checkout': (item) =>
+    nameAuthority(item, backIntoCheckout(item)),
+  // Its parent a link to a directory outside every checkout: the authority is not its own real place.
+  'an authority under a linked parent': (item) => {
+    const real = join(item.root, 'elsewhere');
+    mkdirSync(real, { mode: 0o700 });
+    mkdirSync(dirname(dirname(item.authority)), { recursive: true, mode: 0o700 });
+    symlinkSync(real, dirname(item.authority));
+  },
+  'an authority that is the parent of the launcher checkout': (item) => launcherUnder(item, item.authority),
+  'an authority that is the grandparent of the launcher checkout': (item) =>
+    launcherUnder(item, join(item.authority, 'between')),
+  // Another process takes the first name the writer creates and puts a link to a directory of its own there: what the
+  // writer creates next goes through the link, and only the real place of the created directory shows it.
+  'a name of the authority replaced by a link while it is created': (item) => {
+    const first = join(item.root, 'home');
+    const elsewhere = join(item.root, 'elsewhere');
+    mkdirSync(elsewhere, { mode: 0o700 });
+    const original = fs.mkdirSync;
+    const replaced = mock.method(fs, 'mkdirSync', (path: fs.PathLike, options?: fs.MakeDirectoryOptions) => {
+      const made = original(path, options);
+      if (path === first) {
+        fs.rmdirSync(first);
+        symlinkSync(elsewhere, first);
+      }
+      return made;
+    });
+    syncBuiltinESMExports();
+    item.restore.push(() => {
+      replaced.mock.restore();
+      syncBuiltinESMExports();
+    });
+    // What the link let through is judged by the Then: no approval under the directory of the other process.
+    item.authority = join(elsewhere, '.config', 'architect-os', 'step-admission');
+  },
   'a failed link': (item) => {
     const replaced = mock.method(fs, 'linkSync', () => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
@@ -208,6 +286,77 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
 Given('the recording of the approval is changed by {string}', function (change: string) {
   RECORDING_CHANGES[change]!(recording(this));
 });
+
+Given('the file mode mask of the host lets others read what it creates', function () {
+  const item = recording(this);
+  const mask = process.umask(0o022);
+  item.restore.push(() => process.umask(mask));
+});
+
+Then(
+  'recording the approval is refused with {string} and nothing is created anywhere',
+  function (code: string) {
+    const item = recording(this);
+    assert.equal(item.refusal, code);
+    // Not a directory, not a name: the tree of the scenario is as the change left it, byte for byte.
+    assert.deepEqual(entries(item.root), item.before);
+    assert.equal(existsSync('step-admission'), false);
+    assert.equal(existsSync(NEVER_CREATED), false);
+  },
+);
+
+Given('the authority is named by a case variant of a launcher checkout of the scenario', function () {
+  const item = recording(this);
+  launcherUnder(item, item.root);
+  item.checkout = join(item.root, 'checkout');
+  nameAuthority(item, join(caseVariant(item.checkout), 'step-admission'));
+});
+
+Then(
+  'where the file system folds case the recording is refused with {string} and nothing is created in the checkout, and where it keeps case the approval is recorded at its own real place, apart from the checkout',
+  function (code: string) {
+    const item = recording(this);
+    // The checkout holds its launcher alone, whatever the file system made of the variant.
+    assert.deepEqual(entries(item.checkout!), { 'packages/': '', 'packages/sandbox/': '' });
+    if (foldsCase(item.root)) {
+      assert.equal(item.refusal, code);
+      assert.deepEqual(entries(item.root), item.before);
+    } else {
+      // A name of its own beside the checkout: recorded there, and its real place is the name it was recorded under.
+      assert.equal(item.refusal, undefined);
+      assert.equal(item.path, approvalPath(item));
+      assert.equal(realpathSync.native(item.path!), item.path);
+      assert.ok(relative(item.checkout!, item.path!).startsWith('..' + sep));
+    }
+  },
+);
+
+Given(
+  'a session left the approval of the Plan in an authority of its worktree, named by a case variant of the worktree',
+  function () {
+    const item = recording(this);
+    const worktree = join(item.root, 'worktree');
+    // What a session can write in its worktree: a private directory and a valid approval of this Plan in it.
+    mkdirSync(join(worktree, 'step-admission'), { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(worktree, 'step-admission', `approval.${item.asked}.json`),
+      JSON.stringify(item.decision) + '\n',
+      { mode: 0o600 },
+    );
+    item.worktree = worktree;
+    nameAuthority(item, join(caseVariant(worktree), 'step-admission'));
+  },
+);
+
+Then(
+  'where the file system folds case the reading is refused with {string}, and where it keeps case with {string}; never is the approval of the session read',
+  function (folded: string, kept: string) {
+    const item = recording(this);
+    assert.equal(item.read, undefined);
+    assert.equal(item.refusal, foldsCase(item.root) ? folded : kept);
+    assert.deepEqual(entries(item.root), item.before);
+  },
+);
 
 Then(
   'recording the approval is refused with {string} and the authority holds no approval',
@@ -289,6 +438,33 @@ const AUTHORITY_CHANGES: Record<string, (item: Recording) => void> = {
     symlinkSync(CHECKOUT, link);
     Object.assign(item.host, { authority: () => join(link, '.approval-authority-never-created') });
   },
+  ...Object.fromEntries(
+    ['a dot segment', 'a final slash'].map((spelling) => [
+      `an authority named with ${spelling}`,
+      (item: Recording) => nameAuthority(item, SPELLINGS[spelling]!(item.authority)),
+    ]),
+  ),
+  'an authority named through a link, then back by a dot-dot into the launcher checkout': (item) =>
+    nameAuthority(item, backIntoCheckout(item)),
+  'an authority that is the parent of the worktree': (item) => {
+    item.worktree = join(item.authority, 'worktree');
+    mkdirSync(item.worktree);
+  },
+  'an authority that is the grandparent of the worktree': (item) => {
+    item.worktree = join(item.authority, 'between', 'worktree');
+    mkdirSync(item.worktree, { recursive: true });
+  },
+  'an authority that is the parent of the launcher checkout': (item) => launcherUnder(item, item.authority),
+  'an authority that is the grandparent of the launcher checkout': (item) =>
+    launcherUnder(item, join(item.authority, 'between')),
+  'an authority whose parent is a file': (item) => {
+    writeFileSync(join(item.root, 'parent'), '');
+    Object.assign(item.host, { authority: () => join(item.root, 'parent', 'step-admission') });
+  },
+  // The floor resolves no worktree against the working directory: a relative one has no place.
+  'a relative worktree': (item) => {
+    item.worktree = 'worktree';
+  },
   'an approval that is a link': (item) => {
     const copy = join(item.root, 'copy.json');
     fs.renameSync(approvalPath(item), copy);
@@ -328,7 +504,7 @@ When('the host reads the approval of the Plan', function () {
   const item = recording(this);
   item.before = entries(item.root);
   try {
-    item.read = readPlanApproval(item.asked, item.host);
+    item.read = readPlanApproval(item.asked, item.host, item.worktree);
     item.refusal = undefined;
   } catch (error) {
     item.refusal = (error as Error).message;

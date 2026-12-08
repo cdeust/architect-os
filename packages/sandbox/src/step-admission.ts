@@ -392,7 +392,7 @@ function digestEntryOrder(hashes: Readonly<Record<string, string>>) {
 }
 
 export function stepAdmissionAuthority(): string {
-  return join(realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission');
+  return join(realpathSync.native(userInfo().homedir), '.config', 'architect-os', 'step-admission');
 }
 
 /** Only the designated host authority may supply a receipt. The CLI cannot override its root. */
@@ -405,11 +405,11 @@ export function readStepAdmission(
     !path ||
     !isAbsolute(path) ||
     dirname(path) !== authorityRoot ||
-    realpathSync(authorityRoot) !== authorityRoot ||
-    realpathSync(path) !== path
+    realpathSync.native(authorityRoot) !== authorityRoot ||
+    realpathSync.native(path) !== path
   )
     throw new Error('STEP_ADMISSION_REQUIRED');
-  const fromWorktree = relative(realpathSync(worktree), path);
+  const fromWorktree = relative(realpathSync.native(worktree), path);
   if (!fromWorktree.startsWith('..' + sep)) throw new Error('STEP_ADMISSION_REQUIRED');
   const uid = process.getuid?.();
   if (uid === undefined) throw new Error('STEP_ADMISSION_REQUIRED');

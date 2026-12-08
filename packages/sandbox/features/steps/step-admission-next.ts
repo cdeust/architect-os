@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -432,6 +433,22 @@ Given('the authority directory no longer holds the approval of the Plan', functi
     if (name.startsWith('approval.')) rmSync(join(item.authority, name));
   item.receiptCountBefore = readdirSync(item.authority).length;
 });
+
+Given('the authority directory of the host is gone, its receipts with it', function (this: SandboxWorld) {
+  const item = nextIssuance(this);
+  rmSync(item.authority, { recursive: true });
+});
+
+Then(
+  'the next-pass issuer refuses with {string} and the authority directory is not created again',
+  function (this: SandboxWorld, code: string) {
+    const item = nextIssuance(this);
+    assert.equal(item.issued, undefined);
+    assert.equal(item.refusal, code);
+    // The reading of the previous receipt creates nothing, not even the directory it reads in.
+    assert.equal(existsSync(item.authority), false);
+  },
+);
 
 Given(
   'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string} using approval version {int}',
@@ -921,7 +938,8 @@ When('the host issues the next-pass admission receipt', function () {
   const item = nextIssuance(this);
   item.issued = undefined;
   item.refusal = undefined;
-  item.receiptCountBefore = readdirSync(item.authority).length;
+  // An authority a change removed holds no receipt.
+  item.receiptCountBefore = existsSync(item.authority) ? readdirSync(item.authority).length : 0;
   try {
     item.issued = issuer.issueNextStepAdmission(
       {

@@ -32,6 +32,12 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
     When the host issues the next-pass admission receipt
     Then the next-pass issuer refuses with "ADMIT_NOT_APPROVED" and writes no new receipt
 
+  Scenario: A previous receipt is read where the floor of the authority puts it, and an absent authority is not created
+    Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
+    And the authority directory of the host is gone, its receipts with it
+    When the host issues the next-pass admission receipt
+    Then the next-pass issuer refuses with "ADMIT_PREVIOUS_RECEIPT_INVALID" and the authority directory is not created again
+
   Scenario: A refused pass the production Step played is relaunched through step:next, the issuer and Step again
     Given a pass "relaunch" with one scout, admitted by the issuer, that the production Step played and refused
     And step:next wrote the pass folder "relaunch-p2" from what the production Step published and kept
