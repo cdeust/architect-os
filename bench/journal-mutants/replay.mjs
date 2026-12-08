@@ -22,7 +22,7 @@ function refuse(reason) {
 const args = process.argv.slice(2);
 const onlyAt = args.indexOf('--only');
 const only = onlyAt === -1 ? null : new Set((args[onlyAt + 1] ?? '').split(',').filter(Boolean));
-if (args.some((arg, index) => arg !== '--only' && index !== onlyAt + 1))
+if (args.some((arg, index) => index !== onlyAt && !(onlyAt !== -1 && index === onlyAt + 1)))
   refuse('usage: replay.mjs [--only <id>,<id>...]');
 if (onlyAt !== -1 && only.size === 0) refuse('--only names no mutant');
 
