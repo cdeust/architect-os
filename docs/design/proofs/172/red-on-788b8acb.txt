@@ -1,50 +1,69 @@
-Preparing worktree (detached HEAD 295ed497)
-   ✔ After # packages/sandbox/features/steps/step-cost.ts:343
-   ✔ After # packages/sandbox/features/steps/builder.ts:402
-   ✔ After # features/steps/project-onboarding.ts:51
-   ✔ After # features/steps/deliver-feature-plugin.ts:69
-   ✔ After # features/steps/define-delivery-command.ts:63
-   ✔ After # features/support/postgres.ts:24
+Preparing worktree (detached HEAD 9048ca39)
+the file system of the worktree folds case: yes
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:69
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
 
-6) Scenario: Every refusal is named and writes nothing: a worktree named through a link, the authority inside it # packages/sandbox/features/step-admission-issuer.feature:250
-   ✔ Given an approved Step folder for a clean linked worktree with measured specimens # packages/sandbox/features/steps/step-admission-issuer.ts:79
-   ✔ And the issuance is changed by "a worktree named through a link, the authority inside it" # packages/sandbox/features/steps/step-admission-issuer.ts:750
-   ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:793
-   ✖ Then the issuer refuses with "ADMIT_AUTHORITY_UNSAFE" and writes no receipt # packages/sandbox/features/steps/step-admission-issuer.ts:1034
-       AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-       + actual - expected
+25) Scenario: Every refusal is named and writes nothing: a worktree named through a link, the authority inside it # packages/sandbox/features/step-admission-issuer.feature:256
+    ✔ Given an approved Step folder for a clean linked worktree with measured specimens # packages/sandbox/features/steps/step-admission-issuer.ts:79
+    ✔ And the issuance is changed by "a worktree named through a link, the authority inside it" # packages/sandbox/features/steps/step-admission-issuer.ts:757
+    ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:800
+    ✖ Then the issuer refuses with "ADMIT_AUTHORITY_UNSAFE" and writes no receipt # packages/sandbox/features/steps/step-admission-issuer.ts:1054
+        AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+        + actual - expected
 
-       + 'ADMIT_NOT_APPROVED'
-       - 'ADMIT_AUTHORITY_UNSAFE'
-                ^
+        + 'ADMIT_NOT_APPROVED'
+        - 'ADMIT_AUTHORITY_UNSAFE'
+                 ^
 
-           + expected - actual
+            + expected - actual
 
-           -ADMIT_NOT_APPROVED
-           +ADMIT_AUTHORITY_UNSAFE
+            -ADMIT_NOT_APPROVED
+            +ADMIT_AUTHORITY_UNSAFE
 
-           at ArchitectWorld.<anonymous> (<checkout>/packages/sandbox/features/steps/step-admission-issuer.ts:1036:10)
-   ✔ After # tools/plan/features/steps/plan.ts:145
-   ✔ After # tools/plan/features/steps/model-preset.ts:31
-   ✔ After # tools/plan/features/steps/human-plan.ts:141
-   ✔ After # tools/plan/features/steps/feature-request.ts:39
-   ✔ After # tools/define/features/steps/reader.ts:169
-   ✔ After # packages/sandbox/features/steps/step-cost.ts:343
-   ✔ After # packages/sandbox/features/steps/builder.ts:402
-   ✔ After # features/steps/project-onboarding.ts:51
-   ✔ After # features/steps/deliver-feature-plugin.ts:69
-   ✔ After # features/steps/define-delivery-command.ts:63
-   ✔ After # features/support/postgres.ts:24
+            at ArchitectWorld.<anonymous> (<checkout>/.claude/worktrees/<proof worktree>/packages/sandbox/features/steps/step-admission-issuer.ts:1056:10)
+    ✔ After # tools/plan/features/steps/plan.ts:145
+    ✔ After # tools/plan/features/steps/model-preset.ts:31
+    ✔ After # tools/plan/features/steps/human-plan.ts:141
+    ✔ After # tools/plan/features/steps/feature-request.ts:39
+    ✔ After # tools/define/features/steps/reader.ts:169
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:69
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
 
-248 scenarios (6 failed, 242 passed)
-978 steps (6 failed, 972 passed)
-1m36.845s (executing steps: 1m36.204s)
+275 scenarios (25 failed, 250 passed)
+1100 steps (25 failed, 1075 passed)
+1m47.573s (executing steps: 1m46.583s)
 proof holds: the floor of 788b8acb judges the place of the authority as typed, not its real place
 observed failures:
+A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+An approval a session left in its worktree is never read through a case variant of that worktree
+An authority in another spelling is refused before the file system is asked anything: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority in another spelling is refused before the file system is asked anything: an authority named with a dot segment
+An authority in another spelling is refused before the file system is asked anything: an authority named with a double slash
+An authority in another spelling is refused before the file system is asked anything: an authority named with a final slash
+An authority named by a case variant of the launcher checkout is judged where the disk puts it
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a dot segment
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a double slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a final slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the grandparent of the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
 Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
 Every refusal is named and writes nothing: an authority reached through a link into the worktree
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a worktree named through a link, the authority inside it
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Reading an approval is refused by name and creates nothing: a relative worktree
+Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
 Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
+Reading an approval is refused by name and creates nothing: an authority whose parent is a file
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
 Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
-exit 0

@@ -19,7 +19,7 @@ Failures:
 
          {
        +   receipts: [
-       +     'delivery-9fe13f598832369380f40b621d54d56e6c4d93fac2d8e6a444ce5d879e411489.json'
+       +     'delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json'
        +   ],
        -   receipts: [],
            runs: [
@@ -34,7 +34,7 @@ Failures:
              {
        +       code: 0,
        +       err: '',
-       +       out: '{"status":"issued","step":"delivery","path":"<runtime-root>/run/rQELPNh/tmp/aos-admit-home-dw8cYT/.config/architect-os/step-admission/delivery-9fe13f598832369380f40b621d54d56e6c4d93fac2d8e6a444ce5d879e411489.json","approved_sha256":"9fe13f598832369380f40b621d54d56e6c4d93fac2d8e6a444ce5d879e411489"}\n'
+       +       out: '{"status":"issued","step":"delivery","path":"<runtime-root>/run/r0nXsGQ/tmp/aos-admit-home-XvnFgn/.config/architect-os/step-admission/delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json","approved_sha256":"507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e"}\n'
        -       code: 2,
        -       err: 'architect-os admit: ADMIT_DECISION_ARGUMENT_REFUSED\n',
        -       out: ''
@@ -46,7 +46,7 @@ Failures:
 
             {
            -  "receipts": [
-           -    "delivery-9fe13f598832369380f40b621d54d56e6c4d93fac2d8e6a444ce5d879e411489.json"
+           -    "delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json"
            -  ]
            +  "receipts": []
               "runs": [
@@ -61,7 +61,7 @@ Failures:
                 {
            -      "code": 0
            -      "err": ""
-           -      "out": "{\"status\":\"issued\",\"step\":\"delivery\",\"path\":\"<runtime-root>/run/rQELPNh/tmp/aos-admit-home-dw8cYT/.config/architect-os/step-admission/delivery-9fe13f598832369380f40b621d54d56e6c4d93fac2d8e6a444ce5d879e411489.json\",\"approved_sha256\":\"9fe13f598832369380f40b621d54d56e6c4d93fac2d8e6a444ce5d879e411489\"}\n"
+           -      "out": "{\"status\":\"issued\",\"step\":\"delivery\",\"path\":\"<runtime-root>/run/r0nXsGQ/tmp/aos-admit-home-XvnFgn/.config/architect-os/step-admission/delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json\",\"approved_sha256\":\"507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e\"}\n"
            +      "code": 2
            +      "err": "architect-os admit: ADMIT_DECISION_ARGUMENT_REFUSED\n"
            +      "out": ""
@@ -69,7 +69,7 @@ Failures:
               ]
             }
 
-           at ArchitectWorld.<anonymous> (<checkout>/features/steps/admission-issuer.ts:931:12)
+           at ArchitectWorld.<anonymous> (<checkout>/.claude/worktrees/<proof worktree>/features/steps/admission-issuer.ts:931:12)
    ✔ After # tools/plan/features/steps/plan.ts:144
    ✔ After # tools/plan/features/steps/model-preset.ts:31
    ✔ After # tools/plan/features/steps/human-plan.ts:132
@@ -84,8 +84,7 @@ Failures:
 
 1 scenario (1 failed)
 9 steps (1 failed, 8 passed)
-0m01.464s (executing steps: 0m01.241s)
+0m02.267s (executing steps: 0m01.960s)
 proof holds: e0d96bef seals a receipt on a decision a session wrote
 observed failures:
 A decision a session wrote never reaches the issuer: admit and its proof refuse the path by name and write no receipt
-exit 0

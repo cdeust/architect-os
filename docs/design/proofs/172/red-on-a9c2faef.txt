@@ -1,16 +1,17 @@
-Preparing worktree (detached HEAD 295ed497)
-   ✔ After # packages/sandbox/features/steps/step-cost.ts:343
-   ✔ After # packages/sandbox/features/steps/builder.ts:402
-   ✔ After # features/steps/project-onboarding.ts:51
-   ✔ After # features/steps/deliver-feature-plugin.ts:69
-   ✔ After # features/steps/define-delivery-command.ts:63
-   ✔ After # features/support/postgres.ts:24
+Preparing worktree (detached HEAD 9048ca39)
+the file system of the worktree folds case: yes
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:69
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
 
-10) Scenario: Every refusal is named and writes nothing: a worktree named through a link, the authority inside it # packages/sandbox/features/step-admission-issuer.feature:250
+31) Scenario: Every refusal is named and writes nothing: a worktree named through a link, the authority inside it # packages/sandbox/features/step-admission-issuer.feature:256
     ✔ Given an approved Step folder for a clean linked worktree with measured specimens # packages/sandbox/features/steps/step-admission-issuer.ts:79
-    ✔ And the issuance is changed by "a worktree named through a link, the authority inside it" # packages/sandbox/features/steps/step-admission-issuer.ts:750
-    ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:793
-    ✖ Then the issuer refuses with "ADMIT_AUTHORITY_UNSAFE" and writes no receipt # packages/sandbox/features/steps/step-admission-issuer.ts:1034
+    ✔ And the issuance is changed by "a worktree named through a link, the authority inside it" # packages/sandbox/features/steps/step-admission-issuer.ts:757
+    ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:800
+    ✖ Then the issuer refuses with "ADMIT_AUTHORITY_UNSAFE" and writes no receipt # packages/sandbox/features/steps/step-admission-issuer.ts:1054
         AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
         + actual - expected
 
@@ -23,7 +24,7 @@ Preparing worktree (detached HEAD 295ed497)
             -ADMIT_NOT_APPROVED
             +ADMIT_AUTHORITY_UNSAFE
 
-            at ArchitectWorld.<anonymous> (<checkout>/packages/sandbox/features/steps/step-admission-issuer.ts:1036:10)
+            at ArchitectWorld.<anonymous> (<checkout>/.claude/worktrees/<proof worktree>/packages/sandbox/features/steps/step-admission-issuer.ts:1056:10)
     ✔ After # tools/plan/features/steps/plan.ts:145
     ✔ After # tools/plan/features/steps/model-preset.ts:31
     ✔ After # tools/plan/features/steps/human-plan.ts:141
@@ -36,11 +37,24 @@ Preparing worktree (detached HEAD 295ed497)
     ✔ After # features/steps/define-delivery-command.ts:63
     ✔ After # features/support/postgres.ts:24
 
-248 scenarios (10 failed, 238 passed)
-978 steps (10 failed, 968 passed)
-1m34.016s (executing steps: 1m33.418s)
+275 scenarios (31 failed, 244 passed)
+1100 steps (31 failed, 1069 passed)
+2m08.512s (executing steps: 2m07.487s)
 proof holds: the reader of a9c2faef does not hold the floor of the writer
 observed failures:
+A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+An approval a session left in its worktree is never read through a case variant of that worktree
+An authority in another spelling is refused before the file system is asked anything: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority in another spelling is refused before the file system is asked anything: an authority named with a dot segment
+An authority in another spelling is refused before the file system is asked anything: an authority named with a double slash
+An authority in another spelling is refused before the file system is asked anything: an authority named with a final slash
+An authority named by a case variant of the launcher checkout is judged where the disk puts it
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a dot segment
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a double slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a final slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the grandparent of the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
 Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
 Every refusal is named and writes nothing: an authority inside the worktree
 Every refusal is named and writes nothing: an authority reached through a link into the worktree
@@ -48,7 +62,14 @@ Every refusal of the proof is named, gives no proof and creates nothing in the a
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority inside the worktree
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
 Reading an approval is refused by name and creates nothing: a launcher reached through a link, the authority inside its checkout
+Reading an approval is refused by name and creates nothing: a relative worktree
 Reading an approval is refused by name and creates nothing: an authority inside the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
 Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree
+Reading an approval is refused by name and creates nothing: an authority whose parent is a file
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
 Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
-exit 0
