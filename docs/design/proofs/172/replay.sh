@@ -1,7 +1,12 @@
 #!/bin/sh
 # The proofs of journal §172, replayed by one command each from a checkout of this repository that holds this file.
 #
-#   ARCHITECT_OS_RUNTIME_ROOT=<marked runtime root> sh docs/design/proofs/172/replay.sh <proof>
+#   ARCHITECT_OS_RUNTIME_ROOT=<marked runtime root> PROOF_SCRATCH=<scratch directory> \
+#     sh docs/design/proofs/172/replay.sh <proof>
+#
+# PROOF_SCRATCH is an existing directory of the caller's, made for this run and disposed of by the caller (on a
+# workstation that keeps a ledger of what a session creates, the directory that ledger made for it): the report of
+# each command is written there, never in a shared temporary directory, and removed at the end.
 #
 # <proof> is one of:
 #   red-e0d96bef  the defect, red on the code before the change: a detached worktree at e0d96bef, red-proof.patch applied
@@ -11,30 +16,40 @@
 #                 issuer-before-floor.patch applied (the issuer source as a9c2faef held it), `npm ci`, the two
 #                 features of the floor; exactly the scenarios named below must fail, every other one pass.
 #   red-788b8acb  the real place of the authority, red on the floor that judged the path as typed: the same, with
-#                 issuer-before-real-place.patch (the issuer source as 788b8acb held it); exactly the six scenarios of
-#                 an authority or a worktree named through a link must fail, every other one pass.
+#                 issuer-before-real-place.patch (the issuer source as 788b8acb held it); exactly the scenarios named
+#                 below must fail, every other one pass.
+#   red-0401b099  the place the system resolves, red on the floor that resolved it with the JavaScript realpath and
+#                 created at the path as typed: the same, with issuer-before-native-place.patch (the issuer source as
+#                 0401b099 held it). The scenarios of a case variant are red only where the file system of the
+#                 worktree folds case (APFS by default); on one that keeps case they are expected green, and the
+#                 script says which it found.
 #   mutation      Stryker on the production lines the anchor adds since e0d96bef in the eight files of the change
 #                 (stryker-changed-lines.mjs), in a detached worktree at the anchor, built first; it must report
 #                 0 survivor and 0 mutant without coverage.
 #
 # The anchor is the commit that last changed this directory: the commit of the branch, or the commit a merge of it
 # made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
-# issuer sources of a9c2faef and 788b8acb are carried by their patches, which apply to the anchor.
+# issuer sources of a9c2faef, 788b8acb and 0401b099 (with packages/sandbox/src/step-admission.ts, the reader of a
+# receipt, as each held it) are carried by their patches, which apply to the anchor.
 # The ranges hold while no other change to those eight files lands between e0d96bef and the anchor (journal §172,
 # proof 6, says so).
 #
-# A worktree is made under <main checkout>/.claude/worktrees/ and removed at the end, whatever the outcome. Each
-# command runs through the `aos` of the tree it runs in (CLAUDE.md, Commands). Exit 0: the proof holds; 1: it does not;
-# 2: usage.
+# A detached worktree is made under <main checkout>/.claude/worktrees/ and removed at the end, whatever the outcome;
+# the script checks that git no longer lists it and that its directory is gone, and fails otherwise. Each command runs
+# through the `aos` of the tree it runs in (CLAUDE.md, Commands). Exit 0: the proof holds; 1: it does not, or what it
+# made could not be removed; 2: usage.
 set -eu
 
 here=$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd -P)
 checkout=$(git -C "$here" rev-parse --show-toplevel)
 main=$(dirname -- "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)")
 : "${ARCHITECT_OS_RUNTIME_ROOT:?export the marked runtime root (docs/workstation.md)}"
+: "${PROOF_SCRATCH:?export a scratch directory of your own for the reports of this run}"
+case $PROOF_SCRATCH in /*) ;; *) printf 'PROOF_SCRATCH must be absolute\n' >&2; exit 2 ;; esac
+[ -d "$PROOF_SCRATCH" ] && [ -w "$PROOF_SCRATCH" ] || { printf 'PROOF_SCRATCH is not a writable directory\n' >&2; exit 2; }
 
 usage() {
-  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | mutation\n' "$0" >&2
+  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | mutation\n' "$0" >&2
   exit 2
 }
 [ "$#" -eq 1 ] || usage
@@ -42,11 +57,18 @@ usage() {
 worktree=
 report=
 cleanup() {
+  status=$?
+  trap - EXIT INT TERM
   [ -z "$report" ] || rm -f "$report"
   if [ -n "$worktree" ]; then
     git -C "$main" worktree remove --force "$worktree" >/dev/null 2>&1 || true
     git -C "$main" worktree prune
+    if [ -e "$worktree" ] || git -C "$main" worktree list --porcelain | grep -qxF "worktree $worktree"; then
+      printf 'the proof worktree could not be removed: %s\n' "$worktree" >&2
+      status=1
+    fi
   fi
+  exit "$status"
 }
 trap cleanup EXIT INT TERM
 
@@ -72,10 +94,21 @@ verdict() {
 }
 
 # The issuer source a patch gives back ($1), at the anchor, played on the two features of the floor: the failed
-# scenarios must be exactly those standard input names, one per line, and every other one green.
+# scenarios must be exactly those standard input names, one per line, and every other one green. A line `case: <name>`
+# names a scenario expected red only where the file system of the worktree folds case.
 floor_red() {
-  expected=$(sort)
+  lines=$(cat)
   detached "$anchor" "$2"
+  probe=$worktree/.CaseProbe-$$
+  : >"$probe"
+  if [ -e "$worktree/.caseprobe-$$" ]; then folds=yes; else folds=no; fi
+  rm -f "$probe"
+  printf 'the file system of the worktree folds case: %s\n' "$folds"
+  if [ "$folds" = yes ]; then
+    expected=$(printf '%s\n' "$lines" | sed 's/^case: //' | sort)
+  else
+    expected=$(printf '%s\n' "$lines" | sed '/^case: /d' | sort)
+  fi
   (cd "$worktree" && git apply "$here/$1")
   # Paths given on the command line are added to those of cucumber.mjs: a configuration of its own scopes the run.
   cat >"$worktree/cucumber-proof.mjs" <<'CONFIG'
@@ -91,7 +124,7 @@ CONFIG
   verdict "$expected" "$(failed "$report")" "$3"
 }
 
-report=$(mktemp "${TMPDIR:-/tmp}/proof-172.XXXXXX")
+report=$(mktemp "$PROOF_SCRATCH/proof-172.XXXXXX")
 anchor=$(git -C "$checkout" log -1 --format=%H -- docs/design/proofs/172)
 case $1 in
   red-e0d96bef)
@@ -125,6 +158,24 @@ Every refusal is named and writes nothing: an authority reached through a link i
 Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a worktree named through a link, the authority inside it
+EOF
+    ;;
+  red-0401b099)
+    floor_red issuer-before-native-place.patch red-0401b099 \
+      'the floor of 0401b099 resolves the place with the JavaScript realpath and creates at the path as typed' <<'EOF'
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a dot segment
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a double slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a final slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: a relative worktree
+case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
+case: An approval a session left in its worktree is never read through a case variant of that worktree
+case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
 EOF
     ;;
   mutation)
