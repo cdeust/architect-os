@@ -287,6 +287,35 @@ Given('the recording of the approval is changed by {string}', function (change: 
   RECORDING_CHANGES[change]!(recording(this));
 });
 
+Given('the file system counts what the writer asks of it', function () {
+  const item = recording(this);
+  // Every call by which the floor looks at a path: none is made for a path refused by its spelling alone.
+  const asked = [
+    mock.method(fs, 'lstatSync'),
+    mock.method(fs, 'mkdirSync'),
+    mock.method(fs.realpathSync, 'native'),
+  ];
+  syncBuiltinESMExports();
+  this.state['fileSystemAsked'] = asked;
+  item.restore.push(() => {
+    for (const method of asked) method.mock.restore();
+    syncBuiltinESMExports();
+  });
+});
+
+Then(
+  'recording the approval is refused with {string} and the file system was asked nothing',
+  function (code: string) {
+    const item = recording(this);
+    assert.equal(item.refusal, code);
+    const asked = stored<{ mock: { callCount(): number } }[]>(this, 'fileSystemAsked');
+    assert.deepEqual(
+      asked.map((method) => method.mock.callCount()),
+      [0, 0, 0],
+    );
+  },
+);
+
 Given('the file mode mask of the host lets others read what it creates', function () {
   const item = recording(this);
   const mask = process.umask(0o022);

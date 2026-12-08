@@ -285,14 +285,14 @@ function realPlace(path: string): { readonly present: string; readonly missing: 
 }
 
 /**
- * Deux chemins réels absolus sont à part quand aucun ne contient l'autre (décision 5) : le chemin relatif de l'un à
- * l'autre monte d'abord (`..`), puis descend dans un autre nom. Le même lieu (``), un lieu dessous (aucun `..`) ou un
- * ancêtre (rien que des `..`) ne le sont pas. Un nom qui commence par deux points n'est pas `..`.
+ * Deux chemins réels absolus sont à part quand aucun ne contient l'autre (décision 5). Le chemin relatif de l'un à
+ * l'autre est fait de `..` puis de noms : il commence par `..` et finit par un nom quand ils sont à part ; le même lieu
+ * (``) ou un lieu dessous ne commencent pas par `..`, un ancêtre finit par `..`. Un nom qui commence par deux points
+ * n'est pas `..`.
  */
 const apart = (one: string, other: string) => {
   const segments = relative(one, other).split(sep);
-  const up = segments.filter((segment) => segment === '..').length;
-  return up > 0 && up < segments.length;
+  return segments[0] === '..' && segments[segments.length - 1] !== '..';
 };
 
 /**

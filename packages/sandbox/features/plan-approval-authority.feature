@@ -62,6 +62,21 @@ Feature: The issuer records the approval of a Plan in the host authority directo
       | an authority that is the parent of the launcher checkout                             |
       | an authority that is the grandparent of the launcher checkout                        |
 
+  Scenario Outline: An authority in another spelling is refused before the file system is asked anything: <change>
+    Given a host authority directory for the approval of a Plan
+    And the recording of the approval is changed by "<change>"
+    And the file system counts what the writer asks of it
+    When the host records the approval of the Plan
+    Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE" and the file system was asked nothing
+
+    Examples:
+      | change                                                                               |
+      | a relative authority                                                                 |
+      | an authority named with a dot segment                                                |
+      | an authority named with a double slash                                               |
+      | an authority named with a final slash                                                |
+      | an authority named through a link, then back by a dot-dot into the launcher checkout |
+
   Scenario: An authority named by a case variant of the launcher checkout is judged where the disk puts it
     Given a host authority directory for the approval of a Plan
     And the authority is named by a case variant of a launcher checkout of the scenario
