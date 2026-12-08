@@ -53,7 +53,10 @@ const SLUG_NAMED: readonly string[] = [
 
 /** `<number>-<slug>.md`: a number without a leading zero, a slug of lower-case words joined by hyphens. */
 const SLUG_NAME = /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
-/** `<number>.md`: the number alone, without a leading zero. */
+/**
+ * `<number>.md`: the number alone, without a leading zero, and nothing else. The whole name is the number: a name that
+ * only starts so (`168.md.orig`) or only looks so (`168_md`) would be a second path for one number, which git merges.
+ */
 const NUMBER_NAME = /^([1-9][0-9]*)\.md$/;
 const HEADING = /^## (\d+)\. /gm;
 /** The end of a title, dated as the sections of the closed file are: `(1er décembre 2026)`, `(29 novembre 2026)`. */
@@ -262,6 +265,13 @@ const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = 
   'its first number-named section file named without its number': firstAs(NUMBER_NAME, ({ text }) => [
     { name: 'une-section.md', text },
   ]),
+  'its first number-named section file with a suffix after .md': firstAs(NUMBER_NAME, ({ name, text }) => [
+    { name: `${name}.orig`, text },
+  ]),
+  'its first number-named section file with another character for its dot': firstAs(
+    NUMBER_NAME,
+    ({ text, number }) => [{ name: `${number}_md`, text }],
+  ),
   'its first number-named section file headed with its number after a zero': firstAs(
     NUMBER_NAME,
     ({ name, text, number }) => [{ name, text: text.replace(`## ${number}. `, `## 0${number}. `) }],
