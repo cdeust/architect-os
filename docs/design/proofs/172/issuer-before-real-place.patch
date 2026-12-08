@@ -1,0 +1,66 @@
+diff --git b/packages/sandbox/src/step-admission-issuer.ts a/packages/sandbox/src/step-admission-issuer.ts
+index 19ee5dd6..cd8b7151 100644
+--- b/packages/sandbox/src/step-admission-issuer.ts
++++ a/packages/sandbox/src/step-admission-issuer.ts
+@@ -249,30 +249,13 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
+   return { root: worktree, tree };
+ }
+ 
+-/**
+- * Le chemin réel d'un lieu qui peut ne pas exister encore : celui de son plus proche ancêtre présent (`lstat`, qui ne
+- * suit pas le dernier lien), suivi des composants qui manquent. Un lien qui ne mène nulle part fait lever `realpath`.
+- * Il n'ouvre ni ne crée rien ; la racine, ou le répertoire courant pour un chemin relatif, existe toujours : la remontée
+- * s'y arrête.
+- */
+-function realPlace(path: string): string {
+-  try {
+-    lstatSync(path);
+-  } catch {
+-    return join(realPlace(dirname(path)), basename(path));
+-  }
+-  return realpathSync(path);
+-}
+-
+ /**
+  * Le plancher du répertoire d'autorité, un seul pour ses écrivains et pour son lecteur (journal, §172) : un chemin
+- * absolu dont le lieu réel (`realPlace`, liens résolus, que le répertoire existe ou non) est hors du checkout réel du
+- * lanceur et hors du lieu réel du worktree que l'acte juge, quand il y en a un ; un répertoire au propriétaire effectif,
+- * privé et canonique. Le lieu est jugé avant que rien ne soit créé ni que le répertoire lui-même soit regardé : une
+- * autorité mal placée, nommée directement ou par un lien, est refusée qu'elle existe ou non, et rien n'est créé à sa
+- * place. `create` (les écrivains) crée ensuite le répertoire 0700 s'il manque ; sans lui (le lecteur, qui ne crée
+- * rien), un répertoire absent rend `undefined`. Tout autre écart : `ADMIT_AUTHORITY_UNSAFE`. Rend la racine et
+- * l'identité effective à laquelle elle a été comparée, lue une fois.
++ * absolu, hors du checkout réel du lanceur et hors du worktree que l'acte juge, quand il y en a un ; un répertoire au
++ * propriétaire effectif, privé et canonique. Le lieu est jugé avant tout accès au disque : une autorité mal placée est
++ * refusée qu'elle existe ou non. `create` (les écrivains) crée le répertoire 0700 s'il manque ; sans lui (le lecteur,
++ * qui ne crée rien), un répertoire absent rend `undefined`. Tout autre écart : `ADMIT_AUTHORITY_UNSAFE`. Rend la racine
++ * et l'identité effective à laquelle elle a été comparée, lue une fois.
+  */
+ function authorityFloor(
+   host: AdmissionHost,
+@@ -282,17 +265,15 @@ function authorityFloor(
+   let root: string | undefined;
+   try {
+     const candidate = host.authority();
+-    if (isAbsolute(candidate)) {
+-      const place = realPlace(candidate);
+-      const outside = (base: string) => relative(base, place).startsWith('..' + sep);
+-      if (
+-        outside(launcherCheckout(host.launcherRoot)) &&
+-        (worktree === undefined || outside(realPlace(worktree)))
+-      )
+-        root = candidate;
+-    }
++    const outside = (base: string) => relative(base, candidate).startsWith('..' + sep);
++    if (
++      isAbsolute(candidate) &&
++      outside(launcherCheckout(host.launcherRoot)) &&
++      (worktree === undefined || outside(worktree))
++    )
++      root = candidate;
+   } catch {
+-    // Pas de lieu réel (autorité illisible, checkout du lanceur introuvable, lien qui ne mène nulle part) : il n'est pas une autorité.
++    // Pas de lieu lisible (autorité ou checkout du lanceur introuvable) : il n'est pas une autorité.
+   }
+   if (root === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
+   const uid = host.uid();

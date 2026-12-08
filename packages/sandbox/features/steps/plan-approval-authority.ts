@@ -49,6 +49,10 @@ interface Recording {
 }
 const recording = (world: SandboxWorld) => stored<Recording>(world, 'approvalRecording');
 
+/** The real checkout of the launcher, and the name in it that no authority may ever create. */
+const CHECKOUT = realpathSync(join(PKG, '..', '..'));
+const NEVER_CREATED = join(CHECKOUT, '.approval-authority-never-created');
+
 /** Every entry under `root`, by its path: a file by the hash of its bytes, a link by its target, a directory by name. */
 function entries(root: string): Record<string, string> {
   const seen: Record<string, string> = {};
@@ -91,6 +95,8 @@ Given('a host authority directory for the approval of a Plan', function () {
   };
   this.state['approvalRecording'] = item;
   this.cleanups.push(() => item.restore.forEach((restore) => restore()));
+  // What a floor that let a link through would make in the checkout, removed once the Then has judged it.
+  this.cleanups.push(() => rmSync(NEVER_CREATED, { recursive: true, force: true }));
 });
 
 function recordApproval(item: Recording): void {
@@ -163,10 +169,17 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     chmodSync(item.authority, 0o755);
   },
   'an authority inside the launcher checkout': (item) => {
-    // At the root of the checkout of the launcher, beside its packages: never created, the name alone is refused.
-    const inside = join(PKG, '..', '..', '.approval-authority-never-created');
-    Object.assign(item.host, { authority: () => inside });
-    item.authority = inside;
+    // At the root of the checkout of the launcher, beside its packages: never created, the place alone is refused.
+    Object.assign(item.host, { authority: () => NEVER_CREATED });
+    item.authority = NEVER_CREATED;
+  },
+  // Named through a link outside the checkout: only its real place is refused, before anything is created there.
+  'an authority reached through a link into the launcher checkout': (item) => {
+    const link = join(item.root, 'into-checkout');
+    symlinkSync(CHECKOUT, link);
+    const through = join(link, '.approval-authority-never-created');
+    Object.assign(item.host, { authority: () => through });
+    item.authority = through;
   },
   'an authority closed to writing': (item) => {
     mkdirSync(item.authority, { recursive: true, mode: 0o700 });
@@ -203,6 +216,8 @@ Then(
     assert.equal(item.refusal, code);
     const held = existsSync(item.authority) ? readdirSync(item.authority) : [];
     assert.deepEqual(held, []);
+    // Nothing is made in the checkout of the launcher, under whatever name the authority reached it.
+    assert.equal(existsSync(NEVER_CREATED), false);
   },
 );
 
@@ -237,6 +252,12 @@ const AUTHORITY_CHANGES: Record<string, (item: Recording) => void> = {
     );
   },
   'a relative authority': (item) => Object.assign(item.host, { authority: () => 'step-admission' }),
+  // The working directory outside the checkout of the launcher: only the form of the path refuses it, not its place.
+  'a relative authority, the launcher outside the working directory': (item) => {
+    const launcher = join(item.root, 'launcher', 'packages', 'sandbox');
+    mkdirSync(launcher, { recursive: true });
+    Object.assign(item.host, { launcherRoot: launcher, authority: () => 'step-admission' });
+  },
   'an authority that is a file': (item) => {
     rmSync(item.authority, { recursive: true });
     writeFileSync(item.authority, '');
@@ -250,18 +271,23 @@ const AUTHORITY_CHANGES: Record<string, (item: Recording) => void> = {
     fs.renameSync(dirname(item.authority), real);
     symlinkSync(real, dirname(item.authority));
   },
-  // Never created: the place alone is refused, before the directory is looked for, by the floor of the writer.
+  // Never created: the place alone is refused, before the directory itself is looked at, by the floor of the writer.
   'an authority inside the launcher checkout': (item) =>
-    Object.assign(item.host, { authority: () => join(PKG, '..', '..', '.approval-authority-never-created') }),
+    Object.assign(item.host, { authority: () => NEVER_CREATED }),
   // The launcher named through a link to its checkout: only the real path of the checkout finds the authority in it.
   'a launcher reached through a link, the authority inside its checkout': (item) => {
-    const checkout = realpathSync(join(PKG, '..', '..'));
     const link = join(item.root, 'launcher-link');
-    symlinkSync(checkout, link);
+    symlinkSync(CHECKOUT, link);
     Object.assign(item.host, {
       launcherRoot: join(link, 'packages', 'sandbox'),
-      authority: () => join(checkout, '.approval-authority-never-created'),
+      authority: () => NEVER_CREATED,
     });
+  },
+  // The authority named through a link outside the checkout: only its real place finds it in the checkout.
+  'an authority reached through a link into the launcher checkout': (item) => {
+    const link = join(item.root, 'into-checkout');
+    symlinkSync(CHECKOUT, link);
+    Object.assign(item.host, { authority: () => join(link, '.approval-authority-never-created') });
   },
   'an approval that is a link': (item) => {
     const copy = join(item.root, 'copy.json');
@@ -316,8 +342,8 @@ Then(
     assert.deepEqual({ refusal: item.refusal, read: item.read }, { refusal: code, read: undefined });
     assert.deepEqual(entries(item.root), item.before);
     // A relative authority is not resolved against the working directory, not even created there; one inside the
-    // checkout of the launcher is not created either.
+    // checkout of the launcher, named directly or through a link, is not created either.
     assert.equal(existsSync('step-admission'), false);
-    assert.equal(existsSync(join(PKG, '..', '..', '.approval-authority-never-created')), false);
+    assert.equal(existsSync(NEVER_CREATED), false);
   },
 );

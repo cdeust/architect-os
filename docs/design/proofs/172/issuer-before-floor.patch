@@ -1,7 +1,7 @@
-diff --git a/packages/sandbox/src/step-admission-issuer.ts b/packages/sandbox/src/step-admission-issuer.ts
-index cd8b7151..5f217d51 100644
---- a/packages/sandbox/src/step-admission-issuer.ts
-+++ b/packages/sandbox/src/step-admission-issuer.ts
+diff --git b/packages/sandbox/src/step-admission-issuer.ts a/packages/sandbox/src/step-admission-issuer.ts
+index 19ee5dd6..5f217d51 100644
+--- b/packages/sandbox/src/step-admission-issuer.ts
++++ a/packages/sandbox/src/step-admission-issuer.ts
 @@ -155,12 +155,9 @@ export interface AdmissionHost {
  
  const LAUNCHER_TARGET_RELATIVE = 'tools/deliver/targets/architect-os.json';
@@ -16,17 +16,34 @@ index cd8b7151..5f217d51 100644
      const path = join(checkout, LAUNCHER_TARGET_RELATIVE);
      if (realpathSync(path) !== path) return undefined;
      const disk = readFileSync(path);
-@@ -249,52 +246,29 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
+@@ -249,71 +246,29 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
    return { root: worktree, tree };
  }
  
 -/**
+- * Le chemin réel d'un lieu qui peut ne pas exister encore : celui de son plus proche ancêtre présent (`lstat`, qui ne
+- * suit pas le dernier lien), suivi des composants qui manquent. Un lien qui ne mène nulle part fait lever `realpath`.
+- * Il n'ouvre ni ne crée rien ; la racine, ou le répertoire courant pour un chemin relatif, existe toujours : la remontée
+- * s'y arrête.
+- */
+-function realPlace(path: string): string {
+-  try {
+-    lstatSync(path);
+-  } catch {
+-    return join(realPlace(dirname(path)), basename(path));
+-  }
+-  return realpathSync(path);
+-}
+-
+-/**
 - * Le plancher du répertoire d'autorité, un seul pour ses écrivains et pour son lecteur (journal, §172) : un chemin
-- * absolu, hors du checkout réel du lanceur et hors du worktree que l'acte juge, quand il y en a un ; un répertoire au
-- * propriétaire effectif, privé et canonique. Le lieu est jugé avant tout accès au disque : une autorité mal placée est
-- * refusée qu'elle existe ou non. `create` (les écrivains) crée le répertoire 0700 s'il manque ; sans lui (le lecteur,
-- * qui ne crée rien), un répertoire absent rend `undefined`. Tout autre écart : `ADMIT_AUTHORITY_UNSAFE`. Rend la racine
-- * et l'identité effective à laquelle elle a été comparée, lue une fois.
+- * absolu dont le lieu réel (`realPlace`, liens résolus, que le répertoire existe ou non) est hors du checkout réel du
+- * lanceur et hors du lieu réel du worktree que l'acte juge, quand il y en a un ; un répertoire au propriétaire effectif,
+- * privé et canonique. Le lieu est jugé avant que rien ne soit créé ni que le répertoire lui-même soit regardé : une
+- * autorité mal placée, nommée directement ou par un lien, est refusée qu'elle existe ou non, et rien n'est créé à sa
+- * place. `create` (les écrivains) crée ensuite le répertoire 0700 s'il manque ; sans lui (le lecteur, qui ne crée
+- * rien), un répertoire absent rend `undefined`. Tout autre écart : `ADMIT_AUTHORITY_UNSAFE`. Rend la racine et
+- * l'identité effective à laquelle elle a été comparée, lue une fois.
 - */
 -function authorityFloor(
 -  host: AdmissionHost,
@@ -34,43 +51,43 @@ index cd8b7151..5f217d51 100644
 -  create: boolean,
 -): { readonly root: string; readonly uid: number | undefined } | undefined {
 -  let root: string | undefined;
--  try {
--    const candidate = host.authority();
--    const outside = (base: string) => relative(base, candidate).startsWith('..' + sep);
--    if (
--      isAbsolute(candidate) &&
--      outside(launcherCheckout(host.launcherRoot)) &&
--      (worktree === undefined || outside(worktree))
--    )
--      root = candidate;
--  } catch {
--    // Pas de lieu lisible (autorité ou checkout du lanceur introuvable) : il n'est pas une autorité.
--  }
--  if (root === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
 +/** Le répertoire d'autorité : privé, au propriétaire effectif, canonique, hors du worktree ; créé 0700 s'il manque. */
 +function privateAuthority(host: AdmissionHost, worktree: string): string {
-   const uid = host.uid();
--  let found: Stats | undefined;
++  const uid = host.uid();
    try {
--    if (create) mkdirSync(root, { recursive: true, mode: 0o700 });
--    found = lstatSync(root);
+-    const candidate = host.authority();
+-    if (isAbsolute(candidate)) {
+-      const place = realPlace(candidate);
+-      const outside = (base: string) => relative(base, place).startsWith('..' + sep);
 +    const root = host.authority();
 +    // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
 +    if (isAbsolute(root) && relative(worktree, root).startsWith('..' + sep)) {
 +      mkdirSync(root, { recursive: true, mode: 0o700 });
 +      const found = lstatSync(root);
-+      if (
+       if (
+-        outside(launcherCheckout(host.launcherRoot)) &&
+-        (worktree === undefined || outside(realPlace(worktree)))
 +        found.isDirectory() &&
 +        found.uid === uid &&
 +        (found.mode & 0o077) === 0 &&
 +        realpathSync(root) === root
-+      )
+       )
+-        root = candidate;
 +        return root;
-+    }
+     }
    } catch {
--    // Absent pour le lecteur ; pour un écrivain, un répertoire qui ne peut pas être créé n'est pas une autorité.
+-    // Pas de lieu réel (autorité illisible, checkout du lanceur introuvable, lien qui ne mène nulle part) : il n'est pas une autorité.
 +    // Le répertoire ne peut pas être créé ou lu : il n'est pas une autorité.
    }
+-  if (root === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
+-  const uid = host.uid();
+-  let found: Stats | undefined;
+-  try {
+-    if (create) mkdirSync(root, { recursive: true, mode: 0o700 });
+-    found = lstatSync(root);
+-  } catch {
+-    // Absent pour le lecteur ; pour un écrivain, un répertoire qui ne peut pas être créé n'est pas une autorité.
+-  }
 -  if (!found) return create ? refuse('ADMIT_AUTHORITY_UNSAFE') : undefined;
 -  // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
 -  if (found.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0 && realpathSync(root) === root)
@@ -85,7 +102,7 @@ index cd8b7151..5f217d51 100644
  /**
   * Crée le reçu, 0600, sans suivre de lien et sans jamais remplacer un fichier. Les octets sont écrits sous un nom
   * temporaire du même répertoire, puis liés au nom final, qui n'apparaît qu'entier (`link` refuse un nom pris) ; le nom
-@@ -360,8 +334,8 @@ const APPROVAL_WRITE_REFUSALS: Readonly<Record<string, string>> = {
+@@ -379,8 +334,8 @@ const APPROVAL_WRITE_REFUSALS: Readonly<Record<string, string>> = {
  /**
   * Enregistre dans le répertoire d'autorité l'approbation d'un Plan que l'opérateur a tapée au terminal (journal, §172) :
   * version 2 seule, sous le nom de son `approval_sha256`, 0600, jamais par-dessus une autre (`ADMIT_APPROVAL_EXISTS` :
@@ -96,7 +113,7 @@ index cd8b7151..5f217d51 100644
   */
  export function writePlanApproval(
    decision: PlanApprovalDecision,
-@@ -374,7 +348,8 @@ export function writePlanApproval(
+@@ -393,7 +348,8 @@ export function writePlanApproval(
      // Pas une décision version 2 : rien n'est écrit.
    }
    if (!recorded) return refuse('ADMIT_APPROVAL_INVALID');
@@ -106,7 +123,7 @@ index cd8b7151..5f217d51 100644
    try {
      writeNew(path, `${JSON.stringify(recorded)}\n`);
    } catch (error) {
-@@ -386,23 +361,29 @@ export function writePlanApproval(
+@@ -405,23 +361,29 @@ export function writePlanApproval(
  /**
   * L'approbation du Plan dont `approval_sha256` est l'empreinte re-dérivée des trois sources, lue dans le répertoire
   * d'autorité : la seule lecture d'une approbation (`plan materialize`, `admit`, `admit -- proof` et les deux
@@ -147,7 +164,7 @@ index cd8b7151..5f217d51 100644
    let text: string;
    try {
      // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, le catch nomme le refus par le code de l'erreur
-@@ -426,12 +407,11 @@ export function readPlanApproval(
+@@ -445,12 +407,11 @@ export function readPlanApproval(
  
  /**
   * L'approbation qu'un reçu nouveau scellera : version 2, et celle que l'autorité tient pour ce Plan, octet pour octet.
@@ -163,7 +180,7 @@ index cd8b7151..5f217d51 100644
    if (JSON.stringify(recorded) !== JSON.stringify(approval)) refuse('ADMIT_APPROVAL_MISMATCH');
  }
  
-@@ -577,9 +557,8 @@ function verifiedStep(
+@@ -596,9 +557,8 @@ function verifiedStep(
    host: AdmissionHost,
  ): { subject: StepAdmissionSubject; specimens: Specimens; target: AdmittedTarget } {
    const { plan } = request;
@@ -175,7 +192,7 @@ index cd8b7151..5f217d51 100644
    const name = plan.manifest.step;
    // Le nom entre dans le nom du reçu : seul un nom que Step accepte, celui du dossier, y entre.
    if (!isStepName(name) || !isAbsolute(request.folder) || basename(request.folder) !== name)
-@@ -715,8 +694,9 @@ export function issueSpecimenAdmission(
+@@ -734,8 +694,9 @@ export function issueSpecimenAdmission(
      launcher_sha256: sha256(JSON.stringify(digests(read.launcher))),
    };
    const approved_sha256 = sha256(JSON.stringify(payload));
@@ -187,7 +204,7 @@ index cd8b7151..5f217d51 100644
    writeNew(path, `${JSON.stringify({ version: 1, kind: 'specimen', approved_sha256, payload })}\n`);
    return { path, approved_sha256 };
  }
-@@ -824,7 +804,7 @@ export function issueNextStepAdmission(
+@@ -843,7 +804,7 @@ export function issueNextStepAdmission(
  
    const previous = readPreviousReceipt(request.previousReceipt, root, host);
    // Le reçu précédent a pu être scellé avant le §172 : son approbation n'est reconduite que si l'autorité la tient.

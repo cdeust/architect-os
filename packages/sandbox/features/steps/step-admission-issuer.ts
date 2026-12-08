@@ -548,9 +548,22 @@ const changes: Record<string, (item: Issuance) => void> = {
   },
   'an authority inside the worktree': (item) => {
     // Never created: the place alone is refused, by the floor the reader of the approval and the writer of the receipt
-    // share, before the directory is looked for (journal, §172).
+    // share, before anything is created and before the directory itself is looked at (journal, §172).
     const inside = join(item.worktree, '.authority');
     Object.assign(item.host, { authority: () => inside });
+  },
+  // The authority named through a link outside the tree: only its real place, inside the worktree, is refused.
+  'an authority reached through a link into the worktree': (item) => {
+    const link = join(item.root, 'into-worktree');
+    symlinkSync(item.worktree, link);
+    Object.assign(item.host, { authority: () => join(link, '.authority') });
+  },
+  // The worktree named through a link, the authority inside its real place: only the real place of the worktree finds it.
+  'a worktree named through a link, the authority inside it': (item) => {
+    const link = join(item.root, 'worktree-link');
+    symlinkSync(item.worktree, link);
+    Object.assign(item.request, { worktree: link });
+    Object.assign(item.host, { authority: () => join(item.worktree, '.authority') });
   },
   'a relative authority': (item) => Object.assign(item.host, { authority: () => 'step-admission' }),
   'no approval in the authority': (item) =>
@@ -917,6 +930,8 @@ Then(
     const item = issuance(this);
     assert.deepEqual({ refusal: item.refusal, proof: item.proof }, { refusal: code, proof: undefined });
     assert.deepEqual(authorityBytes(item), this.state['authorityBefore']);
+    // Nothing is made in the tree the act judges, whatever name the authority was given there.
+    assert.equal(existsSync(join(item.worktree, '.authority')), false);
   },
 );
 
@@ -1019,6 +1034,8 @@ Then(
 Then('the issuer refuses with {string} and writes no receipt', function (code: string) {
   const item = issuance(this);
   assert.equal(item.refusal, code);
+  // Nothing is made in the tree the act judges, whatever name the authority was given there.
+  assert.equal(existsSync(join(item.worktree, '.authority')), false);
   const authority = item.host.authority();
   // A relative authority is not resolved against the working directory, not even created there.
   if (!isAbsolute(authority)) assert.equal(existsSync(authority), false);

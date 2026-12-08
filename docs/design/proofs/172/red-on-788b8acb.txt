@@ -1,0 +1,50 @@
+Preparing worktree (detached HEAD 295ed497)
+   ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+   ✔ After # packages/sandbox/features/steps/builder.ts:402
+   ✔ After # features/steps/project-onboarding.ts:51
+   ✔ After # features/steps/deliver-feature-plugin.ts:69
+   ✔ After # features/steps/define-delivery-command.ts:63
+   ✔ After # features/support/postgres.ts:24
+
+6) Scenario: Every refusal is named and writes nothing: a worktree named through a link, the authority inside it # packages/sandbox/features/step-admission-issuer.feature:250
+   ✔ Given an approved Step folder for a clean linked worktree with measured specimens # packages/sandbox/features/steps/step-admission-issuer.ts:79
+   ✔ And the issuance is changed by "a worktree named through a link, the authority inside it" # packages/sandbox/features/steps/step-admission-issuer.ts:750
+   ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:793
+   ✖ Then the issuer refuses with "ADMIT_AUTHORITY_UNSAFE" and writes no receipt # packages/sandbox/features/steps/step-admission-issuer.ts:1034
+       AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+       + actual - expected
+
+       + 'ADMIT_NOT_APPROVED'
+       - 'ADMIT_AUTHORITY_UNSAFE'
+                ^
+
+           + expected - actual
+
+           -ADMIT_NOT_APPROVED
+           +ADMIT_AUTHORITY_UNSAFE
+
+           at ArchitectWorld.<anonymous> (<checkout>/packages/sandbox/features/steps/step-admission-issuer.ts:1036:10)
+   ✔ After # tools/plan/features/steps/plan.ts:145
+   ✔ After # tools/plan/features/steps/model-preset.ts:31
+   ✔ After # tools/plan/features/steps/human-plan.ts:141
+   ✔ After # tools/plan/features/steps/feature-request.ts:39
+   ✔ After # tools/define/features/steps/reader.ts:169
+   ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+   ✔ After # packages/sandbox/features/steps/builder.ts:402
+   ✔ After # features/steps/project-onboarding.ts:51
+   ✔ After # features/steps/deliver-feature-plugin.ts:69
+   ✔ After # features/steps/define-delivery-command.ts:63
+   ✔ After # features/support/postgres.ts:24
+
+248 scenarios (6 failed, 242 passed)
+978 steps (6 failed, 972 passed)
+1m36.845s (executing steps: 1m36.204s)
+proof holds: the floor of 788b8acb judges the place of the authority as typed, not its real place
+observed failures:
+Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
+Every refusal is named and writes nothing: an authority reached through a link into the worktree
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a worktree named through a link, the authority inside it
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
+Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
+exit 0

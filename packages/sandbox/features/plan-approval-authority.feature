@@ -3,8 +3,8 @@ Feature: The issuer records the approval of a Plan in the host authority directo
   directory, `approval.<approval_sha256>.json`, version 2 alone, 0600, never over another; `plan materialize`,
   `admit` and `admit -- proof` read it there by the same module, under the digest they re-derive from the three
   sources, and create nothing (journal, §172). The reader holds the authority to the floor of the writer, by the same
-  check: outside the real checkout of the launcher, whether the directory exists or not. Played on the real file
-  system of the scenario.
+  check: its real place, named directly or through a link, outside the real checkout of the launcher, whether the
+  directory exists or not, and nothing created in its place. Played on the real file system of the scenario.
 
   Scenario: The approval typed at the terminal is recorded once, private, under its digest, and read back as recorded
     Given a host authority directory for the approval of a Plan
@@ -25,15 +25,16 @@ Feature: The issuer records the approval of a Plan in the host authority directo
     Then recording the approval is refused with "<code>" and the authority holds no approval
 
     Examples:
-      | change                                    | code                        |
-      | a version 1 decision                      | ADMIT_APPROVAL_INVALID      |
-      | a decision with a field more              | ADMIT_APPROVAL_INVALID      |
-      | a rejected decision                       | ADMIT_APPROVAL_INVALID      |
-      | an authority readable by others           | ADMIT_AUTHORITY_UNSAFE      |
-      | an authority inside the launcher checkout | ADMIT_AUTHORITY_UNSAFE      |
-      | an authority closed to writing            | ADMIT_AUTHORITY_UNSAFE      |
-      | an authority whose parent is a file       | ADMIT_AUTHORITY_UNSAFE      |
-      | a failed link                             | ADMIT_APPROVAL_WRITE_FAILED |
+      | change                                                         | code                        |
+      | a version 1 decision                                           | ADMIT_APPROVAL_INVALID      |
+      | a decision with a field more                                   | ADMIT_APPROVAL_INVALID      |
+      | a rejected decision                                            | ADMIT_APPROVAL_INVALID      |
+      | an authority readable by others                                | ADMIT_AUTHORITY_UNSAFE      |
+      | an authority inside the launcher checkout                      | ADMIT_AUTHORITY_UNSAFE      |
+      | an authority reached through a link into the launcher checkout | ADMIT_AUTHORITY_UNSAFE      |
+      | an authority closed to writing                                 | ADMIT_AUTHORITY_UNSAFE      |
+      | an authority whose parent is a file                            | ADMIT_AUTHORITY_UNSAFE      |
+      | a failed link                                                  | ADMIT_APPROVAL_WRITE_FAILED |
 
   Scenario Outline: Reading an approval is refused by name and creates nothing: <change>
     Given a host authority directory for the approval of a Plan
@@ -50,6 +51,7 @@ Feature: The issuer records the approval of a Plan in the host authority directo
       | a digest with a byte before                                          | ADMIT_NOT_APPROVED             |
       | a digest with a byte after                                           | ADMIT_NOT_APPROVED             |
       | a relative authority                                                 | ADMIT_AUTHORITY_UNSAFE         |
+      | a relative authority, the launcher outside the working directory     | ADMIT_AUTHORITY_UNSAFE         |
       | an authority that is a file                                          | ADMIT_AUTHORITY_UNSAFE         |
       | an authority readable by others                                      | ADMIT_AUTHORITY_UNSAFE         |
       | an authority of another owner                                        | ADMIT_AUTHORITY_UNSAFE         |
@@ -57,6 +59,7 @@ Feature: The issuer records the approval of a Plan in the host authority directo
       | an authority under a linked parent                                   | ADMIT_AUTHORITY_UNSAFE         |
       | an authority inside the launcher checkout                            | ADMIT_AUTHORITY_UNSAFE         |
       | a launcher reached through a link, the authority inside its checkout | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority reached through a link into the launcher checkout       | ADMIT_AUTHORITY_UNSAFE         |
       | an approval that is a link                                           | ADMIT_APPROVAL_INVALID         |
       | an approval readable by others                                       | ADMIT_APPROVAL_INVALID         |
       | an approval with a second link                                       | ADMIT_APPROVAL_INVALID         |

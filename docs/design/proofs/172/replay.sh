@@ -9,13 +9,17 @@
 #                 only that scenario, because `admit -- proof` and `admit` accepted a decision a session wrote.
 #   red-a9c2faef  the floor of the authority, red on the reader before it: a detached worktree at the anchor (below),
 #                 issuer-before-floor.patch applied (the issuer source as a9c2faef held it), `npm ci`, the two
-#                 features of the floor; exactly the four scenarios named below must fail, every other one pass.
+#                 features of the floor; exactly the scenarios named below must fail, every other one pass.
+#   red-788b8acb  the real place of the authority, red on the floor that judged the path as typed: the same, with
+#                 issuer-before-real-place.patch (the issuer source as 788b8acb held it); exactly the six scenarios of
+#                 an authority or a worktree named through a link must fail, every other one pass.
 #   mutation      Stryker on the production lines the anchor adds since e0d96bef in the eight files of the change
 #                 (stryker-changed-lines.mjs), in a detached worktree at the anchor, built first; it must report
 #                 0 survivor and 0 mutant without coverage.
 #
 # The anchor is the commit that last changed this directory: the commit of the branch, or the commit a merge of it
-# made on main, squashed or not. Neither proof names a commit of the branch, which a squash would leave out of main.
+# made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
+# issuer sources of a9c2faef and 788b8acb are carried by their patches, which apply to the anchor.
 # The ranges hold while no other change to those eight files lands between e0d96bef and the anchor (journal §172,
 # proof 6, says so).
 #
@@ -30,7 +34,7 @@ main=$(dirname -- "$(git -C "$here" rev-parse --path-format=absolute --git-commo
 : "${ARCHITECT_OS_RUNTIME_ROOT:?export the marked runtime root (docs/workstation.md)}"
 
 usage() {
-  printf 'usage: %s red-e0d96bef | red-a9c2faef | mutation\n' "$0" >&2
+  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | mutation\n' "$0" >&2
   exit 2
 }
 [ "$#" -eq 1 ] || usage
@@ -67,6 +71,26 @@ verdict() {
   exit 1
 }
 
+# The issuer source a patch gives back ($1), at the anchor, played on the two features of the floor: the failed
+# scenarios must be exactly those standard input names, one per line, and every other one green.
+floor_red() {
+  expected=$(sort)
+  detached "$anchor" "$2"
+  (cd "$worktree" && git apply "$here/$1")
+  # Paths given on the command line are added to those of cucumber.mjs: a configuration of its own scopes the run.
+  cat >"$worktree/cucumber-proof.mjs" <<'CONFIG'
+import base from './cucumber.mjs';
+export default {
+  ...base,
+  paths: ['packages/sandbox/features/plan-approval-authority.feature', 'packages/sandbox/features/step-admission-issuer.feature'],
+  format: ['progress'],
+};
+CONFIG
+  (cd "$worktree" && ./aos -- npx cucumber-js -c cucumber-proof.mjs </dev/null) >"$report" 2>&1 || true
+  tail -n 40 "$report"
+  verdict "$expected" "$(failed "$report")" "$3"
+}
+
 report=$(mktemp "${TMPDIR:-/tmp}/proof-172.XXXXXX")
 anchor=$(git -C "$checkout" log -1 --format=%H -- docs/design/proofs/172)
 case $1 in
@@ -79,27 +103,29 @@ case $1 in
     verdict "$expected" "$(failed "$report")" 'e0d96bef seals a receipt on a decision a session wrote'
     ;;
   red-a9c2faef)
-    detached "$anchor" red-a9c2faef
-    (cd "$worktree" && git apply "$here/issuer-before-floor.patch")
-    # Paths given on the command line are added to those of cucumber.mjs: a configuration of its own scopes the run.
-    cat >"$worktree/cucumber-proof.mjs" <<'CONFIG'
-import base from './cucumber.mjs';
-export default {
-  ...base,
-  paths: ['packages/sandbox/features/plan-approval-authority.feature', 'packages/sandbox/features/step-admission-issuer.feature'],
-  format: ['progress'],
-};
-CONFIG
-    (cd "$worktree" && ./aos -- npx cucumber-js -c cucumber-proof.mjs) >"$report" 2>&1 || true
-    tail -n 40 "$report"
-    expected=$(sort <<'EOF'
+    floor_red issuer-before-floor.patch red-a9c2faef 'the reader of a9c2faef does not hold the floor of the writer' <<'EOF'
 Every refusal is named and writes nothing: an authority inside the worktree
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority inside the worktree
 Reading an approval is refused by name and creates nothing: an authority inside the launcher checkout
 Reading an approval is refused by name and creates nothing: a launcher reached through a link, the authority inside its checkout
+Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
+Every refusal is named and writes nothing: an authority reached through a link into the worktree
+Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a worktree named through a link, the authority inside it
 EOF
-)
-    verdict "$expected" "$(failed "$report")" 'the reader of a9c2faef does not hold the floor of the writer'
+    ;;
+  red-788b8acb)
+    floor_red issuer-before-real-place.patch red-788b8acb \
+      'the floor of 788b8acb judges the place of the authority as typed, not its real place' <<'EOF'
+Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
+Every refusal is named and writes nothing: an authority reached through a link into the worktree
+Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a worktree named through a link, the authority inside it
+EOF
     ;;
   mutation)
     detached "$anchor" mutation
