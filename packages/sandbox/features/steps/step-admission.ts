@@ -545,9 +545,10 @@ Then(
   'Step authority rejects a changed canonical {string} before opening the receipt',
   function (location: string) {
     withReceipt((file, directory, worktree) => {
-      const realpath = fs.realpathSync;
+      // The reader resolves with the system's realpath, which gives the case of the disk (`realpathSync.native`).
+      const realpath = fs.realpathSync.native;
       const expected = location === 'directory' ? directory : file;
-      const observed = mock.method(fs, 'realpathSync', (path: fs.PathLike) =>
+      const observed = mock.method(fs.realpathSync, 'native', (path: fs.PathLike) =>
         path === expected ? expected + '-renamed' : realpath(path),
       );
       const opened = mock.method(fs, 'openSync');

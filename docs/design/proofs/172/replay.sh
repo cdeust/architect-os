@@ -17,7 +17,8 @@
 #                 features of the floor; exactly the scenarios named below must fail, every other one pass.
 #   red-788b8acb  the real place of the authority, red on the floor that judged the path as typed: the same, with
 #                 issuer-before-real-place.patch (the issuer source as 788b8acb held it); exactly the scenarios named
-#                 below must fail, every other one pass.
+#                 below must fail, every other one pass. In each list, a line `case: ...` is expected red only where
+#                 the file system of the worktree folds case (red-0401b099, below).
 #   red-0401b099  the place the system resolves, red on the floor that resolved it with the JavaScript realpath and
 #                 created at the path as typed: the same, with issuer-before-native-place.patch (the issuer source as
 #                 0401b099 held it). The scenarios of a case variant are red only where the file system of the
@@ -137,45 +138,79 @@ case $1 in
     ;;
   red-a9c2faef)
     floor_red issuer-before-floor.patch red-a9c2faef 'the reader of a9c2faef does not hold the floor of the writer' <<'EOF'
-Every refusal is named and writes nothing: an authority inside the worktree
-Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority inside the worktree
-Reading an approval is refused by name and creates nothing: an authority inside the launcher checkout
-Reading an approval is refused by name and creates nothing: a launcher reached through a link, the authority inside its checkout
-Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
-Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
-Every refusal is named and writes nothing: an authority reached through a link into the worktree
+case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+case: An approval a session left in its worktree is never read through a case variant of that worktree
+case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a dot segment
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a double slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a final slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the grandparent of the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
 Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
-Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Every refusal is named and writes nothing: an authority inside the worktree
+Every refusal is named and writes nothing: an authority reached through a link into the worktree
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a worktree named through a link, the authority inside it
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority inside the worktree
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Reading an approval is refused by name and creates nothing: a launcher reached through a link, the authority inside its checkout
+Reading an approval is refused by name and creates nothing: a relative worktree
+Reading an approval is refused by name and creates nothing: an authority inside the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree
+Reading an approval is refused by name and creates nothing: an authority whose parent is a file
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
+Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
 EOF
     ;;
   red-788b8acb)
     floor_red issuer-before-real-place.patch red-788b8acb \
       'the floor of 788b8acb judges the place of the authority as typed, not its real place' <<'EOF'
-Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
-Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
-Every refusal is named and writes nothing: an authority reached through a link into the worktree
+case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+case: An approval a session left in its worktree is never read through a case variant of that worktree
+case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a dot segment
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a double slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a final slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the grandparent of the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
 Every refusal is named and writes nothing: a worktree named through a link, the authority inside it
-Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Every refusal is named and writes nothing: an authority reached through a link into the worktree
 Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a worktree named through a link, the authority inside it
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: an authority reached through a link into the worktree
+Reading an approval is refused by name and creates nothing: a relative worktree
+Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority reached through a link into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
+Reading an approval is refused by name and creates nothing: an authority whose parent is a file
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
+Recording an approval is refused by name and records nothing: an authority reached through a link into the launcher checkout
 EOF
     ;;
   red-0401b099)
     floor_red issuer-before-native-place.patch red-0401b099 \
       'the floor of 0401b099 resolves the place with the JavaScript realpath and creates at the path as typed' <<'EOF'
+case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+case: An approval a session left in its worktree is never read through a case variant of that worktree
+case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
 An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a dot segment
 An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a double slash
 An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a final slash
-An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
-An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
 An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the grandparent of the launcher checkout
-Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
-Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
-Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
 Reading an approval is refused by name and creates nothing: a relative worktree
-case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
-case: An approval a session left in its worktree is never read through a case variant of that worktree
-case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
+Reading an approval is refused by name and creates nothing: an authority whose parent is a file
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
 EOF
     ;;
   mutation)
@@ -201,6 +236,8 @@ EOF
     sed -n '/^-*|-*|/,$p' "$report"
     # The row of all files: % score total, covered, killed, timeout, survived, no coverage, errors.
     row=$(sed -n 's/^All files *|//p' "$report" | tr -d ' ')
+    # No table: Stryker did not finish; what it said last is the reason.
+    [ -n "$row" ] || tail -n 60 "$report"
     survived=$(printf '%s' "$row" | cut -d'|' -f5)
     uncovered=$(printf '%s' "$row" | cut -d'|' -f6)
     verdict '0 0' "$survived $uncovered" 'survivors and mutants without coverage on the changed production lines'
