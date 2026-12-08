@@ -1,0 +1,2347 @@
+{
+  "description": "The frozen set of mutants of features/steps/journal.ts, the verifier of the journal of the design, played against features/descriptive/journal.feature by bench/journal-mutants/replay.mjs (bench/journal-mutants/README.md). Each mutant replaces one text, found exactly once in the target, by another; two mutants that give the same file are one. expected is killed (a verdict of the feature goes red) or equivalent (the feature stays green, and equivalence says why no input can tell the mutant from the code). This list is the contract of section 168 of the journal: a mutant outside it is not owed.",
+  "target": "features/steps/journal.ts",
+  "targetSha256": "de0f5c4aac29402c66a562872817bc608462abddfdc0dac7748f858167126821",
+  "feature": "features/descriptive/journal.feature",
+  "generatedWith": {
+    "weapon-regex": {
+      "version": "2.0.6",
+      "levels": [
+        1,
+        2,
+        3
+      ],
+      "expressions": "SLUG_NAME, NUMBER_NAME, HEADING, the heading check, DATED",
+      "note": "used once to write the mutants of the five expressions below; the replay does not import it"
+    },
+    "sources": [
+      "mutate-r4.py and weapon-r4.mjs (author, round 4)",
+      "rev-r4-mutate.py (reviewer, round 4)",
+      "rev-r4-witness.mjs (reviewer, round 4: the inputs that tell its survivors from the code)",
+      "the brief of round 5, items 2 to 5",
+      "the brief of round 6, items 1 and 2 (written by hand; m184 and m240 frozen again on the new reading of the title)"
+    ]
+  },
+  "fixtureMessages": [
+    "holds no slug-named section file to break",
+    "holds no number-named section file to break",
+    "no copy named",
+    "the copy is the journal itself"
+  ],
+  "mutants": [
+    {
+      "id": "m001",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Beginning of line character `^` removal: /([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+        "rev-r4-mutate.py: SN ^ removed"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m002",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: End of line character `$` removal: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md/",
+        "rev-r4-mutate.py: SN $ removed"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md/",
+      "expected": "killed"
+    },
+    {
+      "id": "m003",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Beginning of line `^` to beginning of input `\\A` change: /\\A([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/\\A([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m004",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Capturing group to non-capturing group modification: /^(?:[1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^(?:[1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m005",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class negation: /^([^1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([^1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m006",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class to `[\\w\\W]` change: /^([\\w\\W][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([\\w\\W][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m007",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([0-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+        "mutate-r4.py: SLUG_NAME [1-9] -> [0-9]",
+        "rev-r4-mutate.py: SN [1-9]->[0-9]"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([0-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m008",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([2-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([2-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m009",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-8][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-8][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m010",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Quantifier removal: /^([1-9][0-9])-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9])-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m011",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier to `{n,}` or `{n,m}` modification: /^([1-9][0-9]{1,})-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]{1,})-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m012",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier `*` and `+` to `{n}` change: /^([1-9][0-9]{0})-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]{0})-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m013",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Greedy quantifier to reluctant quantifier modification: /^([1-9][0-9]*?)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*?)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m014",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class negation: /^([1-9][^0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][^0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m015",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class to `[\\w\\W]` change: /^([1-9][\\w\\W]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][\\w\\W]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m016",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][1-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][1-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m017",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-8]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-8]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m018",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Quantifier removal: /^([1-9][0-9]*)-[a-z0-9](?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9](?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m019",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier to `{n,}` or `{n,m}` modification: /^([1-9][0-9]*)-[a-z0-9]{0,}(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]{0,}(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m020",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier to `{n,}` or `{n,m}` modification: /^([1-9][0-9]*)-[a-z0-9]{2,}(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]{2,}(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m021",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier `*` and `+` to `{n}` change: /^([1-9][0-9]*)-[a-z0-9]{1}(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]{1}(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m022",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Greedy quantifier to reluctant quantifier modification: /^([1-9][0-9]*)-[a-z0-9]+?(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+?(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m023",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class negation: /^([1-9][0-9]*)-[^a-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[^a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m024",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class child removal: /^([1-9][0-9]*)-[0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m025",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class child removal: /^([1-9][0-9]*)-[a-z]+(?:-[a-z0-9]+)*\\.md$/",
+        "rev-r4-mutate.py: SN [a-z0-9] -> [a-z] first"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m026",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class to `[\\w\\W]` change: /^([1-9][0-9]*)-[\\w\\W]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[\\w\\W]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m027",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[b-z0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[b-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m028",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[a-y0-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-y0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m029",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[a-z1-9]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z1-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m030",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[a-z0-8]+(?:-[a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-8]+(?:-[a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m031",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Quantifier removal: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m032",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier to `{n,}` or `{n,m}` modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+){1,}\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+){1,}\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m033",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier `*` and `+` to `{n}` change: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+){0}\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+){0}\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m034",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Greedy quantifier to reluctant quantifier modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*?\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*?\\.md$/",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m035",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Quantifier removal: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9])*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9])*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m036",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier to `{n,}` or `{n,m}` modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]{0,})*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]{0,})*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m037",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier to `{n,}` or `{n,m}` modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]{2,})*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]{2,})*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m038",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Short quantifier `*` and `+` to `{n}` change: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]{1})*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]{1})*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m039",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Greedy quantifier to reluctant quantifier modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+?)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+?)*\\.md$/",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m040",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class negation: /^([1-9][0-9]*)-[a-z0-9]+(?:-[^a-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[^a-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m041",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class child removal: /^([1-9][0-9]*)-[a-z0-9]+(?:-[0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m042",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class child removal: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z]+)*\\.md$/",
+        "rev-r4-mutate.py: SN [a-z0-9] -> [a-z] second"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m043",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class to `[\\w\\W]` change: /^([1-9][0-9]*)-[a-z0-9]+(?:-[\\w\\W]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[\\w\\W]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m044",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[b-z0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[b-z0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m045",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-y0-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-y0-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m046",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z1-9]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z1-9]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m047",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: Character class range modification: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-8]+)*\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-8]+)*\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m048",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 SLUG_NAME: End of line `$` to end of input `\\z` change: /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md\\z/"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md\\z/",
+      "expected": "killed"
+    },
+    {
+      "id": "m049",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Beginning of line character `^` removal: /([1-9][0-9]*)\\.md$/",
+        "rev-r4-mutate.py: NN ^ removed"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/([1-9][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m050",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: End of line character `$` removal: /^([1-9][0-9]*)\\.md/",
+        "rev-r4-mutate.py: NN $ removed"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9]*)\\.md/",
+      "expected": "killed"
+    },
+    {
+      "id": "m051",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Beginning of line `^` to beginning of input `\\A` change: /\\A([1-9][0-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/\\A([1-9][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m052",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Capturing group to non-capturing group modification: /^(?:[1-9][0-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^(?:[1-9][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m053",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class negation: /^([^1-9][0-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([^1-9][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m054",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class to `[\\w\\W]` change: /^([\\w\\W][0-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([\\w\\W][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m055",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class range modification: /^([0-9][0-9]*)\\.md$/",
+        "mutate-r4.py: NUMBER_NAME [1-9] -> [0-9]",
+        "rev-r4-mutate.py: NN [1-9]->[0-9]"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([0-9][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m056",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class range modification: /^([2-9][0-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([2-9][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m057",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class range modification: /^([1-8][0-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-8][0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m058",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Quantifier removal: /^([1-9][0-9])\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9])\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m059",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Short quantifier to `{n,}` or `{n,m}` modification: /^([1-9][0-9]{1,})\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9]{1,})\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m060",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Short quantifier `*` and `+` to `{n}` change: /^([1-9][0-9]{0})\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9]{0})\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m061",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Greedy quantifier to reluctant quantifier modification: /^([1-9][0-9]*?)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9]*?)\\.md$/",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m062",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class negation: /^([1-9][^0-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][^0-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m063",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class to `[\\w\\W]` change: /^([1-9][\\w\\W]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][\\w\\W]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m064",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class range modification: /^([1-9][1-9]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][1-9]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m065",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: Character class range modification: /^([1-9][0-8]*)\\.md$/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-8]*)\\.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m066",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 NUMBER_NAME: End of line `$` to end of input `\\z` change: /^([1-9][0-9]*)\\.md\\z/"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9]*)\\.md\\z/",
+      "expected": "killed"
+    },
+    {
+      "id": "m067",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Beginning of line character `^` removal: /## (\\d+)\\. /",
+        "rev-r4-mutate.py: HD ^ removed"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/## (\\d+)\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m068",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Beginning of line `^` to beginning of input `\\A` change: /\\A## (\\d+)\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/\\A## (\\d+)\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m069",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Capturing group to non-capturing group modification: /^## (?:\\d+)\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (?:\\d+)\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m070",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Quantifier removal: /^## (\\d)\\. /",
+        "rev-r4-mutate.py: HD \\d+ -> \\d"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d)\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m071",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Short quantifier to `{n,}` or `{n,m}` modification: /^## (\\d{0,})\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d{0,})\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m072",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Short quantifier to `{n,}` or `{n,m}` modification: /^## (\\d{2,})\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d{2,})\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m073",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Short quantifier `*` and `+` to `{n}` change: /^## (\\d{1})\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d{1})\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m074",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Greedy quantifier to reluctant quantifier modification: /^## (\\d+?)\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d+?)\\. /gm",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m075",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Predefined character class negation: /^## (\\D+)\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\D+)\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m076",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Predefined character class nullification: /^## (d+)\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (d+)\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m077",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING: Predefined character class to character class with its negation change: /^## ([\\d\\D]+)\\. /"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## ([\\d\\D]+)\\. /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m078",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Beginning of line character `^` removal: /## (\\d+)\\. \\S/",
+        "rev-r4-mutate.py: HC ^ removed"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/## (\\d+)\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m079",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Beginning of line `^` to beginning of input `\\A` change: /\\A## (\\d+)\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/\\A## (\\d+)\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m080",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Capturing group to non-capturing group modification: /^## (?:\\d+)\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (?:\\d+)\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m081",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Quantifier removal: /^## (\\d)\\. \\S/",
+        "rev-r4-mutate.py: HC \\d+ -> \\d"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d)\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m082",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Short quantifier to `{n,}` or `{n,m}` modification: /^## (\\d{0,})\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d{0,})\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m083",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Short quantifier to `{n,}` or `{n,m}` modification: /^## (\\d{2,})\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d{2,})\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m084",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Short quantifier `*` and `+` to `{n}` change: /^## (\\d{1})\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d{1})\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m085",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Greedy quantifier to reluctant quantifier modification: /^## (\\d+?)\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+?)\\. \\S/",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m086",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Predefined character class negation: /^## (\\D+)\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\D+)\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m087",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Predefined character class nullification: /^## (d+)\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (d+)\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m088",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Predefined character class to character class with its negation change: /^## ([\\d\\D]+)\\. \\S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## ([\\d\\D]+)\\. \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m089",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Predefined character class negation: /^## (\\d+)\\. \\s/",
+        "rev-r4-mutate.py: HC \\S -> \\s"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+)\\. \\s/",
+      "expected": "killed"
+    },
+    {
+      "id": "m090",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Predefined character class nullification: /^## (\\d+)\\. S/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+)\\. S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m091",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 HEADING_CHECK: Predefined character class to character class with its negation change: /^## (\\d+)\\. [\\S\\s]/"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+)\\. [\\S\\s]/",
+      "expected": "killed"
+    },
+    {
+      "id": "m092",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: End of line character `$` removal: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)/",
+        "rev-r4-mutate.py: DT $ removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)/",
+      "expected": "killed"
+    },
+    {
+      "id": "m093",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class negation: /\\((?:1er|[^1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[^1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m094",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class to `[\\w\\W]` change: /\\((?:1er|[\\w\\W]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[\\w\\W]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m095",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class range modification: /\\((?:1er|[0-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+        "rev-r4-mutate.py: DT [1-9] -> [0-9]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[0-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m096",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class range modification: /\\((?:1er|[2-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[2-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m097",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class range modification: /\\((?:1er|[1-8]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-8]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m098",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class negation: /\\((?:1er|[1-9]|[^12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[^12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m099",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class child removal: /\\((?:1er|[1-9]|[2][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[2][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m100",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class child removal: /\\((?:1er|[1-9]|[1][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[1][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m101",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class to `[\\w\\W]` change: /\\((?:1er|[1-9]|[\\w\\W][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[\\w\\W][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m102",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class negation: /\\((?:1er|[1-9]|[12][^0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][^0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m103",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class to `[\\w\\W]` change: /\\((?:1er|[1-9]|[12][\\w\\W]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][\\w\\W]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m104",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class range modification: /\\((?:1er|[1-9]|[12][1-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+        "rev-r4-mutate.py: DT [12][0-9] -> [12][1-9]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][1-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m105",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class range modification: /\\((?:1er|[1-9]|[12][0-8]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+        "rev-r4-mutate.py: DT [12][0-9] -> [12][0-8]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-8]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m106",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class negation: /\\((?:1er|[1-9]|[12][0-9]|3[^01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[^01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m107",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class child removal: /\\((?:1er|[1-9]|[12][0-9]|3[1]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[1]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m108",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class child removal: /\\((?:1er|[1-9]|[12][0-9]|3[0]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[0]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m109",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class to `[\\w\\W]` change: /\\((?:1er|[1-9]|[12][0-9]|3[\\w\\W]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[\\w\\W]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m110",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Quantifier removal: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m111",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Quantifier `{n}` to `{0,n}` and `{n,}` change: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{0,4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{0,4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m112",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Quantifier `{n}` to `{0,n}` and `{n,}` change: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4,}\\)$/",
+        "rev-r4-mutate.py: DT {4} -> {4,}"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4,}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m113",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Greedy quantifier to reluctant quantifier modification: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}?\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}?\\)$/",
+      "expected": "equivalent",
+      "equivalence": "A lazy quantifier changes only the order in which a match is searched, not whether one exists; this expression is anchored at both ends or ends the quantified part on a character its class cannot hold (`-`, `.`, `)`, or a fixed `{4}`), so `test` and the captured number are the same for every input."
+    },
+    {
+      "id": "m114",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class negation: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [^0-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [^0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m115",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class to `[\\w\\W]` change: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [\\w\\W]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [\\w\\W]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m116",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class range modification: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [1-9]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [1-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m117",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: Character class range modification: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-8]{4}\\)$/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-8]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m118",
+      "labels": [
+        "mutate-r4.py: weapon-regex L1,2,3 DATED: End of line `$` to end of input `\\z` change: /\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)\\z/"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)\\z/",
+      "expected": "killed"
+    },
+    {
+      "id": "m119",
+      "labels": [
+        "mutate-r4.py: SLUG_NAME with the flag i",
+        "rev-r4-mutate.py: SN /i"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/i",
+      "expected": "killed"
+    },
+    {
+      "id": "m120",
+      "labels": [
+        "mutate-r4.py: NUMBER_NAME with the flag i",
+        "rev-r4-mutate.py: NN /i"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9]*)\\.md$/i",
+      "expected": "killed"
+    },
+    {
+      "id": "m121",
+      "labels": [
+        "mutate-r4.py: DATED with the flag i",
+        "rev-r4-mutate.py: DT /i"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/i",
+      "expected": "killed"
+    },
+    {
+      "id": "m122",
+      "labels": [
+        "mutate-r4.py: HEADING without the flag m",
+        "rev-r4-mutate.py: HD m removed"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d+)\\. /g",
+      "expected": "killed"
+    },
+    {
+      "id": "m123",
+      "labels": [
+        "mutate-r4.py: HEADING without the flag g"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d+)\\. /m",
+      "expected": "killed"
+    },
+    {
+      "id": "m124",
+      "labels": [
+        "mutate-r4.py: heading check with the flag m",
+        "rev-r4-mutate.py: HC m added"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+)\\. \\S/m",
+      "expected": "killed"
+    },
+    {
+      "id": "m125",
+      "labels": [
+        "mutate-r4.py: SLUG_NAME \\. -> .",
+        "rev-r4-mutate.py: SN \\. -> ."
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*.md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m126",
+      "labels": [
+        "mutate-r4.py: NUMBER_NAME \\. -> .",
+        "rev-r4-mutate.py: NN \\. -> ."
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/",
+      "replacement": "/^([1-9][0-9]*).md$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m127",
+      "labels": [
+        "mutate-r4.py: HEADING \\. -> .",
+        "rev-r4-mutate.py: HD \\. -> ."
+      ],
+      "replaced": "/^## (\\d+)\\. /gm",
+      "replacement": "/^## (\\d+). /gm",
+      "expected": "killed"
+    },
+    {
+      "id": "m128",
+      "labels": [
+        "mutate-r4.py: heading check \\. -> .",
+        "rev-r4-mutate.py: HC \\. -> ."
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+). \\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m129",
+      "labels": [
+        "mutate-r4.py: heading check without \\S",
+        "rev-r4-mutate.py: HC \\S removed"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+)\\. /",
+      "expected": "killed"
+    },
+    {
+      "id": "m130",
+      "labels": [
+        "mutate-r4.py: SLUG_NAME never matches"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/",
+      "replacement": "/^NEVER/",
+      "expected": "killed"
+    },
+    {
+      "id": "m131",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative 1er",
+        "rev-r4-mutate.py: DT 1er removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m132",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative [1-9]",
+        "rev-r4-mutate.py: DT [1-9] removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m133",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative [12][0-9]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m134",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative 3[01]",
+        "rev-r4-mutate.py: DT 3[01] removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m135",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative janvier",
+        "rev-r4-mutate.py: DT month janvier removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m136",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative février",
+        "rev-r4-mutate.py: DT month février removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m137",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative mars",
+        "rev-r4-mutate.py: DT month mars removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m138",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative avril",
+        "rev-r4-mutate.py: DT month avril removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m139",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative mai",
+        "rev-r4-mutate.py: DT month mai removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m140",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative juin",
+        "rev-r4-mutate.py: DT month juin removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m141",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative juillet",
+        "rev-r4-mutate.py: DT month juillet removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m142",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative août",
+        "rev-r4-mutate.py: DT month août removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m143",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative septembre",
+        "rev-r4-mutate.py: DT month septembre removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m144",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative octobre",
+        "rev-r4-mutate.py: DT month octobre removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|novembre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m145",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative novembre",
+        "rev-r4-mutate.py: DT month novembre removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|décembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m146",
+      "labels": [
+        "mutate-r4.py: DATED without the alternative décembre",
+        "rev-r4-mutate.py: DT month décembre removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\\)$/",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre) [0-9]{4}\\)$/",
+      "expected": "killed"
+    },
+    {
+      "id": "m147",
+      "labels": [
+        "mutate-r4.py: list: one 167 dropped",
+        "rev-r4-mutate.py: list drop a 167"
+      ],
+      "replaced": "  '167-relance-et-ordre-des-empreintes.md',\n",
+      "replacement": "",
+      "expected": "killed"
+    },
+    {
+      "id": "m148",
+      "labels": [
+        "mutate-r4.py: list: 144 dropped",
+        "rev-r4-mutate.py: list drop 144"
+      ],
+      "replaced": "  '144-independance-de-la-revue-du-plan.md',\n",
+      "replacement": "",
+      "expected": "killed"
+    },
+    {
+      "id": "m149",
+      "labels": [
+        "mutate-r4.py: list: 159 added"
+      ],
+      "replaced": "  '161-recus",
+      "replacement": "  '159-une-section-du-trou.md',\n  '161-recus",
+      "expected": "killed"
+    },
+    {
+      "id": "m150",
+      "labels": [
+        "mutate-r4.py: list: a third 167 added"
+      ],
+      "replaced": "  '167-relance",
+      "replacement": "  '167-une-troisieme-section.md',\n  '167-relance",
+      "expected": "killed"
+    },
+    {
+      "id": "m151",
+      "labels": [
+        "mutate-r4.py: LAST = min",
+        "rev-r4-mutate.py: LAST min"
+      ],
+      "replaced": "Math.max(...SLUG_NUMBERS)",
+      "replacement": "Math.min(...SLUG_NUMBERS)",
+      "expected": "killed"
+    },
+    {
+      "id": "m152",
+      "labels": [
+        "mutate-r4.py: closed: title check removed"
+      ],
+      "replaced": "if (!text.startsWith(`${TITLE}\\n`))",
+      "replacement": "if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m153",
+      "labels": [
+        "mutate-r4.py: closed: title without its line end",
+        "rev-r4-mutate.py: TITLE startsWith without \\n"
+      ],
+      "replaced": "text.startsWith(`${TITLE}\\n`)",
+      "replacement": "text.startsWith(TITLE)",
+      "expected": "killed"
+    },
+    {
+      "id": "m154",
+      "labels": [
+        "mutate-r4.py: closed: no-section check removed"
+      ],
+      "replaced": "if (numbers.length === 0) return",
+      "replacement": "if (false) return",
+      "expected": "killed"
+    },
+    {
+      "id": "m155",
+      "labels": [
+        "mutate-r4.py: closed: === 0 -> <= 1",
+        "rev-r4-mutate.py: closed ===0 -> <=1"
+      ],
+      "replaced": "if (numbers.length === 0) return",
+      "replacement": "if (numbers.length <= 1) return",
+      "expected": "killed"
+    },
+    {
+      "id": "m156",
+      "labels": [
+        "mutate-r4.py: closed: position check removed",
+        "rev-r4-mutate.py: closed findIndex check removed"
+      ],
+      "replaced": "if (wrong !== -1) return",
+      "replacement": "if (false) return",
+      "expected": "killed"
+    },
+    {
+      "id": "m157",
+      "labels": [
+        "mutate-r4.py: closed: index + 1 -> index",
+        "rev-r4-mutate.py: closed index+1 -> index"
+      ],
+      "replaced": "number !== index + 1",
+      "replacement": "number !== index",
+      "expected": "killed"
+    },
+    {
+      "id": "m158",
+      "labels": [
+        "mutate-r4.py: closed: !== -> === in position"
+      ],
+      "replaced": "number !== index + 1",
+      "replacement": "number === index + 1",
+      "expected": "killed"
+    },
+    {
+      "id": "m159",
+      "labels": [
+        "mutate-r4.py: closed: count check always null"
+      ],
+      "replaced": "if (numbers.length === closedAt) return null;",
+      "replacement": "return null;",
+      "expected": "killed"
+    },
+    {
+      "id": "m160",
+      "labels": [
+        "mutate-r4.py: closed: count check never null"
+      ],
+      "replaced": "if (numbers.length === closedAt) return null;",
+      "replacement": "",
+      "expected": "killed"
+    },
+    {
+      "id": "m161",
+      "labels": [
+        "mutate-r4.py: closed: === closedAt -> >= closedAt",
+        "rev-r4-mutate.py: closed === closedAt -> >="
+      ],
+      "replaced": "if (numbers.length === closedAt) return null;",
+      "replacement": "if (numbers.length >= closedAt) return null;",
+      "expected": "killed"
+    },
+    {
+      "id": "m162",
+      "labels": [
+        "mutate-r4.py: name: list not consulted",
+        "rev-r4-mutate.py: name includes check removed"
+      ],
+      "replaced": "  if (SLUG_NAMED.includes(name)) return",
+      "replacement": "  if (false) return",
+      "expected": "killed"
+    },
+    {
+      "id": "m163",
+      "labels": [
+        "mutate-r4.py: name: slug form instead of the list"
+      ],
+      "replaced": "  if (SLUG_NAMED.includes(name)) return",
+      "replacement": "  if (SLUG_NAME.test(name)) return",
+      "expected": "killed"
+    },
+    {
+      "id": "m164",
+      "labels": [
+        "mutate-r4.py: name: numbered check inverted"
+      ],
+      "replaced": "if (numbered?.[1] !== undefined)",
+      "replacement": "if (numbered?.[1] === undefined)",
+      "expected": "killed"
+    },
+    {
+      "id": "m165",
+      "labels": [
+        "mutate-r4.py: name: numbered check removed"
+      ],
+      "replaced": "if (numbered?.[1] !== undefined)",
+      "replacement": "if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m166",
+      "labels": [
+        "mutate-r4.py: name: <number>.md > -> >=",
+        "rev-r4-mutate.py: name NN > -> >="
+      ],
+      "replaced": "if (Number(numbered[1]) > LAST_SLUG_NUMBER)",
+      "replacement": "if (Number(numbered[1]) >= LAST_SLUG_NUMBER)",
+      "expected": "killed"
+    },
+    {
+      "id": "m167",
+      "labels": [
+        "mutate-r4.py: name: <number>.md floor removed",
+        "rev-r4-mutate.py: name NN > -> true"
+      ],
+      "replaced": "if (Number(numbered[1]) > LAST_SLUG_NUMBER)",
+      "replacement": "if (true)",
+      "expected": "killed"
+    },
+    {
+      "id": "m168",
+      "labels": [
+        "mutate-r4.py: name: <number>.md always refused"
+      ],
+      "replaced": "if (Number(numbered[1]) > LAST_SLUG_NUMBER)",
+      "replacement": "if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m169",
+      "labels": [
+        "mutate-r4.py: name: slug null check removed"
+      ],
+      "replaced": "  if (slug === null)\n",
+      "replacement": "  if (false)\n",
+      "expected": "killed"
+    },
+    {
+      "id": "m170",
+      "labels": [
+        "mutate-r4.py: name: slug null check always"
+      ],
+      "replaced": "  if (slug === null)\n",
+      "replacement": "  if (true)\n",
+      "expected": "killed"
+    },
+    {
+      "id": "m171",
+      "labels": [
+        "mutate-r4.py: name: slug above > -> >=",
+        "rev-r4-mutate.py: name SN > -> >="
+      ],
+      "replaced": "  if (number > LAST_SLUG_NUMBER)",
+      "replacement": "  if (number >= LAST_SLUG_NUMBER)",
+      "expected": "killed"
+    },
+    {
+      "id": "m172",
+      "labels": [
+        "mutate-r4.py: name: slug above removed",
+        "rev-r4-mutate.py: name SN > removed"
+      ],
+      "replaced": "  if (number > LAST_SLUG_NUMBER)",
+      "replacement": "  if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m173",
+      "labels": [
+        "mutate-r4.py: name: held/gap inverted",
+        "rev-r4-mutate.py: name SN has negated"
+      ],
+      "replaced": "if (SLUG_NUMBERS.has(number))",
+      "replacement": "if (!SLUG_NUMBERS.has(number))",
+      "expected": "killed"
+    },
+    {
+      "id": "m174",
+      "labels": [
+        "mutate-r4.py: name: held removed",
+        "rev-r4-mutate.py: name SN has removed"
+      ],
+      "replaced": "if (SLUG_NUMBERS.has(number))",
+      "replacement": "if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m175",
+      "labels": [
+        "mutate-r4.py: section: non-regular check removed"
+      ],
+      "replaced": "if (section.text === null) return",
+      "replacement": "if (false) return",
+      "expected": "killed"
+    },
+    {
+      "id": "m176",
+      "labels": [
+        "mutate-r4.py: section: name defect ignored"
+      ],
+      "replaced": "if (typeof name === 'string') return name;",
+      "replacement": "if (typeof name === 'string') return null;",
+      "expected": "killed"
+    },
+    {
+      "id": "m177",
+      "labels": [
+        "mutate-r4.py: section: heading presence removed",
+        "rev-r4-mutate.py: section heading null check removed"
+      ],
+      "replaced": "if (heading === null) return",
+      "replacement": "if (false) return",
+      "expected": "killed"
+    },
+    {
+      "id": "m178",
+      "labels": [
+        "mutate-r4.py: section: heading compared as numbers",
+        "rev-r4-mutate.py: section heading compare as Number"
+      ],
+      "replaced": "if (heading[1] !== name.number)",
+      "replacement": "if (Number(heading[1]) !== Number(name.number))",
+      "expected": "killed"
+    },
+    {
+      "id": "m179",
+      "labels": [
+        "mutate-r4.py: section: heading number check removed",
+        "rev-r4-mutate.py: section heading compare removed"
+      ],
+      "replaced": "if (heading[1] !== name.number)",
+      "replacement": "if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m180",
+      "labels": [
+        "mutate-r4.py: section: second-section check removed",
+        "rev-r4-mutate.py: section >1 removed"
+      ],
+      "replaced": "if (numbersOf(section.text).length > 1)",
+      "replacement": "if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m181",
+      "labels": [
+        "mutate-r4.py: section: > 1 -> >= 1",
+        "rev-r4-mutate.py: section >1 -> >=1"
+      ],
+      "replaced": "numbersOf(section.text).length > 1",
+      "replacement": "numbersOf(section.text).length >= 1",
+      "expected": "killed"
+    },
+    {
+      "id": "m182",
+      "labels": [
+        "mutate-r4.py: section: > 1 -> > 2",
+        "rev-r4-mutate.py: section >1 -> >2"
+      ],
+      "replaced": "numbersOf(section.text).length > 1",
+      "replacement": "numbersOf(section.text).length > 2",
+      "expected": "killed"
+    },
+    {
+      "id": "m183",
+      "labels": [
+        "mutate-r4.py: section: date check removed",
+        "rev-r4-mutate.py: section dated negation removed"
+      ],
+      "replaced": "if (!DATED.test(",
+      "replacement": "if (false && !DATED.test(",
+      "expected": "killed"
+    },
+    {
+      "id": "m184",
+      "labels": [
+        "mutate-r4.py: section: date on the whole text",
+        "rev-r4-mutate.py: section dated on whole text",
+        "brief item 4: DATED read on the whole text"
+      ],
+      "replaced": "DATED.test(title)",
+      "replacement": "DATED.test(section.text)",
+      "expected": "killed"
+    },
+    {
+      "id": "m185",
+      "labels": [
+        "mutate-r4.py: journal: closed defect ignored",
+        "rev-r4-mutate.py: closed check returned null"
+      ],
+      "replaced": "if (closed !== null) return closed;",
+      "replacement": "",
+      "expected": "killed"
+    },
+    {
+      "id": "m186",
+      "labels": [
+        "mutate-r4.py: journal: only the first section judged"
+      ],
+      "replaced": "    if (defect !== null) return defect;\n  }",
+      "replacement": "    return defect;\n  }",
+      "expected": "killed"
+    },
+    {
+      "id": "m187",
+      "labels": [
+        "mutate-r4.py: journal: sections not sorted"
+      ],
+      "replaced": "[...journal.sections].sort((a, b) => (a.name < b.name ? -1 : 1))",
+      "replacement": "journal.sections",
+      "expected": "killed"
+    },
+    {
+      "id": "m188",
+      "labels": [
+        "mutate-r4.py: journal: sorted in reverse"
+      ],
+      "replaced": "(a.name < b.name ? -1 : 1))) {",
+      "replacement": "(a.name > b.name ? -1 : 1))) {",
+      "expected": "killed"
+    },
+    {
+      "id": "m189",
+      "labels": [
+        "mutate-r4.py: journal: absence check removed",
+        "rev-r4-mutate.py: absent check removed"
+      ],
+      "replaced": "if (SLUG_NAMED.some((name) => !names.has(name)))",
+      "replacement": "if (false)",
+      "expected": "killed"
+    },
+    {
+      "id": "m190",
+      "labels": [
+        "mutate-r4.py: journal: absence some -> every",
+        "rev-r4-mutate.py: absent some -> every"
+      ],
+      "replaced": "if (SLUG_NAMED.some((name) => !names.has(name)))",
+      "replacement": "if (SLUG_NAMED.every((name) => !names.has(name)))",
+      "expected": "killed"
+    },
+    {
+      "id": "m191",
+      "labels": [
+        "mutate-r4.py: reader: every entry read as a file",
+        "rev-r4-mutate.py: isFile -> true"
+      ],
+      "replaced": "text: entry.isFile() ? readFileSync",
+      "replacement": "text: true ? readFileSync",
+      "expected": "killed"
+    },
+    {
+      "id": "m192",
+      "labels": [
+        "mutate-r4.py: reader: links followed"
+      ],
+      "replaced": "text: entry.isFile() ? readFileSync",
+      "replacement": "text: entry.isFile() || entry.isSymbolicLink() ? readFileSync",
+      "expected": "killed"
+    },
+    {
+      "id": "m193",
+      "labels": [
+        "rev-r4-mutate.py: SN [0-9]* -> [0-9]+"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]+)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m194",
+      "labels": [
+        "rev-r4-mutate.py: SN [a-z0-9]+ -> [a-z0-9]* (first)"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]*(?:-[a-z0-9]+)*\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m195",
+      "labels": [
+        "rev-r4-mutate.py: SN (?:-[a-z0-9]+)* -> (?:-[a-z0-9]*)*"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]*)*\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m196",
+      "labels": [
+        "rev-r4-mutate.py: SN group * -> ?"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)?\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m197",
+      "labels": [
+        "rev-r4-mutate.py: SN [a-z0-9] -> [a-zA-Z0-9] both"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*)-[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m198",
+      "labels": [
+        "rev-r4-mutate.py: SN [a-z0-9] -> \\w first"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*)-\\w+(?:-[a-z0-9]+)*\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m199",
+      "labels": [
+        "rev-r4-mutate.py: SN [a-z0-9] -> [^.] first"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*)-[^.]+(?:-[a-z0-9]+)*\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m200",
+      "labels": [
+        "rev-r4-mutate.py: SN group sep - -> [-_]",
+        "rev-r4-witness.mjs; brief item 5: SLUG_NAME: the hyphen between words widened to [-_]"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*)-[a-z0-9]+(?:[-_][a-z0-9]+)*\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m201",
+      "labels": [
+        "rev-r4-mutate.py: SN never"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/(?!)/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m202",
+      "labels": [
+        "rev-r4-mutate.py: SN always .*"
+      ],
+      "replaced": "/^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$/;",
+      "replacement": "/^([1-9][0-9]*).*$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m203",
+      "labels": [
+        "rev-r4-mutate.py: NN [0-9]* -> [0-9]?"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/;",
+      "replacement": "/^([1-9][0-9]?)\\.md$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m204",
+      "labels": [
+        "rev-r4-mutate.py: NN [0-9]* -> \\d*"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/;",
+      "replacement": "/^([1-9]\\d*)\\.md$/;",
+      "expected": "equivalent",
+      "equivalence": "In ECMAScript `\\d` is exactly the class [0-9], with or without the flags u or v, so the expression is the same."
+    },
+    {
+      "id": "m205",
+      "labels": [
+        "rev-r4-mutate.py: NN never"
+      ],
+      "replaced": "/^([1-9][0-9]*)\\.md$/;",
+      "replacement": "/(?!)/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m206",
+      "labels": [
+        "rev-r4-mutate.py: HD trailing space removed",
+        "rev-r4-witness.mjs; brief item 2: HEADING: the space after the dot removed"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm;",
+      "replacement": "/^## (\\d+)\\./gm;",
+      "expected": "killed"
+    },
+    {
+      "id": "m207",
+      "labels": [
+        "rev-r4-mutate.py: HD \\d -> .",
+        "rev-r4-witness.mjs; brief item 2: HEADING: \\d widened to ."
+      ],
+      "replaced": "/^## (\\d+)\\. /gm;",
+      "replacement": "/^## (.+)\\. /gm;",
+      "expected": "killed"
+    },
+    {
+      "id": "m208",
+      "labels": [
+        "rev-r4-mutate.py: HD ## -> #"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm;",
+      "replacement": "/^#(\\d+)\\. /gm;",
+      "expected": "killed"
+    },
+    {
+      "id": "m209",
+      "labels": [
+        "rev-r4-mutate.py: HD ## -> #+"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm;",
+      "replacement": "/^#+ (\\d+)\\. /gm;",
+      "expected": "killed"
+    },
+    {
+      "id": "m210",
+      "labels": [
+        "rev-r4-mutate.py: HD \\d+ -> \\d*"
+      ],
+      "replaced": "/^## (\\d+)\\. /gm;",
+      "replacement": "/^## (\\d*)\\. /gm;",
+      "expected": "killed"
+    },
+    {
+      "id": "m211",
+      "labels": [
+        "rev-r4-mutate.py: HC \\S -> ."
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/.exec",
+      "replacement": "/^## (\\d+)\\. ./.exec",
+      "expected": "killed"
+    },
+    {
+      "id": "m212",
+      "labels": [
+        "rev-r4-mutate.py: HC \\d+ -> \\d*"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/.exec",
+      "replacement": "/^## (\\d*)\\. \\S/.exec",
+      "expected": "killed"
+    },
+    {
+      "id": "m213",
+      "labels": [
+        "rev-r4-mutate.py: HC \\d -> .",
+        "rev-r4-witness.mjs; brief item 3: heading check: \\d widened to ."
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/.exec",
+      "replacement": "/^## (.+)\\. \\S/.exec",
+      "expected": "killed"
+    },
+    {
+      "id": "m214",
+      "labels": [
+        "rev-r4-mutate.py: HC ## -> #+",
+        "rev-r4-witness.mjs; brief item 3: heading check: ^## widened to ^#+ "
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/.exec",
+      "replacement": "/^#+ (\\d+)\\. \\S/.exec",
+      "expected": "killed"
+    },
+    {
+      "id": "m215",
+      "labels": [
+        "rev-r4-mutate.py: DT \\( removed"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/(?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m216",
+      "labels": [
+        "rev-r4-mutate.py: DT \\( -> ."
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/.(?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m217",
+      "labels": [
+        "rev-r4-mutate.py: DT \\) removed"
+      ],
+      "replaced": ") [0-9]{4}\\)$/;",
+      "replacement": ") [0-9]{4}$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m218",
+      "labels": [
+        "rev-r4-mutate.py: DT {4} -> {2,4}"
+      ],
+      "replaced": ") [0-9]{4}\\)$/;",
+      "replacement": ") [0-9]{2,4}\\)$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m219",
+      "labels": [
+        "rev-r4-mutate.py: DT [0-9]{4} -> \\w{4}"
+      ],
+      "replaced": ") [0-9]{4}\\)$/;",
+      "replacement": ") \\w{4}\\)$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m220",
+      "labels": [
+        "rev-r4-mutate.py: DT 1er -> 1e?r?",
+        "rev-r4-witness.mjs; brief item 4: DATED: 1er widened to 1er?"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er?|[1-9]|[12][0-9]|3[01]) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m221",
+      "labels": [
+        "rev-r4-mutate.py: DT [12][0-9] -> [1-9][0-9]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er|[1-9]|[1-9][0-9]|3[01]) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m222",
+      "labels": [
+        "rev-r4-mutate.py: DT [12][0-9] -> 1[0-9]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er|[1-9]|1[0-9]|3[01]) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m223",
+      "labels": [
+        "rev-r4-mutate.py: DT [12][0-9] -> 2[0-9]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er|[1-9]|2[0-9]|3[01]) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m224",
+      "labels": [
+        "rev-r4-mutate.py: DT 3[01] -> 3[0-9]"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[0-9]) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m225",
+      "labels": [
+        "rev-r4-mutate.py: DT 3[01] -> 30"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|30) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m226",
+      "labels": [
+        "rev-r4-mutate.py: DT 3[01] -> 31"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|31) (?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m227",
+      "labels": [
+        "rev-r4-mutate.py: DT space after day -> \\s*",
+        "rev-r4-witness.mjs; brief item 4: DATED: the space after the day widened to \\s*"
+      ],
+      "replaced": "/\\((?:1er|[1-9]|[12][0-9]|3[01]) (?:",
+      "replacement": "/\\((?:1er|[1-9]|[12][0-9]|3[01])\\s*(?:",
+      "expected": "killed"
+    },
+    {
+      "id": "m228",
+      "labels": [
+        "rev-r4-mutate.py: DT space before year -> \\s*",
+        "rev-r4-witness.mjs; brief item 4: DATED: the space before the year widened to \\s*"
+      ],
+      "replaced": ") [0-9]{4}\\)$/;",
+      "replacement": ")\\s*[0-9]{4}\\)$/;",
+      "expected": "killed"
+    },
+    {
+      "id": "m229",
+      "labels": [
+        "rev-r4-mutate.py: DT month -> \\S+"
+      ],
+      "replaced": "janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre",
+      "replacement": "\\S+",
+      "expected": "killed"
+    },
+    {
+      "id": "m230",
+      "labels": [
+        "rev-r4-mutate.py: TITLE check removed"
+      ],
+      "replaced": "if (!text.startsWith(`${TITLE}\\n`)) return 'it does not start with its title';",
+      "replacement": "",
+      "expected": "killed"
+    },
+    {
+      "id": "m231",
+      "labels": [
+        "rev-r4-mutate.py: closed no-section check removed"
+      ],
+      "replaced": "if (numbers.length === 0) return 'it has no numbered section';",
+      "replacement": "",
+      "expected": "killed"
+    },
+    {
+      "id": "m232",
+      "labels": [
+        "rev-r4-mutate.py: closed === closedAt -> <="
+      ],
+      "replaced": "numbers.length === closedAt",
+      "replacement": "numbers.length <= closedAt",
+      "expected": "killed"
+    },
+    {
+      "id": "m233",
+      "labels": [
+        "rev-r4-mutate.py: closed === closedAt -> true"
+      ],
+      "replaced": "numbers.length === closedAt",
+      "replacement": "true",
+      "expected": "killed"
+    },
+    {
+      "id": "m234",
+      "labels": [
+        "rev-r4-mutate.py: name NN number as Number"
+      ],
+      "replaced": "return { number: numbered[1] };",
+      "replacement": "return { number: String(Number(numbered[1])) };",
+      "expected": "killed"
+    },
+    {
+      "id": "m235",
+      "labels": [
+        "rev-r4-mutate.py: LAST -1"
+      ],
+      "replaced": "Math.max(...SLUG_NUMBERS)",
+      "replacement": "Math.max(...SLUG_NUMBERS) - 1",
+      "expected": "killed"
+    },
+    {
+      "id": "m236",
+      "labels": [
+        "rev-r4-mutate.py: LAST +1"
+      ],
+      "replaced": "Math.max(...SLUG_NUMBERS)",
+      "replacement": "Math.max(...SLUG_NUMBERS) + 1",
+      "expected": "killed"
+    },
+    {
+      "id": "m237",
+      "labels": [
+        "rev-r4-mutate.py: list add 159"
+      ],
+      "replaced": "  '167-relance-et-ordre-des-empreintes.md',\n",
+      "replacement": "  '167-relance-et-ordre-des-empreintes.md',\n  '159-une-section-du-trou.md',\n",
+      "expected": "killed"
+    },
+    {
+      "id": "m238",
+      "labels": [
+        "rev-r4-mutate.py: list add 170-az09"
+      ],
+      "replaced": "  '167-relance-et-ordre-des-empreintes.md',\n",
+      "replacement": "  '167-relance-et-ordre-des-empreintes.md',\n  '170-az09.md',\n",
+      "expected": "killed"
+    },
+    {
+      "id": "m239",
+      "labels": [
+        "rev-r4-mutate.py: section null check removed"
+      ],
+      "replaced": "if (section.text === null) return `an entry of ${DIRECTORY} is not a regular file`;",
+      "replacement": "if (section.text === null) return null;",
+      "expected": "killed"
+    },
+    {
+      "id": "m240",
+      "labels": [
+        "rev-r4-mutate.py: section dated on whole text m",
+        "rev-r4-witness.mjs; brief item 4: DATED read on the whole text, multiline"
+      ],
+      "replaced": "DATED.test(title)",
+      "replacement": "new RegExp(DATED.source, \"m\").test(section.text)",
+      "expected": "killed"
+    },
+    {
+      "id": "m241",
+      "labels": [
+        "rev-r4-mutate.py: sort removed"
+      ],
+      "replaced": "[...journal.sections].sort((a, b) => (a.name < b.name ? -1 : 1))",
+      "replacement": "[...journal.sections]",
+      "expected": "killed"
+    },
+    {
+      "id": "m242",
+      "labels": [
+        "rev-r4-mutate.py: sort reversed"
+      ],
+      "replaced": "[...journal.sections].sort((a, b) => (a.name < b.name ? -1 : 1))",
+      "replacement": "[...journal.sections].sort((a, b) => (a.name < b.name ? 1 : -1))",
+      "expected": "killed"
+    },
+    {
+      "id": "m243",
+      "labels": [
+        "rev-r4-mutate.py: sort localeCompare"
+      ],
+      "replaced": "[...journal.sections].sort((a, b) => (a.name < b.name ? -1 : 1))",
+      "replacement": "[...journal.sections].sort((a, b) => a.name.localeCompare(b.name))",
+      "expected": "killed"
+    },
+    {
+      "id": "m244",
+      "labels": [
+        "rev-r4-mutate.py: isFile -> !isDirectory"
+      ],
+      "replaced": "entry.isFile() ?",
+      "replacement": "!entry.isDirectory() ?",
+      "expected": "killed"
+    },
+    {
+      "id": "m245",
+      "labels": [
+        "rev-r4-mutate.py: section defect loop stops early"
+      ],
+      "replaced": "if (defect !== null) return defect;",
+      "replacement": "if (defect !== null) return defect; else break;",
+      "expected": "killed"
+    },
+    {
+      "id": "m246",
+      "labels": [
+        "brief of round 6, item 1: heading check: the space after the dot removed"
+      ],
+      "replaced": "/^## (\\d+)\\. \\S/",
+      "replacement": "/^## (\\d+)\\.\\S/",
+      "expected": "killed"
+    },
+    {
+      "id": "m247",
+      "labels": [
+        "brief of round 6, item 2: the title read up to the index of a line break, as before the fix"
+      ],
+      "replaced": "const [title = ''] = section.text.split('\\n', 1);",
+      "replacement": "const title = section.text.slice(0, section.text.indexOf('\\n'));",
+      "expected": "killed"
+    }
+  ]
+}
