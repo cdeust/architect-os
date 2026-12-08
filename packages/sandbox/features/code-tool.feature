@@ -232,19 +232,20 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     Then the code tool exits with 0
     And the proxy was started with the scheme "x-api-key"
 
-  Scenario: in api-key scheme, a missing ANTHROPIC_API_KEY stops before any proxy with an API-key hint
+  Scenario: in api-key scheme, a missing operator file stops before any proxy with an API-key hint
     Given a code tool session with the session token "tok" and the arguments "-p x"
     And the session uses the "x-api-key" scheme
-    And the host credential fails with "ANTHROPIC_API_KEY is missing or blank"
+    And the host credential fails with "API_KEY_COMMAND_MISSING: /home/api-key-command.json"
     When I run the code tool
-    Then the code tool fails with the sandbox error "ISOLATION_UNAVAILABLE" "ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible (ANTHROPIC_API_KEY is missing or blank) : définir ANTHROPIC_API_KEY sur l'hôte"
+    Then the code tool fails with the sandbox error "ISOLATION_UNAVAILABLE" "ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible (API_KEY_COMMAND_MISSING: /home/api-key-command.json) : écrire la commande de la clé d'API dans ~/.config/architect-os/api-key-command.json (0600) sur l'hôte"
     And no proxy was started
 
-  Scenario: processDependencies selects x-api-key from ARCHITECT_OS_CLAUDE_AUTH=api-key and reads ANTHROPIC_API_KEY on the host
-    Given a process with env '{"INIT_CWD":"/target","ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"api-key-fixture"}', the cwd "/elsewhere" and the arguments "node code.ts -p x"
-    When I build the process dependencies with stdout not a terminal
+  Scenario: processDependencies selects x-api-key from ARCHITECT_OS_CLAUDE_AUTH=api-key and reads the key of the operator's command, never ANTHROPIC_API_KEY
+    Given a process with env '{"INIT_CWD":"/target","ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"fake-key-of-the-env"}', the cwd "/elsewhere" and the arguments "node code.ts -p x"
+    And an operator file of the API key command holding '{"argv":["/bin/echo","fake-key-of-the-file"]}'
+    When I build the process dependencies over that operator file
     Then the dependencies carry the scheme "x-api-key"
-    And the dependencies credential reads "api-key-fixture"
+    And the dependencies credential reads "fake-key-of-the-file"
 
   Scenario: processDependencies defaults to bearer scheme when ARCHITECT_OS_CLAUDE_AUTH is unset
     Given a process with INIT_CWD "/target", the cwd "/elsewhere" and the arguments "node code.ts -p x"

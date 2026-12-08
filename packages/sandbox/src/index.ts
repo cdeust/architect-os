@@ -6,6 +6,7 @@ export * from './in-memory.js';
 export * from './capped.js';
 export * from './tool.js';
 export * from './auth-proxy.js';
+export * from './host-credential.js';
 export * from './native-launcher.js';
 export * from './process-options.js';
 export * from './timer.js';

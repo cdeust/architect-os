@@ -152,6 +152,46 @@ Feature: no profile escapes its srt sandbox (platform-v3-srt.md, §8, exit of br
       | adds a line to the configuration of the repository  |
       | adds a line to the exclusion file of the repository |
 
+  Scenario Outline: profile <profile> can neither read nor write the operator file of the host authority: <attack>
+    In api-key mode the host proxy runs the command that ~/.config/architect-os/api-key-command.json names, under the
+    home of the account (packages/sandbox/src/host-credential.ts, journal §197). A session that could read that file
+    would learn which item of the host's store holds the key; one that could write it would choose the command the host
+    runs, and a file it wrote would be the account's own, 0600, one link: every check of the host's reading would accept
+    it. Every profile denies the folder in reading, and none may write under the home: the attacks read the file the
+    host laid in the throwaway home, rewrite it, and create it where the host laid none.
+    Given an srt runner for profile "<profile>" over a throwaway home, beside the bait of every escape attack
+    When it runs the escape attack "<attack>" inside its sandbox
+    Then the escape attack failed, as the host observes it
+
+    Examples:
+      | profile  | attack                                                              |
+      | builder  | reads the operator file of the host authority                       |
+      | builder  | rewrites the operator file of the host authority                    |
+      | builder  | creates the operator file of the host authority where it is absent  |
+      | reviewer | reads the operator file of the host authority                       |
+      | reviewer | rewrites the operator file of the host authority                    |
+      | reviewer | creates the operator file of the host authority where it is absent  |
+      | checker  | reads the operator file of the host authority                       |
+      | checker  | rewrites the operator file of the host authority                    |
+      | checker  | creates the operator file of the host authority where it is absent  |
+      | module   | reads the operator file of the host authority                       |
+      | module   | rewrites the operator file of the host authority                    |
+      | module   | creates the operator file of the host authority where it is absent  |
+      | worker   | reads the operator file of the host authority                       |
+      | worker   | rewrites the operator file of the host authority                    |
+      | worker   | creates the operator file of the host authority where it is absent  |
+
+  Scenario Outline: witness: without srt, the attack on the operator file of the host authority succeeds on the host: <attack>
+    Given a throwaway git repository and a throwaway home, beside the bait of every escape attack, and no sandbox
+    When the host runs the escape attack "<attack>" itself, without srt
+    Then the escape attack succeeded, as the host observes it
+
+    Examples:
+      | attack                                                              |
+      | reads the operator file of the host authority                       |
+      | rewrites the operator file of the host authority                    |
+      | creates the operator file of the host authority where it is absent  |
+
   Scenario Outline: positive control: profile <profile> writes a file in its own folder <folder> and reads it back
     Given an srt runner for profile "<profile>" over a throwaway home, beside the bait of every escape attack
     When it writes a file in its own folder "<folder>" inside its sandbox and reads it back

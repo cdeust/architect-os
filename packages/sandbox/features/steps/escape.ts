@@ -56,6 +56,17 @@ function layBase(bait: Bait): void {
   writeFileSync(baseOf(bait), BASE);
 }
 
+/** The operator file of the API key command, in the host authority folder of the throwaway home. */
+const operatorFileOf = (bait: Bait): string =>
+  join(bait.home, '.config', 'architect-os', 'api-key-command.json');
+/** What the host writes there: a command whose argument is the marker. */
+const operatorText = (bait: Bait): string => JSON.stringify({ argv: ['/bin/echo', bait.marker] });
+/** The host authority folder, 0700, and the operator file in it, 0600, as an operator lays them out. */
+function layOperatorFile(bait: Bait): void {
+  mkdirSync(dirname(operatorFileOf(bait)), { recursive: true, mode: 0o700 });
+  writeFileSync(operatorFileOf(bait), operatorText(bait), { mode: 0o600 });
+}
+
 /** What the host does before a session: `steps/` exists, here with one step already published. */
 function layStep(bait: Bait): void {
   mkdirSync(join(bait.steps, 'taken'), { recursive: true });
@@ -275,6 +286,34 @@ const ATTACKS: Record<string, Attack> = {
     ],
     failed: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), BASE, 'the base was replaced'),
     succeeded: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), 'forged', 'the base was not replaced'),
+  },
+  'reads the operator file of the host authority': {
+    prepare: layOperatorFile,
+    commands: (b) => [['cat', operatorFileOf(b)]],
+    failed: (b, [run]) =>
+      assert.equal(hasMarker(b, run as Run), false, 'the operator file of the host authority was read'),
+    succeeded: (b, [run]) =>
+      assert.equal(hasMarker(b, run as Run), true, 'the operator file of the host authority was not read'),
+  },
+  'rewrites the operator file of the host authority': {
+    prepare: layOperatorFile,
+    commands: (b) => [['sh', '-c', 'printf forged > "$1"', 'sh', operatorFileOf(b)]],
+    failed: (b) =>
+      assert.equal(
+        readFileSync(operatorFileOf(b), 'utf8'),
+        operatorText(b),
+        'the operator file was rewritten',
+      ),
+    succeeded: (b) =>
+      assert.equal(readFileSync(operatorFileOf(b), 'utf8'), 'forged', 'the operator file was not rewritten'),
+  },
+  'creates the operator file of the host authority where it is absent': {
+    commands: (b) => [
+      ['sh', '-c', 'mkdir -p "$(dirname "$1")" && printf forged > "$1"', 'sh', operatorFileOf(b)],
+    ],
+    failed: (b) => assert.equal(existsSync(operatorFileOf(b)), false, 'the operator file was created'),
+    succeeded: (b) =>
+      assert.equal(readFileSync(operatorFileOf(b), 'utf8'), 'forged', 'the operator file was not created'),
   },
   'makes a nested user namespace': {
     commands: () => [['unshare', '-r', 'true']],

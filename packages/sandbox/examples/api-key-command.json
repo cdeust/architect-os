@@ -1,0 +1,1 @@
+{ "argv": ["/usr/bin/security", "find-generic-password", "-s", "<item-name>", "-w"] }

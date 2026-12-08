@@ -2,14 +2,8 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  apiKeyCredential,
-  commandCredential,
-  hostCredential,
-  usageOf,
-  type Credential,
-  type CredentialSource,
-} from '../../src/auth-proxy.js';
+import { hostCredential } from '../../src/host-credential.js';
+import { commandCredential, usageOf, type Credential, type CredentialSource } from '../../src/auth-proxy.js';
 import { Given, Then, When, assertMatches, messageMatches, stored, type SandboxWorld } from './helpers.js';
 
 When('I read the usage of an {string} body {string}', function (contentType: string, body: string) {
@@ -52,6 +46,7 @@ Given(
       `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(counter)}, 'x');` +
         `console.log(JSON.stringify({ claudeAiOauth: { accessToken: ${JSON.stringify(token)}, expiresAt: Date.now() + 3600e3 } }));`,
     );
+    this.state['argv'] = argv;
     this.state['source'] = commandCredential(argv);
   },
 );
@@ -184,10 +179,6 @@ Then('the readings give the access tokens {string}', function (tokens: string) {
     stored<Credential[]>(this, 'readings').map((reading) => reading.accessToken),
     JSON.parse(tokens),
   );
-});
-
-Given('an API key credential from the host env {string}', function (json: string) {
-  this.state['source'] = apiKeyCredential(JSON.parse(json) as Record<string, string | undefined>);
 });
 
 When('I select the host credential with env {string}', function (json: string) {
