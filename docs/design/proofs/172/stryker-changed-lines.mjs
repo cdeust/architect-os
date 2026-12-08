@@ -1,6 +1,6 @@
 // The Stryker run of journal §172: the configuration of the gate (stryker.config.mjs), with the features that play the
 // changed production lines of the change. Its `mutate` is given on the command line by replay.sh (`--mutate`, which
-// overrides the configuration): the lines the anchor of the proofs adds since e0d96bef in the eight production files of
+// overrides the configuration): the lines the anchor of the proofs adds since e0d96bef in the nine production files of
 // the change (`git diff -U0`). Run it as `sh docs/design/proofs/172/replay.sh mutation`.
 import base from '../../../../stryker.config.mjs';
 
@@ -16,6 +16,7 @@ export default {
       'packages/sandbox/features/plan-approval-authority.feature',
       'packages/sandbox/features/step-admission-issuer.feature',
       'packages/sandbox/features/step-admission-next.feature',
+      'packages/sandbox/features/step-admission.feature',
       'features/integration/plan-approval-authority.feature',
       'features/integration/define-plan-step.feature',
       'features/integration/specimen-provenance.feature',

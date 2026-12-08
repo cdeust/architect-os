@@ -23,7 +23,7 @@
 #                 0401b099 held it). The scenarios of a case variant are red only where the file system of the
 #                 worktree folds case (APFS by default); on one that keeps case they are expected green, and the
 #                 script says which it found.
-#   mutation      Stryker on the production lines the anchor adds since e0d96bef in the eight files of the change
+#   mutation      Stryker on the production lines the anchor adds since e0d96bef in the nine files of the change
 #                 (stryker-changed-lines.mjs), in a detached worktree at the anchor, built first; it must report
 #                 0 survivor and 0 mutant without coverage.
 #
@@ -31,7 +31,7 @@
 # made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
 # issuer sources of a9c2faef, 788b8acb and 0401b099 (with packages/sandbox/src/step-admission.ts, the reader of a
 # receipt, as each held it) are carried by their patches, which apply to the anchor.
-# The ranges hold while no other change to those eight files lands between e0d96bef and the anchor (journal §172,
+# The ranges hold while no other change to those nine files lands between e0d96bef and the anchor (journal §172,
 # proof 6, says so).
 #
 # A detached worktree is made under <main checkout>/.claude/worktrees/ and removed at the end, whatever the outcome;
@@ -180,9 +180,10 @@ EOF
     ;;
   mutation)
     detached "$anchor" mutation
-    # Every line the anchor adds since e0d96bef in the eight production files of the change, as Stryker ranges.
+    # Every line the anchor adds since e0d96bef in the nine production files of the change, as Stryker ranges.
     mutate=$(git -C "$worktree" diff -U0 --no-color --no-ext-diff e0d96bef "$anchor" -- \
-      packages/contracts/src/plan.ts packages/sandbox/src/step-admission-issuer.ts plugins/architect-os/lib/deliver.mjs \
+      packages/contracts/src/plan.ts packages/sandbox/src/step-admission-issuer.ts packages/sandbox/src/step-admission.ts \
+      plugins/architect-os/lib/deliver.mjs \
       tools/plan/src/application/admit.ts tools/plan/src/application/summary.ts \
       tools/plan/src/infrastructure/admission.ts tools/plan/src/infrastructure/decision.ts tools/plan/src/main.ts | awk '
       /^\+\+\+ b\// { file = substr($0, 7) }
