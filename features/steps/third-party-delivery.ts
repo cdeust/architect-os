@@ -20,6 +20,11 @@ import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { Then, When } from '@cucumber/cucumber';
 import { ClaudeBuilder } from '../../packages/sandbox/src/builder.js';
+import {
+  preflightStepPolicy,
+  productionAdmissionHost,
+} from '../../packages/sandbox/src/step-admission-issuer.js';
+import { runFeatureRequest } from '../../tools/plan/src/feature-request.js';
 import { InMemoryStepStore } from '../../packages/sandbox/src/step-store.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
 import { runDeliver } from '../../tools/deliver/src/main.js';
@@ -305,10 +310,9 @@ When(
   },
 );
 
-When('the operator admits the materialized Plan for the third-party target', function (this: ArchitectWorld) {
-  const s = e2e(this);
+function commitLauncherFixture(root: string): string {
   // Build a committed launcher checkout with identical sandbox/lock bytes so admission succeeds inside Stryker sandboxes.
-  const launcher = join(s.root, 'launcher');
+  const launcher = join(root, 'launcher');
   const sourceSandbox = join(REPO_ROOT, 'packages', 'sandbox');
   const launcherSandbox = join(launcher, 'packages', 'sandbox');
   mkdirSync(launcherSandbox, { recursive: true });
@@ -320,7 +324,12 @@ When('the operator admits the materialized Plan for the third-party target', fun
   gitClean(launcher, ['init', '--quiet']);
   gitClean(launcher, ['add', '-A']);
   gitClean(launcher, ['commit', '--quiet', '-m', 'launcher']);
-  s.launcher = realpathSync(launcher);
+  return realpathSync(launcher);
+}
+
+When('the operator admits the materialized Plan for the third-party target', function (this: ArchitectWorld) {
+  const s = e2e(this);
+  s.launcher = commitLauncherFixture(s.root);
   const issuers = launcherIssuers(join(s.launcher, 'packages', 'sandbox'));
 
   let proofStdout = '';
@@ -689,5 +698,165 @@ Then(
     assert.ok(body.includes('- `steps/delivery/brief.md`'), body);
     assert.ok(body.includes('- `steps/delivery/record.json`'), body);
     assert.ok(body.includes('- `steps/delivery/step.json`'), body);
+  },
+);
+
+When(
+  'the operator preflights packaged delivery routes on a committed launcher fixture with real held evidence',
+  async function (this: ArchitectWorld) {
+    const root = makeTemp(this, 'aos-plugin-proof-');
+    const launcher = commitLauncherFixture(root);
+    const host = productionAdmissionHost(join(launcher, 'packages', 'sandbox'));
+    const actor = { account: 'fixture', billing: 'subscription', quota: 12 };
+    const descriptor = JSON.stringify({
+      input: {
+        bundle_sha256: 'a'.repeat(64),
+        feature_description: 'Render a heading',
+        plan_step: 'check-heading',
+        session_limit_seconds: 30,
+        verdict_cap: 10,
+        drafter: actor,
+        reviewer: actor,
+      },
+      buildLimit: 120,
+      reviewLimit: 90,
+    });
+    const run = (mode: string) => {
+      const request = join(root, `${mode}-request.json`);
+      const policy = join(root, `${mode}-policy.json`);
+      let stdout = '';
+      let stderr = '';
+      const code = runFeatureRequest(
+        {
+          argv: ['node', 'plan', 'feature-request', mode, request, policy, '', descriptor],
+          stdout: { write: (text) => (stdout += text) },
+          stderr: { write: (text) => (stderr += text) },
+        },
+        (step) => preflightStepPolicy(step, host),
+      );
+      return { code, stdout, stderr, request, policy };
+    };
+    const normal = run('normal');
+    assert.equal(normal.code, 0, normal.stderr);
+    const policy = JSON.parse(readFileSync(normal.policy, 'utf8'));
+    assert.equal(policy.step.build.model, 'claude-sonnet-5-5');
+    assert.equal(policy.step.reviews[0].model, 'claude-opus-5-5');
+    assert.equal(policy.step.reviews[0].name, 'acceptance');
+    assert.equal(Object.hasOwn(policy.step.reviews[0], 'dimension'), false);
+    assert.throws(
+      () =>
+        preflightStepPolicy(
+          { ...policy.step, reviews: [{ ...policy.step.reviews[0], name: 'correctness' }] },
+          host,
+        ),
+      /ADMIT_STEP_REFUSED/u,
+    );
+    const definePath = join(root, 'define.json');
+    const reviewedPath = join(root, 'reviewed.json');
+    const decisionPath = join(root, 'decision.json');
+    const folder = join(root, 'check-heading');
+    const worktreeParent = join(root, 'source');
+    const worktree = join(worktreeParent, '.claude', 'worktrees', 'check-heading');
+    const target = join(root, 'target.json');
+    const define = JSON.stringify({
+      handoff: {
+        version: 1,
+        run_id: 'run_route_fixture',
+        requirements: [{ id: 'FR-001', text: 'Render a heading.' }],
+        acceptance: [{ id: 'AC-001', text: 'A readable heading is present.', requirement_ids: ['FR-001'] }],
+      },
+    });
+    const proposal = {
+      step: 'check-heading',
+      objective: 'Render a heading for the reader.',
+      verification: 'Read the heading.',
+      acceptance_ids: ['AC-001'],
+    };
+    const proofBinding = {
+      version: 1,
+      run_id: 'run_route_fixture',
+      define_sha256: sha256Text(define),
+      proposal_sha256: sha256Text(JSON.stringify(proposal) + '\n'),
+    };
+    const plan_sha256 = sha256Text(JSON.stringify(proofBinding) + '\n');
+    const request = JSON.parse(readFileSync(normal.request, 'utf8'));
+    const actors = { drafter: request.drafter.route, reviewer: request.reviewer.route };
+    const clear = { status: 'clear', citations: [] };
+    writeFileSync(definePath, define);
+    writeFileSync(
+      reviewedPath,
+      JSON.stringify({
+        reviewed_plan: {
+          ...proofBinding,
+          proposal,
+          plan_sha256,
+          ...actors,
+          verdict: { plan_sha256, status: 'clear', findings: [] },
+        },
+        define_review: {
+          version: 1,
+          define_sha256: proofBinding.define_sha256,
+          input_sha256: sha256Text('fixture only'),
+          ...actors,
+          axes: { scope_creep: clear, missing_edge_case: clear },
+        },
+      }),
+    );
+    const plan = [definePath, reviewedPath, normal.policy];
+    const approved = await callPlan(['approve', ...plan, decisionPath], () => 'approve');
+    assert.equal(approved.code, 0, approved.stderr);
+    assert.equal(JSON.parse(readFileSync(decisionPath, 'utf8')).document_sha256, sha256Text(approved.stdout));
+    const materialized = await callPlan(['materialize', ...plan, decisionPath, folder]);
+    assert.equal(materialized.code, 0, materialized.stderr);
+    mkdirSync(worktreeParent);
+    gitClean(worktreeParent, ['init', '--quiet', '--initial-branch=main']);
+    gitClean(worktreeParent, ['commit', '--quiet', '--allow-empty', '-m', 'Initial fixture']);
+    gitClean(worktreeParent, ['worktree', 'add', '--quiet', '-b', 'step/check-heading', worktree, 'main']);
+    writeFileSync(
+      target,
+      JSON.stringify({
+        description: 'Offline heading fixture',
+        repository: TARGET_REPO,
+        destination: 'main',
+        remote: 'origin',
+        workPrefix: 'aos/',
+        trialPrefix: 'aos-trial-',
+        pullRequestTitle: 'Step ${name}',
+        requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
+        appendOnly: [],
+      }),
+    );
+    let proof = '';
+    let refusal = '';
+    assert.equal(
+      runAdmit(
+        {
+          argv: ['node', 'admit', 'proof', ...plan, decisionPath, folder, worktree, target],
+          stdout: { write: (s: string) => (proof += s) },
+          stderr: { write: (s: string) => (refusal += s) },
+        },
+        launcherIssuers(join(launcher, 'packages', 'sandbox')),
+      ),
+      0,
+      refusal,
+    );
+    assert.deepEqual(
+      JSON.parse(proof).map((w: { role: string; model: { model: string }; rubric_sha256?: string }) => [
+        w.role,
+        w.model.model,
+        w.rubric_sha256,
+      ]),
+      [
+        ['build', 'claude-sonnet-5-5', undefined],
+        ['review:acceptance', 'claude-opus-5-5', undefined],
+      ],
+    );
+    const fast = run('fast');
+    assert.equal(fast.code, 2);
+    assert.match(fast.stderr, /ADMIT_SPECIMENS_NOT_HELD/u);
+    assert.equal(fast.stdout, '');
+    assert.equal(existsSync(fast.request), false);
+    assert.equal(existsSync(fast.policy), false);
+    assert.deepEqual(gitClean(launcher, ['status', '--porcelain']), '');
   },
 );

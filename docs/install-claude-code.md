@@ -24,14 +24,20 @@ This is a repository-hosted marketplace. It is not the Anthropic directory and i
 
 Use `/architect-os:plan-preview` after [Define](define.md) to prepare a local [Plan preview](plan.md#prepare-and-approve-one-step-input-bundle) with your chosen inputs and policy. It stops before approval. The operator still reviews the exact preview, supplies the decision and uses the existing admission and Step process.
 
-Use `/architect-os:deliver-feature` to drive the end-to-end feature delivery workflow through `architect-os-deliver` while hiding internal host plumbing (`plan:spec`, `plan prepare`/`materialize`, `admit proof`, `admit`, `admit next`, `step`, `step:next`, `deliver`, `specimens.json`, `decision.json`, `ARCHITECT_OS_STEP_EVIDENCE`). The operator only answers plain-language clarifying questions, approves or rejects the human-readable Markdown Plan summary, and reviews the final audited pull request; review refusals are automatically retried behind the scenes within the host pass limit. The plugin does not contain or request a broker key or gateway token.
+## Deliver a feature
+
+Run `/architect-os:deliver-feature` in Claude Code and describe the change. Use the launcher and a Spec bundle whose digest you have pinned. The skill uses structured choices through `AskUserQuestion` when available; the host still verifies the answer against the pending question. A clarification is not an approval.
+
+The request and policy go in two new files in the same existing private host directory (mode `0700`), outside the target checkout. Before publishing either file, the host validates the preset and checks that the selected Step routes have committed prompt evidence. The normal preset selects Sonnet 5.5 and an independent Opus 5.5 review of the acceptance criteria, without a dimension-specific rubric. Fast requests currently stop with `ADMIT_SPECIMENS_NOT_HELD`: the default Haiku 5.5 build route has no committed build specimen. The host does not silently choose another route. This early check does not issue an admission receipt.
+
+Read the Markdown Plan. Approve only the exact displayed Plan in your own terminal and type `approve` followed by Enter. A chat answer or piped input does not approve it. The host binds the decision to the displayed document and its execution manifest, then performs admission before Step. A refused Step can resume only through the host's admission process, up to its pass limit. Review the audited pull request when one is delivered. The Step summary reports elapsed time for the passes and leaves total Step cost unknown if any pass lacks a cost; it does not report a cost or duration for the whole workflow. The plugin does not contain or request a broker key or gateway token.
 
 ## Maintainer smoke test
 
-With the host installed and an admitted runtime already configured, run the smoke test from the marketplace checkout. It uses a fresh Claude Code profile, installs the real marketplace package, checks that both skills are discoverable and runs the packaged executable against the selected host from an unrelated directory.
+With the host installed and an admitted runtime already configured, run the smoke test from the marketplace checkout. It uses a fresh Claude Code profile, installs the real marketplace package, checks that all three skills are discoverable and runs the packaged executables against the selected host from an unrelated directory.
 
 ```sh
 sh scripts/test-claude-marketplace /absolute/path/to/trusted/architect-os
 ```
 
-This verifies installation and the deterministic host entry point without using model quota. It does not exercise a prompt in a signed-in Claude session. To test that interaction separately, invoke the two skills using your own Claude subscription and check the host's actual output. To remove the package, run `claude plugin uninstall architect-os@architect-os`.
+This verifies installation and the deterministic host entry point without using model quota. It does not exercise a prompt in a signed-in Claude session. To test that interaction separately, invoke the relevant skill using your own Claude subscription and check the host's actual output. To remove the package, run `claude plugin uninstall architect-os@architect-os`.

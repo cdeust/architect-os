@@ -6,6 +6,7 @@ import {
   issueNextStepAdmission,
   issueSpecimenAdmission,
   issueStepAdmission,
+  preflightStepPolicy,
   productionAdmissionHost,
   proveStepSpecimens,
   type AdmissionRequest,
@@ -66,3 +67,6 @@ export function launcherIssuers(root?: string): AdmissionIssuers {
 
 /** Les émetteurs de production sur le lanceur de ce checkout, tels que la composition les reçoit. */
 export const productionIssuers: AdmissionIssuers = launcherIssuers();
+
+// Le même contrôle de preuves, sans création ni émission de reçu.
+export { preflightStepPolicy };

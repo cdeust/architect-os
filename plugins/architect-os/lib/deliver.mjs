@@ -3,7 +3,6 @@ import {
   accessSync,
   constants,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -15,24 +14,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const MODEL_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
-const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
-const VALID_PRD_CONTEXTS = new Set([
-  'proposal',
-  'feature',
-  'bug',
-  'incident',
-  'poc',
-  'mvp',
-  'release',
-  'cicd',
-]);
-const VALID_REQUEST_SIZES = new Set(['tiny', 'standard']);
-
-// Host step:next allows at most 3 passes (pass 1 + 2 relaunches). This defensive bound mirrors the host limit.
-const MAX_HOST_PASSES = 3;
-
 function fail(message, code = 2) {
   process.stderr.write(`architect-os-deliver: ${message}\n`);
   return code;
@@ -103,69 +85,6 @@ function verifyLauncher(launcherArg) {
   return { launcherDir: launcherReal, aosPath };
 }
 
-function validateModelPreset(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error('MODEL_PRESET_INVALID');
-  }
-  if (raw.version !== 1) throw new Error('MODEL_PRESET_INVALID');
-  const planning = raw.planning;
-  const execution = raw.execution;
-  if (!planning || typeof planning !== 'object' || !execution || typeof execution !== 'object') {
-    throw new Error('MODEL_PRESET_INVALID');
-  }
-  const checkPlanningRole = (role) => {
-    if (
-      !role ||
-      typeof role !== 'object' ||
-      role.provider !== 'anthropic' ||
-      typeof role.model !== 'string' ||
-      !MODEL_NAME_RE.test(role.model)
-    ) {
-      throw new Error('MODEL_PRESET_INVALID');
-    }
-    return { provider: 'anthropic', model: role.model };
-  };
-  const checkExecutionRole = (role) => {
-    if (
-      !role ||
-      typeof role !== 'object' ||
-      role.provider !== 'anthropic' ||
-      typeof role.model !== 'string' ||
-      !MODEL_NAME_RE.test(role.model) ||
-      typeof role.effort !== 'string' ||
-      !VALID_EFFORTS.has(role.effort)
-    ) {
-      throw new Error('MODEL_PRESET_INVALID');
-    }
-    return { provider: 'anthropic', model: role.model, effort: role.effort };
-  };
-  const drafter = checkPlanningRole(planning.drafter);
-  const reviewer = checkPlanningRole(planning.reviewer);
-  if (drafter.model === reviewer.model) throw new Error('MODEL_PRESET_INVALID');
-  const build = checkExecutionRole(execution.build);
-  const build_fast = checkExecutionRole(execution.build_fast);
-  const execReview = checkExecutionRole(execution.review);
-  return {
-    version: 1,
-    planning: { drafter, reviewer },
-    execution: { build, build_fast, review: execReview },
-  };
-}
-
-function loadModelPresetFile(launcherDir, overridePath) {
-  const presetPath = overridePath
-    ? requireAbsolutePath(overridePath, 'Model preset path')
-    : join(launcherDir, 'tools', 'plan', 'models.json');
-  let parsed;
-  try {
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(presetPath));
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error('MODEL_PRESET_INVALID');
-  }
-  return validateModelPreset(parsed);
-}
-
 function requireBundleSha256(explicitSha) {
   if (explicitSha === undefined || explicitSha === '') {
     throw new Error('BUNDLE_SHA256_REQUIRED');
@@ -222,11 +141,7 @@ function handleRequest(flags, booleans) {
   const policyOut = requireAbsolutePath(flags.get('policy-out'), 'Policy output path');
 
   const prdContext = flags.get('prd-context') ?? 'feature';
-  if (!VALID_PRD_CONTEXTS.has(prdContext)) throw new Error('Invalid --prd-context value.');
   const requestSize = flags.get('request-size');
-  if (requestSize !== undefined && !VALID_REQUEST_SIZES.has(requestSize)) {
-    throw new Error('Invalid --request-size value.');
-  }
   const account = (flags.get('account') ?? 'operator-subscription').trim();
   if (!account) throw new Error('Account must be non-empty.');
   const quota = requirePositiveInt(flags.get('quota'), '--quota', 24);
@@ -235,75 +150,33 @@ function handleRequest(flags, booleans) {
   const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', 900);
   const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
 
-  const preset = loadModelPresetFile(launcher.launcherDir, flags.get('model-preset'));
-  const buildRoute = booleans.has('fast') ? preset.execution.build_fast : preset.execution.build;
-
-  const requestPayload = {
-    bundle_sha256: bundleSha256,
-    feature_description: feature,
-    plan_step: step,
-    prd_context: prdContext,
-    ...(requestSize !== undefined ? { request_size: requestSize } : {}),
-    session_limit_seconds: sessionLimit,
-    verdict_cap: verdictCap,
-    drafter: {
-      route: preset.planning.drafter,
-      account,
-      billing: 'subscription',
-      quota,
+  const authority = { account, billing: 'subscription', quota };
+  const descriptor = {
+    input: {
+      bundle_sha256: bundleSha256,
+      feature_description: feature,
+      plan_step: step,
+      prd_context: prdContext,
+      request_size: requestSize,
+      session_limit_seconds: sessionLimit,
+      verdict_cap: verdictCap,
+      drafter: authority,
+      reviewer: authority,
     },
-    reviewer: {
-      route: preset.planning.reviewer,
-      account,
-      billing: 'subscription',
-      quota,
-    },
+    buildLimit,
+    reviewLimit,
   };
-
-  const policyPayload = {
-    step: {
-      build: {
-        provider: buildRoute.provider,
-        model: buildRoute.model,
-        effort: buildRoute.effort,
-        limitSeconds: buildLimit,
-      },
-      scouts: [],
-      checks: [],
-      reviews: [
-        {
-          name: 'correctness',
-          provider: preset.execution.review.provider,
-          model: preset.execution.review.model,
-          effort: preset.execution.review.effort,
-          limitSeconds: reviewLimit,
-          dimension: 'correctness',
-        },
-      ],
-      parallel: 2,
-    },
-    scout_questions: {},
-  };
-
-  mkdirSync(dirname(requestOut), { recursive: true });
-  mkdirSync(dirname(policyOut), { recursive: true });
-  writeFileSync(requestOut, `${JSON.stringify(requestPayload, null, 2)}\n`, 'utf8');
-  writeFileSync(policyOut, `${JSON.stringify(policyPayload, null, 2)}\n`, 'utf8');
-
-  process.stdout.write(
-    `${JSON.stringify({
-      status: 'prepared',
-      request: requestOut,
-      policy: policyOut,
-      models: {
-        drafter: preset.planning.drafter.model,
-        plan_reviewer: preset.planning.reviewer.model,
-        build: buildRoute.model,
-        review: preset.execution.review.model,
-      },
-    })}\n`,
-  );
-  return 0;
+  const result = runAos(launcher, launcher.launcherDir, 'plan', [
+    'feature-request',
+    booleans.has('fast') ? 'fast' : 'normal',
+    requestOut,
+    policyOut,
+    flags.get('model-preset') ?? '',
+    JSON.stringify(descriptor),
+  ]);
+  process.stdout.write(result.stdout);
+  process.stderr.write(result.stderr);
+  return result.status;
 }
 
 function handlePlanSpec(mode, flags) {
@@ -333,6 +206,7 @@ function handlePlan(action, flags) {
 
   if (action === 'approve') {
     args.push(requireAbsolutePath(flags.get('decision-out'), 'Decision output path'));
+    if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('PLAN_APPROVAL_TERMINAL_REQUIRED');
     const result = runAos(launcher, launcher.launcherDir, 'plan', args, { inherit: true });
     return result.status;
   }
@@ -380,8 +254,7 @@ function handleAdmit(flags) {
       if (proof.stderr) process.stderr.write(proof.stderr);
       return proof.status;
     }
-    mkdirSync(dirname(specimensPath), { recursive: true });
-    writeFileSync(specimensPath, proof.stdout, { encoding: 'utf8', mode: 0o600 });
+    writeFileSync(specimensPath, proof.stdout, { mode: 0o600, flag: 'wx' });
 
     const issued = runAos(launcher, launcher.launcherDir, 'admit', [
       defineFile,
@@ -455,8 +328,13 @@ function handleRunStep(flags) {
   let currentReceipt = initialReceipt;
   let passNumber = 1;
   let totalCostUsd = 0;
+  const started = performance.now();
+  const usage = () => ({
+    costUsd: totalCostUsd === null ? null : Number(totalCostUsd.toFixed(6)),
+    durationSeconds: (performance.now() - started) / 1000,
+  });
 
-  while (passNumber <= MAX_HOST_PASSES) {
+  for (;;) {
     const stepResult = runAos(launcher, worktree, 'step', [currentFolder], {
       extraEnv: { ARCHITECT_OS_STEP_EVIDENCE: currentReceipt },
     });
@@ -467,33 +345,39 @@ function handleRunStep(flags) {
     }
 
     const summary = parseJsonLine(stepResult.stdout);
-    if (!summary || typeof summary.outcome !== 'string') {
+    if (summary?.outcome !== (stepResult.status === 0 ? 'passed' : 'refused')) {
       if (stepResult.stderr) process.stderr.write(stepResult.stderr);
       return fail('STEP_SUMMARY_UNREADABLE', 3);
     }
 
-    if (typeof summary.costUsd === 'number' && Number.isFinite(summary.costUsd)) {
-      totalCostUsd += summary.costUsd;
-    }
+    totalCostUsd =
+      totalCostUsd !== null && Number.isFinite(summary.costUsd) && summary.costUsd >= 0
+        ? totalCostUsd + summary.costUsd
+        : null;
 
     const currentStep = basename(resolve(currentFolder));
-    if (summary.outcome === 'passed' && stepResult.status === 0) {
+    const recordRel = `steps/${currentStep}/record.json`;
+    if (
+      summary.record !== recordRel ||
+      typeof summary.commit !== 'string' ||
+      !/^[0-9a-f]{40}$/.test(summary.commit)
+    )
+      return fail('STEP_SUMMARY_UNREADABLE', 3);
+    if (stepResult.status === 0) {
       process.stdout.write(
         `${JSON.stringify({
           status: 'passed',
           step: currentStep,
           passes_run: passNumber,
-          record: summary.record ?? `steps/${currentStep}/record.json`,
-          commit: summary.commit ?? null,
-          costUsd: Number(totalCostUsd.toFixed(6)),
+          record: recordRel,
+          commit: summary.commit,
+          ...usage(),
         })}\n`,
       );
       return 0;
     }
 
     // Refused pass: derive next pass via step:next -> admit next
-    const recordRel =
-      typeof summary.record === 'string' ? summary.record : join('steps', currentStep, 'record.json');
     const recordAbs = join(worktree, recordRel);
     let recordJson;
     try {
@@ -526,8 +410,8 @@ function handleRunStep(flags) {
             step: currentStep,
             passes_run: passNumber,
             record: recordRel,
-            commit: summary.commit ?? null,
-            costUsd: Number(totalCostUsd.toFixed(6)),
+            commit: summary.commit,
+            ...usage(),
             reason,
           })}\n`,
         );
@@ -536,6 +420,10 @@ function handleRunStep(flags) {
       if (stepNext.stderr) process.stderr.write(stepNext.stderr);
       return stepNext.status;
     }
+
+    const prepared = parseJsonLine(stepNext.stdout);
+    if (prepared?.status !== 'written' || prepared.pass !== nextPass || prepared.folder !== nextFolder)
+      return fail('STEP_NEXT_SUMMARY_UNREADABLE', 3);
 
     const admitNext = runAos(launcher, launcher.launcherDir, 'admit', [
       'next',
@@ -550,7 +438,12 @@ function handleRunStep(flags) {
       return admitNext.status;
     }
     const issuedNext = parseJsonLine(admitNext.stdout);
-    if (!issuedNext || typeof issuedNext.path !== 'string' || !issuedNext.path) {
+    if (
+      issuedNext?.status !== 'issued' ||
+      issuedNext.step !== nextName ||
+      typeof issuedNext.path !== 'string' ||
+      !isAbsolute(issuedNext.path)
+    ) {
       return fail('ADMIT_NEXT_RECEIPT_MISSING', 3);
     }
 
@@ -558,17 +451,6 @@ function handleRunStep(flags) {
     currentReceipt = issuedNext.path;
     passNumber = nextPass;
   }
-
-  process.stdout.write(
-    `${JSON.stringify({
-      status: 'exhausted',
-      step: basename(resolve(currentFolder)),
-      passes_run: MAX_HOST_PASSES,
-      costUsd: Number(totalCostUsd.toFixed(6)),
-      reason: 'STEP_NEXT_PASSES_EXHAUSTED',
-    })}\n`,
-  );
-  return 1;
 }
 
 function handleDeliver(flags) {
@@ -590,7 +472,7 @@ function handleDeliver(flags) {
   return result.status;
 }
 
-function main(argv) {
+export function main(argv) {
   const [subcommand, ...rest] = argv;
   if (!subcommand) {
     return fail(
@@ -627,5 +509,3 @@ function main(argv) {
     return fail(error instanceof Error ? error.message : String(error), 2);
   }
 }
-
-process.exitCode = main(process.argv.slice(2));

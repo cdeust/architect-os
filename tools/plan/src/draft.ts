@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
+import { runFeatureRequest } from './feature-request.js';
 import { runPlan } from './main.js';
 import { runAgyExchange } from './agy.js';
 import { parseDefinePlanningReply } from '@architect-os/contracts';
@@ -20,6 +21,7 @@ function sha(s: string) {
 
 export async function runPlanCommand(proc: DraftProcess, run = requestDraft): Promise<number> {
   if (proc.argv[2] === 'agy-request' || proc.argv[2] === 'agy-result') return runAgyExchange(proc);
+  if (proc.argv[2] === 'feature-request') return runFeatureRequest(proc);
   if (proc.argv[2] !== 'draft') return runPlan(proc);
   const fail = (message: string, exitCode = 2) => {
     proc.stderr.write('architect-os plan draft: ' + message + '\n');

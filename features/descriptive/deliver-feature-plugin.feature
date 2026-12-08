@@ -28,16 +28,22 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
     And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
 
+  Scenario: explicit operator settings reach the sole host feature preparation entry
+    Given a stubbed Architect OS deliver workspace
+    When the operator supplies explicit feature preparation settings
+    Then the deliver tool exits with code 0
+    And the launcher receives the exact feature, policy settings, and preset path
+
   Scenario: architect-os-deliver request refuses when --bundle-sha256 is omitted
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" without "--bundle-sha256"
     Then the deliver tool exits with code 2 and stderr containing "BUNDLE_SHA256_REQUIRED"
 
-  Scenario: architect-os-deliver request with --fast selects claude-haiku-5-5 for build
+  Scenario: architect-os-deliver propagates the host’s refusal of an unverified fast route
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" with "--fast"
-    Then the deliver tool exits with code 0
-    And the generated policy JSON uses build model "claude-haiku-5-5" and review model "claude-opus-5-5"
+    Then the deliver tool exits with code 2 and stderr containing "ADMIT_SPECIMENS_NOT_HELD"
+    And no planning inputs were published by the delivery adapter
 
   Scenario: architect-os-deliver request supports --model-preset override and refuses invalid presets
     Given a stubbed Architect OS deliver workspace
@@ -49,11 +55,28 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When architect-os-deliver runs the planning and delivery wrappers
     Then every planning and delivery wrapper delegates to the launcher with the expected arguments
 
+  Scenario Outline: approval prompt is handed off only with terminal input and output
+    Given a stubbed Architect OS deliver workspace
+    When the adapter hands off the approval prompt with terminal input "<input>" and output "<output>"
+    Then the approval prompt is delegated "<delegation>"
+
+    Examples:
+      | input    | output   | delegation |
+      | terminal | terminal | once       |
+      | terminal | stream   | never      |
+      | stream   | terminal | never      |
+
   Scenario: architect-os-deliver admit runs admit proof then admit in one call
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "admit"
     Then the deliver tool exits with code 0
     And the admit command ran proof before issuing the receipt
+
+  Scenario: an existing file chosen for the specimens output is not replaced
+    Given a stubbed Architect OS deliver workspace
+    When the operator names an occupied specimens output
+    Then the deliver tool exits with code 2 and stderr containing "EEXIST"
+    And the operator notes remain unchanged and no receipt is issued
 
   Scenario: architect-os-deliver admit propagates refusal when proof fails
     Given a stubbed Architect OS deliver workspace where "admit proof" refuses with "ADMIT_SPECIMENS_DISAGREE"
@@ -81,3 +104,52 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Given a stubbed Architect OS deliver workspace where step refuses with code 2
     When architect-os-deliver runs "run-step"
     Then the deliver tool exits with code 2 and stderr containing "STEP_ADMISSION_INVALID"
+
+  Scenario Outline: Step cost is honest across known and unknown pass costs
+    Given the delivery adapter is wired to the host fixture "<host>"
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 0
+    And the delivery adapter reports Step cost "<cost>" and a positive elapsed duration
+
+    Examples:
+      | host                    | cost |
+      | step-zero               | 0    |
+      | step-unknown-cost       | null |
+      | step-negative-cost      | null |
+      | relaunch-pass-2-unknown | null |
+
+  Scenario Outline: malformed host summaries never enable a new pass
+    Given the delivery adapter is wired to the host fixture "<host>"
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 3 and stderr containing "<reason>"
+
+    Examples:
+      | host                          | reason                       |
+      | step-unexpected               | STEP_SUMMARY_UNREADABLE      |
+      | step-wrong-record             | STEP_SUMMARY_UNREADABLE      |
+      | step-wrong-commit             | STEP_SUMMARY_UNREADABLE      |
+      | step-number-commit            | STEP_SUMMARY_UNREADABLE      |
+      | step-array-commit             | STEP_SUMMARY_UNREADABLE      |
+      | step-json-null                | STEP_SUMMARY_UNREADABLE      |
+      | step-commit-long-prefix       | STEP_SUMMARY_UNREADABLE      |
+      | step-commit-long-suffix       | STEP_SUMMARY_UNREADABLE      |
+      | relaunch-pass-2-null-prepared | STEP_NEXT_SUMMARY_UNREADABLE |
+      | step-refused-but-zero         | STEP_SUMMARY_UNREADABLE      |
+      | relaunch-pass-2-not-written   | STEP_NEXT_SUMMARY_UNREADABLE |
+      | relaunch-pass-2-wrong-pass    | STEP_NEXT_SUMMARY_UNREADABLE |
+      | relaunch-pass-2-wrong-folder  | STEP_NEXT_SUMMARY_UNREADABLE |
+
+  Scenario Outline: a refusal or unusable receipt stops before another Step
+    Given the delivery adapter is wired to the host fixture "<host>"
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code <code> and stderr containing "<reason>"
+    And the delivery adapter has called Step exactly once
+
+    Examples:
+      | host                                 | code | reason                     |
+      | relaunch-pass-2-admit-refuses          | 2    | ADMIT_SPECIMENS_NOT_HELD    |
+      | relaunch-pass-2-wrong-receipt-status   | 3    | ADMIT_NEXT_RECEIPT_MISSING |
+      | relaunch-pass-2-wrong-receipt-step     | 3    | ADMIT_NEXT_RECEIPT_MISSING |
+      | relaunch-pass-2-missing-receipt        | 3    | ADMIT_NEXT_RECEIPT_MISSING |
+      | relaunch-pass-2-null-receipt           | 3    | ADMIT_NEXT_RECEIPT_MISSING |
+      | relaunch-pass-2-relative-receipt       | 3    | ADMIT_NEXT_RECEIPT_MISSING |
