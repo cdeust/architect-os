@@ -5,7 +5,7 @@ Feature: the options of the srt runner of a platform process
 
   Scenario: the options of a platform process, for a platform root and a node
     When the options of a platform process are made for the root "/opt/platform", the node "/opt/node/bin/node" and the variables '{"callbackPort":"4100"}'
-    Then the options of the platform process are, with the home and the temporary folder of this host:
+    Then the options of the platform process are, with the home of the account, never HOME, and the temporary folder of this host:
       """
       {
         "profilesDir": "/opt/platform/packages/sandbox/profiles",
