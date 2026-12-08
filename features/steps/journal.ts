@@ -248,8 +248,9 @@ const titleEndedWith = (text: string, added: string): string =>
   `${text.slice(0, text.indexOf('\n'))}${added}${text.slice(text.indexOf('\n'))}`;
 
 /**
- * The nine ways the text of a section file can be wrong, on the first file of each form of name. Its heading is its
- * first line: a line of text before it is a file that does not start with its heading, whatever follows.
+ * The ten ways the text of a section file can be wrong, on the first file of each form of name. Its heading is its
+ * first line: a line of text before it is a file that does not start with its heading, whatever follows; and it is
+ * `## `, two hashes: a heading `### ` is a subsection, not the heading of a section.
  */
 const TEXT_BROKEN = (['slug-named', 'number-named'] as const).flatMap(
   (form): [string, (journal: Journal) => Journal][] => [
@@ -303,6 +304,12 @@ const TEXT_BROKEN = (['slug-named', 'number-named'] as const).flatMap(
         { name, text: text.replace(`## ${number}. `, `## ${number}.  `) },
       ]),
     ],
+    [
+      `its first ${form} section file headed with three hashes`,
+      firstAs(form, ({ name, text, number }) => [
+        { name, text: text.replace(`## ${number}. `, `### ${number}. `) },
+      ]),
+    ],
   ],
 );
 
@@ -350,6 +357,9 @@ const COPIES: Record<string, (journal: Journal, closedAt: number) => Journal> = 
   ),
   'a file numbered 170 with a capital in its second word': withFile((section) =>
     renumbered(section, 170, '170-une-Deux.md'),
+  ),
+  'a file numbered 170 with an underscore between its two words': withFile((section) =>
+    renumbered(section, 170, '170-une_deux.md'),
   ),
   'its first slug-named section file absent': (journal) =>
     without(firstNamed('slug-named', journal).name)(journal),
@@ -407,6 +417,15 @@ const COPIES: Record<string, (journal: Journal, closedAt: number) => Journal> = 
     'number-named',
     ({ name, text, number }) => [{ name, text: text.replace(`## ${number}. `, `## 0${number}. `) }],
   ),
+  'its first number-named section file with an undated title and a later line ended by a date': firstAs(
+    'number-named',
+    ({ name, text }) => [
+      {
+        name,
+        text: `${text.replace(/ \([^)\n]*\)\n/, '\n')}\nUne ligne qui finit par une date (8 décembre 2026)\n`,
+      },
+    ],
+  ),
   ...Object.fromEntries(TEXT_BROKEN),
   'a directory among its section files': (journal) => ({
     ...journal,
@@ -416,6 +435,12 @@ const COPIES: Record<string, (journal: Journal, closedAt: number) => Journal> = 
     withFiles(({ text, number }) => [
       { name: '999.md', text: null },
       { name: `${number}.MD`, text },
+    ]),
+  // By code unit `B` sorts before `a`; a dictionary, the order of `localeCompare`, puts `a` first.
+  'a directory B.md, then a file a.md, which sorts after it by code unit and before it in a dictionary, among its section files':
+    withFiles(({ text }) => [
+      { name: 'B.md', text: null },
+      { name: 'a.md', text },
     ]),
   'its first number-named section file with a numbered subsection, ### 2.': firstAs(
     'number-named',
@@ -429,9 +454,28 @@ const COPIES: Record<string, (journal: Journal, closedAt: number) => Journal> = 
     'number-named',
     ({ name, text }) => [{ name, text: `${text}\n## . Une partie\n\nTexte.\n` }],
   ),
+  'its first number-named section file with a line "## A. " that is not a numbered section': firstAs(
+    'number-named',
+    ({ name, text }) => [{ name, text: `${text}\n## A. Une partie\n\nTexte.\n` }],
+  ),
+  'its first number-named section file with a line "## 2.Une" that is not a numbered section': firstAs(
+    'number-named',
+    ({ name, text }) => [{ name, text: `${text}\n## 2.Une partie\n\nTexte.\n` }],
+  ),
+  'its first number-named section file with a dot in its title before its date': firstAs(
+    'number-named',
+    ({ name, text, number }) => [{ name, text: text.replace(`## ${number}. `, `## ${number}. Titre. `) }],
+  ),
   'its first number-named section file renumbered 170': firstAs('number-named', (section) => [
     renumbered(section, 170, '170.md'),
   ]),
+  // Above 2^53, a number is no longer exact: the number of the name is compared as written, never as a number.
+  'its first number-named section file renumbered 9007199254740993': firstAs(
+    'number-named',
+    ({ text, number }) => [
+      { name: '9007199254740993.md', text: text.replace(`## ${number}. `, '## 9007199254740993. ') },
+    ],
+  ),
 };
 
 Given('the journal of the design, closed at its section {int}', function (closedAt: number) {
