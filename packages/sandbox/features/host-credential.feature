@@ -63,6 +63,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | its program is in a sticky folder open to all | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
         | its program is a link to a program of root, in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
         | its program is a link to a program in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is two folders below a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
 
     Scenario Outline: the owner of the program and of each folder above it is root or the account that reads: <case>
       Given the API key command runs the program <program>

@@ -165,6 +165,15 @@ const CHANGES: Record<string, (world: SandboxWorld) => void> = {
     symlinkSync(scriptInFolder(w, 0o707), link);
     writeOperatorFile(w, JSON.stringify({ argv: [link] }));
   },
+  'its program is two folders below a folder writable by the others': (w) => {
+    const open = openFolder(w, 0o700);
+    const below = join(open, 'a', 'b');
+    mkdirSync(below, { recursive: true, mode: 0o700 });
+    const program = join(below, 'key-command');
+    writeFileSync(program, "#!/bin/sh\nprintf '%s\\n' fake-key\n", { mode: 0o700 });
+    chmodSync(open, 0o707);
+    writeOperatorFile(w, JSON.stringify({ argv: [program] }));
+  },
 };
 
 /** `<root>/open`, a folder of the scenario with `mode`. */
