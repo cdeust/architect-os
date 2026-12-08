@@ -45,6 +45,7 @@ import {
   readStepAdmission,
   requireStepAdmission,
   parseStepAdmissionPayload,
+  sameFileDigests,
   specimensAttest,
   stepAdmissionAuthority,
   type AdmittedTarget,
@@ -220,15 +221,6 @@ const digests = (files: Readonly<Record<string, string>>) =>
       .sort()
       .map((name) => [name, sha256(files[name]!)]),
   );
-
-/** Les octets du dossier sont ceux que le manifeste approuvé nomme, ni plus ni moins de fichiers. */
-function sameDigests(approved: Readonly<Record<string, string>>, actual: Readonly<Record<string, string>>) {
-  const names = Object.keys(approved).sort();
-  return (
-    JSON.stringify(names) === JSON.stringify(Object.keys(actual)) &&
-    names.every((name) => approved[name] === actual[name])
-  );
-}
 
 /** La racine canonique du worktree lié et son empreinte, propre. */
 function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; tree: TreeFingerprint } {
@@ -452,7 +444,7 @@ function verifiedStep(
   if (!isStepName(name) || !isAbsolute(request.folder) || basename(request.folder) !== name)
     refuse('ADMIT_FOLDER_INVALID');
   const { step, inputs } = folderInputs(request.folder);
-  if (!sameDigests(plan.manifest.files_sha256, digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
+  if (!sameFileDigests(plan.manifest.files_sha256, digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
   const { root, tree } = cleanWorktree(request.worktree, host);
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (!relative(root, realpathSync(host.launcherRoot)).startsWith('..' + sep))
@@ -705,7 +697,7 @@ export function issueNextStepAdmission(
     previous.payload.worktree.tree !== record.tree.tree ||
     previous.payload.step !== previousName ||
     record.admission_sha256 !== previous.approved_sha256 ||
-    !sameDigests(previous.payload.inputs_sha256, record.inputs)
+    !sameFileDigests(previous.payload.inputs_sha256, record.inputs)
   ) {
     refuse('ADMIT_PREVIOUS_RECEIPT_MISMATCH');
   }
@@ -721,7 +713,7 @@ export function issueNextStepAdmission(
     host.env ?? process.env,
   );
   const { step, inputs } = folderInputs(request.folder);
-  if (!sameDigests(digests(derivedFiles), digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
+  if (!sameFileDigests(digests(derivedFiles), digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
 
   let launcher: Record<string, string> | undefined;
   try {

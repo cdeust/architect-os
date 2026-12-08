@@ -18,6 +18,14 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | 1       |
       | 2       |
 
+  Scenario: A refused pass the production Step played is relaunched through step:next, the issuer and Step again
+    Given a pass "relaunch" with one scout, admitted by the issuer, that the production Step played and refused
+    And step:next wrote the pass folder "relaunch-p2" from what the production Step published and kept
+    When the host issues the next-pass admission receipt
+    Then the next-pass receipt is a private file named for "relaunch-p2" in the authority directory
+    And the next-pass receipt carries forward define, plan, approval, manifest, specimens and target with relaunch pass 2 after "relaunch"
+    And the production Step admits the pass folder "relaunch-p2" by the next-pass receipt and its pass passes
+
   Scenario: The previous private receipt is also readable with a UTF-8 byte order mark
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
     And the previous private receipt has a UTF-8 byte order mark
@@ -61,6 +69,8 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | a record with an inconsistent start commit                    | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
       | a record with an inconsistent start tree                      | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
       | a record with an inconsistent input digest                    | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
+      | a record with an input the previous receipt does not name     | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
+      | a record without an input the previous receipt names          | ADMIT_PREVIOUS_RECEIPT_MISMATCH  |
       | a completion proof with another record digest                 | ADMIT_NEXT_COMMIT_MISMATCH       |
       | a completion proof whose commit is not lowercase hex          | ADMIT_NEXT_COMMIT_MISMATCH       |
       | a missing retained check report                              | ADMIT_NEXT_RETAINED_REFUSED      |

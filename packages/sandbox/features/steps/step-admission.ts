@@ -11,6 +11,7 @@ import {
   parseSealedStepAdmission,
   readStepAdmission,
   requireStepAdmission,
+  sameFileDigests,
   stepAdmissionAuthority,
   type StepAdmissionSubject,
 } from '../../src/step-admission.js';
@@ -153,6 +154,14 @@ Then('Step admission accepts reverse-ordered file digest keys', function () {
   const receipt = admittedFixture(original, manifest);
   assert.equal(requireStepAdmission(receipt, original), receipt.approved_sha256);
 });
+
+Then(
+  /^the file digests (\{.*\}) and (\{.*\}) are (the same|different)$/,
+  function (left: string, right: string, verdict: string) {
+    const tables = [left, right].map((text) => JSON.parse(text) as Record<string, string>);
+    assert.equal(sameFileDigests(tables[0]!, tables[1]!), verdict === 'the same');
+  },
+);
 
 Then("the Step authority is located in the operating-system user's configuration directory", function () {
   assert.equal(

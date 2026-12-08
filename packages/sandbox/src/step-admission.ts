@@ -246,19 +246,24 @@ export function parseSealedStepAdmission(value: unknown): StepAdmissionAuthority
   return parsed.data;
 }
 
-function fileDigestsMatch(
-  recorded: Readonly<Record<string, string>>,
-  actual: Readonly<Record<string, string>>,
-) {
-  return JSON.stringify(digestEntryOrder(recorded)) === JSON.stringify(actual);
+/**
+ * Deux tables d'empreintes nomment-elles les mêmes fichiers, chacun avec la même empreinte ? L'égalité porte sur
+ * l'ensemble des noms et leurs empreintes, jamais sur l'ordre des clés : chaque côté est mis dans l'ordre des noms
+ * ici même, et aucun appelant n'a à trier. Un manifeste, un reçu et un enregistrement sont écrits par des modules
+ * différents, chacun dans son ordre (`record.inputs` suit l'ordre de lecture de `runStep` : le brief, le fichier de
+ * l'étape, puis les éclaireurs). La seule comparaison de tables d'empreintes de Step et de l'émetteur du reçu.
+ */
+export function sameFileDigests(
+  left: Readonly<Record<string, string>>,
+  right: Readonly<Record<string, string>>,
+): boolean {
+  return JSON.stringify(digestEntryOrder(left)) === JSON.stringify(digestEntryOrder(right));
 }
 
+/** Les empreintes des questions des éclaireurs : celles qu'une passe suivante garde du manifeste approuvé. */
 function scoutDigests(hashes: Readonly<Record<string, string>>) {
   return Object.fromEntries(
-    Object.keys(hashes)
-      .filter((name) => name !== 'brief.md' && name !== 'step.json')
-      .sort()
-      .map((name) => [name, hashes[name]]),
+    Object.entries(hashes).filter(([name]) => name !== 'brief.md' && name !== 'step.json'),
   );
 }
 
@@ -279,7 +284,7 @@ function manifestApprovesStep(
     return (
       subject.step.pass === undefined &&
       manifest.step === subject.name &&
-      fileDigestsMatch(manifest.files_sha256, inputHashes)
+      sameFileDigests(manifest.files_sha256, inputHashes)
     );
   }
   return (
@@ -288,7 +293,7 @@ function manifestApprovesStep(
     subject.step.pass.after === passProof.after &&
     subject.step.pass.record_sha256 === passProof.record_sha256 &&
     subject.name !== passProof.after &&
-    JSON.stringify(scoutDigests(manifest.files_sha256)) === JSON.stringify(scoutDigests(inputHashes))
+    sameFileDigests(scoutDigests(manifest.files_sha256), scoutDigests(inputHashes))
   );
 }
 
@@ -301,7 +306,7 @@ function executionMatchesReceipt(
     subject.tree.clean === proof.worktree.clean &&
     subject.tree.commit === proof.worktree.commit &&
     subject.tree.tree === proof.worktree.tree &&
-    fileDigestsMatch(proof.inputs_sha256, inputHashes) &&
+    sameFileDigests(proof.inputs_sha256, inputHashes) &&
     proof.launcher_sha256 === admissionDigest(JSON.stringify(digestFiles(subject.launcher)))
   );
 }
