@@ -55,7 +55,8 @@ const SLUG_NAMED: readonly string[] = [
 const SLUG_NAME = /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 /**
  * `<number>.md`: the number alone, without a leading zero, and nothing else. The whole name is the number: a name that
- * only starts so (`168.md.orig`) or only looks so (`168_md`) would be a second path for one number, which git merges.
+ * only starts so (`168.md.orig`) or only looks so (`168_md`, `168.MD`) would be a second path for one number, which git
+ * merges: on a file system that tells cases apart, as Linux and the CI do, `168.MD` and `168.md` are two paths.
  */
 const NUMBER_NAME = /^([1-9][0-9]*)\.md$/;
 const HEADING = /^## (\d+)\. /gm;
@@ -203,7 +204,10 @@ const without =
     sections: journal.sections.filter((section) => section.name !== name),
   });
 
-/** The four ways the text of a section file can be wrong, on the first file of each form of name. */
+/**
+ * The five ways the text of a section file can be wrong, on the first file of each form of name. Its heading is its
+ * first line: a line of text before it is a file that does not start with its heading, whatever follows.
+ */
 const TEXT_BROKEN = (
   [
     ['slug-named', SLUG_NAME],
@@ -227,6 +231,10 @@ const TEXT_BROKEN = (
   [
     `its first ${form} section file without its heading`,
     firstAs(pattern, ({ name, text }) => [{ name, text: text.slice(text.indexOf('\n') + 1) }]),
+  ],
+  [
+    `its first ${form} section file with a line of text before its heading`,
+    firstAs(pattern, ({ name, text }) => [{ name, text: `Une ligne avant le titre.\n${text}` }]),
   ],
 ]);
 
@@ -271,6 +279,10 @@ const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = 
   'its first number-named section file with another character for its dot': firstAs(
     NUMBER_NAME,
     ({ text, number }) => [{ name: `${number}_md`, text }],
+  ),
+  'its first number-named section file with its extension in capitals': firstAs(
+    NUMBER_NAME,
+    ({ text, number }) => [{ name: `${number}.MD`, text }],
   ),
   'its first number-named section file headed with its number after a zero': firstAs(
     NUMBER_NAME,
