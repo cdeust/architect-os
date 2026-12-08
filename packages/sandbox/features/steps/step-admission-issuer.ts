@@ -547,7 +547,8 @@ const changes: Record<string, (item: Issuance) => void> = {
     chmodSync(item.authority, 0o755);
   },
   'an authority inside the worktree': (item) => {
-    // An approval there would be a file of the tree, which a clean tree cannot hold: none is found.
+    // Never created: the place alone is refused, by the floor the reader of the approval and the writer of the receipt
+    // share, before the directory is looked for (journal, §172).
     const inside = join(item.worktree, '.authority');
     Object.assign(item.host, { authority: () => inside });
   },

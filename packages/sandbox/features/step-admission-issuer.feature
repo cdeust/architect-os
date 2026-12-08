@@ -110,6 +110,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a relative authority                                           | ADMIT_AUTHORITY_UNSAFE         |
       | an authority of another owner                                  | ADMIT_AUTHORITY_UNSAFE         |
       | no user identity                                               | ADMIT_AUTHORITY_UNSAFE         |
+      | an authority inside the worktree                               | ADMIT_AUTHORITY_UNSAFE         |
       | a forged results line                                          | ADMIT_SPECIMENS_REFUSED        |
       | evidence with one changed byte                                 | ADMIT_SPECIMENS_REFUSED        |
       | an unreadable results file                                     | ADMIT_SPECIMENS_REFUSED        |
@@ -242,7 +243,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a version 1 approval in the authority                          | ADMIT_APPROVAL_VERSION_REFUSED |
       | an approval of another document in the authority               | ADMIT_APPROVAL_MISMATCH        |
       | a shared authority directory                                   | ADMIT_AUTHORITY_UNSAFE         |
-      | an authority inside the worktree                               | ADMIT_NOT_APPROVED             |
+      | an authority inside the worktree                               | ADMIT_AUTHORITY_UNSAFE         |
       | a relative authority                                           | ADMIT_AUTHORITY_UNSAFE         |
       | an authority that is a file                                    | ADMIT_AUTHORITY_UNSAFE         |
       | an authority that is a link                                    | ADMIT_AUTHORITY_UNSAFE         |

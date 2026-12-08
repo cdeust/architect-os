@@ -1,0 +1,198 @@
+diff --git a/packages/sandbox/src/step-admission-issuer.ts b/packages/sandbox/src/step-admission-issuer.ts
+index cd8b7151..5f217d51 100644
+--- a/packages/sandbox/src/step-admission-issuer.ts
++++ b/packages/sandbox/src/step-admission-issuer.ts
+@@ -155,12 +155,9 @@ export interface AdmissionHost {
+ 
+ const LAUNCHER_TARGET_RELATIVE = 'tools/deliver/targets/architect-os.json';
+ 
+-/** Le checkout du lanceur dont `launcherRoot` est le `packages/sandbox`, chemin réel : lève s'il n'existe pas. */
+-const launcherCheckout = (launcherRoot: string) => realpathSync(resolve(launcherRoot, '..', '..'));
+-
+ function committedLauncherTarget(launcherRoot: string): { path: string; bytes: Buffer } | undefined {
+   try {
+-    const checkout = launcherCheckout(launcherRoot);
++    const checkout = realpathSync(resolve(launcherRoot, '..', '..'));
+     const path = join(checkout, LAUNCHER_TARGET_RELATIVE);
+     if (realpathSync(path) !== path) return undefined;
+     const disk = readFileSync(path);
+@@ -249,52 +246,29 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
+   return { root: worktree, tree };
+ }
+ 
+-/**
+- * Le plancher du répertoire d'autorité, un seul pour ses écrivains et pour son lecteur (journal, §172) : un chemin
+- * absolu, hors du checkout réel du lanceur et hors du worktree que l'acte juge, quand il y en a un ; un répertoire au
+- * propriétaire effectif, privé et canonique. Le lieu est jugé avant tout accès au disque : une autorité mal placée est
+- * refusée qu'elle existe ou non. `create` (les écrivains) crée le répertoire 0700 s'il manque ; sans lui (le lecteur,
+- * qui ne crée rien), un répertoire absent rend `undefined`. Tout autre écart : `ADMIT_AUTHORITY_UNSAFE`. Rend la racine
+- * et l'identité effective à laquelle elle a été comparée, lue une fois.
+- */
+-function authorityFloor(
+-  host: AdmissionHost,
+-  worktree: string | undefined,
+-  create: boolean,
+-): { readonly root: string; readonly uid: number | undefined } | undefined {
+-  let root: string | undefined;
+-  try {
+-    const candidate = host.authority();
+-    const outside = (base: string) => relative(base, candidate).startsWith('..' + sep);
+-    if (
+-      isAbsolute(candidate) &&
+-      outside(launcherCheckout(host.launcherRoot)) &&
+-      (worktree === undefined || outside(worktree))
+-    )
+-      root = candidate;
+-  } catch {
+-    // Pas de lieu lisible (autorité ou checkout du lanceur introuvable) : il n'est pas une autorité.
+-  }
+-  if (root === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
++/** Le répertoire d'autorité : privé, au propriétaire effectif, canonique, hors du worktree ; créé 0700 s'il manque. */
++function privateAuthority(host: AdmissionHost, worktree: string): string {
+   const uid = host.uid();
+-  let found: Stats | undefined;
+   try {
+-    if (create) mkdirSync(root, { recursive: true, mode: 0o700 });
+-    found = lstatSync(root);
++    const root = host.authority();
++    // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
++    if (isAbsolute(root) && relative(worktree, root).startsWith('..' + sep)) {
++      mkdirSync(root, { recursive: true, mode: 0o700 });
++      const found = lstatSync(root);
++      if (
++        found.isDirectory() &&
++        found.uid === uid &&
++        (found.mode & 0o077) === 0 &&
++        realpathSync(root) === root
++      )
++        return root;
++    }
+   } catch {
+-    // Absent pour le lecteur ; pour un écrivain, un répertoire qui ne peut pas être créé n'est pas une autorité.
++    // Le répertoire ne peut pas être créé ou lu : il n'est pas une autorité.
+   }
+-  if (!found) return create ? refuse('ADMIT_AUTHORITY_UNSAFE') : undefined;
+-  // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
+-  if (found.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0 && realpathSync(root) === root)
+-    return { root, uid };
+   return refuse('ADMIT_AUTHORITY_UNSAFE');
+ }
+ 
+-/** Le répertoire d'autorité où un écrivain écrit, créé 0700 s'il manque (`authorityFloor`). */
+-const privateAuthority = (host: AdmissionHost, worktree?: string): string =>
+-  authorityFloor(host, worktree, true)!.root;
+-
+ /**
+  * Crée le reçu, 0600, sans suivre de lien et sans jamais remplacer un fichier. Les octets sont écrits sous un nom
+  * temporaire du même répertoire, puis liés au nom final, qui n'apparaît qu'entier (`link` refuse un nom pris) ; le nom
+@@ -360,8 +334,8 @@ const APPROVAL_WRITE_REFUSALS: Readonly<Record<string, string>> = {
+ /**
+  * Enregistre dans le répertoire d'autorité l'approbation d'un Plan que l'opérateur a tapée au terminal (journal, §172) :
+  * version 2 seule, sous le nom de son `approval_sha256`, 0600, jamais par-dessus une autre (`ADMIT_APPROVAL_EXISTS` :
+- * une seconde approbation du même Plan laisse la première intacte). L'autorité est tenue au plancher de son lecteur
+- * (`authorityFloor`), hors du checkout du lanceur. `plan approve` l'appelle, par l'adaptateur d'émission seul.
++ * une seconde approbation du même Plan laisse la première intacte). L'autorité est exigée hors du checkout du lanceur,
++ * comme pour le reçu d'un spécimen. `plan approve` l'appelle, par l'adaptateur d'émission seul.
+  */
+ export function writePlanApproval(
+   decision: PlanApprovalDecision,
+@@ -374,7 +348,8 @@ export function writePlanApproval(
+     // Pas une décision version 2 : rien n'est écrit.
+   }
+   if (!recorded) return refuse('ADMIT_APPROVAL_INVALID');
+-  const path = approvalPath(privateAuthority(host), recorded.approval_sha256);
++  const checkout = resolve(host.launcherRoot, '..', '..');
++  const path = approvalPath(privateAuthority(host, checkout), recorded.approval_sha256);
+   try {
+     writeNew(path, `${JSON.stringify(recorded)}\n`);
+   } catch (error) {
+@@ -386,23 +361,29 @@ export function writePlanApproval(
+ /**
+  * L'approbation du Plan dont `approval_sha256` est l'empreinte re-dérivée des trois sources, lue dans le répertoire
+  * d'autorité : la seule lecture d'une approbation (`plan materialize`, `admit`, `admit -- proof` et les deux
+- * scellements). Elle ne crée rien. L'autorité est jugée par le plancher même de ses écrivains (`authorityFloor`) : un
+- * chemin relatif, un chemin dans le checkout du lanceur ou dans `worktree` (le worktree que l'émission juge, quand il y
+- * en a un), un répertoire qui n'est pas privé, au propriétaire effectif et canonique : `ADMIT_AUTHORITY_UNSAFE`.
+- * Répertoire bien placé mais absent, ou fichier absent : `ADMIT_NOT_APPROVED`. Un fichier qui n'est pas ordinaire,
+- * privé, à un seul lien, en JSON d'une approbation : `ADMIT_APPROVAL_INVALID` ; en version 1 :
+- * `ADMIT_APPROVAL_VERSION_REFUSED` ; dont le contenu ne dit pas son nom : `ADMIT_APPROVAL_MISMATCH`.
++ * scellements). Elle ne crée rien. Répertoire ou fichier absent : `ADMIT_NOT_APPROVED`. Un répertoire qui n'est pas
++ * privé, au propriétaire effectif et canonique : `ADMIT_AUTHORITY_UNSAFE`. Un fichier qui n'est pas ordinaire, privé, à
++ * un seul lien, en JSON d'une approbation : `ADMIT_APPROVAL_INVALID` ; en version 1 : `ADMIT_APPROVAL_VERSION_REFUSED` ;
++ * dont le contenu ne dit pas son nom : `ADMIT_APPROVAL_MISMATCH`.
+  */
+ export function readPlanApproval(
+   approval_sha256: string,
+   host: AdmissionHost = productionAdmissionHost(),
+-  worktree?: string,
+ ): PlanApprovalDecision {
+   if (!/^[a-f0-9]{64}$/.test(approval_sha256)) refuse('ADMIT_NOT_APPROVED');
+-  const authority = authorityFloor(host, worktree, false);
+-  // Pas de répertoire d'autorité : aucune approbation, et rien n'est créé.
+-  if (authority === undefined) return refuse('ADMIT_NOT_APPROVED');
+-  const { root, uid } = authority;
++  const root = host.authority();
++  const uid = host.uid();
++  if (!isAbsolute(root)) refuse('ADMIT_AUTHORITY_UNSAFE');
++  let found: Stats | undefined;
++  try {
++    found = lstatSync(root);
++  } catch {
++    // Pas de répertoire d'autorité : aucune approbation, et rien n'est créé.
++  }
++  if (!found) return refuse('ADMIT_NOT_APPROVED');
++  // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
++  if (!found.isDirectory() || found.uid !== uid || (found.mode & 0o077) !== 0 || realpathSync(root) !== root)
++    refuse('ADMIT_AUTHORITY_UNSAFE');
+   let text: string;
+   try {
+     // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, le catch nomme le refus par le code de l'erreur
+@@ -426,12 +407,11 @@ export function readPlanApproval(
+ 
+ /**
+  * L'approbation qu'un reçu nouveau scellera : version 2, et celle que l'autorité tient pour ce Plan, octet pour octet.
+- * Une approbation version 1, même portée par un reçu déjà scellé, n'entre dans aucun reçu nouveau. L'autorité est lue
+- * hors du `worktree` que le reçu admettra, au plancher même où il sera écrit.
++ * Une approbation version 1, même portée par un reçu déjà scellé, n'entre dans aucun reçu nouveau.
+  */
+-function requireRecordedApproval(approval: PlanApprovalReceipt, host: AdmissionHost, worktree: string): void {
++function requireRecordedApproval(approval: PlanApprovalReceipt, host: AdmissionHost): void {
+   if (approval.version !== 2) refuse('ADMIT_APPROVAL_VERSION_REFUSED');
+-  const recorded = readPlanApproval(approval.approval_sha256, host, worktree);
++  const recorded = readPlanApproval(approval.approval_sha256, host);
+   if (JSON.stringify(recorded) !== JSON.stringify(approval)) refuse('ADMIT_APPROVAL_MISMATCH');
+ }
+ 
+@@ -577,9 +557,8 @@ function verifiedStep(
+   host: AdmissionHost,
+ ): { subject: StepAdmissionSubject; specimens: Specimens; target: AdmittedTarget } {
+   const { plan } = request;
+-  // Rien n'est attesté ni dérivé sans l'approbation que l'opérateur a tapée, lue dans l'autorité (journal, §172), hors
+-  // du worktree demandé ; un worktree qui n'est pas la racine canonique d'un worktree lié est refusé plus bas.
+-  requireRecordedApproval(plan.approval, host, request.worktree);
++  // Rien n'est attesté ni dérivé sans l'approbation que l'opérateur a tapée, lue dans l'autorité (journal, §172).
++  requireRecordedApproval(plan.approval, host);
+   const name = plan.manifest.step;
+   // Le nom entre dans le nom du reçu : seul un nom que Step accepte, celui du dossier, y entre.
+   if (!isStepName(name) || !isAbsolute(request.folder) || basename(request.folder) !== name)
+@@ -715,8 +694,9 @@ export function issueSpecimenAdmission(
+     launcher_sha256: sha256(JSON.stringify(digests(read.launcher))),
+   };
+   const approved_sha256 = sha256(JSON.stringify(payload));
+-  // Le rejeu lit le reçu hors du checkout de son lanceur (`readStepAdmission`) : le plancher l'y exige (`authorityFloor`).
+-  const path = join(privateAuthority(host), `specimen.${id}-${approved_sha256}.json`);
++  // Le rejeu lit le reçu hors du checkout de son lanceur (`readStepAdmission`) : l'autorité y est exigée hors de lui.
++  const checkout = resolve(host.launcherRoot, '..', '..');
++  const path = join(privateAuthority(host, checkout), `specimen.${id}-${approved_sha256}.json`);
+   writeNew(path, `${JSON.stringify({ version: 1, kind: 'specimen', approved_sha256, payload })}\n`);
+   return { path, approved_sha256 };
+ }
+@@ -824,7 +804,7 @@ export function issueNextStepAdmission(
+ 
+   const previous = readPreviousReceipt(request.previousReceipt, root, host);
+   // Le reçu précédent a pu être scellé avant le §172 : son approbation n'est reconduite que si l'autorité la tient.
+-  requireRecordedApproval(previous.payload.approval, host, root);
++  requireRecordedApproval(previous.payload.approval, host);
+   if (!relative(root, previous.payload.target.path).startsWith('..' + sep)) {
+     refuse('ADMIT_TARGET_INSIDE_WORKTREE');
+   }

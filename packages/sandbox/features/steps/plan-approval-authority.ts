@@ -173,6 +173,13 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     chmodSync(item.authority, 0o500);
     item.restore.push(() => chmodSync(item.authority, 0o700));
   },
+  // A well-placed directory that cannot be created: the writer refuses it, and nothing is made in its place.
+  'an authority whose parent is a file': (item) => {
+    writeFileSync(join(item.root, 'parent'), '');
+    const below = join(item.root, 'parent', 'step-admission');
+    Object.assign(item.host, { authority: () => below });
+    item.authority = below;
+  },
   'a failed link': (item) => {
     const replaced = mock.method(fs, 'linkSync', () => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
@@ -243,6 +250,19 @@ const AUTHORITY_CHANGES: Record<string, (item: Recording) => void> = {
     fs.renameSync(dirname(item.authority), real);
     symlinkSync(real, dirname(item.authority));
   },
+  // Never created: the place alone is refused, before the directory is looked for, by the floor of the writer.
+  'an authority inside the launcher checkout': (item) =>
+    Object.assign(item.host, { authority: () => join(PKG, '..', '..', '.approval-authority-never-created') }),
+  // The launcher named through a link to its checkout: only the real path of the checkout finds the authority in it.
+  'a launcher reached through a link, the authority inside its checkout': (item) => {
+    const checkout = realpathSync(join(PKG, '..', '..'));
+    const link = join(item.root, 'launcher-link');
+    symlinkSync(checkout, link);
+    Object.assign(item.host, {
+      launcherRoot: join(link, 'packages', 'sandbox'),
+      authority: () => join(checkout, '.approval-authority-never-created'),
+    });
+  },
   'an approval that is a link': (item) => {
     const copy = join(item.root, 'copy.json');
     fs.renameSync(approvalPath(item), copy);
@@ -295,7 +315,9 @@ Then(
     const item = recording(this);
     assert.deepEqual({ refusal: item.refusal, read: item.read }, { refusal: code, read: undefined });
     assert.deepEqual(entries(item.root), item.before);
-    // A relative authority is not resolved against the working directory, not even created there.
+    // A relative authority is not resolved against the working directory, not even created there; one inside the
+    // checkout of the launcher is not created either.
     assert.equal(existsSync('step-admission'), false);
+    assert.equal(existsSync(join(PKG, '..', '..', '.approval-authority-never-created')), false);
   },
 );

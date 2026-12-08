@@ -1,0 +1,33 @@
+Preparing worktree (detached HEAD 92d6e4fc)
+mutate: packages/contracts/src/plan.ts:33-53,packages/contracts/src/plan.ts:59-59,packages/contracts/src/plan.ts:61-61,packages/sandbox/src/step-admission-issuer.ts:6-11,packages/sandbox/src/step-admission-issuer.ts:25-25,packages/sandbox/src/step-admission-issuer.ts:28-33,packages/sandbox/src/step-admission-issuer.ts:40-40,packages/sandbox/src/step-admission-issuer.ts:158-160,packages/sandbox/src/step-admission-issuer.ts:163-163,packages/sandbox/src/step-admission-issuer.ts:252-278,packages/sandbox/src/step-admission-issuer.ts:280-280,packages/sandbox/src/step-admission-issuer.ts:282-283,packages/sandbox/src/step-admission-issuer.ts:285-285,packages/sandbox/src/step-admission-issuer.ts:287-290,packages/sandbox/src/step-admission-issuer.ts:294-297,packages/sandbox/src/step-admission-issuer.ts:350-437,packages/sandbox/src/step-admission-issuer.ts:573-573,packages/sandbox/src/step-admission-issuer.ts:580-582,packages/sandbox/src/step-admission-issuer.ts:621-623,packages/sandbox/src/step-admission-issuer.ts:718-719,packages/sandbox/src/step-admission-issuer.ts:826-827,plugins/architect-os/lib/deliver.mjs:200-205,plugins/architect-os/lib/deliver.mjs:207-207,plugins/architect-os/lib/deliver.mjs:229-229,tools/plan/src/application/admit.ts:4-4,tools/plan/src/application/admit.ts:29-31,tools/plan/src/application/admit.ts:33-36,tools/plan/src/application/admit.ts:41-45,tools/plan/src/application/summary.ts:2-2,tools/plan/src/application/summary.ts:111-112,tools/plan/src/application/summary.ts:118-118,tools/plan/src/application/summary.ts:121-130,tools/plan/src/infrastructure/admission.ts:2-3,tools/plan/src/infrastructure/admission.ts:13-14,tools/plan/src/infrastructure/admission.ts:20-20,tools/plan/src/infrastructure/admission.ts:29-31,tools/plan/src/infrastructure/admission.ts:34-37,tools/plan/src/infrastructure/admission.ts:39-42,tools/plan/src/infrastructure/admission.ts:48-49,tools/plan/src/infrastructure/admission.ts:70-71,tools/plan/src/infrastructure/admission.ts:79-80,tools/plan/src/infrastructure/decision.ts:1-2,tools/plan/src/main.ts:8-8,tools/plan/src/main.ts:19-19,tools/plan/src/main.ts:21-21,tools/plan/src/main.ts:38-51,tools/plan/src/main.ts:57-59,tools/plan/src/main.ts:65-66,tools/plan/src/main.ts:70-70,tools/plan/src/main.ts:109-112,tools/plan/src/main.ts:114-114,tools/plan/src/main.ts:118-118,tools/plan/src/main.ts:120-123,tools/plan/src/main.ts:139-139,tools/plan/src/main.ts:141-145,tools/plan/src/main.ts:153-153,tools/plan/src/main.ts:157-162,tools/plan/src/main.ts:171-171,tools/plan/src/main.ts:192-193,tools/plan/src/main.ts:201-201,tools/plan/src/main.ts:231-234,tools/plan/src/main.ts:242-243,tools/plan/src/main.ts:246-248,tools/plan/src/main.ts:255-256
+-----------------------------|------------------|----------|-----------|------------|----------|----------|
+                             | % Mutation score |          |           |            |          |          |
+File                         |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+-----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files                    | 100.00 |  100.00 |      223 |         0 |          0 |        0 |        7 |
+ packages                    | 100.00 |  100.00 |      113 |         0 |          0 |        0 |        2 |
+  contracts                  | 100.00 |  100.00 |        6 |         0 |          0 |        0 |        2 |
+   src                       | 100.00 |  100.00 |        6 |         0 |          0 |        0 |        2 |
+    plan.ts                  | 100.00 |  100.00 |        6 |         0 |          0 |        0 |        2 |
+  sandbox                    | 100.00 |  100.00 |      107 |         0 |          0 |        0 |        0 |
+   src                       | 100.00 |  100.00 |      107 |         0 |          0 |        0 |        0 |
+    step-admission-issuer.ts | 100.00 |  100.00 |      107 |         0 |          0 |        0 |        0 |
+ plugins                     | 100.00 |  100.00 |       12 |         0 |          0 |        0 |        0 |
+  architect-os               | 100.00 |  100.00 |       12 |         0 |          0 |        0 |        0 |
+   lib                       | 100.00 |  100.00 |       12 |         0 |          0 |        0 |        0 |
+    deliver.mjs              | 100.00 |  100.00 |       12 |         0 |          0 |        0 |        0 |
+ tools                       | 100.00 |  100.00 |       98 |         0 |          0 |        0 |        5 |
+  plan                       | 100.00 |  100.00 |       98 |         0 |          0 |        0 |        5 |
+   src                       | 100.00 |  100.00 |       98 |         0 |          0 |        0 |        5 |
+    application              | 100.00 |  100.00 |        7 |         0 |          0 |        0 |        0 |
+     admit.ts                | 100.00 |  100.00 |        4 |         0 |          0 |        0 |        0 |
+     summary.ts              | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+    infrastructure           | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+     admission.ts            | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+    main.ts                  | 100.00 |  100.00 |       89 |         0 |          0 |        0 |        5 |
+-----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+20:20:46 (97416) INFO MutationTestExecutor Done in 12 minutes and 27 seconds.
+proof holds: survivors and mutants without coverage on the changed production lines
+observed failures:
+0 0
+exit 0
