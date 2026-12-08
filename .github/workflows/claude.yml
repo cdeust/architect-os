@@ -1,71 +1,76 @@
 name: Claude Code
 
+# The @claude bot (journal §192, after Spec's claude.yml). Two events only, both of which GitHub serves from the default
+# branch whatever the pull request holds: a comment on an issue or a pull request, and an issue opened or assigned. A
+# review and a review comment are not among them: for those GitHub runs the file of the pull request's merge commit,
+# with the secret (docs/infrastructure.md, "Which commit a run takes its files from").
 on:
   issue_comment:
     types: [created]
-  pull_request_review_comment:
-    types: [created]
   issues:
     types: [opened, assigned]
-  pull_request_review:
-    types: [submitted]
+
+permissions: {}
 
 jobs:
-  claude:
-    # Only the owner, members and collaborators can trigger Claude (docs/design/platform-v3-srt.md §9.1 C.4).
-    # For a comment or an issue GitHub runs this file from the default branch. For a review or a review comment it
-    # runs the file of the pull request's merge commit, this condition included: an open defect of main
-    # (docs/infrastructure.md, "Which commit a run takes its files from").
-    if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association)) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
+  # The model, with a token that reads and nothing more, and no identity token: nothing in this job can write to the
+  # forge or obtain a token of the Claude app. The session's environment is written whole by prepare.py.
+  prepare:
+    if: >-
+      github.event.sender.login == github.repository_owner
+      && ((github.event_name == 'issue_comment'
+       && contains(github.event.comment.body, '@claude')
+       && github.event.issue.user.login == github.repository_owner
+       && github.event.comment.user.login != 'claude[bot]'
+       && github.event.comment.user.type != 'Bot')
+      || (github.event_name == 'issues'
+       && github.event.issue.user.login == github.repository_owner
+       && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))
     runs-on: ubuntu-24.04
-    # The job's own token is in the environment of Claude Code, as DEFAULT_WORKFLOW_TOKEN for the action's CI tools
-    # (src/mcp/install-mcp-server.ts at 4411a9e9): it reads and nothing more. The bot writes with the token of the
-    # Claude app, which the action gets by OIDC (id-token).
     permissions:
-      contents: read # the checkout
-      actions: read # the action's CI tools read the results of the runs
-      id-token: write # the exchange for the token of the Claude app
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      revision: ${{ steps.target.outputs.revision }}
+      branch: ${{ steps.target.outputs.branch }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      # The managed settings of this bot (.github/claude/managed-settings.json), from the commit of the run, where
-      # Claude Code reads them above every other source (docs/infrastructure.md, "The Claude review"): no auto mode
-      # and no bypass mode whatever a new pin of the action makes the default, no hook but managed ones, and no read
-      # of .git. Only that directory, no cone; removed once installed.
-      - name: Checkout the settings of this run
+      # The scripts, the pinned Claude Code and the managed settings of the bot, from the commit of the run, which for
+      # these two events is the head of the default branch. Only those two directories, no cone.
+      - name: Checkout the files of the bot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          path: claude-config
+          path: control
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: .github/claude
+          sparse-checkout: |
+            .github/claude
+            .github/claude-review
           sparse-checkout-cone-mode: false
-      - name: Install the managed settings of the bot
-        id: settings
+      - name: Resolve the request
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I control/.github/claude/request.py resolve
+      - name: Checkout the target of the request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.target.outputs.revision }}
+          path: candidate
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Install the managed settings and the Claude Code of the bot
         run: |
           set -euo pipefail
-          sudo install -D -m 0644 -o root -g root claude-config/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json
-          rm -rf claude-config
-
-      # Claude Code refuses to start under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 on Linux without bubblewrap (run
-      # 45771449067), and the action installs it only when allowed_non_write_users is set, in a step that may fail
-      # (action.yml at 4411a9e9, "Install subprocess isolation dependencies"). This step installs what that one
-      # installs and sets the sysctl that one sets: by default Ubuntu 24.04 gives an unprivileged program no user
-      # namespace, and this is the way the action itself allows it. Then it creates a namespace, since a version
-      # printed proves none. A runner where a line fails stops here, with the reason, before the model is called:
-      # the action below runs only when the outcome of this step is success (docs/infrastructure.md, "Bubblewrap
-      # before the scrub").
+          sudo install -D -m 0644 -o root -g root control/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json
+          npm ci --prefix control/.github/claude --ignore-scripts --omit=peer --no-fund --no-audit
+          mv candidate/.git "$RUNNER_TEMP/request-index"
+          mkdir "$RUNNER_TEMP/proposal"
+      # prepare.py sets CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, under which Claude Code refuses to start on Linux without
+      # bubblewrap (docs/infrastructure.md, "Bubblewrap before the scrub").
       - name: Prove bubblewrap before the scrub of subprocesses
-        id: bubblewrap
         run: |
           set -euo pipefail
           ubuntu=/etc/apt/sources.list.d/ubuntu.sources
@@ -76,18 +81,56 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --version
           bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
-      - name: Run Claude Code
-        id: claude
-        if: steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+      - name: Prepare the reply and the proposed edits
         env:
-          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: python3 -I control/.github/claude/prepare.py
+      - name: Record the proposed edits
+        working-directory: candidate
+        env:
+          BASE_SHA: ${{ steps.target.outputs.revision }}
+        run: |
+          set -euo pipefail
+          export GIT_DIR="$RUNNER_TEMP/request-index" GIT_WORK_TREE="$PWD"
+          git -c core.hooksPath=/dev/null add -A
+          git diff --cached --binary --no-ext-diff --no-textconv "$BASE_SHA" > "$RUNNER_TEMP/proposal/change.patch"
+      - name: Keep the proposal for the publisher
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The mode is set, not left to the action: from v1.0.290 a session starts in auto mode unless one of
-          # several inputs is set (defaultsToAutoMode, src/modes/permission-mode.ts). acceptEdits lets Claude edit
-          # the files of the checkout, which is what the bot is asked for; the action adds its git wrappers and comment tool.
-          claude_args: |
-            --permission-mode acceptEdits
-            --allowedTools "Read,Glob,Grep,Edit,Write"
-            --model "claude-sonnet-5-5"
+          name: claude-mention-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proposal
+          if-no-files-found: error
+          retention-days: 1
+
+  # No model and no code of the request: the guard of the comments of claude[bot] reads the reply first, and only an
+  # accepted reply gets a token of the Claude app, by the identity token of this run.
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the files of the bot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            .github/claude
+            .github/claude-review
+          sparse-checkout-cone-mode: false
+      - name: Take the proposal
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/proposal
+      - name: Publish to the branch of the request
+        env:
+          EXPECTED_BRANCH: ${{ needs.prepare.outputs.branch }}
+          BASE_SHA: ${{ needs.prepare.outputs.revision }}
+        run: python3 -I control/.github/claude/request.py publish

@@ -47,8 +47,9 @@ Feature: GitHub workflows
     And no other workflow exchanges an identity token at Anthropic or names the federation rule
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
-    The two of the Claude Code action need the token for the action's own GitHub access. One of them runs in the context
-    of main: what keeps its token from the broker's rule is the workflow_ref claim the owner pinned on that rule.
+    The review needs the token for the action's own GitHub access, and the publisher of the @claude bot (claude.yml, job
+    publish) for the token of the Claude app. The bot runs in the context of main: what keeps its token from the
+    broker's rule is the workflow_ref claim the owner pinned on that rule.
     Then the workflows that ask for the identity token of a run are exactly:
       | broker-live.yml   |
       | claude-review.yml |
@@ -313,6 +314,24 @@ Feature: GitHub workflows
       | an account named claude[bot] with another id approves this head        | merge held: Claude has not posted a verdict on this head |
       | a user named claude[bot] approves this head                            | merge held: Claude has not posted a verdict on this head |
       | Claude approves in a run of an older head                              | merge held: no Claude review ran on this head            |
+      | Claude blocks this head, then the @claude bot approves it later with the link of the review run | merge held: Claude review verdict is block |
+      | the @claude bot alone approves this head with the link of the review run | merge held: Claude has not posted a verdict on this head |
+
+  # NP-4 of the comparison with the playbook (journal §192): two dated comments of claude[bot] that link the same review
+  # run. The publisher of the @claude bot ends each of its comments with a marker, and the resolver never reads a
+  # verdict in one: a later reply of the bot shaped as a verdict decides nothing, in either direction.
+  Scenario: a later reply of the @claude bot shaped as a block does not hold a merge the review approved
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver meets a pull request where "Claude approves this head, then the @claude bot blocks it later with the link of the review run"
+    Then the resolver merges with the head it checked pinned, and asks for the test of the merge commit
+
+  # What the marker does not cover, played: a comment of claude[bot] without it is a verdict, and the latest wins. Only
+  # the publisher of claude.yml can post as claude[bot] with no review run behind it, and it always writes the marker;
+  # a comment edited by an account that can write is the open defect C-5a closes (an attested verdict).
+  Scenario: a later comment of claude[bot] without the marker is still read as a verdict, the latest winning
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver meets a pull request where "Claude blocks this head, then a later comment of claude[bot] without the marker approves it"
+    Then the resolver merges with the head it checked pinned, and asks for the test of the merge commit
 
   Scenario: the resolver of pipeline-after-merge.yml merges with the head pinned, and asks for the test of the merge commit
     Given the committed workflow "pipeline-after-merge.yml"
@@ -331,6 +350,7 @@ Feature: GitHub workflows
       | kind                                    |
       | that reads Claude by its login alone    |
       | that reads Claude without its type      |
+      | that reads a verdict in a comment of the @claude bot |
 
   # A merge made with GITHUB_TOKEN starts no push run: the resolver asks for the test of the merge commit unless a run
   # of the push entry, pushed or dispatched, already judges it; the job test dispatches gate-push.yml on main.

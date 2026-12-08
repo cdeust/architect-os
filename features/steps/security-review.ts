@@ -428,7 +428,9 @@ Then('the merge resolver reads a verdict only from a comment of claude[bot]', fu
   // resemble it): a comment of the security review, posted by another identity, is never read.
   assert.ok(resolver.includes('CLAUDE = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}\n'));
   assert.ok(
-    resolver.includes('                  if not _is(user, CLAUDE):\n                      continue\n'),
+    resolver.includes(
+      '                  if not _is(user, CLAUDE) or MENTION_MARKER.search(body):\n                      continue\n',
+    ),
   );
 });
 

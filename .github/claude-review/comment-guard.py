@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse, before it is created, a comment of the Claude review that a reader could act on.
+"""Refuse, before it is created, a comment of claude[bot] that a reader could act on.
 
 A PreToolUse hook of the managed settings that claude-review.yml installs in /etc/claude-code
 (features/descriptive/comment-guard.feature). Claude Code runs it before each call of the two tools that publish:
@@ -14,6 +14,12 @@ guard refuses a mention anywhere, a verdict anywhere but the last line of the tr
 this run, and the shape of a credential. It reads the body as it reads (format characters removed, compatibility
 forms folded), so a zero-width character cuts neither a mention nor a key. Its reasons are fixed: none echoes the
 comment. What it cannot read, it refuses.
+
+The @claude bot posts as the same account. Its answer is published by the job `publish` of claude.yml, which runs no
+model (.github/claude/request.py) and asks this guard before posting, with the same input on stdin and the tool name
+`claude_mention_answer` (journal §192). For that answer the guard refuses, beside a mention and a credential, any line
+that begins like a verdict, whatever its place, and any link to a run of GitHub Actions: the bot never gives a
+verdict, and the resolver counts a verdict only next to the link of a review run.
 
 Only the standard library: it runs as Claude Code's child, with nothing installed.
 """
@@ -31,14 +37,22 @@ MENTION = "The comment holds an @ followed by a name: GitHub apps obey a mention
 VERDICT = "A line Verdict: may only end the tracking comment, after the link of this run. Put the verdict there, once."
 CREDENTIAL = "The comment holds the shape of a credential. Do not quote a key or a token."
 UNREADABLE = "The guard could not read this call."
+RUN = "The answer links a run of GitHub Actions: the merge resolver reads a verdict next to such a link. Name the run without its link."
+ANSWER_VERDICT = "The answer holds a line that begins like a verdict: the @claude bot never gives one."
 
 TRACKING = "mcp__github_comment__update_claude_comment"
 INLINE = "mcp__github_inline_comment__create_inline_comment"
+# The answer of the @claude bot, which the publisher of claude.yml submits to this guard before posting it.
+ANSWER = "claude_mention_answer"
 
 # An @ before a letter or a digit: the start of a GitHub login, which a mention needs.
 AT_NAME = re.compile(r"@[A-Za-z0-9]")
 VERDICT_LINE = re.compile(r"^\s*verdict\s*:", re.IGNORECASE)
 VERDICT_EXACT = re.compile(r"Verdict: (approve|block)")
+# For the answer of the bot: a line that begins like a verdict after any marks (`> Verdict:`, `**Verdict:**`), and the
+# path of a run of GitHub Actions in any form the resolver could match (it searches `/actions/runs/<id>` anywhere).
+ANSWER_VERDICT_LINE = re.compile(r"^\W*verdict\W*:", re.IGNORECASE)
+RUN_PATH = re.compile(r"actions\W*runs\W*[0-9]", re.IGNORECASE)
 # The shapes of a credential are written once, in credential-shapes.json beside this file (the workflow installs both;
 # packages/sandbox/src/credential-shapes.ts reads the same file). The rules of its shape are those of that module:
 # a pattern is written over an alphabet that re and RegExp read alike.
@@ -105,7 +119,7 @@ def decide(call: Any) -> str | None:
     if not isinstance(call, dict):
         return UNREADABLE
     tool = call.get("tool_name")
-    if tool not in (TRACKING, INLINE):
+    if tool not in (TRACKING, INLINE, ANSWER):
         return None
     payload = call.get("tool_input")
     body = payload.get("body") if isinstance(payload, dict) else None
@@ -116,6 +130,10 @@ def decide(call: Any) -> str | None:
         return CREDENTIAL
     if AT_NAME.search(text):
         return MENTION
+    if tool == ANSWER:
+        if any(ANSWER_VERDICT_LINE.match(line) for line in text.splitlines()):
+            return ANSWER_VERDICT
+        return RUN if RUN_PATH.search(text) else None
     if verdict_refused(tool, text.splitlines()):
         return VERDICT
     return None

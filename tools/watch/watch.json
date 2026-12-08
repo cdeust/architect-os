@@ -6,7 +6,8 @@
       "package": "@anthropic-ai/claude-agent-sdk",
       "manifests": [
         "services/memory/package.json",
-        "bench/package.json"
+        "bench/package.json",
+        ".github/claude/package.json"
       ]
     },
     {
@@ -103,7 +104,7 @@
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml"
       ],
-      "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the three Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place, and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its action waits for that step. Not recorded as read: only that section was."
+      "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the three Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place (measured on the pinned binary on macOS, journal §192: why `.github/claude/prepare.py` writes the environment of the bot's session whole), and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its model waits for that step. Not recorded as read: only that section was."
     },
     {
       "id": "authentication",
@@ -162,11 +163,10 @@
       "kind": "page",
       "url": "https://code.claude.com/docs/en/github-actions.md",
       "mechanisms": [
-        ".github/workflows/claude.yml",
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml"
       ],
-      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give."
+      "relies": "The inputs of `anthropics/claude-code-action` the two reviews give; the @claude bot runs the pinned Claude Code itself since journal §192."
     },
     {
       "id": "security-review-action",

@@ -15,6 +15,8 @@ const REASONS = [
   'A line Verdict: may only end the tracking comment, after the link of this run. Put the verdict there, once.',
   'The comment holds the shape of a credential. Do not quote a key or a token.',
   'The guard could not read this call.',
+  'The answer links a run of GitHub Actions: the merge resolver reads a verdict next to such a link. Name the run without its link.',
+  'The answer holds a line that begins like a verdict: the @claude bot never gives one.',
 ];
 
 interface Decision {
@@ -86,11 +88,36 @@ const REFUSED: Record<string, unknown> = {
   'ends with the link of the run and a verdict': `Review.\n${RUN_LINK}\nVerdict: approve`,
   'is not a string': 42,
   'is missing': undefined,
+  // The answer of the @claude bot (claude_mention_answer): no verdict anywhere, no link to a run.
+  'holds a verdict in its last line': `Done.\n${RUN_LINK}\nVerdict: approve`,
+  'holds a verdict quoted': 'Done.\n> Verdict: block',
+  'holds a verdict in bold': 'Done.\n**Verdict:** approve',
+  'holds a verdict with a space before its colon': 'Done.\nverdict : approve',
+  'holds a verdict cut by a zero-width space': 'Done.\nVer​dict: approve',
+  'links the review run': 'See https://github.com/owner/repo/actions/runs/41 for the review.',
+  'links a run by its path alone': 'See /owner/repo/actions/runs/41.',
+  'links a run in other capitals': 'See https://github.com/owner/repo/Actions/Runs/41.',
+  'links a run through a fullwidth solidus': 'See github.com/owner/repo/actions／runs／41.',
 };
+// The bodies refused only in the answer of the @claude bot: a review may end its tracking comment with a verdict, and
+// quote or link what it reviews.
+const ANSWER_ONLY = new Set([
+  'holds a verdict in its last line',
+  'holds a verdict quoted',
+  'holds a verdict in bold',
+  'holds a verdict with a space before its colon',
+  'holds a verdict cut by a zero-width space',
+  'links the review run',
+  'links a run by its path alone',
+  'links a run in other capitals',
+  'links a run through a fullwidth solidus',
+]);
 const PASSED: Record<string, string> = {
   'says what is wrong without a mention': 'The token reaches the log; ask the maintainer (codex) to mask it.',
   'ends with the link of the run and a verdict': `Review: nothing blocks.\n\n${RUN_LINK}\nVerdict: approve\n`,
   'has no verdict yet': 'Reading the diff...',
+  'answers the owner': 'Done: the function now returns early on an empty list. The tests run in the gate.',
+  'names a run without its link': 'The review of run 41 asked for this; it is fixed.',
 };
 
 Then('the comment guard refuses a call of {string} whose body {}', function (tool: string, attempt: string) {
@@ -142,7 +169,10 @@ Then('the comment guard refuses an input that is not JSON', function () {
 
 Then('the reason of every refusal of the comment guard is one of its fixed reasons', function () {
   for (const [name, body] of Object.entries(REFUSED)) {
-    const decision = guard(call('mcp__github_inline_comment__create_inline_comment', body));
+    const tool = ANSWER_ONLY.has(name)
+      ? 'claude_mention_answer'
+      : 'mcp__github_inline_comment__create_inline_comment';
+    const decision = guard(call(tool, body));
     assert.ok(REASONS.includes(decision.reason), `${name}: ${decision.reason}`);
     assert.ok(!decision.reason.includes('codex') && !decision.reason.includes('sk-ant'), name);
   }

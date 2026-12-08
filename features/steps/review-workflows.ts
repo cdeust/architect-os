@@ -328,11 +328,39 @@ const OPEN_PR = {
 };
 const MERGED_PR = { ...OPEN_PR, state: 'closed', merged: true, merge_commit_sha: MERGED };
 const CLAUDE = { login: 'claude[bot]', id: 209825114, type: 'Bot' };
-const verdict = (user: object, run: number, word: string) => ({
+const verdict = (user: object, run: number, word: string, updated = '2026-12-01T10:00:00Z') => ({
   user,
-  updated_at: '2026-12-01T10:00:00Z',
+  updated_at: updated,
   body: `Review.\n[View job run](https://github.com/o/r/actions/runs/${run})\nVerdict: ${word}\n`,
 });
+/** A comment the publisher of the @claude bot posted (.github/claude/request.py): the body, then its marker. */
+/** The marker the publisher writes, from its own function: the resolver and the publisher cannot drift apart. */
+function publisherMarker(run: number): string {
+  const driver = [
+    'import importlib.util, sys',
+    'spec = importlib.util.spec_from_file_location("request", sys.argv[1])',
+    'module = importlib.util.module_from_spec(spec)',
+    'sys.modules["request"] = module',
+    'spec.loader.exec_module(module)',
+    'print(module.marker(sys.argv[2]))',
+  ].join('\n');
+  const result = spawnSync(
+    'python3',
+    ['-I', '-c', driver, join(ROOT, '.github/claude/request.py'), String(run)],
+    {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+const published = (comment: { body: string }, run = 77) => ({
+  ...comment,
+  body: `${comment.body}\n${publisherMarker(run)}`,
+});
+// NP-4 of the playbook comparison: two dated comments of claude[bot], the review's block first, a later approve.
+const LATER = '2026-12-01T11:00:00Z';
 
 /** The answers of GitHub for a pull request whose head has one review run, 11, and the comments and reviews given. */
 function reviewed(comments: object[], reviews: object[], runHead = HEAD): Record<string, unknown> {
@@ -378,6 +406,22 @@ const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> 
   'a user named claude[bot] approves this head': {
     pr: OPEN_PR,
     answers: reviewed([verdict({ ...CLAUDE, type: 'User' }, 11, 'approve')], []),
+  },
+  'Claude blocks this head, then the @claude bot approves it later with the link of the review run': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'block'), published(verdict(CLAUDE, 11, 'approve', LATER))], []),
+  },
+  'the @claude bot alone approves this head with the link of the review run': {
+    pr: OPEN_PR,
+    answers: reviewed([published(verdict(CLAUDE, 11, 'approve', LATER))], []),
+  },
+  'Claude approves this head, then the @claude bot blocks it later with the link of the review run': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'approve'), published(verdict(CLAUDE, 11, 'block', LATER))], []),
+  },
+  'Claude blocks this head, then a later comment of claude[bot] without the marker approves it': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'block'), verdict(CLAUDE, 11, 'approve', LATER)], []),
   },
   'Claude approves in a run of an older head': {
     pr: OPEN_PR,
@@ -462,8 +506,17 @@ Then(
 
 const RESOLVER_BREAKS: Record<string, [(yaml: string) => string, string]> = {
   'that reads Claude by its login alone': [
-    (yaml) => yaml.replace('if not _is(user, CLAUDE):', 'if user.get("login") != "claude[bot]":'),
+    (yaml) =>
+      yaml.replace(
+        'if not _is(user, CLAUDE) or MENTION_MARKER.search(body):',
+        'if user.get("login") != "claude[bot]" or MENTION_MARKER.search(body):',
+      ),
     'an account named claude[bot] with another id approves this head',
+  ],
+  'that reads a verdict in a comment of the @claude bot': [
+    (yaml) =>
+      yaml.replace('if not _is(user, CLAUDE) or MENTION_MARKER.search(body):', 'if not _is(user, CLAUDE):'),
+    'Claude blocks this head, then the @claude bot approves it later with the link of the review run',
   ],
   'that reads Claude without its type': [
     (yaml) =>

@@ -1,0 +1,93 @@
+Feature: The @claude bot cannot weigh on a verdict and never runs the file of a pull request
+  .github/workflows/claude.yml (journal §192, after Spec's claude.yml). GitHub serves a comment and an issue event from
+  the default branch, a review and a review comment from the pull request's merge commit: the bot is started by the
+  first two only. The model runs in a job that reads and cannot write, and has no identity token; its session gets the
+  file tools on the checkout of the request and an environment written whole by .github/claude/prepare.py. The
+  publisher runs no model and no code of the request: the guard of the comments of claude[bot]
+  (.github/claude-review/comment-guard.py, tool claude_mention_answer) reads the reply before any token of the Claude
+  app exists, and a refused reply publishes nothing (features/descriptive/comment-guard.feature). Each rule has a
+  broken copy refused.
+
+  Scenario: the workflow of the @claude bot holds its rules
+    Then the workflow of the @claude bot holds its rules
+
+  Scenario Outline: a workflow of the @claude bot <kind> is refused
+    Then a workflow of the @claude bot <kind> is refused
+
+    Examples:
+      | kind                                                   |
+      | started by a review                                    |
+      | started by a review comment                            |
+      | started by a pull request target                       |
+      | with an identity token in the model job                |
+      | with a model job that can write the contents           |
+      | with the job token given to the model                  |
+      | with the secret given to the publisher                 |
+      | with the model run by the publisher                    |
+      | with the files of the bot taken from the request       |
+      | with a publisher that checks out the request           |
+      | without the managed settings before the model          |
+      | with a model step that may fail                        |
+      | with a publisher that runs whatever the model concluded |
+
+  Scenario: the session of the @claude bot is given the file tools and an environment written whole
+    Then the session of the @claude bot is given the file tools and an environment written whole
+
+  Scenario: the managed settings of the @claude bot deny the shell, the web and what a credential sits behind
+    Then the committed managed settings of the @claude bot deny the shell, the web and what a credential sits behind
+
+  Scenario Outline: managed settings of the @claude bot <kind> are refused
+    Then managed settings of the @claude bot <kind> are refused
+
+    Examples:
+      | kind                                         |
+      | that allow a shell                           |
+      | that allow the web                           |
+      | that allow a search of the web               |
+      | that allow a notebook edit                   |
+      | that let Claude read .git                    |
+      | that let Claude read /proc                   |
+      | that let Claude read the temp of the runner  |
+      | that allow auto mode                         |
+      | that allow bypass mode                       |
+      | that allow reads outside the checkout        |
+      | that let the checkout add hooks              |
+      | that set an environment                      |
+      | that allow a tool                            |
+
+  Scenario Outline: the publisher of the @claude bot targets <target> for <request>
+    Then the publisher of the @claude bot targets "<target>" for <request>
+
+    Examples:
+      | request                                                     | target                   |
+      | an issue of the owner                                       | claude/issue-3-9 a False |
+      | a pull request of the owner from a branch of the repository | feat/x b True            |
+
+  Scenario Outline: the publisher of the @claude bot refuses <request>
+    Then the publisher of the @claude bot refuses <request>
+
+    Examples:
+      | request                                         |
+      | a request sent by another account               |
+      | an issue opened by another account              |
+      | a closed issue                                  |
+      | an event of another repository                  |
+      | a pull request from a fork                      |
+      | a pull request whose fork was deleted           |
+      | a pull request whose head is the default branch |
+      | a closed pull request                           |
+      | a pull request whose head is not a commit       |
+
+  # The guard is called by the publisher, not by a hook: its place is held here. A refused reply ends the job before the
+  # identity token is asked for, so no token of the Claude app ever exists for it; a copy that asks first is caught.
+  Scenario Outline: the publisher of the @claude bot refuses a reply with <reply> before any token of the app
+    When the publisher of the @claude bot is given a reply with <reply>
+    Then it fails with the fixed reason of the guard, and no token of the app was asked for
+
+    Examples:
+      | reply           |
+      | a verdict line  |
+      | a link to a run |
+
+  Scenario: a publisher of the @claude bot that asks for the token before the guard is caught
+    Then a publisher that asks for the token of the app before the guard reaches the identity token with a refused reply

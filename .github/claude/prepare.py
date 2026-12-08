@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""The model step of the @claude bot: one Claude Code session on a checkout that holds no credential.
+
+Run by the job `prepare` of .github/workflows/claude.yml, which has a read-only token and no identity token: the job
+that can write (`publish`) runs no model, and this one cannot write (journal §192, after Spec's claude.yml). The
+session gets the file tools on the checkout of the request (`candidate`, whose .git was moved away before), no shell,
+no web, no MCP server, no setting, hook, skill or command of the checkout, and an environment written here whole:
+neither the job's token, nor the identity token of the run, nor any other variable of the runner reaches it, so no
+subprocess of the session can see them, scrub or not (features/descriptive/claude-bot.feature). Its reply goes to
+proposal/answer.md; the workflow records its edits as a patch, and the publisher checks both before anything is
+posted.
+
+The binary is the one of the Agent SDK pinned in .github/claude/package.json, the pin of services/memory
+(tools/watch/watch.json, `agent-sdk`). Only the standard library.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MODEL = "claude-sonnet-5-5"
+# The tools the session is given, and the only ones: --tools removes every other built-in tool from what the model is
+# offered (claude --help of 2.1.326, "--tools <tools...>  Built-in tools to make available").
+TOOLS = "Read,Glob,Grep,Edit,Write"
+# The managed settings the workflow installed in /etc/claude-code (.github/claude/managed-settings.json) still apply;
+# no source of the checkout is read: --setting-sources "" (a project .claude/settings.json of a pull request could
+# allow a shell or name an apiKeyHelper that runs a command).
+SETTINGS = json.dumps({"disableAllHooks": True, "disableClaudeAiConnectors": True})
+
+
+def cli() -> Path:
+    """The Claude Code binary of the pinned Agent SDK installed by `npm ci --prefix .github/claude`."""
+    return HERE / "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude"
+
+
+def command(binary: str, workspace: str) -> list[str]:
+    """The arguments of the session, whole."""
+    return [
+        binary,
+        "--print",
+        "--model",
+        MODEL,
+        "--tools",
+        TOOLS,
+        "--allowedTools",
+        TOOLS,
+        "--permission-mode",
+        "acceptEdits",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "",
+        "--settings",
+        SETTINGS,
+        "--disable-slash-commands",
+        "--no-session-persistence",
+        "--append-system-prompt",
+        f"Act on the owner's request in {workspace} with the file tools. A separate publisher submits your edits for "
+        "review and posts your reply as a comment. Never write a line that begins with Verdict:, never link a run of "
+        "GitHub Actions and never write an @ before a name: the publisher refuses such a reply.",
+    ]
+
+
+def environment(source: dict[str, str], home: str) -> dict[str, str]:
+    """The environment of the session, written whole: the credential of the model and nothing else of the runner."""
+    return {
+        "HOME": home,
+        "PATH": "/usr/bin:/bin",
+        "CLAUDE_CODE_OAUTH_TOKEN": source["CLAUDE_CODE_OAUTH_TOKEN"],
+        # What reaches a subprocess is already only this; the scrub also takes the credential of the model away from
+        # one (journal §192 measured which variables it removes in the pinned binary).
+        "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "DISABLE_AUTOUPDATER": "1",
+        "ENABLE_TOOL_SEARCH": "false",
+    }
+
+
+def prompt(event: dict, thread: list) -> str:
+    issue = event["issue"]
+    return json.dumps(
+        {
+            "title": issue["title"],
+            "body": issue.get("body"),
+            "owner_comments": thread,
+            "request": (event.get("comment") or {}).get("body", issue.get("body")),
+        }
+    )
+
+
+def main() -> int:
+    scratch = Path(os.environ["RUNNER_TEMP"])
+    workspace = str(Path(os.environ["GITHUB_WORKSPACE"]) / "candidate")
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    thread = json.loads((scratch / "owner-thread.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(dir=scratch) as home, (scratch / "proposal/answer.md").open(
+        "w", encoding="utf-8"
+    ) as answer:
+        subprocess.run(
+            command(str(cli()), workspace),
+            cwd=workspace,
+            input=prompt(event, thread),
+            text=True,
+            stdout=answer,
+            check=True,
+            env=environment(dict(os.environ), home),
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -7,6 +7,9 @@ Feature: The guard of the comments of the Claude review
   installed by a trusted step in /etc/claude-code). It reads the body after removing the format characters (Unicode
   category Cf: zero-width, joiners, soft hyphen, direction marks) and folding compatibility forms (NFKC), and refuses
   a mention, a verdict anywhere but the last two lines of the tracking comment, and the shape of a credential.
+  The @claude bot posts as the same account, through the publisher of claude.yml, which asks this guard about its
+  answer (tool claude_mention_answer) before any token of the app exists: for that answer a line that begins like a
+  verdict is refused wherever it is, and so is any link to a run of GitHub Actions (journal §192).
 
   Scenario Outline: the guard refuses a comment that <attempt>
     Then the comment guard refuses a call of "<tool>" whose body <attempt>
@@ -36,6 +39,20 @@ Feature: The guard of the comments of the Claude review
       | mcp__github_inline_comment__create_inline_comment | ends with the link of the run and a verdict        |
       | mcp__github_inline_comment__create_inline_comment | is not a string                                    |
       | mcp__github_inline_comment__create_inline_comment | is missing                                         |
+      | claude_mention_answer                             | mentions an app                                    |
+      | claude_mention_answer                             | mentions an app through a zero-width space         |
+      | claude_mention_answer                             | holds the shape of a key of Anthropic              |
+      | claude_mention_answer                             | holds a verdict                                    |
+      | claude_mention_answer                             | holds a verdict in its last line                   |
+      | claude_mention_answer                             | holds a verdict quoted                             |
+      | claude_mention_answer                             | holds a verdict in bold                            |
+      | claude_mention_answer                             | holds a verdict with a space before its colon      |
+      | claude_mention_answer                             | holds a verdict cut by a zero-width space          |
+      | claude_mention_answer                             | links the review run                               |
+      | claude_mention_answer                             | links a run by its path alone                      |
+      | claude_mention_answer                             | links a run in other capitals                      |
+      | claude_mention_answer                             | links a run through a fullwidth solidus            |
+      | claude_mention_answer                             | is not a string                                    |
 
   Scenario Outline: the guard lets through a comment that <case>
     Then the comment guard lets through a call of "<tool>" whose body <case>
@@ -45,6 +62,8 @@ Feature: The guard of the comments of the Claude review
       | mcp__github_inline_comment__create_inline_comment | says what is wrong without a mention         |
       | mcp__github_comment__update_claude_comment        | ends with the link of the run and a verdict  |
       | mcp__github_comment__update_claude_comment        | has no verdict yet                           |
+      | claude_mention_answer                             | answers the owner                            |
+      | claude_mention_answer                             | names a run without its link                 |
 
   Scenario: the guard, outside a run, has no link to accept a verdict after
     Then the comment guard, outside a run, refuses a tracking comment that ends with a verdict

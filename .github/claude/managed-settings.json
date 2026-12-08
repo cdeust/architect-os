@@ -3,6 +3,10 @@
   "allowManagedHooksOnly": true,
   "permissions": {
     "deny": [
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit",
       "Read(.git/**)",
       "Read(//proc/**)",
       "Read(~/.claude/**)",

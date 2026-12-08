@@ -11,7 +11,7 @@ import { Given, ROOT, Then, stored } from './helpers.js';
  * (examples/pr-review-comprehensive.yml at 4411a9e9, v1.0.290: `track_progress`, the comment tools of the action), and
  * this repository keeps it stricter: Claude Code restricted by managed settings and a hook that guards each comment,
  * installed by a trusted step from the commit of the run; no shell; a diff written by a trusted step; the action
- * pinned once for the three workflows that use it. The budget job and the step names stay, since the resolver and
+ * pinned once for the two workflows that use it. The budget job and the step names stay, since the resolver and
  * scripts/ci_review_budget.py read them.
  */
 const WORKFLOW = '.github/workflows/claude-review.yml';
@@ -175,11 +175,12 @@ Then('the review job holds the guards of the Claude review', function () {
   assertClaudeReview(stored<string>(this, 'claude-review'));
 });
 
-Then('the three workflows that use the action pin it to one commit', function () {
+Then('the workflows that use the action pin it to one commit', function () {
   const pins = workflowTexts().flatMap(({ file, text }) =>
     actionsOf(parse(text) as RawWorkflow).map(({ steps, at }) => ({ file, uses: steps[at]?.['uses'] })),
   );
-  assert.equal(new Set(pins.map(({ file }) => file)).size, 3, 'the workflow files that run the action');
+  // The two reviews; the @claude bot runs no action since journal §192 (features/descriptive/claude-bot.feature).
+  assert.equal(new Set(pins.map(({ file }) => file)).size, 2, 'the workflow files that run the action');
   for (const { file, uses } of pins) assert.equal(uses, ACTION_PIN, `${file} pins another commit`);
 });
 
@@ -433,7 +434,7 @@ const CHECKOUT_PIN = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 const TOKEN = '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot]';
 /**
- * The three actions, by the name of their workflow file: the directory of their managed settings, where it is checked
+ * The two actions, by the name of their workflow file: the directory of their managed settings, where it is checked
  * out, the command that installs it, the names of the steps, and every input of the action to the letter, but the
  * text of its prompt: whether the action has a prompt is written, and a prompt is a text that is not empty. The name selects
  * the entry, never the contents: a file cannot choose what it is compared with. The action keeps the last permission
@@ -454,30 +455,6 @@ export const ACTIONS: Record<
     inputs: Record<string, unknown>;
   }
 > = {
-  'claude.yml': {
-    names: [
-      'Checkout the settings of this run',
-      'Install the managed settings of the bot',
-      'claude',
-      'Run Claude Code',
-    ],
-    directory: '.github/claude',
-    path: 'claude-config',
-    run: script(
-      install('claude-config/.github/claude', 'managed-settings.json', '0644'),
-      'rm -rf claude-config',
-    ),
-    prompt: false,
-    waits: WAITS,
-    inputs: {
-      claude_code_oauth_token: TOKEN,
-      claude_args: lines(
-        '--permission-mode acceptEdits',
-        '--allowedTools "Read,Glob,Grep,Edit,Write"',
-        '--model "claude-sonnet-5-5"',
-      ),
-    },
-  },
   'claude-review.yml': {
     names: [
       'Checkout the review files of this run',
@@ -964,7 +941,6 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
     UNKNOWN_KEY('env'),
   ],
   'with the contents of claude-review.yml': [contentsOf('claude-review.yml'), NOT_THE_INSTALLER],
-  'with the contents of claude.yml': [contentsOf('claude.yml'), NOT_THE_INSTALLER],
   // The condition is checked before the installer: a file whose condition differs is refused on it first.
   'with the contents of claude-review.yml, whose condition differs': [
     contentsOf('claude-review.yml'),
@@ -974,7 +950,6 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
     inputsOf('claude-review.yml'),
     NOT_THE_INPUTS,
   ],
-  'with the inputs written for the action of claude.yml': [inputsOf('claude.yml'), NOT_THE_INPUTS],
   'with another list of allowed bots': [
     (doc) => void ((shape(doc).action['with'] as Record<string, unknown>)['allowed_bots'] = '*'),
     NOT_THE_INPUTS,
@@ -1289,19 +1264,6 @@ Then(
     assert.throws(
       () => workflowsOfTheAction(files),
       (error: Error) => error.message.startsWith(`${file}: `) && refusal.test(error.message),
-    );
-  },
-);
-
-Then(
-  'the job of the @claude bot reads with its own token and writes with the token of the Claude app',
-  function () {
-    const doc = parse(readFileSync(join(ROOT, '.github/workflows/claude.yml'), 'utf8')) as {
-      jobs: Record<string, { permissions?: unknown }>;
-    };
-    assert.deepEqual(
-      Object.values(doc.jobs).map((job) => job.permissions),
-      [{ contents: 'read', actions: 'read', 'id-token': 'write' }],
     );
   },
 );
