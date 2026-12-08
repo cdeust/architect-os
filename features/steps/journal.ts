@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -51,7 +60,15 @@ const SLUG_NAMED: readonly string[] = [
   '167-relance-et-ordre-des-empreintes.md',
 ];
 
-/** `<number>-<slug>.md`: a number without a leading zero, a slug of lower-case words joined by hyphens. */
+/**
+ * `<number>-<slug>.md`: a number without a leading zero, a slug of lower-case words joined by hyphens. A name of this
+ * form outside the list is refused with what its number says, which tells its author why it cannot stay (above the
+ * list, a number the list holds, a number never taken); any other name is refused as not named `<number>.md`. Each
+ * bound keeps a name that only resembles the form out of those reasons: the start anchor and the first digit `[1-9]`
+ * a name before its number (`0144-…`, a prefix), the end anchor a name after `.md` (`….md.orig`), the escaped dot any
+ * other character there (`…_md`), and the case a name in capitals (`….MD`), a second path for the same number on the
+ * file systems of Linux and of the CI.
+ */
 const SLUG_NAME = /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 /**
  * `<number>.md`: the number alone, without a leading zero, and nothing else. The whole name is the number: a name that
@@ -59,8 +76,12 @@ const SLUG_NAME = /^([1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
  * merges: on a file system that tells cases apart, as Linux and the CI do, `168.MD` and `168.md` are two paths.
  */
 const NUMBER_NAME = /^([1-9][0-9]*)\.md$/;
+/** A numbered section: `## <number>. ` at the start of a line, never inside one, as in a subsection `### 2. `. */
 const HEADING = /^## (\d+)\. /gm;
-/** The end of a title, dated as the sections of the closed file are: `(1er décembre 2026)`, `(29 novembre 2026)`. */
+/**
+ * The end of a title, dated as the sections of the closed file are: `(1er décembre 2026)`, `(29 novembre 2026)`, a day
+ * from 1 to 31. At the end: a date followed by more text is not the end of its title.
+ */
 const DATED =
   /\((?:1er|[1-9]|[12][0-9]|3[01]) (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) [0-9]{4}\)$/;
 
@@ -107,6 +128,7 @@ function sectionDefectOf(section: SectionFile): string | null {
   if (section.text === null) return `an entry of ${DIRECTORY} is not a regular file`;
   const name = numberOfName(section.name);
   if (typeof name === 'string') return name;
+  // One space after the number, then the title: `## 168.  Titre` is not the heading of a section.
   const heading = /^## (\d+)\. \S/.exec(section.text);
   if (heading === null) return 'a section file does not start with its heading, ## <number>. <title>';
   // Compared as written: a heading "## 0168." is not the heading of 168.md.
@@ -118,11 +140,15 @@ function sectionDefectOf(section: SectionFile): string | null {
   return null;
 }
 
-/** What is wrong with a journal, or null. */
+/**
+ * What is wrong with a journal, or null. Its section files are judged in the order of their names, compared by code
+ * unit: of several defects, the one named is the same whatever order a file system lists them in, and whatever the
+ * locale of the host.
+ */
 function defectOf(journal: Journal, closedAt: number): string | null {
   const closed = closedDefectOf(journal.closed, closedAt);
   if (closed !== null) return closed;
-  for (const section of journal.sections) {
+  for (const section of [...journal.sections].sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const defect = sectionDefectOf(section);
     if (defect !== null) return defect;
   }
@@ -132,19 +158,21 @@ function defectOf(journal: Journal, closedAt: number): string | null {
   return null;
 }
 
-/** The journal as committed: the closed file, and every entry of the directory of the sections, links included. */
-function committed(): Journal {
-  const directory = join(ROOT, DIRECTORY);
+/** The journal under `root`: the closed file, and every entry of the directory of the sections, links included. */
+function read(root: string): Journal {
+  const directory = join(root, DIRECTORY);
   return {
-    closed: readFileSync(join(ROOT, 'docs', 'design', 'journal.md'), 'utf8'),
-    sections: readdirSync(directory, { withFileTypes: true })
-      .map((entry) => ({
-        name: entry.name,
-        text: entry.isFile() ? readFileSync(join(directory, entry.name), 'utf8') : null,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+    closed: readFileSync(join(root, 'docs', 'design', 'journal.md'), 'utf8'),
+    // A link is never read, wherever it points: the section is the entry git tracks, and a link is not a section.
+    sections: readdirSync(directory, { withFileTypes: true }).map((entry) => ({
+      name: entry.name,
+      text: entry.isFile() ? readFileSync(join(directory, entry.name), 'utf8') : null,
+    })),
   };
 }
+
+/** The journal as committed. */
+const committed = (): Journal => read(ROOT);
 
 /** The text of a journal from its first section numbered `from` on. */
 const from = (text: string, number: number): string => text.slice(text.indexOf(`\n## ${number}. `) + 1);
@@ -157,27 +185,35 @@ const closedAs =
 /** A section file that is a regular file, with the number of its name. */
 type Section = { name: string; text: string; number: number };
 
-/** The first section file whose name has the given form: the lowest number, and for one number the first name. */
-function firstNamed(form: RegExp, journal: Journal): Section {
+/** The two forms of the name of a section file: a name of the closed list, or the number alone. */
+type Form = 'slug-named' | 'number-named';
+
+/**
+ * The first section file of a form: the lowest number, and for one number the first name. It is chosen by the closed
+ * list alone, never by the patterns the verifier holds, so that a change to one of those patterns changes the verdict
+ * on a copy and never the copy: in the committed journal, a file outside the list is named by its number alone.
+ */
+function firstNamed(form: Form, journal: Journal): Section {
   const [first] = journal.sections
     .flatMap(({ name, text }) => {
-      const number = form.exec(name)?.[1];
-      return number === undefined || text === null ? [] : [{ name, text, number: Number(number) }];
+      if (text === null || SLUG_NAMED.includes(name) !== (form === 'slug-named')) return [];
+      const number = form === 'slug-named' ? name.slice(0, name.indexOf('-')) : name.slice(0, -'.md'.length);
+      return [{ name, text, number: Number(number) }];
     })
-    .sort((a, b) => a.number - b.number || a.name.localeCompare(b.name));
-  assert.ok(first, `${DIRECTORY} holds no section file named ${form.source} to break`);
+    .sort((a, b) => a.number - b.number || (a.name < b.name ? -1 : 1));
+  assert.ok(first, `${DIRECTORY} holds no ${form} section file to break`);
   return first;
 }
 
 /** `section` under another name and number, its heading renumbered with it: only its name can be wrong. */
-const renumbered = (section: Section, number: number, name: string): SectionFile => ({
+const renumbered = (section: Section, number: number, name: string): { name: string; text: string } => ({
   name,
   text: section.text.replace(`## ${section.number}. `, `## ${number}. `),
 });
 
 /** The journal with the first section file of a form replaced by `change` of it. */
 const firstAs =
-  (form: RegExp, change: (section: Section) => SectionFile[]) =>
+  (form: Form, change: (section: Section) => SectionFile[]) =>
   (journal: Journal): Journal => {
     const first = firstNamed(form, journal);
     return {
@@ -188,13 +224,16 @@ const firstAs =
     };
   };
 
-/** The journal with one more entry: `added` of its first section file named by its number alone, a committed text. */
-const withFile =
-  (added: (section: Section) => SectionFile) =>
+/** The journal with more entries at the end: `added` of its first section file named by its number alone. */
+const withFiles =
+  (added: (section: Section) => SectionFile[]) =>
   (journal: Journal): Journal => ({
     ...journal,
-    sections: [...journal.sections, added(firstNamed(NUMBER_NAME, journal))],
+    sections: [...journal.sections, ...added(firstNamed('number-named', journal))],
   });
+
+/** The journal with one more entry at the end: `added` of its first section file named by its number alone. */
+const withFile = (added: (section: Section) => SectionFile) => withFiles((section) => [added(section)]);
 
 /** The journal without the section file of that name. */
 const without =
@@ -204,41 +243,74 @@ const without =
     sections: journal.sections.filter((section) => section.name !== name),
   });
 
+/** The text of a section with `added` at the end of its first line, its title. */
+const titleEndedWith = (text: string, added: string): string =>
+  `${text.slice(0, text.indexOf('\n'))}${added}${text.slice(text.indexOf('\n'))}`;
+
 /**
- * The five ways the text of a section file can be wrong, on the first file of each form of name. Its heading is its
+ * The nine ways the text of a section file can be wrong, on the first file of each form of name. Its heading is its
  * first line: a line of text before it is a file that does not start with its heading, whatever follows.
  */
-const TEXT_BROKEN = (
-  [
-    ['slug-named', SLUG_NAME],
-    ['number-named', NUMBER_NAME],
-  ] as const
-).flatMap(([form, pattern]): [string, (journal: Journal) => Journal][] => [
-  [
-    `its first ${form} section file headed with the next number`,
-    firstAs(pattern, (section) => [renumbered(section, section.number + 1, section.name)]),
+const TEXT_BROKEN = (['slug-named', 'number-named'] as const).flatMap(
+  (form): [string, (journal: Journal) => Journal][] => [
+    [
+      `its first ${form} section file headed with the next number`,
+      firstAs(form, (section) => [renumbered(section, section.number + 1, section.name)]),
+    ],
+    [
+      `its first ${form} section file with a second numbered section`,
+      firstAs(form, ({ name, text, number }) => [
+        { name, text: `${text}\n## ${number + 1}. Une seconde section\n\nTexte.\n` },
+      ]),
+    ],
+    [
+      `its first ${form} section file with an undated title`,
+      firstAs(form, ({ name, text }) => [{ name, text: text.replace(/ \([^)\n]*\)\n/, '\n') }]),
+    ],
+    [
+      `its first ${form} section file with the month of its date in capitals`,
+      firstAs(form, ({ name, text }) => [
+        {
+          name,
+          text: text.replace(
+            / \(([^ )\n]+) ([^ )\n]+) ([^)\n]+)\)\n/,
+            (_, day: string, month: string, year: string) => ` (${day} ${month.toUpperCase()} ${year})\n`,
+          ),
+        },
+      ]),
+    ],
+    [
+      `its first ${form} section file with its date followed by more text`,
+      firstAs(form, ({ name, text }) => [{ name, text: titleEndedWith(text, ' et la suite') }]),
+    ],
+    [
+      `its first ${form} section file without its heading`,
+      firstAs(form, ({ name, text }) => [{ name, text: text.slice(text.indexOf('\n') + 1) }]),
+    ],
+    [
+      `its first ${form} section file with a line of text before its heading`,
+      firstAs(form, ({ name, text }) => [{ name, text: `Une ligne avant le titre.\n${text}` }]),
+    ],
+    [
+      `its first ${form} section file headed with another character than a dot after its number`,
+      firstAs(form, ({ name, text, number }) => [
+        { name, text: text.replace(`## ${number}. `, `## ${number}) `) },
+      ]),
+    ],
+    [
+      `its first ${form} section file with two spaces after the number of its heading`,
+      firstAs(form, ({ name, text, number }) => [
+        { name, text: text.replace(`## ${number}. `, `## ${number}.  `) },
+      ]),
+    ],
   ],
-  [
-    `its first ${form} section file with a second numbered section`,
-    firstAs(pattern, ({ name, text, number }) => [
-      { name, text: `${text}\n## ${number + 1}. Une seconde section\n\nTexte.\n` },
-    ]),
-  ],
-  [
-    `its first ${form} section file with an undated title`,
-    firstAs(pattern, ({ name, text }) => [{ name, text: text.replace(/ \([^)\n]*\)\n/, '\n') }]),
-  ],
-  [
-    `its first ${form} section file without its heading`,
-    firstAs(pattern, ({ name, text }) => [{ name, text: text.slice(text.indexOf('\n') + 1) }]),
-  ],
-  [
-    `its first ${form} section file with a line of text before its heading`,
-    firstAs(pattern, ({ name, text }) => [{ name, text: `Une ligne avant le titre.\n${text}` }]),
-  ],
-]);
+);
 
-const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = {
+/**
+ * The copies of the committed journal the feature reads, each named by what it changes: broken copies, each refused
+ * for one reason, and copies that keep every rule, each accepted where a looser or stricter verifier would not be.
+ */
+const COPIES: Record<string, (journal: Journal, closedAt: number) => Journal> = {
   'only its last two sections': closedAs((text) => `\n${from(text, numbersOf(text).length - 1)}`),
   'its title, then its sections from the second on': closedAs((text) => `${TITLE}\n\n${from(text, 2)}`),
   'its third section missing': closedAs(
@@ -247,6 +319,8 @@ const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = 
   'its second section twice': closedAs((text) => text.slice(0, text.indexOf('\n## 3. ') + 1) + from(text, 2)),
   'no section at all': closedAs(() => `${TITLE}\n\nNothing yet.\n`),
   'another title': closedAs((text) => text.replace(TITLE, '# Journal')),
+  'its title followed by more text': closedAs((text) => text.replace(TITLE, `${TITLE}, et la suite`)),
+  'its first section alone': closedAs((text) => text.slice(0, text.indexOf('\n## 2. ') + 1)),
   'a section appended to the closed file': (journal, closedAt) =>
     closedAs((text) => `${text}\n## ${closedAt + 1}. Une section ajoutée à la fin\n\nTexte.\n`)(journal),
   'a new slug-named section file numbered above the last of them': withFile((section) =>
@@ -258,34 +332,79 @@ const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = 
   'a third slug-named section file numbered 167': withFile((section) =>
     renumbered(section, 167, '167-une-troisieme-section.md'),
   ),
+  'a slug-named section file numbered 170 with one word, az09': withFile((section) =>
+    renumbered(section, 170, '170-az09.md'),
+  ),
+  'a slug-named section file numbered 170 with the words a, az09 and b': withFile((section) =>
+    renumbered(section, 170, '170-a-az09-b.md'),
+  ),
+  'a slug-named section file numbered 9': withFile((section) => renumbered(section, 9, '9-une-section.md')),
+  'a file numbered 170 with an empty first word': withFile((section) =>
+    renumbered(section, 170, '170--une.md'),
+  ),
+  'a file numbered 170 with an empty last word': withFile((section) =>
+    renumbered(section, 170, '170-une-.md'),
+  ),
+  'a file numbered 170 with a capital in its first word': withFile((section) =>
+    renumbered(section, 170, '170-Une.md'),
+  ),
+  'a file numbered 170 with a capital in its second word': withFile((section) =>
+    renumbered(section, 170, '170-une-Deux.md'),
+  ),
   'its first slug-named section file absent': (journal) =>
-    without(firstNamed(SLUG_NAME, journal).name)(journal),
+    without(firstNamed('slug-named', journal).name)(journal),
   'one of its two section files numbered 167 absent': without('167-relance-et-ordre-des-empreintes.md'),
-  'its first slug-named section file renamed by its number alone': firstAs(SLUG_NAME, (section) => [
+  'its first slug-named section file renamed by its number alone': firstAs('slug-named', (section) => [
     { name: `${section.number}.md`, text: section.text },
   ]),
-  'its first number-named section file renumbered 167': firstAs(NUMBER_NAME, (section) => [
-    renumbered(section, 167, '167.md'),
-  ]),
-  'its first number-named section file named with a leading zero': firstAs(NUMBER_NAME, ({ name, text }) => [
+  'its first slug-named section file named with a leading zero': firstAs('slug-named', ({ name, text }) => [
     { name: `0${name}`, text },
   ]),
-  'its first number-named section file named without its number': firstAs(NUMBER_NAME, ({ text }) => [
+  'its first slug-named section file with a suffix after .md': firstAs('slug-named', ({ name, text }) => [
+    { name: `${name}.orig`, text },
+  ]),
+  'its first slug-named section file with another character for its dot': firstAs(
+    'slug-named',
+    ({ name, text }) => [{ name: `${name.slice(0, -'.md'.length)}_md`, text }],
+  ),
+  'its first slug-named section file with its extension in capitals': firstAs(
+    'slug-named',
+    ({ name, text }) => [{ name: `${name.slice(0, -'.md'.length)}.MD`, text }],
+  ),
+  'its first number-named section file renumbered 167': firstAs('number-named', (section) => [
+    renumbered(section, 167, '167.md'),
+  ]),
+  'its first number-named section file renumbered 9': firstAs('number-named', (section) => [
+    renumbered(section, 9, '9.md'),
+  ]),
+  'its first number-named section file headed without its number': firstAs(
+    'number-named',
+    ({ name, text, number }) => [{ name, text: text.replace(`## ${number}. `, '## . ') }],
+  ),
+  'its first number-named section file headed with a number of one digit': firstAs(
+    'number-named',
+    ({ name, text, number }) => [{ name, text: text.replace(`## ${number}. `, '## 9. ') }],
+  ),
+  'its first number-named section file named with a leading zero': firstAs(
+    'number-named',
+    ({ name, text }) => [{ name: `0${name}`, text }],
+  ),
+  'its first number-named section file named without its number': firstAs('number-named', ({ text }) => [
     { name: 'une-section.md', text },
   ]),
-  'its first number-named section file with a suffix after .md': firstAs(NUMBER_NAME, ({ name, text }) => [
+  'its first number-named section file with a suffix after .md': firstAs('number-named', ({ name, text }) => [
     { name: `${name}.orig`, text },
   ]),
   'its first number-named section file with another character for its dot': firstAs(
-    NUMBER_NAME,
+    'number-named',
     ({ text, number }) => [{ name: `${number}_md`, text }],
   ),
   'its first number-named section file with its extension in capitals': firstAs(
-    NUMBER_NAME,
+    'number-named',
     ({ text, number }) => [{ name: `${number}.MD`, text }],
   ),
   'its first number-named section file headed with its number after a zero': firstAs(
-    NUMBER_NAME,
+    'number-named',
     ({ name, text, number }) => [{ name, text: text.replace(`## ${number}. `, `## 0${number}. `) }],
   ),
   ...Object.fromEntries(TEXT_BROKEN),
@@ -293,6 +412,26 @@ const BROKEN: Record<string, (journal: Journal, closedAt: number) => Journal> = 
     ...journal,
     sections: [...journal.sections, { name: '999.md', text: null }],
   }),
+  'a directory, then a file whose name sorts before it and is in capitals, among its section files':
+    withFiles(({ text, number }) => [
+      { name: '999.md', text: null },
+      { name: `${number}.MD`, text },
+    ]),
+  'its first number-named section file with a numbered subsection, ### 2.': firstAs(
+    'number-named',
+    ({ name, text }) => [{ name, text: `${text}\n### 2. Une sous-partie\n\nTexte.\n` }],
+  ),
+  'its first number-named section file with a line "## 2) " that is not a numbered section': firstAs(
+    'number-named',
+    ({ name, text }) => [{ name, text: `${text}\n## 2) Une étape\n\nTexte.\n` }],
+  ),
+  'its first number-named section file with a line "## . " that is not a numbered section': firstAs(
+    'number-named',
+    ({ name, text }) => [{ name, text: `${text}\n## . Une partie\n\nTexte.\n` }],
+  ),
+  'its first number-named section file renumbered 170': firstAs('number-named', (section) => [
+    renumbered(section, 170, '170.md'),
+  ]),
 };
 
 Given('the journal of the design, closed at its section {int}', function (closedAt: number) {
@@ -307,14 +446,52 @@ Then('the journal is accepted', function () {
   assert.equal(this.state['journal-defect'], null);
 });
 
-When('a copy of the committed journal is read with {}', function (defect: string) {
-  const breakIt = BROKEN[defect];
-  assert.ok(breakIt, `no defect named "${defect}"`);
+When('a copy of the committed journal is read with {}', function (change: string) {
+  const copyOf = COPIES[change];
+  assert.ok(copyOf, `no copy named "${change}"`);
   const closedAt = stored<number>(this, 'journal-closed-at');
-  const copy = breakIt(committed(), closedAt);
+  const copy = copyOf(committed(), closedAt);
   assert.notDeepEqual(copy, committed(), 'the copy is the journal itself');
   this.state['journal-defect'] = defectOf(copy, closedAt);
 });
+
+When(
+  'a copy of the committed journal is written to disk with a link named 999.md to a well-formed section 999, and read',
+  function () {
+    const closedAt = stored<number>(this, 'journal-closed-at');
+    const journal = committed();
+    const root = mkdtempSync(join(tmpdir(), 'aos-journal-'));
+    try {
+      const directory = join(root, DIRECTORY);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(root, 'docs', 'design', 'journal.md'), journal.closed);
+      for (const { name, text } of journal.sections)
+        if (text !== null) writeFileSync(join(directory, name), text);
+      const target = renumbered(firstNamed('number-named', journal), 999, '999.md');
+      writeFileSync(join(root, 'docs', 'design', 'section-999.md'), target.text);
+      symlinkSync(join('..', 'section-999.md'), join(directory, '999.md'));
+      const copy = read(root);
+      // The same tree with the target of the link in its place is accepted: only the link is wrong.
+      const linked = copy.sections.map((section) => (section.name === '999.md' ? target : section));
+      assert.equal(defectOf({ ...copy, sections: linked }, closedAt), null);
+      this.state['journal-defect'] = defectOf(copy, closedAt);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+When(
+  'the title of the first number-named section file of a copy of the committed journal is dated {string}',
+  function (date: string) {
+    const closedAt = stored<number>(this, 'journal-closed-at');
+    const copy = firstAs('number-named', ({ name, text }) => [
+      { name, text: text.replace(/ \([^)\n]*\)\n/, ` ${date}\n`) },
+    ])(committed());
+    assert.notDeepEqual(copy, committed(), 'the copy is the journal itself');
+    this.state['journal-defect'] = defectOf(copy, closedAt);
+  },
+);
 
 Then('that copy of the journal is refused, because {string}', function (reason: string) {
   assert.equal(this.state['journal-defect'], reason);
