@@ -138,6 +138,10 @@ case $1 in
     ;;
   red-a9c2faef)
     floor_red issuer-before-floor.patch red-a9c2faef 'the reader of a9c2faef does not hold the floor of the writer' <<'EOF'
+An authority in another spelling is refused before the file system is asked anything: an authority named with a dot segment
+An authority in another spelling is refused before the file system is asked anything: an authority named with a double slash
+An authority in another spelling is refused before the file system is asked anything: an authority named with a final slash
+An authority in another spelling is refused before the file system is asked anything: an authority named through a link, then back by a dot-dot into the launcher checkout
 case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
 case: An approval a session left in its worktree is never read through a case variant of that worktree
 case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
@@ -170,6 +174,10 @@ EOF
   red-788b8acb)
     floor_red issuer-before-real-place.patch red-788b8acb \
       'the floor of 788b8acb judges the place of the authority as typed, not its real place' <<'EOF'
+An authority in another spelling is refused before the file system is asked anything: an authority named with a dot segment
+An authority in another spelling is refused before the file system is asked anything: an authority named with a double slash
+An authority in another spelling is refused before the file system is asked anything: an authority named with a final slash
+An authority in another spelling is refused before the file system is asked anything: an authority named through a link, then back by a dot-dot into the launcher checkout
 case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
 case: An approval a session left in its worktree is never read through a case variant of that worktree
 case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
@@ -196,6 +204,10 @@ EOF
   red-0401b099)
     floor_red issuer-before-native-place.patch red-0401b099 \
       'the floor of 0401b099 resolves the place with the JavaScript realpath and creates at the path as typed' <<'EOF'
+An authority in another spelling is refused before the file system is asked anything: an authority named with a dot segment
+An authority in another spelling is refused before the file system is asked anything: an authority named with a double slash
+An authority in another spelling is refused before the file system is asked anything: an authority named with a final slash
+An authority in another spelling is refused before the file system is asked anything: an authority named through a link, then back by a dot-dot into the launcher checkout
 case: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
 case: An approval a session left in its worktree is never read through a case variant of that worktree
 case: An authority named by a case variant of the launcher checkout is judged where the disk puts it
