@@ -1,4 +1,5 @@
 import { stepAdmissionAuthority } from './step-admission.js';
+import { accountHome } from './account-home.js';
 // L'outil de code isolé de la brique 1a.0 : Claude Code sous srt dans le worktree courant. `code.ts` lui passe le
 // processus ; tout ce que l'outil fait est ici, testé. Aucun secret ne franchit la frontière : le proxy
 // d'authentification, hors sandbox, détient l'identifiant ; la sandbox reçoit un jeton de session aléatoire, révoqué
@@ -6,7 +7,7 @@ import { stepAdmissionAuthority } from './step-admission.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline, type Readable, type Transform, type Writable } from 'node:stream';
 import { isatty } from 'node:tty';
@@ -195,7 +196,7 @@ export function srtOptions(
     tmpRoot: tmpdir(),
     runtimeRoot: proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
     runDir: proc.env.ARCHITECT_OS_RUN_DIR!,
-    home: homedir(),
+    home: accountHome(),
     hostEnv: proc.env,
     trusted: [
       ...new Set([PKG, launcherRoot, join(ROOT, 'package.json')]),

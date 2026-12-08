@@ -16,7 +16,7 @@ import {
 import { createServer, request, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { commandCredential, startAuthProxy, type CredentialSource } from '../../src/auth-proxy.js';
 import {
@@ -32,9 +32,12 @@ import {
   apiKeyCommandCredential,
   apiKeyCommandFile,
   hostCredential,
+  programRefusal,
   readApiKeyCommand,
 } from '../../src/host-credential.js';
-import { closedEnv, loadTemplate, resolveProfile } from '../../src/profile.js';
+import { processRunnerOptions } from '../../src/process-options.js';
+import { closedEnv, loadTemplate, resolveProfile, type ResolvedProfile } from '../../src/profile.js';
+import { stepAdmissionAuthority } from '../../src/step-admission.js';
 import { Given, PKG, Then, When, messageMatches, stored, type SandboxWorld } from './helpers.js';
 
 // packages/sandbox/features/host-credential.feature: the operator file of the API key command, the source it gives,
@@ -146,7 +149,72 @@ const CHANGES: Record<string, (world: SandboxWorld) => void> = {
     chmodSync(program, 0o702);
     writeOperatorFile(w, JSON.stringify({ argv: [program] }));
   },
+  'its program is in a folder writable by the group': (w) =>
+    writeOperatorFile(w, JSON.stringify({ argv: [scriptInFolder(w, 0o770)] })),
+  'its program is in a folder writable by the others': (w) =>
+    writeOperatorFile(w, JSON.stringify({ argv: [scriptInFolder(w, 0o707)] })),
+  'its program is in a sticky folder open to all': (w) =>
+    writeOperatorFile(w, JSON.stringify({ argv: [scriptInFolder(w, 0o1777)] })),
+  'its program is a link to a program of root, in a folder writable by the others': (w) => {
+    const open = openFolder(w, 0o707);
+    symlinkSync('/bin/echo', join(open, 'echo'));
+    writeOperatorFile(w, JSON.stringify({ argv: [join(open, 'echo'), 'fake-key'] }));
+  },
+  'its program is a link to a program in a folder writable by the others': (w) => {
+    const link = join(rootOf(w), 'program-link');
+    symlinkSync(scriptInFolder(w, 0o707), link);
+    writeOperatorFile(w, JSON.stringify({ argv: [link] }));
+  },
 };
+
+/** `<root>/open`, a folder of the scenario with `mode`. */
+function openFolder(world: SandboxWorld, mode: number): string {
+  const folder = join(rootOf(world), 'open');
+  mkdirSync(folder, { recursive: true });
+  chmodSync(folder, mode);
+  return folder;
+}
+
+/** A script, 0700, in `<root>/open`, whose mode is `mode`. */
+function scriptInFolder(world: SandboxWorld, mode: number): string {
+  const folder = openFolder(world, 0o700);
+  const program = join(folder, 'key-command');
+  writeFileSync(program, "#!/bin/sh\nprintf '%s\\n' fake-key\n", { mode: 0o700 });
+  chmodSync(folder, mode);
+  return program;
+}
+
+const PROGRAMS: Record<string, (world: SandboxWorld) => string> = {
+  "a script of the scenario's folder": (w) => shellScript(w, 'key-command', "printf '%s\\n' fake-key"),
+  '/bin/echo': () => '/bin/echo',
+  "a link of the scenario's folder to /bin/echo": (w) => {
+    const link = join(rootOf(w), 'echo');
+    symlinkSync('/bin/echo', link);
+    return link;
+  },
+};
+
+const ACCOUNTS: Record<string, () => number> = {
+  'this account': () => process.getuid!(),
+  'another account': () => process.getuid!() + 1,
+  root: () => 0,
+};
+
+Given(/^the API key command runs the program (.+)$/, function (program: string) {
+  const make = PROGRAMS[program];
+  assert.ok(make, `unknown program: ${program}`);
+  this.state['program'] = make(this);
+});
+
+When(/^the program of the API key command is checked for (.+)$/, function (account: string) {
+  const uid = ACCOUNTS[account];
+  assert.ok(uid, `unknown account: ${account}`);
+  this.state['programCheck'] = programRefusal(stored<string>(this, 'program'), uid()) ?? 'accepted';
+});
+
+Then('the check of the program of the API key command gives {string}', function (verdict: string) {
+  assert.equal(stored<string>(this, 'programCheck'), verdict);
+});
 
 Given(/^the operator file of the API key command is changed: (.+)$/, function (change: string) {
   const apply = CHANGES[change];
@@ -205,6 +273,82 @@ Then(
       if (home === undefined) delete process.env['HOME'];
       else process.env['HOME'] = home;
     }
+  },
+);
+
+// The home srt is given: both production builders of runner options, under a HOME diverted to the scenario's folder.
+
+const PROFILES = ['builder', 'reviewer', 'checker', 'module', 'worker'] as const;
+
+/** The profile `name` resolved with `home`, every other place and variable fixed. */
+function profileWith(name: string, home: string): ResolvedProfile {
+  return resolveProfile(loadTemplate(join(PKG, 'profiles'), name), {
+    home,
+    runtime: '/fixture/runtime',
+    repo: '/fixture/repo',
+    worktree: '/fixture/worktree',
+    worktreeName: 'worktree',
+    tmp: '/fixture/tmp',
+    config: '/fixture/config',
+    sandboxes: '/fixture/sandboxes',
+    inputs: '/fixture/inputs',
+    authProxyPort: '1',
+    sessionToken: 'session',
+    callbackPort: '2',
+    brokerPort: '3',
+    taskToken: 'task',
+  });
+}
+
+Given("HOME is set to the scenario's folder", function () {
+  const home = process.env['HOME'];
+  this.cleanups.push(() => {
+    if (home === undefined) delete process.env['HOME'];
+    else process.env['HOME'] = home;
+  });
+  process.env['HOME'] = rootOf(this);
+});
+
+When('the options of the code tool and of a platform process are made', function () {
+  const proc: CodeProcess = {
+    env: { ARCHITECT_OS_RUNTIME_ROOT: '/fixture/runtime' },
+    argv: ['node', 'code.ts'],
+    execPath: process.execPath,
+    cwd: () => rootOf(this),
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+  };
+  this.state['builtHomes'] = [
+    srtOptions(proc, {}).home,
+    processRunnerOptions(PKG, process.execPath, {}).home,
+  ];
+});
+
+Then('the home of both is the real home of the account', function () {
+  const home = realpathSync(userInfo().homedir);
+  assert.notEqual(process.env['HOME'], home);
+  assert.deepEqual(stored<string[]>(this, 'builtHomes'), [home, home]);
+});
+
+Then(
+  'each of the five profiles, resolved with that home, is the profile resolved with the home of the account and HOME as it was',
+  function () {
+    const [built] = stored<string[]>(this, 'builtHomes');
+    const account = realpathSync(userInfo().homedir);
+    for (const name of PROFILES)
+      assert.deepEqual(profileWith(name, built!), profileWith(name, account), name);
+  },
+);
+
+Then(
+  'each of the five profiles denies the reading of the folder of the operator file and of the admission receipts',
+  function () {
+    const [built] = stored<string[]>(this, 'builtHomes');
+    const authority = dirname(apiKeyCommandFile());
+    assert.equal(dirname(stepAdmissionAuthority()), authority);
+    for (const name of PROFILES)
+      assert.ok(profileWith(name, built!).settings.filesystem.denyRead.includes(authority), name);
   },
 );
 

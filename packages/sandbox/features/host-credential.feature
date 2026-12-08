@@ -58,6 +58,23 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | its program is a folder                   | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$             |
         | its program is writable by the group      | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$             |
         | its program is writable by the others     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$             |
+        | its program is in a folder writable by the group | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is in a sticky folder open to all | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is a link to a program of root, in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is a link to a program in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+
+    Scenario Outline: the owner of the program and of each folder above it is root or the account that reads: <case>
+      Given the API key command runs the program <program>
+      When the program of the API key command is checked for <account>
+      Then the check of the program of the API key command gives "<verdict>"
+
+      Examples:
+        | case                                                | program                                              | account          | verdict                                                                                                     |
+        | a script of this account, in its folders            | a script of the scenario's folder                    | this account     | accepted                                                                                                    |
+        | a script of this account, read for another account  | a script of the scenario's folder                    | another account  | its program is not owned by root or this account                                                            |
+        | a program of root, in folders of root               | /bin/echo                                            | another account  | accepted                                                                                                    |
+        | a link to a program of root, in a folder of another | a link of the scenario's folder to /bin/echo         | root             | a folder above its program is not owned by root or this account, or is writable by the group or the others |
 
     Scenario: an operator file read for another account is refused: its folder is not that account's
       Given an operator file of the API key command holding '{"argv":["/bin/echo","fake-key"]}'
@@ -66,6 +83,13 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
 
     Scenario: the operator file of the host is under the home of the account, never under HOME
       Then the API key command file is .config/architect-os/api-key-command.json under the real home of the account
+
+    Scenario: srt is given the same home, the account's, never HOME: the folder of the operator file is the one every profile denies, and no other path of a profile moves
+      Given HOME is set to the scenario's folder
+      When the options of the code tool and of a platform process are made
+      Then the home of both is the real home of the account
+      And each of the five profiles, resolved with that home, is the profile resolved with the home of the account and HOME as it was
+      And each of the five profiles denies the reading of the folder of the operator file and of the admission receipts
 
   Rule: the key is the one line the command prints; nothing the command prints reaches an error
 
@@ -83,6 +107,27 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | blank output    | ["/bin/echo","   "]                                      |
         | two lines       | ["/usr/bin/printf","%s\\n%s\\n","fake-a","fake-b"]       |
         | a space inside  | ["/bin/echo","fake key"]                                 |
+
+    Scenario Outline: an output with a control or non-ASCII character is refused by name, before any trimming, without being echoed: <case>
+      Given an API key command source whose operator file runs '["/usr/bin/printf","<format>"]'
+      Then reading the credential is refused with "^API_KEY_COMMAND_OUTPUT_REFUSED: a control or non-ASCII character$"
+
+      Examples:
+        | case                         | format                       |
+        | a NUL byte inside            | fake\\\\000key\\\\n |
+        | 0x01 inside                  | fake\\\\001key\\\\n |
+        | 0x1f inside                  | fake\\\\037key\\\\n |
+        | a tab before                 | \\\\tfake-key\\\\n |
+        | a carriage return at the end | fake-key\\\\r\\\\n |
+        | DEL (0x7f) inside            | fake\\\\177key\\\\n |
+        | a byte 0x80, not UTF-8       | fake\\\\200key\\\\n |
+        | a non-ASCII letter           | fak\\\\303\\\\251-key\\\\n |
+        | a no-break space before      | \\\\302\\\\240fake-key\\\\n |
+        | a byte order mark before     | \\\\357\\\\273\\\\277fake-key\\\\n |
+
+    Scenario: an output of printable ASCII up to its bounds, 0x21 and 0x7e, is the key
+      Given an API key command source whose operator file runs '["/usr/bin/printf","!fake~key~\\n"]'
+      Then reading the credential gives '{"accessToken":"!fake~key~"}'
 
     Scenario: a command that fails is named by its exit, never by what it printed
       Given an API key command source whose operator file runs '["/bin/sh","-c","echo fake-key-printed; exit 3"]'

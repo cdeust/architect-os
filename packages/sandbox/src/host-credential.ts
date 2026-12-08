@@ -3,7 +3,6 @@
 // de la clé n'est pas dans le dépôt : elle est dans un fichier de l'opérateur, dans le dossier d'autorité de l'hôte, que
 // tout profil srt refuse aux sessions (journal, §197).
 import { lstatSync, realpathSync, statSync } from 'node:fs';
-import { userInfo } from 'node:os';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { z } from 'zod';
 import {
@@ -13,17 +12,19 @@ import {
   type CredentialSource,
   type RelayOptions,
 } from './auth-proxy.js';
+import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
 
 /** Le nom du fichier de l'opérateur dans le dossier d'autorité de l'hôte. */
 export const API_KEY_COMMAND_FILE = 'api-key-command.json';
 
 /**
- * Le fichier de l'opérateur : `<home du compte>/.config/architect-os/api-key-command.json`. Le home est celui de la base
- * des comptes (`userInfo`), jamais `HOME`, qu'un appelant peut changer, comme le dossier des reçus d'admission.
+ * Le fichier de l'opérateur : `<home du compte>/.config/architect-os/api-key-command.json`, dans le dossier d'autorité
+ * de `hostAuthority`, celui-là même que les profils srt refusent aux sessions : le home est celui de la base des comptes
+ * (`accountHome`), jamais `HOME`, qu'un appelant peut changer.
  */
 export function apiKeyCommandFile(): string {
-  return join(realpathSync(userInfo().homedir), '.config', 'architect-os', API_KEY_COMMAND_FILE);
+  return join(hostAuthority(), API_KEY_COMMAND_FILE);
 }
 
 /** Un argument que `execFile` passe tel quel : non vide, sans octet nul. */
@@ -51,8 +52,9 @@ const refused = (file: string, reason: string) => new Error(`API_KEY_COMMAND_REF
  * Lit et valide le fichier de l'opérateur. Absent : `API_KEY_COMMAND_MISSING`, sans repli sur l'OAuth. Refusé, avec sa
  * raison : un dossier qui n'est pas un dossier privé du compte (lien, autre propriétaire, droit au groupe ou aux
  * autres), un fichier qui n'est pas un fichier privé du compte (lien, autre propriétaire, droit au groupe ou aux
- * autres, plusieurs liens, plus de 1 Mio), un contenu qui n'est pas du JSON de son schéma, un programme qui n'est pas
- * un fichier ordinaire ou que le groupe ou les autres peuvent écrire.
+ * autres, plusieurs liens, plus de 1 Mio), un contenu qui n'est pas du JSON de son schéma, un programme que
+ * `programRefusal` refuse (pas un fichier ordinaire, ouvert en écriture, d'un autre compte que root ou `uid`, ou sous un
+ * dossier qui l'est).
  */
 export function readApiKeyCommand(file: string, uid: number = process.getuid!()): ApiKeyCommand {
   const directory = dirname(file);
@@ -85,14 +87,54 @@ export function readApiKeyCommand(file: string, uid: number = process.getuid!())
   }
   const parsed = ApiKeyCommandSchema.safeParse(raw);
   if (!parsed.success) throw refused(file, 'does not match its schema {"argv":["/absolute/program", ...]}');
-  const program = statSync(parsed.data.argv[0], { throwIfNoEntry: false });
-  if (program === undefined || !program.isFile() || (program.mode & 0o022) !== 0)
-    throw refused(file, 'its program is not a file that only its owner can write');
+  const reason = programRefusal(parsed.data.argv[0], uid);
+  if (reason !== undefined) throw refused(file, reason);
   return parsed.data;
 }
 
-/** La clé que la commande rend : une seule ligne, sans blanc autour ni dedans. */
+/** Un propriétaire de confiance pour le programme et ses dossiers : root, ou le compte qui lit. */
+const trusted = (owner: number, uid: number): boolean => owner === 0 || owner === uid;
+
+/** Les dossiers au-dessus de `path`, de son parent jusqu'à `/`. */
+function foldersAbove(path: string): string[] {
+  const folders: string[] = [];
+  for (let folder = dirname(path); ; folder = dirname(folder)) {
+    folders.push(folder);
+    if (folder === dirname(folder)) return folders;
+  }
+}
+
+/**
+ * Pourquoi le programme de la commande est refusé, ou `undefined` : il doit être un fichier ordinaire, de root ou du
+ * compte `uid`, que ni le groupe ni les autres ne peuvent écrire ; et chaque dossier au-dessus de lui, sur le chemin
+ * donné comme sur son chemin réel (un lien est suivi), doit être de root ou du compte et fermé en écriture au groupe et
+ * aux autres, bit collant compris : sinon un autre compte remplacerait le programme, ou le lien qui y mène, entre deux
+ * lectures. Le programme est vérifié à la lecture du fichier, avant son lancement (journal, §197).
+ */
+export function programRefusal(program: string, uid: number): string | undefined {
+  const target = statSync(program, { throwIfNoEntry: false });
+  if (target === undefined || !target.isFile() || (target.mode & 0o022) !== 0)
+    return 'its program is not a file that only its owner can write';
+  if (!trusted(target.uid, uid)) return 'its program is not owned by root or this account';
+  for (const folder of new Set([...foldersAbove(program), ...foldersAbove(realpathSync(program))])) {
+    const above = statSync(folder);
+    if (!trusted(above.uid, uid) || (above.mode & 0o022) !== 0)
+      return 'a folder above its program is not owned by root or this account, or is writable by the group or the others';
+  }
+  return undefined;
+}
+
+/** Ce que la sortie de la commande peut porter : des caractères ASCII imprimables, et des fins de ligne. */
+const PRINTABLE_OUTPUT = /^[\x20-\x7e\n]*$/;
+
+/**
+ * La clé que la commande rend. D'abord, avant tout retrait : un caractère de contrôle (fin de ligne `\n` exceptée, `\r`
+ * et la tabulation compris) ou un caractère hors ASCII est refusé par son nom, sans être cité ; puis une seule ligne,
+ * sans espace autour ni dedans.
+ */
 function keyLine(stdout: string): string {
+  if (!PRINTABLE_OUTPUT.test(stdout))
+    throw new Error('API_KEY_COMMAND_OUTPUT_REFUSED: a control or non-ASCII character');
   const key = stdout.trim();
   if (key === '' || /\s/.test(key)) throw new Error('API key command output is not one key on one line');
   return key;
