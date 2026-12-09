@@ -67,8 +67,13 @@
 #                 Stryker on the judges of a place the system may not read (end of proof 17): `apartByIdentity` of
 #                 place-identity.ts, `insideOrUnreadable` of the issuer and `apartOrUnreadable` of the reader of a
 #                 receipt (stryker-unreadable-places.mjs names them, by line, as the anchor holds them), with the
-#                 seven features that play them, in a detached worktree at the anchor, built first; it must report
-#                 0 survivor and 0 mutant without coverage. About five minutes.
+#                 seven features that play them, in a detached worktree at the anchor, built first. (a) The guard
+#                 of before (place-identity-before-early-return.patch gives `apartByIdentity` back as c4cc2f8c held
+#                 it): Stryker on its line 68, and the scenario that kills `own === undefined` made `false`, printed
+#                 from the JSON report (mutants.mjs). No verdict is asked of (a): that mutant gives the result of the
+#                 original for every input, and the tool calls it killed or not by the state of its process. (b) The
+#                 sources of the anchor: every mutant with the scenario that killed it; it must report 0 survivor
+#                 and 0 mutant without coverage. About twelve minutes.
 #
 # The anchor is the commit that last changed this directory: the commit of the branch, or the commit a merge of it
 # made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
@@ -457,7 +462,17 @@ CONFIG
   mutation-unreadable-places)
     detached "$anchor" mutation-unreadable-places
     (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
+    json=reports/proof-172-unreadable-places.json
+    (cd "$worktree" && git apply "$here/place-identity-before-early-return.patch")
+    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-unreadable-places.mjs \
+      --mutate packages/sandbox/src/place-identity.ts:68-68) >"$report" 2>&1 || true
+    printf 'the guard of before, own === undefined made false:\n'
+    (cd "$worktree" && ./aos -- node docs/design/proofs/172/mutants.mjs "$json") | grep -F ':68:42 ConditionalExpression "false"' ||
+      tail -n 60 "$report"
+    (cd "$worktree" && git apply -R "$here/place-identity-before-early-return.patch" && rm -f "$json")
     (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-unreadable-places.mjs) >"$report" 2>&1 || true
+    printf 'the sources of the anchor, each mutant:\n'
+    (cd "$worktree" && ./aos -- node docs/design/proofs/172/mutants.mjs "$json") || true
     mutation_verdict 'survivors and mutants without coverage on the judges of a place the system may not read'
     ;;
   *) usage ;;

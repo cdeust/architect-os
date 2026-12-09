@@ -27,5 +27,7 @@ export default {
       'features/integration/plan-approval-authority.feature',
     ],
   },
-  reporters: ['clear-text', 'progress-append-only'],
+  // The JSON report names the scenario that killed each mutant; replay.sh prints it (mutants.mjs).
+  reporters: ['clear-text', 'progress-append-only', 'json'],
+  jsonReporter: { fileName: 'reports/proof-172-unreadable-places.json' },
 };
