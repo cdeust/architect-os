@@ -357,6 +357,60 @@ Feature: GitHub workflows
       | that reads the step of approval in any job         |
       | that takes the first verdict instead of the latest |
 
+  # What wakes the resolver (docs/design/journal/209.md). GitHub gives a run of a file that has a `run-name` that
+  # text as its name: a review run is named by its title, never `PR Review`. The condition of the job and the reader
+  # of the source run tell a review run by the event that started it; its file, its branch and its title are then
+  # checked on the run read again by its number.
+  Scenario Outline: the job resolve of pipeline-after-merge.yml, on <run>, runs: <runs>
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then its job resolve, on <run>, runs: "<runs>"
+
+    Examples:
+      | run                                                | runs  |
+      | a successful run of the gate on a pull request     | true  |
+      | a successful run of the review, named by its title | true  |
+      | a failed run of the gate on a pull request         | false |
+      | a failed run of the review, named by its title     | false |
+      | a successful run started by a push                 | false |
+
+  Scenario: no condition of pipeline-after-merge.yml reads the name or the title of a run
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then no condition of its jobs reads the name or the title of a run
+
+  Scenario Outline: a copy of pipeline-after-merge.yml whose job resolve <kind> is rejected
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of pipeline-after-merge.yml whose job resolve <kind> is refused by the rule of the names
+
+    Examples:
+      | kind                            |
+      | tells a review run by its name  |
+      | tells a review run by its title |
+
+  Scenario: a copy of pipeline-after-merge.yml that tells a review run by its name skips every review
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of pipeline-after-merge.yml whose job resolve tells a review run by its name skips it
+
+  Scenario Outline: the resolver of pipeline-after-merge.yml woken by <woken> reads its source
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver is woken by "<woken>"
+    Then the resolver reads as its source: "<source>"
+
+    Examples:
+      | woken                                         | source                                                                                            |
+      | the gate run of a pull request                | [31, false]                                                                                       |
+      | a review run named by its title               | [31, true]                                                                                        |
+      | a review run whose event carries no title     | [31, true]                                                                                        |
+      | a run of another file started by workflow_run | merge held: the review that woke the resolver is not a completed run of the default branch's file |
+
+  Scenario Outline: a copy of the resolver of pipeline-after-merge.yml <kind> reads another source
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of its resolver "<kind>" does not read the source the committed one reads
+
+    Examples:
+      | kind                                          |
+      | that tells a review run by its name           |
+      | that reads the title of a review in the event |
+
   # A merge made with GITHUB_TOKEN starts no push run: the resolver asks for the test of the merge commit unless a run
   # of the push entry, pushed or dispatched, already judges it; the job test dispatches gate-push.yml on main.
   Scenario Outline: the resolver of pipeline-after-merge.yml meets <situation>, and asks for its test: <wanted>
