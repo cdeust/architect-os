@@ -1,0 +1,12 @@
+{
+  "anchor": "foundation",
+  "slot": 11,
+  "title": "A bound and a lease for the delivery",
+  "status": "next",
+  "text": "A time bound on git and the forge client, read from deliver.json, and one delivery of a step at a time.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "roadmap": ["A bound on the delivery's programs, a lease on its step"]
+}

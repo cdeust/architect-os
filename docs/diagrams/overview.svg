@@ -371,12 +371,6 @@ legend = 17
 <text x="1106" y="450" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">C-11</text>
 </g>
 <!-- place gate-deliver 6 -->
-<!-- chip durable-intent -->
-<g id="chip-durable-intent" role="group" aria-label="A durable intent before the effect · gap R-6">
-<title>A durable intent before the effect · gap R-6</title>
-<rect x="950" y="460" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="978" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">R-6</text>
-</g>
 <!-- place gate-deliver 7 -->
 <!-- chip delivery-gate -->
 <g id="chip-delivery-gate" role="group" aria-label="The delivery gate · next">
@@ -558,6 +552,12 @@ legend = 17
 </g>
 <!-- place foundation 10 -->
 <!-- place foundation 11 -->
+<!-- chip delivery-bounds -->
+<g id="chip-delivery-bounds" role="group" aria-label="A bound and a lease for the delivery · next">
+<title>A bound and a lease for the delivery · next</title>
+<rect x="1256" y="716" width="56" height="24" rx="12" fill="#ddf4ff" stroke="#0969da" stroke-dasharray="5 4"/>
+<text x="1284" y="734" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+</g>
 <!-- mark gateway -->
 <g id="mark-gateway" role="group" aria-label="Gateway · ready">
 <title>Gateway · ready</title>
