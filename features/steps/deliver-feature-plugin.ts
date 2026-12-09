@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -145,7 +145,16 @@ if (scriptName === 'admit') {
       process.stderr.write('architect-os admit: ADMIT_SPECIMENS_DISAGREE\\n');
       process.exit(2);
     }
-    process.stdout.write(JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n');
+    const line = JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n';
+    // The host keeps the proof in the file it is given, new and private (the policy has its own scenarios in tools/plan).
+    try {
+      if (subArgs[8]) fs.writeFileSync(subArgs[8], line, { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_OUTPUT_REFUSED\\n');
+      process.exit(2);
+    }
+    process.stdout.write(line);
     process.exit(0);
   }
   if (subArgs[0] === 'next') {
@@ -1148,62 +1157,30 @@ Then('the named specimens output holds the proof, mode 0600, and the receipt was
     .split('\n')
     .map((line) => JSON.parse(line) as { args: string[] });
   assert.equal(calls.length, 2);
+  // The host that derives the proof is given the path and writes it: the adapter writes nothing.
+  assert.equal(calls[0]!.args.at(-1), specimens);
   assert.equal(calls[1]!.args[12], specimens);
 });
 
-When('the operator names a specimens output in {string}', function (place: string) {
+When('the operator names a relative specimens output', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  // A private directory of its own, so that each case changes one thing only.
-  const directory = join(ws.root, 'private');
-  mkdirSync(directory, { mode: 0o700 });
-  let specimens = join(directory, 'specimens.json');
-  let created = specimens;
-  if (place === 'relative path') {
-    specimens = './specimens.json';
-    created = resolve('specimens.json');
-  } else if (place === 'dirty path') specimens = `${directory}/./specimens.json`;
-  else if (place === 'public directory') chmodSync(directory, 0o755);
-  else if (place === 'group directory') chmodSync(directory, 0o770);
-  else if (place === 'setgid directory') chmodSync(directory, 0o2700);
-  else if (place === 'linked directory') {
-    symlinkSync(directory, join(ws.root, 'alias'), 'dir');
-    specimens = join(ws.root, 'alias', 'specimens.json');
-  } else if (place === 'absent directory') specimens = created = join(ws.root, 'absent', 'specimens.json');
-  else if (place === 'file parent') {
-    writeFileSync(join(ws.root, 'plain-file'), '');
-    specimens = created = join(ws.root, 'plain-file', 'specimens.json');
-  } else if (place === 'checkout directory') mkdirSync(join(directory, '.git'));
-  else if (place === 'checkout descendant') mkdirSync(join(ws.root, '.git'));
-  else if (place === 'linked worktree') writeFileSync(join(ws.root, '.git'), 'gitdir: elsewhere\n');
-  else if (place === 'linked ancestor') {
-    // The directory itself is a private directory; the link is one level above it.
-    mkdirSync(join(ws.root, 'holder', 'inner'), { recursive: true, mode: 0o700 });
-    chmodSync(join(ws.root, 'holder', 'inner'), 0o700);
-    symlinkSync(join(ws.root, 'holder'), join(ws.root, 'via'), 'dir');
-    specimens = join(ws.root, 'via', 'inner', 'specimens.json');
-    created = join(ws.root, 'holder', 'inner', 'specimens.json');
-  } else if (place !== "another account's directory") assert.fail(place);
-  this.state['specimensOut'] = created;
-  if (place !== "another account's directory") {
-    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
-    return;
-  }
-  // A test cannot give a directory to another account without privilege. The adapter compares the owner with the
-  // effective user, so the same private directory is read here by an effective user who is not its owner.
-  const getuid = process.getuid!;
-  const owner = getuid();
-  process.getuid = () => owner + 1;
+  // The name is read against the working directory: this case gives itself an empty one, so that it neither depends
+  // on what the caller holds nor leaves a file there.
+  const cwd = process.cwd();
+  const own = mkdtempSync(join(realpathSync(tmpdir()), 'relative-output-'));
+  this.state['specimensOut'] = join(own, 'specimens.json');
+  process.chdir(own);
   try {
-    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
+    this.state['deliverResult'] = admitWithSpecimens(ws, './specimens.json');
   } finally {
-    process.getuid = getuid;
+    process.chdir(cwd);
   }
+  rmSync(own, { recursive: true, force: true });
 });
 
 Then('no specimens file was created and the launcher was never called', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   assert.equal(existsSync(stored<string>(this, 'specimensOut')), false);
-  assert.equal(existsSync(join(ws.root, 'private', 'specimens.json')), false);
   assert.equal(existsSync(ws.logFile), false);
 });
 

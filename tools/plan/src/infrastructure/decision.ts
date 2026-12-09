@@ -1,7 +1,6 @@
-import { writeFileSync } from 'node:fs';
 import type { Readable } from 'node:stream';
 import type { recordPlanApproval } from '../application/summary.js';
-import { requirePrivateOutputs } from './private-output.js';
+import { writePrivateOutput } from './private-output.js';
 
 export async function readApprovalLine(input: Readable): Promise<string | null> {
   const line = Buffer.alloc(64);
@@ -23,6 +22,5 @@ export async function readApprovalLine(input: Readable): Promise<string | null> 
 export function writeDecisionFile(decisionPath: string, record: ReturnType<typeof recordPlanApproval>): void {
   // The approval authorizes a Step: it is written where no session writes (`requirePrivateOutputs`), as the
   // request and the policy it approves are. wx also refuses an existing leaf (including a symlink).
-  requirePrivateOutputs('PLAN_DECISION', [decisionPath]);
-  writeFileSync(decisionPath, JSON.stringify(record, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  writePrivateOutput('PLAN_DECISION', decisionPath, JSON.stringify(record, null, 2) + '\n');
 }

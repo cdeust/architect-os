@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   closeSync,
   constants,
@@ -26,6 +27,25 @@ function component(part: string): boolean {
 /** Only a relative sequence of components below the shared, host-owned state directory. */
 export function isStateLogTemplate(template: string): boolean {
   return template.startsWith(statePrefix) && template.split('/').every(component);
+}
+
+/**
+ * Whether the listing of `ls -ld` (`ls -lde` on macOS) of some directories shows an access list that lets another
+ * account in. macOS prints each entry on a line of its own, and one that allows something is what exposes the
+ * directory (the deny-only entry of a home directory does not); any other system marks a directory that has an
+ * access list with a `+` after its mode.
+ */
+export function exposesAccessList(listing: string, mac: boolean): boolean {
+  return listing.split('\n').some((line) => (mac ? /^\s*\d+: .* allow / : /^\S+\+\s/).test(line));
+}
+
+/** The mode bits do not tell who else an access list lets in; a probe that fails refuses (`probe` is `ls`). */
+export function requireNoAccessList(directories: readonly string[], probe = '/bin/ls'): void {
+  const mac = process.platform === 'darwin';
+  const listed = spawnSync(probe, [mac ? '-lde' : '-ld', ...directories], { encoding: 'utf8' });
+  if (listed.status !== 0) throw new Error('the access lists of a private output could not be read');
+  if (exposesAccessList(listed.stdout, mac))
+    throw new Error('an access list lets another account into a private output');
 }
 
 export function checkPrivateDirectory(path: string, device: bigint): void {
