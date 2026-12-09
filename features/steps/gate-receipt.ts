@@ -589,7 +589,9 @@ function verifyWith(resolver: string, ending: string): { out: string; argv: stri
       'answers one attestation': 'printf \'[{"verified":true}]\'',
       'exits 1': 'echo "a secret word" >&2; exit 1',
       'prints what is not JSON': 'echo "a secret word"',
-      'does not end before the cap': 'exec sleep 30',
+      'is killed by a signal': 'kill -KILL $$',
+      // By its absolute path: the PATH the resolver is given holds no system directory.
+      'does not end before the cap': 'exec /bin/sleep 30',
     };
     const installed = ending !== 'is not installed';
     if (installed) {
@@ -603,13 +605,17 @@ function verifyWith(resolver: string, ending: string): { out: string; argv: stri
     }
     const source = join(dir, 'resolver.py');
     writeFileSync(source, resolverSource(resolver));
-    // python3 is found on the PATH of the suite; the resolver then finds gh on the PATH it is given below.
+    // python3 is found on the PATH of the suite and started by its path; the resolver then looks for gh on the
+    // PATH it is given below.
     const python = spawnSync('/bin/sh', ['-c', 'command -v python3'], { encoding: 'utf8' }).stdout.trim();
     const run = spawnSync(python, ['-c', VERIFY_DRIVER, source], {
       encoding: 'utf8',
       env: {
-        // The program of the scenario, then the system tools it uses; never the gh of the host.
-        PATH: `${dir}:/usr/bin:/bin`,
+        // The directory of the scenario alone, so that "is not installed" means the same on every host: a
+        // hosted Ubuntu runner holds a gh in /usr/bin (and /bin is a link to it), which would run, exit non-zero
+        // without a token, and be read as a refusal of the receipt. The program of the scenario is a /bin/sh
+        // script of builtins, and names by its absolute path the one tool it starts.
+        PATH: dir,
         GITHUB_REPOSITORY: 'o/r',
         RECEIPT: receipt,
         IDENTITY: SIGNER,
