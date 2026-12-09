@@ -41,8 +41,8 @@ TOOLS = "Read,Glob,Grep,Edit,Write"
 # no `*`, `?` or bracket that would widen one.
 WORKSPACE = re.compile(r"(/[A-Za-z0-9._-]+)+")
 # The managed settings the workflow installed in /etc/claude-code (.github/claude/managed-settings.json) still apply;
-# no source of the checkout is read: --setting-sources "" (a project .claude/settings.json of a pull request could
-# allow a shell or name an apiKeyHelper that runs a command). Played on the pinned binary, on a target that holds
+# no source of the checkout is read: --setting-sources "" (a settings file of a pull request could allow a tool
+# anywhere or name an apiKeyHelper that runs a command). Played on the pinned binary, on a target that holds
 # them all, by features/integration/claude-bot-target.feature: that argument alone keeps the target from configuring
 # the session (without it a helper of the target runs with the token in its environment, and an address the target
 # names receives the token); the hooks disabled here and --strict-mcp-config are second lines behind it.
