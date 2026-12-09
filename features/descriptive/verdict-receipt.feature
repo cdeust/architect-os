@@ -62,6 +62,7 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | one review on the head by the login of Codex as a user | 0    |
         | one review on the head by the login of Codex with another id | 0 |
         | one review on the head by the login of Codex with its id as text | 0 |
+        | one review on the head by the login of Codex with its id as a decimal number | 0 |
         | a review without its account                         | unread |
         | what is not JSON                                     | unread |
         | pages that are not lists                             | unread |

@@ -89,6 +89,11 @@ const GITHUB: Record<string, { out: string; code: number } | null> = {
     out: JSON.stringify([[review({ ...CODEX, id: String(CODEX.id) })]]),
     code: 0,
   },
+  // JSON written by hand: Python reads 199175422.0 as a float equal to the id, of another type.
+  'one review on the head by the login of Codex with its id as a decimal number': {
+    out: JSON.stringify([[review(CODEX)]]).replace(`"id":${CODEX.id}`, `"id":${CODEX.id}.0`),
+    code: 0,
+  },
   'a review without its account': { out: JSON.stringify([[{ commit_id: HEAD }]]), code: 0 },
   'what is not JSON': { out: 'a secret word', code: 0 },
   'pages that are not lists': { out: JSON.stringify([{}]), code: 0 },
