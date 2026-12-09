@@ -415,7 +415,7 @@ const homeOfAccount = (): string => realpathSync(os.userInfo().homedir);
 Given(
   'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}, whose review cites a file under the home of the account and one under HOME',
   prepareRefusedStep(
-    1,
+    2,
     () => `Reads ${homeOfAccount()}/cited.ts and ${process.env['HOME']!}/cited.ts without a check.`,
   ),
 );
