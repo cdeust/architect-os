@@ -1,0 +1,12 @@
+{
+  "anchor": "intent-spec",
+  "slot": 4,
+  "title": "A spec fired by the intent's merge",
+  "status": "n/a",
+  "text": "No job writes a spec when an intent merges.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 16"
+  },
+  "reason": "refused by decision: no session starts without the operator, who keeps cost and consent."
+}

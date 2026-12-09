@@ -1,0 +1,12 @@
+{
+  "anchor": "review-merge",
+  "slot": 4,
+  "title": "REVIEW.md, read at the base",
+  "status": "gap",
+  "text": "Three passes, the bar and the cap; a pull request that edits it is reviewed under the old one.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
+  "gap": ["C-9"]
+}

@@ -1,0 +1,12 @@
+{
+  "anchor": "intent-spec",
+  "slot": 5,
+  "title": "Intent and plan forms, a capture-intent skill",
+  "status": "gap",
+  "text": "One form per artifact, read by the host and aligned on Spec's feature form; the skill advises, the host verifies.",
+  "practice": {
+    "name": "Capture intent",
+    "pages": "p. 11-13"
+  },
+  "gap": ["C-1"]
+}

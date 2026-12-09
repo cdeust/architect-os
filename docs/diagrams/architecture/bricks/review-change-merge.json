@@ -1,0 +1,12 @@
+{
+  "anchor": "review-merge",
+  "slot": 6,
+  "title": "The first real run of the reviews from main",
+  "status": "next",
+  "text": "A change to the review workflow is reviewed like any other; the first real run needs the change on main.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
+  "roadmap": ["The first real run of the reviews from `main`"]
+}

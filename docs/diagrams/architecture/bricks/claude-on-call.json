@@ -1,0 +1,12 @@
+{
+  "anchor": "reflect",
+  "slot": 4,
+  "title": "Claude on call with Claude Tag",
+  "status": "n/a",
+  "text": "No incident channel exists, and no agent answers one.",
+  "practice": {
+    "name": "Claude on call",
+    "pages": "p. 51-52"
+  },
+  "reason": "nothing is in service."
+}

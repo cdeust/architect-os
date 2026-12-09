@@ -1,0 +1,22 @@
+{
+  "anchor": "foundation",
+  "slot": 0,
+  "title": "srt per role: five profiles",
+  "status": "ready",
+  "text": "builder, reviewer, checker, module and worker, each with its writes, network and credentials; each fails eight attacks.",
+  "practice": {
+    "name": "Hooks",
+    "pages": "p. 40-43"
+  },
+  "components": ["packages/sandbox"],
+  "paths": ["packages/sandbox/profiles"],
+  "evidence": ["features/sandbox/escape.feature", "packages/sandbox/features/profile.feature"],
+  "beyond": {
+    "slot": 2,
+    "playbook": {
+      "name": "Hooks",
+      "pages": "p. 41"
+    },
+    "ours": "kernel denials per role: a hook is bypassed by rewording, denyWrite is not"
+  }
+}
