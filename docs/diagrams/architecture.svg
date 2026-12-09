@@ -713,13 +713,13 @@ legend = 17
 <!-- brick suite-duration -->
 <g id="brick-suite-duration" role="group" aria-label="The duration of the suite · next" data-status="next">
 <title>The duration of the suite · next</title>
-<desc>Where the time of the suite goes, under the replay limit the gate already guards.</desc>
+<desc>Where the time of the suite goes, under the replay bound the gate already guards.</desc>
 <rect x="928" y="4310" width="432" height="176" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="942" y="4322" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="969.5" y="4341" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="942" y="4372" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The duration of the suite</text>
 <text x="942" y="4398" data-type-role="brick-text" font-size="17" fill="#57606a">Where the time of the suite goes, under the replay</text>
-<text x="942" y="4420" data-type-role="brick-text" font-size="17" fill="#57606a">limit the gate already guards.</text>
+<text x="942" y="4420" data-type-role="brick-text" font-size="17" fill="#57606a">bound the gate already guards.</text>
 </g>
 <!-- brick specimens -->
 <g id="brick-specimens" role="group" aria-label="Prompt specimens, replayed for real · ready" data-status="ready">
