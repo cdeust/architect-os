@@ -27,8 +27,8 @@
       "lane": "pr",
       "to": "pr-files",
       "kind": "call",
-      "text": "The gate runs as the pull request's merge commit has it: suite in shards, plan, lanes, gate-linux and gate-macos.",
-      "paths": [".github/workflows/gate.yml"],
+      "text": "The gate runs as the merge commit has it, in gate-run.yml: shards, plan, lanes, gate-linux, gate-macos, a receipt.",
+      "paths": [".github/workflows/gate.yml", ".github/workflows/gate-run.yml"],
       "job": { "workflow": ".github/workflows/gate.yml", "name": "gate-linux" },
       "bricks": ["gate-signed"]
     },
