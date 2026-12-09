@@ -117,6 +117,28 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | that reports a refused receipt when it is required          |
         | that requires the receipt before the second time            |
 
+  Rule: a failed attestation is kept from the verdict of the gate exactly while the resolver does not require the receipt
+
+    Observed, the receipt decides nothing: were the job sign red when Sigstore or the record of attestations does not
+    answer, the run would conclude in failure with both verdict jobs green, and the resolver, which wakes on a
+    successful gate run only, would merge nothing. The step that attests is therefore isolated in gate-run.yml, and
+    reports its failure on the run. Required, a run without a receipt must be red where it failed, so that rerunning
+    its failed jobs signs the next attempt: the pull request that sets RECEIPT_ENFORCED removes the isolation, and
+    neither change passes without the other.
+
+    Scenario Outline: gate-run.yml <jobs>, with the resolver <resolver>, is <held>
+      Given the committed workflow "gate-run.yml"
+      Then its attestation "<jobs>" with the resolver "<resolver>" is "<held>"
+
+      Examples:
+        | jobs                            | resolver                  | held     |
+        | as committed                    | as committed              | accepted |
+        | whose attestation fails the job | that requires the receipt | accepted |
+        | whose attestation fails the job | as committed              | refused  |
+        | as committed                    | that requires the receipt | refused  |
+        | whose attestation fails the job | that names no time        | refused  |
+        | as committed                    | that names no time        | refused  |
+
   Rule: the verification is one call of gh attestation verify, with the signer, its issuer and the type written
 
     Scenario: the resolver calls gh attestation verify with the exact identity, the issuer of GitHub Actions, the type of the receipt, and no self-hosted runner

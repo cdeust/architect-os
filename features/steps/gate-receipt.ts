@@ -7,7 +7,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
 import { resolverSource } from './review-workflows.js';
-import { RECEIPT_PREDICATE, workflow } from './workflows.js';
+import { RECEIPT_PREDICATE, attestationIsolated, requiredAttestation, workflow } from './workflows.js';
 
 /**
  * The receipt of the gate (features/descriptive/gate-receipt.feature; docs/infrastructure.md, "The receipt of the
@@ -521,6 +521,54 @@ Then('a copy of the resolver {} does not keep the rule of the receipt', function
 });
 
 /** Calls the real `gh_attestation_verify` of the resolver, with a program of the scenario named gh first on PATH. */
+/** The one word of the resolver the second time changes, as its script writes it. */
+const ENFORCED = /^ {10}RECEIPT_ENFORCED = (True|False)$/gm;
+
+/**
+ * The two times, held together: gate-run.yml keeps a failed attestation from the verdict of the gate if and only if
+ * the resolver of the same tree does not require the receipt. Isolated and required, a run that signed nothing would
+ * be green and never merged, with nothing red to rerun; not isolated and observed, the verdict of the gate would
+ * depend on a service whose answer decides nothing.
+ */
+function assertTimes(gateRun: string, resolver: string): void {
+  const words = [...resolver.matchAll(ENFORCED)].map((match) => match[1]);
+  assert.equal(words.length, 1, 'the resolver does not say once whether it requires the receipt');
+  assert.equal(
+    attestationIsolated(gateRun),
+    words[0] === 'False',
+    'a failed attestation must be kept from the verdict of the gate exactly while the receipt is not required',
+  );
+}
+
+const TIMES_JOBS: Record<string, (yaml: string) => string> = {
+  'as committed': (yaml) => yaml,
+  'whose attestation fails the job': requiredAttestation,
+};
+const TIMES_RESOLVERS: Record<string, (yaml: string) => string> = {
+  'as committed': (yaml) => yaml,
+  'that requires the receipt': (yaml) =>
+    RESOLVER_BREAKS['that requires the receipt before the second time']!(yaml),
+  'that names no time': swap('RECEIPT_ENFORCED = False', 'RECEIPT_ENFORCED = None'),
+};
+
+Then(
+  'its attestation {string} with the resolver {string} is {string}',
+  function (jobs: string, resolver: string, held: string) {
+    const editJobs = TIMES_JOBS[jobs];
+    const editResolver = TIMES_RESOLVERS[resolver];
+    assert.ok(editJobs !== undefined && editResolver !== undefined, `no pair named "${jobs}", "${resolver}"`);
+    const committed = readFileSync(join(ROOT, '.github/workflows/pipeline-after-merge.yml'), 'utf8');
+    const gateRun = editJobs(text(this));
+    const read = editResolver(committed);
+    // Each copy is still a workflow: a pair is refused for the two times it mixes, not for its syntax.
+    parse(gateRun);
+    parse(read);
+    if (held === 'accepted') return assertTimes(gateRun, read);
+    assert.equal(held, 'refused');
+    assert.throws(() => assertTimes(gateRun, read), assert.AssertionError);
+  },
+);
+
 const VERIFY_DRIVER = [
   ...LOAD,
   'ns["RECEIPT_TIMEOUT_S"] = float(os.environ["CAP"])',

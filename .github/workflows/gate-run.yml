@@ -419,6 +419,13 @@ jobs:
   # the judged tree and reads no artifact: what it signs is built from what GitHub itself records of this run (the
   # results of the two verdict jobs, the event, the commit, the run and its attempt). A job that runs the judged tree
   # has no identity token and cannot sign.
+  # First time of two (docs/design/journal/206.md): the receipt is reported, not required, so the verdict of the gate
+  # does not depend on the signing service. The step that attests may fail without failing the job (the key of a step
+  # that continues on an error: "Prevents a job from failing when a step fails", docs.github.com, "Workflow syntax",
+  # read on 9 December 2026), within its own time limit, and the step after it writes a warning on the run when no receipt was recorded.
+  # The step that writes the receipt is not isolated: its failure is a defect of this file. The pull request that sets
+  # RECEIPT_ENFORCED in the resolver removes the isolation (features/descriptive/gate-receipt.feature holds the two
+  # together): a run without a receipt is then red at this job, and rerunning it signs the next attempt.
   sign:
     name: sign
     needs: [gate-linux, gate-macos]
@@ -463,6 +470,9 @@ jobs:
           RECEIPT
 
       - name: Attest the receipt
+        id: attest
+        continue-on-error: true
+        timeout-minutes: 5
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/gate-receipt.json
@@ -470,3 +480,11 @@ jobs:
           predicate-path: ${{ runner.temp }}/gate-receipt.json
           # A storage record describes a published artifact; a receipt is not one.
           create-storage-record: false
+
+      - name: Report a receipt that was not attested
+        env:
+          ATTESTED: ${{ steps.attest.outcome }}
+        # The outcome of a step is its result before that key applies (docs.github.com, "Contexts reference",
+        # `steps.<step_id>.outcome`). Every value but success is said, an outcome never set included.
+        run: |
+          test "$ATTESTED" = success || echo "::warning title=Gate receipt::the receipt of this run was not attested (outcome: ${ATTESTED:-none}); observed, not required: the verdict of the gate does not depend on it"

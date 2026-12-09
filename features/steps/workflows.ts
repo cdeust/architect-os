@@ -31,6 +31,8 @@ const StepSchema = z.object({
   run: z.string().optional(),
   with: z.record(z.string(), z.unknown()).optional(),
   env: z.record(z.string(), z.string()).optional(),
+  'continue-on-error': z.unknown().optional(),
+  'timeout-minutes': z.unknown().optional(),
 });
 const WorkflowSchema = z.object({
   on: z.union([z.string(), z.array(z.string()), z.record(z.string(), z.unknown())]),
@@ -302,12 +304,69 @@ const ATTEST = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6';
 const RECEIPT_FILE = '${{ runner.temp }}/gate-receipt.json';
 export const RECEIPT_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v1';
 
+/** The step of the job `sign` that says, on the run, that its receipt was not attested. */
+const REPORT = {
+  name: 'Report a receipt that was not attested',
+  env: { ATTESTED: '${{ steps.attest.outcome }}' },
+  run:
+    'test "$ATTESTED" = success || echo "::warning title=Gate receipt::the receipt of this run was not attested ' +
+    '(outcome: ${ATTESTED:-none}); observed, not required: the verdict of the gate does not depend on it"\n',
+};
+
+/**
+ * Whether a failure of the attestation is kept from the verdict of the gate, in the job `sign` of a gate-run.yml:
+ * the two forms of the two times (docs/design/journal/206.md), and no other. Isolated, the step that attests may fail
+ * without failing the job, within its own time limit, and one more step reports it on the run. Required, the step
+ * has neither key and nothing follows it: a run without a receipt is red at this job. Which form the tree must hold
+ * is said by the resolver (RECEIPT_ENFORCED), and features/descriptive/gate-receipt.feature holds the two together.
+ */
+export function attestationIsolated(text: string): boolean {
+  const steps = workflow(text).jobs['sign']?.steps ?? [];
+  const [write, attest, ...after] = steps;
+  assert.ok(
+    isDeepStrictEqual([write?.name, attest?.name], ['Write the receipt', 'Attest the receipt']),
+    'the job sign has other steps than the writing of the receipt, its attestation and the report of its failure',
+  );
+  assert.equal(
+    write?.['continue-on-error'],
+    undefined,
+    'gate-run.yml must not let a job or a step fail unseen',
+  );
+  const isolated = attest?.['continue-on-error'] !== undefined;
+  const unseen = text.match(/continue-on-error/g)?.length ?? 0;
+  assert.ok(
+    unseen === (isolated ? 1 : 0) && (!isolated || attest?.['continue-on-error'] === true),
+    'gate-run.yml must not let a job or a step fail unseen',
+  );
+  assert.ok(
+    isolated ? after.length === 1 && after[0]?.name === REPORT.name : after.length === 0,
+    'the job sign has other steps than the writing of the receipt, its attestation and the report of its failure',
+  );
+  assert.ok(
+    isDeepStrictEqual(
+      [attest?.id, attest?.['timeout-minutes']],
+      isolated ? ['attest', 5] : [undefined, undefined],
+    ),
+    'the attestation is not the step attest, bounded to five minutes, while its failure is isolated',
+  );
+  assert.ok(
+    after.every((step) => step.if === undefined),
+    'a step of the job sign is an action it does not name, or has a condition',
+  );
+  assert.ok(
+    !isolated || isDeepStrictEqual(after[0], REPORT),
+    'the job sign does not report an attestation that failed',
+  );
+  return isolated;
+}
+
 /**
  * The job `sign` of gate-run.yml: the only job with the identity token of the run. It needs the two verdict jobs and
- * nothing else, runs unless the run is cancelled, and has two steps: one that writes the receipt from what GitHub
- * records of the run (the results of the two verdict jobs and the head of the pull request, through its environment;
- * the rest from the variables of the runner), one that attests that file. No checkout, no artifact, no file of the
- * judged tree: a pull request decides nothing of what is signed but the results of the jobs this file runs.
+ * nothing else, runs unless the run is cancelled, and has one step that writes the receipt from what GitHub records
+ * of the run (the results of the two verdict jobs and the head of the pull request, through its environment; the rest
+ * from the variables of the runner), one that attests that file and, while the receipt is observed, one that reports
+ * an attestation that failed (`attestationIsolated`). No checkout, no artifact, no file of the judged tree: a pull
+ * request decides nothing of what is signed but the results of the jobs this file runs.
  */
 function assertSign(doc: Workflow, text: string): void {
   const sign = doc.jobs['sign'];
@@ -333,11 +392,7 @@ function assertSign(doc: Workflow, text: string): void {
     'the identity token of the run is named outside the permissions of the job sign',
   );
   const steps = sign?.steps ?? [];
-  assert.deepEqual(
-    steps.map(({ name }) => name),
-    ['Write the receipt', 'Attest the receipt'],
-    'the job sign has other steps than the writing of the receipt and its attestation',
-  );
+  attestationIsolated(text);
   const [write, attest] = steps;
   assert.ok(
     write?.uses === undefined && write?.if === undefined && attest?.if === undefined,
@@ -426,7 +481,8 @@ function assertGate(text: string, file: string): void {
     { lanes: '${{ steps.plan.outputs.lanes }}' },
     'the plan job does not output the lanes of its step plan',
   );
-  assert.ok(!text.includes('continue-on-error'), `${file} must not let a job or a step fail unseen`);
+  // No job and no step may fail unseen, but the attestation of the receipt while it is observed (`attestationIsolated`,
+  // which counts every occurrence of the key in the file).
   const planSteps = plan?.steps ?? [];
   assert.equal(planSteps.at(-1)?.id, 'plan', 'the last step of the plan job is not the step plan');
   assert.equal(
@@ -1268,7 +1324,63 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
     '      - name: Attest the receipt\n',
     "        if: github.event_name == 'push'\n",
   ),
+  'whose signing job may fail unseen': afterFirst('    name: sign\n', '    continue-on-error: true\n'),
+  'whose receipt may fail to be written unseen': afterFirst(WRITE_STEP, '        continue-on-error: true\n'),
+  'whose attestation may fail unseen by an expression': first(
+    '        continue-on-error: true\n',
+    "        continue-on-error: ${{ github.event_name == 'pull_request' }}\n",
+  ),
+  'whose attestation may fail and nothing reports it': (yaml) =>
+    yaml.slice(0, yaml.indexOf('\n      - name: Report a receipt that was not attested\n') + 1),
+  'whose attestation has no time limit of its own': first('        timeout-minutes: 5\n', ''),
+  'whose report of a failed attestation is conditional': afterFirst(
+    '      - name: Report a receipt that was not attested\n',
+    '        if: ${{ failure() }}\n',
+  ),
+  'whose report reads another outcome': first(
+    'ATTESTED: ${{ steps.attest.outcome }}',
+    'ATTESTED: ${{ steps.attest.conclusion }}',
+  ),
+  'whose report fails the job': first(
+    'test "$ATTESTED" = success || echo',
+    'test "$ATTESTED" = success; echo',
+  ),
+  'with a step after the report': (yaml) => yaml + "\n      - run: 'true'\n",
 };
+
+/** The same gate-run.yml in the form of the second time: the attestation fails the job, and nothing follows it. */
+export function requiredAttestation(yaml: string): string {
+  const isolation = '        id: attest\n        continue-on-error: true\n        timeout-minutes: 5\n';
+  const report = yaml.indexOf('\n      - name: Report a receipt that was not attested\n');
+  assert.ok(
+    yaml.split(isolation).length === 2 && report !== -1,
+    'the attestation of this file is not isolated',
+  );
+  return yaml.slice(0, report).replace(isolation, () => '');
+}
+
+Then('the jobs of the gate still satisfy the gate rules once the attestation fails the job', function () {
+  const second = requiredAttestation(text(this));
+  assert.equal(attestationIsolated(text(this)), true);
+  assertGate(second, file(this));
+  assert.equal(attestationIsolated(second), false);
+});
+
+Then(
+  'the step of its job sign that reports the attestation, given the outcome {string}, exits 0 and prints {string}',
+  function (outcome: string, printed: string) {
+    const step = workflow(text(this)).jobs['sign']?.steps.at(-1);
+    assert.equal(step?.name, REPORT.name);
+    const run = spawnSync('bash', ['-e', '-c', step?.run as string], {
+      env: { PATH: '/usr/bin:/bin', ATTESTED: outcome },
+      encoding: 'utf8',
+    });
+    assert.deepEqual(
+      { status: run.status, out: run.stdout, err: run.stderr },
+      { status: 0, out: printed === '' ? '' : printed + '\n', err: '' },
+    );
+  },
+);
 
 Then('a copy of the jobs of the gate {} is rejected: {string}', function (kind: string, refusal: string) {
   const breakIt = RUN_BREAKS[kind];
