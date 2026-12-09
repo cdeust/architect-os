@@ -9,7 +9,7 @@ Feature: the Claude reviews run from the files of the default branch
 
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
     No workflow names a stored credential: every secret named is an identifier of a federation rule, which gives no
-    access (journal §210). A workflow that exchanges under the rule of the reviews is started by workflow_run alone;
+    access (journal §211). A workflow that exchanges under the rule of the reviews is started by workflow_run alone;
     one that exchanges under the rule of the @claude bot, by issue_comment and issues alone: the events GitHub serves
     from the default branch. broker-live.yml names the four identifiers of its own rule and nothing else: its own
     scenario holds it to main (features/descriptive/workflows.feature).
@@ -21,7 +21,7 @@ Feature: the Claude reviews run from the files of the default branch
 
   Scenario: one job per rule asks for an identity token, by its name
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
-    review, and the one job of the @claude bot, under the second rule (journal §210). A job replaces the permissions of
+    review, and the one job of the @claude bot, under the second rule (journal §211). A job replaces the permissions of
     its workflow, and `write-all` grants the token too.
     Then the jobs that ask for an identity token are exactly:
       | broker-live.yml            | broker-live     |

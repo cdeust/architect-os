@@ -277,7 +277,9 @@ Feature: The Claude review
       | claude-security-review.yml | 161     | 2       |
 
   Scenario: the job of the @claude bot writes with its own token, and its identity token is for the model alone
-    The action is given the token of the job, so it asks for no token of the Claude app (journal §210): the scopes
-    of the job are the three that token had, and the bot commits through the API, without a shell.
+    The action is given the token of the job, so it asks for no token of the Claude app (journal §211): the scopes
+    of the job are the three the action names for that token, and the bot commits through the API, without a shell.
+    Only the owner starts it: the condition of the job is held to the letter.
     Then the job of the @claude bot holds the three scopes it writes with, reads the runs and asks for an identity token
+    And the job of the @claude bot runs for a comment or an issue of the owner alone
     And the managed settings of the @claude bot deny the shell and the web and block writes outside the checkout

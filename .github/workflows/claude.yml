@@ -2,10 +2,10 @@ name: Claude Code
 
 # Two events only, both of which GitHub serves from the default branch whatever a pull request holds: a comment on
 # an issue or a pull request, and an issue opened or assigned. A review and a review comment are not among them:
-# for those GitHub runs the file of the pull request's merge commit, with the secret (docs/design/journal/201.md;
+# for those GitHub runs the file of the pull request's merge commit, which would hold the identity token (docs/design/journal/201.md;
 # docs/infrastructure.md, "Which commit a run takes its files from"). The bot's loop is asked for in a comment on the
 # conversation of the pull request, not on a line of a review: a deviation from the playbook, for that reason
-# (docs/design/journal/210.md).
+# (docs/design/journal/211.md).
 # The model is reached with the identity token of this run, exchanged at Anthropic under a rule of this file's own,
 # which accepts it on the default branch for these two events alone: no credential of the model is stored. The job
 # names no environment, which would change the subject of the token.
@@ -17,7 +17,7 @@ on:
 
 jobs:
   claude:
-    # Only the owner can trigger Claude (docs/design/journal/210.md).
+    # Only the owner can trigger Claude (docs/design/journal/211.md).
     # For both events GitHub runs this file from the default branch, this condition included.
     if: |
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.comment.author_association == 'OWNER') ||
@@ -26,7 +26,7 @@ jobs:
     # The one job of this file, and the one that asks for an identity token: it is for the model alone. The action is
     # given the token of this job (github_token), so it does not exchange the identity token for a token of the
     # Claude app as well (setupGitHubToken, src/github/token.ts at 4411a9e9): what the bot writes, it writes with
-    # these three scopes, the ones the token of the app had (DEFAULT_PERMISSIONS, same file).
+    # these three scopes, the ones the action names for the token of the app (DEFAULT_PERMISSIONS, same file).
     permissions:
       contents: write # the commits of the bot, through the API
       pull-requests: write # its answer on a pull request

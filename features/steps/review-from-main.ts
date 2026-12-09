@@ -29,7 +29,7 @@ const RUN = '${{ github.sha }}';
 /** The events GitHub serves from the default branch, with its last commit as the commit of the run. */
 const DEFAULT_BRANCH_EVENTS = ['issue_comment', 'issues', 'schedule', 'workflow_run'];
 const REVIEW_RULE = /\bCLAUDE_REVIEW_[A-Z_]+_ID\b/;
-/** The second rule, of the @claude bot (docs/design/journal/210.md): it accepts claude.yml on these two events alone. */
+/** The second rule, of the @claude bot (docs/design/journal/211.md): it accepts claude.yml on these two events alone. */
 const BOT_RULE = /\bCLAUDE_BOT_[A-Z_]+_ID\b/;
 const BOT_EVENTS = ['issue_comment', 'issues'];
 /** The names under which the action, or Claude Code, is given a credential of the model that is stored. */

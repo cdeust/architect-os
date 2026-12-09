@@ -48,7 +48,7 @@ Feature: GitHub workflows
   Scenario: the workflows that exchange an identity token at Anthropic, and the identifiers each names, are a closed table
     The broker has its rule; the two reviews share another, which accepts their two files on the default branch alone
     (journal §185, §5); the @claude bot has a third, which accepts claude.yml there for a comment or an issue
-    (journal §210). The organization is the same. No other workflow names an identifier of a rule, asks the
+    (journal §211). The organization is the same. No other workflow names an identifier of a rule, asks the
     runner for the token itself or calls the exchange.
     Then the workflows that exchange an identity token at Anthropic name exactly these identifiers:
       | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID                   |
@@ -57,7 +57,7 @@ Feature: GitHub workflows
       | claude.yml                 | ANTHROPIC_ORGANIZATION_ID CLAUDE_BOT_FEDERATION_RULE_ID CLAUDE_BOT_SERVICE_ACCOUNT_ID CLAUDE_BOT_WORKSPACE_ID |
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
-    The two reviews need the token for the model, under their rule, and the @claude bot under its own (journal §210):
+    The two reviews need the token for the model, under their rule, and the @claude bot under its own (journal §211):
     each action is given the token of its job, so none exchanges the identity token for a token of the Claude app.
     What keeps the token of one file from the rule of another is the workflow_ref claim the owner pinned on each.
     Then the workflows that ask for the identity token of a run are exactly:
