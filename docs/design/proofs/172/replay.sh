@@ -29,8 +29,8 @@
 #                 issuer-before-identity.patch (the sources as a814f875 held them); exactly the six scenarios of a
 #                 second spelling must fail. Every earlier floor fails them too: each list below is completed with them.
 #   firmlink      the same floor against the real firmlink of macOS, without a scenario's resolver: firmlink.ts at the
-#                 anchor (every attack refused, exit 0), then with issuer-before-identity.patch (every attack accepted,
-#                 exit 1). FIRMLINK_BASE must name an existing directory of the caller's on the data volume (on this
+#                 anchor (every attack refused, exit 0), then with issuer-before-identity.patch (an attack accepted,
+#                 exit 1), each judged by the verdict line it prints. FIRMLINK_BASE must name an existing directory of the caller's on the data volume (on this
 #                 workstation, a disposable directory under /private/tmp of the session): two empty directories are
 #                 made in it for the two runs and removed at the end.
 #   mutation      Stryker on the production lines the anchor adds since e0d96bef in the ten files of the change
@@ -257,11 +257,15 @@ EOF
     before=$FIRMLINK_BASE/firmlink-before-$$
     bases="$at_anchor $before"
     mkdir "$at_anchor" "$before"
+    # The packages the sources import are resolved from their builds: built first, as for the mutation.
+    (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
     anchor_status=0
     (cd "$worktree" && ./aos -- npx tsx docs/design/proofs/172/firmlink.ts "$at_anchor" </dev/null) >"$report" 2>&1 ||
       anchor_status=$?
     printf 'at the anchor (exit %s):\n' "$anchor_status"
     cat "$report"
+    # The verdict line, not the exit status alone: a run that crashed also exits 1.
+    anchor_held=$(sed -n 's/^the floor holds against the firmlink: //p' "$report")
     [ "$anchor_status" -ne 2 ] || exit 1
     (cd "$worktree" && git apply "$here/issuer-before-identity.patch")
     before_status=0
@@ -269,7 +273,9 @@ EOF
       before_status=$?
     printf 'with issuer-before-identity.patch (exit %s):\n' "$before_status"
     cat "$report"
-    verdict '0 1' "$anchor_status $before_status" 'the identity floor refuses the firmlink, the floor of a814f875 does not'
+    before_held=$(sed -n 's/^the floor holds against the firmlink: //p' "$report")
+    verdict '0 yes 1 no' "$anchor_status $anchor_held $before_status $before_held" \
+      'the identity floor refuses the firmlink, the floor of a814f875 does not'
     ;;
   mutation)
     detached "$anchor" mutation
