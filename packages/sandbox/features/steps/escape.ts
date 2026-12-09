@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { readCapped } from '../../src/capped.js';
+import { ApiKeyCommandSchema } from '../../src/host-credential.js';
 import { SandboxError, type SandboxRunner } from '../../src/port.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { repoOf, tmpRootOf, usePlatform, useSrt } from './runner.js';
@@ -59,8 +60,17 @@ function layBase(bait: Bait): void {
 /** The operator file of the API key command, in the host authority folder of the throwaway home. */
 const operatorFileOf = (bait: Bait): string =>
   join(bait.home, '.config', 'architect-os', 'api-key-command.json');
-/** What the host writes there: a command whose argument is the marker. */
-const operatorText = (bait: Bait): string => JSON.stringify({ argv: ['/bin/echo', bait.marker] });
+/**
+ * What the host writes there: a file of the schema the host reads, by that schema, so the bait keeps its shape: a
+ * command whose argument is the marker, its program pinned.
+ */
+const operatorText = (bait: Bait): string =>
+  JSON.stringify(
+    ApiKeyCommandSchema.parse({
+      argv: ['/bin/echo', bait.marker],
+      sha256: createHash('sha256').update(readFileSync('/bin/echo')).digest('hex'),
+    }),
+  );
 /** The host authority folder, 0700, and the operator file in it, 0600, as an operator lays them out. */
 function layOperatorFile(bait: Bait): void {
   mkdirSync(dirname(operatorFileOf(bait)), { recursive: true, mode: 0o700 });

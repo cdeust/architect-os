@@ -52,6 +52,7 @@ Feature: usage reading and command credential (host side)
       | the keychain did not return the item     | that prints "zz-secret" and exits with code 44                 | ^credential command exited with code 44$                |
       | a command that ends on a signal          | that prints "zz-secret" then kills itself with "SIGKILL"       | ^credential command ended by signal SIGKILL$            |
       | a command that cannot be started         | that does not exist                                            | ^credential command not started: ENOENT$                |
+      | a start that execFile refuses by throwing | whose argument holds a NUL byte, which execFile refuses by throwing | ^credential command not started: ERR_INVALID_ARG_VALUE$ |
 
   Scenario Outline: commandCredential reads <case>
     Given a credential command that prints the JSON '<json>'

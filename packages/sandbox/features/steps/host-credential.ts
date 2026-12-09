@@ -7,6 +7,7 @@ import {
   closeSync,
   copyFileSync,
   existsSync,
+  fstatSync,
   ftruncateSync,
   linkSync,
   mkdirSync,
@@ -29,7 +30,13 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { commandCredential, startAuthProxy, type CredentialSource } from '../../src/auth-proxy.js';
+import {
+  CREDENTIAL_COMMAND_ENVIRONMENT,
+  commandCredential,
+  credentialCommandOutput,
+  startAuthProxy,
+  type CredentialSource,
+} from '../../src/auth-proxy.js';
 import {
   failureReporter,
   processDependencies,
@@ -45,6 +52,7 @@ import {
   hostCredential,
   programRefusal,
   readApiKeyCommand,
+  type ProgramIo,
 } from '../../src/host-credential.js';
 import { processRunnerOptions } from '../../src/process-options.js';
 import { specimenDependencies } from '../../src/specimen-tool.js';
@@ -400,6 +408,44 @@ When(
     this.state['descriptors'] = [before, openDescriptors()];
     assert.deepEqual([...refusals], ['API_KEY_COMMAND_PIN_MISMATCH']);
     this.state['programCheck'] = [...verdicts].join(', ');
+  },
+);
+
+/** The calls of `node:fs` a check is given, of which the one the row names throws as a failed system call does. */
+const FAILING_IO: Record<string, () => ProgramIo> = {
+  fstat: () => ({
+    fstatSync: () => {
+      throw new Error('EIO: fake i/o error, fstat');
+    },
+    readSync,
+  }),
+  'its first read': () => failingRead(1),
+  'its second read': () => failingRead(2),
+};
+
+/** The real calls, whose read number `failing` throws; the reads before it are the real ones. */
+function failingRead(failing: number): ProgramIo {
+  let reads = 0;
+  return {
+    fstatSync,
+    readSync: (fd, buffer, offset, length, position) => {
+      reads += 1;
+      if (reads === failing) throw new Error('EIO: fake i/o error, read');
+      return readSync(fd, buffer, offset, length, position);
+    },
+  };
+}
+
+When(
+  /^the program of the API key command is checked against the digest of its bytes while (.+) fails$/,
+  function (call: string) {
+    const io = FAILING_IO[call];
+    assert.ok(io, `unknown call: ${call}`);
+    const program = stored<string>(this, 'program');
+    const digest = digestOf(program);
+    const before = openDescriptors();
+    this.state['programCheck'] = verdictOf(programRefusal(program, digest, io()));
+    this.state['descriptors'] = [before, openDescriptors()];
   },
 );
 
@@ -882,4 +928,109 @@ Then('the code tool stderr is the line {string}', function (line: string) {
 
 Then('no auth proxy was started for the session', function () {
   assert.equal(stored<Host>(this, 'host').proxyStarted, false);
+});
+
+// The closed environment of a credential command. A step holds the variables of its row in `process.env` only while
+// the command starts and runs, then puts back what was there: a linker variable naming an absent library would stop
+// any other program this process starts.
+
+/** Runs `run` on a host that holds `held` in its environment, then restores every name it changed. */
+async function onHostHolding<T>(held: Readonly<Record<string, string>>, run: () => Promise<T>): Promise<T> {
+  const before = Object.keys(held).map((name) => [name, process.env[name]] as const);
+  for (const name of CREDENTIAL_COMMAND_ENVIRONMENT)
+    if (!(name in held)) before.push([name, process.env[name]]);
+  for (const name of CREDENTIAL_COMMAND_ENVIRONMENT) delete process.env[name];
+  Object.assign(process.env, held);
+  try {
+    return await run();
+  } finally {
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+Given('the closed list of the environment of a credential command is {string}', function (names: string) {
+  assert.deepEqual(CREDENTIAL_COMMAND_ENVIRONMENT, JSON.parse(names));
+});
+
+When(
+  'a credential command prints its environment and its directory, on a host that holds {string}',
+  async function (held: string) {
+    this.state['childReport'] = await onHostHolding(JSON.parse(held) as Record<string, string>, async () => ({
+      environment: await credentialCommandOutput(['/usr/bin/env']),
+      directory: await credentialCommandOutput(['/bin/pwd']),
+    }));
+  },
+);
+
+interface ChildReport {
+  readonly environment: string;
+  readonly directory: string;
+}
+
+Then('the credential command received exactly the environment {string}', function (received: string) {
+  const lines = stored<ChildReport>(this, 'childReport').environment.split('\n').filter(Boolean);
+  const environment = Object.fromEntries(
+    lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+  );
+  assert.deepEqual(environment, JSON.parse(received));
+});
+
+Then('the credential command ran in the directory {string}', function (directory: string) {
+  assert.equal(stored<ChildReport>(this, 'childReport').directory, `${directory}\n`);
+});
+
+When(
+  'the OAuth command of the keychain reports which names it sees and its directory, on a host that holds {string}',
+  async function (held: string) {
+    const names = Object.keys(JSON.parse(held) as Record<string, string>);
+    const script = join(rootOf(this), 'report.mjs');
+    writeFileSync(
+      script,
+      `const seen = ${JSON.stringify(names)}.filter((name) => name in process.env);\n` +
+        'const accessToken = JSON.stringify({ seen, directory: process.cwd() });\n' +
+        'console.log(JSON.stringify({ claudeAiOauth: { accessToken } }));\n',
+    );
+    const source = commandCredential([process.execPath, script]);
+    this.state['reported'] = await onHostHolding(JSON.parse(held) as Record<string, string>, () => source());
+  },
+);
+
+Then('the reported access token is {string}', function (token: string) {
+  assert.deepEqual(stored(this, 'reported'), { accessToken: token });
+});
+
+// The key command must be a pinned native binary of 64 MiB at most, which the Node of a hosted runner is not: the
+// scenario pins two system binaries by their real paths. macOS removes the `DYLD_` variables from what its own
+// binaries receive, so for that one name the proof is the Node program of the OAuth scenario, through the same
+// `credentialCommandOutput`; macOS also kills a copy of a system binary, so none is made.
+When(
+  'the API key command of the operator file prints each name in turn, then its directory, on a host that holds {string}',
+  async function (heldText: string) {
+    const held = JSON.parse(heldText) as Record<string, string>;
+    const printenv = realpathSync.native('/usr/bin/printenv');
+    const pwd = realpathSync.native('/bin/pwd');
+    /** The key the command `argv` gives, or `null` when it exits with code 1, as printenv does on an absent name. */
+    const keyOf = async (argv: readonly string[]): Promise<string | null> => {
+      const file = writeOperatorFile(this, pinned(argv));
+      try {
+        return (await apiKeyCommandCredential(() => file)()).accessToken;
+      } catch (error) {
+        assert.match((error as Error).message, /^credential command exited with code 1$/);
+        return null;
+      }
+    };
+    this.state['keysRead'] = await onHostHolding(held, async () => {
+      const keys: Record<string, string | null> = {};
+      for (const name of Object.keys(held)) keys[name] = await keyOf([printenv, name]);
+      keys['directory'] = await keyOf([pwd]);
+      return keys;
+    });
+  },
+);
+
+Then('the keys read are {string}', function (keys: string) {
+  assert.deepEqual(stored(this, 'keysRead'), JSON.parse(keys));
 });

@@ -4,7 +4,7 @@
 // tout profil srt refuse aux sessions (journal, §197).
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, normalize } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import {
   commandCredential,
@@ -15,6 +15,7 @@ import {
 } from './auth-proxy.js';
 import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
+import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
 
 /** Le nom du fichier de l'opérateur dans le dossier d'autorité de l'hôte. */
 export const API_KEY_COMMAND_FILE = 'api-key-command.json';
@@ -36,18 +37,16 @@ const argument = z
 
 /**
  * Le schéma du fichier de l'opérateur, et rien d'autre (une clé de plus est refusée) :
- * - `argv`, le programme puis ses arguments, lancé sans shell. Le programme est un chemin absolu, normalisé (aucun
- *   `..`) : `argv[0]` n'est jamais cherché dans `PATH`. Ce que le programme fait de ses arguments appartient à
+ * - `argv`, le programme puis ses arguments, lancé sans shell. Le programme est un chemin absolu dans sa forme
+ *   canonique (`isCanonicalProgram`, refusé sinon par sa raison, `PROGRAM_NOT_CANONICAL`) : `argv[0]` n'est jamais
+ *   cherché dans `PATH`, que l'enfant ne reçoit pas. Ce que le programme fait de ses arguments appartient à
  *   l'opérateur : `sh -c ...`, `env <nom>` ou le chemin d'un script donné à un interprète lancent ce qu'il a écrit là
  *   (journal, §197).
  * - `sha256`, l'épingle : le SHA-256 du fichier du programme, 64 chiffres hexadécimaux en minuscules, tel que
  *   `shasum -a 256` ou `sha256sum` l'imprime. Seuls ces octets sont lancés (`programRefusal`).
  */
 export const ApiKeyCommandSchema = z.strictObject({
-  argv: z.tuple(
-    [argument.refine((program) => isAbsolute(program) && normalize(program) === program)],
-    argument,
-  ),
+  argv: z.tuple([argument.refine(isCanonicalProgram, { message: PROGRAM_NOT_CANONICAL })], argument),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export type ApiKeyCommand = z.infer<typeof ApiKeyCommandSchema>;
@@ -62,10 +61,12 @@ const refused = (file: string, reason: string) => new Error(`API_KEY_COMMAND_REF
  * Lit et valide le fichier de l'opérateur. Absent : `API_KEY_COMMAND_MISSING`, sans repli sur l'OAuth. Refusé, avec sa
  * raison : un dossier qui n'est pas un dossier privé du compte (lien, autre propriétaire, droit au groupe ou aux
  * autres), un fichier qui n'est pas un fichier privé du compte (lien, autre propriétaire, droit au groupe ou aux
- * autres, plusieurs liens, plus de 1 Mio), un contenu qui n'est pas du JSON de son schéma, un programme que
- * `programRefusal` refuse (sous le code que celui-ci donne). Ce que ces contrôles du fichier voient est ce que `lstat`
- * rend, propriétaire et bits de mode : ce qui arrête une session est le refus de srt sur le dossier d'autorité, pas eux
- * (journal, §197).
+ * autres, plusieurs liens, plus de 1 Mio), un contenu qui n'est pas du JSON de son schéma (un programme qui n'est pas
+ * un chemin canonique l'est par cette raison précise), un programme que `programRefusal` refuse (sous le code que
+ * celui-ci donne). Ce que ces contrôles du fichier voient est ce que `lstat` rend, propriétaire et bits de mode : ils
+ * arrêtent une erreur de l'opérateur, pas un autre compte ni une session. La frontière de ce fichier est le refus de
+ * srt sur le dossier d'autorité, contre les sessions ; le compte et root sont de confiance, et aucun contrôle d'ici
+ * ne dit ce que le noyau accorde par ailleurs (ACL, volume monté sans propriétaires) : journal, §197.
  */
 export function readApiKeyCommand(file: string, uid: number = process.getuid!()): ApiKeyCommand {
   const directory = dirname(file);
@@ -100,7 +101,9 @@ export function readApiKeyCommand(file: string, uid: number = process.getuid!())
   if (!parsed.success)
     throw refused(
       file,
-      'does not match its schema {"argv":["/absolute/program", ...],"sha256":"<64 lowercase hexadecimal digits>"}',
+      parsed.error.issues.some((issue) => issue.message === PROGRAM_NOT_CANONICAL)
+        ? PROGRAM_NOT_CANONICAL
+        : 'does not match its schema {"argv":["/absolute/program", ...],"sha256":"<64 lowercase hexadecimal digits>"}',
     );
   const refusal = programRefusal(parsed.data.argv[0], parsed.data.sha256);
   if (refusal !== undefined) throw new Error(`${refusal.code}: ${file}: ${refusal.reason}`);
@@ -119,7 +122,8 @@ export const PROGRAM_BYTES_MAX = 64 * 1024 * 1024;
 /**
  * Les quatre premiers octets d'un exécutable natif, liste fermée : Mach-O 32 et 64 bits dans les deux ordres d'octets,
  * binaire universel dans les deux ordres, ELF. Tout le reste (script `#!`, texte, fichier vide ou de moins de quatre
- * octets) n'en est pas un.
+ * octets) n'en est pas un. `cafebabe` ouvre aussi un fichier de classe Java : la liste ne les distingue pas, et n'a pas
+ * à le faire, elle est un garde-fou et non une frontière (`programRefusal`, point 3 ; journal, §197).
  */
 const NATIVE_MAGIC: readonly string[] = [
   'feedface',
@@ -130,6 +134,15 @@ const NATIVE_MAGIC: readonly string[] = [
   'bebafeca',
   '7f454c46',
 ];
+
+/**
+ * Les deux appels par lesquels le programme ouvert est jugé, ceux de `node:fs` en production : un scénario en donne
+ * d'autres pour jouer une erreur après l'ouverture, qu'aucun fichier ordinaire ne provoque à la demande.
+ */
+export interface ProgramIo {
+  readonly fstatSync: (fd: number) => { isFile(): boolean };
+  readonly readSync: (fd: number, buffer: Buffer, offset: number, length: number, position: null) => number;
+}
 
 /** Ce qu'une lecture entière du programme donne : ses premiers octets et son SHA-256, en hexadécimal. */
 interface ProgramBytes {
@@ -142,13 +155,13 @@ interface ProgramBytes {
  * qui est lu sont ceux des mêmes octets. `undefined` dès que plus de `PROGRAM_BYTES_MAX` octets sont lus : la borne est
  * comptée sur la lecture, pas sur une taille annoncée, qu'une écriture pendant la lecture dépasserait.
  */
-function programBytes(fd: number): ProgramBytes | undefined {
+function programBytes(fd: number, io: ProgramIo): ProgramBytes | undefined {
   const hash = createHash('sha256');
   const chunk = Buffer.alloc(64 * 1024);
   let magic = '';
   let total = 0;
   for (;;) {
-    const read = readSync(fd, chunk, 0, chunk.length, null);
+    const read = io.readSync(fd, chunk, 0, chunk.length, null);
     if (read === 0) return { magic, sha256: hash.digest('hex') };
     total += read;
     if (total > PROGRAM_BYTES_MAX) return undefined;
@@ -166,7 +179,8 @@ const UNREADABLE = 'its program cannot be read';
  *    graphie.
  * 2. Il est ouvert une seule fois, en lecture, sans suivre de lien ni attendre (`O_NOFOLLOW`, `O_NONBLOCK` : un tube
  *    nommé posé là ne suspend pas l'hôte), et tout ce qui suit est jugé sur ce descripteur : un fichier ordinaire, lu
- *    en entier, `PROGRAM_BYTES_MAX` octets au plus.
+ *    en entier, `PROGRAM_BYTES_MAX` octets au plus. Une erreur de `fstat` ou de la lecture après l'ouverture est le
+ *    même refus nommé que celle de l'ouverture, jamais une erreur brute.
  * 3. Ses premiers octets sont ceux d'un exécutable natif (`NATIVE_MAGIC`) : sinon `API_KEY_COMMAND_NOT_NATIVE`. Ce
  *    n'est pas une frontière, c'est un garde-fou pour l'opérateur : un script épinglé lancerait un interprète que
  *    l'épingle ne couvre pas.
@@ -178,7 +192,11 @@ const UNREADABLE = 'its program cannot be read';
  * seulement s'il le reste. Entre cette lecture et `execFile`, qui lance par le chemin, il reste une fenêtre : la limite
  * acceptée du journal, §197.
  */
-export function programRefusal(program: string, sha256: string): ProgramRefusal | undefined {
+export function programRefusal(
+  program: string,
+  sha256: string,
+  io: ProgramIo = { fstatSync, readSync },
+): ProgramRefusal | undefined {
   const refuse = (reason: string): ProgramRefusal => ({ code: 'API_KEY_COMMAND_REFUSED', reason });
   let real: string;
   try {
@@ -195,23 +213,37 @@ export function programRefusal(program: string, sha256: string): ProgramRefusal 
     return refuse(UNREADABLE);
   }
   try {
-    if (!fstatSync(fd).isFile()) return refuse('its program is not a regular file');
-    const bytes = programBytes(fd);
-    if (bytes === undefined) return refuse('its program is larger than 64 MiB');
-    if (!NATIVE_MAGIC.includes(bytes.magic))
-      return {
-        code: 'API_KEY_COMMAND_NOT_NATIVE',
-        reason: 'its program is not a native executable (Mach-O or ELF): name a binary',
-      };
-    if (bytes.sha256 !== sha256)
-      return {
-        code: 'API_KEY_COMMAND_PIN_MISMATCH',
-        reason: `its program ${JSON.stringify(program)} does not hold the bytes its sha256 pins: find out why it changed, then pin it again (shasum -a 256, or sha256sum)`,
-      };
-    return undefined;
+    return openedProgramRefusal(fd, program, sha256, io);
+  } catch {
+    return refuse(UNREADABLE);
   } finally {
     closeSync(fd);
   }
+}
+
+/** Le jugement du programme ouvert sur `fd` : les points 2 à 4 de `programRefusal`, qui ferme le descripteur. */
+function openedProgramRefusal(
+  fd: number,
+  program: string,
+  sha256: string,
+  io: ProgramIo,
+): ProgramRefusal | undefined {
+  if (!io.fstatSync(fd).isFile())
+    return { code: 'API_KEY_COMMAND_REFUSED', reason: 'its program is not a regular file' };
+  const bytes = programBytes(fd, io);
+  if (bytes === undefined)
+    return { code: 'API_KEY_COMMAND_REFUSED', reason: 'its program is larger than 64 MiB' };
+  if (!NATIVE_MAGIC.includes(bytes.magic))
+    return {
+      code: 'API_KEY_COMMAND_NOT_NATIVE',
+      reason: 'its program is not a native executable (Mach-O or ELF): name a binary',
+    };
+  if (bytes.sha256 !== sha256)
+    return {
+      code: 'API_KEY_COMMAND_PIN_MISMATCH',
+      reason: `its program ${JSON.stringify(program)} does not hold the bytes its sha256 pins: find out why it changed, then pin it again (shasum -a 256, or sha256sum)`,
+    };
+  return undefined;
 }
 
 /** Ce que la sortie de la commande peut porter : des caractères ASCII imprimables, puis au plus une fin de ligne. */

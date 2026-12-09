@@ -91,6 +91,13 @@ Given('a credential command that does not exist', function () {
   this.state['source'] = commandCredential([join(credentialDir(this), 'absent')]);
 });
 
+Given(
+  'a credential command whose argument holds a NUL byte, which execFile refuses by throwing',
+  function () {
+    this.state['source'] = commandCredential(['/usr/bin/true', 'fake\0argument']);
+  },
+);
+
 When('I read the credential twice', async function () {
   const source = stored<CredentialSource>(this, 'source');
   this.state['readings'] = [await source(), await source()];

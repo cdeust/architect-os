@@ -3,8 +3,9 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
   file on the host, ~/.config/architect-os/api-key-command.json under the home of the account (never HOME), which
   every srt profile denies to the sessions. The command is not in the repository. The proxy runs it at run time, as
   it runs the command of the keychain: without a shell, bounded in time and output, the key kept in memory, never
-  logged, written nor given to the sandbox, and read again when the upstream refuses it. The environment is no
-  source of the key (journal, §197). The program is named by its real path, no link anywhere on it, and bound to its
+  logged, written nor given to the sandbox, and read again when the upstream refuses it. Both commands run in one
+  closed environment, at the root: of what the launcher holds, the child receives the names of one closed list and
+  nothing else. The environment is no source of the key (journal, §197). The program is named by its real path, no link anywhere on it, and bound to its
   content: the file carries the SHA-256 of the program, and only those exact bytes, a native executable, are accepted.
   Who may write the program or a folder above it is no rule: no owner and no mode of the program is read.
   Every key below is fake, printed by /usr/bin/printf, a copy of it, or the system shell given a counting body, each
@@ -27,9 +28,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | no argv                        | {"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                                              |
         | an empty argv                  | {"argv":[],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                                    |
         | an argv that is a string       | {"argv":"/bin/echo fake-key","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                  |
-        | a relative program             | {"argv":["echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                   |
         | a program that is not a string | {"argv":[1],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                                   |
-        | a program with ..              | {"argv":["/bin/../bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
         | an empty argument              | {"argv":["/bin/echo",""],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                      |
         | an argument with a NUL byte    | {"argv":["/bin/echo","fake\u0000key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}         |
         | an argument that is a number   | {"argv":["/bin/echo",1],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                       |
@@ -43,6 +42,26 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | a sha256 with a digit after    | {"argv":["/bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8550"}             |
         | a sha256 with a letter after f | {"argv":["/bin/echo","fake-key"],"sha256":"g3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}              |
         | a sha256 with its prefix       | {"argv":["/bin/echo","fake-key"],"sha256":"sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
+
+    Scenario Outline: a program that is not written as its one canonical absolute path is refused by that reason, which does not quote it: <case>
+      Given an operator file of the API key command holding '<json>'
+      When I read the operator file of the API key command
+      Then reading the operator file of the API key command is refused with "^API_KEY_COMMAND_REFUSED: /.+/api-key-command\.json: its program is not an absolute path in its canonical form \(no .\.\.., no .\.., no doubled nor trailing slash\)$"
+
+      Examples:
+        | case                            | json                                                                 |
+        | a relative program              | {"argv":["echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}             |
+        | a relative program with a slash | {"argv":["bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}         |
+        | a program with ..               | {"argv":["/bin/../bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"} |
+        | a program with .                | {"argv":["/bin/./echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}      |
+        | a doubled slash                 | {"argv":["/bin//echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
+        | a trailing slash                | {"argv":["/bin/echo/","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
+        | a trailing slash and a dot      | {"argv":["/bin/echo/.","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}      |
+
+    Scenario: the root, canonical, passes the schema and is refused as what it is, not a regular file
+      Given an operator file of the API key command holding '{"argv":["/"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}'
+      When I read the operator file of the API key command
+      Then reading the operator file of the API key command is refused with "^API_KEY_COMMAND_REFUSED: /.+/api-key-command\.json: its program is not a regular file$"
 
     Scenario: a private operator file whose program holds the bytes its sha256 pins is read as its argv
       Given an operator file of the API key command running '["/usr/bin/printf","fake-key"]', its program pinned
@@ -158,6 +177,18 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       Given HOME is set to the scenario's folder
       Then the host paths of the specimen dependencies and the places of the step:next dependencies give the real home of the account
 
+    Scenario Outline: an error after the program is opened is the named refusal, never a raw error, and its descriptor is closed: <call>
+      Given the API key command runs the program a copy of /usr/bin/printf in the scenario's folder
+      When the program of the API key command is checked against the digest of its bytes while <call> fails
+      Then the check of the program of the API key command gives "API_KEY_COMMAND_REFUSED: its program cannot be read"
+      And the process holds as many open descriptors as before the checks
+
+      Examples:
+        | call            |
+        | fstat           |
+        | its first read  |
+        | its second read |
+
   Rule: the key is the one line the command prints; nothing the command prints reaches an error
 
     Scenario: the key is the output of the command, trimmed
@@ -211,6 +242,29 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       When I read the credential, then again saying each of '[]' was just refused
       And the operator file of the API key command is changed: it is not JSON
       Then reading the credential again, saying "fake-k1" was just refused, is refused with "^API_KEY_COMMAND_REFUSED: /.+: not JSON$"
+
+  Rule: a credential command, of the keychain or of the key, runs in one closed environment and at the root
+
+    Scenario Outline: of what the host holds, a credential command receives the names of the closed list, nothing else, and runs at the root: <host>
+      The host holds a linker variable of each system, an option of Node, PATH, HOME and a name of the scenario.
+
+      Given the closed list of the environment of a credential command is '["DBUS_SESSION_BUS_ADDRESS"]'
+      When a credential command prints its environment and its directory, on a host that holds '<held>'
+      Then the credential command received exactly the environment '<received>'
+      And the credential command ran in the directory "/"
+
+      Examples:
+        | host                        | held                                                                                                                                                                                                                                     | received                                             |
+        | it holds the listed name    | {"DBUS_SESSION_BUS_ADDRESS":"unix:path=/fake/bus","DYLD_INSERT_LIBRARIES":"/fake/absent.dylib","LD_PRELOAD":"/fake/absent.so","NODE_OPTIONS":"--require /fake/absent.cjs","PATH":"/fake/bin","HOME":"/fake/home","AOS_UNLISTED":"fake"} | {"DBUS_SESSION_BUS_ADDRESS":"unix:path=/fake/bus"} |
+        | it holds no listed name     | {"DYLD_INSERT_LIBRARIES":"/fake/absent.dylib","LD_PRELOAD":"/fake/absent.so","NODE_OPTIONS":"--require /fake/absent.cjs","PATH":"/fake/bin","HOME":"/fake/home","AOS_UNLISTED":"fake"}                                                 | {}                                                   |
+
+    Scenario: the OAuth command of the keychain still runs, a Node program that a linker variable or NODE_OPTIONS of the host would stop, and sees the listed name alone, at the root
+      When the OAuth command of the keychain reports which names it sees and its directory, on a host that holds '{"DBUS_SESSION_BUS_ADDRESS":"unix:path=/fake/bus","DYLD_INSERT_LIBRARIES":"/fake/absent.dylib","LD_PRELOAD":"/fake/absent.so","NODE_OPTIONS":"--require /fake/absent.cjs","PATH":"/fake/bin","HOME":"/fake/home","AOS_UNLISTED":"fake"}'
+      Then the reported access token is '{"seen":["DBUS_SESSION_BUS_ADDRESS"],"directory":"/"}'
+
+    Scenario: the API key command of the operator file prints the value of the listed name, of no other name the host holds, and runs at the root
+      When the API key command of the operator file prints each name in turn, then its directory, on a host that holds '{"DBUS_SESSION_BUS_ADDRESS":"fake-bus-address","DYLD_INSERT_LIBRARIES":"/fake/absent.dylib","LD_PRELOAD":"/fake/absent.so","NODE_OPTIONS":"--require /fake/absent.cjs","PATH":"/fake/bin","HOME":"/fake/home","AOS_UNLISTED":"fake"}'
+      Then the keys read are '{"DBUS_SESSION_BUS_ADDRESS":"fake-bus-address","DYLD_INSERT_LIBRARIES":null,"LD_PRELOAD":null,"NODE_OPTIONS":null,"PATH":null,"HOME":null,"AOS_UNLISTED":null,"directory":"/"}'
 
   Rule: a credential source keeps what it read, and reads again only the credential the upstream has just refused
 
