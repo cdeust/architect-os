@@ -368,8 +368,8 @@
   <text x="283" y="2633" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Step verdict</text>
   <rect x="757" y="2613" width="70" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="792" y="2632" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="283" y="2661" data-type-role="brick-text" font-size="17" fill="#57606a">A rubric per dimension, a status per criterion.</text>
-  <text x="283" y="2685" data-type-role="brick-text" font-size="17" fill="#57606a">The host replays each cited scenario; blocks stop the Step.</text>
+  <text x="283" y="2661" data-type-role="brick-text" font-size="17" fill="#57606a">The destination’s REVIEW.md, a rubric per dimension, a</text>
+  <text x="283" y="2685" data-type-role="brick-text" font-size="17" fill="#57606a">status per criterion. Cited scenarios replay; blocks stop.</text>
 </g>
 <g role="group" aria-label="Host archive · ready">
   <rect x="269" y="2704" width="570" height="137" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
