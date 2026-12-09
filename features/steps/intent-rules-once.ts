@@ -40,7 +40,8 @@ function sourceFiles(directory: string, found: string[] = []): string[] {
 const definedCodes = (): string[] => {
   const codes = new Set<string>();
   for (const file of sourceFiles('tools/plan/src')) {
-    for (const match of readFileSync(join(ROOT, file), 'utf8').matchAll(/INTENT_[A-Z_]+/g)) codes.add(match[0]);
+    for (const match of readFileSync(join(ROOT, file), 'utf8').matchAll(/INTENT_[A-Z_]+/g))
+      codes.add(match[0]);
   }
   assert.ok(codes.size > 0, 'tools/plan defines no INTENT_ code: the scan would prove nothing');
   return [...codes].sort();
@@ -63,7 +64,7 @@ When('I read every document of the README, docs and the plugin outside journal 1
   this.state['documents'] = documents();
 });
 
-Then('none of them names an INTENT_ code defined by tools\/plan', function () {
+Then('none of them names an INTENT_ code defined by the code of Plan', function () {
   assert.deepEqual(namingCode(stored<Map<string, string>>(this, 'documents')), []);
 });
 
@@ -71,15 +72,23 @@ Then('none of them restates a reading rule of the intent', function () {
   assert.deepEqual(restating(stored<Map<string, string>>(this, 'documents')), []);
 });
 
-When('I read a copy of the plugin template that also names the code of a refusal defined by tools\/plan', function () {
-  const docs = new Map([[TEMPLATE, `${readFileSync(join(ROOT, TEMPLATE), 'utf8')}\n${definedCodes()[0]}\n`]]);
-  this.state['copy'] = docs;
-});
+When(
+  'I read a copy of the plugin template that also names the code of a refusal defined by the code of Plan',
+  function () {
+    const docs = new Map([
+      [TEMPLATE, `${readFileSync(join(ROOT, TEMPLATE), 'utf8')}\n${definedCodes()[0]}\n`],
+    ]);
+    this.state['copy'] = docs;
+  },
+);
 
-When('I read a copy of the plugin template that also says the host reads a line that starts with "## " as a part', function () {
-  const text = `${readFileSync(join(ROOT, TEMPLATE), 'utf8')}\nThe host reads a line that starts with "## " as a part.\n`;
-  this.state['copy'] = new Map([[TEMPLATE, text]]);
-});
+When(
+  'I read a copy of the plugin template that also says the host reads a line that starts with "## " as a part',
+  function () {
+    const text = `${readFileSync(join(ROOT, TEMPLATE), 'utf8')}\nThe host reads a line that starts with "## " as a part.\n`;
+    this.state['copy'] = new Map([[TEMPLATE, text]]);
+  },
+);
 
 Then('that copy is refused for naming an INTENT_ code', function () {
   assert.deepEqual(namingCode(stored<Map<string, string>>(this, 'copy')), [TEMPLATE]);

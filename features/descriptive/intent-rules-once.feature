@@ -6,11 +6,11 @@ Feature: the reading rules of an intent are written once (journal, §191)
 
   Scenario: no document outside journal 191 names an intent refusal code or restates a reading rule
     When I read every document of the README, docs and the plugin outside journal 191
-    Then none of them names an INTENT_ code defined by tools/plan
+    Then none of them names an INTENT_ code defined by the code of Plan
     And none of them restates a reading rule of the intent
 
   Scenario: a copy of a document that names an intent refusal code is refused
-    When I read a copy of the plugin template that also names the code of a refusal defined by tools/plan
+    When I read a copy of the plugin template that also names the code of a refusal defined by the code of Plan
     Then that copy is refused for naming an INTENT_ code
 
   Scenario: a copy of a document that restates a reading rule is refused
