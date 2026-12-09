@@ -109,8 +109,8 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a next brick that names no roadmap row                 | bricks/disposable-worktrees.json: a brick marked next gives no roadmap                                       |
         | a next brick naming a row the roadmap does not hold    | bricks/disposable-worktrees.json: roadmap names "Worktrees thrown away", which What comes next does not hold as a next row |
         | a next row of the roadmap that no brick draws          | What comes next holds the next row "Disposable worktrees", which no brick names                              |
-        | a gap row of the roadmap that no brick draws           | What comes next holds the gap row C-12, which no brick names                                                 |
-        | a gap brick whose id is no gap row                     | bricks/gate-signed.json: gap names C-99, which What comes next does not hold as a gap row                    |
+        | a gap row of the roadmap that no brick draws           | What comes next holds the gap row C-11, which no brick names                                                 |
+        | a gap brick whose id is no gap row                     | bricks/delivery-identity.json: gap names C-99, which What comes next does not hold as a gap row              |
         | an n/a brick without its reason                        | bricks/deploy-rollback.json: a brick marked n/a gives no reason                                              |
         | a brick without its practice                           | bricks/gate.json: the brick has no key "practice"                                                            |
         | a practice outside the closed list                     | bricks/gate.json: practice.name is not one of Capture intent, Requirements & design, Plan mode, Auto mode, CLAUDE.md, Skills, Subagents, Feedback loop, Evals, PR review, Hooks, CI/CD, Closing the loop, Claude on call, none |

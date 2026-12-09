@@ -3,7 +3,8 @@ name: Pipeline after merge
 # The resolver of architect-os: Cortex's (cdeust/Cortex .github/workflows/pipeline-post-merge.yml,
 # jobs resolve and close-issues) with this repository's workflow (gate.yml, name gate) and job
 # names (gate-linux, gate-macos); where its messages say Pipeline, read gate. It merges a pull
-# request into main, its head pinned, when its gate succeeded and the Claude review of the same
+# request into main, its head pinned, when its gate succeeded (and reports whether that run holds
+# the receipt gate-run.yml of main signs, docs/infrastructure.md) and the Claude review of the same
 # head approves (Cortex ADR-1121); then the job test dispatches the gate on the merge commit. The verdict is read
 # from the review run itself, never from a comment: a run of the default branch's claude-review.yml (its path, the
 # event workflow_run, the branch main), bound to the head by its title, whose job `Claude review verdict` ended the
@@ -37,6 +38,8 @@ jobs:
       contents: write
       pull-requests: write
       actions: read
+      # To read the receipt of the gate run (`gh attestation verify`, below): a read of what the repository records.
+      attestations: read
     outputs:
       tested_sha: ${{ steps.resolve.outputs.tested_sha }}
       run_tests: ${{ steps.resolve.outputs.run_tests }}
@@ -64,7 +67,9 @@ jobs:
           import os
           from pathlib import Path
           import re
+          import subprocess
           import sys
+          import tempfile
           from urllib.error import HTTPError, URLError
           from urllib.request import Request, urlopen
 
@@ -190,6 +195,118 @@ jobs:
               require(pr.get("head", {}).get("sha") == head, "PR head advanced after testing")
 
 
+          # The receipt of the gate (docs/infrastructure.md, "The receipt of the gate"; docs/design/journal/206.md).
+          # gate-run.yml holds the jobs of the gate and signs, with the identity GitHub gives the run of that file,
+          # what GitHub records of the run: its event, its head, its id, its attempt and the results of the two
+          # verdict jobs. The certificate names the file and the reference it was called at. A pull request can
+          # write a gate.yml whose jobs of the right names succeed without playing the gate; it cannot obtain a
+          # certificate that names the file of the default branch for jobs that file did not run.
+          RECEIPT_SIGNER = ".github/workflows/gate-run.yml"
+          RECEIPT_REF = "refs/heads/main"
+          RECEIPT_PREDICATE = "https://github.com/cdeust/architect-os/gate-receipt/v1"
+          RECEIPT_ISSUER = "https://token.actions.githubusercontent.com"
+          # source: the two verdict jobs of gate-run.yml, the names its job `sign` writes.
+          RECEIPT_JOBS = ("gate-linux", "gate-macos")
+          # source: operational cap; one read of the attestations of the repository and one verification.
+          RECEIPT_TIMEOUT_S = 60
+          # First time of two: the receipt is verified and reported at every resolution, and decides nothing.
+          # The second time sets this to True, once gate.yml calls the file of the default branch and a run has
+          # shown a receipt verified here: a merge then needs it.
+          RECEIPT_ENFORCED = False
+
+
+          def receipt_subject(repository, run):
+              """The exact bytes the job `sign` of gate-run.yml writes for this run when both verdict jobs passed."""
+              receipt = {
+                  "repository": repository,
+                  "event": run["event"],
+                  "head_sha": run["head_sha"],
+                  "run_id": run["id"],
+                  "run_attempt": run["run_attempt"],
+                  "jobs": {name: "success" for name in RECEIPT_JOBS},
+              }
+              return json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+
+
+          def verify_receipt(repository, run, verify):
+              """The detail of a receipt that binds this run, this attempt and this head to two green verdict jobs.
+
+              ``verify(path, identity)`` runs `gh attestation verify` on the bytes of the receipt and returns its
+              parsed JSON, or raises PostMergeError. The identity is the file of the default branch: the certificate
+              of a receipt signed by a copy of gate-run.yml that a pull request holds names the reference of that
+              pull request, and is refused. What is searched is the receipt of two successes: a run whose verdict
+              jobs did not both pass signed other bytes, and has none.
+              """
+              identity = f"https://github.com/{repository}/{RECEIPT_SIGNER}@{RECEIPT_REF}"
+              invocation = (
+                  f"https://github.com/{repository}/actions/runs/{run['id']}/attempts/{run['run_attempt']}"
+              )
+              subject = receipt_subject(repository, run)
+              with tempfile.TemporaryDirectory() as temp:
+                  path = Path(temp) / "gate-receipt.json"
+                  path.write_text(subject, encoding="utf-8")
+                  results = verify(str(path), identity)
+              require(isinstance(results, list) and results, "no verified receipt")
+              for result in results:
+                  verified = result.get("verificationResult") if isinstance(result, dict) else None
+                  verified = verified if isinstance(verified, dict) else {}
+                  statement = verified.get("statement") or {}
+                  certificate = (verified.get("signature") or {}).get("certificate") or {}
+                  if (
+                      statement.get("predicateType") == RECEIPT_PREDICATE
+                      and statement.get("predicate") == json.loads(subject)
+                      and certificate.get("subjectAlternativeName") == identity
+                      and certificate.get("runInvocationURI") == invocation
+                  ):
+                      return f"receipt of run {run['id']} attempt {run['run_attempt']} verified"
+              raise PostMergeError("receipt does not bind this run, attempt and subject")
+
+
+          def gh_attestation_verify(path, identity):
+              # source: `gh attestation verify --help` (cli.github.com/manual/gh_attestation_verify): the exact
+              # certificate identity, its issuer, the predicate type, and no self-hosted runner.
+              try:
+                  out = subprocess.run(
+                      ["gh", "attestation", "verify", path, "--repo", os.environ["GITHUB_REPOSITORY"],
+                       "--cert-identity", identity, "--cert-oidc-issuer", RECEIPT_ISSUER,
+                       "--predicate-type", RECEIPT_PREDICATE, "--deny-self-hosted-runners",
+                       "--format", "json"],
+                      capture_output=True, text=True, timeout=RECEIPT_TIMEOUT_S,
+                  )
+              except (OSError, subprocess.TimeoutExpired) as exc:
+                  # Never print what the program wrote.
+                  raise PostMergeError("gh attestation verify did not complete") from exc
+              if out.returncode < 0:
+                  # Ended by a signal (subprocess gives the negated number): gh gave no verdict on the receipt.
+                  raise PostMergeError("gh attestation verify did not complete")
+              if out.returncode != 0:
+                  raise PostMergeError("gh attestation verify refused the receipt")
+              try:
+                  return json.loads(out.stdout)
+              except ValueError as exc:
+                  raise PostMergeError("gh attestation verify returned unreadable JSON") from exc
+
+
+          def _gate_receipt(repository, run):
+              """Reports the receipt of the source run; requires it once RECEIPT_ENFORCED is set.
+
+              Observed, it changes no resolution: whatever the verification raises is one line of the log. Required,
+              a run without a receipt of the default branch's file is a failure, not a wait: the run is complete
+              and nothing will sign it later.
+              """
+              try:
+                  detail = verify_receipt(repository, run, gh_attestation_verify)
+              except Exception as exc:
+                  if RECEIPT_ENFORCED:
+                      raise PostMergeError(
+                          f"the gate run {run['id']} attempt {run['run_attempt']} has no receipt signed by "
+                          f"{RECEIPT_SIGNER} of the default branch: {exc}"
+                      ) from exc
+                  print(f"::notice title=Gate receipt::refused ({exc}); observed, not required")
+                  return
+              print(f"::notice title=Gate receipt::{detail}" + ("" if RECEIPT_ENFORCED else "; observed, not required"))
+
+
           def _effective_jobs(rows, run):
               # GitHub list-jobs filter=all includes jobs retained from earlier attempts.
               # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
@@ -308,6 +425,7 @@ jobs:
                   api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"), run
               )
               _validate_jobs(jobs)
+              _gate_receipt(repository, run)
               return run
 
 
