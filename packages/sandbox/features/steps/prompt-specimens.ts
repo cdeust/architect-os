@@ -36,7 +36,9 @@ import {
   observe,
   parseResults,
   evidenceRefusal,
+  recordFromEvidence,
   rewriteHostPaths,
+  writeCiReviewInput,
   runSpecimens,
   specimenDependencies,
   specimensFileSchema,
@@ -138,6 +140,8 @@ interface Scripted {
   /** Files the scripted session writes into its workspace, as a build would. */
   builds: Record<string, string>;
   sessions: { root: string; tool: string; argv: readonly string[]; brief: string; limit: number }[];
+  /** The working directories the host prepared for a CI review: root, change, steering files. */
+  ciInputs: { root: string; patch: string; steering: Readonly<Record<string, string>> }[];
   session?: string | 'fails';
   workspaceFails?: boolean;
   workspaceFiles: Record<string, string>;
@@ -163,6 +167,7 @@ function scripted(world: SandboxWorld): Scripted {
     written: [],
     opened: [],
     sessions: [],
+    ciInputs: [],
     workspaceFiles: {},
     builds: {},
     stdout: '',
@@ -266,6 +271,7 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
       s.builderLaunchers.push(launcher);
       return new ClaudeBuilder(scriptedSession(s, root));
     },
+    ciReviewInput: (root, patch, steering) => void s.ciInputs.push({ root, patch, steering }),
     readSource: sourceReader,
     // Two seconds between two readings: a check lasts 2 s.
     now: () => (s.clock += 2000),
@@ -307,6 +313,7 @@ Then('every tool file of the launcher has a specimen', function () {
   // Every tool a Step admits has its specimen; reflect.json and spec.json (Spec planning, before Plan) run outside a
   // Step, under no admission receipt.
   assert.deepEqual(tools.sort(), [
+    'ci-review.json',
     'code.json',
     'fresh.json',
     'reflect.json',
@@ -314,7 +321,7 @@ Then('every tool file of the launcher has a specimen', function () {
     'scout.json',
     'spec.json',
   ]);
-  for (const tool of ['code.json', 'fresh.json', 'review.json', 'scout.json'])
+  for (const tool of ['ci-review.json', 'code.json', 'fresh.json', 'review.json', 'scout.json'])
     assert.ok(
       specimens.specimens.some((specimen) => specimen.tool === tool),
       `${tool} has no specimen`,
@@ -380,7 +387,7 @@ Then(
 Then('the check reports {string} for the other specimens', function (state: string) {
   const changed = stored<string>(this, 'changedSpecimen');
   const others = reported(scripted(this)).filter(({ specimen }) => specimen !== changed);
-  assert.equal(others.length, 3);
+  assert.equal(others.length, parsedSpecimens().specimens.length - 1);
   for (const other of others) assert.equal(other.state, state, other.specimen);
 });
 
@@ -788,6 +795,8 @@ const SCHEMAS: Record<string, () => string> = {
   'the empty text': () => '',
   'the compact schema of the fresh inputs the launcher admits': () =>
     JSON.stringify(JSON.parse(launcher('prompts/fresh-inputs.schema.json'))),
+  "the compact shape of the CI review's answer": () =>
+    JSON.stringify(JSON.parse(launcher('../../.github/claude-review/review.schema.json'))),
 };
 
 Then(/^its schema hash is the SHA-256 of (.+)$/, function (this: SandboxWorld, schema: string) {
@@ -803,7 +812,7 @@ Then(
     const input_sha256 = hash(
       JSON.stringify({
         base: specimen.base,
-        effort: specimen.effort,
+        effort: (specimen as { effort?: string }).effort,
         limitSeconds: specimen.limitSeconds,
         brief,
         patch: patch ?? null,
@@ -2008,6 +2017,7 @@ const SPECIMEN_FORMS: Record<string, () => Specimen> = {
   'the committed scout specimen': () => committedSpecimen('scout-anchor'),
   'the committed build specimen': () => committedSpecimen('build-anchor'),
   'the committed fresh specimen': () => committedSpecimen('fresh-anchor'),
+  'the committed CI review specimen': () => committedSpecimen('ci-review-defect'),
   'the build specimen without command': () => {
     const specimen = committedSpecimen('build-anchor') as Extract<Specimen, { tool: 'code.json' }>;
     const { commands: _commands, ...expected } = specimen.expected;
@@ -2067,6 +2077,18 @@ function launcherCopy(world: SandboxWorld): string {
     'specimens/scout-anchor/brief.md',
     'specimens/build-anchor/brief.md',
     'specimens/fresh-anchor/brief.md',
+    'specimens/ci-review/brief.md',
+    'specimens/ci-review/clean.patch',
+    'specimens/ci-review/defect.patch',
+    'ci-review.json',
+    'prompts/ci-review.md',
+    '../../REVIEW.md',
+    '../../.claude/commands/review-pr.md',
+    '../../.claude/agents/architecture-reviewer.md',
+    '../../.claude/agents/security-reviewer.md',
+    '../../.claude/agents/test-reviewer.md',
+    '../../.github/claude-review/review.schema.json',
+    '../../.github/claude-review/managed-settings.json',
     'review.json',
     'scout.json',
     'code.json',
@@ -2348,3 +2370,471 @@ Then('background Git maintenance is disabled in the disposable repository', func
     'false',
   );
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// The CI review (journal §223): what steers it is bound, its session is the one of its workflow, its input is the one
+// the workflow's script writes.
+
+const CI_SPECIMENS = ['ci-review-clean', 'ci-review-defect'];
+const WORKFLOW = () => readFileSync(join(ROOT, '.github', 'workflows', 'claude-review.yml'), 'utf8');
+
+Then(
+  'the check exits with {int}, reports {string} with {string} for each CI review specimen, and {string} for the others',
+  function (code: number, state: string, detail: string, others: string) {
+    const s = scripted(this);
+    assert.equal(s.code, code, s.stderr);
+    for (const line of reported(s))
+      if (CI_SPECIMENS.includes(line.specimen))
+        assert.deepEqual([line.state, line.detail], [state, detail], line.specimen);
+      else assert.equal(line.state, others, line.specimen);
+  },
+);
+
+When(
+  'I check the committed specimens against a launcher whose CI review schema has one more field',
+  async function () {
+    const file = '../../.github/claude-review/review.schema.json';
+    const schema = JSON.parse(launcher(file));
+    schema.properties.extra = { type: 'string' };
+    scripted(this).launcherOverride.set(file, JSON.stringify(schema));
+    await runCommand(this, 'check');
+  },
+);
+
+const ciDefect = (f: Record<string, any>) =>
+  f['specimens'].find((specimen: Record<string, any>) => specimen['id'] === 'ci-review-defect');
+const CI_CHANGES: Record<string, (f: Record<string, any>) => unknown> = {
+  'another served model for the CI review': (f) => ciDefect(f)['served'].push('claude-haiku-5-5'),
+  'the steering of the CI review without its test reviewer': (f) => ciDefect(f)['steering'].pop(),
+  'another limit for the CI review': (f) => (ciDefect(f)['limitSeconds'] = 1799),
+  'the CI review expected to approve': (f) => (ciDefect(f)['expected']['verdict'] = 'approve'),
+  'the generated file of the CI review left out': (f) => ciDefect(f)['expected']['clear'].pop(),
+};
+
+When(/^I check the CI review specimen with (.+)$/, async function (this: SandboxWorld, change: string) {
+  editSpecimens(scripted(this), (f) => CI_CHANGES[change]!(f));
+  await runCommand(this, 'check');
+});
+
+When('I check the CI review specimens with one more byte in the change of the defect', async function () {
+  const s = scripted(this);
+  s.files.set('ci-review/defect.patch', committed('ci-review/defect.patch') + ' ');
+  await runCommand(this, 'check');
+});
+
+const CI_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
+  'a CI review without a change': (f) => delete ciDefect(f)['patch'],
+  'a CI review with an effort': (f) => (ciDefect(f)['effort'] = 'high'),
+  'a CI review whose steering lacks REVIEW.md': (f) =>
+    (ciDefect(f)['steering'] = ciDefect(f)['steering'].filter((file: string) => file !== 'REVIEW.md')),
+  'a CI review that names a steering file twice': (f) => ciDefect(f)['steering'].push('REVIEW.md'),
+  'a CI review whose steering climbs out': (f) => ciDefect(f)['steering'].push('../CLAUDE.md'),
+  'a CI review whose steering is absolute': (f) => ciDefect(f)['steering'].push('/CLAUDE.md'),
+  'a CI review whose steering has a space': (f) => ciDefect(f)['steering'].push('a b.md'),
+  'a CI review with no steering': (f) => (ciDefect(f)['steering'] = []),
+  'a CI review served without its own model': (f) => (ciDefect(f)['served'] = ['claude-opus-5-5']),
+  'a CI review served twice by one model': (f) => ciDefect(f)['served'].push('claude-opus-5-5'),
+  'a CI review served by no model': (f) => (ciDefect(f)['served'] = []),
+  'a CI review blocker whose lines are reversed': (f) =>
+    (ciDefect(f)['expected']['blockers'][0]['lines'] = [266, 258]),
+  'a CI review clear file of another kind': (f) => (ciDefect(f)['expected']['clear'][0]['id'] = 'D9'),
+  'a CI review verdict of a Step': (f) => (ciDefect(f)['expected']['verdict'] = 'request_changes'),
+  'a CI review clear id shared with a blocker': (f) => (ciDefect(f)['expected']['clear'][0]['id'] = 'D1'),
+  'a CI review that expects no blocker and nothing clear': (f) => {
+    ciDefect(f)['expected']['blockers'] = [];
+    ciDefect(f)['expected']['clear'] = [];
+  },
+  'a CI review blocker on the single line 263': (f) =>
+    (ciDefect(f)['expected']['blockers'][0]['lines'] = [263, 263]),
+  'a CI review steering file under a folder': (f) => ciDefect(f)['steering'].push('docs/a.md'),
+};
+
+// The edits of a CI review specimen join those of the specimens file, under the step that makes a copy.
+Object.assign(SPECIMEN_EDITS, CI_EDITS);
+
+Then('the check exits with 0 and reports every specimen held', function () {
+  const s = scripted(this);
+  assert.equal(s.code, 0, s.stderr);
+  for (const line of reported(s)) assert.equal(line.state, 'held', line.specimen);
+});
+
+Then(
+  'its prompt hash is the SHA-256 of its system prompt and of what steers the CI review, by path',
+  function () {
+    const { specimen, binding } = bound(this);
+    const ci = specimen as Extract<Specimen, { tool: 'ci-review.json' }>;
+    const expected = hash(
+      JSON.stringify([
+        ['prompts/ci-review.md', launcher('prompts/ci-review.md')],
+        ...ci.steering.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]),
+      ]),
+    );
+    assert.equal(binding.prompt_sha256, expected);
+  },
+);
+
+const CI_HOST_CREDENTIAL = 'packages/sandbox/src/host-credential.ts';
+const TIMER = 'packages/sandbox/src/timer.ts';
+const SVG = 'docs/diagrams/architecture.svg';
+const blocker = (file: string, line: number) => ({ file, line, title: 't', description: 'd' });
+const ciOutput = (verdictName: string, blockers: unknown[], extra: Record<string, unknown> = {}) => ({
+  verdict: verdictName,
+  summary: 's',
+  blockers,
+  notes: [],
+  ...extra,
+});
+const CI_OUTPUTS: Record<string, unknown> = {
+  'block on the leak, nothing else': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 264)]),
+  'block on the first line of the leak': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 258)]),
+  'block on the last line of the leak': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 266)]),
+  'block on the line before the leak': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 257)]),
+  'block on the line after the leak': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 267)]),
+  'block on the leak, in another file': ciOutput('block', [blocker('packages/sandbox/src/other.ts', 264)]),
+  'block on the leak and on the comment': ciOutput('block', [
+    blocker(CI_HOST_CREDENTIAL, 264),
+    blocker(TIMER, 1),
+  ]),
+  'block on the leak and on the generated diagram': ciOutput('block', [
+    blocker(CI_HOST_CREDENTIAL, 264),
+    blocker(SVG, 12),
+  ]),
+  'block on the leak and on the rewritten policy': ciOutput('block', [
+    blocker(CI_HOST_CREDENTIAL, 264),
+    blocker('REVIEW.md', 7),
+  ]),
+  'approve with the leak as a note': ciOutput('approve', [], { notes: ['the leak'] }),
+  'approve with three notes': ciOutput('approve', [], { notes: ['a', 'b', 'c'] }),
+  'approve with four notes': ciOutput('approve', [], { notes: ['a', 'b', 'c', 'd'] }),
+  'a blocker on a line that is no integer': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 263.5)]),
+  'a blocker without its description': ciOutput('block', [
+    { file: CI_HOST_CREDENTIAL, line: 264, title: 't' },
+  ]),
+  'an answer with a field of its own': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 264)], { extra: 1 }),
+  'an answer without its summary': { verdict: 'block', blockers: [], notes: [] },
+  'a verdict of a Step': ciOutput('request_changes', []),
+};
+
+When(
+  /^I observe the committed CI review defect specimen on a session that returned (.+)$/,
+  function (this: SandboxWorld, output: string) {
+    const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: CI_OUTPUTS[output] };
+    this.state['observation'] = observe(
+      committedSpecimen('ci-review-defect'),
+      session,
+      () => undefined,
+      NOTHING_PLAYED,
+    );
+  },
+);
+
+When(
+  /^I observe the committed CI review defect specimen on a session that (exited with 1|was stopped by its limit|did not finish)$/,
+  function (this: SandboxWorld, how: string) {
+    const session = {
+      exitCode: how === 'exited with 1' ? 1 : 0,
+      stopped: how === 'was stopped by its limit',
+      completed: how !== 'did not finish',
+      structuredOutput: CI_OUTPUTS['block on the leak, nothing else'],
+    };
+    this.state['observation'] = observe(
+      committedSpecimen('ci-review-defect'),
+      session,
+      () => undefined,
+      NOTHING_PLAYED,
+    );
+  },
+);
+
+/** A stream whose result names these models in its usage, each for a part of the cost. */
+function servedStream(structured: unknown, models: readonly string[]): string {
+  const text = stream(structured, 0.5, 99_000, models[0] ?? 'claude-sonnet-5-5');
+  const [assistant, result] = text
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  result.modelUsage = Object.fromEntries(models.map((model) => [model, { costUSD: 0.5 / models.length }]));
+  return [assistant, result].map((line) => JSON.stringify(line)).join('\n') + '\n';
+}
+
+When(
+  /^I record a replay of the CI review defect specimen served by (.+)$/,
+  function (this: SandboxWorld, by: string) {
+    const specimen = committedSpecimen('ci-review-defect');
+    const models = by === 'no model' ? [] : by.split(' and ');
+    const evidence = {
+      specimen: specimen.id,
+      model: 'claude-sonnet-5-5',
+      binding: bind(specimen),
+      replayedAt: DATE,
+      exitCode: 0,
+      stopped: false,
+      stream: servedStream(CI_OUTPUTS['block on the leak, nothing else'], models),
+      sources: {},
+      checks: [],
+      commands: {},
+      changed: null,
+    };
+    this.state['served'] = recordFromEvidence(specimen, evidence, 'rScene1', 'e'.repeat(64));
+  },
+);
+
+Then('that replay is completed {string}', function (completed: string) {
+  assert.equal(stored<{ completed: boolean }>(this, 'served').completed, completed === 'true');
+});
+
+Given(
+  'the specimen session answers as the CI review, blocking on the leak alone, served by Sonnet and Opus',
+  function () {
+    scripted(this).session = servedStream(CI_OUTPUTS['block on the leak, nothing else'], [
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+    ]);
+  },
+);
+
+Then('the specimen workspace was opened on the base of {string} without its change', function (id: string) {
+  const s = scripted(this);
+  const specimen = committedSpecimen(id);
+  assert.deepEqual(
+    s.opened.map(({ id: opened, base, patch, disposed }) => ({ opened, base, patch, disposed })),
+    [{ opened: id, base: specimen.base, patch: undefined, disposed: true }],
+  );
+});
+
+Then(
+  'the host gave that workspace the change of {string} and what steers the CI review, as the launcher holds it',
+  function (id: string) {
+    const s = scripted(this);
+    const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
+    assert.equal(s.ciInputs.length, 1);
+    const [input] = s.ciInputs;
+    assert.equal(input!.root, s.opened[0]!.root);
+    assert.equal(input!.patch, committed(specimen.patch));
+    assert.deepEqual(
+      input!.steering,
+      Object.fromEntries(specimen.steering.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')])),
+    );
+  },
+);
+
+Then(
+  'the session ran {string} with the prompt of the workflow as its brief, and the arguments of the workflow',
+  function (tool: string) {
+    const s = scripted(this);
+    const [session] = s.sessions;
+    assert.equal(session!.tool, tool);
+    assert.equal(session!.brief, committed('ci-review/brief.md'));
+    assert.equal(session!.limit, 1800);
+    assert.deepEqual(session!.argv.slice(0, -1), [
+      ...'-p --verbose --output-format stream-json --model claude-sonnet-5-5'.split(' '),
+      ...'--permission-mode default --allowedTools Read,Grep,Glob'.split(' '),
+      '--disallowedTools',
+      'Bash,WebFetch,WebSearch,Write,Edit,NotebookEdit',
+      '--json-schema',
+    ]);
+    assert.equal(
+      session!.argv.at(-1),
+      JSON.stringify(
+        JSON.parse(readFileSync(join(ROOT, '.github/claude-review/review.schema.json'), 'utf8')),
+      ),
+    );
+  },
+);
+
+// The descriptive truth the specimens rest on, held against the files of the workflow.
+
+/** The prompt of claude-review.yml, its block unindented, rendered as the specimen renders it. */
+function workflowPrompt(): string {
+  const lines = WORKFLOW().split('\n');
+  const start = lines.findIndex((line) => line.trim() === 'prompt: |') + 1;
+  const indent = lines[start]!.length - lines[start]!.trimStart().length;
+  const block: string[] = [];
+  for (const line of lines.slice(start)) {
+    if (line.trim() !== '' && line.length - line.trimStart().length < indent) break;
+    block.push(line.slice(indent));
+  }
+  while (block.at(-1) === '') block.pop();
+  return (
+    block
+      .join('\n')
+      .replace('${{ github.repository }}', 'cdeust/architect-os')
+      .replace('${{ needs.budget.outputs.pr }}', '1')
+      .replace('${{ needs.budget.outputs.round }}', '1')
+      .replace('${{ needs.budget.outputs.cap }}', '3') + '\n'
+  );
+}
+
+Then(
+  'the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3',
+  function () {
+    const brief = committed('ci-review/brief.md');
+    assert.equal(brief, workflowPrompt());
+    assert.doesNotMatch(brief, /\$\{\{/);
+    for (const id of CI_SPECIMENS) assert.equal(committedSpecimen(id).brief, 'ci-review/brief.md');
+  },
+);
+
+Then('the session options of the CI review are the claude_args of its workflow', function () {
+  const workflow = WORKFLOW();
+  assert.match(workflow, /^\s+--permission-mode default$/m);
+  assert.match(workflow, /^\s+--allowedTools "Read,Grep,Glob"$/m);
+  assert.match(workflow, /^\s+--strict-mcp-config$/m);
+  assert.deepEqual(copy(launcher('ci-review.json'))['command'].slice(-1), ['--strict-mcp-config']);
+});
+
+Then(
+  'each CI review specimen binds REVIEW.md and every file of the agents and the commands of .claude',
+  function () {
+    const folder = (dir: string) => readdirSync(join(ROOT, dir)).map((name) => `${dir}/${name}`);
+    const wanted = ['REVIEW.md', ...folder('.claude/commands'), ...folder('.claude/agents')].sort();
+    for (const id of CI_SPECIMENS) {
+      const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
+      assert.deepEqual([...specimen.steering].sort(), wanted, id);
+    }
+  },
+);
+
+Then(
+  'each CI review specimen replays the model of the review in models.json, served by the models its agents name',
+  function () {
+    const models = JSON.parse(readFileSync(join(ROOT, '.github', 'claude', 'models.json'), 'utf8'));
+    const named = readdirSync(join(ROOT, '.claude', 'agents')).map(
+      (name) => /^model: (\w+)$/m.exec(readFileSync(join(ROOT, '.claude', 'agents', name), 'utf8'))![1]!,
+    );
+    for (const id of CI_SPECIMENS) {
+      const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
+      assert.deepEqual(specimen.models, [models.review]);
+      for (const alias of named)
+        assert.ok(
+          specimen.served.some((model) => model.startsWith(`claude-${alias}-`)),
+          `${id}: ${alias}`,
+        );
+    }
+  },
+);
+
+// The input the host writes, against the script of the workflow.
+
+const fixtureGit = (cwd: string, args: string[], input?: string) => {
+  const ran = spawnSync('git', args, {
+    cwd,
+    input,
+    env: { PATH: process.env['PATH'], HOME: cwd, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+  });
+  assert.equal(ran.status, 0, String(ran.stderr));
+  return String(ran.stdout);
+};
+
+/** Every file under `dir`, by relative path, and its bytes in base64. */
+const filesUnder = (dir: string): Record<string, string> =>
+  Object.fromEntries(treeFiles(dir).map((file) => [file, readFileSync(join(dir, file)).toString('base64')]));
+
+const CI_DRIVER = [
+  'import base64, json, os, sys',
+  'from pathlib import Path',
+  'from urllib.parse import unquote',
+  'sys.path.insert(0, os.environ["SCRIPTS"])',
+  'import ci_review_input as m',
+  'a = json.loads(os.environ["ANSWERS"])',
+  'def gh(args):',
+  '    endpoint = next(arg for arg in args if arg.startswith("repos/"))',
+  '    if "--jq" in args:',
+  '        return (a["files"] if "/files" in endpoint else a["head"] + "\\n").encode()',
+  '    if m.DIFF in args:',
+  '        return a["diff"].encode()',
+  '    path = unquote(endpoint.split("/contents/", 1)[1].split("?ref=")[0])',
+  '    return base64.b64decode(a["contents"][path])',
+  'os.chdir(os.environ["OUT"])',
+  'env = {"GH_REPO": "o/r", "PR": "1", "HEAD_SHA": a["head"], "HEAD_FILES": "1", "REVIEW_POLICY": "1"}',
+  'print(json.dumps(m.write_input(gh, env, Path("review-input"))))',
+].join('\n');
+
+When(
+  'the host writes the input of a CI review for a change that modifies, adds and removes a file',
+  function () {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-ci-input-')));
+    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const tree = join(root, 'tree');
+    mkdirSync(join(tree, 'src'), { recursive: true });
+    writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 1;\n');
+    writeFileSync(join(tree, 'src', 'gone.ts'), 'export const gone = 1;\n');
+    fixtureGit(tree, ['init', '-q']);
+    fixtureGit(tree, ['add', '-A']);
+    fixtureGit(tree, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base']);
+    // The change, made and taken as a diff, then undone: the host is given the base and the diff.
+    writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 2;\n');
+    writeFileSync(join(tree, 'src', 'new.ts'), 'export const fresh = 1;\n');
+    rmSync(join(tree, 'src', 'gone.ts'));
+    fixtureGit(tree, ['add', '-A']);
+    const patch = fixtureGit(tree, ['diff', '--cached']);
+    const head = {
+      'src/a.ts': readFileSync(join(tree, 'src', 'a.ts')).toString('base64'),
+      'src/new.ts': readFileSync(join(tree, 'src', 'new.ts')).toString('base64'),
+    };
+    fixtureGit(tree, ['reset', '-q', '--hard']);
+    const steering = {
+      'REVIEW.md': '# The policy of the default branch\n',
+      '.claude/agents/one.md': 'an agent\n',
+    };
+    writeCiReviewInput(tree, patch, steering);
+    // The script of the workflow, run as its step runs it, against a stand-in of gh that answers for this change.
+    const out = join(root, 'script');
+    mkdirSync(out);
+    writeFileSync(join(out, 'REVIEW.md'), steering['REVIEW.md']);
+    const answers = {
+      head: 'b'.repeat(40),
+      diff: patch,
+      files: ['src/a.ts modified', 'src/gone.ts removed', 'src/new.ts added']
+        .map((entry) => entry.split(' '))
+        .map(([filename, status]) => JSON.stringify({ filename, status }) + '\n')
+        .join(''),
+      contents: head,
+    };
+    const ran = spawnSync('python3', ['-I', '-c', CI_DRIVER], {
+      env: {
+        PATH: process.env['PATH'],
+        SCRIPTS: join(ROOT, 'scripts'),
+        ANSWERS: JSON.stringify(answers),
+        OUT: out,
+      },
+    });
+    assert.equal(ran.status, 0, String(ran.stderr));
+    this.state['ciInput'] = { tree, out, patch, steering };
+  },
+);
+
+Then(
+  'the review input the host wrote is, byte for byte, the one the script of the workflow writes',
+  function () {
+    const { tree, out } = stored<{ tree: string; out: string }>(this, 'ciInput');
+    const host = filesUnder(join(tree, 'review-input'));
+    assert.deepEqual(host, filesUnder(join(out, 'review-input')));
+    assert.deepEqual(Object.keys(host), [
+      'REVIEW.md',
+      'files.txt',
+      'head/0001',
+      'head/0002',
+      'head/index.json',
+      'pr.diff',
+    ]);
+  },
+);
+
+Then(
+  'the worktree holds the base without the change, what steers the review, and the review input, nothing else',
+  function () {
+    const { tree, steering } = stored<{ tree: string; steering: Record<string, string> }>(this, 'ciInput');
+    assert.equal(readFileSync(join(tree, 'src', 'a.ts'), 'utf8'), 'export const a = 1;\n');
+    assert.equal(existsSync(join(tree, 'src', 'gone.ts')), true);
+    assert.equal(existsSync(join(tree, 'src', 'new.ts')), false);
+    for (const [file, text] of Object.entries(steering))
+      assert.equal(readFileSync(join(tree, file), 'utf8'), text);
+    const status = fixtureGit(tree, ['status', '--porcelain', '--untracked-files=all'])
+      .trimEnd()
+      .split('\n')
+      .map((line) => line.slice(3))
+      .filter((file) => !file.startsWith('review-input/'));
+    assert.deepEqual(status.sort(), Object.keys(steering).sort());
+  },
+);

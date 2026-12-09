@@ -126,6 +126,9 @@ function launcherCheckout(world: ArchitectWorld, specimens: (sandbox: string, mo
   for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx'])
     cpSync(join(SANDBOX, folder), join(sandbox, folder), { recursive: true });
   copyFileSync(join(CHECKOUT, 'package-lock.json'), join(checkout, 'package-lock.json'));
+  // What steers the CI review, which its specimens bind from the root of the launcher's checkout (journal §223).
+  for (const path of ['REVIEW.md', '.claude/agents', '.claude/commands', '.github/claude-review'])
+    cpSync(join(CHECKOUT, path), join(checkout, path), { recursive: true });
   const folder = world.state['planFolder'] as string;
   const model = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8'))).build.model;
   specimens(sandbox, model);

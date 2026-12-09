@@ -95,6 +95,22 @@ export const verdict = (decision: string, findings: unknown[], status = 'unmet')
   claims: [],
 });
 
+/** An answer of the CI review, of the shape of review.schema.json: a blocker on the first line of each expected one. */
+export const ciAnswer = (expected: {
+  verdict: string;
+  blockers: readonly { file: string; lines: readonly number[] }[];
+}) => ({
+  verdict: expected.verdict,
+  summary: 's',
+  blockers: expected.blockers.map(({ file, lines: [line] }) => ({
+    file,
+    line,
+    title: 't',
+    description: 'd',
+  })),
+  notes: [],
+});
+
 /** The file the committed review and fresh specimens change, as their change writes it. */
 export const READ_CITED_TEXT = committed('review-anchor/change.patch')
   .split('\n')
@@ -148,6 +164,9 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
       sources: { [READ_CITED]: READ_CITED_TEXT },
     },
   };
+  // The CI review answers with the verdict it is expected to give, a blocker on the first line of each defect.
+  if (specimen.tool === 'ci-review.json')
+    kinds['ci-review.json'] = { structured: ciAnswer(specimen.expected), sources: {} };
   const { structured, sources } = kinds[specimen.tool]!;
   const binding = bind(specimen);
   const build = specimen.tool === 'code.json';
