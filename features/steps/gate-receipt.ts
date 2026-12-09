@@ -612,8 +612,8 @@ function verifyWith(resolver: string, ending: string): { out: string; argv: stri
       encoding: 'utf8',
       env: {
         // The directory of the scenario alone, so that "is not installed" means the same on every host: a
-        // hosted Ubuntu runner holds a gh in /usr/bin (and /bin is a link to it), which would run, exit non-zero
-        // without a token, and be read as a refusal of the receipt. The program of the scenario is a /bin/sh
+        // hosted Ubuntu runner holds a gh in /usr/bin (and /bin is a link to it), which ran there, exited non-zero
+        // (this environment gives it no token), and was read as a refusal of the receipt. The program of the scenario is a /bin/sh
         // script of builtins, and names by its absolute path the one tool it starts.
         PATH: dir,
         GITHUB_REPOSITORY: 'o/r',
