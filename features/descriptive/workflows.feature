@@ -44,16 +44,25 @@ Feature: GitHub workflows
   Scenario: broker-live.yml stores no credential, asks for the identity token of its run, keeps it to main, and names nothing the log would print
     Given the committed workflow "broker-live.yml"
     Then it satisfies the live workflow rules
-    And no other workflow exchanges an identity token at Anthropic or names the federation rule
+
+  Scenario: the workflows that exchange an identity token at Anthropic, and the identifiers each names, are a closed table
+    The broker has its rule; the two reviews share another, which accepts their two files on the default branch alone
+    (journal §185, §5). The organization is the same. No other workflow names an identifier of a rule, asks the
+    runner for the token itself or calls the exchange.
+    Then the workflows that exchange an identity token at Anthropic name exactly these identifiers:
+      | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID                   |
+      | claude-review.yml          | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
+      | claude-security-review.yml | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
-    The review needs the token for the action's own GitHub access, and the publisher of the @claude bot (claude.yml, job
-    publish) for the token of the Claude app. The bot runs in the context of main: what keeps its token from the
-    broker's rule is the workflow_ref claim the owner pinned on that rule.
+    The two reviews need the token for the model, under their rule. The publisher of the bot `@claude` (claude.yml,
+    job publish) needs it for the token of the Claude app: it runs in the context of main, and what keeps its token
+    from both rules is the workflow_ref claim the owner pinned on each.
     Then the workflows that ask for the identity token of a run are exactly:
-      | broker-live.yml   |
-      | claude-review.yml |
-      | claude.yml        |
+      | broker-live.yml            |
+      | claude-review.yml          |
+      | claude-security-review.yml |
+      | claude.yml                 |
 
   Scenario Outline: a line that exchanges an identity token or names the rule is seen: <line>
     Then a line that exchanges an identity token or names the rule is seen: <line>
@@ -65,6 +74,8 @@ Feature: GitHub workflows
       | ORG: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}     |
       | ACCOUNT: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }} |
       | SPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}      |
+      | RULE: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }} |
+      | anthropic_workspace_id: ${{ vars.ANYTHING_WORKSPACE_ID }} |
       | curl https://api.anthropic.com/v1/oauth/token     |
 
   Scenario Outline: a line that does neither is not seen: <line>
@@ -244,7 +255,8 @@ Feature: GitHub workflows
       | refusal                                                  |
       | merge held: Pipeline has not succeeded on this head      |
       | merge held: no Claude review ran on this head            |
-      | merge held: Claude has not posted a verdict on this head |
+      | merge held: Claude has given no verdict on this head     |
+      | merge held: the review that woke the resolver is not a completed run of the default branch's file |
       | merge held: Claude review verdict is block               |
       | PR head advanced after testing                           |
 
@@ -283,7 +295,9 @@ Feature: GitHub workflows
       | {"state": "open"}                                               | PR draft state is not a boolean        |
       | {"state": "open", "draft": null}                                | PR draft state is not a boolean        |
       | {"state": "open", "draft": "true"}                              | PR draft state is not a boolean        |
-      | {"state": "open", "draft": false}                               | the scenario answers no call of GitHub |
+      | {"state": "open", "draft": false, "created_at": "2026-12-01T09:00:00Z"} | the scenario answers no call of GitHub |
+      | {"state": "open", "draft": false}                               | invalid PR creation date               |
+      | {"state": "open", "draft": false, "created_at": "2026&x=1"}     | invalid PR creation date               |
       | {"state": "open", "draft": false, "labels": [{"name": "hold"}]} | PR label holds merge                   |
 
   Scenario: the waits proven are every held merge the resolver of pipeline-after-merge.yml can raise
@@ -291,7 +305,8 @@ Feature: GitHub workflows
     Then the held merges its resolver can raise are:
       | merge held: Pipeline has not succeeded on this head      |
       | merge held: no Claude review ran on this head            |
-      | merge held: Claude has not posted a verdict on this head |
+      | merge held: Claude has given no verdict on this head     |
+      | merge held: the review that woke the resolver is not a completed run of the default branch's file |
       | merge held: Claude review verdict is block               |
       | merge held: PR is a draft                                |
 
@@ -299,9 +314,10 @@ Feature: GitHub workflows
     Given the committed workflow "pipeline-after-merge.yml"
     Then its jobs after the resolver run on what the resolver wrote, and on nothing else
 
-  # The merge rule of main: the gate green and the Claude verdict of the exact head, Claude known by its account id and
-  # type, not by a login an account can resemble. No Codex verdict is read: Codex binds no approval to a commit
-  # (docs/infrastructure.md, "The Codex verdict").
+  # The merge rule of main: the gate green and the Claude verdict of the exact head. The verdict is read from the review
+  # run of the default branch's file (its path, the event workflow_run, the branch main, a title that names the head),
+  # in the step its publisher ended in success: no comment, whoever writes it, is a verdict (journal §201). No Codex
+  # verdict is read: Codex binds no approval to a commit (docs/infrastructure.md, "The Codex verdict").
   Scenario Outline: the resolver of pipeline-after-merge.yml holds the merge when <situation>
     Given the committed workflow "pipeline-after-merge.yml"
     When its resolver meets a pull request where "<situation>"
@@ -309,29 +325,16 @@ Feature: GitHub workflows
     And the resolver merges nothing
 
     Examples:
-      | situation                                                              | notice                                                   |
-      | Claude blocks this head                                                | merge held: Claude review verdict is block               |
-      | an account named claude[bot] with another id approves this head        | merge held: Claude has not posted a verdict on this head |
-      | a user named claude[bot] approves this head                            | merge held: Claude has not posted a verdict on this head |
-      | Claude approves in a run of an older head                              | merge held: no Claude review ran on this head            |
-      | Claude blocks this head, then the @claude bot approves it later with the link of the review run | merge held: Claude review verdict is block |
-      | the @claude bot alone approves this head with the link of the review run | merge held: Claude has not posted a verdict on this head |
-
-  # NP-4 of the comparison with the playbook (journal §192): two dated comments of claude[bot] that link the same review
-  # run. The publisher of the @claude bot ends each of its comments with a marker, and the resolver never reads a
-  # verdict in one: a later reply of the bot shaped as a verdict decides nothing, in either direction.
-  Scenario: a later reply of the @claude bot shaped as a block does not hold a merge the review approved
-    Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets a pull request where "Claude approves this head, then the @claude bot blocks it later with the link of the review run"
-    Then the resolver merges with the head it checked pinned, and asks for the test of the merge commit
-
-  # What the marker does not cover, played: a comment of claude[bot] without it is a verdict, and the latest wins. Only
-  # the publisher of claude.yml can post as claude[bot] with no review run behind it, and it always writes the marker;
-  # a comment edited by an account that can write is the open defect C-5a closes (an attested verdict).
-  Scenario: a later comment of claude[bot] without the marker is still read as a verdict, the latest winning
-    Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets a pull request where "Claude blocks this head, then a later comment of claude[bot] without the marker approves it"
-    Then the resolver merges with the head it checked pinned, and asks for the test of the merge commit
+      | situation                                                                       | notice                                               |
+      | Claude blocks this head                                                         | merge held: Claude review verdict is block           |
+      | Claude approved this head, then blocks it in a later review                     | merge held: Claude review verdict is block           |
+      | Claude approves in a run of an older head                                       | merge held: no Claude review ran on this head        |
+      | a run of the review file started by a pull request event approves this head     | merge held: no Claude review ran on this head        |
+      | a run of the review file on another branch approves this head                   | merge held: no Claude review ran on this head        |
+      | a run of another workflow file with the title of a review approves this head    | merge held: no Claude review ran on this head        |
+      | a review run of this head ends both steps of the verdict in success             | merge held: Claude has given no verdict on this head |
+      | the review of this head published no verdict                                    | merge held: Claude has given no verdict on this head |
+      | another job of the review run of this head ends the step of approval in success | merge held: Claude has given no verdict on this head |
 
   Scenario: the resolver of pipeline-after-merge.yml merges with the head pinned, and asks for the test of the merge commit
     Given the committed workflow "pipeline-after-merge.yml"
@@ -347,10 +350,12 @@ Feature: GitHub workflows
     Then a copy of its resolver "<kind>" does not end as the committed one does
 
     Examples:
-      | kind                                    |
-      | that reads Claude by its login alone    |
-      | that reads Claude without its type      |
-      | that reads a verdict in a comment of the @claude bot |
+      | kind                                               |
+      | that reads a review run whatever its event         |
+      | that reads a review run whatever its branch        |
+      | that reads a review run whatever its file          |
+      | that reads the step of approval in any job         |
+      | that takes the first verdict instead of the latest |
 
   # A merge made with GITHUB_TOKEN starts no push run: the resolver asks for the test of the merge commit unless a run
   # of the push entry, pushed or dispatched, already judges it; the job test dispatches gate-push.yml on main.
@@ -391,13 +396,21 @@ Feature: GitHub workflows
     Given the committed workflow "pipeline-after-merge.yml"
     Then a copy whose resolver waits for nothing fails when refused "merge held: Pipeline has not succeeded on this head"
 
-  Scenario: the prompt of claude-review.yml ends the tracking comment with the link of the review run, then the verdict
+  Scenario: the reviewer of claude-review.yml returns its verdict, and the job that publishes ends with the steps of the verdict
     Given the committed workflow "claude-review.yml"
-    Then its prompt ends the tracking comment with the link of the run, then the verdict
+    Then its reviewer returns the verdict, and its last job ends with the two steps of the verdict
 
-  Scenario: a claude-review.yml without the link of the run is rejected
+  Scenario Outline: a claude-review.yml <kind> is rejected
     Given the committed workflow "claude-review.yml"
-    Then a review workflow without the link of the run is rejected
+    Then a review workflow <kind> is rejected by the rule of the verdict
+
+    Examples:
+      | kind                                                     |
+      | whose step of approval runs whatever the publisher wrote |
+      | whose step of approval reads the answer of the reviewer  |
+      | with a step after the steps of the verdict               |
+      | whose reviewer is given the comment tool                 |
+      | whose prompt asks for a verdict in a comment             |
 
   Scenario Outline: every hosted package job admits its own project commands in <file>
     Given the committed workflow "<file>"

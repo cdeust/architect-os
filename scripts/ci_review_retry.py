@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Run again, a bounded number of times, a Claude review that failed on a rate limit.
 
-Runs from the trusted default-branch checkout of claude-review-retry.yml, on a
-schedule. Before it, a review that failed on the rate limit of the subscription
-was never run again: claude-review.yml runs on pull-request events only, and the
+Runs from the checkout of the default branch's commit, in claude-review-retry.yml,
+on a schedule. Before it, a review that failed on the rate limit of its credential
+was never run again: claude-review.yml runs when a review is requested only, and the
 resolver of pipeline-after-merge.yml is woken by a successful review alone. From
 28 to 29 November 2026, 22 of 42 review runs failed so, and each PR waited for a
 person or a new push.
 
 For each open, non-draft pull request of this repository (not Dependabot's,
 which the review does not run for), it reads the newest claude-review.yml run of
-the head. When that run failed and the step "Classify review failure" of its
+the head: a run of the default branch's file, bound to the head by its title
+(ci_review_runs.py, the one reader of those runs; docs/design/journal/201.md). When that run failed and the step "Classify review failure" of its
 job "Claude review" wrote the category RATE_LIMIT, it asks GitHub to run the
 failed jobs again (the budget job keeps its outputs, so no round is counted),
 and writes the wait on the head as a commit status, visible on the PR. The
@@ -29,20 +30,28 @@ https://docs.github.com/en/rest/commits/statuses#create-a-commit-status
 
 from __future__ import annotations
 
-import json
+import importlib.util
 import os
 import re
-import subprocess
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
+
+# Python runs this file with -I, which keeps its directory off the import path: the one reader of the review runs
+# is loaded by its path, beside this file.
+_spec = importlib.util.spec_from_file_location("ci_review_runs", Path(__file__).with_name("ci_review_runs.py"))
+assert _spec is not None and _spec.loader is not None
+runs_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(runs_module)
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
+REVIEW_FILE = "claude-review.yml"
 
 # source: the step of claude-review.yml that writes the category of a failure;
 # the scenario pins these names against the committed workflow.
-REVIEW_JOB = "Claude review"
+REVIEW_JOB = runs_module.REVIEWS[REVIEW_FILE]["job"]
 FAILURE_TITLE = "Claude review failure"
 RATE_LIMIT = "RATE_LIMIT"
 # The status this script writes on the head: the wait, named, on the PR.
@@ -55,35 +64,25 @@ MAX_ATTEMPTS = 4
 SHA = re.compile(r"[0-9a-f]{40}")
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
-# source: operational bound on one `gh api` call, far above its usual second.
-GH_TIMEOUT_SECONDS = 60
 
 
 class RetryError(ValueError):
     """The API answer does not have the documented shape."""
 
 
-def gh_api(args: list[str]) -> str:
-    done = subprocess.run(
-        ["gh", "api", *args],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=GH_TIMEOUT_SECONDS,
-    )
-    return done.stdout
+gh_api = runs_module.gh_api
 
 
 def _rows(text: str) -> list[Record]:
-    rows = [json.loads(line) for line in text.splitlines() if line.strip()]
-    if any(not isinstance(row, dict) for row in rows):
-        raise RetryError("protocol")
-    return rows
+    try:
+        return runs_module.rows(text)
+    except runs_module.RunsError as error:
+        raise RetryError(str(error)) from None
 
 
 def open_pulls(gh: Gh, repo: str) -> list[Record]:
     jq = (
-        ".[] | {number, draft, head: .head.sha, repo: .head.repo.full_name, "
+        ".[] | {number, draft, created_at, head: .head.sha, repo: .head.repo.full_name, "
         "author: .user.login}"
     )
     text = gh(
@@ -98,29 +97,16 @@ def open_pulls(gh: Gh, repo: str) -> list[Record]:
     ]
 
 
-def newest_review(gh: Gh, repo: str, head: str) -> Record | None:
-    jq = (
-        ".workflow_runs[] | {id, status, conclusion, run_attempt, head_sha, "
-        "repo: .head_repository.full_name}"
-    )
-    text = gh(
-        [
-            f"repos/{repo}/actions/workflows/claude-review.yml/runs"
-            f"?event=pull_request&head_sha={head}&per_page={PER_PAGE}",
-            "--paginate",
-            "--jq",
-            jq,
+def newest_review(gh: Gh, repo: str, head: str, since: str) -> Record | None:
+    """The newest run of the default branch's review file that reviewed this head, or None."""
+    try:
+        runs = [
+            run
+            for run in runs_module.review_runs(gh, repo, REVIEW_FILE, since)
+            if run["head"] == head
         ]
-    )
-    # A run of a fork on the same commit is not this pull request's review: kept, it could hide the failed run.
-    runs = [
-        run
-        for run in _rows(text)
-        if run.get("head_sha") == head and run.get("repo") == repo
-    ]
-    for run in runs:
-        if type(run.get("id")) is not int or type(run.get("run_attempt")) is not int:
-            raise RetryError("protocol")
+    except runs_module.RunsError as error:
+        raise RetryError(str(error)) from None
     return max(runs, key=lambda run: run["id"]) if runs else None
 
 
@@ -200,7 +186,10 @@ def sweep(gh: Gh, repo: str) -> list[str]:
         head = pull.get("head")
         if not isinstance(head, str) or not SHA.fullmatch(head):
             raise RetryError("protocol")
-        run = newest_review(gh, repo, head)
+        since = pull.get("created_at")
+        if not isinstance(since, str):
+            raise RetryError("protocol")
+        run = newest_review(gh, repo, head, since)
         failed = run is not None and run.get("conclusion") == "failure"
         limited = failed and rate_limited(gh, repo, run)
         wait = current_wait(gh, repo, head) if run is not None else None
