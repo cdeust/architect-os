@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { startFakeModel } from '../support/fake-model.js';
-import { SENSITIVE } from './claude-review-workflow.js';
+import { PROOF, SENSITIVE } from './claude-review-workflow.js';
 import { binary, run } from './review-restriction.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
@@ -72,6 +72,25 @@ export function assertBot(text: string): void {
     'the bot is started by an event GitHub may serve from a pull request',
   );
   assert.deepEqual(doc.permissions, {}, 'the workflow grants a permission outside its jobs');
+  // Closed keys: no environment, default, container or service at the workflow or a job, where a variable would reach
+  // every step of the model job without being one of its steps.
+  assert.deepEqual(
+    Object.keys(doc).sort(),
+    ['jobs', 'name', 'on', 'permissions'],
+    'the workflow holds another key',
+  );
+  const JOB = ['if', 'needs', 'outputs', 'permissions', 'runs-on', 'steps'];
+  for (const [name, job] of Object.entries(doc.jobs)) {
+    for (const key of Object.keys(job)) assert.ok(JOB.includes(key), `job ${name} holds the key ${key}`);
+  }
+  // In the whole document, not its steps alone: one secret, one job token, each in its one step (below).
+  const whole = JSON.stringify(doc);
+  assert.equal(whole.split('secrets.').length - 1, 1, 'a secret is named outside the model step');
+  assert.equal(
+    whole.split('github.token').length - 1,
+    1,
+    'the token of the job is named outside the resolver',
+  );
   assert.deepEqual(
     Object.keys(doc.jobs),
     ['prepare', 'publish'],
@@ -167,10 +186,7 @@ export function assertBot(text: string): void {
       ),
     'installer of the managed settings',
   );
-  const proof = at(
-    (step) => runs(step, 'bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true'),
-    'proof',
-  );
+  const proof = at((step) => step.run === PROOF.run, 'proof of bubblewrap, to the letter of the reviews');
   const upload = at((step) => step.uses === UPLOAD, 'upload of the proposal');
   assert.ok(
     settings < model && proof < model && model < upload,
@@ -260,6 +276,48 @@ const BREAKS: Record<string, (text: string) => string> = {
     ),
   'with a publisher that runs whatever the model concluded': (text) =>
     swap(text, '    needs: prepare\n', '    needs: prepare\n    if: always()\n'),
+  'with the job token given to the model job by its environment': (text) =>
+    swap(
+      text,
+      '    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
+      '    runs-on: ubuntu-24.04\n    env:\n      GH_TOKEN: ${{ github.token }}\n    permissions:\n      contents: read\n      issues: read\n',
+    ),
+  'with the secret given to the model job by its environment': (text) =>
+    swap(
+      text,
+      '    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
+      '    runs-on: ubuntu-24.04\n    env:\n      ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n    permissions:\n      contents: read\n      issues: read\n',
+    ),
+  'with the job token given by the environment of the workflow': (text) =>
+    swap(text, 'permissions: {}\n', 'permissions: {}\n\nenv:\n  GITHUB_TOKEN: ${{ github.token }}\n'),
+  'with the secret given by the environment of the workflow': (text) =>
+    swap(
+      text,
+      'permissions: {}\n',
+      'permissions: {}\n\nenv:\n  CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+    ),
+  'with an empty environment on the model job': (text) =>
+    swap(
+      text,
+      '    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
+      '    runs-on: ubuntu-24.04\n    env: {}\n    permissions:\n      contents: read\n      issues: read\n',
+    ),
+  'with a proof of bubblewrap that differs from the reviews': (text) =>
+    swap(
+      text,
+      '          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n',
+      '          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true\n',
+    ),
+};
+
+/** The message each broken copy is refused with: a copy refused for another reason proves nothing of its rule. */
+const BROKEN_BECAUSE: Record<string, RegExp> = {
+  'with the job token given to the model job by its environment': /job prepare holds the key env/,
+  'with the secret given to the model job by its environment': /job prepare holds the key env/,
+  'with the job token given by the environment of the workflow': /the workflow holds another key/,
+  'with the secret given by the environment of the workflow': /the workflow holds another key/,
+  'with an empty environment on the model job': /job prepare holds the key env/,
+  'with a proof of bubblewrap that differs from the reviews': /the model job has no proof of bubblewrap/,
 };
 
 Then('a workflow of the @claude bot {} is refused', function (kind: string) {
@@ -267,7 +325,7 @@ Then('a workflow of the @claude bot {} is refused', function (kind: string) {
   assert.ok(breakIt !== undefined, `no broken workflow named "${kind}"`);
   const broken = breakIt(read());
   assert.notEqual(broken, read());
-  assert.throws(() => assertBot(broken));
+  assert.throws(() => assertBot(broken), BROKEN_BECAUSE[kind] ?? assert.AssertionError);
 });
 
 /** What prepare.py gives the session, read from its own functions with the standard library alone. */
@@ -335,6 +393,39 @@ Then('the session of the @claude bot is given the file tools and an environment 
     DISABLE_AUTOUPDATER: '1',
     ENABLE_TOOL_SEARCH: 'false',
   });
+});
+
+/** prepare.py's refusal of a step given no usable token: the exit and the message, run as the job runs it. */
+function preparedWithout(token: string | undefined): { status: number | null; out: string } {
+  const env: Record<string, string> = {
+    PATH: process.env['PATH'] ?? '/usr/bin:/bin',
+    ...RUNNER,
+    // Unreadable paths: a script that read them before refusing would fail differently.
+    RUNNER_TEMP: '/nonexistent-runner-temp',
+    GITHUB_WORKSPACE: '/nonexistent-workspace',
+    GITHUB_EVENT_PATH: '/nonexistent-event.json',
+  };
+  if (token !== undefined) env['CLAUDE_CODE_OAUTH_TOKEN'] = token;
+  const result = spawnSync('python3', ['-I', join(ROOT, PREPARE)], { encoding: 'utf8', env });
+  return { status: result.status, out: `${result.stdout}${result.stderr}` };
+}
+
+const TOKENS: Record<string, string | undefined> = {
+  'no token': undefined,
+  'an empty token': '',
+  'a token padded with a newline': 'oauth-of-the-trial\n',
+};
+
+Then('the model step of the @claude bot given {} starts no session and says why', function (kind: string) {
+  assert.ok(kind in TOKENS, `no token named "${kind}"`);
+  const { status, out } = preparedWithout(TOKENS[kind]);
+  assert.equal(status, 2, out);
+  assert.match(
+    out,
+    /^::error title=Model step of the @claude bot refused::The step of the model was given no CLAUDE_CODE_OAUTH_TOKEN/m,
+  );
+  assert.ok(!out.includes('Traceback'), out);
+  for (const value of Object.values(RUNNER)) assert.ok(!out.includes(value), `the refusal echoes ${value}`);
 });
 
 interface Probe {

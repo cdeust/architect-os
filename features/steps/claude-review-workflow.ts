@@ -410,7 +410,8 @@ const PRESENT = "steps.credential.outputs.present == 'true'";
 export const WAITS = "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'";
 /** The two conditions of an action: after its settings and its proof; and, in a job that looks for a credential, after it. */
 export const WAITS_AFTER_CREDENTIAL = `${PRESENT} && ${WAITS}`;
-const PROOF = {
+/** The proof of bubblewrap, to the letter: the same text in every job that starts Claude Code under the scrub. */
+export const PROOF = {
   id: 'bubblewrap',
   name: 'Prove bubblewrap before the scrub of subprocesses',
   run: [

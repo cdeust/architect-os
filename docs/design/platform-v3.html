@@ -537,6 +537,7 @@ jobs:
 <p>Le jeton <code>GATEWAY_CI_TOKEN</code> est un client credential émis par la gateway pour le profil <code>ci-review</code>, limité aux modules <code>code-index</code>, <code>verify</code>, <code>codebase-ask</code>, <code>memory-recall</code>. C'est le seul secret du workflow, et il n'ouvre rien d'autre que ces quatre modules.</p>
 
 <h3>7.3 <code>claude-mention.yml</code>, mode tag</h3>
+<p><em>Note du 9 décembre 2026 : esquisse d'origine, conservée telle quelle. Le robot réalisé est <code>.github/workflows/claude.yml</code> (journal §192) : déclenché par <code>issue_comment</code> et <code>issues</code> seulement, servis depuis la branche par défaut, sans <code>pull_request_review_comment</code> ; un job modèle en lecture seule sans jeton d'identité, sans l'action, et un job de publication sans modèle qui ne poste qu'une réponse acceptée par la garde des commentaires (<code>docs/infrastructure.md</code>, « The @claude bot »).</em></p>
 <pre><code>name: claude-mention
 on:
   issue_comment: { types: [created] }

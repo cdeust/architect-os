@@ -17,20 +17,26 @@ comment. What it cannot read, it refuses.
 
 The @claude bot posts as the same account. Its answer is published by the job `publish` of claude.yml, which runs no
 model (.github/claude/request.py) and asks this guard before posting, with the same input on stdin and the tool name
-`claude_mention_answer` (journal §192). For that answer the guard refuses, beside a mention and a credential, any line
-that begins like a verdict, whatever its place, and any link to a run of GitHub Actions: the bot never gives a
-verdict, and the resolver counts a verdict only next to the link of a review run.
+`claude_mention_answer` (journal §192). For that answer the guard refuses, beside a mention and a credential, the word
+verdict followed by a colon anywhere, and any link to a run of GitHub Actions: the bot never gives a verdict, and the
+resolver counts a verdict only next to the link of a review run. It reads that answer as a reader, a renderer or a
+decoder could: HTML entities and percent escapes decoded, tags and emphasis marks removed, the Cyrillic and Greek
+letters that look Latin folded by a closed table (`LOOKALIKE`). That reading is a net, not the boundary: the boundary
+is the marker every published answer carries, by which the resolver of pipeline-after-merge.yml never reads a verdict
+in it. A form outside the table is not caught by the guard and is still decided by nothing.
 
 Only the standard library: it runs as Claude Code's child, with nothing installed.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
 import sys
 import unicodedata
+import urllib.parse
 from typing import Any
 
 MENTION = "The comment holds an @ followed by a name: GitHub apps obey a mention whoever writes it. Name the account without @."
@@ -38,7 +44,7 @@ VERDICT = "A line Verdict: may only end the tracking comment, after the link of 
 CREDENTIAL = "The comment holds the shape of a credential. Do not quote a key or a token."
 UNREADABLE = "The guard could not read this call."
 RUN = "The answer links a run of GitHub Actions: the merge resolver reads a verdict next to such a link. Name the run without its link."
-ANSWER_VERDICT = "The answer holds a line that begins like a verdict: the @claude bot never gives one."
+ANSWER_VERDICT = "The answer holds the word verdict before a colon: the @claude bot never gives a verdict."
 
 TRACKING = "mcp__github_comment__update_claude_comment"
 INLINE = "mcp__github_inline_comment__create_inline_comment"
@@ -49,10 +55,47 @@ ANSWER = "claude_mention_answer"
 AT_NAME = re.compile(r"@[A-Za-z0-9]")
 VERDICT_LINE = re.compile(r"^\s*verdict\s*:", re.IGNORECASE)
 VERDICT_EXACT = re.compile(r"Verdict: (approve|block)")
-# For the answer of the bot: a line that begins like a verdict after any marks (`> Verdict:`, `**Verdict:**`), and the
-# path of a run of GitHub Actions in any form the resolver could match (it searches `/actions/runs/<id>` anywhere).
-ANSWER_VERDICT_LINE = re.compile(r"^\W*verdict\W*:", re.IGNORECASE)
-RUN_PATH = re.compile(r"actions\W*runs\W*[0-9]", re.IGNORECASE)
+# For the answer of the bot, matched on its skeleton (`skeleton`): the word verdict before a colon, wherever it stands
+# (`> Verdict:`, `**Verdict:**`, `_Verdict_:`, mid-sentence), and the path of a run of GitHub Actions in any form the
+# resolver could match (it searches `/actions/runs/<id>` anywhere). `[\W_]`: an underscore is a word character.
+ANSWER_VERDICT_WORD = re.compile(r"verdict[\W_]*:")
+RUN_PATH = re.compile(r"actions[\W_]*runs[\W_]*[0-9]")
+# An HTML tag as a renderer removes it (`<b>`, `</b>`, `<span class="x">`).
+TAG = re.compile(r"<[^<>\n]*>")
+# How many rounds of decoding the skeleton takes at most: `%252F` needs two; a body that still changes after this many
+# is refused as unreadable rather than read half-decoded.
+DECODE_ROUNDS = 8
+# The letters of Cyrillic, Greek and Armenian that a reader takes for Latin ones, the colons that NFKC keeps (U+2236
+# RATIO, U+A789 MODIFIER LETTER COLON, U+02D0 MODIFIER LETTER TRIANGULAR COLON, U+05C3 HEBREW PUNCTUATION SOF PASUQ,
+# U+0589 ARMENIAN FULL STOP) and the solidi it keeps (U+2215, U+2044, U+29F8). A closed table, not Unicode's
+# confusables file: a lookalike outside it passes the guard (journal §192).
+LOOKALIKE = str.maketrans(
+    {
+        **dict.fromkeys("аαɑ", "a"),
+        **dict.fromkeys("АΑ", "A"),
+        **dict.fromkeys("сϲ", "c"),
+        **dict.fromkeys("СϹ", "C"),
+        **dict.fromkeys("ԁ", "d"),
+        **dict.fromkeys("еε", "e"),
+        **dict.fromkeys("ЕΕ", "E"),
+        **dict.fromkeys("іιɩı", "i"),
+        **dict.fromkeys("ІΙӀ", "I"),
+        **dict.fromkeys("оοσ", "o"),
+        **dict.fromkeys("ОΟ", "O"),
+        **dict.fromkeys("рρ", "p"),
+        **dict.fromkeys("РΡ", "P"),
+        **dict.fromkeys("гᴦ", "r"),
+        **dict.fromkeys("ѕ", "s"),
+        **dict.fromkeys("Ѕ", "S"),
+        **dict.fromkeys("тτ", "t"),
+        **dict.fromkeys("ТΤ", "T"),
+        **dict.fromkeys("υս", "u"),
+        **dict.fromkeys("νѵ", "v"),
+        **dict.fromkeys("ѴⅤ", "V"),
+        **dict.fromkeys("∶꞉ː׃։", ":"),
+        **dict.fromkeys("∕⁄⧸", "/"),
+    }
+)
 # The shapes of a credential are written once, in credential-shapes.json beside this file (the workflow installs both;
 # packages/sandbox/src/credential-shapes.ts reads the same file). The rules of its shape are those of that module:
 # a pattern is written over an alphabet that re and RegExp read alike.
@@ -91,6 +134,27 @@ def visible(text: str) -> str:
     return unicodedata.normalize("NFKC", "".join(c for c in text if unicodedata.category(c) != "Cf"))
 
 
+def decoded(text: str) -> str:
+    """The visible text with its HTML entities and percent escapes decoded until it no longer changes (a format character
+    inside an escape is removed first, so it cuts none); ValueError past the bound."""
+    text = visible(text)
+    for _ in range(DECODE_ROUNDS):
+        once = visible(urllib.parse.unquote(html.unescape(text)))
+        if once == text:
+            return text
+        text = once
+    raise ValueError("decoding does not settle")
+
+
+def skeleton(text: str) -> str:
+    """The answer as a reader, a renderer or a decoder could take it: decoded, visible, lookalikes folded, no tag, no
+    emphasis mark, no accent, in one case. What the verdict, the link and the mention of the answer are matched on."""
+    plain = decoded(text).translate(LOOKALIKE)
+    plain = TAG.sub("", plain).translate(str.maketrans("", "", "*_~`"))
+    bare = "".join(c for c in unicodedata.normalize("NFKD", plain) if not unicodedata.combining(c))
+    return bare.casefold()
+
+
 def run_link() -> str | None:
     """The line that links this run, as the prompt of claude-review.yml asks for it; None outside a run."""
     server = os.environ.get("GITHUB_SERVER_URL", "")
@@ -114,6 +178,19 @@ def verdict_refused(tool: str, lines: list[str]) -> bool:
     return link is None or filled[-2] != link
 
 
+def answer_refused(body: str) -> str | None:
+    """The fixed reason of a refusal of the @claude bot's answer, or None. The credential is sought in the visible text
+    and in its decoded form, case kept; the mention, the verdict and the run in the skeleton."""
+    if any(shape.search(text) for shape in credential_shapes() for text in (visible(body), decoded(body))):
+        return CREDENTIAL
+    bare = skeleton(body)
+    if AT_NAME.search(bare):
+        return MENTION
+    if ANSWER_VERDICT_WORD.search(bare):
+        return ANSWER_VERDICT
+    return RUN if RUN_PATH.search(bare) else None
+
+
 def decide(call: Any) -> str | None:
     """The fixed reason of a refusal, or None to let the call through."""
     if not isinstance(call, dict):
@@ -125,15 +202,13 @@ def decide(call: Any) -> str | None:
     body = payload.get("body") if isinstance(payload, dict) else None
     if not isinstance(body, str):
         return UNREADABLE
+    if tool == ANSWER:
+        return answer_refused(body)
     text = visible(body)
     if any(shape.search(text) for shape in credential_shapes()):
         return CREDENTIAL
     if AT_NAME.search(text):
         return MENTION
-    if tool == ANSWER:
-        if any(ANSWER_VERDICT_LINE.match(line) for line in text.splitlines()):
-            return ANSWER_VERDICT
-        return RUN if RUN_PATH.search(text) else None
     if verdict_refused(tool, text.splitlines()):
         return VERDICT
     return None

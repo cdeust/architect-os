@@ -752,7 +752,7 @@
   <g role="group" aria-label="The Claude workflows of CI · ready, with the subscription token · next">
   <rect x="24" y="5384.5" width="1352" height="180" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="36" y="5414.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The Claude workflows of CI: claude.yml (the @claude bot), claude-review.yml, claude-security-review.yml</text>
-  <text x="36" y="5440.5" data-type-role="brick-text" font-size="17" fill="#57606a">On ubuntu-24.04, each job installs its managed settings, then proves bubblewrap (signed packages, the AppArmor restriction</text>
+  <text x="36" y="5440.5" data-type-role="brick-text" font-size="17" fill="#57606a">On ubuntu-24.04, each job that starts Claude Code installs its managed settings, then proves bubblewrap (signed packages, the AppArmor restriction</text>
   <text x="36" y="5462.5" data-type-role="brick-text" font-size="17" fill="#57606a">on user namespaces lowered, one namespace created); the model starts only after both, under the scrub. Every job names its image.</text>
   <text x="36" y="5484.5" data-type-role="brick-text" font-size="17" fill="#57606a">The @claude bot starts on comments and issues only: a model job that reads, in an environment written whole, then a publisher</text>
   <text x="36" y="5506.5" data-type-role="brick-text" font-size="17" fill="#57606a">with no model that posts only what the comment guard accepts. claude-review runs action v1.0.290 without a shell; its guard</text>

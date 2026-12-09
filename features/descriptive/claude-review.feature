@@ -71,43 +71,43 @@ Feature: The Claude review
     Then "<file>" <kind> is rejected by the rule of the permission mode
 
     Examples:
-      | file                       | kind                                          |
-      | claude-review.yml          | without the scrub of its subprocesses         |
-      | claude-security-review.yml | without the scrub of its subprocesses         |
-      | claude-review.yml | with two modes |
-      | claude-review.yml | with managed settings from the default branch |
-      | claude-review.yml | with its settings checked out in cone mode |
-      | claude-review.yml          | in auto mode                                  |
-      | claude-review.yml          | without a mode                                |
-      | claude-review.yml          | without its managed settings                  |
-      | claude-security-review.yml | in auto mode                                  |
-      | claude-security-review.yml | without a mode                                |
-      | claude-security-review.yml | without its managed settings                  |
-      | claude-security-review.yml | with managed settings from the default branch |
-      | claude-review.yml | without its prompt |
-      | claude-security-review.yml | without its prompt |
-      | claude-review.yml | with a prompt that is not a text |
-      | claude-security-review.yml | with an empty prompt |
-      | claude-security-review.yml | with the contents of claude-review.yml, whose condition differs |
-      | claude-security-review.yml | with the inputs written for the action of claude-review.yml |
-      | claude-review.yml | with another list of allowed bots |
-      | claude-security-review.yml | with another list of allowed bots |
-      | claude-review.yml | with a second permission mode, in the equals spelling, after the canonical one |
+      | file                       | kind                                                                           |
+      | claude-review.yml          | without the scrub of its subprocesses                                          |
+      | claude-security-review.yml | without the scrub of its subprocesses                                          |
+      | claude-review.yml          | with two modes                                                                 |
+      | claude-review.yml          | with managed settings from the default branch                                  |
+      | claude-review.yml          | with its settings checked out in cone mode                                     |
+      | claude-review.yml          | in auto mode                                                                   |
+      | claude-review.yml          | without a mode                                                                 |
+      | claude-review.yml          | without its managed settings                                                   |
+      | claude-security-review.yml | in auto mode                                                                   |
+      | claude-security-review.yml | without a mode                                                                 |
+      | claude-security-review.yml | without its managed settings                                                   |
+      | claude-security-review.yml | with managed settings from the default branch                                  |
+      | claude-review.yml          | without its prompt                                                             |
+      | claude-security-review.yml | without its prompt                                                             |
+      | claude-review.yml          | with a prompt that is not a text                                               |
+      | claude-security-review.yml | with an empty prompt                                                           |
+      | claude-security-review.yml | with the contents of claude-review.yml, whose condition differs                |
+      | claude-security-review.yml | with the inputs written for the action of claude-review.yml                    |
+      | claude-review.yml          | with another list of allowed bots                                              |
+      | claude-security-review.yml | with another list of allowed bots                                              |
+      | claude-review.yml          | with a second permission mode, in the equals spelling, after the canonical one |
       | claude-security-review.yml | with a second permission mode, in the equals spelling, after the canonical one |
-      | claude-review.yml | with its permission mode in the equals spelling alone |
-      | claude-security-review.yml | with its permission mode in the equals spelling alone |
-      | claude-review.yml | with a tool added to its arguments |
-      | claude-review.yml | with an input the rule does not know |
-      | claude-review.yml | with another secret as the credential of the action |
-      | claude-review.yml | with an environment on the installer of the managed settings |
-      | claude-review.yml | with an action that does not wait for its managed settings |
-      | claude-security-review.yml | with an action that does not wait for its managed settings |
-      | claude-review.yml | with an installer of the managed settings that ends before it installs |
-      | claude-security-review.yml | with an installer of the managed settings that ends before it installs |
-      | claude-review.yml | with managed settings whose installation may fail |
-      | claude-security-review.yml | with managed settings installed after the action |
-      | claude-review.yml | with an installer of the managed settings on a condition of its own |
-      | claude-review.yml | with a second job that runs the action in other capitals |
+      | claude-review.yml          | with its permission mode in the equals spelling alone                          |
+      | claude-security-review.yml | with its permission mode in the equals spelling alone                          |
+      | claude-review.yml          | with a tool added to its arguments                                             |
+      | claude-review.yml          | with an input the rule does not know                                           |
+      | claude-review.yml          | with another secret as the credential of the action                            |
+      | claude-review.yml          | with an environment on the installer of the managed settings                   |
+      | claude-review.yml          | with an action that does not wait for its managed settings                     |
+      | claude-security-review.yml | with an action that does not wait for its managed settings                     |
+      | claude-review.yml          | with an installer of the managed settings that ends before it installs         |
+      | claude-security-review.yml | with an installer of the managed settings that ends before it installs         |
+      | claude-review.yml          | with managed settings whose installation may fail                              |
+      | claude-security-review.yml | with managed settings installed after the action                               |
+      | claude-review.yml          | with an installer of the managed settings on a condition of its own            |
+      | claude-review.yml          | with a second job that runs the action in other capitals                       |
 
   Scenario Outline: managed settings that do not forbid <mode> are rejected
     Then managed settings that do not forbid <mode> are rejected by the rule of the permission mode
@@ -146,43 +146,43 @@ Feature: The Claude review
       | claude-review.yml          | with the proof of bubblewrap after the action                                                          |
       | claude-security-review.yml | with the proof of bubblewrap after the action                                                          |
       | claude-review.yml          | with a step between the proof of bubblewrap and the action                                             |
-      | claude-review.yml | with a proof of bubblewrap on another condition |
+      | claude-review.yml          | with a proof of bubblewrap on another condition                                                        |
       | claude-security-review.yml | with a proof of bubblewrap on another condition                                                        |
-      | claude-review.yml | whose proof updates unrelated image repositories |
-      | claude-review.yml | that installs bubblewrap without proving it |
+      | claude-review.yml          | whose proof updates unrelated image repositories                                                       |
+      | claude-review.yml          | that installs bubblewrap without proving it                                                            |
       | claude-review.yml          | that reads the version of bubblewrap and creates no namespace                                          |
       | claude-security-review.yml | that reads the version of bubblewrap and creates no namespace                                          |
       | claude-security-review.yml | that leaves user namespaces restricted                                                                 |
-      | claude-review.yml | whose proof of bubblewrap goes on after a failure |
+      | claude-review.yml          | whose proof of bubblewrap goes on after a failure                                                      |
       | claude-review.yml          | whose proof of bubblewrap ends before its first line                                                   |
       | claude-review.yml          | with a proof of bubblewrap that may fail                                                               |
       | claude-security-review.yml | with a shell on the proof of bubblewrap that only checks its syntax                                    |
       | claude-review.yml          | with an action that does not wait for the proof of bubblewrap                                          |
       | claude-security-review.yml | with an action that does not wait for the proof of bubblewrap                                          |
-      | claude-review.yml | with an action that has no condition |
+      | claude-review.yml          | with an action that has no condition                                                                   |
       | claude-review.yml          | with the condition of another file and its steps gated to match                                        |
       | claude-security-review.yml | with the condition of another file and its steps gated to match                                        |
       | claude-review.yml          | with an action that waits for the proof of bubblewrap or for anything else                             |
       | claude-security-review.yml | with an action that waits for the proof of bubblewrap or for anything else                             |
-      | claude-review.yml | with the condition of the action between expression markers |
+      | claude-review.yml          | with the condition of the action between expression markers                                            |
       | claude-review.yml          | with a space before the expression markers of the condition, which makes it a text that is always true |
       | claude-security-review.yml | with a space before the expression markers of the condition, which makes it a text that is always true |
       | claude-review.yml          | with the condition of the action written without spaces                                                |
       | claude-security-review.yml | with the condition of the action in other capitals                                                     |
-      | claude-review.yml | with the proof of bubblewrap named between square brackets in the condition |
+      | claude-review.yml          | with the proof of bubblewrap named between square brackets in the condition                            |
       | claude-review.yml          | with a second action in the job of the first                                                           |
       | claude-review.yml          | with a second action inside a group of parallel steps                                                  |
       | claude-security-review.yml | with a second action inside a group of parallel steps                                                  |
-      | claude-review.yml | with a group of parallel steps in the job of the action |
-      | claude-review.yml | with a default shell of the job that only checks the syntax |
+      | claude-review.yml          | with a group of parallel steps in the job of the action                                                |
+      | claude-review.yml          | with a default shell of the job that only checks the syntax                                            |
       | claude-review.yml          | with a default shell of the workflow that only checks the syntax                                       |
       | claude-security-review.yml | with a PATH of the job that the proof of bubblewrap would search                                       |
-      | claude-review.yml | with a BASH_ENV of the workflow that the proof of bubblewrap would read |
+      | claude-review.yml          | with a BASH_ENV of the workflow that the proof of bubblewrap would read                                |
       | claude-review.yml          | in a container                                                                                         |
-      | claude-review.yml | with the scrub in the environment of the job |
+      | claude-review.yml          | with the scrub in the environment of the job                                                           |
       | claude-review.yml          | with the action in a second job that proves nothing                                                    |
       | claude-security-review.yml | with the base action in a second job                                                                   |
-      | claude-review.yml | that calls a workflow of another repository |
+      | claude-review.yml          | that calls a workflow of another repository                                                            |
       | claude-review.yml          | with a local action before its first step                                                              |
       | claude-review.yml          | on a floating runner label                                                                             |
       | claude-security-review.yml | on a floating runner label                                                                             |
@@ -198,12 +198,12 @@ Feature: The Claude review
     Then a copy of "<file>" <kind> is refused among the workflow files, by its name
 
     Examples:
-      | file              | kind                                                             |
-      | watch.yml         | with an action inside a group of parallel steps of its first job |
-      | watch.yml         | with a scrubbed action added to its first job                    |
-      | bench-sandbox.yml | with a command that sets the scrub without the action            |
-      | mutation-full.yml | with a command that sets the scrub without the action            |
-      | claude-security-review.yml | without the proof of bubblewrap                         |
+      | file                       | kind                                                             |
+      | watch.yml                  | with an action inside a group of parallel steps of its first job |
+      | watch.yml                  | with a scrubbed action added to its first job                    |
+      | bench-sandbox.yml          | with a command that sets the scrub without the action            |
+      | mutation-full.yml          | with a command that sets the scrub without the action            |
+      | claude-security-review.yml | without the proof of bubblewrap                                  |
 
   Scenario Outline: no change of one key of the steps the rule holds to the letter passes in "<file>"
     A property over the committed file, not a list of cases: for the checkout of the managed settings, their installer,

@@ -61,9 +61,25 @@ def command(binary: str, workspace: str) -> list[str]:
         "--no-session-persistence",
         "--append-system-prompt",
         f"Act on the owner's request in {workspace} with the file tools. A separate publisher submits your edits for "
-        "review and posts your reply as a comment. Never write a line that begins with Verdict:, never link a run of "
-        "GitHub Actions and never write an @ before a name: the publisher refuses such a reply.",
+        "review and posts your reply as a comment. Never write the word verdict before a colon, never link a run of "
+        "GitHub Actions, even encoded, and never write an @ before a name: the publisher refuses such a reply.",
     ]
+
+
+class TokenMissing(Exception):
+    """The step was given no subscription token: no session is started (a fixed reason, never the value)."""
+
+
+TOKEN_MISSING = "The step of the model was given no CLAUDE_CODE_OAUTH_TOKEN, or an empty or padded one: no session started."
+
+
+def token(source: dict[str, str]) -> str:
+    """The subscription token of the step, refused when absent, empty or carrying blanks around it: a session started
+    without it would fall back to whatever credential Claude Code finds, and a padded value is not the secret."""
+    value = source.get("CLAUDE_CODE_OAUTH_TOKEN", "")
+    if not value or value != value.strip():
+        raise TokenMissing(TOKEN_MISSING)
+    return value
 
 
 def environment(source: dict[str, str], home: str) -> dict[str, str]:
@@ -71,7 +87,7 @@ def environment(source: dict[str, str], home: str) -> dict[str, str]:
     return {
         "HOME": home,
         "PATH": "/usr/bin:/bin",
-        "CLAUDE_CODE_OAUTH_TOKEN": source["CLAUDE_CODE_OAUTH_TOKEN"],
+        "CLAUDE_CODE_OAUTH_TOKEN": token(source),
         # What reaches a subprocess is already only this; the scrub also takes the credential of the model away from
         # one (journal §192 measured which variables it removes in the pinned binary).
         "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
@@ -94,6 +110,12 @@ def prompt(event: dict, thread: list) -> str:
 
 
 def main() -> int:
+    # The environment of the session is built first: a missing token stops the step before anything is read or started.
+    try:
+        prepared = environment(dict(os.environ), "")
+    except TokenMissing as refused:
+        print(f"::error title=Model step of the @claude bot refused::{refused}", file=sys.stderr)
+        return 2
     scratch = Path(os.environ["RUNNER_TEMP"])
     workspace = str(Path(os.environ["GITHUB_WORKSPACE"]) / "candidate")
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
@@ -108,7 +130,7 @@ def main() -> int:
             text=True,
             stdout=answer,
             check=True,
-            env=environment(dict(os.environ), home),
+            env={**prepared, "HOME": home},
         )
     return 0
 

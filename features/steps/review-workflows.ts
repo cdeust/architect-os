@@ -333,7 +333,6 @@ const verdict = (user: object, run: number, word: string, updated = '2026-12-01T
   updated_at: updated,
   body: `Review.\n[View job run](https://github.com/o/r/actions/runs/${run})\nVerdict: ${word}\n`,
 });
-/** A comment the publisher of the @claude bot posted (.github/claude/request.py): the body, then its marker. */
 /** The marker the publisher writes, from its own function: the resolver and the publisher cannot drift apart. */
 function publisherMarker(run: number): string {
   const driver = [
@@ -355,6 +354,7 @@ function publisherMarker(run: number): string {
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 }
+/** A comment the publisher of the @claude bot posted (.github/claude/request.py): the body, then its marker. */
 const published = (comment: { body: string }, run = 77) => ({
   ...comment,
   body: `${comment.body}\n${publisherMarker(run)}`,

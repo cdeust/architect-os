@@ -15,23 +15,38 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
     Then a workflow of the @claude bot <kind> is refused
 
     Examples:
-      | kind                                                   |
-      | started by a review                                    |
-      | started by a review comment                            |
-      | started by a pull request target                       |
-      | with an identity token in the model job                |
-      | with a model job that can write the contents           |
-      | with the job token given to the model                  |
-      | with the secret given to the publisher                 |
-      | with the model run by the publisher                    |
-      | with the files of the bot taken from the request       |
-      | with a publisher that checks out the request           |
-      | without the managed settings before the model          |
-      | with a model step that may fail                        |
-      | with a publisher that runs whatever the model concluded |
+      | kind                                                         |
+      | started by a review                                          |
+      | started by a review comment                                  |
+      | started by a pull request target                             |
+      | with an identity token in the model job                      |
+      | with a model job that can write the contents                 |
+      | with the job token given to the model                        |
+      | with the secret given to the publisher                       |
+      | with the model run by the publisher                          |
+      | with the files of the bot taken from the request             |
+      | with a publisher that checks out the request                 |
+      | without the managed settings before the model                |
+      | with a model step that may fail                              |
+      | with a publisher that runs whatever the model concluded      |
+      | with the job token given to the model job by its environment |
+      | with the secret given to the model job by its environment    |
+      | with the job token given by the environment of the workflow  |
+      | with the secret given by the environment of the workflow     |
+      | with an empty environment on the model job                   |
+      | with a proof of bubblewrap that differs from the reviews     |
 
   Scenario: the session of the @claude bot is given the file tools and an environment written whole
     Then the session of the @claude bot is given the file tools and an environment written whole
+
+  Scenario Outline: the model step of the @claude bot given <token> starts no session
+    Then the model step of the @claude bot given <token> starts no session and says why
+
+    Examples:
+      | token                         |
+      | no token                      |
+      | an empty token                |
+      | a token padded with a newline |
 
   Scenario: the managed settings of the @claude bot deny the shell, the web and what a credential sits behind
     Then the committed managed settings of the @claude bot deny the shell, the web and what a credential sits behind
@@ -40,20 +55,20 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
     Then managed settings of the @claude bot <kind> are refused
 
     Examples:
-      | kind                                         |
-      | that allow a shell                           |
-      | that allow the web                           |
-      | that allow a search of the web               |
-      | that allow a notebook edit                   |
-      | that let Claude read .git                    |
-      | that let Claude read /proc                   |
-      | that let Claude read the temp of the runner  |
-      | that allow auto mode                         |
-      | that allow bypass mode                       |
-      | that allow reads outside the checkout        |
-      | that let the checkout add hooks              |
-      | that set an environment                      |
-      | that allow a tool                            |
+      | kind                                        |
+      | that allow a shell                          |
+      | that allow the web                          |
+      | that allow a search of the web              |
+      | that allow a notebook edit                  |
+      | that let Claude read .git                   |
+      | that let Claude read /proc                  |
+      | that let Claude read the temp of the runner |
+      | that allow auto mode                        |
+      | that allow bypass mode                      |
+      | that allow reads outside the checkout       |
+      | that let the checkout add hooks             |
+      | that set an environment                     |
+      | that allow a tool                           |
 
   Scenario Outline: the publisher of the @claude bot targets <target> for <request>
     Then the publisher of the @claude bot targets "<target>" for <request>
