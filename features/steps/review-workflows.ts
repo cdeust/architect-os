@@ -28,7 +28,7 @@ interface Ended {
 const text = (world: Parameters<typeof stored>[0]): string => stored<Loaded>(world, 'workflow').text;
 
 /** The resolver exactly as the workflow embeds it: the body of its first Python heredoc, without its indentation. */
-function resolverSource(workflow: string): string {
+export function resolverSource(workflow: string): string {
   const body = workflow.split("          python3 - <<'PY'\n")[1]?.split('\n          PY')[0];
   assert.notEqual(body, undefined, 'no resolver heredoc in the workflow');
   return (body as string)
