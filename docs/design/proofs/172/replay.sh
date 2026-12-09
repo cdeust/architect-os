@@ -53,6 +53,15 @@
 #                 receipt and of the entry of Plan that call them (stryker-one-floor.mjs names them, by line, as the
 #                 anchor holds them), with the nine features that play them; it must report 0 survivor and 0 mutant
 #                 without coverage. About fifteen minutes where the whole `mutation` takes far longer.
+#   two-instances the mutant the tool called a survivor and the independent replay killed (proof 17: `left = []` of
+#                 `AdmissionRefusal`, the hosted gate of 9f1ffe3d), in a detached worktree at the anchor, built first.
+#                 (a) The replay's view: mutant-left-behind.patch writes the mutant in the tree, and the feature of
+#                 the provenance of the specimens is played: the two rows the hosted replay named must be among the
+#                 failures. (b) The tool's view on the `paths` of before (paths-before-subpaths.patch takes the
+#                 entries of the subpaths of the sandbox out of tsconfig.base.json): Stryker on that one mutant
+#                 (stryker-two-instances.mjs) must call it a survivor, because the entry of Plan loads, by its name,
+#                 the unmutated file of the checkout the copy links to. (c) The same run on the `paths` of the anchor:
+#                 it must be killed. About five minutes.
 #
 # The anchor is the commit that last changed this directory: the commit of the branch, or the commit a merge of it
 # made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
@@ -79,7 +88,7 @@ case $PROOF_SCRATCH in /*) ;; *) printf 'PROOF_SCRATCH must be absolute\n' >&2; 
 [ -d "$PROOF_SCRATCH" ] && [ -w "$PROOF_SCRATCH" ] || { printf 'PROOF_SCRATCH is not a writable directory\n' >&2; exit 2; }
 
 usage() {
-  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | red-f702e5ec | firmlink | mutation | mutation-one-floor\n' "$0" >&2
+  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | red-f702e5ec | firmlink | mutation | mutation-one-floor | two-instances\n' "$0" >&2
   exit 2
 }
 [ "$#" -eq 1 ] || usage
@@ -395,6 +404,43 @@ EOF
     (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
     (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-one-floor.mjs) >"$report" 2>&1 || true
     mutation_verdict 'survivors and mutants without coverage on the one floor, its callers and the entry of Plan'
+    ;;
+  two-instances)
+    detached "$anchor" two-instances
+    (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
+    row_of() { sed -n 's/^All files *|//p' "$report" | tr -d ' '; }
+    # (a) The mutant in the tree itself, as the independent replay writes it: one instance of the module.
+    (cd "$worktree" && git apply "$here/mutant-left-behind.patch")
+    cat >"$worktree/cucumber-proof.mjs" <<CONFIG
+import base from './cucumber.mjs';
+export default {
+  ...base,
+  paths: ['features/integration/specimen-provenance.feature'],
+  format: ['progress'],
+};
+CONFIG
+    (cd "$worktree" && ./aos -- npx cucumber-js -c cucumber-proof.mjs </dev/null) >"$report" 2>&1 || true
+    row='held replays written on disk right after the commit check'
+    in_tree=$(failed "$report" | grep -cF -e "An attack on the provenance of the specimens is refused by name: $row" \
+      -e "npm run admit proof refuses by name what the derivation refuses, and prints no proof: $row" || true)
+    printed=$(grep -c 'left behind: Stryker was here' "$report" || true)
+    [ "$printed" -gt 0 ] && printed=yes || printed=no
+    (cd "$worktree" && git apply -R "$here/mutant-left-behind.patch" && rm cucumber-proof.mjs)
+    # (b) The tool, with the subpaths of the sandbox left to node_modules, which the copy links to the checkout.
+    (cd "$worktree" && git apply "$here/paths-before-subpaths.patch")
+    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-two-instances.mjs) >"$report" 2>&1 || true
+    awk '/^\[(Survived|NoCoverage|Killed)\]/ { show = 1 } /^$/ { show = 0 } show' "$report"
+    before=$(row_of | cut -d'|' -f3,5,6)
+    (cd "$worktree" && git apply -R "$here/paths-before-subpaths.patch")
+    # (c) The same run on the paths of the anchor: one instance in the copy too.
+    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-two-instances.mjs) >"$report" 2>&1 || true
+    sed -n '/^-*|-*|/,$p' "$report"
+    after=$(row_of | cut -d'|' -f3,5,6)
+    [ -n "$after" ] || tail -n 60 "$report"
+    # Killed, survived, without coverage, of the one mutant.
+    verdict 'in the tree: 2 of the 2 rows red, left behind printed: yes; before: 0|1|0; at the anchor: 1|0|0' \
+      "in the tree: $in_tree of the 2 rows red, left behind printed: $printed; before: $before; at the anchor: $after" \
+      'the tool calls the mutant a survivor while a name loads the file of the checkout, and kills it once the name stays in the copy'
     ;;
   *) usage ;;
 esac
