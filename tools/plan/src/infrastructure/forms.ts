@@ -1,8 +1,9 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
 import { parseIntentForm, parsePlanForm, type IntentForm, type PlanForm } from '@architect-os/contracts';
 import { insideCheckout } from '@architect-os/sandbox';
+import { readBoundedFile } from '@architect-os/sandbox/private-text';
 import { checkPrivateDirectory } from '@architect-os/sandbox/state-journal';
 
 // The two forms of journal §191, read from the launcher's own checkout like `models.json`: a broken file throws, and
@@ -37,7 +38,8 @@ export class IntentFileRefusal extends Error {}
  * the policy the delivery writes beside it (`feature-request.ts`): owned by this account, mode 0700 exactly, reached
  * without a link, outside every checkout; otherwise `INTENT_DIRECTORY_NOT_PRIVATE` or `INTENT_INSIDE_CHECKOUT`. A draft
  * the skill wrote anywhere else is refused by the host, not only advised against by the skill (journal, §191). The file
- * is a regular file reached without following a final link, at most `INTENT_MAX_BYTES`, strict UTF-8. Throws otherwise.
+ * is read by the host's one bounded reader (`readBoundedFile`): a regular file, reached without following a final link,
+ * opened without waiting, at most `INTENT_MAX_BYTES` read, strict UTF-8. Throws otherwise.
  */
 export function readIntentFile(path: string): string {
   const directory = dirname(path);
@@ -49,14 +51,6 @@ export function readIntentFile(path: string): string {
     throw new IntentFileRefusal('INTENT_DIRECTORY_NOT_PRIVATE');
   }
   if (insideCheckout(directory)) throw new IntentFileRefusal('INTENT_INSIDE_CHECKOUT');
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error();
-    // Counted on the bytes read, not on the size announced before: the file may grow between the two.
-    const bytes = readFileSync(fd);
-    if (bytes.length > INTENT_MAX_BYTES) throw new Error();
-    return strict(bytes);
-  } finally {
-    closeSync(fd);
-  }
+  // Its own mode is not read: the directory, private to this account, is what keeps the draft from other accounts.
+  return strict(readBoundedFile(path, INTENT_MAX_BYTES, 'INTENT_FILE_REFUSED', () => true));
 }

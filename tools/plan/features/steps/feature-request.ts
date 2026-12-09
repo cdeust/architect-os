@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {
+import fs, {
   chmodSync,
   existsSync,
   lstatSync,
@@ -11,8 +11,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mock } from 'node:test';
 import { After, Then, When } from '@cucumber/cucumber';
 import { specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
@@ -34,6 +36,8 @@ interface Evidence {
   observed?: ReturnType<typeof parseStepPolicy>;
   occupied?: string;
   intent?: boolean;
+  /** What was done with the intent's own descriptors, when the variant watches them. */
+  watched?: { opens: unknown[][]; descriptors: number[]; closed: number[]; bytes: number };
 }
 const intake = new WeakMap<object, Evidence>();
 const result = new WeakMap<object, { code: number; err: string }>();
@@ -166,6 +170,9 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       );
       break;
     }
+    case 'intent of a mebibyte':
+      writeFileSync(intentPath, 'x'.repeat(1024 * 1024));
+      break;
     case 'intent in ill-formed UTF-8':
       writeFileSync(intentPath, Buffer.concat([Buffer.from(INTENT), Buffer.from([0xff])]));
       break;
@@ -264,28 +271,91 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     }
   }
   if (state.occupied) writeFileSync(state.occupied, 'maintain incumbent\n');
-  state.result = runFeatureRequest(
-    {
-      argv: args,
-      stdout: { write: (s: string) => (state.stdout += s) },
-      stderr: { write: (s: string) => (state.stderr += s) },
-    },
-    (step) => {
-      state.observed = step;
-      if (variant === 'fast') {
-        assert.equal(step.build.model, 'claude-haiku-5-5');
-        throw Error('ADMIT_SPECIMENS_NOT_HELD');
-      }
-      if (variant === 'route read error') throw Error('unreadable');
-      if (variant === 'prefixed route error') throw Error('internal text ADMIT_SPECIMENS_NOT_HELD');
-      if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
-      if (variant === 'route value error') throw 'unreadable';
-    },
-    variant === 'intent with an unreadable form'
-      ? () => loadIntentForm(join(root, 'absent.json'))
-      : undefined,
-  );
+  const watched = variant === 'intent of a mebibyte' ? watchIntent(intentPath) : undefined;
+  try {
+    state.result = intakeRun();
+  } finally {
+    if (watched) state.watched = watched();
+  }
+  function intakeRun() {
+    return runFeatureRequest(
+      {
+        argv: args,
+        stdout: { write: (s: string) => (state.stdout += s) },
+        stderr: { write: (s: string) => (state.stderr += s) },
+      },
+      (step) => {
+        state.observed = step;
+        if (variant === 'fast') {
+          assert.equal(step.build.model, 'claude-haiku-5-5');
+          throw Error('ADMIT_SPECIMENS_NOT_HELD');
+        }
+        if (variant === 'route read error') throw Error('unreadable');
+        if (variant === 'prefixed route error') throw Error('internal text ADMIT_SPECIMENS_NOT_HELD');
+        if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
+        if (variant === 'route value error') throw 'unreadable';
+      },
+      variant === 'intent with an unreadable form'
+        ? () => loadIntentForm(join(root, 'absent.json'))
+        : undefined,
+    );
+  }
 });
+
+/**
+ * Counts what the host does with the descriptors it opens on the intent: the open flags, the bytes any read returns
+ * from them (`readSync` or a whole-file `readFileSync`), and their closing. Returns the function that stops watching.
+ */
+function watchIntent(intentPath: string) {
+  const seen = { opens: [] as unknown[][], descriptors: [] as number[], closed: [] as number[], bytes: 0 };
+  const [open, read, readWhole, close] = [fs.openSync, fs.readSync, fs.readFileSync, fs.closeSync];
+  const ours = (fd: unknown) => typeof fd === 'number' && seen.descriptors.includes(fd);
+  const methods = [
+    mock.method(fs, 'openSync', (...args: Parameters<typeof fs.openSync>) => {
+      const fd = open(...args);
+      if (args[0] === intentPath) {
+        seen.opens.push(args);
+        seen.descriptors.push(fd);
+      }
+      return fd;
+    }),
+    mock.method(fs, 'readSync', (...args: Parameters<typeof fs.readSync>) => {
+      const count = (read as (...a: Parameters<typeof fs.readSync>) => number)(...args);
+      if (ours(args[0])) seen.bytes += count;
+      return count;
+    }),
+    mock.method(fs, 'readFileSync', (...args: Parameters<typeof fs.readFileSync>) => {
+      const value = (readWhole as (...a: Parameters<typeof fs.readFileSync>) => Buffer | string)(...args);
+      if (ours(args[0])) seen.bytes += Buffer.byteLength(value);
+      return value;
+    }),
+    mock.method(fs, 'closeSync', (fd: number) => {
+      if (ours(fd)) seen.closed.push(fd);
+      close(fd);
+    }),
+  ];
+  syncBuiltinESMExports();
+  return () => {
+    for (const method of methods) method.mock.restore();
+    syncBuiltinESMExports();
+    return seen;
+  };
+}
+
+Then(
+  'Plan feature intake read at most {int} bytes of the intent, through one descriptor opened without following a link or waiting, then closed',
+  function (most: number) {
+    const { watched } = intake.get(this)!;
+    assert.deepEqual(watched!.opens, [
+      [
+        join(intake.get(this)!.root, 'intent.md'),
+        fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+      ],
+    ]);
+    assert.deepEqual(watched!.closed, watched!.descriptors);
+    assert.ok(watched!.bytes <= most, `${watched!.bytes} bytes read`);
+  },
+);
 
 Then('Plan feature intake produces the normal binding in new private files', function () {
   const state = intake.get(this)!;

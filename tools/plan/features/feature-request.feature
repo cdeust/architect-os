@@ -11,6 +11,11 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     When Plan feature intake is invoked with "intent at the size limit"
     Then Plan feature intake accepts the intent at its size limit
 
+  Scenario: an intent far over the size bound is refused without a byte read past the bound
+    When Plan feature intake is invoked with "intent of a mebibyte"
+    Then Plan feature intake refuses with "INTENT_FILE_REFUSED" and no files of its own
+    And Plan feature intake read at most 65537 bytes of the intent, through one descriptor opened without following a link or waiting, then closed
+
   Scenario: a compatible explicit model preset is respected without a fallback
     When Plan feature intake is invoked with "custom normal"
     Then Plan feature intake produces the normal binding in new private files
