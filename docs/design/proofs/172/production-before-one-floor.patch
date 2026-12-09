@@ -74,7 +74,7 @@ index 46abe5db..335aa431 100644
        build: (request) =>
          onFrozen(launcher, cwd, (dir) =>
 diff --git a/packages/sandbox/src/step-admission-issuer.ts b/packages/sandbox/src/step-admission-issuer.ts
-index ef824a26..5e8f4ed1 100644
+index aa8d4218..5e8f4ed1 100644
 --- a/packages/sandbox/src/step-admission-issuer.ts
 +++ b/packages/sandbox/src/step-admission-issuer.ts
 @@ -7,9 +7,7 @@
@@ -108,7 +108,7 @@ index ef824a26..5e8f4ed1 100644
  } from '@architect-os/contracts';
  import { createHash, randomUUID } from 'node:crypto';
  import { accountHome } from './account-home.js';
--import { authorityFloor as floorOfAuthority, judgeable, type AuthorityUnsafe } from './authority-floor.js';
+-import { authorityFloor as floorOfAuthority, judgeable } from './authority-floor.js';
 -import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 +import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
  import { PKG } from './code-tool.js';
@@ -121,7 +121,7 @@ index ef824a26..5e8f4ed1 100644
  import { provenSpecimens } from './specimen-provenance.js';
  import {
    launcherFilesOf,
-@@ -264,29 +265,106 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
+@@ -264,27 +265,106 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
  }
  
  /**
@@ -162,21 +162,21 @@ index ef824a26..5e8f4ed1 100644
    worktree: string | undefined,
    create: boolean,
 -): { readonly root: string; readonly uid: number } | undefined {
+-  const judged = floorOfAuthority(
+-    {
+-      authority: host.authority,
+-      launcherCheckout: () => launcherCheckout(host.launcherRoot),
+-      worktree,
+-      uid: host.uid,
+-    },
+-    create,
+-  );
+-  if (judged?.status === 'unsafe') throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', judged.left);
+-  return judged;
 +): { readonly root: string; readonly uid: number | undefined } | undefined {
 +  let judged: ReturnType<typeof realPlace> | undefined;
 +  let others: string[] = [];
-   try {
--    return floorOfAuthority(
--      {
--        authority: host.authority,
--        launcherCheckout: () => launcherCheckout(host.launcherRoot),
--        worktree,
--        uid: host.uid,
--      },
--      create,
--    );
--  } catch (error) {
--    throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', (error as AuthorityUnsafe).left);
++  try {
 +    const candidate = host.authority();
 +    if (judgeable(candidate) && (worktree === undefined || judgeable(worktree))) {
 +      const place = realPlace(candidate);
@@ -239,12 +239,12 @@ index ef824a26..5e8f4ed1 100644
 +      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
 +    }
 +    left.push(path);
-   }
++  }
 +  return left;
  }
  
  /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */
-@@ -383,14 +461,12 @@ export function writePlanApproval(
+@@ -381,14 +461,12 @@ export function writePlanApproval(
  
  /**
   * L'approbation du Plan dont `approval_sha256` est l'empreinte re-dérivée des trois sources, lue dans le répertoire
@@ -265,7 +265,7 @@ index ef824a26..5e8f4ed1 100644
   * Répertoire bien placé mais absent, ou fichier absent : `ADMIT_NOT_APPROVED`. Un fichier qui n'est pas ordinaire,
   * privé, à un seul lien, en JSON d'une approbation : `ADMIT_APPROVAL_INVALID` ; en version 1 :
   * `ADMIT_APPROVAL_VERSION_REFUSED` ; dont le contenu ne dit pas son nom : `ADMIT_APPROVAL_MISMATCH`.
-@@ -408,7 +484,7 @@ export function readPlanApproval(
+@@ -406,7 +484,7 @@ export function readPlanApproval(
    let text: string;
    try {
      // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, le catch nomme le refus par le code de l'erreur
@@ -274,7 +274,7 @@ index ef824a26..5e8f4ed1 100644
    } catch (error) {
      return refuse(
        (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'ADMIT_NOT_APPROVED' : 'ADMIT_APPROVAL_INVALID',
-@@ -428,10 +504,8 @@ export function readPlanApproval(
+@@ -426,10 +504,8 @@ export function readPlanApproval(
  
  /**
   * L'approbation qu'un reçu nouveau scellera : version 2, et celle que l'autorité tient pour ce Plan, octet pour octet.
@@ -287,7 +287,7 @@ index ef824a26..5e8f4ed1 100644
   */
  function requireRecordedApproval(approval: PlanApprovalReceipt, host: AdmissionHost, worktree: string): void {
    if (approval.version !== 2) refuse('ADMIT_APPROVAL_VERSION_REFUSED');
-@@ -753,7 +827,7 @@ function readPreviousReceipt(
+@@ -751,7 +827,7 @@ function readPreviousReceipt(
    const authority = authorityFloor(host, worktree, false);
    let raw: unknown;
    try {
@@ -297,7 +297,7 @@ index ef824a26..5e8f4ed1 100644
      // Absent, unreadable, or outside the private authority directory.
    }
 diff --git a/packages/sandbox/src/step-admission.ts b/packages/sandbox/src/step-admission.ts
-index c7b7ae3f..8dc08b29 100644
+index 9b2ff50e..8dc08b29 100644
 --- a/packages/sandbox/src/step-admission.ts
 +++ b/packages/sandbox/src/step-admission.ts
 @@ -1,11 +1,9 @@
@@ -313,7 +313,7 @@ index c7b7ae3f..8dc08b29 100644
  import { hostAuthority } from './account-home.js';
  import { readPrivateText } from './private-text.js';
  import { parseTool } from './tool.js';
-@@ -408,44 +406,30 @@ function apartOrUnreadable(place: string, worktree: string): boolean {
+@@ -408,41 +406,30 @@ function apartOrUnreadable(place: string, worktree: string): boolean {
    }
  }
  
@@ -345,22 +345,19 @@ index c7b7ae3f..8dc08b29 100644
 +    realpathSync.native(path) !== path
 +  )
      throw new Error('STEP_ADMISSION_REQUIRED');
--  let authority: ReturnType<typeof authorityFloor>;
--  try {
--    authority = authorityFloor(
--      {
--        authority: () => authorityRoot,
--        launcherCheckout: () => launcherCheckout,
--        worktree,
--        uid: () => process.getuid?.(),
--      },
--      false,
--    );
--  } catch {
--    // Refusé par le plancher : aucun reçu n'est lu d'un lieu qui n'est pas une autorité.
--  }
--  // Absente, l'autorité ne tient aucun reçu. Présente, son lieu réel est le chemin même que l'appelant a nommé.
--  if (authority === undefined || realpathSync.native(path) !== path)
+-  const authority = authorityFloor(
+-    {
+-      authority: () => authorityRoot,
+-      launcherCheckout: () => launcherCheckout,
+-      worktree,
+-      // Stryker disable next-line OptionalChaining: équivalent: l'hôte est POSIX (macOS, Linux), où process.getuid existe toujours ; là où il manquerait, le plancher refuse faute d'identité
+-      uid: () => process.getuid?.(),
+-    },
+-    false,
+-  );
+-  // Refusée par le plancher, ou absente : aucun reçu n'est lu d'un lieu qui n'est pas une autorité. Tenue, son lieu
+-  // réel est le chemin même que l'appelant a nommé.
+-  if (authority?.status !== 'held' || realpathSync.native(path) !== path)
 +  // Le répertoire d'autorité, ni dans le worktree ni l'un de ses ancêtres, jugé par identité (`apartByIdentity`, le juge
 +  // du plancher de l'émetteur, journal §172, décision 5) : une chaîne ne dit pas où est un lieu.
 +  if (!apartOrUnreadable(authorityRoot, worktree)) throw new Error('STEP_ADMISSION_REQUIRED');
