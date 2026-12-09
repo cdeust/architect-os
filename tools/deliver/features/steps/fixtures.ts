@@ -99,6 +99,8 @@ export interface LogFixture {
   log: DeliveryLog;
   /** What the log holds, in order. */
   entries(): DeliveryEntry[];
+  /** The same log, as a process started later opens it: the file again for the real adapter, the double itself. */
+  reopened(): DeliveryLog;
 }
 
 /** A directory that the scenario removes when it ends. */

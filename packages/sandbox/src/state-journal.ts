@@ -3,9 +3,12 @@ import {
   closeSync,
   constants,
   fstatSync,
+  fsyncSync,
+  ftruncateSync,
   lstatSync,
   mkdirSync,
   openSync,
+  readFileSync,
   realpathSync,
   writeFileSync,
 } from 'node:fs';
@@ -144,13 +147,22 @@ export function privateStateDirectory(root: string, components: readonly string[
   return dir;
 }
 
-/** An append-only host journal. Check the opened object before writing even when the path was previously valid. */
+const LINE_BREAK = 0x0a;
+
+/**
+ * An append-only host journal. Check the opened object before writing, and before reading, even when the path was
+ * previously valid. What is appended is synchronized to the disk before the file is closed: a record that says what
+ * the host is about to do is of no use if a crash can lose it after the act (docs/design/journal/214.md).
+ */
 export class StateJournal {
   readonly path: string;
   private readonly parents: string[];
   private readonly root: string;
   private opened: { device: bigint; inode: bigint } | undefined;
-  constructor(root: string | undefined, template: string) {
+  private readonly sync: (descriptor: number) => void;
+  /** `sync` is fsync(2) on the descriptor of the journal; a scenario gives its own to see it called. */
+  constructor(root: string | undefined, template: string, sync: (descriptor: number) => void = fsyncSync) {
+    this.sync = sync;
     if (!root || !isAbsolute(root)) throw new Error('the runtime root for the log is not an absolute path');
     if (!isStateLogTemplate(template)) throw new Error('invalid runtime state log path');
     this.root = root;
@@ -159,17 +171,47 @@ export class StateJournal {
     this.parents = parts.slice(0, -1);
   }
   append(text: string): void {
+    this.withChecked(
+      constants.O_WRONLY | constants.O_APPEND | (this.opened ? 0 : constants.O_CREAT),
+      (descriptor) => {
+        writeFileSync(descriptor, text);
+        this.sync(descriptor);
+      },
+    );
+  }
+  /** The bytes of the journal, read through the same checks as a write; empty when nothing was ever appended. */
+  read(): Buffer {
+    try {
+      return this.withChecked(constants.O_RDONLY, (descriptor) => readFileSync(descriptor));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return Buffer.alloc(0);
+      throw error;
+    }
+  }
+  /**
+   * Cuts what follows the last line break: bytes that are no line, left by a write that did not complete. A journal
+   * of lines is then appended to without the next line joining them. True when something was cut.
+   */
+  dropIncompleteLine(): boolean {
+    try {
+      return this.withChecked(constants.O_RDWR, (descriptor) => {
+        const bytes = readFileSync(descriptor);
+        const complete = bytes.lastIndexOf(LINE_BREAK) + 1;
+        if (complete === bytes.length) return false;
+        ftruncateSync(descriptor, complete);
+        this.sync(descriptor);
+        return true;
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw error;
+    }
+  }
+  /** Opens the journal with `access`, checks the opened object and its parent, and gives the descriptor to `use`. */
+  private withChecked<Result>(access: number, use: (descriptor: number) => Result): Result {
     const dir = privateStateDirectory(this.root, this.parents);
     const parent = lstatSync(dir, { bigint: true });
-    const descriptor = openSync(
-      this.path,
-      constants.O_WRONLY |
-        constants.O_APPEND |
-        (this.opened ? 0 : constants.O_CREAT) |
-        constants.O_NOFOLLOW |
-        constants.O_NONBLOCK,
-      0o600,
-    );
+    const descriptor = openSync(this.path, access | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
     try {
       const stat = fstatSync(descriptor, { bigint: true });
       if (
@@ -193,8 +235,9 @@ export class StateJournal {
         throw new Error('runtime state log changed while opening');
       if (this.opened && (this.opened.device !== stat.dev || this.opened.inode !== stat.ino))
         throw new Error('runtime state log was replaced');
-      writeFileSync(descriptor, text);
+      const result = use(descriptor);
       this.opened = { device: stat.dev, inode: stat.ino };
+      return result;
     } finally {
       closeSync(descriptor);
     }

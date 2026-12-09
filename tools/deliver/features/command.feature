@@ -37,14 +37,16 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       When I run the delivery command with "step --until ci"
       Then the delivery command exited 3
       And the delivery command read only job attempts "2, 1" in order
-      And the log of the delivery command holds 0 lines
+      And the log of the delivery command holds 0 entries
 
     Scenario: a delivery to its end: the work branch pushed, a pull request opened to main, and main never pushed
       When I run the delivery command with "step"
       Then the delivery command exited 0
+      And the log of the delivery command holds, in order, the intents "push sentinel/gate-1a-step, push deliver/step, pull request deliver/step, delete sentinel/gate-1a-step"
+      And the log of the delivery command, opened again, holds 0 open intents for the step "step"
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the delivery command wrote on its standard error:
         """
@@ -58,7 +60,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the remote of the delivery command holds "deliver/step" at the commit "h1"
       And the remote of the delivery command holds "main" at the commit "p0"
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
-      And the log of the delivery command holds 1 lines
+      And the log of the delivery command holds 1 entries
       And the scripted forge of the delivery command was asked for 1 new pull request
       And every new pull request the delivery command asked for is asked as no draft
       And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
@@ -71,7 +73,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the delivery command wrote on its standard error:
         """
@@ -82,7 +84,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the remote of the delivery command holds "main" at the commit "p0"
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
       And the scripted forge of the delivery command was asked for no run
-      And the log of the delivery command holds 1 lines
+      And the log of the delivery command holds 1 entries
       And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
 
     Scenario: a target that declares no CI but its gate: the gate judges on the host, and no trial branch is pushed
@@ -91,7 +93,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the delivery command wrote on its standard error:
         """
@@ -108,11 +110,11 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"BODY"}}
         """
       And the scripted forge of the delivery command was asked for 1 new pull request
       And the remote of the delivery command holds "main" at the commit "p0"
-      And the log of the delivery command holds 2 lines
+      And the log of the delivery command holds 2 entries
 
     Scenario: a pull request whose head the forge shows late: asked again, a poll apart, and found at the commit
       Given the scripted forge of the delivery command shows the new pull request at the parent for 2 reads
@@ -161,7 +163,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"ready","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":[],"base":"p0"}
+        {"outcome":"ready","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"TARGET_SHA","appliedSha256":"TARGET_SHA","requirementsChanged":false},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"ran","published":[],"base":"p0"}
         """
       And the delivery command wrote on its standard error:
         """
@@ -174,7 +176,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the remote of the delivery command holds "main" at the commit "p0"
       And the scripted forge of the delivery command was asked for 0 new pull requests
       And the remote of the delivery command holds "sentinel/gate-1a-step" at the commit "h1"
-      And the log of the delivery command holds 1 lines
+      And the log of the delivery command holds 1 entries
 
       Examples:
         | arguments         |
@@ -188,12 +190,12 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 0
       And the delivery command printed on its standard output:
         """
-        {"outcome":"delivered","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":1,"polls":1,"run":42},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"BODY"}}
         """
       And the remote of the delivery command holds "deliver/step" at the commit "h1"
       And the remote of the delivery command holds "main" at the commit "p0"
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
-      And the log of the delivery command holds 2 lines
+      And the log of the delivery command holds 2 entries
 
   Rule: a run that stops
 
@@ -203,7 +205,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 1
       And the delivery command printed on its standard output:
         """
-        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
+        {"outcome":"stopped","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"porte rouge"}
         """
       And the delivery command wrote on its standard error:
         """
@@ -213,7 +215,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         stopped at porte: porte rouge
         """
       And the remote of the delivery command holds "main" at the commit "p0"
-      And the log of the delivery command holds 1 lines
+      And the log of the delivery command holds 1 entries
 
     Scenario: a receipt of the gate that names no destination: stopped at the gate, nothing published
       Given the receipt of the gate of the delivery command names no destination
@@ -221,11 +223,11 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       Then the delivery command exited 1
       And the delivery command printed on its standard output:
         """
-        {"outcome":"stopped","hash":"h1","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"le verdict de la porte ne nomme pas de destination"}
+        {"outcome":"stopped","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"ADMITTED_SHA","appliedSha256":"APPLIED_SHA","requirementsChanged":true},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"attempts":0,"polls":0},"gate":"ran","published":[],"phase":"porte","reason":"le verdict de la porte ne nomme pas de destination"}
         """
       And the remote of the delivery command has no branch "deliver/step"
       And the scripted forge of the delivery command was asked for 0 new pull requests
-      And the log of the delivery command holds 1 lines
+      And the log of the delivery command holds 1 entries
 
     Scenario: a tree that is not clean: nothing is pushed
       Given a file of the delivery command worktree changes
@@ -242,7 +244,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         """
       And the remote of the delivery command holds "main" at the commit "p0"
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
-      And the log of the delivery command holds 0 lines
+      And the log of the delivery command holds 0 entries
 
   Rule: the arguments say the name and where the run ends
 
@@ -440,7 +442,24 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
         CI
         architect-os deliver: the forge did not answer: runs (exit code 1)
         """
-      And the log of the delivery command holds 0 lines
+      And the log of the delivery command holds 0 entries
+      And the log of the delivery command holds, in order, the intents "push sentinel/gate-1a-step"
+      And the log of the delivery command, opened again, holds 1 open intent for the step "step"
+
+    Scenario: a delivery interrupted by a forge that does not answer is resumed by the next run: one pull request, the trial branch removed, the intents closed
+      Given the forge of the delivery command exits 1 for the runs of "h1"
+      When I run the delivery command with "step"
+      Then the delivery command exited 3
+      And the remote of the delivery command holds "sentinel/gate-1a-step" at the commit "h1"
+      Given the forge of the delivery command answers the runs of "h1" again
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the log of the delivery command holds 1 entries
+      And the log of the delivery command holds, in order, the intents "push sentinel/gate-1a-step, push sentinel/gate-1a-step, push deliver/step, pull request deliver/step, delete sentinel/gate-1a-step"
+      And the log of the delivery command, opened again, holds 0 open intents for the step "step"
+      And the remote of the delivery command holds "deliver/step" at the commit "h1"
+      And the remote of the delivery command has no branch "sentinel/gate-1a-step"
+      And the scripted forge of the delivery command was asked for 1 new pull request
 
     Scenario: a runtime root that is not an absolute path: the log is refused before any act, and nothing is written
       Given the delivery command is told its runtime root as a path that is not absolute

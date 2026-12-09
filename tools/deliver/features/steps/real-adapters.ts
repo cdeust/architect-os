@@ -303,6 +303,39 @@ When('I append to the delivery log an entry with the pull request {string}', fun
   logOf(this).log.append(entry);
 });
 
+Given('the delivery log file already holds the text {string}', function (text: string) {
+  // `\n` in the scenario is a line break: a text that ends without one ends with a line that is not complete.
+  logOf(this).prepare(text.replaceAll('\\n', '\n'));
+});
+
+Then('the delivery log file is exactly {string}', function (text: string) {
+  assert.equal(logOf(this).text(), text.replaceAll('\\n', '\n'));
+});
+
+Then('reading the open intents of the delivery log file throws {string}', function (message: string) {
+  assert.throws(() => logOf(this).reopened().interrupted('step'), { message });
+});
+
+Given('the delivery log file is made public', function () {
+  chmodSync(logOf(this).path, 0o644);
+});
+
+Then(
+  'recording an intent in the delivery log file throws the refusal of an unsafe private state log',
+  function () {
+    const intent = {
+      step: 'step',
+      hash: '7'.repeat(40),
+      admission: 'b'.repeat(64),
+      target: 'c'.repeat(64),
+      effect: { kind: 'push', branch: 'x' },
+    } as const;
+    assert.throws(() => logOf(this).reopened().intend(intent), {
+      message: `unsafe private state log: ${realpathSync(logOf(this).path)}`,
+    });
+  },
+);
+
 Then('the delivery log file holds {int} lines, each ended by a line break', function (count: number) {
   const text = logOf(this).text();
   assert.ok(text.endsWith('\n'));

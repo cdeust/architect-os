@@ -1151,6 +1151,105 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | none                                                                                   | "published":[]}                                                                                                        |
         | {"number":3,"url":"https://github.com/owner/name/pull/3","created":false,"body":"b"} | "published":[],"pullRequest":{"number":3,"url":"https://github.com/owner/name/pull/3","created":false,"body":"b"}} |
 
+    Scenario Outline: an intent is open until an entry of its step is appended, and the log opened again says so (<adapter>)
+      Given a delivery log of the <adapter> adapter
+      Then the delivery log, opened again, holds for the step "step" the open intents "", each whole
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      And I record in the delivery log the intent to push "deliver/other" for the step "other"
+      And I record in the delivery log the intent to open a pull request from "deliver/step" to "main" for the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "push, pull request", each whole
+      And the delivery log, opened again, holds for the step "other" the open intents "push", each whole
+      When I append to the delivery log an entry "delivered" that names the step "other"
+      Then the delivery log, opened again, holds for the step "step" the open intents "push, pull request", each whole
+      And the delivery log, opened again, holds for the step "other" the open intents "", each whole
+      When I append to the delivery log an entry "stopped" that names the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "", each whole
+      When I record in the delivery log the intent to delete "sentinel/gate-1a-step" for the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "delete", each whole
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | file      |
+
+    Scenario Outline: an entry that names no step, as the entries written before they named theirs, closes nothing (<adapter>)
+      Given a delivery log of the <adapter> adapter
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      And I append to the delivery log an entry "delivered" that names the step "none"
+      Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | file      |
+
+    Scenario: an intent is one line: the effect, then what binds it, ended by a line break
+      Given a delivery log of the file adapter
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      Then the delivery log file is exactly '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+
+    Scenario: an entry written before the entries named their step is read, and closes nothing
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"outcome":"delivered","hash":"0000000000000000000000000000000000000006","trial":"sentinel/gate-1a-x","ci":{"run":7,"attempts":1,"polls":2},"gate":"ran","published":["deliver/x"]}\n'
+      Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
+
+    Scenario Outline: a complete line that is neither an intent nor an entry is never skipped: <line>
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n<line>\n'
+      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is neither an intent nor an entry: line 2"
+
+      Examples:
+        | line                                                                                                              |
+        | not json                                                                                                          |
+        |                                                                                                                   |
+        | null                                                                                                              |
+        | []                                                                                                                |
+        | {"other":"line"}                                                                                                  |
+        | {"outcome":"merged","hash":"h"}                                                                                   |
+        | {"outcome":"delivered","step":7}                                                                                  |
+        | {"outcome":"delivered","step":""}                                                                                 |
+        | {"intent":{"kind":"merge","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t"}                     |
+        | {"intent":{"kind":"push"},"step":"step","hash":"h","admission":"a","target":"t"}                                   |
+        | {"intent":{"kind":"push","branch":""},"step":"step","hash":"h","admission":"a","target":"t"}                       |
+        | {"intent":{"kind":"push","branch":"x","force":true},"step":"step","hash":"h","admission":"a","target":"t"}         |
+        | {"intent":{"kind":"delete"},"step":"step","hash":"h","admission":"a","target":"t"}                                 |
+        | {"intent":{"kind":"pull request","head":"x","base":"main"},"step":"step","hash":"h","admission":"a","target":"t"}  |
+        | {"intent":{"kind":"push","branch":"x"},"hash":"h","admission":"a","target":"t"}                                    |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","admission":"a","target":"t"}                                 |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","target":"t"}                                      |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a"}                                   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t","outcome":"delivered"} |
+
+    Scenario: the first line that is no record is the one named
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text 'not json\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is neither an intent nor an entry: line 1"
+
+    Scenario: what follows the last line break is no line: an intent whose write did not complete is not read, and its effect was not attempted
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'
+      Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
+
+    Scenario: the next record never joins what a write that did not complete left: it is cut first
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"pu'
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      Then the delivery log file is exactly '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+
+    Scenario: an entry too is appended after what a write that did not complete left is cut
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"outco'
+      When I append to the delivery log an entry "stopped" that names the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "", each whole
+      And the delivery log file holds 2 lines, each ended by a line break
+
+    Scenario: a log that cannot be written refuses the intent: nothing is recorded
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+      And the delivery log file is made public
+      Then recording an intent in the delivery log file throws the refusal of an unsafe private state log
+      And the delivery log file is exactly '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+
   Rule: Repository.parents and Repository.pushAddresses
 
     Scenario Outline: parents of a root commit and a child commit (<adapter>)

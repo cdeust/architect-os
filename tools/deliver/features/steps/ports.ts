@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type {
+  DeliveryIntent,
   AdmissionReceiptView,
   CiJob,
   DeliveryEntry,
@@ -146,7 +148,7 @@ function inMemoryClock(): InMemoryClockFixture {
 
 function inMemoryLog(): LogFixture {
   const log = new InMemoryLog(new Journal());
-  return { log, entries: () => log.entries };
+  return { log, entries: () => log.entries, reopened: () => log };
 }
 
 /** The fixture of the adapter a scenario names; the real ones own a directory, released with the scenario. */
@@ -583,6 +585,69 @@ Then('the delivery log holds, in order and whole, what was appended', function (
   assert.equal(read.length, 2);
   assert.deepEqual(read, this.state['portAppended']);
 });
+
+const COMMIT_OF_INTENTS = '0000000000000000000000000000000000000007';
+
+/** An intent of the contract: bound to a commit, a receipt and a target that the scenarios do not vary. */
+const intentOf = (step: string, effect: DeliveryIntent['effect']): DeliveryIntent => ({
+  step,
+  hash: COMMIT_OF_INTENTS,
+  admission: 'b'.repeat(64),
+  target: 'c'.repeat(64),
+  effect,
+});
+
+function record(world: DeliverWorld, intent: DeliveryIntent): void {
+  ((world.state['portIntended'] ??= []) as DeliveryIntent[]).push(intent);
+  logOf(world).log.intend(intent);
+}
+
+When(
+  'I record in the delivery log the intent to push {string} for the step {string}',
+  function (branch: string, step: string) {
+    record(this, intentOf(step, { kind: 'push', branch }));
+  },
+);
+
+When(
+  'I record in the delivery log the intent to open a pull request from {string} to {string} for the step {string}',
+  function (head: string, base: string, step: string) {
+    record(this, intentOf(step, { kind: 'pull request', head, base, body: 'd'.repeat(64) }));
+  },
+);
+
+When(
+  'I record in the delivery log the intent to delete {string} for the step {string}',
+  function (branch: string, step: string) {
+    record(this, intentOf(step, { kind: 'delete', branch }));
+  },
+);
+
+When(
+  'I append to the delivery log an entry {string} that names the step {string}',
+  function (outcome: string, step: string) {
+    logOf(this).log.append({
+      ...entry(outcome as DeliveryEntry['outcome'], COMMIT_OF_INTENTS),
+      ...(step === 'none' ? {} : { step }),
+    });
+  },
+);
+
+Then(
+  'the delivery log, opened again, holds for the step {string} the open intents {string}, each whole',
+  function (step: string, kinds: string) {
+    const open = logOf(this).reopened().interrupted(step);
+    assert.deepEqual(
+      open.map(({ effect }) => effect.kind),
+      kinds === '' ? [] : kinds.split(', '),
+    );
+    // Whole: each is one the scenario recorded, or, when it wrote the file itself, the one intent its text holds.
+    const recorded = (this.state['portIntended'] as DeliveryIntent[] | undefined) ?? [
+      intentOf('step', { kind: 'push', branch: 'sentinel/gate-1a-step' }),
+    ];
+    for (const intent of open) assert.ok(recorded.some((given) => isDeepStrictEqual(given, intent)));
+  },
+);
 
 // Progress
 

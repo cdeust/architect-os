@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   chmodSync,
   existsSync,
+  fstatSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -307,3 +308,87 @@ Then('a journal refuses the same inode number on a replacement device', function
   }
   assert.equal(readFileSync(journal.path, 'utf8'), 'first\n');
 });
+
+// A durable journal that is read again (docs/design/journal/214.md)
+
+Then('each append synchronizes the open journal once, after its bytes are written', function () {
+  const { root } = get(this);
+  const seen: string[] = [];
+  const journal: StateJournal = new StateJournal(root, '${state}/synchronized.jsonl', (descriptor) => {
+    // The descriptor is the open journal, and the bytes of this append are already in it.
+    assert.ok(fstatSync(descriptor).isFile());
+    seen.push(readFileSync(journal.path, 'utf8'));
+  });
+  journal.append('first\n');
+  journal.append('second\n');
+  assert.deepEqual(seen, ['first\n', 'first\nsecond\n']);
+  // Without a function of its own a journal synchronizes with fsync(2), and appends all the same.
+  const plain = new StateJournal(root, '${state}/plain.jsonl');
+  plain.append('line\n');
+  assert.equal(readFileSync(plain.path, 'utf8'), 'line\n');
+});
+
+Then(
+  'a journal reads what was appended, reads nothing before any append, and refuses to read a public log',
+  function () {
+    const { root } = get(this);
+    const template = '${state}/read/again.jsonl';
+    const journal = new StateJournal(root, template);
+    assert.deepEqual(journal.read(), Buffer.alloc(0));
+    assert.equal(existsSync(journal.path), false);
+    journal.append('first\n');
+    journal.append('second');
+    assert.equal(journal.read().toString(), 'first\nsecond');
+    // Another process reads the same bytes.
+    assert.equal(new StateJournal(root, template).read().toString(), 'first\nsecond');
+    chmodSync(journal.path, 0o644);
+    assert.throws(() => new StateJournal(root, template).read(), {
+      message: 'unsafe private state log: ' + journal.path,
+    });
+    // An error that is not the absence of the file is not read as an empty journal.
+    chmodSync(journal.path, 0o600);
+    rmSync(journal.path);
+    mkdirSync(journal.path);
+    assert.throws(() => new StateJournal(root, template).read(), {
+      message: 'unsafe private state log: ' + journal.path,
+    });
+  },
+);
+
+Then(
+  'an incomplete last line is cut and synchronized, and a journal of whole lines is left as it is',
+  function () {
+    const { root } = get(this);
+    let synchronized = 0;
+    const journal = new StateJournal(root, '${state}/torn.jsonl', () => void synchronized++);
+    // Nothing was ever appended: nothing to cut, and no file is made.
+    assert.equal(journal.dropIncompleteLine(), false);
+    assert.equal(existsSync(journal.path), false);
+    const cases: [before: string, after: string, cut: boolean][] = [
+      ['first\nsecond\npart', 'first\nsecond\n', true],
+      ['first\nsecond\n', 'first\nsecond\n', false],
+      ['part', '', true],
+      ['', '', false],
+      ['\n', '\n', false],
+      ['first\n\npart', 'first\n\n', true],
+    ];
+    for (const [before, after, cut] of cases) {
+      writeFileSync(journal.path, before, { mode: 0o600 });
+      synchronized = 0;
+      assert.equal(journal.dropIncompleteLine(), cut, JSON.stringify(before));
+      assert.equal(readFileSync(journal.path, 'utf8'), after);
+      assert.equal(synchronized, cut ? 1 : 0);
+    }
+    // The cut goes through the checks of a write.
+    writeFileSync(journal.path, 'first\npart');
+    chmodSync(journal.path, 0o644);
+    assert.throws(() => journal.dropIncompleteLine(), {
+      message: 'unsafe private state log: ' + journal.path,
+    });
+    assert.equal(readFileSync(journal.path, 'utf8'), 'first\npart');
+    // An error that is not the absence of the file is not read as nothing to cut.
+    rmSync(journal.path);
+    mkdirSync(journal.path);
+    assert.throws(() => journal.dropIncompleteLine());
+  },
+);

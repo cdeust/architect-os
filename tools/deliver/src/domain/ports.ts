@@ -28,6 +28,7 @@ export type Reason =
   | "l'étape n'a pas l'issue exigée"
   | "un contrôle exigé manque ou n'a pas passé"
   | 'le corps de la pull request dépasse la limite de la forge'
+  | 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
   | "push de la branche d'essai refusé"
   | 'porte rouge'
   | 'le verdict de la porte ne nomme pas ce commit'
@@ -201,10 +202,42 @@ export interface DeliveryTargetEntry {
   requirementsChanged: boolean;
 }
 
+/** A write on the remote or on the forge that a delivery is about to make (docs/design/journal/214.md). */
+export type Effect =
+  | { kind: 'push'; branch: string }
+  /** `body`: the SHA-256 of the body the pull request is asked with. */
+  | { kind: 'pull request'; head: string; base: string; body: string }
+  | { kind: 'delete'; branch: string };
+
+/**
+ * What a delivery records before an effect: the effect, and what binds it. It says what the delivery is about to do,
+ * never that it did it.
+ */
+export interface DeliveryIntent {
+  /** The step delivered: the name of the delivery. */
+  step: string;
+  /** The commit delivered. */
+  hash: string;
+  /** The SHA-256 of the sealed admission receipt the record of the commit names. */
+  admission: string;
+  /** The SHA-256 of the target description applied. */
+  target: string;
+  effect: Effect;
+}
+
 /** What a run that got past the preconditions leaves. */
 export interface DeliveryEntry {
   outcome: 'delivered' | 'ready' | 'stopped';
   hash: string;
+  /**
+   * The step delivered. An entry closes every intent of its step recorded before it; one written before the entries
+   * named their step has none, and closes nothing.
+   */
+  step?: string;
+  /** How many intents an interrupted delivery of this commit had left open: their effects were replayed. */
+  resumed?: number;
+  /** How many intents an interrupted delivery of another commit had left open, that held nothing back. */
+  superseded?: number;
   /** The target identity, both target-description digests (admitted vs applied), and whether requirements changed. */
   target: DeliveryTargetEntry;
   /**
@@ -229,7 +262,18 @@ export interface DeliveryEntry {
 }
 
 export interface DeliveryLog {
+  /**
+   * Records, durably, an effect the delivery is about to have, before it is attempted. Throws when it cannot be
+   * recorded: the effect is then not attempted.
+   */
+  intend(intent: DeliveryIntent): void;
+  /** Records the entry of a run, which closes every intent of its step recorded before it. */
   append(entry: DeliveryEntry): void;
+  /**
+   * The intents of `step` that no entry of that step follows, oldest first: what an interrupted delivery was about to
+   * do. Throws when the log cannot be read whole: a line that is neither an intent nor an entry is never skipped.
+   */
+  interrupted(step: string): readonly DeliveryIntent[];
 }
 
 export interface Progress {

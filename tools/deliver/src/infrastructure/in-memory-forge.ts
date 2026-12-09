@@ -40,6 +40,11 @@ export class InMemoryForge implements Forge {
   refusing: 'refused' | 'merged' | undefined;
   /** Fault injection: the forge shows the head at another commit for that many more reads, as GitHub does after a push. */
   staleReads = 0;
+  /**
+   * Fault injection: the next request for a pull request throws, before the forge opens it or after, as a process
+   * killed or a port that fails there. It fires once.
+   */
+  interrupting: 'before' | 'after' | undefined;
   /** The canonical `owner/name` the forge reports for this repository; undefined when unknown or inaccessible. */
   canonical: string | undefined;
 
@@ -120,6 +125,10 @@ export class InMemoryForge implements Forge {
     const { head, base, hash } = request;
     this.journal.record('pullRequest', head, base, hash);
     this.requests.push(request);
+    if (this.interrupting === 'before') {
+      this.interrupting = undefined;
+      throw new Error('interrupted');
+    }
     const at = this.remote.get(head);
     if (at === undefined) return { ok: false, reason: 'la forge ne voit pas la branche de travail' };
     if (at !== hash || this.staleReads > 0) {
@@ -136,6 +145,10 @@ export class InMemoryForge implements Forge {
       return { ok: false, reason: 'la destination contient déjà le commit livré' };
     const pull: Pull = { number: this.pulls.length + 1, head, base, draft: false };
     this.pulls.push(pull);
+    if (this.interrupting === 'after') {
+      this.interrupting = undefined;
+      throw new Error('interrupted');
+    }
     return { ok: true, number: pull.number, url: this.address(pull), created: true };
   }
 

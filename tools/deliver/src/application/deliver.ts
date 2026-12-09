@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import type { DeliverConfig } from '../domain/config.js';
 import { onlyAppended } from '../domain/append-only.js';
 import { ciState } from '../domain/ci.js';
+import { resumption } from '../domain/intents.js';
 import { planPublication } from '../domain/plan.js';
 import type {
   Admissions,
@@ -15,6 +16,7 @@ import type {
   Clock,
   DeliveryEntry,
   DeliveryLog,
+  Effect,
   Forge,
   Gate,
   Phase,
@@ -87,6 +89,8 @@ interface Started {
   body: string;
   /** The run the delivery waits for; undefined when the target declares no CI. */
   ci: Awaited | undefined;
+  /** Records an effect, bound to this delivery, before it is attempted (docs/design/journal/214.md). */
+  intend: (effect: Effect) => void;
 }
 
 /** The CI a target declares, the trial branch whose push starts its run, and what the delivery asked of it. */
@@ -137,9 +141,9 @@ function recordOf(
 function prerequisites(
   options: DeliverOptions,
   target: Target,
-  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord'>,
+  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord' | 'log'>,
 ): Start {
-  const { repository, forge, admissions, parseRecord } = ports;
+  const { repository, forge, admissions, parseRecord, log } = ports;
   if (repository.holdsNestedRepository()) return refuse("dépôt imbriqué dans l'arbre");
   if (!repository.isClean()) return refuse('arbre non propre');
   const hash = repository.head();
@@ -204,9 +208,26 @@ function prerequisites(
   // Without a declared CI nothing waits for a run: no trial branch is pushed, and the entry says none is declared.
   const awaited: Awaited | undefined =
     ci === 'none' ? undefined : { requirement: ci, trial: branches.trial, asked: { attempts: 0, polls: 0 } };
+  // What an interrupted delivery of this step was about to do, read before any effect: resumed, superseded, or
+  // refused when a branch it left is one this commit cannot take over.
+  const admission = record.admission_sha256;
+  const left = resumption(
+    log.interrupted(options.name),
+    { hash, admission },
+    (branch) => repository.remoteHead(branch),
+    (ancestor) => repository.isAncestor(ancestor, hash),
+  );
+  if (left.refused) {
+    return refuse(
+      'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas',
+    );
+  }
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash,
+    step: options.name,
+    ...(left.resumed === 0 ? {} : { resumed: left.resumed }),
+    ...(left.superseded === 0 ? {} : { superseded: left.superseded }),
     target: {
       repository: target.repository,
       destination: target.destination,
@@ -228,11 +249,14 @@ function prerequisites(
     title: pullRequestTitle(target.pullRequestTitle, record.step),
     body,
     ci: awaited,
+    intend: (effect) =>
+      log.intend({ step: options.name, hash, admission, target: options.targetSha256, effect }),
   };
 }
 
 /** Phase 2. */
-function pushTrial(hash: string, trial: string, repository: Repository): Stop | undefined {
+function pushTrial(hash: string, trial: string, start: Started, repository: Repository): Stop | undefined {
+  start.intend({ kind: 'push', branch: trial });
   if (repository.push(hash, trial) === 'refused') {
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
   }
@@ -348,19 +372,17 @@ async function publish(
     return { phase: 'publication', reason: 'une branche distante a bougé' };
   }
   if (start.push) {
+    start.intend({ kind: 'push', branch: start.work });
     if (repository.push(entry.hash, start.work) === 'refused') {
       return { phase: 'publication', reason: 'push refusé' };
     }
     entry.published.push(start.work);
   }
+  const body = createHash('sha256').update(start.body).digest('hex');
+  start.intend({ kind: 'pull request', head: start.work, base: target.destination, body });
   const opened = await openPullRequest(entry, start, target, config, ports);
   if (!opened.ok) return { phase: 'publication', reason: opened.reason };
-  entry.pullRequest = {
-    number: opened.number,
-    url: opened.url,
-    created: opened.created,
-    body: createHash('sha256').update(start.body).digest('hex'),
-  };
+  entry.pullRequest = { number: opened.number, url: opened.url, created: opened.created, body };
   return undefined;
 }
 
@@ -408,7 +430,7 @@ async function play(
   const { gate } = target.requires;
   if (ci !== undefined) {
     progress.phase("branche d'essai");
-    const trial = pushTrial(entry.hash, ci.trial, repository);
+    const trial = pushTrial(entry.hash, ci.trial, start, repository);
     if (trial !== undefined) return trial;
   }
   if (gate === 'none') entry.gate = 'none declared';
@@ -431,6 +453,8 @@ async function play(
   if (refused !== undefined) return refused;
   if (ci !== undefined) {
     progress.phase('rangement');
+    // The branch deleted is the one this run recorded the push of, in phase 2: its ownership is in the log.
+    start.intend({ kind: 'delete', branch: ci.trial });
     repository.deleteRemoteBranch(ci.trial);
   }
   return undefined;
