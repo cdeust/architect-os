@@ -35,6 +35,7 @@ import {
   gitSpecimenWorkspace,
   observe,
   parseResults,
+  ciDeniedTools,
   evidenceRefusal,
   recordFromEvidence,
   rewriteHostPaths,
@@ -1083,6 +1084,15 @@ Then('the specimens command exits with {int} and says {string}', function (code:
   assert.equal(s.code, code, s.stdout);
   assert.ok(s.stderr.startsWith(`architect-os specimens: ${message}`), s.stderr);
 });
+
+Then(
+  'the specimens command exits with {int} and says exactly {string}',
+  function (code: number, message: string) {
+    const s = scripted(this);
+    assert.equal(s.code, code, s.stdout);
+    assert.equal(s.stderr, `architect-os specimens: ${message}\n`);
+  },
+);
 
 Then('the specimens command printed {string}', function (text: string) {
   assert.ok(scripted(this).stdout.includes(text), scripted(this).stdout);
@@ -2448,6 +2458,12 @@ const CI_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a CI review blocker on the single line 263': (f) =>
     (ciDefect(f)['expected']['blockers'][0]['lines'] = [263, 263]),
   'a CI review steering file under a folder': (f) => ciDefect(f)['steering'].push('docs/a.md'),
+  'a CI review whose steering starts in the current folder': (f) => ciDefect(f)['steering'].push('./a.md'),
+  'a CI review whose steering is the parent folder': (f) => ciDefect(f)['steering'].push('..'),
+  'a CI review whose steering has a current folder inside': (f) =>
+    ciDefect(f)['steering'].push('.claude/./agents/a.md'),
+  'a CI review whose steering ends in the parent folder': (f) => ciDefect(f)['steering'].push('.claude/..'),
+  'a CI review whose second model is not served': (f) => ciDefect(f)['models'].push('claude-haiku-5-5'),
 };
 
 // The edits of a CI review specimen join those of the specimens file, under the step that makes a copy.
@@ -2552,9 +2568,11 @@ const servedStream = (structured: unknown, models: readonly string[]): string =>
   servedByModels(stream(structured, 0.5, 99_000, 'claude-sonnet-5-5'), models);
 
 When(
-  /^I record a replay of the CI review defect specimen served by (.+)$/,
-  function (this: SandboxWorld, by: string) {
-    const specimen = committedSpecimen('ci-review-defect');
+  /^I record a replay of the CI review defect specimen( naming Sonnet first)? served by (.+)$/,
+  function (this: SandboxWorld, reversed: string | undefined, by: string) {
+    const named = committedSpecimen('ci-review-defect') as Extract<Specimen, { tool: 'ci-review.json' }>;
+    // The models it names as served, in another order than their sorted one: the comparison sorts them.
+    const specimen = reversed ? { ...named, served: [...named.served].reverse() } : named;
     const models = by === 'no model' ? [] : by.split(' and ');
     const evidence = {
       specimen: specimen.id,
@@ -2572,6 +2590,14 @@ When(
     this.state['served'] = recordFromEvidence(specimen, evidence, 'rScene1', 'e'.repeat(64));
   },
 );
+
+When('I take the tools the managed settings {string} refuse by their name', function (deny: string) {
+  this.state['denied'] = ciDeniedTools(JSON.stringify({ permissions: { deny: deny.split(' ') } }));
+});
+
+Then('the tools refused by name are {string}', function (tools: string) {
+  assert.deepEqual(stored(this, 'denied'), list(tools));
+});
 
 Then('that replay is completed {string}', function (completed: string) {
   assert.equal(stored<{ completed: boolean }>(this, 'served').completed, completed === 'true');

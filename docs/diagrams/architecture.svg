@@ -608,14 +608,14 @@ legend = 17
 <!-- brick review-specimens -->
 <g id="brick-review-specimens" role="group" aria-label="Specimens for the CI review and skills · gap C-8" data-status="gap">
 <title>Specimens for the CI review and skills · gap C-8</title>
-<desc>The review agents, review-pr.md and the plugin skills have none; a change without a replay would turn the check red.</desc>
+<desc>Two CI review specimens bind the agents, review-pr.md and REVIEW.md; they await their replays, and the skills have none.</desc>
 <rect x="928" y="2942" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
 <rect x="942" y="2954" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="983.5" y="2973" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-8</text>
 <text x="942" y="3004" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Specimens for the CI review and skills</text>
-<text x="942" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">The review agents, review-pr.md and the plugin skills</text>
-<text x="942" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">have none; a change without a replay would turn the</text>
-<text x="942" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">check red.</text>
+<text x="942" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">Two CI review specimens bind the agents,</text>
+<text x="942" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">review-pr.md and REVIEW.md; they await their</text>
+<text x="942" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">replays, and the skills have none.</text>
 <text x="942" y="3124" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 6 -->

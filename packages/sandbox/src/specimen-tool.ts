@@ -1202,8 +1202,10 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   let played: Awaited<ReturnType<typeof playAll>>;
   const sources: Record<string, string | null> = {};
   try {
-    played = await playAll(deps, specimen, model, given, launcher, workspace).catch(() => {
-      throw new Unreadable('SPECIMEN_SESSION_FAILED');
+    // La raison est celle que la session a donnée (`ISOLATION_UNAVAILABLE`, un refus de la clé de l'hôte par son nom) :
+    // ces messages ne portent jamais de secret, au plus le chemin d'un fichier de l'opérateur.
+    played = await playAll(deps, specimen, model, given, launcher, workspace).catch((error: Error) => {
+      throw new Unreadable(`SPECIMEN_SESSION_FAILED: ${error.message}`);
     });
     // L'évaluation lit le worktree avant son retrait ; la preuve garde chaque lecture, pour la rejouer sans lui.
     const read = deps.readSource(workspace.root);

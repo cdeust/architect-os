@@ -3,7 +3,7 @@
   "slot": 5,
   "title": "Specimens for the CI review and skills",
   "status": "gap",
-  "text": "The review agents, review-pr.md and the plugin skills have none; a change without a replay would turn the check red.",
+  "text": "Two CI review specimens bind the agents, review-pr.md and REVIEW.md; they await their replays, and the skills have none.",
   "practice": {
     "name": "Evals",
     "pages": "p. 34-35"

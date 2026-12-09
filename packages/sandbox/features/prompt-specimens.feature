@@ -499,7 +499,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Given the committed specimens and results
       And the specimen session fails to start
       When I run the specimens command "replay review-anchor claude-opus-5-5"
-      Then the specimens command exits with 3 and says "SPECIMEN_SESSION_FAILED"
+      Then the specimens command exits with 3 and says exactly "SPECIMEN_SESSION_FAILED: ISOLATION_UNAVAILABLE"
       And the specimen workspace was opened on the base and the change of "review-anchor", then removed
       And the results were not written
 
@@ -1061,6 +1061,11 @@ Feature: the prompts of the launcher, replayed on specimens
         | a CI review clear file of another kind      |
         | a CI review verdict of a Step               |
         | a CI review clear id shared with a blocker  |
+        | a CI review whose steering starts in the current folder |
+        | a CI review whose steering is the parent folder        |
+        | a CI review whose steering has a current folder inside |
+        | a CI review whose steering ends in the parent folder   |
+        | a CI review whose second model is not served           |
 
     Scenario Outline: the expected outcome of a CI review specimen: <specimen>
       When I take the expected outcome of the committed specimen "<specimen>"
@@ -1123,6 +1128,20 @@ Feature: the prompts of the launcher, replayed on specimens
         | claude-haiku-5-5 and claude-sonnet-5-5                  | false     |
         | claude-haiku-5-5 and claude-opus-5-5 and claude-sonnet-5-5 | false  |
         | no model                                                | false     |
+
+    Scenario: the models a CI review specimen names as served are compared in sorted order
+      When I record a replay of the CI review defect specimen naming Sonnet first served by claude-opus-5-5 and claude-sonnet-5-5
+      Then that replay is completed "true"
+
+    Scenario Outline: the tools the managed settings refuse by their name alone: <deny>
+      When I take the tools the managed settings "<deny>" refuse by their name
+      Then the tools refused by name are "<tools>"
+
+      Examples:
+        | deny                        | tools         |
+        | Bash Read(.git/**) WebFetch | Bash,WebFetch |
+        | mcp__github__merge Bash     | Bash          |
+        | Read(~/.claude/**)          |               |
 
     Scenario: a CI review replay runs the session of its workflow on the base, the change given as data
       Given the committed specimens, with only the owed results they started from
