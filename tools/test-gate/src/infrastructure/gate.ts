@@ -21,7 +21,7 @@ import { retiredFiles } from '../domain/debt.js';
 import { canaryViolations } from '../domain/canary.js';
 import { inPerimeter, mutationFiles, perimeterOf, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayCase, type ReplayRecord } from '../domain/replay.js';
-import { limitAlarm } from '../domain/replay-limit.js';
+import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { distributeReplayFiles, replayLotFor } from '../domain/replay-lots.js';
 import { baseOf, renderReport } from '../domain/report.js';
@@ -175,7 +175,7 @@ async function replayCommand(
     out.write(`porte de test : rapport de mutation illisible : ${report.failure}\n`);
     return 1;
   }
-  // The suite must still fit the limit of a run with the margin the file states, before any run is started.
+  // The suite must still fit the ceiling of a run with the margin the file states, before any run is started.
   const limit = parseReplayLimit(workspace.read(REPLAY_LIMIT), settings.limitMs);
   if ('failure' in limit) {
     out.write(`porte de test : ${REPLAY_LIMIT} : ${limit.failure}\n`);
@@ -240,7 +240,10 @@ async function replayCommand(
     workspace.replace(timings, jsonText({ report: reportHash, runs }));
   save([]);
   const recorder = runRecorder(save);
-  const mutants = await replayAll(due, workspace, runner, settings.limitMs, { onRun: recorder.onRun });
+  // The bound of a run follows the scenarios of the report, under the ceiling the gate states.
+  const mutants = await replayAll(due, workspace, runner, runLimitMs(limit, report.tests.size), {
+    onRun: recorder.onRun,
+  });
   workspace.write(target, jsonText({ report: reportHash, mutants }));
   const divergent = mutants.filter((entry) => entry.divergence !== null);
   const wrongCanary = canary === undefined ? [] : canaryViolations(canary, report);
