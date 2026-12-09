@@ -93,8 +93,45 @@ Feature: the Claude reviews run from the files of the default branch
   Scenario: the input of a review is written from the head commit asked for, the diff bounded
     When the input of a review is written for a pull request that "changes two files"
     Then the input holds the diff as GitHub gives it, the paths it changes, and no file of the head
+    And the writer says to the job that the input is "complete"
     When the input of a review is written for a pull request that "has a diff above the bound"
     Then the diff of the input keeps its first bytes behind a line that says what was cut
+
+  Scenario Outline: the writer says to the job that the input of a pull request that <situation> is "<said>"
+    Whether the reviewer was given the whole pull request is computed by the writer, by a closed rule that asks
+    nothing of the model: the diff not cut, the list of the files below the number GitHub stops at, and every file the
+    pull request leaves in the tree given under head/. A removed file has no version at the head; a binary below the
+    bound is given as its bytes. A cut is said in the writer's fixed words and numbers, never with a path.
+    When the input of a review is written for a pull request that "<situation>"
+    Then the writer says to the job that the input is "<said>"
+
+    Examples:
+      | situation                                                          | said                                                             |
+      | adds one file and removes another                                  | complete                                                         |
+      | adds a binary file below the bound                                 | complete                                                         |
+      | changes two files                                                  | complete                                                         |
+      | has a diff above the bound                                         | pr.diff cut at 10 of 46 bytes                                    |
+      | hides z.ts behind a huge file and more files than the review reads | pr.diff cut at 10 of 46 bytes; 1 of 3 files of the head not given |
+      | changes a file above the bound of one file                         | 1 of 2 files of the head not given                               |
+      | changes files above the bound of the whole head                    | 1 of 2 files of the head not given                               |
+      | changes a file GitHub does not give                                | 1 of 1 files of the head not given                               |
+      | changes files Claude Code would load by their name                 | 2 of 8 files of the head not given                               |
+      | changes as many files as GitHub lists                              | the list of the files stops at 2                                 |
+
+  Scenario Outline: a copy of the writer <kind> does not pass
+    Then a copy of the writer <kind> does not pass for the pull request that "<situation>"
+
+    Examples:
+      | kind                                                   | situation                                                          |
+      | that says nothing to the job                           | has a diff above the bound                                         |
+      | that always says the input is complete                 | hides z.ts behind a huge file and more files than the review reads |
+      | that does not count a cut diff                         | has a diff above the bound                                         |
+      | that does not count a file of the head it did not give | changes a file above the bound of one file                         |
+      | that counts a file as given once it is listed          | hides z.ts behind a huge file and more files than the review reads |
+
+  Scenario: the writer of the input fails when the job gives it no file for its outputs
+    When the input of a review is written for a pull request that "is written where the job reads no output"
+    Then the writer of the input fails with "GITHUB_OUTPUT is not set: the job could not be told whether the input is complete"
 
   Scenario: the input of a later review is the whole pull request again
     The reviewer is given nothing of an earlier review, so a diff narrowed to the last push would hide the commit an
@@ -108,7 +145,7 @@ Feature: the Claude reviews run from the files of the default branch
     list of the names to refuse would be open. The names are made by the script; the index says which path each holds.
     When the input of a review is written, with the files of the head, for a pull request that "changes files Claude Code would load by their name"
     Then every file of the input is one the script names, and the index gives the path of each file of the head
-    And a file the pull request removes, one GitHub does not give and one above the bound are in the index without a file
+    And a file the pull request removes, one GitHub does not give and one above the bound are in the index without a file, each with its reason
 
   Scenario Outline: the input of a review is not written for a pull request that <situation>
     When the input of a review is written for a pull request that "<situation>"
@@ -161,6 +198,47 @@ Feature: the Claude reviews run from the files of the default branch
       | whose note holds a link, an image and HTML          | approve |
       | whose blocker closes its code span                  | block   |
 
+  Scenario Outline: the publisher of the review renders the verdict <verdict> for an answer <answer> on an input <input>
+    The author controls what cuts the input: a huge file ends the diff before the file that matters, and more files
+    than the review reads keep its version at the head out. So an approval given on an input that is not the whole
+    pull request is rendered `block`, with a fixed line, whatever the reviewer answered; only the writer's exact word
+    for a whole input lets the reviewer's verdict through, and a value that is not the writer's is not published.
+    When the publisher of the review renders an answer "<answer>" for an input "<input>"
+    Then the comment of the review ends with the link of its run, then the verdict "<verdict>"
+    And the comment of the review says of its input: "<said>"
+    And nothing of the answer is outside a code span
+
+    Examples:
+      | answer                        | input                                       | verdict | said                                                                               |
+      | that approves                 | said to be whole                            | approve |                                                                                    |
+      | that blocks without a blocker | said to be whole                            | block   |                                                                                    |
+      | that blocks with a blocker    | said to be whole                            | block   |                                                                                    |
+      | that approves                 | whose diff was cut                          | block   | pr.diff cut at 1048576 of 2000000 bytes                                            |
+      | that approves                 | whose head has files not given              | block   | 3 of 250 files of the head not given                                               |
+      | that approves                 | cut in both ways                            | block   | pr.diff cut at 1048576 of 2000000 bytes; 3 of 250 files of the head not given     |
+      | that blocks with a blocker    | whose diff was cut                          | block   | pr.diff cut at 1048576 of 2000000 bytes                                            |
+      | that approves                 | the writer said nothing of                  | block   | the writer of the input did not say that it is complete                            |
+      | that approves                 | the writer left empty                       | block   | the writer of the input did not say that it is complete                            |
+      | that approves                 | said to be whole by another word            | block   | the writer of the input did not say that it is complete                            |
+      | that approves                 | said to be whole and cut at once            | block   | the writer of the input did not say that it is complete                            |
+      | that approves                 | said to be cut without what was cut         | block   | the writer of the input did not say that it is complete                            |
+      | that approves                 | whose cut is not in the words of the writer | block   | the writer of the input did not say that it is complete                            |
+      | that approves                 | whose cut names an account                  | block   | the writer of the input did not say that it is complete                            |
+
+  Scenario Outline: a copy of the publisher <kind> gives no block
+    Then a copy of the publisher <kind> gives no block for an input "<input>"
+
+    Examples:
+      | kind                                                                 | input                            |
+      | that ignores what the writer said of the input                       | whose diff was cut               |
+      | that takes an input the writer said nothing of for a whole one       | the writer said nothing of       |
+      | that takes any word of the writer for a whole input                  | said to be whole by another word |
+      | that takes an input said to be whole and cut at once for a whole one | said to be whole and cut at once |
+
+  Scenario: an approval of a cut input is posted as a block, and the summary of the job says what was cut
+    When the publisher of the review posts an answer when "the answer approves an input whose diff was cut"
+    Then the comment posted and the summary of the job say of the input: "pr.diff cut at 1048576 of 2000000 bytes"
+
   Scenario Outline: the publisher of the review refuses an answer <answer>
     When the publisher of the review renders an answer "<answer>"
     Then the publisher of the review refuses it and prints nothing
@@ -188,6 +266,8 @@ Feature: the Claude reviews run from the files of the default branch
       | gh fails                                    |         | 3    |
       | the number of the pull request is not one   |         | 2    |
       | the round is not what the workflow writes   |         | 0    |
+      | the answer approves an input whose diff was cut    | block | 0 |
+      | the answer approves an input the writer left empty | block | 0 |
 
   Scenario: a refused answer of the review is replaced by a fixed notice, and nothing of it is published
     When the publisher of the review posts an answer when "the answer is refused"

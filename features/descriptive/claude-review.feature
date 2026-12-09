@@ -20,6 +20,15 @@ Feature: The Claude review
     Given the committed review workflow
     Then every review reads the whole pull request, and nothing of the workflow names an earlier review
 
+  Scenario: whether the reviewer was given the whole pull request reaches the verdict from the writer of the input alone
+    A diff above the bound is cut and a file of the head may not be given: an author who adds a huge file and many
+    small ones could hide the file that matters from the reviewer. The writer of the input says to the job whether the
+    input is the whole pull request, the model job hands its two outputs on, and the one step that publishes is given
+    them and nothing in their place: the publisher then renders `block` for a cut, whatever the reviewer answered
+    (features/descriptive/review-from-main.feature; journal §201, § 4).
+    Given the committed review workflow
+    Then the completeness of the input reaches the publisher from the writer of the input alone
+
   Scenario: one pin of the action for every workflow that uses it
     Then the three workflows that use the action pin it to one commit
 
@@ -58,6 +67,12 @@ Feature: The Claude review
       | that tells a later review to read only the change since the earlier one |
       | that names to a later review a diff since the earlier one   |
       | that names to the reviewer the commit of an earlier review  |
+      | whose model job does not say whether its input is complete  |
+      | whose model job takes the completeness of its input from the reviewer |
+      | whose publisher is not told whether the input is complete   |
+      | whose publisher is told the input is complete whatever the writer said |
+      | whose publisher is not told what was cut                    |
+      | whose publisher runs another command                        |
 
   Scenario: the managed settings of the Claude review deny, and turn every hook off
     Given the committed managed settings of the Claude review

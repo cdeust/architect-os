@@ -10,6 +10,15 @@ writes under `review-input/` (docs/design/journal/201.md).
   files.txt    the paths it changes, one per line
   head/        with HEAD_FILES=1: the pull request's version of each file it adds or changes
 
+It also says, to the job, whether that input is the whole pull request: `complete` and `cut` in $GITHUB_OUTPUT. The
+rule is closed and asks nothing of the model. The input is complete when the diff was not cut, the list of the files
+is below the number GitHub stops at, and, with HEAD_FILES=1, every file the pull request leaves in the tree is given
+under head/, whatever it holds: a binary below the bound is given as its bytes, and "binary" is no exemption, since
+one byte of a file its author writes makes it so. A file the pull request removes has no version at the head, and the
+index says so. Anything else is a cut, said in fixed words and numbers: no path, no byte a pull request chose. The
+job that publishes renders `block` for a cut, whatever the reviewer answered (.github/claude-review/publish.py), so
+an author who hides a file behind a large one obtains no approval (docs/design/journal/201.md, § 4).
+
 Every review reads the whole pull request: nothing here depends on an earlier review, and no diff "since the
 previous review" is written. The action runs in agent mode, where the reviewer is given no comment of the pull
 request, so a later review cannot know the Blockers of an earlier one; a diff narrowed to the last push would let a
@@ -53,6 +62,10 @@ MAX_HEAD_FILE_BYTES = 512 * 1024
 MAX_HEAD_BYTES = 8 * 1024 * 1024
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
+# source: "List pull requests files" answers at most 3000 files
+# (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files): a list that long may not be the whole one.
+MAX_LISTED_FILES = 3000
+REMOVED = "removed by the pull request: no version at the head"
 # source: operational bound on one `gh api` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 120
 DIFF = "Accept: application/vnd.github.diff"
@@ -95,9 +108,13 @@ def write_head(gh: Gh, repo: str, head: str, files: list[dict], out: Path) -> li
     out.mkdir()
     index = []
     total = 0
-    kept = [file for file in files if file.get("status") != "removed"]
-    for number, file in enumerate(kept, start=1):
+    number = 0
+    for file in files:
         entry = {"path": file["filename"], "status": file.get("status")}
+        if file.get("status") == "removed":
+            index.append({**entry, "file": None, "why": REMOVED})
+            continue
+        number += 1
         if number > MAX_HEAD_FILES:
             index.append({**entry, "file": None, "why": "more files than the review reads"})
             continue
@@ -119,36 +136,49 @@ def write_head(gh: Gh, repo: str, head: str, files: list[dict], out: Path) -> li
 
 
 def write_input(gh: Gh, env, out: Path) -> list[str]:
+    """Writes the input; returns what was cut of the pull request, in fixed words and numbers, nothing when whole."""
     repo = env["GH_REPO"]
     head = env["HEAD_SHA"]
     if not env["PR"].isdigit() or not SHA.fullmatch(head):
         raise SystemExit("PR is not a number or HEAD_SHA is not a commit")
     pr = int(env["PR"])
-    notes = []
+    cuts = []
     out.mkdir()
     if head_of(gh, repo, pr) != head:
         raise SystemExit("the head of the pull request is no longer the commit this review was asked for")
     files = changed_files(gh, repo, pr)
     (out / "files.txt").write_text("".join(file["filename"] + "\n" for file in files), encoding="utf-8")
-    diff, cut = bounded(gh(["-H", DIFF, f"repos/{repo}/pulls/{pr}"]))
+    if len(files) >= MAX_LISTED_FILES:
+        cuts.append(f"the list of the files stops at {len(files)}")
+    whole = gh(["-H", DIFF, f"repos/{repo}/pulls/{pr}"])
+    diff, cut = bounded(whole)
     (out / "pr.diff").write_bytes(diff)
     if cut:
-        notes.append(f"The diff review-input/pr.diff was cut: the review reads its first {MAX_DIFF_BYTES} bytes.")
+        cuts.append(f"pr.diff cut at {MAX_DIFF_BYTES} of {len(whole)} bytes")
     if env.get("HEAD_FILES") == "1":
         index = write_head(gh, repo, head, files, out / "head")
-        missing = sum(1 for entry in index if entry["file"] is None)
+        kept = [entry for entry in index if entry["why"] != REMOVED]
+        missing = sum(1 for entry in kept if entry["file"] is None)
         if missing:
-            notes.append(f"{missing} files of the head are not given to the review (review-input/head/index.json).")
+            cuts.append(f"{missing} of {len(kept)} files of the head not given")
     if head_of(gh, repo, pr) != head:
         raise SystemExit("the head of the pull request moved while its diff was written")
-    return notes
+    return cuts
 
 
 def main() -> int:
-    notes = write_input(gh_api, os.environ, Path("review-input"))
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    for note in notes:
+    """Writes the input, then says to the job whether it is the whole pull request; a cut is no failure of this step."""
+    output = os.environ.get("GITHUB_OUTPUT")
+    if not output:
+        raise SystemExit("GITHUB_OUTPUT is not set: the job could not be told whether the input is complete")
+    cuts = write_input(gh_api, os.environ, Path("review-input"))
+    said = "; ".join(cuts)
+    with open(output, "a", encoding="utf-8") as handle:
+        handle.write(f"complete={'false' if cuts else 'true'}\ncut={said}\n")
+    if cuts:
+        note = f"review input incomplete: {said}"
         print(f"::notice title=Claude review input::{note}")
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary:
             with open(summary, "a", encoding="utf-8") as handle:
                 handle.write(note + "\n")

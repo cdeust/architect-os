@@ -16,8 +16,16 @@ The verdict the merge resolver reads is not this comment: it is the step of the 
 success for the value written here (`Verdict approve`, `Verdict block`). A verdict is `block` whenever the answer
 holds a blocker, whatever its field `verdict` says.
 
-  publish.py render    reads the JSON on stdin and ROUND, CAP, HEAD_SHA; prints the comment; exit 0, or 2 when refused
-  publish.py post      reads REVIEW, PR, ROUND, CAP, HEAD_SHA, GITHUB_REPOSITORY; posts the comment with gh and writes
+A verdict is `block` too whenever the reviewer was not given the whole pull request, whatever it answered. The writer
+of the input (scripts/ci_review_input.py) says it to the job: INPUT_COMPLETE is `true` and INPUT_CUT empty for a
+whole input, and nothing else lets an `approve` through. A cut, a missing value or one that is not in the writer's
+words gives `block` with the fixed line `review input incomplete: <what was cut>`: an author who hides a file behind
+a large one obtains no approval, and the rule asks nothing of the model (docs/design/journal/201.md, § 4).
+
+  publish.py render    reads the JSON on stdin and ROUND, CAP, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the comment;
+                       exit 0, or 2 when refused
+  publish.py post      reads REVIEW, PR, ROUND, CAP, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, GITHUB_REPOSITORY; posts the
+                       comment with gh and writes
                        `verdict`; a refused answer posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and
                        no verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
 
@@ -60,6 +68,10 @@ REFUSED = (
 )
 SHA = re.compile(r"[0-9a-f]{40}")
 COUNT = re.compile(r"[0-9]{1,2}")
+# What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
+# request. A value outside this alphabet is not the writer's, and is not published.
+CUT = re.compile(r"[a-z0-9 .;]{1,200}")
+UNSAID = "the writer of the input did not say that it is complete"
 
 
 def span(text: str) -> str:
@@ -80,8 +92,19 @@ def parse(raw: str) -> dict[str, Any]:
     return data
 
 
-def verdict_of(review: dict[str, Any]) -> str:
-    return "block" if review["blockers"] else review["verdict"]
+def incomplete(env) -> str | None:
+    """What was cut of the input of the review, in the writer's words; None for an input said to be whole."""
+    complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
+    if complete == "true" and cut == "":
+        return None
+    if complete == "false" and CUT.fullmatch(cut):
+        return cut
+    return UNSAID
+
+
+def verdict_of(review: dict[str, Any], env) -> str:
+    """`block` for a blocker or for an input that is not the whole pull request; else what the reviewer answered."""
+    return "block" if review["blockers"] or incomplete(env) is not None else review["verdict"]
 
 
 def render(review: dict[str, Any], env) -> str:
@@ -107,7 +130,10 @@ def render(review: dict[str, Any], env) -> str:
         size += len(part)
     if notes:
         parts.append("\n**Notes, no action before merge**\n\n" + "".join(f"- {span(note)}\n" for note in notes))
-    parts.append(f"\n{link}\nVerdict: {verdict_of(review)}\n")
+    cut = incomplete(env)
+    if cut is not None:
+        parts.append(f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n")
+    parts.append(f"\n{link}\nVerdict: {verdict_of(review, env)}\n")
     body = "".join(parts)
     reason = guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": body}})
     if reason is not None:
@@ -140,9 +166,12 @@ def main(argv: list[str]) -> int:
             reason = str(error) if isinstance(error, Refused) else type(error).__name__
             shared.summary(f"The output of the review was refused: `{reason}`.")
             return shared.post(REFUSED)
+        cut = incomplete(env)
+        if cut is not None:
+            shared.summary(f"review input incomplete: {cut}")
         code = shared.post(body)
         if code == 0:
-            write_verdict(verdict_of(review))
+            write_verdict(verdict_of(review, env))
         return code
     sys.stderr.write("usage: publish.py render | post\n")
     return 2

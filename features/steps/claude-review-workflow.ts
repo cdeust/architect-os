@@ -77,9 +77,32 @@ const ReviewJob = z.strictObject({
     'pull-requests': z.literal('read'),
     'id-token': z.literal('write'),
   }),
-  outputs: z.strictObject({ review: z.literal('${{ steps.review.outputs.structured_output }}') }),
+  outputs: z.unknown(),
   steps: z.array(Step),
 });
+/**
+ * What the model job gives the publisher, a closed list: the reviewer's answer, and what the trusted writer of the
+ * input says of it (`complete`, `cut` of scripts/ci_review_input.py). The last two are no word of the model.
+ */
+const REVIEW_OUTPUTS = {
+  review: '${{ steps.review.outputs.structured_output }}',
+  input_complete: '${{ steps.diff.outputs.complete }}',
+  input_cut: '${{ steps.diff.outputs.cut }}',
+};
+/**
+ * What the publisher is given, a closed list. INPUT_COMPLETE and INPUT_CUT come from the writer of the input through
+ * the model job: without them, or with a value written here, a review of a cut pull request could approve it.
+ */
+const PUBLISH_ENV = {
+  REVIEW: '${{ needs.review.outputs.review }}',
+  INPUT_COMPLETE: '${{ needs.review.outputs.input_complete }}',
+  INPUT_CUT: '${{ needs.review.outputs.input_cut }}',
+  GH_TOKEN: '${{ github.token }}',
+  PR: '${{ needs.budget.outputs.pr }}',
+  ROUND: '${{ needs.budget.outputs.round }}',
+  CAP: '${{ needs.budget.outputs.cap }}',
+  HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
+};
 const RUN = '${{ github.sha }}';
 const EVENT_HEAD = '${{ github.event.workflow_run.head_sha }}';
 const FEDERATION = {
@@ -126,10 +149,27 @@ const WHOLE_REVIEW =
   'Every review reads the whole pull request from scratch: review all of review-input/pr.diff, whatever this pull request was told before. You are given nothing of an earlier review; a defect that is in the diff is yours to find, and it is a Blocker now whether or not an earlier review saw it.';
 
 export function assertClaudeReview(text: string): void {
-  const doc = parse(text) as { jobs: Record<string, { outputs?: unknown } | undefined> };
+  const doc = parse(text) as {
+    jobs: Record<string, { outputs?: unknown; needs?: unknown; if?: unknown; steps?: StepT[] } | undefined>;
+  };
   assert.deepEqual(doc.jobs['budget']?.outputs, BUDGET_OUTPUTS, 'the outputs of the budget');
   const job = ReviewJob.parse(doc.jobs['review']);
   const steps = job.steps;
+  // Whether the reviewer was given the whole pull request reaches the verdict from the writer of the input, and
+  // from it alone: its two outputs through the model job, into the one step that publishes (journal §201, § 4).
+  assert.deepEqual(job.outputs, REVIEW_OUTPUTS, 'the outputs of the model job');
+  const publish = doc.jobs['publish'];
+  assert.deepEqual(publish?.needs, ['budget', 'review'], 'the jobs the publisher waits for');
+  assert.equal(publish?.if, "needs.review.result == 'success'", 'the condition of the publisher');
+  const publishers = (publish?.steps ?? []).filter((step) => step.id === 'publish');
+  assert.equal(publishers.length, 1, 'the one step that publishes');
+  assert.deepEqual(publishers[0]?.env, PUBLISH_ENV, 'what the publisher is given');
+  assert.equal(
+    publishers[0]?.run,
+    'python3 -I review-config/.github/claude-review/publish.py post',
+    'the command of the publisher',
+  );
+  assert.equal(publishers[0]?.if, undefined, 'the publisher is conditional');
   for (const step of steps) {
     if (step.uses !== undefined) assert.match(step.uses, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/);
     assert.ok(!(step.run ?? '').includes('${{'), `an expression in a command: ${step.name}`);
@@ -150,6 +190,7 @@ export function assertClaudeReview(text: string): void {
   assert.equal(steps[restrict]?.run, ACTIONS['claude-review.yml']?.run);
   assert.equal(steps[restrict]?.if, undefined, 'the restriction is conditional');
   const diff = index(steps, 'writes the diff', (step) => step.id === 'diff');
+  assert.equal(steps[diff]?.if, undefined, 'the writer of the input is conditional');
   const review = index(steps, 'runs the action', (step) => step.id === 'review');
   assert.ok(main < files && files < restrict && restrict < diff && diff < review, 'the order of the guards');
 
@@ -216,6 +257,17 @@ Given('the committed review workflow', function () {
 
 Then('the review job holds the guards of the Claude review', function () {
   assertClaudeReview(stored<string>(this, 'claude-review'));
+});
+
+Then('the completeness of the input reaches the publisher from the writer of the input alone', function () {
+  const text = stored<string>(this, 'claude-review');
+  assertClaudeReview(text);
+  // In the whole file: the two outputs of the writer, each read once, by the model job; the three outputs of the
+  // model job, each read once, by the publisher.
+  const read = (pattern: RegExp): string[] =>
+    [...text.matchAll(pattern)].map((found) => String(found[1])).sort();
+  assert.deepEqual(read(/steps\.diff\.outputs\.([A-Za-z0-9_-]+)/g), ['complete', 'cut']);
+  assert.deepEqual(read(/needs\.review\.outputs\.([A-Za-z0-9_-]+)/g), Object.keys(REVIEW_OUTPUTS).sort());
 });
 
 Then(
@@ -389,10 +441,41 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       WHOLE_REVIEW,
       `${WHOLE_REVIEW} The previous review read "\${{ github.event.workflow_run.head_sha }}".`,
     ),
+  // The ways an approval could be given on a cut input (journal §201, § 4), each refused by its own guard.
+  'whose model job does not say whether its input is complete': (yaml) =>
+    at(yaml, '      input_complete: ${{ steps.diff.outputs.complete }}\n', ''),
+  'whose model job takes the completeness of its input from the reviewer': (yaml) =>
+    at(
+      yaml,
+      '      input_complete: ${{ steps.diff.outputs.complete }}\n',
+      '      input_complete: ${{ fromJSON(steps.review.outputs.structured_output).complete }}\n',
+    ),
+  'whose publisher is not told whether the input is complete': (yaml) =>
+    at(yaml, '          INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}\n', ''),
+  'whose publisher is told the input is complete whatever the writer said': (yaml) =>
+    at(
+      yaml,
+      '          INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}\n',
+      "          INPUT_COMPLETE: 'true'\n",
+    ),
+  'whose publisher is not told what was cut': (yaml) =>
+    at(yaml, '          INPUT_CUT: ${{ needs.review.outputs.input_cut }}\n', ''),
+  'whose publisher runs another command': (yaml) =>
+    at(
+      yaml,
+      '        run: python3 -I review-config/.github/claude-review/publish.py post\n',
+      '        run: echo "verdict=approve" >> "$GITHUB_OUTPUT"\n',
+    ),
 };
 
 /** The refusal each of these copies must meet: a copy refused for another reason proves nothing. */
 const REFUSALS: Record<string, RegExp> = {
+  'whose model job does not say whether its input is complete': /the outputs of the model job/,
+  'whose model job takes the completeness of its input from the reviewer': /the outputs of the model job/,
+  'whose publisher is not told whether the input is complete': /what the publisher is given/,
+  'whose publisher is told the input is complete whatever the writer said': /what the publisher is given/,
+  'whose publisher is not told what was cut': /what the publisher is given/,
+  'whose publisher runs another command': /the command of the publisher/,
   'whose budget tells which commit an earlier review read': /the outputs of the budget/,
   'that gives the writer of the diff the commit of an earlier review': /REVIEWED_SHA/,
   'that tells a later review to read only the change since the earlier one':

@@ -80,8 +80,12 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
+    # What the publisher needs of this job: the reviewer's answer, and whether the trusted writer gave the reviewer
+    # the whole pull request (scripts/ci_review_input.py). The second is no word of the model.
     outputs:
       review: ${{ steps.review.outputs.structured_output }}
+      input_complete: ${{ steps.diff.outputs.complete }}
+      input_cut: ${{ steps.diff.outputs.cut }}
     steps:
       # Claude's working directory is the default branch's commit, never the head of the PR: Claude Code loads the
       # settings, CLAUDE.md and .mcp.json of its working directory. The PR reaches Claude as data (step `diff`).
@@ -120,6 +124,9 @@ jobs:
       # the script (scripts/ci_review_input.py). Every review is given the whole pull request and nothing of an
       # earlier review: in agent mode the reviewer sees no comment, so it cannot know an earlier Blocker, and a
       # diff narrowed to the last push would let a commit beside a Blocker be approved (journal §201, § 4).
+      # The script says in its outputs `complete` and `cut` whether that input is the whole pull request: a diff
+      # above the bound, or a file of the head not given, is a cut, and the job `publish` then renders `block`
+      # whatever the reviewer answers.
       - name: Write the diff of the pull request
         id: diff
         env:
@@ -257,6 +264,9 @@ jobs:
         id: publish
         env:
           REVIEW: ${{ needs.review.outputs.review }}
+          # From the writer of the input, not from the reviewer: anything but a whole input is `block`.
+          INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}
+          INPUT_CUT: ${{ needs.review.outputs.input_cut }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
           ROUND: ${{ needs.budget.outputs.round }}
