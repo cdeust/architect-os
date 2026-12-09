@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
+import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
@@ -54,6 +55,7 @@ function runResolver(
   pullRequest = '',
   answers: Record<string, unknown> = {},
   calls?: string[],
+  payload: object = {},
 ): Ended {
   const dir = mkdtempSync(join(tmpdir(), 'after-merge-'));
   try {
@@ -62,7 +64,7 @@ function runResolver(
     const event = join(dir, 'event.json');
     const output = join(dir, 'output');
     const source = join(dir, 'resolver.py');
-    writeFileSync(event, '{}');
+    writeFileSync(event, JSON.stringify(payload));
     writeFileSync(output, '');
     writeFileSync(source, resolverSource(workflow));
     const run = spawnSync('python3', ['-c', driver, source], {
@@ -542,6 +544,267 @@ Then(
     const { ended: result } = ended(this);
     assert.equal(result.code, 0, result.err);
     assert.match(result.outputs, new RegExp(`^tested_sha=${MERGED}\nrun_tests=${wanted}\n`));
+  },
+);
+
+/**
+ * What wakes the resolver (docs/design/journal/209.md). GitHub gives a run of a workflow file that has a `run-name`
+ * that text as its `name`: the name of a review run is its title, so a condition or a script that compares it with
+ * `PR Review` never holds. The runs below are shaped like those GitHub answered on 9 December 2026 (a review run:
+ * 48354215820; a gate run: 48342824438).
+ */
+const REVIEW_RUN_NAME = `PR Review feature ${HEAD}`;
+const WAKING_RUNS: Record<string, Record<string, unknown>> = {
+  'a successful run of the gate on a pull request': {
+    name: 'gate',
+    event: 'pull_request',
+    conclusion: 'success',
+  },
+  'a successful run of the review, named by its title': {
+    name: REVIEW_RUN_NAME,
+    display_title: REVIEW_RUN_NAME,
+    event: 'workflow_run',
+    conclusion: 'success',
+  },
+  'a failed run of the gate on a pull request': {
+    name: 'gate',
+    event: 'pull_request',
+    conclusion: 'failure',
+  },
+  'a failed run of the review, named by its title': {
+    name: REVIEW_RUN_NAME,
+    display_title: REVIEW_RUN_NAME,
+    event: 'workflow_run',
+    conclusion: 'failure',
+  },
+  'a successful run started by a push': { name: 'gate', event: 'push', conclusion: 'success' },
+};
+
+interface Jobs {
+  jobs: Record<string, { if?: string; steps?: { if?: string }[] }>;
+}
+
+/** Every condition of the workflow, of a job or of a step, with the job it belongs to. */
+function conditions(workflow: string): [string, string][] {
+  return Object.entries((parse(workflow) as Jobs).jobs).flatMap(([name, job]) =>
+    [job.if, ...(job.steps ?? []).map((step) => step.if)]
+      .filter((condition): condition is string => typeof condition === 'string')
+      .map((condition): [string, string] => [name, condition]),
+  );
+}
+
+const CONTEXT = /github\.[a-z_]+(?:\.[a-z_]+)*/g;
+const CONDITION = /^(?:github\.[a-z_]+(?:\.[a-z_]+)*|'[A-Za-z_ ]*'|==|&&|\|\||[()]|\s+)+$/;
+
+/**
+ * The condition of the job resolve, decided as GitHub decides it on a completed run: comparisons of a path of the
+ * `github` context with a text, joined by `&&`, `||` and brackets; any other word is refused, not guessed.
+ */
+function wakes(workflow: string, run: Record<string, unknown>): boolean {
+  const condition = (parse(workflow) as Jobs).jobs['resolve']?.if;
+  assert.ok(typeof condition === 'string', 'the job resolve has no condition');
+  assert.match(
+    condition,
+    CONDITION,
+    'the condition of the job resolve holds a word this scenario cannot decide',
+  );
+  const github = { event_name: 'workflow_run', event: { workflow_run: run } };
+  const read = (path: string): unknown =>
+    path
+      .split('.')
+      .slice(1)
+      .reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], github);
+  const decided = condition
+    .replaceAll('==', '===')
+    .replace(CONTEXT, (path) => JSON.stringify(read(path) ?? null));
+  return new Function(`return (${decided});`)() === true;
+}
+
+Then('its job resolve, on {}, runs: {string}', function (run: string, wanted: string) {
+  const given = WAKING_RUNS[run];
+  assert.ok(given !== undefined, `no run named "${run}"`);
+  assert.equal(String(wakes(text(this), given)), wanted);
+});
+
+/** No condition tells a run by what its workflow file may rewrite: its name and its title are its `run-name`. */
+function assertNoConditionReadsARunName(workflow: string): void {
+  const found = conditions(workflow);
+  assert.ok(
+    found.some(([job]) => job === 'resolve'),
+    'the job resolve has no condition',
+  );
+  for (const [job, condition] of found)
+    assert.ok(
+      !/workflow_run\s*(?:\.\s*(?:name|display_title)\b|\[)/.test(condition),
+      `a condition of the job ${job} reads the name or the title of a run: ${condition}`,
+    );
+}
+
+Then('no condition of its jobs reads the name or the title of a run', function () {
+  assertNoConditionReadsARunName(text(this));
+});
+
+const NAME_TEST = " && github.event.workflow_run.name == 'PR Review'";
+const WAKE_BREAKS: Record<string, (yaml: string) => string> = {
+  'tells a review run by its name': (yaml) =>
+    yaml.replace(
+      "        || github.event.workflow_run.event == 'workflow_run')\n",
+      `        || (github.event.workflow_run.event == 'workflow_run'${NAME_TEST}))\n`,
+    ),
+  'tells a review run by its title': (yaml) =>
+    yaml.replace(
+      "        || github.event.workflow_run.event == 'workflow_run')\n",
+      "        || startsWith(github.event.workflow_run.display_title, 'PR Review '))\n",
+    ),
+};
+
+Then(
+  'a copy of pipeline-after-merge.yml whose job resolve {} is refused by the rule of the names',
+  function (kind: string) {
+    const breakIt = WAKE_BREAKS[kind];
+    assert.ok(breakIt !== undefined, `no broken condition named "${kind}"`);
+    const broken = breakIt(text(this));
+    assert.notEqual(broken, text(this));
+    assert.doesNotThrow(() => assertNoConditionReadsARunName(text(this)));
+    assert.throws(() => assertNoConditionReadsARunName(broken), /reads the name or the title of a run/);
+  },
+);
+
+Then(
+  'a copy of pipeline-after-merge.yml whose job resolve tells a review run by its name skips it',
+  function () {
+    const review = WAKING_RUNS['a successful run of the review, named by its title']!;
+    const broken = WAKE_BREAKS['tells a review run by its name']!(text(this));
+    assert.equal(wakes(text(this), review), true);
+    assert.equal(wakes(broken, review), false);
+  },
+);
+
+/**
+ * Runs the reader of the source run of the resolver, the real one, on the event given and a client of GitHub that
+ * answers each call from a table; it prints the run the resolver would merge on, or the refusal.
+ */
+const SOURCE_DRIVER = [
+  'import json, os, sys',
+  'ns = {"__name__": "resolver_scenario"}',
+  'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
+  'answers = json.loads(os.environ["ANSWERS"])',
+  'class Scripted:',
+  '    records = ns["GitHub"].records',
+  '    def request(self, method, path, body=None):',
+  '        key = method + " " + path',
+  '        if key not in answers:',
+  '            raise ns["PostMergeError"]("the scenario answers no " + key)',
+  '        return answers[key]',
+  'event = json.loads(open(os.environ["GITHUB_EVENT_PATH"]).read())',
+  'try:',
+  '    run = ns["_source_run"](event, "o/r", Scripted())',
+  '    print(json.dumps([run["id"], run["woken_by_review"]]))',
+  'except ns["PostMergeError"] as refusal:',
+  '    print(str(refusal))',
+].join('\n');
+
+const GATE_RUN = {
+  id: 31,
+  run_attempt: 1,
+  name: 'gate',
+  path: '.github/workflows/gate.yml',
+  event: 'pull_request',
+  status: 'completed',
+  conclusion: 'success',
+  head_branch: 'feature',
+  head_sha: HEAD,
+  head_repository: { full_name: 'o/r' },
+};
+/** The review run as the API of GitHub answers it: its name is its title. */
+const REVIEW_RUN = {
+  ...reviewRun(21),
+  name: REVIEW_RUN_NAME,
+  run_attempt: 1,
+  status: 'completed',
+  head_repository: { full_name: 'o/r' },
+};
+const gateJob = (id: number, name: string) => ({
+  id,
+  name,
+  run_id: GATE_RUN.id,
+  run_attempt: 1,
+  head_sha: HEAD,
+  status: 'completed',
+  conclusion: 'success',
+});
+const SOURCE_ANSWERS: Record<string, unknown> = {
+  'GET /repos/o/r/actions/runs/21': REVIEW_RUN,
+  'GET /repos/o/r/actions/runs/31': GATE_RUN,
+  [page(`/actions/workflows/gate.yml/runs?head_sha=${HEAD}&event=pull_request&status=success`)]: {
+    workflow_runs: [GATE_RUN],
+  },
+  [page('/actions/runs/31/jobs?filter=all')]: { jobs: [gateJob(1, 'gate-linux'), gateJob(2, 'gate-macos')] },
+};
+const { display_title: _title, ...REVIEW_EVENT_WITHOUT_TITLE } = REVIEW_RUN;
+const WAKING_EVENTS: Record<string, { run: object; answers?: Record<string, unknown> }> = {
+  'the gate run of a pull request': { run: GATE_RUN },
+  'a review run named by its title': { run: REVIEW_RUN },
+  'a review run whose event carries no title': { run: REVIEW_EVENT_WITHOUT_TITLE },
+  'a run of another file started by workflow_run': {
+    run: REVIEW_RUN,
+    answers: {
+      ...SOURCE_ANSWERS,
+      'GET /repos/o/r/actions/runs/21': { ...REVIEW_RUN, path: '.github/workflows/other.yml' },
+    },
+  },
+};
+
+function sourceOf(workflow: string, woken: string): string {
+  const given = WAKING_EVENTS[woken];
+  assert.ok(given !== undefined, `no waking event named "${woken}"`);
+  const event = { repository: { full_name: 'o/r' }, workflow_run: given.run };
+  const result = runResolver(
+    workflow,
+    '',
+    SOURCE_DRIVER,
+    '',
+    given.answers ?? SOURCE_ANSWERS,
+    undefined,
+    event,
+  );
+  assert.equal(result.code, 0, result.err);
+  return result.out.trimEnd();
+}
+
+When('its resolver is woken by {string}', function (woken: string) {
+  this.state['source'] = sourceOf(text(this), woken);
+});
+
+Then('the resolver reads as its source: {string}', function (wanted: string) {
+  assert.equal(stored<string>(this, 'source'), wanted);
+});
+
+const SOURCE_BREAKS: Record<string, [(yaml: string) => string, string]> = {
+  'that tells a review run by its name': [
+    (yaml) => yaml.replace('source.get("event") == REVIEW_EVENT', 'source.get("name") == "PR Review"'),
+    'a review run named by its title',
+  ],
+  'that reads the title of a review in the event': [
+    (yaml) =>
+      yaml.replace(
+        'source = _pipeline_of_review(review, repository, api)',
+        'source = _pipeline_of_review(source, repository, api)',
+      ),
+    'a review run whose event carries no title',
+  ],
+};
+
+Then(
+  'a copy of its resolver {string} does not read the source the committed one reads',
+  function (kind: string) {
+    const entry = SOURCE_BREAKS[kind];
+    assert.ok(entry !== undefined, `no broken resolver named "${kind}"`);
+    const [breakIt, woken] = entry;
+    const broken = breakIt(text(this));
+    assert.notEqual(broken, text(this));
+    assert.equal(sourceOf(text(this), woken), '[31, true]');
+    assert.notEqual(sourceOf(broken, woken), '[31, true]');
   },
 );
 

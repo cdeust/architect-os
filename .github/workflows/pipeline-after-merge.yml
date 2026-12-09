@@ -10,7 +10,9 @@ name: Pipeline after merge
 # step of the verdict in success (docs/design/journal/201.md). No Codex verdict is read (docs/infrastructure.md).
 # The review and the gate finish in either order: each completion wakes it (ADR-1127). GitHub runs a workflow_run
 # workflow from the default branch only. No branch filter: a review run carries the branch main, since it runs
-# from the default branch's files; the job condition says which runs wake the resolver.
+# from the default branch's files; the job condition says which runs wake the resolver. It reads the event that
+# started the completed run and its conclusion, never its `name`: GitHub gives a run of a file with a `run-name`
+# that text as its name, so the name of a review run is its title, not `PR Review` (docs/design/journal/209.md).
 on:
   workflow_run:
     workflows: [gate, PR Review]
@@ -29,7 +31,7 @@ jobs:
       github.event_name == 'workflow_run'
       && github.event.workflow_run.conclusion == 'success'
       && (github.event.workflow_run.event == 'pull_request'
-        || (github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.name == 'PR Review'))
+        || github.event.workflow_run.event == 'workflow_run')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -210,8 +212,6 @@ jobs:
               return list(indexed.values())
 
 
-          # source: .github/workflows/claude-review.yml, `name: PR Review`.
-          REVIEW_WORKFLOW_NAME = "PR Review"
           # What a run of the Claude review is, and what binds it to a head: the words of scripts/ci_review_runs.py,
           # the one reader of those runs for the budget and the retry. This script stays one file of its own;
           # features/descriptive/review-runs.feature holds the two equal. The title is written by the default
@@ -281,9 +281,17 @@ jobs:
               source = event.get("workflow_run")
               require(isinstance(source, dict), "missing workflow_run")
               prefix = f"/repos/{repository}"
-              woken_by_review = source.get("name") == REVIEW_WORKFLOW_NAME
+              # A run started by workflow_run is a review's: of the two workflows that wake the resolver, the gate
+              # runs on pull_request. Never by the `name` of the run, which is the `run-name` of its file where it
+              # has one. The run is read again by its number: the event is not required to carry its title.
+              # source: https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run
+              woken_by_review = source.get("event") == REVIEW_EVENT
               if woken_by_review:
-                  source = _pipeline_of_review(source, repository, api)
+                  require(type(source.get("id")) is int and source["id"] > 0, "invalid source run ID")
+                  review = api.request("GET", f"{prefix}/actions/runs/{source['id']}")
+                  require(isinstance(review, dict) and review.get("id") == source["id"],
+                          "source run identity changed")
+                  source = _pipeline_of_review(review, repository, api)
               _validate_run(source, repository)
               run = api.request("GET", f"{prefix}/actions/runs/{source['id']}")
               _validate_run(run, repository)
