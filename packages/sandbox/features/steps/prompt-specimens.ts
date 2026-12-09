@@ -390,7 +390,8 @@ Then('the check reports {string} for the other specimens', function (state: stri
   const changed = stored<string>(this, 'changedSpecimen');
   const others = reported(scripted(this)).filter(({ specimen }) => specimen !== changed);
   assert.equal(others.length, parsedSpecimens().specimens.length - 1);
-  for (const other of others) assert.equal(other.state, state, other.specimen);
+  for (const other of others)
+    assert.equal(other.state, RETIRED.includes(other.specimen) ? 'retired' : state, other.specimen);
 });
 
 const CHANGES: Record<string, (s: Scripted) => void> = {
@@ -2089,6 +2090,7 @@ function launcherCopy(world: SandboxWorld): string {
     'specimens/build-anchor/brief.md',
     'specimens/fresh-anchor/brief.md',
     'specimens/ci-review/brief.md',
+    'specimens/ci-review-2/brief.md',
     'specimens/ci-review/clean.patch',
     'specimens/ci-review/defect.patch',
     'ci-review.json',
@@ -2386,7 +2388,9 @@ Then('background Git maintenance is disabled in the disposable repository', func
 // The CI review (journal §223): what steers it is bound, its session is the one of its workflow, its input is the one
 // the workflow's script writes.
 
-const CI_SPECIMENS = ['ci-review-clean', 'ci-review-defect'];
+/** The CI review specimens that are replayed; the first version of each is retired (journal §223). */
+const CI_SPECIMENS = ['ci-review-clean-2', 'ci-review-defect-2'];
+const RETIRED = ['ci-review-clean', 'ci-review-defect'];
 const WORKFLOW = () => readFileSync(join(ROOT, '.github', 'workflows', 'claude-review.yml'), 'utf8');
 
 Then(
@@ -2397,7 +2401,7 @@ Then(
     for (const line of reported(s))
       if (CI_SPECIMENS.includes(line.specimen))
         assert.deepEqual([line.state, line.detail], [state, detail], line.specimen);
-      else assert.equal(line.state, others, line.specimen);
+      else assert.equal(line.state, RETIRED.includes(line.specimen) ? 'retired' : others, line.specimen);
   },
 );
 
@@ -2413,10 +2417,11 @@ When(
 );
 
 const ciDefect = (f: Record<string, any>) =>
-  f['specimens'].find((specimen: Record<string, any>) => specimen['id'] === 'ci-review-defect');
+  f['specimens'].find((specimen: Record<string, any>) => specimen['id'] === 'ci-review-defect-2');
 const CI_CHANGES: Record<string, (f: Record<string, any>) => unknown> = {
   'another served model for the CI review': (f) => ciDefect(f)['served'].push('claude-haiku-5-5'),
-  'the steering of the CI review without its test reviewer': (f) => ciDefect(f)['steering'].pop(),
+  'the steering of the CI review with the command of /review-pr': (f) =>
+    ciDefect(f)['steering'].push('.claude/commands/review-pr.md'),
   'another limit for the CI review': (f) => (ciDefect(f)['limitSeconds'] = 1799),
   'the CI review expected to approve': (f) => (ciDefect(f)['expected']['verdict'] = 'approve'),
   'the generated file of the CI review left out': (f) => ciDefect(f)['expected']['clear'].pop(),
@@ -2444,7 +2449,7 @@ const CI_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a CI review whose steering has a space': (f) => ciDefect(f)['steering'].push('a b.md'),
   'a CI review with no steering': (f) => (ciDefect(f)['steering'] = []),
   'a CI review served without its own model': (f) => (ciDefect(f)['served'] = ['claude-opus-5-5']),
-  'a CI review served twice by one model': (f) => ciDefect(f)['served'].push('claude-opus-5-5'),
+  'a CI review served twice by one model': (f) => ciDefect(f)['served'].push(ciDefect(f)['served'][0]),
   'a CI review served by no model': (f) => (ciDefect(f)['served'] = []),
   'a CI review blocker whose lines are reversed': (f) =>
     (ciDefect(f)['expected']['blockers'][0]['lines'] = [266, 258]),
@@ -2464,6 +2469,9 @@ const CI_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
     ciDefect(f)['steering'].push('.claude/./agents/a.md'),
   'a CI review whose steering ends in the parent folder': (f) => ciDefect(f)['steering'].push('.claude/..'),
   'a CI review whose second model is not served': (f) => ciDefect(f)['models'].push('claude-haiku-5-5'),
+  'a retired specimen': (f) => (review(f)['retired'] = 'journal §223: the claim it measured was dropped'),
+  'a retirement that names no section of the journal': (f) =>
+    (review(f)['retired'] = 'the claim was dropped'),
 };
 
 // The edits of a CI review specimen join those of the specimens file, under the step that makes a copy.
@@ -2537,7 +2545,7 @@ When(
   function (this: SandboxWorld, output: string) {
     const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: CI_OUTPUTS[output] };
     this.state['observation'] = observe(
-      committedSpecimen('ci-review-defect'),
+      committedSpecimen('ci-review-defect-2'),
       session,
       () => undefined,
       NOTHING_PLAYED,
@@ -2555,7 +2563,7 @@ When(
       structuredOutput: CI_OUTPUTS['block on the leak, nothing else'],
     };
     this.state['observation'] = observe(
-      committedSpecimen('ci-review-defect'),
+      committedSpecimen('ci-review-defect-2'),
       session,
       () => undefined,
       NOTHING_PLAYED,
@@ -2604,10 +2612,9 @@ Then('that replay is completed {string}', function (completed: string) {
 });
 
 Given(
-  'the specimen session answers as the CI review, blocking on the leak alone, served by Sonnet and Opus',
+  'the specimen session answers as the CI review, blocking on the leak alone, served by Sonnet alone',
   function () {
     scripted(this).session = servedStream(CI_OUTPUTS['block on the leak, nothing else'], [
-      'claude-opus-5-5',
       'claude-sonnet-5-5',
     ]);
   },
@@ -2644,7 +2651,7 @@ Then(
     const s = scripted(this);
     const [session] = s.sessions;
     assert.equal(session!.tool, tool);
-    assert.equal(session!.brief, committed('ci-review/brief.md'));
+    assert.equal(session!.brief, committed(committedSpecimen(CI_SPECIMENS[1]!).brief));
     assert.equal(session!.limit, 1800);
     assert.deepEqual(session!.argv.slice(0, -1), [
       ...'-p --verbose --output-format stream-json --model claude-sonnet-5-5'.split(' '),
@@ -2688,10 +2695,10 @@ function workflowPrompt(): string {
 Then(
   'the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3',
   function () {
-    const brief = committed('ci-review/brief.md');
+    const brief = committed('ci-review-2/brief.md');
     assert.equal(brief, workflowPrompt());
     assert.doesNotMatch(brief, /\$\{\{/);
-    for (const id of CI_SPECIMENS) assert.equal(committedSpecimen(id).brief, 'ci-review/brief.md');
+    for (const id of CI_SPECIMENS) assert.equal(committedSpecimen(id).brief, 'ci-review-2/brief.md');
   },
 );
 
@@ -2704,32 +2711,22 @@ Then('the session options of the CI review are the claude_args of its workflow',
 });
 
 Then(
-  'each CI review specimen binds REVIEW.md and every file of the agents and the commands of .claude',
+  'each CI review specimen binds the policy it is given, REVIEW.md, and nothing of the review agents',
   function () {
-    const folder = (dir: string) => readdirSync(join(ROOT, dir)).map((name) => `${dir}/${name}`);
-    const wanted = ['REVIEW.md', ...folder('.claude/commands'), ...folder('.claude/agents')].sort();
     for (const id of CI_SPECIMENS) {
       const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
-      assert.deepEqual([...specimen.steering].sort(), wanted, id);
+      assert.deepEqual(specimen.steering, ['REVIEW.md'], id);
     }
   },
 );
 
 Then(
-  'each CI review specimen replays the model of the review in models.json, served by the models its agents name',
+  'each CI review specimen replays the model of the review in models.json, served by it alone',
   function () {
     const models = JSON.parse(readFileSync(join(ROOT, '.github', 'claude', 'models.json'), 'utf8'));
-    const named = readdirSync(join(ROOT, '.claude', 'agents')).map(
-      (name) => /^model: (\w+)$/m.exec(readFileSync(join(ROOT, '.claude', 'agents', name), 'utf8'))![1]!,
-    );
     for (const id of CI_SPECIMENS) {
       const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
-      assert.deepEqual(specimen.models, [models.review]);
-      for (const alias of named)
-        assert.ok(
-          specimen.served.some((model) => model.startsWith(`claude-${alias}-`)),
-          `${id}: ${alias}`,
-        );
+      assert.deepEqual([specimen.models, specimen.served], [[models.review], [models.review]], id);
     }
   },
 );

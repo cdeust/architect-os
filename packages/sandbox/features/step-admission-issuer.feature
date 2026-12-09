@@ -112,6 +112,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | replays held only for another model than the build role        | ADMIT_SPECIMENS_NOT_HELD       |
       | an owed build specimen for the build model beside the held one | ADMIT_SPECIMENS_NOT_HELD       |
       | a build model no specimen names                                | ADMIT_SPECIMENS_NOT_HELD       |
+      | a held build specimen retired                                  | ADMIT_SPECIMENS_NOT_HELD       |
       | a review by dimension                                          | ADMIT_SPECIMENS_NOT_HELD       |
       | an OpenAI build                                                | ADMIT_SPECIMENS_NOT_HELD       |
       | an OpenAI build whose model a held build specimen names        | ADMIT_SPECIMENS_NOT_HELD       |

@@ -336,6 +336,14 @@ const changes: Record<string, (item: Issuance) => void> = {
       file.specimens.push({ ...build, id: 'build-other' });
     }),
   // The proof the operator declares stays the one of the held model: the derivation refuses first.
+  // Held, then retired: a specimen that measured a dropped claim proves the role no more (journal §223).
+  'a held build specimen retired': (item) =>
+    Object.assign(item, {
+      held: heldSpecimens({}, (file) => {
+        file.specimens.find((specimen) => specimen['id'] === 'build-anchor')!['retired'] =
+          'journal §223: retired in this scenario';
+      }),
+    }),
   'a build model no specimen names': (item) =>
     void restep(item, (step) => (step['build']['model'] = 'claude-haiku-5')),
   'a review by dimension': (item) => {

@@ -91,6 +91,15 @@ const sessionFields = () => ({
    * empreintes actuelles garde le spécimen sous le seuil jusqu'à ce que le prompt ou le spécimen change.
    */
   threshold: z.strictObject({ replays: z.number().int().min(1).max(20) }),
+  /**
+   * Retiré : le spécimen mesure ce que le produit ne prétend plus, et sa raison, une section du journal. Ses rejeux
+   * restent dans `results.jsonl`, en ajout seul, et sont toujours vérifiés par leur preuve ; il n'est plus rejoué, ne
+   * compte plus dans l'issue de `check` et ne prouve rien à l'admission.
+   */
+  retired: z
+    .string()
+    .regex(/^journal §\d+: .+/)
+    .optional(),
 });
 
 const reviewSpecimen = () =>
@@ -610,7 +619,7 @@ export const isHeld = (record: Replayed, expected: Outcome): boolean =>
   JSON.stringify(record.observed.criteria) === JSON.stringify(expected.criteria);
 
 export type SpecimenState =
-  'held' | 'unverified' | 'below-threshold' | 'incomplete' | 'owed' | 'stale' | 'missing';
+  'held' | 'retired' | 'unverified' | 'below-threshold' | 'incomplete' | 'owed' | 'stale' | 'missing';
 
 export interface SpecimenStatus {
   readonly specimen: string;
@@ -644,6 +653,7 @@ export function stateOf(
     state,
     detail,
   });
+  if (specimen.retired !== undefined) return status('retired', specimen.retired);
   const expected = expectedOutcome(specimen);
   const failures = now.filter((record) => !isHeld(record, expected)).length;
   if (failures > 0)
@@ -1087,7 +1097,7 @@ export function verifySpecimens(
 function check(deps: SpecimenDependencies): number {
   const { statuses } = verifySpecimens(deps, (missing) => deps.stdout.write(`evidence-absent ${missing}\n`));
   for (const status of statuses) deps.stdout.write(line(status));
-  return statuses.every(({ state }) => state === 'held') ? 0 : 1;
+  return statuses.every(({ state }) => state === 'held' || state === 'retired') ? 0 : 1;
 }
 
 type Session = { exitCode: number; stopped: boolean; stream: string };
@@ -1204,6 +1214,7 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   const specimen = specimens.specimens.find((candidate) => candidate.id === id);
   if (specimen === undefined) throw new SpecimenRefusal(`SPECIMEN_UNKNOWN ${id}`);
   if (!specimen.models.includes(model)) throw new SpecimenRefusal(`SPECIMEN_MODEL_UNKNOWN ${model}`);
+  if (specimen.retired !== undefined) throw new SpecimenRefusal(`SPECIMEN_RETIRED ${id}`);
   const given = inputs(specimen);
   // Lus une fois : la session tourne sur leur copie figée, et l'empreinte du rejeu en est calculée.
   const launcher = launcherOf(specimen);

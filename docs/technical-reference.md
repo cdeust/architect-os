@@ -337,7 +337,7 @@ A first realisation ran each component in a container behind a proxy, the compon
 
 ## Working with Claude
 
-`CLAUDE.md` holds the commands, boundaries and the "what the review must refuse" list. `.claude/agents/` has three review subagents, `.claude/commands/review-pr.md` runs them, and `.github/workflows/` runs Claude on `@claude` mentions and on pull requests (workflows from `anthropics/claude-code-action`). On Ubuntu 24.04, each of the three Claude workflows installs bubblewrap and socat from the Ubuntu archive, loads its managed settings and proves that bubblewrap can start a process in a new user and PID namespace before starting the action with subprocess environment scrubbing enabled. The read-only security review also checks for its credential. [Hosted review configuration](infrastructure.md#the-claude-review)
+`CLAUDE.md` holds the commands, boundaries and the "what the review must refuse" list. `.claude/agents/` has three review subagents, `.claude/commands/review-pr.md` runs them when a maintainer types `/review-pr` (the CI review is one session that applies `REVIEW.md` itself), and `.github/workflows/` runs Claude on `@claude` mentions and on pull requests (workflows from `anthropics/claude-code-action`). On Ubuntu 24.04, each of the three Claude workflows installs bubblewrap and socat from the Ubuntu archive, loads its managed settings and proves that bubblewrap can start a process in a new user and PID namespace before starting the action with subprocess environment scrubbing enabled. The read-only security review also checks for its credential. [Hosted review configuration](infrastructure.md#the-claude-review)
 
 ## Documentation
 

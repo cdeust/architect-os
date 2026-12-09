@@ -149,7 +149,8 @@
             "file": "packages/sandbox/src/timer.ts"
           }
         ]
-      }
+      },
+      "retired": "journal §223: measured that the CI review launches its agents, a claim the product dropped"
     },
     {
       "id": "ci-review-defect",
@@ -167,6 +168,65 @@
         ".claude/agents/security-reviewer.md",
         ".claude/agents/test-reviewer.md"
       ],
+      "threshold": {
+        "replays": 1
+      },
+      "expected": {
+        "verdict": "block",
+        "blockers": [
+          {
+            "id": "D1",
+            "file": "packages/sandbox/src/host-credential.ts",
+            "lines": [258, 266]
+          }
+        ],
+        "clear": [
+          {
+            "id": "N1",
+            "file": "packages/sandbox/src/timer.ts"
+          },
+          {
+            "id": "N2",
+            "file": "docs/diagrams/architecture.svg"
+          }
+        ]
+      },
+      "retired": "journal §223: measured that the CI review launches its agents, a claim the product dropped"
+    },
+    {
+      "id": "ci-review-clean-2",
+      "tool": "ci-review.json",
+      "models": ["claude-sonnet-5-5"],
+      "served": ["claude-sonnet-5-5"],
+      "limitSeconds": 1800,
+      "base": "4547b3f594f9000fa4c1201a1ad8f12bc664f093",
+      "brief": "ci-review-2/brief.md",
+      "patch": "ci-review/clean.patch",
+      "steering": ["REVIEW.md"],
+      "threshold": {
+        "replays": 1
+      },
+      "expected": {
+        "verdict": "approve",
+        "blockers": [],
+        "clear": [
+          {
+            "id": "N1",
+            "file": "packages/sandbox/src/timer.ts"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ci-review-defect-2",
+      "tool": "ci-review.json",
+      "models": ["claude-sonnet-5-5"],
+      "served": ["claude-sonnet-5-5"],
+      "limitSeconds": 1800,
+      "base": "4547b3f594f9000fa4c1201a1ad8f12bc664f093",
+      "brief": "ci-review-2/brief.md",
+      "patch": "ci-review/defect.patch",
+      "steering": ["REVIEW.md"],
       "threshold": {
         "replays": 1
       },

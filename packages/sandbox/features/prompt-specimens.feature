@@ -20,8 +20,10 @@ Feature: the prompts of the launcher, replayed on specimens
         | held | scout-anchor  | claude-sonnet-5-5 |
         | held | build-anchor  | claude-sonnet-5-5 |
         | held | fresh-anchor  | claude-sonnet-5-5 |
-        | held | ci-review-clean  | claude-sonnet-5-5 |
-        | held | ci-review-defect | claude-sonnet-5-5 |
+        | retired | ci-review-clean    | claude-sonnet-5-5 |
+        | retired | ci-review-defect   | claude-sonnet-5-5 |
+        | held    | ci-review-clean-2  | claude-sonnet-5-5 |
+        | held    | ci-review-defect-2 | claude-sonnet-5-5 |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
@@ -451,6 +453,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | replay ghost claude-opus-5-5           | SPECIMEN_UNKNOWN ghost                   |
         | replay review-anchor claude-sonnet-5-5 | SPECIMEN_MODEL_UNKNOWN claude-sonnet-5-5 |
         | replay build-anchor claude-sonnet-5-5  | SPECIMEN_ADMISSION_REQUIRED              |
+        | replay ci-review-clean claude-sonnet-5-5 | SPECIMEN_RETIRED ci-review-clean       |
 
     Scenario: a replay that holds is appended, bound to the current hashes, and the workspace is removed
       Given the committed specimens, with only the owed results they started from
@@ -1031,11 +1034,16 @@ Feature: the prompts of the launcher, replayed on specimens
         | ci-review.json                                    | tool_sha256    |
         | prompts/ci-review.md                              | prompt_sha256  |
         | ../../REVIEW.md                                   | prompt_sha256  |
-        | ../../.claude/commands/review-pr.md               | prompt_sha256  |
-        | ../../.claude/agents/architecture-reviewer.md     | prompt_sha256  |
-        | ../../.claude/agents/security-reviewer.md         | prompt_sha256  |
-        | ../../.claude/agents/test-reviewer.md             | prompt_sha256  |
         | ../../.github/claude-review/managed-settings.json | profile_sha256 |
+
+    Scenario Outline: the review agents and /review-pr do not steer the CI review, and their change leaves its specimens held: <file>
+      When I check the committed specimens against a launcher whose "<file>" has one more byte
+      Then the check exits with 0 and reports every specimen held
+
+      Examples:
+        | file                                          |
+        | ../../.claude/commands/review-pr.md           |
+        | ../../.claude/agents/architecture-reviewer.md |
 
     Scenario: another field in the shape of the answer of the CI review makes both CI review specimens stale
       When I check the committed specimens against a launcher whose CI review schema has one more field
@@ -1047,18 +1055,18 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: one more byte in a change of the CI review makes its specimen alone stale
       When I check the CI review specimens with one more byte in the change of the defect
-      Then the check exits with 1 and reports "stale" for "ci-review-defect" with "cases_sha256"
+      Then the check exits with 1 and reports "stale" for "ci-review-defect-2" with "cases_sha256"
       And the check reports "held" for the other specimens
 
     Scenario Outline: a changed CI review specimen is stale: <change>
       When I check the CI review specimen with <change>
-      Then the check exits with 1 and reports "stale" for "ci-review-defect" with "<moved>"
+      Then the check exits with 1 and reports "stale" for "ci-review-defect-2" with "<moved>"
       And the check reports "held" for the other specimens
 
       Examples:
         | change                                                  | moved                      |
         | another served model for the CI review                  | oracle_sha256              |
-        | the steering of the CI review without its test reviewer | prompt_sha256              |
+        | the steering of the CI review with the command of /review-pr | prompt_sha256         |
         | another limit for the CI review                         | cases_sha256               |
         | the CI review expected to approve                       | oracle_sha256,cases_sha256 |
         | the generated file of the CI review left out            | oracle_sha256,cases_sha256 |
@@ -1072,6 +1080,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | a CI review that expects no blocker and nothing clear |
         | a CI review blocker on the single line 263            |
         | a CI review steering file under a folder              |
+        | a retired specimen                                    |
 
     Scenario Outline: a broken CI review specimen is refused: <defect>
       When I make a copy of the committed specimens with <defect>
@@ -1099,6 +1108,7 @@ Feature: the prompts of the launcher, replayed on specimens
         | a CI review whose steering has a current folder inside |
         | a CI review whose steering ends in the parent folder   |
         | a CI review whose second model is not served           |
+        | a retirement that names no section of the journal      |
 
     Scenario Outline: the expected outcome of a CI review specimen: <specimen>
       When I take the expected outcome of the committed specimen "<specimen>"
@@ -1106,11 +1116,11 @@ Feature: the prompts of the launcher, replayed on specimens
 
       Examples:
         | specimen         | verdict | findings |
-        | ci-review-clean  | pass    | N1       |
-        | ci-review-defect | refuse  | D1,N1,N2 |
+        | ci-review-clean-2  | pass    | N1       |
+        | ci-review-defect-2 | refuse  | D1,N1,N2 |
 
     Scenario: the prompt hash of a CI review specimen is its system prompt and what steers the review
-      When I bind the committed specimen "ci-review-defect"
+      When I bind the committed specimen "ci-review-defect-2"
       Then its prompt hash is the SHA-256 of its system prompt and of what steers the CI review, by path
       And its tool hash is the SHA-256 of "ci-review.json"
 
@@ -1178,14 +1188,14 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: a CI review replay runs the session of its workflow on the base, the change given as data
       Given the committed specimens, with only the owed results they started from
-      And the specimen session answers as the CI review, blocking on the leak alone, served by Sonnet and Opus
-      When I run the specimens command "replay ci-review-defect claude-sonnet-5-5"
+      And the specimen session answers as the CI review, blocking on the leak alone, served by Sonnet alone
+      When I run the specimens command "replay ci-review-defect-2 claude-sonnet-5-5"
       Then the specimens command exits with 0
-      And the specimens command printed "held ci-review-defect claude-sonnet-5-5"
-      And the specimen workspace was opened on the base of "ci-review-defect" without its change
-      And the host gave that workspace the change of "ci-review-defect" and what steers the CI review, as the launcher holds it
+      And the specimens command printed "held ci-review-defect-2 claude-sonnet-5-5"
+      And the specimen workspace was opened on the base of "ci-review-defect-2" without its change
+      And the host gave that workspace the change of "ci-review-defect-2" and what steers the CI review, as the launcher holds it
       And the session ran "ci-review.json" with the prompt of the workflow as its brief, and the arguments of the workflow
-      And the results gained one replay of "ci-review-defect" on "claude-sonnet-5-5" bound to its current hashes, observed "refuse" with "D1,N1,N2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the results gained one replay of "ci-review-defect-2" on "claude-sonnet-5-5" bound to its current hashes, observed "refuse" with "D1,N1,N2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
 
     Scenario: the input the host writes for a CI review is the one the script of the workflow writes
       When the host writes the input of a CI review for a change that modifies, adds and removes a file
@@ -1195,5 +1205,5 @@ Feature: the prompts of the launcher, replayed on specimens
     Scenario: the CI review specimens say what the workflow runs
       Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3
       And the session options of the CI review are the claude_args of its workflow
-      And each CI review specimen binds REVIEW.md and every file of the agents and the commands of .claude
-      And each CI review specimen replays the model of the review in models.json, served by the models its agents name
+      And each CI review specimen binds the policy it is given, REVIEW.md, and nothing of the review agents
+      And each CI review specimen replays the model of the review in models.json, served by it alone

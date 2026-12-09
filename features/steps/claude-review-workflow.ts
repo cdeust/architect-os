@@ -144,6 +144,13 @@ const PROMPT_EXPRESSIONS = [
   '${{ needs.budget.outputs.pr }}',
   '${{ needs.budget.outputs.round }}',
 ];
+/**
+ * The sentence that makes the review one session, which reads the whole diff before it answers: told to launch the
+ * review agents of /review-pr, the reviewer mostly did not, and once returned before reading the diff while it waited
+ * for them (journal §223).
+ */
+const ONE_SESSION =
+  'You are one session and you review alone, without delegating: apply the three passes of your review policy yourself, and read all of review-input/pr.diff before you answer.';
 /** The sentence of the contract that makes every review a whole one. */
 const WHOLE_REVIEW =
   'Every review reads the whole pull request from scratch: review all of review-input/pr.diff, whatever this pull request was told before. You are given nothing of an earlier review; a defect that is in the diff is yours to find, and it is a Blocker now whether or not an earlier review saw it.';
@@ -238,6 +245,14 @@ export function assertClaudeReview(text: string): void {
   // may narrow what it reads. The files the prompt names under review-input/ and its expressions are closed lists;
   // the script writes no other file (features/descriptive/review-from-main.feature).
   assert.ok(prompt.includes(WHOLE_REVIEW), 'the prompt does not say that every review is a whole one');
+  assert.ok(
+    prompt.includes(ONE_SESSION),
+    'the prompt does not make the review one session that reads the whole diff',
+  );
+  assert.ok(
+    !/\/review-pr|\bsub-?agents?\b|\bagents?\b|\bTask\b/i.test(prompt),
+    'the prompt asks for the review agents, which the reviewer does not launch',
+  );
   // The policy is named once, at the path the trusted step writes, and the head's REVIEW.md is never the policy.
   assert.ok(prompt.includes(POLICY), 'the prompt does not give the policy of the default branch');
   assert.deepEqual(
@@ -452,6 +467,27 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       'Your review policy is review-input/head/REVIEW.md,',
     ),
   'that does not give the reviewer the policy': (yaml) => at(yaml, `            ${POLICY}\n`, ''),
+  // The review agents of /review-pr, asked for again (journal §223), each way refused by its own guard.
+  'that asks for the review agents again': (yaml) =>
+    at(
+      yaml,
+      ONE_SESSION,
+      `${ONE_SESSION} Complete every review /review-pr lists using foreground agents and wait for their actual reports.`,
+    ),
+  'that runs /review-pr': (yaml) =>
+    at(
+      yaml,
+      'Review pull request ${{ needs.budget.outputs.pr }}',
+      '/review-pr ${{ needs.budget.outputs.pr }}',
+    ),
+  'that hands the passes to a Task': (yaml) =>
+    at(yaml, ONE_SESSION, `${ONE_SESSION} Run each pass in a Task.`),
+  'that lets the reviewer answer before reading the whole diff': (yaml) =>
+    at(
+      yaml,
+      ONE_SESSION,
+      'You are one session and you review alone, without delegating: apply the three passes of your review policy yourself.',
+    ),
   'that tells a later review to read only the change since the earlier one': (yaml) =>
     at(
       yaml,
@@ -511,6 +547,11 @@ const REFUSALS: Record<string, RegExp> = {
     /the prompt does not say that every review is a whole one/,
   'that names to a later review a diff since the earlier one': /the files of the input the prompt names/,
   'that names to the reviewer the commit of an earlier review': /the expressions of the prompt/,
+  'that asks for the review agents again': /the prompt asks for the review agents/,
+  'that runs /review-pr': /the prompt asks for the review agents/,
+  'that hands the passes to a Task': /the prompt asks for the review agents/,
+  'that lets the reviewer answer before reading the whole diff':
+    /the prompt does not make the review one session/,
 };
 
 Then('a review workflow {} is rejected by the guards of the Claude review', function (kind: string) {

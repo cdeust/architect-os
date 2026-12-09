@@ -198,4 +198,4 @@ Request changes on a PR that has any of these:
 - A change that proves, decides or misses something of the design without its section of the journal, `docs/design/journal/<number>.md`, or a section added to the closed `docs/design/journal.md`, or a new file named `<number>-<slug>.md` there.
 - A change that builds a point marked `next` and leaves the mark, in the README or in a diagram, or that records a decision of design without building it and leaves it out of the roadmap of the README (« What comes next ») and of the diagram it belongs to.
 
-Reviewers: use `/review-pr` (`.claude/commands/review-pr.md`); it delegates to `architecture-reviewer`, `test-reviewer` and `security-reviewer` in `.claude/agents/`.
+Reviewers: use `/review-pr` (`.claude/commands/review-pr.md`) by hand; it delegates to `architecture-reviewer`, `test-reviewer` and `security-reviewer` in `.claude/agents/`. The CI review does not: it is one session that applies the passes of `REVIEW.md` itself.
