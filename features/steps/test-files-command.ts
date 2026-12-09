@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -44,7 +46,7 @@ function assertFilesProfile(profile: FilesProfile | undefined): void {
   assert.equal(profile.name, undefined, 'no name filter');
   assert.equal(profile.retry, 0, 'retry must be 0');
   assert.equal(profile.strict, true, 'strict must be true');
-  assert.deepEqual(profile.format, ['progress'], 'the files profile writes no report');
+  assert.equal(profile.format, undefined, 'the files profile names no format: the script sets the only one');
 }
 
 const filesProfile = async (): Promise<FilesProfile | undefined> => {
@@ -56,7 +58,7 @@ const filesProfile = async (): Promise<FilesProfile | undefined> => {
 };
 
 Then(
-  'the files profile has no paths, no tags, no name, retry 0, strict and writes no report',
+  'the files profile has no paths, no tags, no name, retry 0, strict and names no format',
   async function () {
     assertFilesProfile(await filesProfile());
     const { runConfiguration } = await loadConfiguration({ profiles: ['files'] }, { cwd: ROOT });
@@ -207,13 +209,59 @@ function linkFixture(features: string, outside: string): void {
 }
 
 /**
- * `throughAlias`: the script is started by an absolute path through `<temporary>/alias`, a link to the fixture root, and
- * `<alias>` in an argument is that link.
+ * Paths the filesystem will not give, beside the features: a feature this process may not read, a feature in a
+ * directory it may not search. Their modes are given back before the fixture is removed.
  */
-function startInFixture(args: string[], throughAlias = false): Run & { ran: string[]; foldsCase: boolean } {
+function lockedFixture(features: string): () => void {
+  writeFileSync(
+    join(features, 'locked.feature'),
+    'Feature: locked\n  Scenario: locked\n    Given the fixture ran "locked"\n',
+  );
+  chmodSync(join(features, 'locked.feature'), 0o000);
+  mkdirSync(join(features, 'sealed'));
+  writeFileSync(
+    join(features, 'sealed', 's.feature'),
+    'Feature: sealed\n  Scenario: sealed\n    Given the fixture ran "sealed"\n',
+  );
+  chmodSync(join(features, 'sealed'), 0o000);
+  return () => {
+    chmodSync(join(features, 'sealed'), 0o700);
+    chmodSync(join(features, 'locked.feature'), 0o600);
+  };
+}
+
+/** The files profile of the fixture: its one step file, and the formats a row gives it (none by default). */
+const fixtureProfile = (formats: string[]): string =>
+  `export default {};\nexport const files = { import: ['steps/*.mjs'], retry: 0, strict: true${
+    formats.length === 0 ? '' : `, format: ${JSON.stringify(formats)}`
+  } };\n`;
+
+/** The entries of the fixture root before a run; anything else after it, but the fixture's own log, was written by the run. */
+const FIXTURE_ROOT = [
+  '..x.feature',
+  'cucumber.mjs',
+  'features',
+  'node_modules',
+  'ran.log',
+  'scripts',
+  'steps',
+];
+
+interface FixtureRun extends Run {
+  ran: string[];
+  foldsCase: boolean;
+  written: string[];
+}
+
+/**
+ * `throughAlias`: the script is started by an absolute path through `<temporary>/alias`, a link to the fixture root, and
+ * `<alias>` in an argument is that link. `formats`: the formats the fixture's files profile names.
+ */
+function startInFixture(args: string[], throughAlias = false, formats: string[] = []): FixtureRun {
   const temporary = mkdtempSync(join(tmpdir(), 'aos-test-files-'));
   const root = join(temporary, 'repo');
   const alias = join(temporary, 'alias');
+  let unlock = (): void => undefined;
   try {
     mkdirSync(root);
     symlinkSync(root, alias);
@@ -227,10 +275,7 @@ function startInFixture(args: string[], throughAlias = false): Run & { ran: stri
     }
     writeFileSync(join(root, 'scripts', 'require-run.mjs'), '');
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
-    writeFileSync(
-      join(root, 'cucumber.mjs'),
-      "export default {};\nexport const files = { import: ['steps/*.mjs'], retry: 0, strict: true, format: ['progress'] };\n",
-    );
+    writeFileSync(join(root, 'cucumber.mjs'), fixtureProfile(formats));
     mkdirSync(join(root, 'steps'));
     writeFileSync(
       join(root, 'steps', 'ran.mjs'),
@@ -244,6 +289,7 @@ function startInFixture(args: string[], throughAlias = false): Run & { ran: stri
     for (const [name, text] of Object.entries(FIXTURE_FEATURES))
       writeFileSync(join(root, 'features', name), text);
     linkFixture(join(root, 'features'), join(temporary, 'outside'));
+    unlock = lockedFixture(join(root, 'features'));
     const foldsCase = existsSync(join(root, 'features', 'PLAIN.feature'));
     const script = throughAlias ? join(alias, 'scripts', 'test-files.mjs') : 'scripts/test-files.mjs';
     const named = args.map((argument) => argument.replaceAll('<alias>', alias));
@@ -258,8 +304,10 @@ function startInFixture(args: string[], throughAlias = false): Run & { ran: stri
           .split('\n')
           .filter((line) => line !== '')
       : [];
-    return { status: run.status, stdout: run.stdout, stderr: run.stderr, ran, foldsCase };
+    const written = readdirSync(root).filter((entry) => !FIXTURE_ROOT.includes(entry));
+    return { status: run.status, stdout: run.stdout, stderr: run.stderr, ran, foldsCase, written };
   } finally {
+    unlock();
     rmSync(temporary, { recursive: true, force: true });
   }
 }
@@ -274,6 +322,21 @@ When(
     this.state['fixtureRun'] = startInFixture(argumentsText.split(' '), true);
   },
 );
+
+When(
+  'test:files is started in a fixture repository whose files profile names the formats {string}, with {string}',
+  function (formatsText: string, argumentsText: string) {
+    this.state['fixtureRun'] = startInFixture(argumentsText.split(' '), false, formatsText.split(' '));
+  },
+);
+
+Then('it exits 0, ran exactly {string} and wrote no file', function (expected: string) {
+  const run = stored<FixtureRun>(this, 'fixtureRun');
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.deepEqual([...run.ran].sort(), expected.split(',').sort());
+  assert.deepEqual(run.written, [], 'the run wrote no report');
+  assert.match(run.stdout, /^\d+ scenarios? \(/m, 'progress on stdout');
+});
 
 Then('it exits 0 and ran exactly {string}', function (expected: string) {
   const run = stored<Run & { ran: string[] }>(this, 'fixtureRun');
@@ -290,6 +353,7 @@ const assertRefused = (run: Run & { ran: string[] }, refusal: string): void => {
   assert.ok(run.stderr.includes(refusal), run.stderr);
   assert.deepEqual(run.ran, []);
   assert.equal(run.stdout, '', 'Cucumber did not start');
+  assert.doesNotMatch(run.stderr, /^\s+at /m, 'a refusal by name, not a stack');
 };
 
 Then('it exits 2, ran nothing and says {}', function (refusal: string) {

@@ -7,12 +7,15 @@ Feature: The command that runs exactly the named features
   the real path it reaches (a link or another case followed, a real path outside the repository refused), resolved by the
   script to its own scenarios before anything runs (a whole file, or the line of a scenario or of an example row, the
   header of a Scenario Outline selecting all its rows); a selector that selects nothing is refused; selectors combine
-  by union; Cucumber keeps exactly the planned scenarios, and the run must be the plan. It never replaces `npm test` or
-  the gate: it writes no Gate report.
+  by union; Cucumber keeps exactly the planned scenarios, and the run must be the plan. A path the filesystem will not
+  give (unreadable, or through a file or a directory it may not search) is refused by name with its error code. The
+  script sets the one format of the run itself, progress on stdout, so no report is written whatever the profile names.
+  It exits 0 when every planned scenario passed, 1 when a scenario failed or the run was not the plan, 2 when an input
+  is refused, nothing run. It never replaces `npm test` or the gate: it writes no Gate report.
 
-  Scenario: the files profile has no path, no filter and no Gate report
+  Scenario: the files profile has no path, no filter and no format
     Given the committed cucumber configuration
-    Then the files profile has no paths, no tags, no name, retry 0, strict and writes no report
+    Then the files profile has no paths, no tags, no name, retry 0, strict and names no format
     And the package script test:files runs scripts/test-files.mjs
 
   Scenario: a files profile that has paths is rejected
@@ -104,3 +107,24 @@ Feature: The command that runs exactly the named features
       | features/outfile.feature                           | "features/outfile.feature" is outside the repository               |
       | features/notes.feature                             | "features/notes.feature" is not a .feature path                    |
       | features/hard.feature features/plain.feature       | "features/plain.feature" names the file of "features/hard.feature" |
+
+  Scenario Outline: a path the filesystem will not give is refused by name, alone or beside a readable one, before any run
+    When test:files is started in a fixture repository with "<arguments>"
+    Then it exits 2, ran nothing and says <refusal>
+
+    Examples:
+      | arguments                                     | refusal                                                    |
+      | features/locked.feature                       | "features/locked.feature" cannot be read: EACCES           |
+      | features/plain.feature features/locked.feature | "features/locked.feature" cannot be read: EACCES          |
+      | features/locked.feature features/plain.feature | "features/locked.feature" cannot be read: EACCES          |
+      | features/plain.feature/x.feature              | "features/plain.feature/x.feature" cannot be read: ENOTDIR |
+      | features/sealed/s.feature                     | "features/sealed/s.feature" cannot be read: EACCES         |
+
+  Scenario Outline: a files profile that names a file formatter writes no report: the script sets the one format
+    When test:files is started in a fixture repository whose files profile names the formats "<formats>", with "features/plain.feature"
+    Then it exits 0, ran exactly "plain" and wrote no file
+
+    Examples:
+      | formats                                         |
+      | message:report.ndjson                           |
+      | progress json:report.json html:reports/run.html |

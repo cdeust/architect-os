@@ -15,7 +15,11 @@
 // line, and its plugin (scripts/test-files-plugin.mjs) keeps exactly the planned pickles, by URI and line; before the run, `loadSources` must
 // resolve those globs to the named files and hold every planned pickle; after it, the executed pickles must be the
 // planned ones. The `files` profile has no paths; zero arguments is refused, so no input can fall back to the suite.
-// It writes no Gate report.
+// It writes no report: the script gives Cucumber its one format, progress on stdout, whatever the profile names.
+// Exit: 0 every planned scenario ran and passed; 1 a scenario failed, or the run was not the plan, or the support code
+// failed (a step file that does not load, with its stack, as cucumber-js exits); 2 an input refused by name, nothing run
+// (an argument, a file the filesystem would not give, a selector that selects nothing, a name Cucumber cannot read
+// literally).
 import './require-run.mjs';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
@@ -31,12 +35,15 @@ import { PLAN_NOT_PARSED, describe, difference, keyOf } from './test-files-plugi
 const ROOT = realpathSync.native(fileURLToPath(new URL('..', import.meta.url)));
 
 /**
- * A selector `{ uri, line, file }` (line null for a whole file), or `{ reason }` for an argument that is refused.
+ * A selector `{ uri, line, file, text }` (line null for a whole file), or `{ reason }` for an argument that is refused.
  * `root` is the real path of the repository. A file is identified by its real path (`realpathSync.native`: links
  * followed, and on a filesystem that folds case the case of the disk), never by how it was typed: a name given through
  * a link, or in another case, is accepted under the real path it reaches, and refused when that real path is not a
  * `.feature` file under the root. `uri` is that real path, relative to the root, as Cucumber writes it; `file` is its
- * device and inode, so that two real paths of one file (a hard link) are told apart from two files.
+ * device and inode, so that two real paths of one file (a hard link) are told apart from two files; `text` is what the
+ * file holds. Every access to the filesystem that judges an argument is made here, and every error it raises is a
+ * refusal of that argument by name: ENOENT is a path that does not exist, any other code (EACCES, ENOTDIR, ELOOP...)
+ * is named as it is, never a stack and never an exit of 1, the code of a failed scenario.
  */
 export function selectorOf(argument, root) {
   const match = /^(.+?\.feature)(?::([1-9][0-9]*))?$/.exec(argument);
@@ -45,17 +52,33 @@ export function selectorOf(argument, root) {
   let real;
   try {
     real = realpathSync.native(path);
-  } catch {
+  } catch (error) {
     // Only the wording of a path that reaches nothing is lexical; what exists is judged by its real path alone.
+    if (error.code !== 'ENOENT') return { reason: unreachable(error) };
     return { reason: outside(relative(root, path)) ? 'is outside the repository' : 'does not exist' };
   }
   const uri = relative(root, real);
   if (outside(uri)) return { reason: 'is outside the repository' };
   if (!uri.endsWith('.feature')) return { reason: 'is not a .feature path, with an optional :line' };
-  const stat = statSync(real);
-  if (!stat.isFile()) return { reason: 'is not a file' };
-  return { uri, line: match[2] === undefined ? null : Number(match[2]), file: `${stat.dev}:${stat.ino}` };
+  let stat;
+  let text;
+  try {
+    stat = statSync(real);
+    if (!stat.isFile()) return { reason: 'is not a file' };
+    text = readFileSync(real, 'utf8');
+  } catch (error) {
+    return { reason: unreachable(error) };
+  }
+  return {
+    uri,
+    line: match[2] === undefined ? null : Number(match[2]),
+    file: `${stat.dev}:${stat.ino}`,
+    text,
+  };
 }
+
+/** The refusal of a path the filesystem would not give: its error code, or its message when it has none. */
+const unreachable = (error) => `cannot be read: ${error.code ?? error.message}`;
 
 /** Whether a path relative to the root leaves it (an entry of the root named `..x` does not). */
 const outside = (uri) => uri === '..' || uri.startsWith(`..${sep}`) || isAbsolute(uri);
@@ -155,6 +178,9 @@ export function planOf(selectors, picklesOfUri) {
   return { planned: [...planned].sort() };
 }
 
+/** The formats of every run of this command (IRunOptionsFormats, lib/api/types.d.ts of @cucumber/cucumber 12.9.0). */
+export const STDOUT_ONLY = { stdout: 'progress', files: {}, publish: false, options: {} };
+
 async function main(argv) {
   if (argv.length === 0) {
     process.stderr.write(
@@ -178,13 +204,12 @@ async function main(argv) {
   }
   const environment = { cwd: ROOT, stdout: process.stdout, stderr: process.stderr, env: process.env };
   const { runConfiguration } = await loadConfiguration({ profiles: ['files'] }, environment);
+  // The text each selector read when it was judged: the plan reads no file of its own, so no read can fail after it.
+  const texts = new Map(selectors.map(({ uri, text }) => [uri, text]));
   const parsed = new Map();
   const picklesOfUri = (uri) => {
     if (!parsed.has(uri)) {
-      parsed.set(
-        uri,
-        picklesOf(readFileSync(resolve(ROOT, uri), 'utf8'), uri, runConfiguration.sources.defaultDialect),
-      );
+      parsed.set(uri, picklesOf(texts.get(uri), uri, runConfiguration.sources.defaultDialect));
     }
     return parsed.get(uri);
   };
@@ -239,6 +264,9 @@ async function main(argv) {
       {
         ...runConfiguration,
         sources,
+        // The one format of this command, set here and never read from the profile: progress on stdout, no file, no
+        // publication. A profile (or a local copy of it) that names a file formatter or asks to publish changes nothing.
+        formats: STDOUT_ONLY,
         plugins: {
           specifiers: [new URL('./test-files-plugin.mjs', import.meta.url).href],
           options: { testFiles: { planned: plan.planned } },

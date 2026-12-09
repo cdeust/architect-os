@@ -74,10 +74,12 @@ export const replay = { import: config.import, retry: 0, strict: true };
 
 // The files profile is used only by `npm run test:files` (scripts/test-files.mjs), which gives Cucumber the
 // files to run. It has no paths for the same reason as `replay` (the paths of the command line add to those of a
-// profile, so `cucumber-js <file>` under the default profile runs the whole suite) and no format of its own, so it
-// writes no Gate report: reports/cucumber.ndjson stays as it was. The script refuses zero paths, and never hands an
-// argument to Cucumber as typed: it resolves each one to its scenarios first and lets only those run.
-export const files = { import: config.import, retry: 0, strict: true, format: ['progress'] };
+// profile, so `cucumber-js <file>` under the default profile runs the whole suite) and no format: the script sets
+// the one format of every run itself (progress on stdout, no file, no publication) and never reads the profile's, so
+// no report is written whatever this profile says: reports/cucumber.ndjson stays as it was. The script refuses zero
+// paths, and never hands an argument to Cucumber as typed: it resolves each one to its scenarios first and lets only
+// those run.
+export const files = { import: config.import, retry: 0, strict: true };
 
 // The live profile is a command of the owner, `npm run broker:live`, never the gate nor `npm test`: its one scenario
 // spends on the real upstream with the owner's test key (T-04R), and gate.yml holds no secret (platform-v3-srt.md §7).
