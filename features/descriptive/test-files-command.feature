@@ -113,12 +113,12 @@ Feature: The command that runs exactly the named features
     Then it exits 2, ran nothing and says <refusal>
 
     Examples:
-      | arguments                                     | refusal                                                    |
-      | features/locked.feature                       | "features/locked.feature" cannot be read: EACCES           |
-      | features/plain.feature features/locked.feature | "features/locked.feature" cannot be read: EACCES          |
-      | features/locked.feature features/plain.feature | "features/locked.feature" cannot be read: EACCES          |
-      | features/plain.feature/x.feature              | "features/plain.feature/x.feature" cannot be read: ENOTDIR |
-      | features/sealed/s.feature                     | "features/sealed/s.feature" cannot be read: EACCES         |
+      | arguments                                      | refusal                                                    |
+      | features/locked.feature                        | "features/locked.feature" cannot be read: EACCES           |
+      | features/plain.feature features/locked.feature | "features/locked.feature" cannot be read: EACCES           |
+      | features/locked.feature features/plain.feature | "features/locked.feature" cannot be read: EACCES           |
+      | features/plain.feature/x.feature               | "features/plain.feature/x.feature" cannot be read: ENOTDIR |
+      | features/sealed/s.feature                      | "features/sealed/s.feature" cannot be read: EACCES         |
 
   Scenario Outline: a files profile that names a file formatter writes no report: the script sets the one format
     When test:files is started in a fixture repository whose files profile names the formats "<formats>", with "features/plain.feature"
@@ -128,3 +128,7 @@ Feature: The command that runs exactly the named features
       | formats                                         |
       | message:report.ndjson                           |
       | progress json:report.json html:reports/run.html |
+
+  Scenario: a failed scenario exits 1, which no refused input shares
+    When test:files is started in a fixture repository with "features/fails.feature features/plain.feature"
+    Then it exits 1, ran exactly "fails,plain", reported the failed scenario and refused nothing

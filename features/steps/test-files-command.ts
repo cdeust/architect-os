@@ -178,6 +178,11 @@ const FIXTURE_FEATURES: Record<string, string> = {
   'x{1,2}.feature': ['Feature: braces', '  Scenario: braces', '    Given the fixture ran "braces"'].join(
     '\n',
   ),
+  'fails.feature': [
+    'Feature: fails',
+    '  Scenario: fails',
+    '    Given the fixture ran "fails" and failed',
+  ].join('\n'),
   'plain.feature': ['Feature: plain', '  Scenario: plain', '    Given the fixture ran "plain"'].join('\n'),
   'back\\slash.feature': [
     'Feature: backslash',
@@ -282,7 +287,9 @@ function startInFixture(args: string[], throughAlias = false, formats: string[] 
       [
         "import { Given } from '@cucumber/cucumber';",
         "import { appendFileSync } from 'node:fs';",
-        "Given('the fixture ran {string}', (name) => appendFileSync(new URL('../ran.log', import.meta.url), name + '\\n'));",
+        "const log = (name) => appendFileSync(new URL('../ran.log', import.meta.url), name + '\\n');",
+        "Given('the fixture ran {string}', log);",
+        "Given('the fixture ran {string} and failed', (name) => { log(name); throw new Error('fixture failure'); });",
       ].join('\n'),
     );
     mkdirSync(join(root, 'features'));
@@ -337,6 +344,17 @@ Then('it exits 0, ran exactly {string} and wrote no file', function (expected: s
   assert.deepEqual(run.written, [], 'the run wrote no report');
   assert.match(run.stdout, /^\d+ scenarios? \(/m, 'progress on stdout');
 });
+
+Then(
+  'it exits 1, ran exactly {string}, reported the failed scenario and refused nothing',
+  function (expected: string) {
+    const run = stored<FixtureRun>(this, 'fixtureRun');
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.deepEqual([...run.ran].sort(), expected.split(',').sort());
+    assert.match(run.stdout, /^\d+ scenarios? \((\d+ failed)/m, 'Cucumber reported the failure');
+    assert.doesNotMatch(run.stderr, /test:files:/, 'no refusal: a failed scenario is not a refused input');
+  },
+);
 
 Then('it exits 0 and ran exactly {string}', function (expected: string) {
   const run = stored<Run & { ran: string[] }>(this, 'fixtureRun');
