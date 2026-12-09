@@ -7,8 +7,13 @@ Feature: The line of a verdict is written once, for the guard that refuses it an
   journal §201: its verdict is a step of the review run (features/descriptive/workflows.feature). A reader that
   cannot read the file decides nothing: the guard refuses every comment (journal §192).
 
-  Scenario Outline: a line of a verdict <change> is refused by the guard
+  Scenario: the committed line of a verdict is the one the publisher of the review writes and the guard accepts there alone
+    Then the publisher of the review ends its comment with the committed line of a verdict, for an approval and for a block
+    And each line the publisher of the review can write is refused by the comment guard in an answer of the bot and in an inline comment, and accepted at the end of the comment of a review alone
+
+  Scenario Outline: a line of a verdict <change> is refused by the guard and by the publisher of the review
     Then a copy of the line of a verdict <change> makes the comment guard refuse every comment
+    And a copy of the line of a verdict <change> makes the publisher of the review post its fixed notice and write no verdict
 
     Examples:
       | change                                     |
@@ -25,7 +30,12 @@ Feature: The line of a verdict is written once, for the guard that refuses it an
       | that is missing                            |
 
   # One source, by behaviour and not by the equality of two patterns: a second valid file (Decision, accept, hold) is
-  # given to the committed guard, with no other change. It then reads the second line and no longer the committed one;
-  # with the committed file, in the same harness, it does the opposite.
-  Scenario: a second line of a verdict changes what the guard refuses
+  # given to the committed guard and to the committed publisher, with no other change. Each then holds the second line
+  # and no longer the committed one. The value the publisher writes for the two steps of the verdict does not follow
+  # the file: those steps are named by scripts/ci_review_runs.py. A publisher that writes the line itself is shown
+  # not to follow the file. The model step of the bot, the third reader, is held the same way by
+  # features/descriptive/claude-bot.feature.
+  Scenario: a second line of a verdict changes what the guard refuses and what the publisher of the review writes
     Then with a second line of a verdict the comment guard refuses its approval and its block in an answer and in an inline comment, accepts each at the end of a tracking comment and lets the committed line through
+    And with a second line of a verdict the publisher of the review ends its comment with its approval or its block, and writes the verdict of the workflow as before
+    And a publisher of the review that writes the line of a verdict itself does not follow a second line of a verdict

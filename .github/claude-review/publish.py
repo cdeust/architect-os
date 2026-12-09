@@ -8,13 +8,17 @@ untrusted, since a prompt injected by the diff can shape it. This script
 
   - checks it against review.schema.json (beside this file), with the checker of the security review's publisher;
   - writes every field of it as one code span on one line, where GitHub renders no link, image, HTML or mention;
+  - ends it with the link of this run and the line of the verdict, in the words of verdict.json beside this file,
+    by the reader of the guard of the comments (`Verdict.ending`): never a word written here;
   - gives the whole comment to the guard of the comments (comment-guard.py, beside this file), which refuses a
-    mention, a line `Verdict:` anywhere but the last one after the link of this run, and the shape of a credential;
+    mention, a line of a verdict anywhere but the last one after the link of this run, and the shape of a credential;
   - posts it, and only then writes the verdict to $GITHUB_OUTPUT.
 
 The verdict the merge resolver reads is not this comment: it is the step of the workflow that GitHub marks in
-success for the value written here (`Verdict approve`, `Verdict block`). A verdict is `block` whenever the answer
-holds a blocker, whatever its field `verdict` says.
+success for the value written here (`Verdict approve`, `Verdict block`, names scripts/ci_review_runs.py holds, which
+are not the words of verdict.json). A verdict is `block` whenever the answer holds a blocker, whatever its field
+`verdict` says. A line of a verdict that cannot be read refuses the answer: no comment but the fixed notice, and no
+verdict.
 
 A verdict is `block` too whenever the reviewer was not given the whole pull request, whatever it answered. The writer
 of the input (scripts/ci_review_input.py) says it to the job: INPUT_COMPLETE is `true` and INPUT_CUT empty for a
@@ -107,6 +111,16 @@ def verdict_of(review: dict[str, Any], env) -> str:
     return "block" if review["blockers"] or incomplete(env) is not None else review["verdict"]
 
 
+def ending(verdict: str) -> str:
+    """The last line of the comment for a verdict of the workflow (`approve`, `block`), in the words of verdict.json
+    beside the guard, read by the guard's own reader: the line the guard accepts there and refuses anywhere else."""
+    try:
+        words = guard.Verdict()
+    except (OSError, ValueError, RecursionError):
+        raise Refused("the line of a verdict could not be read") from None
+    return words.ending(verdict == "approve")
+
+
 def render(review: dict[str, Any], env) -> str:
     link = guard.run_link()
     if link is None:
@@ -133,7 +147,7 @@ def render(review: dict[str, Any], env) -> str:
     cut = incomplete(env)
     if cut is not None:
         parts.append(f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n")
-    parts.append(f"\n{link}\nVerdict: {verdict_of(review, env)}\n")
+    parts.append(f"\n{link}\n{ending(verdict_of(review, env))}\n")
     body = "".join(parts)
     reason = guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": body}})
     if reason is not None:

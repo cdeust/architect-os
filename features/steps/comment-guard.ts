@@ -17,7 +17,7 @@ const REASONS = [
   'A line Verdict: may only end the tracking comment, after the link of this run. Put the verdict there, once.',
   'The comment holds the shape of a credential. Do not quote a key or a token.',
   'The guard could not read this call.',
-  'The answer links a run of GitHub Actions: the merge resolver reads a verdict next to such a link. Name the run without its link.',
+  'The answer links a run of GitHub Actions: a comment beside such a link reads as the review of that run. Name the run without its link.',
   'The answer holds the word verdict before a colon: the @claude bot never gives a verdict.',
   'The answer holds a word that mixes Latin letters with letters of another script. Write each word in one script.',
   'The answer holds a control character other than a tab or a line end. Write plain text.',

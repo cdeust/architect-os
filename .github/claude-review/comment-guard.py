@@ -1,29 +1,31 @@
 #!/usr/bin/env python3
-"""Refuse, before it is created, a comment of claude[bot] that a reader could act on.
+"""Refuse, before it is created, a comment of the CI that a reader could act on.
 
-A PreToolUse hook of the managed settings that claude-review.yml installs in /etc/claude-code
-(features/descriptive/comment-guard.feature). Claude Code runs it before each call of the two tools that publish:
-the tracking comment (`mcp__github_comment__update_claude_comment`) and the inline comments
-(`mcp__github_inline_comment__create_inline_comment`). It reads the call on stdin (code.claude.com/docs/en/hooks,
-"PreToolUse input": `tool_name`, `tool_input`) and refuses it with `permissionDecision: "deny"` on stdout, exit 0
-(the same page, "PreToolUse decision control"); Claude receives the reason and writes the comment again.
+No session calls it since journal §201: the jobs that publish do, where no model runs. The publisher of the review
+(publish.py beside this file, job `Claude review verdict` of claude-review.yml) loads it and gives `decide` the whole
+comment under the name of the tracking comment (`mcp__github_comment__update_claude_comment`); the publisher of the
+@claude bot (.github/claude/request.py, job `publish` of claude.yml) starts it as a program, with the call on stdin
+(`tool_name`, `tool_input`) and the name `claude_mention_answer`. It keeps the form it had as a PreToolUse hook of
+Claude Code: a refusal is `permissionDecision: "deny"` with its reason on stdout, exit 0, and silence lets the call
+through (features/descriptive/comment-guard.feature).
 
-A comment is acted on when it is created: an app such as Codex obeys an @mention whoever writes it, and the merge
-resolver of pipeline-after-merge.yml reads a line `Verdict:` of claude[bot] next to the link of the run. So the
-guard refuses a mention anywhere, a verdict anywhere but the last line of the tracking comment after the link of
-this run, and the shape of a credential. The line of a verdict is written once, in verdict.json beside this file:
-the resolver builds what it takes for a verdict from that file, this guard what it refuses and the two reasons
-that name its label, so every line the resolver reads as a verdict is one the guard knows, under the word the guard
-says (features/descriptive/verdict-line.feature). It reads the body as it reads (format characters removed,
+A comment is acted on when it is created: an app such as Codex obeys an @mention whoever writes it, and a reader
+takes a line `Verdict:` beside the link of a run for the verdict of a review. So the guard refuses a mention
+anywhere, a verdict anywhere but the last line of the comment of a review after the link of its run, and the shape
+of a credential. The merge resolver reads no comment: its verdict is a step of the review run (journal §201), so
+this line is for readers, and for whoever merges by hand. It is written once, in verdict.json beside this file: the
+publisher of the review writes its last line from it (`Verdict.ending`), this guard builds from it what it refuses
+and the two reasons that name its label, and the model step of the bot tells its session that label
+(features/descriptive/verdict-line.feature). It reads the body as it reads (format characters removed,
 compatibility forms folded), so a zero-width character cuts neither a mention nor a key. Its reasons are fixed, the
 label of that file apart: none echoes the comment. What it cannot read, it refuses.
 
-The @claude bot posts as the same account. Its answer is published by the job `publish` of claude.yml, which runs no
-model (.github/claude/request.py) and asks this guard before posting, with the same input on stdin and the tool name
-`claude_mention_answer` (journal §192). For that answer the guard refuses, beside a mention and a credential, the word
-verdict followed by a colon anywhere, and any link to a run of GitHub Actions: the bot never gives a verdict, and the
-resolver counts a verdict only next to the link of a review run. A reader, a renderer and a decoder do not read the
-same text, and the guard cannot know which one a tag, an emphasis mark or an escape will meet. So it does not choose:
+The @claude bot posts as claude[bot]. Its answer is published by the job `publish` of claude.yml, which runs no
+model and asks this guard before posting (journal §192). For that answer the guard refuses, beside a mention and a
+credential, the word verdict followed by a colon anywhere, and any link to a run of GitHub Actions: the bot never
+gives a verdict, and a comment that links a run reads as the review of that run. A reader, a renderer and a decoder
+do not read the same text, and the guard cannot know which one a tag, an emphasis mark or an escape will meet. So it
+does not choose:
 `readings` gives every reading of the answer, three depths (as it reads; HTML entities and percent escapes decoded;
 accents and case folded on top) by four removals (nothing, the tags, the emphasis marks, both), and `answer_refused`
 runs every rule on every one of them and refuses when one matches. No rule has a reading of its own. The rules: a
@@ -31,15 +33,15 @@ control character other than a tab or a line end; the shape of a credential, a m
 colon, the path of a run, each sought in the reading and in the reading with the letters of a table that look Latin
 folded (`LOOKALIKE`, which reads a word written whole in another script); and one closed rule of scripts, a word that
 mixes Latin letters with letters of another script (`mixed`), whatever the letters, a word being what stands between
-two blanks. That reading is a net, not the boundary: the resolver of pipeline-after-merge.yml never reads a verdict in
-a comment that carries the marker of the publisher, and it reads ASCII alone. What the net leaves through is played
+two blanks. That reading is a net, not a boundary: no program of this repository decides anything on a comment, the
+resolver of pipeline-after-merge.yml least of all. What the net leaves through is played
 (features/descriptive/comment-guard.feature): a word of one script whose letters the table does not hold (a Latin
 letter with a stroke, a small capital), and what only a renderer joins around a letter or a space (a tag whose
-attribute holds `a > b`, the text of a link). No reader of this repository takes these for a verdict or a link. What
+attribute holds `a > b`, the text of a link). No program of this repository takes these for a verdict or a link. What
 it refuses beyond its aim is played too: two scripts joined by anything but a blank (a word of another script against
 a tag, a file name, an address).
 
-Only the standard library: it runs as Claude Code's child, with nothing installed.
+Only the standard library: the jobs that run it install nothing.
 """
 
 from __future__ import annotations
@@ -56,7 +58,7 @@ from typing import Any
 MENTION = "The comment holds an @ followed by a name: GitHub apps obey a mention whoever writes it. Name the account without @."
 CREDENTIAL = "The comment holds the shape of a credential. Do not quote a key or a token."
 UNREADABLE = "The guard could not read this call."
-RUN = "The answer links a run of GitHub Actions: the merge resolver reads a verdict next to such a link. Name the run without its link."
+RUN = "The answer links a run of GitHub Actions: a comment beside such a link reads as the review of that run. Name the run without its link."
 MIXED = "The answer holds a word that mixes Latin letters with letters of another script. Write each word in one script."
 CONTROL = "The answer holds a control character other than a tab or a line end. Write plain text."
 
@@ -67,15 +69,14 @@ ANSWER = "claude_mention_answer"
 
 # An @ before a letter or a digit: the start of a GitHub login, which a mention needs.
 AT_NAME = re.compile(r"@[A-Za-z0-9]")
-# The line of a verdict, written once for this guard and for the resolver of pipeline-after-merge.yml (the workflows
-# install or check out the file with the guard): a label, the word that approves, the word that blocks, each of ASCII
-# letters. The resolver reads `<label>: <approve or block>` alone on a line; `Verdict` builds from the same words what
-# the guard refuses.
+# The line of a verdict, written once for this guard and for whoever writes or names it (the workflows check the file
+# out with the guard): a label, the word that approves, the word that blocks, each of ASCII letters. The publisher of
+# the review ends its comment with `<label>: <approve or block>`; `Verdict` builds from the same words what the guard
+# refuses.
 VERDICT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verdict.json")
 VERDICT_WORD = re.compile(r"[A-Za-z]+")
-# For the answer of the bot, sought in every reading (`readings`), in any case: the path of a run of GitHub Actions in
-# any form the resolver could match (it searches `/actions/runs/<id>` anywhere). `[\W_]`: an underscore is a word
-# character.
+# For the answer of the bot, sought in every reading (`readings`), in any case: the path of a run of GitHub Actions
+# (`/actions/runs/<id>`) in any form a reader could follow. `[\W_]`: an underscore is a word character.
 RUN_PATH = re.compile(r"actions[\W_]*runs[\W_]*[0-9]", re.IGNORECASE)
 # What a renderer may take for a tag and remove: from a `<` to the next `>` with no `<` between, across lines (`<b>`,
 # `</b>`, `<span class="x">`, a comment). It also matches what is no tag (`x < 3, ... y > 2`): the readings that keep
@@ -161,10 +162,11 @@ class Verdict:
             raise ValueError("verdict words")
         if approve == block:
             raise ValueError("verdict words")
-        # A line that starts as a verdict, in any case and spacing: wider than what the resolver reads.
+        # A line that starts as a verdict, in any case and spacing: wider than the one line a review ends with.
         self.line = re.compile(rf"^\s*{label}\s*:", re.IGNORECASE)
-        # The one line a review may end its tracking comment with: what the resolver reads, to the letter.
+        # The one line a review may end its comment with, to the letter: what `ending` writes.
         self.exact = re.compile(rf"{label}: ({approve}|{block})")
+        self.approve, self.block = approve, block
         # For the answer of the bot, in every reading and in any case: the label before a colon wherever it stands
         # (`> Verdict:`, `**Verdict:**`, `_Verdict_:`, mid-sentence). Between two of its letters, whatever is neither
         # a letter, a digit nor a space does not cut it: a sign that prints nothing or prints a blank is such a
@@ -179,6 +181,10 @@ class Verdict:
         self.answered = (
             f"The answer holds the word {label.lower()} before a colon: the @claude bot never gives a verdict."
         )
+
+    def ending(self, approves: bool) -> str:
+        """The line a review ends its comment with, in the words of the file: the one `exact` accepts."""
+        return f"{self.label}: {self.approve if approves else self.block}"
 
 
 def visible(text: str) -> str:
@@ -288,7 +294,7 @@ def sought(pattern: re.Pattern[str]) -> Any:
 
 
 def run_link() -> str | None:
-    """The line that links this run, as the prompt of claude-review.yml asks for it; None outside a run."""
+    """The line that links this run, which the publisher of the review writes before its verdict; None outside a run."""
     server = os.environ.get("GITHUB_SERVER_URL", "")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     run_id = os.environ.get("GITHUB_RUN_ID", "")
