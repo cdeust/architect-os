@@ -768,15 +768,17 @@ legend = 17
 </g>
 <!-- place gate-deliver 5 -->
 <!-- brick delivery-identity -->
-<g id="brick-delivery-identity" role="group" aria-label="The delivery identity, from the target · gap C-11" data-status="gap">
-<title>The delivery identity, from the target · gap C-11</title>
-<desc>The target says which identity delivers, operator by default, and the pull request body says so.</desc>
-<rect x="928" y="3896" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="942" y="3908" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="988" y="3927" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-11</text>
+<g id="brick-delivery-identity" role="group" aria-label="The delivery identity, from the target · ready" data-status="ready">
+<title>The delivery identity, from the target · ready</title>
+<desc>The target writes the identity it is delivered under, operator by default; an application is checked with the forge before any push; the pull request body says which.</desc>
+<rect x="928" y="3896" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="942" y="3908" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="975" y="3927" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="942" y="3958" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The delivery identity, from the target</text>
-<text x="942" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">The target says which identity delivers, operator by</text>
-<text x="942" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">default, and the pull request body says so.</text>
+<text x="942" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">The target writes the identity it is delivered under,</text>
+<text x="942" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">operator by default; an application is checked with</text>
+<text x="942" y="4028" data-type-role="brick-text" font-size="17" fill="#57606a">the forge before any push; the pull request body says</text>
+<text x="942" y="4050" data-type-role="brick-text" font-size="17" fill="#57606a">which.</text>
 <text x="942" y="4078" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 6 -->
@@ -1270,6 +1272,19 @@ legend = 17
 <text x="50" y="7148" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: none, workstation hygiene, ours</text>
 </g>
 <!-- place foundation 10 -->
+<!-- brick delivery-token -->
+<g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · next" data-status="next">
+<title>The host issues the delivery token · next</title>
+<desc>The host signs for a one-hour installation token, bound to the target repository, from a key no session reads.</desc>
+<rect x="482" y="6966" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="496" y="6978" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="523.5" y="6997" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<text x="496" y="7028" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The host issues the delivery token</text>
+<text x="496" y="7054" data-type-role="brick-text" font-size="17" fill="#57606a">The host signs for a one-hour installation token,</text>
+<text x="496" y="7076" data-type-role="brick-text" font-size="17" fill="#57606a">bound to the target repository, from a key no session</text>
+<text x="496" y="7098" data-type-role="brick-text" font-size="17" fill="#57606a">reads.</text>
+<text x="496" y="7148" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: CI/CD, p. 44-46</text>
+</g>
 <!-- place foundation 11 -->
 <!-- place platform 0 -->
 <!-- brick gateway -->

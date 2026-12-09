@@ -288,10 +288,10 @@ legend = 17
 <!-- marks 12 1 -->
 <!-- marks 13 0 -->
 <!-- marker deliver delivery-identity -->
-<g id="marker-deliver-delivery-identity" role="group" aria-label="The delivery identity, from the target · gap C-11" data-status="gap">
-<title>The delivery identity, from the target · gap C-11</title>
-<rect x="596" y="1178" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="642" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-11</text>
+<g id="marker-deliver-delivery-identity" role="group" aria-label="The delivery identity, from the target · ready" data-status="ready">
+<title>The delivery identity, from the target · ready</title>
+<rect x="596" y="1178" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 13 1 -->
 <!-- marker deliver durable-intent -->
