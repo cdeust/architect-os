@@ -76,6 +76,20 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
     When the host reads the intent "required parts only"
     Then the intent is accepted with the canonical text "required parts only"
 
+  Scenario Outline: a fenced code block in a part is text, never a part, and keeps its comment delimiters
+    When the host reads the intent "<intent>"
+    Then the intent is accepted with its Problem "<intent>" kept as written
+
+    Examples:
+      | intent                            |
+      | backtick fence                    |
+      | tilde fence                       |
+      | longer closing fence              |
+      | shorter fence inside a longer one |
+      | indented fence                    |
+      | tilde inside a backtick fence     |
+      | a comment that spans lines        |
+
   Scenario Outline: an intent that lacks what the form requires is refused by name
     When the host reads the intent "<intent>"
     Then the intent is refused with "<refusal>"
@@ -94,3 +108,7 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | Problem twice          | INTENT_SECTION_DUPLICATE: Problem            |
       | Problem again at the end | INTENT_SECTION_ORDER: Problem              |
       | parts out of order     | INTENT_SECTION_ORDER: Problem                |
+      | a fence left open      | INTENT_SECTION_MISSING: Proposed outcome     |
+      | a comment left open    | INTENT_SECTION_MISSING: Proposed outcome     |
+      | a fence with backticks in its info string | INTENT_SECTION_UNKNOWN    |
+      | a fence indented by four spaces | INTENT_SECTION_UNKNOWN              |

@@ -27,7 +27,9 @@ type Review = NonNullable<Draft['independent_reviews']>['define'];
 /**
  * Le Plan que la décision approuve, s'il a été revu par deux acteurs indépendants ; lève `ADMIT_REVIEWED_PLAN_REQUIRED`
  * pour une proposition sans revue, `ADMIT_PLAN_SECTION_REQUIRED` pour un Plan auquel manque une partie que la forme du
- * Plan exige (journal, §191), `ADMIT_NOT_APPROVED` pour une décision illisible, autre ou malformée.
+ * Plan exige (journal, §191), `ADMIT_PLAN_DOCUMENT_CHANGED` pour une décision du même manifeste dont le document
+ * approuvé n'est plus celui que la forme du Plan rend aujourd'hui (journal, §191), `ADMIT_NOT_APPROVED` pour une
+ * décision illisible, autre ou malformée.
  */
 export function approvedReviewedPlan(
   draft: Draft,
@@ -39,13 +41,17 @@ export function approvedReviewedPlan(
   if (missingPlanSection(draft, form) !== undefined) throw new Error('ADMIT_PLAN_SECTION_REQUIRED');
   // `preparePlan` sets the reviews and this digest from the same reviewed receipt: one is never without the other.
   const reviewed = manifest.source_sha256.reviewed_plan as string;
-  let approval: PlanApprovalReceipt | undefined;
+  let verdict: ReturnType<typeof verifiedPlanApproval> | undefined;
   try {
-    approval = verifiedPlanApproval(draft, JSON.parse(readDecision()), form);
+    verdict = verifiedPlanApproval(draft, JSON.parse(readDecision()), form);
   } catch {
     // Absente, pas du JSON, ou pas une décision d'approbation.
   }
-  if (!approval) throw new Error('ADMIT_NOT_APPROVED');
+  if (!verdict || 'refused' in verdict)
+    throw new Error(
+      verdict?.refused === 'document_changed' ? 'ADMIT_PLAN_DOCUMENT_CHANGED' : 'ADMIT_NOT_APPROVED',
+    );
+  const approval = verdict.approved;
   const define = manifest.source_sha256.define;
   return {
     manifest: {

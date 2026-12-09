@@ -247,14 +247,60 @@ const part = (title: string, text = PARTS[title]!) => ['', `## ${title} `, '', `
 const all = Object.keys(PARTS);
 const required = all.slice(0, 4);
 
+/** A Problem that quotes a fenced code block; the host keeps it as written, `## ` and comment delimiters included. */
+const FENCED: Record<string, string> = {
+  'backtick fence': 'It reads:\n\n```markdown\n## Risks\n<!-- not guidance -->\n```\n\nAnd stops.',
+  'tilde fence': 'It reads:\n\n~~~\n## Risks\n~~~',
+  'longer closing fence': '```\n## Risks\n`````\nAfter the block.',
+  'shorter fence inside a longer one': '````\n```\n## Risks\n```\n````',
+  'indented fence': 'Quoted:\n   ```\n## Risks\n   ```',
+  'tilde inside a backtick fence': '```\n~~~\n## Risks\n```',
+};
+
 /** Each case is the complete intent with one change. */
 function intentText(variant: string): string {
   const header = [...HEADER];
   let titles = all;
   const extra: string[] = [];
+  if (FENCED[variant] !== undefined)
+    return [...header, ...part('Problem', FENCED[variant]), ...all.slice(1).flatMap((t) => part(t))].join(
+      '\n',
+    );
   switch (variant) {
     case 'complete':
       break;
+    case 'a fence left open':
+      // Everything after an open fence is its text: the parts below it are not parts.
+      return [...header, ...part('Problem', '```\nquoted'), ...all.slice(1).flatMap((t) => part(t))].join(
+        '\n',
+      );
+    case 'a fence with backticks in its info string':
+      // Not a fence in CommonMark: the `## ` line below it is a part, an unknown one.
+      return [
+        ...header,
+        ...part('Problem', '```a`b\n## Risks\n```'),
+        ...all.slice(1).flatMap((t) => part(t)),
+      ].join('\n');
+    case 'a fence indented by four spaces':
+      // Indented code, not a fence: the `## ` line below it is a part, an unknown one.
+      return [
+        ...header,
+        ...part('Problem', '    ```\n## Risks\n    ```'),
+        ...all.slice(1).flatMap((t) => part(t)),
+      ].join('\n');
+    case 'a comment left open':
+      // A comment that never closes runs to the end of the document, as in CommonMark: the parts below it are hidden.
+      return [
+        ...header,
+        ...part('Problem', 'Customers phone <!-- unfinished'),
+        ...all.slice(1).flatMap((t) => part(t)),
+      ].join('\n');
+    case 'a comment that spans lines':
+      return [
+        ...header,
+        ...part('Problem', 'Customers phone <!-- a note\n## Risks\nover lines --> to ask.'),
+        ...all.slice(1).flatMap((t) => part(t)),
+      ].join('\n');
     case 'required parts only':
       titles = required;
       break;
@@ -323,6 +369,24 @@ Then('the intent is accepted with the canonical text {string}', function (varian
       'Author: J. Ortiz',
       'Status: draft',
       ...titles.flatMap((title) => ['', `## ${title}`, '', PARTS[title]!]),
+    ].join('\n'),
+  );
+});
+
+Then('the intent is accepted with its Problem {string} kept as written', function (variant: string) {
+  const problem =
+    variant === 'a comment that spans lines'
+      ? 'Customers phone  to ask.'
+      : (FENCED[variant] ?? assert.fail(variant));
+  assert.equal(state(this).error, undefined);
+  assert.equal(
+    state(this).canonical,
+    [
+      '# Intent: Claim status self-service',
+      '',
+      'Author: J. Ortiz',
+      'Status: draft',
+      ...all.flatMap((title) => ['', `## ${title}`, '', title === 'Problem' ? problem : PARTS[title]!]),
     ].join('\n'),
   );
 });

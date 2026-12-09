@@ -5,7 +5,7 @@ import { insideCheckout, parseStepPolicy } from '@architect-os/sandbox';
 import { checkPrivateDirectory } from '@architect-os/sandbox/state-journal';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
-import { loadIntentForm, readIntentFile } from './infrastructure/forms.js';
+import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
 import { canonicalIntent, parseIntent } from './application/intent.js';
 
 interface RequestProcess {
@@ -95,8 +95,8 @@ export function runFeatureRequest(
     let text: string;
     try {
       text = readIntentFile(intent);
-    } catch {
-      return fail('INTENT_FILE_REFUSED');
+    } catch (error) {
+      return fail(error instanceof IntentFileRefusal ? error.message : 'INTENT_FILE_REFUSED');
     }
     try {
       described = { feature_description: canonicalIntent(form, parseIntent(form, text)) };

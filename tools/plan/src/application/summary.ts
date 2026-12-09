@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { planApprovalReceiptSchema, type PlanForm, type PlanSectionKey } from '@architect-os/contracts';
+import {
+  planApprovalReceiptSchema,
+  type PlanApprovalReceipt,
+  type PlanForm,
+  type PlanSectionKey,
+} from '@architect-os/contracts';
 import type { preparePlan } from './prepare.js';
 
 type PreparedPlan = ReturnType<typeof preparePlan>;
@@ -143,10 +148,20 @@ export function recordPlanApproval(prepared: PreparedPlan, displayed: string) {
   } as const;
 }
 
-export function verifiedPlanApproval(prepared: PreparedPlan, raw: unknown, form: PlanForm) {
+/**
+ * The decision, when it approves this execution manifest and, for a version 2 decision, the document rendered now.
+ * `document_changed`: the manifest is the one approved, the document is not. The sources of the Plan are bound by the
+ * manifest, so what moved is the rendering: the Plan form of the launcher (a part renamed or moved in `tools/plan/plan-form.json`), the renderer of the launcher, or an edited decision. The operator approves the
+ * document shown again (journal, §191). Throws when `raw` is no decision.
+ */
+export function verifiedPlanApproval(
+  prepared: PreparedPlan,
+  raw: unknown,
+  form: PlanForm,
+): { readonly approved: PlanApprovalReceipt } | { readonly refused: 'not_approved' | 'document_changed' } {
   const decision = planApprovalReceiptSchema().parse(raw);
-  if (decision.approval_sha256 !== prepared.approval_sha256) return undefined;
+  if (decision.approval_sha256 !== prepared.approval_sha256) return { refused: 'not_approved' };
   if (decision.version === 2 && decision.document_sha256 !== sha256(renderPlanSummary(prepared, form)))
-    return undefined;
-  return decision;
+    return { refused: 'document_changed' };
+  return { approved: decision };
 }

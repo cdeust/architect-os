@@ -127,7 +127,35 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       descriptor.intent = join(root, 'linked.md');
       break;
     case 'intent directory':
-      descriptor.intent = root;
+      // A directory inside the private one: the parent of the named path is private, the path is no file.
+      mkdirSync(join(root, 'drafts'), { mode: 0o700 });
+      descriptor.intent = join(root, 'drafts');
+      break;
+    case 'intent in a public directory':
+    case 'intent in a group-readable directory':
+    case 'intent in a directory others can enter':
+    case 'intent inside a checkout': {
+      // The intent alone moves to its own directory; the request and the policy stay in the private one.
+      const drafts = join(root, 'drafts');
+      mkdirSync(drafts, { mode: 0o700 });
+      const modes: Record<string, number> = {
+        'intent in a public directory': 0o755,
+        'intent in a group-readable directory': 0o750,
+        'intent in a directory others can enter': 0o701,
+        'intent inside a checkout': 0o700,
+      };
+      chmodSync(drafts, modes[variant]!);
+      if (variant === 'intent inside a checkout') mkdirSync(join(drafts, '.git'));
+      writeFileSync(join(drafts, 'intent.md'), INTENT);
+      descriptor.intent = join(drafts, 'intent.md');
+      break;
+    }
+    case 'intent in a missing directory':
+      descriptor.intent = join(root, 'absent', 'intent.md');
+      break;
+    case 'intent in a linked directory':
+      symlinkSync(root, join(root, 'drafts'));
+      descriptor.intent = join(root, 'drafts', 'intent.md');
       break;
     case 'intent at the size limit':
     case 'intent over the size limit': {

@@ -122,14 +122,19 @@ Feature: Human-readable Plan summary and interactive approval
   Scenario Outline: processing an approval refuses evidence drift
     Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
     When I approve and then change the "<field>"
-    Then materialize and admission refuse the changed approval and write nothing
+    Then materialize refuses with "<plan>", admission with "<admit>", and nothing is written
 
     Examples:
-      | field             |
-      | document digest   |
-      | manifest digest   |
-      | missing digest    |
-      | input             |
+      | field             | plan                  | admit                       |
+      | document digest   | PLAN_DOCUMENT_CHANGED | ADMIT_PLAN_DOCUMENT_CHANGED |
+      | manifest digest   | PLAN_NOT_APPROVED     | ADMIT_NOT_APPROVED          |
+      | missing digest    | PLAN_NOT_APPROVED     | ADMIT_NOT_APPROVED          |
+      | input             | PLAN_NOT_APPROVED     | ADMIT_NOT_APPROVED          |
+
+  Scenario: a decision approved under one Plan form names the change when the launcher's form renames a part
+    Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
+    When I approve and then change the "Plan form"
+    Then materialize refuses with "PLAN_DOCUMENT_CHANGED", admission with "ADMIT_PLAN_DOCUMENT_CHANGED", and nothing is written
 
   Scenario Outline: Plan approval fails closed if the terminal cannot ask the operator
     Given a minimal delivery Plan fixture

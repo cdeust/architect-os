@@ -58,6 +58,12 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | null descriptor               | FEATURE_REQUEST_INVALID         |
       | linked intent                 | INTENT_FILE_REFUSED             |
       | intent directory              | INTENT_FILE_REFUSED             |
+      | intent in a public directory  | INTENT_DIRECTORY_NOT_PRIVATE    |
+      | intent in a group-readable directory | INTENT_DIRECTORY_NOT_PRIVATE |
+      | intent in a directory others can enter | INTENT_DIRECTORY_NOT_PRIVATE |
+      | intent in a linked directory  | INTENT_DIRECTORY_NOT_PRIVATE    |
+      | intent inside a checkout      | INTENT_INSIDE_CHECKOUT          |
+      | intent in a missing directory | INTENT_FILE_REFUSED             |
       | intent over the size limit    | INTENT_FILE_REFUSED             |
       | intent in ill-formed UTF-8    | INTENT_FILE_REFUSED             |
       | intent with an unreadable form | INTENT_FORM_INVALID            |

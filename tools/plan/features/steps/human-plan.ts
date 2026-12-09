@@ -42,6 +42,8 @@ interface HumanPlanFixture {
   linkedParentTarget?: string;
   visibleChange?: string;
   approvalSha256?: string;
+  /** The Plan form materialize and admission read after the approval, when the change is to the form. */
+  laterForm?: () => PlanForm;
   firstResult?: CommandResult;
   result?: CommandResult;
   decodedLine?: string | null;
@@ -644,6 +646,8 @@ When('I approve and then change the {string}', async function (this: World, fiel
   if (field === 'document digest') decision.document_sha256 = sha256('not the displayed Markdown');
   else if (field === 'manifest digest') decision.approval_sha256 = sha256('not the execution manifest');
   else if (field === 'missing digest') delete decision.document_sha256;
+  // The decision and the sources stay as approved; only the launcher's Plan form renames its parts.
+  else if (field === 'Plan form') item.laterForm = planFormVariant('reverses and renames its parts');
   else if (field === 'input') {
     const policy = JSON.parse(readFileSync(item.policy, 'utf8'));
     policy.step.build.limitSeconds = 900;
@@ -652,42 +656,48 @@ When('I approve and then change the {string}', async function (this: World, fiel
   writeJson(item.decision, decision);
 });
 
-Then('materialize and admission refuse the changed approval and write nothing', async function (this: World) {
-  const item = getFixture(this);
-  const rejected = await invokePlan([
-    'materialize',
-    item.define,
-    item.proposal,
-    item.policy,
-    item.decision,
-    item.folder,
-  ]);
-  assert.deepEqual(rejected, { code: 2, out: '', err: 'architect-os plan: PLAN_NOT_APPROVED\n' });
-  assert.equal(existsSync(item.folder), false);
-  let stderr = '';
-  const code = runAdmit({
-    argv: [
-      process.execPath,
-      'admit',
-      'proof',
-      item.define,
-      item.proposal,
-      item.policy,
-      item.decision,
-      item.folder,
-      item.root,
-      'target.json',
-    ],
-    stdout: { write: assert.fail },
-    stderr: {
-      write: (text) => {
-        stderr += text;
+Then(
+  'materialize refuses with {string}, admission with {string}, and nothing is written',
+  async function (this: World, planError: string, admitError: string) {
+    const item = getFixture(this);
+    const rejected = await invokePlan(
+      ['materialize', item.define, item.proposal, item.policy, item.decision, item.folder],
+      undefined,
+      undefined,
+      undefined,
+      item.laterForm,
+    );
+    assert.deepEqual(rejected, { code: 2, out: '', err: `architect-os plan: ${planError}\n` });
+    assert.equal(existsSync(item.folder), false);
+    let stderr = '';
+    const code = runAdmit(
+      {
+        argv: [
+          process.execPath,
+          'admit',
+          'proof',
+          item.define,
+          item.proposal,
+          item.policy,
+          item.decision,
+          item.folder,
+          item.root,
+          'target.json',
+        ],
+        stdout: { write: assert.fail },
+        stderr: {
+          write: (text) => {
+            stderr += text;
+          },
+        },
       },
-    },
-  });
-  assert.equal(code, 2);
-  assert.equal(stderr, 'architect-os admit: ADMIT_NOT_APPROVED\n');
-});
+      undefined,
+      item.laterForm,
+    );
+    assert.equal(code, 2);
+    assert.equal(stderr, `architect-os admit: ${admitError}\n`);
+  },
+);
 
 When('I attempt operator approval with {string}', async function (this: World, source: string) {
   const item = getFixture(this);

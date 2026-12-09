@@ -112,12 +112,14 @@ export async function runPlan(proc: PlanProcess, readForm: () => PlanForm = load
   }
 
   const [decisionPath, folder] = extra;
+  let verdict: ReturnType<typeof verifiedPlanApproval>;
   try {
-    if (!verifiedPlanApproval(draft, JSON.parse(readText(decisionPath!)), form))
-      return refuse('PLAN_NOT_APPROVED');
+    verdict = verifiedPlanApproval(draft, JSON.parse(readText(decisionPath!)), form);
   } catch {
     return refuse('PLAN_NOT_APPROVED');
   }
+  if ('refused' in verdict)
+    return refuse(verdict.refused === 'document_changed' ? 'PLAN_DOCUMENT_CHANGED' : 'PLAN_NOT_APPROVED');
   // A reviewed Plan is materialized like any other: the folder starts nothing until `npm run admit` has verified its
   // specimens and issued the receipt Step requires (journal, §125).
   try {
