@@ -1,11 +1,11 @@
-import { lstatSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { unlinkSync, writeFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
-import { insideCheckout, parseStepPolicy } from '@architect-os/sandbox';
-import { checkPrivateDirectory } from '@architect-os/sandbox/state-journal';
+import { parseStepPolicy } from '@architect-os/sandbox';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
+import { OutputRefusal, requirePrivateOutputs } from './infrastructure/private-output.js';
 import { canonicalIntent, parseIntent } from './application/intent.js';
 
 interface RequestProcess {
@@ -16,21 +16,10 @@ interface RequestProcess {
 
 const serialize = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-class OutputRefusal extends Error {}
-
 // The caller chooses two new files in one existing private host directory, never in the target checkout.
 // Exclusive writes refuse an occupied path. If the second publication fails, remove only the first created here.
 function publish(requestPath: string, policyPath: string, request: unknown, policy: unknown): void {
-  const parent = dirname(requestPath);
-  if (!isAbsolute(requestPath) || !isAbsolute(policyPath)) {
-    throw new OutputRefusal('FEATURE_OUTPUT_ABSOLUTE_REQUIRED');
-  }
-  if (resolve(requestPath) !== requestPath || resolve(policyPath) !== policyPath) {
-    throw new OutputRefusal('FEATURE_OUTPUT_CANONICAL_REQUIRED');
-  }
-  if (parent !== dirname(policyPath)) throw new OutputRefusal('FEATURE_OUTPUT_PARENT_MISMATCH');
-  checkPrivateDirectory(parent, lstatSync(parent, { bigint: true }).dev);
-  if (insideCheckout(parent)) throw new OutputRefusal('FEATURE_OUTPUT_INSIDE_CHECKOUT');
+  requirePrivateOutputs('FEATURE_OUTPUT', [requestPath, policyPath]);
   const options = { mode: 0o600, flag: 'wx' } as const;
   writeFileSync(requestPath, serialize(request), options);
   try {
