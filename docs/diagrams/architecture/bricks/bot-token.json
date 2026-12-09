@@ -1,0 +1,12 @@
+{
+  "anchor": "review-merge",
+  "slot": 7,
+  "title": "The bot's token out of the secrets",
+  "status": "next",
+  "text": "claude.yml still names CLAUDE_CODE_OAUTH_TOKEN, a repository secret; a second federation rule would remove it.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
+  "roadmap": ["The subscription token out of the repository secrets"]
+}

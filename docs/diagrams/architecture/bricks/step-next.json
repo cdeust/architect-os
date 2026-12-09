@@ -1,0 +1,15 @@
+{
+  "anchor": "reflect",
+  "slot": 0,
+  "title": "A refused Step goes back by itself",
+  "status": "ready",
+  "text": "step:next writes the next brief from what the host kept, two relaunches at most; admit next issues its receipt.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
+  "evidence": [
+    "packages/sandbox/features/step-next.feature",
+    "packages/sandbox/features/step-admission-next.feature"
+  ]
+}

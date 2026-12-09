@@ -1,0 +1,12 @@
+{
+  "anchor": "gate-deliver",
+  "slot": 3,
+  "title": "Deploy and roll back",
+  "status": "n/a",
+  "text": "architect-os deploys nothing and rolls nothing back.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 45"
+  },
+  "reason": "nothing is deployed; the platform is not in service."
+}

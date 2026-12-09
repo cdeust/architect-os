@@ -1,0 +1,12 @@
+{
+  "anchor": "approve-admit",
+  "slot": 3,
+  "title": "The approval, written by the issuer alone",
+  "status": "gap",
+  "text": "The authority's place judged by its identity, never by a path string (draft pull request #215).",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
+  "gap": ["R6-a"]
+}

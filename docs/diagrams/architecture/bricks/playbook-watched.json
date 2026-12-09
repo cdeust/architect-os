@@ -1,0 +1,12 @@
+{
+  "anchor": "reflect",
+  "slot": 7,
+  "title": "The playbook in the watch register",
+  "status": "gap",
+  "text": "The PDF and its fingerprint, the federation pages and the restore list of the pinned review action.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
+  "gap": ["C-10"]
+}

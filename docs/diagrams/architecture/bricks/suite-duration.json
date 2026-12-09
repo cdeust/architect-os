@@ -1,0 +1,12 @@
+{
+  "anchor": "gate-deliver",
+  "slot": 11,
+  "title": "The duration of the suite",
+  "status": "next",
+  "text": "Where the time of the suite goes, under the replay bound the gate already guards.",
+  "practice": {
+    "name": "Feedback loop",
+    "pages": "p. 31-33"
+  },
+  "roadmap": ["The duration of the suite"]
+}
