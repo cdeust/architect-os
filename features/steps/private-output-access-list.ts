@@ -49,7 +49,7 @@ Then('the check of the private output refuses it as opening the directory to ano
   // On an ancestor, outside macOS, the refusal is the mode's, which the mask of the entry has opened to the group.
   const refusal =
     process.platform !== 'darwin' && place === 'ancestor'
-      ? /unsafe ancestor of a private output/
+      ? /unsafe ancestor of a private output: \S+ \(owner \d+, mode 7[0-7][0-7]\)/
       : /an access list lets another account into a private output/;
   assert.throws(() => requirePrivateOutputs('OUTPUT', [join(directory, 'specimens.json')]), refusal);
 });

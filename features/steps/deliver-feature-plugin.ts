@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -872,6 +872,14 @@ Then('the admit command ran proof before issuing the receipt', function () {
   assert.equal(lines.length, 2);
   assert.ok(lines[0]!.args.includes('proof'), 'first call must be admit proof');
   assert.ok(!lines[1]!.args.includes('proof'), 'second call must be admit');
+  // No name from the operator: the proof is kept where the adapter made a directory of its own, by its physical
+  // path, and that directory is gone with the call. The same path is what the receipt is issued on.
+  const kept = lines[0]!.args.at(-1)!;
+  assert.equal(basename(kept), 'specimens.json');
+  assert.match(basename(dirname(kept)), /^aos-specimens-/);
+  assert.equal(realpathSync(dirname(dirname(kept))), dirname(dirname(kept)));
+  assert.equal(lines[1]!.args[12], kept);
+  assert.equal(existsSync(dirname(kept)), false);
 });
 
 Then(
