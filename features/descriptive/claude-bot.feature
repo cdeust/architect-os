@@ -60,6 +60,21 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
       | an empty token                |
       | a token padded with a newline |
 
+  # The two rules that allow carry the path of the checkout as it is: a path that could end a rule or widen one starts
+  # no session.
+  Scenario Outline: the model step of the @claude bot refuses a checkout whose path <path>
+    Then the model step of the @claude bot refuses a checkout whose path <path>
+
+    Examples:
+      | path                                     |
+      | holds a comma                            |
+      | holds a star                             |
+      | holds a parenthesis                      |
+      | holds a space                            |
+      | is not absolute                          |
+      | ends with a slash                        |
+      | holds two dots that a real path does not |
+
   # What the session is told never to write is the label the guard refuses, read by the guard's own reader of
   # verdict.json: a second file changes the word the session is told, and a file the guard refuses starts no session.
   Scenario: the session of the @claude bot is told the word the guard refuses before a colon

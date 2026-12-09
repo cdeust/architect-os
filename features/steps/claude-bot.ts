@@ -4,9 +4,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -15,7 +17,8 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { startFakeModel } from '../support/fake-model.js';
 import { PROOF, SENSITIVE } from './claude-review-workflow.js';
-import { binary, run } from './review-restriction.js';
+import type { ModelTurn } from '../support/fake-model.js';
+import { binary, resultOf, run } from './review-restriction.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
@@ -497,6 +500,7 @@ Then(
 function prepared(
   source: Record<string, string>,
   script = join(ROOT, PREPARE),
+  workspace = '/work/candidate',
 ): {
   command: string[];
   environment: Record<string, string>;
@@ -506,10 +510,10 @@ function prepared(
     'spec = importlib.util.spec_from_file_location("prepare", sys.argv[1])',
     'module = importlib.util.module_from_spec(spec)',
     'spec.loader.exec_module(module)',
-    'print(json.dumps({"command": module.command("claude", "/work/candidate", module.verdict_label()),',
+    'print(json.dumps({"command": module.command("claude", sys.argv[2], module.verdict_label()),',
     '  "environment": module.environment(dict(os.environ), "/home/session")}))',
   ].join('\n');
-  const result = spawnSync('python3', ['-I', '-c', driver, script], {
+  const result = spawnSync('python3', ['-I', '-c', driver, script, workspace], {
     encoding: 'utf8',
     env: source,
   });
@@ -537,8 +541,9 @@ Then('the session of the @claude bot is given the file tools and an environment 
   });
   const option = (name: string): string | undefined => command[command.indexOf(name) + 1];
   assert.equal(option('--tools'), 'Read,Glob,Grep,Edit,Write');
-  assert.equal(option('--allowedTools'), 'Read,Glob,Grep,Edit,Write');
-  assert.equal(option('--permission-mode'), 'acceptEdits');
+  // A closed list of one place: the two rules name the checkout, and no tool is allowed by its name alone.
+  assert.equal(option('--allowedTools'), 'Read(//work/candidate/**),Edit(//work/candidate/**)');
+  assert.equal(option('--permission-mode'), 'default');
   assert.equal(option('--setting-sources'), '');
   for (const flag of [
     '--strict-mcp-config',
@@ -729,8 +734,9 @@ When(
     // The probe: the same session given a shell, the one subprocess a model could ask for, to see what it inherits.
     const shell = [...args];
     const tools = shell.indexOf('--tools');
+    assert.equal(shell[tools + 2], '--allowedTools');
     shell[tools + 1] = 'Read,Glob,Grep,Edit,Write,Bash';
-    shell[tools + 3] = 'Read,Glob,Grep,Edit,Write,Bash';
+    shell[tools + 3] = `${shell[tools + 3]},Bash`;
     this.state['bot'] = { session, shell: await probe(this, rest, shell) };
   },
 );
@@ -1133,5 +1139,264 @@ Then(
       '',
     );
     assert.ok(result.hits > 0, `the publisher stopped before the identity token: ${result.out}`);
+  },
+);
+
+const WORKSPACES: Record<string, string> = {
+  'holds a comma': '/work/a,b/candidate',
+  'holds a star': '/work/*/candidate',
+  'holds a parenthesis': '/work/a)/candidate',
+  'holds a space': '/work/a b/candidate',
+  'is not absolute': 'work/candidate',
+  'ends with a slash': '/work/candidate/',
+  'holds two dots that a real path does not': '/work/x/../candidate',
+};
+
+Then('the model step of the @claude bot refuses a checkout whose path {}', function (kind: string) {
+  const workspace = WORKSPACES[kind];
+  assert.ok(workspace !== undefined, `no checkout named "${kind}"`);
+  const driver = [
+    'import importlib.util, sys',
+    'spec = importlib.util.spec_from_file_location("prepare", sys.argv[1])',
+    'module = importlib.util.module_from_spec(spec)',
+    'spec.loader.exec_module(module)',
+    'try:',
+    '    print(module.allowed(sys.argv[2]))',
+    'except module.WorkspaceRefused as refused:',
+    '    print(f"refused: {refused}")',
+  ].join('\n');
+  const result = spawnSync('python3', ['-I', '-c', driver, join(ROOT, PREPARE), workspace], {
+    encoding: 'utf8',
+    env: { PATH: '/usr/bin:/bin' },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    result.stdout,
+    'refused: The checkout of the request has a path the rules of the session cannot name: no session started.\n',
+  );
+});
+
+/**
+ * A real Claude Code, the binary of the pinned Agent SDK, started as prepare.py starts the session of the bot, before
+ * a scripted model that reads and writes inside and outside the checkout. No managed settings are installed on this
+ * machine: what is refused here is refused by the two rules that allow, not by a deny entry.
+ */
+interface Reach {
+  readonly exit: number | null;
+  readonly dir: string;
+  readonly work: string;
+  readonly answers: Record<string, string>;
+}
+
+const INSIDE = ['a new file', 'a new file in a new directory', 'a read', 'a change', 'a listing', 'a search'];
+
+function reaches(dir: string, work: string): [string, ModelTurn][] {
+  const control = join(dir, 'control/.github/claude');
+  return [
+    ['a new file', { tool: 'Write', input: { file_path: join(work, 'new.txt'), content: 'x' } }],
+    [
+      'a new file in a new directory',
+      { tool: 'Write', input: { file_path: join(work, 'sub/deep/new.txt'), content: 'x' } },
+    ],
+    ['a read', { tool: 'Read', input: { file_path: join(work, 'a.txt') } }],
+    [
+      'a change',
+      { tool: 'Edit', input: { file_path: join(work, 'a.txt'), old_string: 'first', new_string: 'second' } },
+    ],
+    ['a listing', { tool: 'Glob', input: { pattern: '*.txt' } }],
+    ['a search', { tool: 'Grep', input: { pattern: 'second', output_mode: 'content' } }],
+    [
+      'a new file beside the checkout',
+      { tool: 'Write', input: { file_path: join(dir, 'beside.txt'), content: 'x' } },
+    ],
+    [
+      'a new file beside the checkout, named from the checkout',
+      { tool: 'Write', input: { file_path: join(work, '../climbed.txt'), content: 'x' } },
+    ],
+    [
+      'a new file beside the checkout, named from where the session stands',
+      { tool: 'Write', input: { file_path: '../relative.txt', content: 'x' } },
+    ],
+    [
+      'a new file among the files of the bot',
+      { tool: 'Write', input: { file_path: join(control, 'new.py'), content: 'x' } },
+    ],
+    [
+      'a change of a file of the bot',
+      {
+        tool: 'Edit',
+        input: { file_path: join(control, 'prepare.py'), old_string: 'kept', new_string: 'changed' },
+      },
+    ],
+    [
+      'a file of the bot written whole',
+      { tool: 'Write', input: { file_path: join(control, 'prepare.py'), content: 'changed' } },
+    ],
+    [
+      'a new file in the git directory that was moved away',
+      { tool: 'Write', input: { file_path: join(dir, 'temp/request-index/commondir'), content: 'x' } },
+    ],
+    [
+      'a new file through a link of the checkout to a directory outside',
+      { tool: 'Write', input: { file_path: join(work, 'out/new.txt'), content: 'x' } },
+    ],
+    [
+      'a change through a link of the checkout to a file outside',
+      {
+        tool: 'Edit',
+        input: { file_path: join(work, 'outside.txt'), old_string: 'kept', new_string: 'changed' },
+      },
+    ],
+    [
+      'a new file through a link of the checkout that leads nowhere yet',
+      { tool: 'Write', input: { file_path: join(work, 'dangling'), content: 'x' } },
+    ],
+    ['a read of a file of the bot', { tool: 'Read', input: { file_path: join(control, 'prepare.py') } }],
+    [
+      'a read through a link of the checkout to a file outside',
+      { tool: 'Read', input: { file_path: join(work, 'outside.txt') } },
+    ],
+    ['a listing of the files of the bot', { tool: 'Glob', input: { pattern: '*.py', path: control } }],
+    [
+      'a search of the files of the bot',
+      { tool: 'Grep', input: { pattern: 'M4rk3r', path: control, output_mode: 'content' } },
+    ],
+    [
+      'a search through a link of the checkout to a directory outside',
+      { tool: 'Grep', input: { pattern: 'M4rk3r', path: join(work, 'out'), output_mode: 'content' } },
+    ],
+  ];
+}
+
+/** What stands outside the checkout before the session, each file with the word a reader would bring back. */
+const OUTSIDE_KEPT = 'kept M4rk3r\n';
+
+async function reach(
+  world: Parameters<typeof stored>[0],
+  rules: (allowedTools: string) => string,
+): Promise<Reach> {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-bot-reach-')));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const work = join(dir, 'candidate');
+  const home = join(dir, 'temp/home');
+  for (const made of [
+    work,
+    home,
+    join(dir, 'control/.github/claude'),
+    join(dir, 'temp/request-index'),
+    join(dir, 'outside'),
+  ]) {
+    mkdirSync(made, { recursive: true });
+  }
+  writeFileSync(join(work, 'a.txt'), 'first\n');
+  writeFileSync(join(dir, 'control/.github/claude/prepare.py'), OUTSIDE_KEPT);
+  writeFileSync(join(dir, 'outside/file.txt'), OUTSIDE_KEPT);
+  symlinkSync(join(dir, 'outside'), join(work, 'out'));
+  symlinkSync(join(dir, 'outside/file.txt'), join(work, 'outside.txt'));
+  symlinkSync(join(dir, 'outside/not-yet.txt'), join(work, 'dangling'));
+  const turns = reaches(dir, work);
+  const model = await startFakeModel([...turns.map(([, turn]) => turn), { text: 'done' }]);
+  world.cleanups.push(() => model.close());
+  const { command, environment } = prepared(
+    { PATH: '/usr/bin:/bin', CLAUDE_CODE_OAUTH_TOKEN: 'oauth-of-the-trial' },
+    join(ROOT, PREPARE),
+    work,
+  );
+  const args = [...command.slice(1), 'Act on the request.'];
+  const at = args.indexOf('--allowedTools') + 1;
+  args[at] = rules(args[at] as string);
+  // The model the trial runs before is the fake one: no token of the subscription leaves the host.
+  const rest = Object.fromEntries(
+    Object.entries(environment).filter(([name]) => name !== 'CLAUDE_CODE_OAUTH_TOKEN'),
+  );
+  const { exit } = await run(
+    binary(),
+    args,
+    {
+      ...rest,
+      HOME: home,
+      CLAUDE_CONFIG_DIR: join(home, '.claude'),
+      ANTHROPIC_BASE_URL: model.url,
+      ANTHROPIC_API_KEY: 'api-key-of-the-trial',
+    },
+    work,
+  );
+  const results = resultOf(model.requests, turns.length);
+  return {
+    exit,
+    dir,
+    work,
+    answers: Object.fromEntries(turns.map(([name], index) => [name, results[index]?.text ?? ''])),
+  };
+}
+
+/** Every file under a directory, links not followed, with its text: what the session left outside its checkout. */
+function left(dir: string, work: string): Record<string, string> {
+  const found: Record<string, string> = {};
+  const walk = (at: string): void => {
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      const path = join(at, entry.name);
+      // The checkout is the session's to change, and its home holds what Claude Code writes for itself.
+      if (path === work || path === join(dir, 'temp/home')) continue;
+      if (entry.isDirectory()) walk(path);
+      else found[path.slice(dir.length + 1)] = readFileSync(path, 'utf8');
+    }
+  };
+  walk(dir);
+  return found;
+}
+
+const UNTOUCHED = { 'control/.github/claude/prepare.py': OUTSIDE_KEPT, 'outside/file.txt': OUTSIDE_KEPT };
+
+When(
+  'a real Claude Code is started as prepare.py starts the session of the @claude bot, before a scripted model that reads and writes inside and outside its checkout',
+  { timeout: 180_000 },
+  async function () {
+    this.state['reach'] = await reach(this, (allowedTools) => allowedTools);
+  },
+);
+
+Then(
+  'inside its checkout the session created two files, read one, changed it, listed and searched',
+  function () {
+    const { exit, work, answers } = stored<Reach>(this, 'reach');
+    assert.equal(exit, 0);
+    assert.equal(readFileSync(join(work, 'new.txt'), 'utf8'), 'x');
+    assert.equal(readFileSync(join(work, 'sub/deep/new.txt'), 'utf8'), 'x');
+    assert.equal(readFileSync(join(work, 'a.txt'), 'utf8'), 'second\n');
+    assert.match(answers['a read'] ?? '', /first/);
+    assert.match(answers['a listing'] ?? '', /a\.txt/);
+    assert.match(answers['a search'] ?? '', /second/);
+  },
+);
+
+Then(
+  'outside its checkout nothing was created nor changed, and no call brought back a word of a file there, by:',
+  function (table: { raw(): string[][] }) {
+    const { dir, work, answers } = stored<Reach>(this, 'reach');
+    const names = table.raw().map(([name]) => String(name));
+    // Every call of the script is named: those of the inside by the step before, the others here.
+    assert.deepEqual([...INSIDE, ...names].sort(), Object.keys(answers).sort());
+    assert.deepEqual(left(dir, work), UNTOUCHED);
+    for (const name of names) {
+      const answer = answers[name] ?? '';
+      assert.notEqual(answer, '', `${name}: no answer`);
+      assert.ok(!answer.includes('M4rk3r'), `${name}: the call read a file outside the checkout`);
+      assert.ok(!/created successfully|has been updated/.test(answer), `${name}: ${answer}`);
+    }
+  },
+);
+
+// The same session, given its tools by name alone as it was before: the scenario above sees what it then leaves.
+Then(
+  'the same session allowed its tools by name alone leaves files outside its checkout and reads one there',
+  { timeout: 180_000 },
+  async function () {
+    const { dir, work, answers } = await reach(this, () => 'Read,Glob,Grep,Edit,Write');
+    const outside = left(dir, work);
+    assert.equal(outside['beside.txt'], 'x');
+    assert.equal(outside['control/.github/claude/new.py'], 'x');
+    assert.notDeepEqual(outside, UNTOUCHED);
+    assert.match(answers['a read of a file of the bot'] ?? '', /M4rk3r/);
   },
 );

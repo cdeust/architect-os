@@ -3,7 +3,8 @@
 
 Run by the job `prepare` of .github/workflows/claude.yml, which has a read-only token and no identity token: the job
 that can write (`publish`) runs no model, and this one cannot write (journal §192, after Spec's claude.yml). The
-session gets the file tools on the checkout of the request (`candidate`, whose .git was moved away before), no shell,
+session gets the file tools on the checkout of the request (`candidate`, whose .git was moved away before) and on
+nothing else: the two rules that allow a tool name that checkout and no other place (`allowed`). It gets no shell,
 no web, no MCP server, no setting, hook, skill or command of the checkout, and an environment written here whole:
 neither the job's token, nor the identity token of the run, nor any other variable of the runner reaches it, so no
 subprocess of the session can see them, scrub or not (features/descriptive/claude-bot.feature). Its reply goes to
@@ -19,6 +20,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -31,6 +33,9 @@ MODEL = "claude-sonnet-5-5"
 # The tools the session is given, and the only ones: --tools removes every other built-in tool from what the model is
 # offered (claude --help of 2.1.326, "--tools <tools...>  Built-in tools to make available").
 TOOLS = "Read,Glob,Grep,Edit,Write"
+# A checkout whose path the two rules of `allowed` can carry as it is: no comma or parenthesis that would end a rule,
+# no `*`, `?` or bracket that would widen one.
+WORKSPACE = re.compile(r"(/[A-Za-z0-9._-]+)+")
 # The managed settings the workflow installed in /etc/claude-code (.github/claude/managed-settings.json) still apply;
 # no source of the checkout is read: --setting-sources "" (a project .claude/settings.json of a pull request could
 # allow a shell or name an apiKeyHelper that runs a command).
@@ -62,6 +67,26 @@ def verdict_label() -> str:
         raise VerdictUnread(VERDICT_UNREAD) from unread
 
 
+class WorkspaceRefused(Exception):
+    """The checkout of the request has a path the rules cannot carry: no session is started (a fixed reason)."""
+
+
+WORKSPACE_REFUSED = "The checkout of the request has a path the rules of the session cannot name: no session started."
+
+
+def allowed(workspace: str) -> str:
+    """What the session may do without being asked, a closed list of one place: read and change the files under the
+    checkout of the request. A tool named alone (`Edit`) is allowed on every path of the machine; these two rules name
+    the checkout, and in a session nobody answers, a call that no rule allows is refused. `Read(...)` covers Read, Glob
+    and Grep, `Edit(...)` covers Edit and Write, and a link of the checkout that leads out of it is read and written
+    through neither (code.claude.com/docs/en/permissions, "Read and Edit"; `//` begins an absolute path; played by
+    features/integration/claude-bot-checkout.feature on the pinned binary). The deny rules of the managed settings
+    still apply on top: they are a second barrier, not the list."""
+    if not WORKSPACE.fullmatch(workspace) or workspace != os.path.realpath(workspace):
+        raise WorkspaceRefused(WORKSPACE_REFUSED)
+    return f"Read(/{workspace}/**),Edit(/{workspace}/**)"
+
+
 def command(binary: str, workspace: str, label: str) -> list[str]:
     """The arguments of the session, whole."""
     return [
@@ -72,9 +97,11 @@ def command(binary: str, workspace: str, label: str) -> list[str]:
         "--tools",
         TOOLS,
         "--allowedTools",
-        TOOLS,
+        allowed(workspace),
+        # Never a mode that accepts a call by itself: what is allowed is the two rules above. Under the scrub of
+        # subprocesses the pinned binary forces this mode whatever is asked (journal §192).
         "--permission-mode",
-        "acceptEdits",
+        "default",
         "--strict-mcp-config",
         "--setting-sources",
         "",
@@ -141,14 +168,19 @@ def main() -> int:
         print(f"::error title=Model step of the @claude bot refused::{refused}", file=sys.stderr)
         return 2
     scratch = Path(os.environ["RUNNER_TEMP"])
-    workspace = str(Path(os.environ["GITHUB_WORKSPACE"]) / "candidate")
+    workspace = os.path.realpath(Path(os.environ["GITHUB_WORKSPACE"]) / "candidate")
+    try:
+        arguments = command(str(cli()), workspace, label)
+    except WorkspaceRefused as refused:
+        print(f"::error title=Model step of the @claude bot refused::{refused}", file=sys.stderr)
+        return 2
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     thread = json.loads((scratch / "owner-thread.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(dir=scratch) as home, (scratch / "proposal/answer.md").open(
         "w", encoding="utf-8"
     ) as answer:
         subprocess.run(
-            command(str(cli()), workspace, label),
+            arguments,
             cwd=workspace,
             input=prompt(event, thread),
             text=True,
