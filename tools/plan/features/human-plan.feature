@@ -73,6 +73,22 @@ Feature: Human-readable Plan summary and interactive approval
       | symlink        |
       | linked parent  |
       | absent parent  |
+      | public parent  |
+      | file parent    |
+
+  Scenario Outline: plan approve writes its decision only in a private host directory outside every checkout
+    Given a minimal delivery Plan fixture
+    And the decision output path is "<target>"
+    When I run plan approve with confirmation "approve"
+    Then plan approve asks, refuses with "<error>" and writes no decision file
+
+    Examples:
+      | target              | error                            |
+      | relative path       | PLAN_DECISION_ABSOLUTE_REQUIRED  |
+      | dirty path          | PLAN_DECISION_CANONICAL_REQUIRED |
+      | checkout directory  | PLAN_DECISION_INSIDE_CHECKOUT    |
+      | checkout descendant | PLAN_DECISION_INSIDE_CHECKOUT    |
+      | linked worktree     | PLAN_DECISION_INSIDE_CHECKOUT    |
 
   Scenario Outline: plan approve refuses invalid inputs without prompting or writing
     Given a minimal delivery Plan fixture
