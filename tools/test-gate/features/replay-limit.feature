@@ -1,16 +1,22 @@
-Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, and the gate is red when the number of scenarios carries the projected run past the alarm
-  `replay.limitMs` of gate.json bounds the controls, the discoveries and the runs without a control of the replay. A run
-  of the whole suite takes from 488 s to 895 s on a hosted runner (runs 48219058428 and 48240831062, the same code), so
-  the limit is stated in tools/test-gate/replay-limit.json with the runs it comes from, and the gate projects the
-  duration of a run from the number of scenarios of the suite: red when the projection passes a fraction of the limit.
-  The projection compares counts, never durations: it gives the same answer on any runner. The duration of every run
-  the replay starts is recorded in timings.json for a lane and in replay-runs.json for the local replay, as each ends, for the next measure; nothing that judges reads it.
+Feature: Test gate, rule 7: the bound of a whole-suite replay run follows the scenarios of the suite, under a ceiling the timeout of a replay lot sets, and the gate is red when the projected run passes the alarm of that ceiling
+  A run of the whole suite takes from 488 s to 895 s on a hosted runner (runs 48219058428 and 48240831062, the same
+  code), so tools/test-gate/replay-limit.json states the longest run measured with the runs it comes from, and the gate
+  projects the duration of a run from the number of scenarios of the suite. The bound of a control, of a discovery and
+  of a run without a control is that projection over the ratio of the file, rounded up to the minute: it follows the
+  suite, and stops a run slower than the measured rate. `replay.limitMs` of gate.json is the ceiling of that bound: the
+  greatest under which the worst case of a mutant still holds in the timeout of a replay lot less its reserve
+  (`hardBound` of the file). The gate is red when the projection passes a fraction of the ceiling, not when the suite
+  grows past its measure. The projection compares counts, never durations: it gives the same answer on any runner. The
+  duration of every run the replay starts is recorded in timings.json for a lane and in replay-runs.json for the local
+  replay, as each ends, for the next measure; nothing that judges reads it.
 
   Scenario: the replay limit file committed with the gate loads, repeats the limit of gate.json and names its runs
     Given the committed replay limit file
     Then the replay limit file is accepted
-    And the replay limit file repeats the limit of gate.json: 1140000 ms
+    And the replay limit file repeats the limit of gate.json: 1920000 ms
     And the replay limit file names the runs it was measured on
+    And the replay limit file states the hard bound: a lot of 360 minutes, 30 of reserve, 10 runs and 20000 ms
+    And the lot timeout of the replay limit file is the timeout of the replay job of the hosted lane workflow
 
   Scenario Outline: a replay limit file with <fault> is refused
     Given the committed replay limit file
@@ -29,8 +35,17 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
       | a ratio above one                       | alarmRatio             | 1.5                    |
       | a longest run of zero                   | measured.maxRunMs      | 0                      |
       | a fractional longest run                | measured.maxRunMs      | 1.5                    |
-      | a longest run above the alarm           | measured.maxRunMs      | 912001                 |
+      | a longest run above the alarm           | measured.maxRunMs      | 1536001                |
       | no scenario measured                    | measured.scenarios     | 0                      |
+      | no hard bound                           | hardBound              | null                   |
+      | a lot timeout of zero                   | hardBound.lotTimeoutMinutes | 0                 |
+      | a fractional lot timeout                | hardBound.lotTimeoutMinutes | 360.5             |
+      | a reserve of zero                       | hardBound.reserveMinutes | 0                    |
+      | a fractional reserve                    | hardBound.reserveMinutes | 1.5                  |
+      | no run in the worst case                | hardBound.worstCaseRuns | 0                     |
+      | a fractional number of runs             | hardBound.worstCaseRuns | 9.5                   |
+      | no extra time in the worst case         | hardBound.worstCaseExtraMs | 0                  |
+      | a fractional extra time                 | hardBound.worstCaseExtraMs | 0.5                |
       | no measured run                         | provenance.runs        | []                     |
       | a run that is no run address            | provenance.runs        | ["46603466474"]        |
       | no code                                 | provenance.code        | ""                     |
@@ -40,6 +55,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
       | no refresh procedure                    | provenance.refresh     | ""                     |
       | an unknown key                          | extra                  | 1                      |
       | an unknown key of the measure           | measured.extra         | 1                      |
+      | an unknown key of the hard bound        | hardBound.extra        | 1                      |
       | an unknown provenance                   | provenance.extra       | "x"                    |
 
   Scenario Outline: a replay limit file at the edge of its schema, <edge>, is accepted
@@ -50,22 +66,47 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
 
     Examples:
       | edge                         | longest | field              | value   |
-      | the least ratio              | 11400   | alarmRatio         | 0.01    |
+      | the least ratio              | 19200   | alarmRatio         | 0.01    |
       | the greatest ratio           | 895492  | alarmRatio         | 0.99    |
-      | a longest run of one         | 1       | limitMs            | 1140000 |
-      | a longest run at the alarm   | 912000  | limitMs            | 1140000 |
+      | a longest run of one         | 1       | limitMs            | 1920000 |
+      | a longest run at the alarm   | 1536000 | limitMs            | 1920000 |
       | one scenario measured        | 895492  | measured.scenarios | 1       |
+
+  Scenario Outline: the ceiling must hold the worst case of a mutant in the lot less its reserve: <case> is <verdict>
+    The committed ceiling, 1920000 ms, costs 10 runs and 20000 ms, 19220000 ms, in the 19800000 ms a lot of 360
+    minutes leaves after 30 minutes of reserve.
+
+    Given the committed replay limit file
+    When the replay limit file field "<field>" is set to '<value>'
+    Then the replay limit file is <verdict> for its hard bound
+
+    Examples:
+      | case                                              | field                       | value  | verdict  |
+      | an extra time that fills the lot to the millisecond | hardBound.worstCaseExtraMs | 600000 | accepted |
+      | an extra time one millisecond past the lot        | hardBound.worstCaseExtraMs  | 600001 | refused  |
+      | a reserve that leaves the worst case its room     | hardBound.reserveMinutes    | 39     | accepted |
+      | a reserve that takes the room of the worst case   | hardBound.reserveMinutes    | 40     | refused  |
+      | a lot timeout that still holds the worst case     | hardBound.lotTimeoutMinutes | 351    | accepted |
+      | a lot timeout the worst case passes               | hardBound.lotTimeoutMinutes | 350    | refused  |
+      | one run fewer in the worst case                   | hardBound.worstCaseRuns     | 9      | accepted |
+      | one run more in the worst case                    | hardBound.worstCaseRuns     | 11     | refused  |
+
+  Scenario: a ceiling raised past the hard bound in both files is refused for the hard bound
+    Given the committed replay limit file
+    When the replay limit file field "limitMs" is set to '1980000'
+    And the gate states a replay limit of 1980000 ms
+    Then the replay limit file is refused with "the worst case of a mutant under limitMs is above the lot timeout less its reserve" at "hardBound"
 
   Scenario: the limit of gate.json is the one the file is read against
     Given the committed replay limit file
     When the gate states a replay limit of 600000 ms
     Then the replay limit file is refused with "limitMs differs from replay.limitMs 600000 of gate.json" at "limitMs"
-    When the gate states a replay limit of 1140000 ms
+    When the gate states a replay limit of 1920000 ms
     Then the replay limit file is accepted
 
   Scenario: a longest run above the alarm is refused for that, at its own field
     Given the committed replay limit file
-    When the replay limit file field "measured.maxRunMs" is set to '912001'
+    When the replay limit file field "measured.maxRunMs" is set to '1536001'
     Then the replay limit file is refused with "maxRunMs is above the alarm, alarmRatio times limitMs" at "measured.maxRunMs"
 
   Scenario: an absent or an unreadable replay limit file is refused
@@ -95,14 +136,34 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
       | 82        | refuses |
       | 1000      | refuses |
 
-  Scenario Outline: the committed numbers are red from 9731 scenarios, not before
-    Then the limit of 1140000 ms, a run of 895492 ms measured on 9554 scenarios, <verdict> a suite of <scenarios> scenarios
+  Scenario Outline: the committed numbers are red from 16388 scenarios, not before: <scenarios> (<what>)
+    Then the limit of 1920000 ms, a run of 895492 ms measured on 9554 scenarios, <verdict> a suite of <scenarios> scenarios
 
     Examples:
-      | scenarios | verdict |
-      | 9554      | accepts |
-      | 9730      | accepts |
-      | 9731      | refuses |
+      | scenarios | verdict | what                                                     |
+      | 9554      | accepts | the suite when it was measured                           |
+      | 9731      | accepts | the first count the rule of a fixed limit refused        |
+      | 9742      | accepts | pull request 218 on the main of 9 December 2026          |
+      | 9955      | accepts | pull requests 215, 218 and 219 together                  |
+      | 16387     | accepts | the last count under the alarm of the ceiling            |
+      | 16388     | refuses | the first count whose worst case would not hold in a lot |
+
+  Scenario Outline: the bound of a run follows the scenarios of the suite: <scenarios> scenarios are bounded at <bound> ms (<what>)
+    Then a run of a suite of <scenarios> scenarios is bounded at <bound> ms under the ceiling of <ceiling> ms by a run of <longest> ms measured on <measured> scenarios
+
+    Examples:
+      | scenarios | bound   | ceiling | longest | measured | what                                                   |
+      | 9554      | 1140000 | 1920000 | 895492  | 9554     | the measured run over the ratio, up to the minute      |
+      | 9730      | 1140000 | 1920000 | 895492  | 9554     | the last count of that minute                          |
+      | 9731      | 1200000 | 1920000 | 895492  | 9554     | the next minute, where the fixed limit was red         |
+      | 9955      | 1200000 | 1920000 | 895492  | 9554     | three pull requests together                           |
+      | 10243     | 1260000 | 1920000 | 895492  | 9554     | one minute more                                        |
+      | 16387     | 1920000 | 1920000 | 895492  | 9554     | the ceiling, at the last count the gate accepts        |
+      | 20000     | 1920000 | 1920000 | 895492  | 9554     | never above the ceiling                                |
+      | 10        | 60000   | 1920000 | 48000   | 10       | a projection that is a whole minute over the ratio     |
+      | 11        | 120000  | 1920000 | 48000   | 10       | one scenario more, the minute above                    |
+      | 2         | 60000   | 600000  | 100     | 1000     | the fixture suites: the least bound, one minute        |
+      | 10        | 1000    | 1000    | 100     | 10       | a ceiling under one minute                             |
 
   Scenario Outline: the local replay is refused before any run when its replay limit file is <fault>
     Given a gate repository

@@ -42,7 +42,7 @@
     "profile": "replay",
     "record": "reports/mutation/replay.json",
     "work": "reports/replay",
-    "limitMs": 1140000
+    "limitMs": 1920000
   },
   "reports": {
     "cucumber": "reports/cucumber.ndjson",
