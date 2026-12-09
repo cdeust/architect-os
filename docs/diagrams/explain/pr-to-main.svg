@@ -98,10 +98,10 @@ legend = 17
 </g>
 <!-- row 3 -->
 <!-- step review -->
-<g id="step-review" role="group" aria-label="4. The Claude review runs from the pull request&apos;s workflow file too: a budget, then a verdict written as a comment line.">
+<g id="step-review" role="group" aria-label="4. The Claude review runs on workflow_run, from the files of main; its run&apos;s step is the verdict.">
 <text x="24" y="476" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">4</text>
-<text x="64" y="474" data-type-role="brick-text" font-size="17" fill="#1f2328">The Claude review runs from the pull request&apos;s workflow file too: a</text>
-<text x="64" y="496" data-type-role="brick-text" font-size="17" fill="#1f2328">budget, then a verdict written as a comment line.</text>
+<text x="64" y="474" data-type-role="brick-text" font-size="17" fill="#1f2328">The Claude review runs on workflow_run, from the files of main; its</text>
+<text x="64" y="496" data-type-role="brick-text" font-size="17" fill="#1f2328">run&apos;s step is the verdict.</text>
 <desc>.github/workflows/claude-review.yml</desc>
 <text x="64" y="516" data-type-role="legend" font-size="17" fill="#6e7781">claude-review.yml</text>
 <rect x="909" y="481" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
@@ -118,10 +118,10 @@ legend = 17
 </g>
 <!-- row 5 -->
 <!-- step review-change -->
-<g id="step-review-change" role="group" aria-label="6. A pull request that changes the review&apos;s workflow gets no Claude verdict, and waits.">
+<g id="step-review-change" role="group" aria-label="6. A pull request that changes the review&apos;s workflow is reviewed like any other; the first real run waits for main.">
 <text x="24" y="620" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">6</text>
-<text x="64" y="618" data-type-role="brick-text" font-size="17" fill="#1f2328">A pull request that changes the review&apos;s workflow gets no Claude</text>
-<text x="64" y="640" data-type-role="brick-text" font-size="17" fill="#1f2328">verdict, and waits.</text>
+<text x="64" y="618" data-type-role="brick-text" font-size="17" fill="#1f2328">A pull request that changes the review&apos;s workflow is reviewed like</text>
+<text x="64" y="640" data-type-role="brick-text" font-size="17" fill="#1f2328">any other; the first real run waits for main.</text>
 <desc>.github/workflows/claude-review.yml</desc>
 <text x="64" y="660" data-type-role="legend" font-size="17" fill="#6e7781">claude-review.yml</text>
 <rect x="1012" y="618" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
@@ -193,10 +193,10 @@ legend = 17
 <!-- marks 2 1 -->
 <!-- marks 3 0 -->
 <!-- marker review review-from-main -->
-<g id="marker-review-review-from-main" role="group" aria-label="The review runs from the files of main · gap C-7" data-status="gap">
-<title>The review runs from the files of main · gap C-7</title>
-<rect x="596" y="458" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="477" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-7</text>
+<g id="marker-review-review-from-main" role="group" aria-label="The review runs from the files of main · ready" data-status="ready">
+<title>The review runs from the files of main · ready</title>
+<rect x="596" y="458" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="477" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 3 1 -->
 <!-- marker review attested-verdict -->
@@ -215,8 +215,8 @@ legend = 17
 <!-- marks 4 1 -->
 <!-- marks 5 0 -->
 <!-- marker review-change review-change-merge -->
-<g id="marker-review-change-review-change-merge" role="group" aria-label="A change to the review, merged · next" data-status="next">
-<title>A change to the review, merged · next</title>
+<g id="marker-review-change-review-change-merge" role="group" aria-label="The first real run of the reviews from main · next" data-status="next">
+<title>The first real run of the reviews from main · next</title>
 <rect x="596" y="602" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="623.5" y="621" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>

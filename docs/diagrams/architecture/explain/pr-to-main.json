@@ -47,7 +47,7 @@
       "lane": "pr",
       "to": "pr-files",
       "kind": "call",
-      "text": "The Claude review runs from the pull request's workflow file too: a budget, then a verdict written as a comment line.",
+      "text": "The Claude review runs on workflow_run, from the files of main; its run's step is the verdict.",
       "paths": [".github/workflows/claude-review.yml"],
       "job": { "workflow": ".github/workflows/claude-review.yml", "name": "review" },
       "bricks": ["review-from-main", "attested-verdict"]
@@ -66,7 +66,7 @@
       "row": 5,
       "lane": "pr-files",
       "kind": "note",
-      "text": "A pull request that changes the review's workflow gets no Claude verdict, and waits.",
+      "text": "A pull request that changes the review's workflow is reviewed like any other; the first real run waits for main.",
       "paths": [".github/workflows/claude-review.yml"],
       "bricks": ["review-change-merge"]
     },

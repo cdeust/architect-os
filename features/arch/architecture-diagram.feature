@@ -156,7 +156,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | the brick delivery-identity marked ready     | the brick durable-intent marked ready              |
         | a new text for the step gate of E3           | a new text for the step review of E3               |
         | a new text for the step pull-request of E1   | a new step in a new last row of E1                 |
-        | the brick review-from-main marked ready      | a new text for the step review of E3               |
+        | the brick review-md marked ready             | a new text for the step review of E3               |
         | a new brick in a free slot of a card         | a new brick in the next free slot of that card     |
         | the brick step-next removed                  | the brick error-base removed, its neighbour        |
 

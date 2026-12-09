@@ -862,14 +862,14 @@ legend = 17
 <!-- brick ci-review -->
 <g id="brick-ci-review" role="group" aria-label="The CI Claude review, security review · ready" data-status="ready">
 <title>The CI Claude review, security review · ready</title>
-<desc>The action is pinned by SHA under managed settings; a guard hook reads its comments; subprocess environments are scrubbed.</desc>
+<desc>The two reviews run on workflow_run from the files of main, the model reached by the federated token of the run; a guard hook reads their comments.</desc>
 <rect x="36" y="4642" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="4654" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="4673" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="4704" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The CI Claude review, security review</text>
-<text x="50" y="4730" data-type-role="brick-text" font-size="17" fill="#57606a">The action is pinned by SHA under managed</text>
-<text x="50" y="4752" data-type-role="brick-text" font-size="17" fill="#57606a">settings; a guard hook reads its comments;</text>
-<text x="50" y="4774" data-type-role="brick-text" font-size="17" fill="#57606a">subprocess environments are scrubbed.</text>
+<text x="50" y="4730" data-type-role="brick-text" font-size="17" fill="#57606a">The two reviews run on workflow_run from the files of</text>
+<text x="50" y="4752" data-type-role="brick-text" font-size="17" fill="#57606a">main, the model reached by the federated token of</text>
+<text x="50" y="4774" data-type-role="brick-text" font-size="17" fill="#57606a">the run; a guard hook reads their comments.</text>
 <text x="50" y="4824" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 1 -->
@@ -901,16 +901,16 @@ legend = 17
 </g>
 <!-- place review-merge 3 -->
 <!-- brick review-from-main -->
-<g id="brick-review-from-main" role="group" aria-label="The review runs from the files of main · gap C-7" data-status="gap">
-<title>The review runs from the files of main · gap C-7</title>
-<desc>It runs today from the pull request&apos;s own workflow file, with a stored token; planned: workflow_run, from main.</desc>
-<rect x="36" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="50" y="4862" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="91.5" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-7</text>
+<g id="brick-review-from-main" role="group" aria-label="The review runs from the files of main · ready" data-status="ready">
+<title>The review runs from the files of main · ready</title>
+<desc>The review is served from main, with no stored token; the verdict is the step its run ended in, read by the resolver.</desc>
+<rect x="36" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="50" y="4862" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="83" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="4912" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The review runs from the files of main</text>
-<text x="50" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">It runs today from the pull request&apos;s own workflow file,</text>
-<text x="50" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">with a stored token; planned: workflow_run, from</text>
-<text x="50" y="4982" data-type-role="brick-text" font-size="17" fill="#57606a">main.</text>
+<text x="50" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">The review is served from main, with no stored token;</text>
+<text x="50" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">the verdict is the step its run ended in, read by the</text>
+<text x="50" y="4982" data-type-role="brick-text" font-size="17" fill="#57606a">resolver.</text>
 <text x="50" y="5032" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 4 -->
@@ -941,18 +941,31 @@ legend = 17
 </g>
 <!-- place review-merge 6 -->
 <!-- brick review-change-merge -->
-<g id="brick-review-change-merge" role="group" aria-label="A change to the review, merged · next" data-status="next">
-<title>A change to the review, merged · next</title>
-<desc>A pull request that changes the review workflow gets no verdict today, so the resolver holds it.</desc>
+<g id="brick-review-change-merge" role="group" aria-label="The first real run of the reviews from main · next" data-status="next">
+<title>The first real run of the reviews from main · next</title>
+<desc>A change to the review workflow is reviewed like any other; the first real run needs the change on main.</desc>
 <rect x="36" y="5058" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="50" y="5070" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="77.5" y="5089" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
-<text x="50" y="5120" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">A change to the review, merged</text>
-<text x="50" y="5146" data-type-role="brick-text" font-size="17" fill="#57606a">A pull request that changes the review workflow gets</text>
-<text x="50" y="5168" data-type-role="brick-text" font-size="17" fill="#57606a">no verdict today, so the resolver holds it.</text>
+<text x="50" y="5120" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The first real run of the reviews from main</text>
+<text x="50" y="5146" data-type-role="brick-text" font-size="17" fill="#57606a">A change to the review workflow is reviewed like any</text>
+<text x="50" y="5168" data-type-role="brick-text" font-size="17" fill="#57606a">other; the first real run needs the change on main.</text>
 <text x="50" y="5240" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 7 -->
+<!-- brick bot-token -->
+<g id="brick-bot-token" role="group" aria-label="The bot&apos;s token out of the secrets · next" data-status="next">
+<title>The bot&apos;s token out of the secrets · next</title>
+<desc>claude.yml still names CLAUDE_CODE_OAUTH_TOKEN, a repository secret; a second federation rule would remove it.</desc>
+<rect x="482" y="5058" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="496" y="5070" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="523.5" y="5089" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<text x="496" y="5120" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The bot&apos;s token out of the secrets</text>
+<text x="496" y="5146" data-type-role="brick-text" font-size="17" fill="#57606a">claude.yml still names</text>
+<text x="496" y="5168" data-type-role="brick-text" font-size="17" fill="#57606a">CLAUDE_CODE_OAUTH_TOKEN, a repository</text>
+<text x="496" y="5190" data-type-role="brick-text" font-size="17" fill="#57606a">secret; a second federation rule would remove it.</text>
+<text x="496" y="5240" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
+</g>
 <!-- place review-merge 8 -->
 <!-- place reflect 0 -->
 <!-- brick step-next -->

@@ -557,7 +557,7 @@ const CHANGES: Record<string, (c: Copy) => void> = {
   'the brick delivery-identity marked ready': (c) => markReady(c, 'delivery-identity'),
   'the brick durable-intent marked ready': (c) => markReady(c, 'durable-intent'),
   'the brick gate-signed marked ready': (c) => markReady(c, 'gate-signed'),
-  'the brick review-from-main marked ready': (c) => markReady(c, 'review-from-main'),
+  'the brick review-md marked ready': (c) => markReady(c, 'review-md'),
   'the brick deliver marked gap C-11': (c) => {
     const b = brick(c, 'deliver');
     b['status'] = 'gap';

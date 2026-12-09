@@ -3,15 +3,20 @@
   "slot": 0,
   "title": "The CI Claude review, security review",
   "status": "ready",
-  "text": "The action is pinned by SHA under managed settings; a guard hook reads its comments; subprocess environments are scrubbed.",
+  "text": "The two reviews run on workflow_run from the files of main, the model reached by the federated token of the run; a guard hook reads their comments.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
   },
-  "paths": [".github/workflows/claude-review.yml", ".github/claude-review"],
+  "paths": [
+    ".github/workflows/claude-review.yml",
+    ".github/workflows/claude-security-review.yml",
+    ".github/claude-review"
+  ],
   "evidence": [
     "features/descriptive/claude-review.feature",
     "features/descriptive/comment-guard.feature",
-    "features/descriptive/security-review.feature"
+    "features/descriptive/security-review.feature",
+    "features/descriptive/review-from-main.feature"
   ]
 }

@@ -2,11 +2,16 @@
   "anchor": "review-merge",
   "slot": 3,
   "title": "The review runs from the files of main",
-  "status": "gap",
-  "text": "It runs today from the pull request's own workflow file, with a stored token; planned: workflow_run, from main.",
+  "status": "ready",
+  "text": "The review is served from main, with no stored token; the verdict is the step its run ended in, read by the resolver.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
   },
-  "gap": ["C-7"]
+  "paths": [
+    ".github/workflows/claude-review.yml",
+    ".github/workflows/claude-review-request.yml",
+    ".github/claude/models.json"
+  ],
+  "evidence": ["features/descriptive/review-from-main.feature", "features/descriptive/claude-review.feature"]
 }
