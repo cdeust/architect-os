@@ -4,11 +4,42 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
 
     Scenario: the register committed in this repository is accepted by the tool
       When the register committed in this repository is loaded
-      Then the watch register is accepted with 31 sources
+      Then the watch register is accepted with 38 sources
 
     Scenario: the register committed in this repository is in the form the tool writes
       When the register committed in this repository is loaded
       Then the committed watch register is byte for byte what the tool would write of it
+
+  Rule: the list of documents committed for a publication is the only pin the register holds of it
+
+    Scenario: the list committed in this repository is what the tool writes
+      When the register committed in this repository is loaded
+      Then the list of documents of each publication of the committed register is non-empty and byte for byte what the tool would write of it
+
+    Scenario: a list of one document, sorted, one per line, is in the form the tool writes
+      Given a watch list of documents holding "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n"
+      Then that watch list of documents is in the form the tool writes
+
+    Scenario: a list of two documents is written sorted
+      Given a watch list of documents holding "https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\nhttps://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n"
+      Then that watch list of documents is in the form the tool writes
+
+    Scenario Outline: a broken copy of a list of documents is not in the form the tool writes: <defect>
+      Given a watch list of documents holding "<text>"
+      Then that watch list of documents is not in the form the tool writes
+
+      Examples:
+        | defect                      | text                                       |
+        | empty                       |                                            |
+        | no address                  | not an address\n                           |
+        | no final newline            | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf                                        |
+        | a blank line                | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n\n                                    |
+        | two documents out of order  | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\nhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\n                                 |
+        | a document twice            | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\nhttps://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n                                 |
+        | a line that is not a document | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\nhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\nhttps://evil.example/x.pdf\n    |
+        | a space after the address   | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf \n                                     |
+        | an address in capitals      | https://assets.claude.com/5F640B0AE71B855DDD9989D43952DA707F62866F.pdf\n |
+        | a carriage return           | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\r\n                                    |
 
   Rule: a register that holds a source of each kind is accepted
 
@@ -20,6 +51,12 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
     Scenario: an index with no list of addresses yet (never read) is accepted
       Given a watch register of one source of each kind over an in-memory repository
       And the watch repository file "idx.txt" is removed
+      When the watch register is loaded
+      Then the watch register is accepted
+
+    Scenario: a publication with no list of documents yet (never read) is accepted
+      Given a watch register of one source of each kind over an in-memory repository
+      And the watch repository file "docs.txt" is removed
       When the watch register is loaded
       Then the watch register is accepted
 
@@ -80,6 +117,18 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
         | sources.2.read.sha256    | "0000000000000000000000000000000000000000000000000000000000000000f" | $.sources.2.read.sha256 |
         | sources.3.pages          | "../idx.txt"                             | $.sources.3.pages a repository path is relative and has no .. segment |
         | sources.3.read           | {"on":"2026-11-16"}                      | Unrecognized key            |
+        | sources.4.extra          | 1                                        | Unrecognized key            |
+        | sources.4.read           | {"sha256":"0000000000000000000000000000000000000000000000000000000000000000","on":"2026-11-16"} | Unrecognized key |
+        | sources.4.id             | "Bad_Id"                                 | $.sources.4.id              |
+        | sources.4.url            | "https://assets.claude.com/a.pdf"        | $.sources.4.url an address is https: on a host of the closed list |
+        | sources.4.url            | "http://claude.com/resources/articles/a" | $.sources.4.url an address is https: on a host of the closed list |
+        | sources.4.url            | "https://www.claude.com/a"               | $.sources.4.url an address is https: on a host of the closed list |
+        | sources.4.documents      | "../docs.txt"                            | $.sources.4.documents a repository path is relative and has no .. segment |
+        | sources.4.documents      | "/etc/passwd"                            | $.sources.4.documents a repository path is relative and has no .. segment |
+        | sources.4.documents      | ""                                       | $.sources.4.documents       |
+        | sources.4.mechanisms     | []                                       | $.sources.4.mechanisms      |
+        | sources.4.mechanisms     | ["../outside"]                           | $.sources.4.mechanisms.0 a repository path is relative and has no .. segment |
+        | sources.4.relies         | ""                                       | $.sources.4.relies          |
 
     Scenario Outline: a package name that is accepted, scoped or not
       Given a watch register of one source of each kind over an in-memory repository
@@ -105,6 +154,12 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
       And the watch repository file "src/a.ts" is removed
       When the watch register is loaded
       Then the watch register is refused with a reason holding "doc : src/a.ts est absent du dépôt"
+
+    Scenario: a mechanism of a publication that is not in the repository
+      Given a watch register of one source of each kind over an in-memory repository
+      And the watch register field "sources.4.mechanisms" is set to '["src/a.ts", "src/absent.ts"]'
+      When the watch register is loaded
+      Then the watch register is refused with a reason holding "pub : src/absent.ts est absent du dépôt"
 
     Scenario: a manifest that is not in the repository
       Given a watch register of one source of each kind over an in-memory repository
