@@ -279,15 +279,24 @@ const VERDICT_STEPS = [
 function assertVerdictIsOfTheRun(workflow: string): void {
   const verdict = workflow.indexOf(VERDICT);
   assert.notEqual(verdict, -1, 'no verdict instruction in the prompt');
-  assert.ok(workflow.indexOf(FROM_THE_RUN, verdict) > verdict, 'the prompt does not say where the verdict is read');
+  assert.ok(
+    workflow.indexOf(FROM_THE_RUN, verdict) > verdict,
+    'the prompt does not say where the verdict is read',
+  );
   assert.ok(workflow.includes(NO_TOOL), 'the prompt does not say the reviewer posts nothing');
   assert.ok(workflow.endsWith(VERDICT_STEPS), 'the workflow does not end with the two steps of the verdict');
-  assert.ok(!/update_claude_comment|create_inline_comment/.test(workflow), 'the reviewer is given a comment tool');
+  assert.ok(
+    !/update_claude_comment|create_inline_comment/.test(workflow),
+    'the reviewer is given a comment tool',
+  );
 }
 
-Then('its reviewer returns the verdict, and its last job ends with the two steps of the verdict', function () {
-  assertVerdictIsOfTheRun(text(this));
-});
+Then(
+  'its reviewer returns the verdict, and its last job ends with the two steps of the verdict',
+  function () {
+    assertVerdictIsOfTheRun(text(this));
+  },
+);
 
 const VERDICT_BREAKS: Record<string, (yaml: string) => string> = {
   'whose step of approval runs whatever the publisher wrote': (yaml) =>
@@ -297,7 +306,8 @@ const VERDICT_BREAKS: Record<string, (yaml: string) => string> = {
       "        if: steps.publish.outputs.verdict == 'approve'\n",
       "        if: contains(needs.review.outputs.review, 'approve')\n",
     ),
-  'with a step after the steps of the verdict': (yaml) => yaml + "      - name: Verdict approve\n        run: 'true'\n",
+  'with a step after the steps of the verdict': (yaml) =>
+    yaml + "      - name: Verdict approve\n        run: 'true'\n",
   'whose reviewer is given the comment tool': (yaml) =>
     yaml.replace(
       '--allowedTools "Read,Grep,Glob"',
@@ -389,7 +399,9 @@ const verdictJobs = (steps: string[], job = 'Claude review verdict') => ({
 /** The answers of GitHub for a pull request with the review runs given, each with the jobs given, and no comment read. */
 function reviewed(runs: [object & { id: number }, object][]): Record<string, unknown> {
   return {
-    [page(`/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D${CREATED}`)]: {
+    [page(
+      `/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D${CREATED}`,
+    )]: {
       workflow_runs: runs.map(([run]) => run),
     },
     ...Object.fromEntries(runs.map(([run, jobs]) => [page(`/actions/runs/${run.id}/jobs`), jobs])),

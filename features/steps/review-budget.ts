@@ -119,7 +119,10 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
   ],
   'three runs reviewed of another head branch': [
     REVIEW,
-    answers(REVIEW, [pull()], 3, (run, { title }) => ({ ...run, display_title: `${title} other ${EARLIER}` })),
+    answers(REVIEW, [pull()], 3, (run, { title }) => ({
+      ...run,
+      display_title: `${title} other ${EARLIER}`,
+    })),
   ],
   'three runs of the review file started by a pull request event': [
     REVIEW,
@@ -139,7 +142,10 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
   ],
   'three runs whose title is that of the other review': [
     REVIEW,
-    answers(REVIEW, [pull()], 3, (run) => ({ ...run, display_title: `Claude security review feature ${EARLIER}` })),
+    answers(REVIEW, [pull()], 3, (run) => ({
+      ...run,
+      display_title: `Claude security review feature ${EARLIER}`,
+    })),
   ],
   'its own run alone': [REVIEW, answers(REVIEW, [pull()], 1, (run) => ({ ...run, id: 99 }))],
   'no pull request with this head': [REVIEW, answers(REVIEW, [], 0)],
@@ -220,20 +226,23 @@ Then('the budget gives the head of the earlier review as the commit already revi
  * The first job of each review, to the letter but its condition and its name: it reads run metadata and the pull
  * request of the head commit, with no secret and no write scope, and takes of the request the head commit alone.
  */
-Then('the budget job of {string} takes the head commit of the event alone, with read permissions', function (file: string) {
-  const doc = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
-    jobs: { budget: { permissions: unknown; steps: { env?: Record<string, string>; run?: string }[] } };
-  };
-  const { permissions, steps } = doc.jobs.budget;
-  // GET .../commits/{sha}/pulls takes "Pull requests" in read; the runs and their jobs, "Actions" in read.
-  assert.deepEqual(permissions, { contents: 'read', actions: 'read', 'pull-requests': 'read' });
-  const count = steps.at(-1);
-  assert.equal(count?.run, 'python3 -I scripts/ci_review_budget.py');
-  assert.deepEqual(count?.env, {
-    GH_TOKEN: '${{ github.token }}',
-    GH_REPO: '${{ github.repository }}',
-    REVIEW_FILE: file,
-    HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
-    RUN_ID: '${{ github.run_id }}',
-  });
-});
+Then(
+  'the budget job of {string} takes the head commit of the event alone, with read permissions',
+  function (file: string) {
+    const doc = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
+      jobs: { budget: { permissions: unknown; steps: { env?: Record<string, string>; run?: string }[] } };
+    };
+    const { permissions, steps } = doc.jobs.budget;
+    // GET .../commits/{sha}/pulls takes "Pull requests" in read; the runs and their jobs, "Actions" in read.
+    assert.deepEqual(permissions, { contents: 'read', actions: 'read', 'pull-requests': 'read' });
+    const count = steps.at(-1);
+    assert.equal(count?.run, 'python3 -I scripts/ci_review_budget.py');
+    assert.deepEqual(count?.env, {
+      GH_TOKEN: '${{ github.token }}',
+      GH_REPO: '${{ github.repository }}',
+      REVIEW_FILE: file,
+      HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
+      RUN_ID: '${{ github.run_id }}',
+    });
+  },
+);

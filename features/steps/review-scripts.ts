@@ -107,19 +107,22 @@ const failed = (attempt: number) => ({ conclusion: 'failure', run_attempt: attem
 
 const RETRY: Record<string, Record<string, string>> = {
   'its review failed on the rate limit at attempt 1': retryAnswers(failed(1), [LIMIT], null),
-  'its review failed on the rate limit, and a pull request event ran a newer run of the review file': retryAnswers(
-    failed(1),
-    [LIMIT],
-    null,
-    {},
-    [reviewRun(42, { conclusion: 'success', run_attempt: 1, event: 'pull_request' })],
-  ),
+  'its review failed on the rate limit, and a pull request event ran a newer run of the review file':
+    retryAnswers(failed(1), [LIMIT], null, {}, [
+      reviewRun(42, { conclusion: 'success', run_attempt: 1, event: 'pull_request' }),
+    ]),
   'its review failed on the rate limit, and a newer review of another head succeeded': retryAnswers(
     failed(1),
     [LIMIT],
     null,
     {},
-    [reviewRun(42, { conclusion: 'success', run_attempt: 1, display_title: `PR Review feature ${'b'.repeat(40)}` })],
+    [
+      reviewRun(42, {
+        conclusion: 'success',
+        run_attempt: 1,
+        display_title: `PR Review feature ${'b'.repeat(40)}`,
+      }),
+    ],
   ),
   'its review failed on the rate limit at attempt 3': retryAnswers(failed(3), [LIMIT], {
     state: 'pending',
@@ -207,7 +210,10 @@ Then('the step names the retry reads are those claude-review.yml writes', functi
   const job = review.jobs.review;
   // The name of the job comes from the one reader of the review runs, which the budget and the resolver share
   // (features/descriptive/review-from-main.feature pins its table against the workflows).
-  assert.ok(script.includes('REVIEW_JOB = runs_module.REVIEWS[REVIEW_FILE]["job"]'), 'the retry reads another job');
+  assert.ok(
+    script.includes('REVIEW_JOB = runs_module.REVIEWS[REVIEW_FILE]["job"]'),
+    'the retry reads another job',
+  );
   assert.ok(
     readFileSync(join(ROOT, 'scripts/ci_review_runs.py'), 'utf8').includes(`"job": "${job.name}"`),
     'the reader of the review runs names another job',

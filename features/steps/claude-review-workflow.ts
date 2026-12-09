@@ -300,7 +300,11 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       '    permissions:\n      contents: read\n      pull-requests: write\n      id-token: write\n',
     ),
   'whose model job runs whatever the budget says': (yaml) =>
-    at(yaml, "    if: needs.budget.outputs.skip == 'false'\n", "    if: needs.budget.outputs.skip != 'true'\n"),
+    at(
+      yaml,
+      "    if: needs.budget.outputs.skip == 'false'\n",
+      "    if: needs.budget.outputs.skip != 'true'\n",
+    ),
 };
 
 Then('a review workflow {} is rejected by the guards of the Claude review', function (kind: string) {

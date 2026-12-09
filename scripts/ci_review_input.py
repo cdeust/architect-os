@@ -61,8 +61,9 @@ def gh_api(args: list[str]) -> bytes:
     return done.stdout
 
 
-def bounded(diff: bytes, limit: int = MAX_DIFF_BYTES) -> tuple[bytes, bool]:
+def bounded(diff: bytes) -> tuple[bytes, bool]:
     """The diff, or its first bytes behind a line that says what was cut."""
+    limit = MAX_DIFF_BYTES
     if len(diff) <= limit:
         return diff, False
     line = (

@@ -366,7 +366,11 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'whose model job runs whatever the budget says': (yaml) =>
     at(yaml, `    if: ${ADMITTED}\n`, "    if: needs.budget.outputs.skip != 'true'\n"),
   'whose budget counts under the cap of the other review': (yaml) =>
-    at(yaml, '          REVIEW_FILE: claude-security-review.yml\n', '          REVIEW_FILE: claude-review.yml\n'),
+    at(
+      yaml,
+      '          REVIEW_FILE: claude-security-review.yml\n',
+      '          REVIEW_FILE: claude-review.yml\n',
+    ),
   'whose budget takes the head from the pull request of the request': (yaml) =>
     at(
       yaml,
@@ -381,8 +385,10 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'without a timeout': (yaml) => without(yaml, '    timeout-minutes: 30\n'),
   'with an action on a branch': (yaml) =>
     at(yaml, 'claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c', 'claude-code-action@main'),
-  'that checks out the head of the PR': (yaml) => inModelJob(yaml, `          ref: ${RUN}\n`, `          ref: ${EVENT_HEAD}\n`),
-  'that checks out a branch by its name': (yaml) => inModelJob(yaml, `          ref: ${RUN}\n`, '          ref: main\n'),
+  'that checks out the head of the PR': (yaml) =>
+    inModelJob(yaml, `          ref: ${RUN}\n`, `          ref: ${EVENT_HEAD}\n`),
+  'that checks out a branch by its name': (yaml) =>
+    inModelJob(yaml, `          ref: ${RUN}\n`, '          ref: main\n'),
   'that keeps the checkout credentials': (yaml) =>
     at(yaml, '          persist-credentials: false\n', '          persist-credentials: true\n'),
   'that checks out the review files in cone mode': (yaml) =>
@@ -454,7 +460,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
       '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n',
       '          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
-  'without the identity token of its run': (yaml) => without(yaml, '      id-token: write # the exchange for the token of the model\n'),
+  'without the identity token of its run': (yaml) =>
+    without(yaml, '      id-token: write # the exchange for the token of the model\n'),
   'with a step that may fail silently': (yaml) =>
     at(yaml, '        id: diff\n', '        id: diff\n        continue-on-error: true\n'),
   'that tracks progress': (yaml) =>
