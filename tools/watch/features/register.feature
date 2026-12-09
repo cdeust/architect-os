@@ -10,6 +10,37 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
       When the register committed in this repository is loaded
       Then the committed watch register is byte for byte what the tool would write of it
 
+  Rule: the list of documents committed for a publication is the only pin the register holds of it
+
+    Scenario: the list committed in this repository is what the tool writes
+      When the register committed in this repository is loaded
+      Then the list of documents of each publication of the committed register is non-empty and byte for byte what the tool would write of it
+
+    Scenario: a list of one document, sorted, one per line, is in the form the tool writes
+      Given a watch list of documents holding "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n"
+      Then that watch list of documents is in the form the tool writes
+
+    Scenario: a list of two documents is written sorted
+      Given a watch list of documents holding "https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\nhttps://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n"
+      Then that watch list of documents is in the form the tool writes
+
+    Scenario Outline: a broken copy of a list of documents is not in the form the tool writes: <defect>
+      Given a watch list of documents holding "<text>"
+      Then that watch list of documents is not in the form the tool writes
+
+      Examples:
+        | defect                      | text                                       |
+        | empty                       |                                            |
+        | no address                  | not an address\n                           |
+        | no final newline            | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf                                        |
+        | a blank line                | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n\n                                    |
+        | two documents out of order  | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\nhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\n                                 |
+        | a document twice            | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\nhttps://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n                                 |
+        | a line that is not a document | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\nhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\nhttps://evil.example/x.pdf\n    |
+        | a space after the address   | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf \n                                     |
+        | an address in capitals      | https://assets.claude.com/5F640B0AE71B855DDD9989D43952DA707F62866F.pdf\n |
+        | a carriage return           | https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\r\n                                    |
+
   Rule: a register that holds a source of each kind is accepted
 
     Scenario: the base register of these scenarios is accepted

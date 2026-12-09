@@ -1,7 +1,7 @@
 // `read` (docs/design/anthropic-watch.md §3): records in the register that sources were read. All the sources are read
 // first; nothing is written unless every one is readable.
 import { renderUnreadable } from '../domain/compare.js';
-import { observeReadable, type Readable } from '../domain/observe.js';
+import { listText, observeReadable, type Readable } from '../domain/observe.js';
 import type { Files, Sources } from '../domain/ports.js';
 import { canonical, type Register, type Source } from '../domain/register.js';
 import { registerPath } from './load.js';
@@ -53,10 +53,10 @@ export async function readSources(
         read.set(source.id, { ...seen.source, read: { sha256: seen.sha256, on: deps.today } });
         break;
       case 'index':
-        files.push({ path: seen.source.pages, text: `${seen.addresses.join('\n')}\n` });
+        files.push({ path: seen.source.pages, text: listText(seen.addresses) });
         break;
       case 'publication':
-        files.push({ path: seen.source.documents, text: `${seen.documents.join('\n')}\n` });
+        files.push({ path: seen.source.documents, text: listText(seen.documents) });
         break;
     }
     kept.push({ name: `${source.id}.txt`, text: reading.text });

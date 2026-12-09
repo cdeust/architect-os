@@ -54,6 +54,11 @@ Feature: A publication (the page of an article that links to a PDF, and whose ow
         - playbook : à jour
         """
 
+    Scenario: the reading of a page that links several documents writes them sorted, once each, one per line
+      Given the watch source "https://claude.com/resources/articles/p" answers "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf"
+      When I run watch with the arguments "read playbook"
+      Then the watch file "tools/watch/documents/playbook.txt" of the repository on disk reads "https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\nhttps://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n"
+
     Scenario: the register keeps no date nor hash for a publication, the list is its state
       Given the watch source "https://claude.com/resources/articles/p" answers "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
       When I run watch with the arguments "read playbook"

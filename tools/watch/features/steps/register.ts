@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { loadRegister, registerPath, type Loaded } from '../../src/application/load.js';
+import { documentsOf, listText } from '../../src/domain/observe.js';
 import { canonical } from '../../src/domain/register.js';
 import { parseRegister } from '../../src/infrastructure/register-schema.js';
 import { FsFiles } from '../../src/infrastructure/fs-files.js';
 import { InMemoryFiles } from '../../src/infrastructure/in-memory-files.js';
-import { Given, REPOSITORY, Then, When, type WatchWorld } from './support.js';
+import { Given, REPOSITORY, Then, unescape, When, type WatchWorld } from './support.js';
 
 /** An in-memory repository from which a scenario can take a file away. */
 class Repository extends InMemoryFiles {
@@ -143,4 +144,37 @@ Then('the watch register is refused with a reason holding {string}', function (p
   assert.ok(loaded !== undefined && !loaded.ok, 'the register was accepted');
   assert.ok(loaded.reason.includes(part), loaded.reason);
   assert.ok(!loaded.reason.includes('\n'));
+});
+
+/** A list of documents is as the tool writes it: at least one address, each strict, sorted, one per line. */
+const writtenByTheTool = (text: string | undefined): boolean => {
+  const documents = documentsOf(text ?? '');
+  return text !== undefined && documents.length > 0 && listText(documents) === text;
+};
+
+Then(
+  'the list of documents of each publication of the committed register is non-empty and byte for byte what the tool would write of it',
+  function () {
+    const { loaded } = scene(this);
+    assert.ok(loaded?.ok, loaded?.ok === false ? loaded.reason : 'not loaded');
+    const publications = loaded.register.sources.flatMap((source) =>
+      source.kind === 'publication' ? [source] : [],
+    );
+    assert.ok(publications.length > 0, 'the committed register holds no publication');
+    for (const source of publications) {
+      assert.ok(writtenByTheTool(new FsFiles(REPOSITORY).read(source.documents)), source.documents);
+    }
+  },
+);
+
+Given('a watch list of documents holding {string}', function (text: string) {
+  this.state['list'] = unescape(text);
+});
+
+Then('that watch list of documents is in the form the tool writes', function () {
+  assert.ok(writtenByTheTool(this.state['list'] as string));
+});
+
+Then('that watch list of documents is not in the form the tool writes', function () {
+  assert.ok(!writtenByTheTool(this.state['list'] as string));
 });

@@ -33,6 +33,9 @@ export type Seen = SeenPin | SeenReadable;
 const distinct = (text: string, expression: RegExp): string[] =>
   [...new Set(text.match(expression) ?? [])].sort();
 
+/** The text a list of addresses is written as in the repository: one per line, a newline at the end. */
+export const listText = (addresses: string[]): string => `${addresses.join('\n')}\n`;
+
 /** The addresses of a text that are on the host `host` and end in `.md`, deduplicated and sorted. */
 export function addressesOf(host: string, text: string): string[] {
   const escaped = host.replaceAll('.', '\\.');

@@ -268,6 +268,11 @@ Feature: What check says of each kind of source (pure functions of the register 
         | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567xpdf                                            |
         | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfx                                           |
         | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfX                                           |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfA |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfZ |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfa |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfz |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf9 |
         | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf0                                           |
         | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf.exe                                        |
         | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf_x                                          |
@@ -279,6 +284,12 @@ Feature: What check says of each kind of source (pure functions of the register 
         | xhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                           |
         | 7https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                           |
         | Xhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                           |
+        | Ahttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf |
+        | Zhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf |
+        | ahttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf |
+        | zhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf |
+        | 0https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf |
+        | 9https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf |
         | https://claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                                   |
         | https://www.assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                        |
         | https://assets.claude.com.evil.example/0123456789abcdef0123456789abcdef01234567.pdf                               |
