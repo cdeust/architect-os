@@ -8,6 +8,7 @@
 // It stays in this process so that, under Stryker, the instrumented entry runs where the active mutant is set: in a
 // child process the scenario would judge no mutant at all. Journal, docs/design/journal/213.md.
 import { mock } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 /** What one run of an entry left: the exit code it set and what it wrote on stderr. */
 export interface EntryRun {
@@ -42,7 +43,7 @@ export async function runEntry(
   });
   const instance = new URL(entry);
   instance.searchParams.set('entry-run', token());
-  if (args !== undefined) process.argv = [process.execPath, entry.pathname, ...args];
+  if (args !== undefined) process.argv = [process.execPath, fileURLToPath(entry), ...args];
   process.exitCode = undefined;
   try {
     await import(instance.href);

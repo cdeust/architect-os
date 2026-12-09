@@ -228,7 +228,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit with "the specimen form"
     Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
 
-  Scenario: The admit entry only hands the process to runAdmit, each time it runs in the process
+  Scenario: The admit entry only hands the process to runAdmit
     When the admit entry runs without arguments
     Then the admit entry printed its usage and set the exit code 2
     When the admit entry runs without arguments
