@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { findCredential, parseCredentialShapes, type CredentialShape } from '@architect-os/sandbox';
 import { COMMIT_HASH, MOVING_COUNT, STATUSES, type Status } from './svg-kit.js';
 
 // The descriptive files of the three views of docs/diagrams/ (journal §205), read and checked whole before any image is
@@ -805,13 +806,13 @@ function readExplanation(
   return explanation;
 }
 
-/** The shapes of a credential no text of an image may hold, from the one descriptive file that writes them. */
-function credentialShapes(sources: Sources, reasons: string[]): { name: string; pattern: RegExp }[] {
+/**
+ * The shapes of a credential no text of a view may hold: the one descriptive file that writes them, read by the reader
+ * of packages/sandbox (its schema, its normalisation), never by a second reader here.
+ */
+export function credentialShapes(sources: Sources, reasons: string[]): readonly CredentialShape[] {
   try {
-    const file = JSON.parse(sources.readText(CREDENTIAL_SHAPES) ?? '') as {
-      shapes: { name: string; pattern: string }[];
-    };
-    return file.shapes.map((s) => ({ name: s.name, pattern: new RegExp(s.pattern) }));
+    return parseCredentialShapes(JSON.parse(sources.readText(CREDENTIAL_SHAPES) ?? '') as unknown);
   } catch {
     reasons.push(`${CREDENTIAL_SHAPES} cannot be read`);
     return [];
@@ -927,10 +928,8 @@ export function readModel(sources: Sources): Model {
   const model = { frame, bricks, overview, explanations };
   const shapes = credentialShapes(sources, reasons);
   for (const [file, content] of textsOf(model)) {
-    const normal = content.replace(/\p{Cf}/gu, '').normalize('NFKC');
-    for (const shape of shapes)
-      if (shape.pattern.test(normal))
-        reasons.push(`${file}: a text holds the shape of a credential, ${shape.name}`);
+    const shape = findCredential(content, shapes);
+    if (shape !== undefined) reasons.push(`${file}: a text holds the shape of a credential, ${shape}`);
   }
   if (reasons.length > 0) throw new ArchitectureRefused([...new Set(reasons)].sort());
   return model;

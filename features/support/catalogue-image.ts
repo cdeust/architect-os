@@ -244,14 +244,16 @@ export function catalogueImage(model: Model, reasons: string[]): string {
   fits(frame.footer, 'legend', RIGHT - LEFT, false, 'frame.json: the footer', reasons);
   lines.push(text(LEFT, y + 32, 'legend', frame.footer, { fill: COLOUR.muted }));
   const height = y + 52;
+  // Each slot of each card is opened by a line no brick changes: a brick that comes or goes changes the lines of its
+  // own slot alone, so two pull requests that add or remove two neighbouring bricks still merge.
   const blocks: string[] = [];
-  const order = new Map(frame.anchors.map((a, i) => [a.id, i]));
-  const bricks = [...model.bricks].sort(
-    (a, b) => order.get(a.anchor)! - order.get(b.anchor)! || a.slot - b.slot || (a.id < b.id ? -1 : 1),
-  );
-  for (const brick of bricks) {
-    blocks.push(`<!-- brick ${brick.id} -->`);
-    blocks.push(...brickBlock(brick, model, tops, reasons));
-  }
+  for (const anchor of frame.anchors.filter((a) => a.kind !== 'ledger'))
+    for (let slot = 0; slot < anchor.rows * COLUMNS; slot += 1) {
+      blocks.push(`<!-- place ${anchor.id} ${slot} -->`);
+      for (const brick of model.bricks.filter((b) => b.anchor === anchor.id && b.slot === slot)) {
+        blocks.push(`<!-- brick ${brick.id} -->`);
+        blocks.push(...brickBlock(brick, model, tops, reasons));
+      }
+    }
   return [...svgHead(WIDTH, height, frame.title, frame.desc), ...lines, ...blocks, '</svg>', ''].join('\n');
 }

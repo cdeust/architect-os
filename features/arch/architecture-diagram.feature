@@ -157,6 +157,15 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a new text for the step gate of E3           | a new text for the step review of E3               |
         | a new text for the step pull-request of E1   | a new step in a new last row of E1                 |
         | the brick review-from-main marked ready      | a new text for the step review of E3               |
+        | a new brick in a free slot of a card         | a new brick in the next free slot of that card     |
+        | the brick step-next removed                  | the brick error-base removed, its neighbour        |
+
+    Scenario: two steps added in two neighbouring free rows of an explanation merge
+      Given the files of the views of the architecture, as committed
+      And the explanation "refused-pass" has two free rows at its end
+      When one branch makes a new step in the first free row of E4 and another makes another new step in the free row after it in E4, each regenerating the views
+      Then git merges each view with no conflict
+      And each merged view is what the merged files give
 
     Scenario: two changes to one brick conflict, as one fact stated twice
       Given the files of the views of the architecture, as committed

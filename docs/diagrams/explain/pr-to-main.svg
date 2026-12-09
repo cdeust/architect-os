@@ -65,6 +65,7 @@ legend = 17
 <line x1="24" y1="956" x2="1376" y2="956" stroke="#f6f8fa"/>
 <text x="24" y="1056" data-type-role="brick-text" font-size="17" fill="#1f2328">Required by docs/design/ruleset-main.json: gate-linux, gate-macos.</text>
 <text x="24" y="1082" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/pr-to-main.json; each job is a job of its workflow file, and the two checks drawn are those docs/design/ruleset-main.json requires.</text>
+<!-- row 0 -->
 <!-- step open -->
 <g id="step-open" role="group" aria-label="1. deliver opens the pull request from the work branch; it never merges and never pushes main.">
 <text x="24" y="260" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">1</text>
@@ -75,6 +76,7 @@ legend = 17
 <rect x="777" y="265" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M788 270 H910" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
+<!-- row 1 -->
 <!-- step gate -->
 <g id="step-gate" role="group" aria-label="2. The gate runs as the pull request&apos;s merge commit has it: suite in shards, plan, lanes, gate-linux and gate-macos.">
 <text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
@@ -85,6 +87,7 @@ legend = 17
 <rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M920 342 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
+<!-- row 2 -->
 <!-- step lanes -->
 <g id="step-lanes" role="group" aria-label="3. Its lanes mutate the changed lines, and replay each verdict.">
 <text x="24" y="404" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">3</text>
@@ -93,6 +96,7 @@ legend = 17
 <text x="64" y="444" data-type-role="legend" font-size="17" fill="#6e7781">gate-lane.yml</text>
 <rect x="1012" y="402" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
+<!-- row 3 -->
 <!-- step review -->
 <g id="step-review" role="group" aria-label="4. The Claude review runs from the pull request&apos;s workflow file too: a budget, then a verdict written as a comment line.">
 <text x="24" y="476" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">4</text>
@@ -103,6 +107,7 @@ legend = 17
 <rect x="909" y="481" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M920 486 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
+<!-- row 4 -->
 <!-- step review-bar -->
 <g id="step-review-bar" role="group" aria-label="5. No REVIEW.md read at the base holds the bar of the review yet.">
 <text x="24" y="548" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">5</text>
@@ -111,6 +116,7 @@ legend = 17
 <text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">claude-review</text>
 <rect x="1012" y="546" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
+<!-- row 5 -->
 <!-- step review-change -->
 <g id="step-review-change" role="group" aria-label="6. A pull request that changes the review&apos;s workflow gets no Claude verdict, and waits.">
 <text x="24" y="620" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">6</text>
@@ -120,6 +126,7 @@ legend = 17
 <text x="64" y="660" data-type-role="legend" font-size="17" fill="#6e7781">claude-review.yml</text>
 <rect x="1012" y="618" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
+<!-- row 6 -->
 <!-- step retry -->
 <g id="step-retry" role="group" aria-label="7. On a schedule, from main, a review stopped by a rate limit is run again, a bounded number of times.">
 <text x="24" y="692" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">7</text>
@@ -129,6 +136,7 @@ legend = 17
 <text x="64" y="732" data-type-role="legend" font-size="17" fill="#6e7781">claude-review-retry.yml · ci_review_retry.py</text>
 <rect x="1144" y="690" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
+<!-- row 7 -->
 <!-- step wake -->
 <g id="step-wake" role="group" aria-label="8. Each completed gate or review wakes the resolver, which runs from the files of main.">
 <text x="24" y="764" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">8</text>
@@ -139,6 +147,7 @@ legend = 17
 <rect x="1041" y="769" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M1052 774 H1174" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
+<!-- row 8 -->
 <!-- step decide -->
 <g id="step-decide" role="group" aria-label="9. It needs the gate&apos;s success and the Claude review&apos;s approval of the same head; it reads no Codex verdict.">
 <text x="24" y="836" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">9</text>
@@ -148,6 +157,7 @@ legend = 17
 <text x="64" y="876" data-type-role="legend" font-size="17" fill="#6e7781">pipeline-after-merge.yml</text>
 <rect x="1144" y="834" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
+<!-- row 9 -->
 <!-- step merge -->
 <g id="step-merge" role="group" aria-label="10. It merges with the head pinned; the ruleset of main requires a pull request and the two checks, with no bypass.">
 <text x="24" y="908" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">10</text>
@@ -158,6 +168,7 @@ legend = 17
 <rect x="1173" y="913" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M1184 918 H1306" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
+<!-- row 10 -->
 <!-- step gate-push -->
 <g id="step-gate-push" role="group" aria-label="11. Then it dispatches the push entry of the gate, which judges the merge commit on main.">
 <text x="24" y="980" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">11</text>
@@ -168,68 +179,68 @@ legend = 17
 <rect x="1173" y="985" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M1184 990 H1306" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
-<!-- marks open 0 -->
-<!-- marks open 1 -->
-<!-- marks gate 0 -->
+<!-- marks 0 0 -->
+<!-- marks 0 1 -->
+<!-- marks 1 0 -->
 <!-- marker gate gate-signed -->
 <g id="marker-gate-gate-signed" role="group" aria-label="The gate signs its result from main · gap C-12" data-status="gap">
 <title>The gate signs its result from main · gap C-12</title>
 <rect x="596" y="314" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="642" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-12</text>
 </g>
-<!-- marks gate 1 -->
-<!-- marks lanes 0 -->
-<!-- marks lanes 1 -->
-<!-- marks review 0 -->
+<!-- marks 1 1 -->
+<!-- marks 2 0 -->
+<!-- marks 2 1 -->
+<!-- marks 3 0 -->
 <!-- marker review review-from-main -->
 <g id="marker-review-review-from-main" role="group" aria-label="The review runs from the files of main · gap C-7" data-status="gap">
 <title>The review runs from the files of main · gap C-7</title>
 <rect x="596" y="458" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="637.5" y="477" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-7</text>
 </g>
-<!-- marks review 1 -->
+<!-- marks 3 1 -->
 <!-- marker review attested-verdict -->
 <g id="marker-review-attested-verdict" role="group" aria-label="The verdict as an attested receipt · gap C-5a" data-status="gap">
 <title>The verdict as an attested receipt · gap C-5a</title>
 <rect x="596" y="488" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="642" y="507" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5a</text>
 </g>
-<!-- marks review-bar 0 -->
+<!-- marks 4 0 -->
 <!-- marker review-bar review-md -->
 <g id="marker-review-bar-review-md" role="group" aria-label="REVIEW.md, read at the base · gap C-9" data-status="gap">
 <title>REVIEW.md, read at the base · gap C-9</title>
 <rect x="596" y="530" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="637.5" y="549" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-9</text>
 </g>
-<!-- marks review-bar 1 -->
-<!-- marks review-change 0 -->
+<!-- marks 4 1 -->
+<!-- marks 5 0 -->
 <!-- marker review-change review-change-merge -->
 <g id="marker-review-change-review-change-merge" role="group" aria-label="A change to the review, merged · next" data-status="next">
 <title>A change to the review, merged · next</title>
 <rect x="596" y="602" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="623.5" y="621" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
-<!-- marks review-change 1 -->
-<!-- marks retry 0 -->
-<!-- marks retry 1 -->
-<!-- marks wake 0 -->
-<!-- marks wake 1 -->
-<!-- marks decide 0 -->
+<!-- marks 5 1 -->
+<!-- marks 6 0 -->
+<!-- marks 6 1 -->
+<!-- marks 7 0 -->
+<!-- marks 7 1 -->
+<!-- marks 8 0 -->
 <!-- marker decide delivery-gate -->
 <g id="marker-decide-delivery-gate" role="group" aria-label="The delivery gate · next" data-status="next">
 <title>The delivery gate · next</title>
 <rect x="596" y="818" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="623.5" y="837" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
-<!-- marks decide 1 -->
+<!-- marks 8 1 -->
 <!-- marker decide required-verdict -->
 <g id="marker-decide-required-verdict" role="group" aria-label="The verdict, a required check · gap C-5b" data-status="gap">
 <title>The verdict, a required check · gap C-5b</title>
 <rect x="596" y="848" width="93" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="642.5" y="867" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5b</text>
 </g>
-<!-- marks merge 0 -->
-<!-- marks merge 1 -->
-<!-- marks gate-push 0 -->
-<!-- marks gate-push 1 -->
+<!-- marks 9 0 -->
+<!-- marks 9 1 -->
+<!-- marks 10 0 -->
+<!-- marks 10 1 -->
 </svg>

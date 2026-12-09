@@ -272,10 +272,19 @@ Feature: the image of the profiles is produced from the profile files, the image
 
   Rule: the tripwire on the image of the architecture stops the plain forms only
 
-    Scenario: the committed image of the architecture passes its tripwire
+    Scenario Outline: the committed view <view> passes the tripwire
       Given the five committed profile files of packages/sandbox
-      And the text of the committed file "docs/diagrams/architecture.svg"
+      And the text of the committed file "<view>"
       Then the image of the architecture passes its tripwire
+
+      Examples:
+        | view                                   |
+        | docs/diagrams/architecture.svg         |
+        | docs/diagrams/overview.svg             |
+        | docs/diagrams/explain/e2e-feature.svg  |
+        | docs/diagrams/explain/credentials.svg  |
+        | docs/diagrams/explain/pr-to-main.svg   |
+        | docs/diagrams/explain/refused-pass.svg |
 
     Scenario: the image of the architecture with a template string is stopped
       Given the five committed profile files of packages/sandbox

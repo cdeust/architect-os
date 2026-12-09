@@ -38,9 +38,9 @@ legend = 17
 <rect x="24" y="170" width="212" height="352" rx="10" fill="#eef1f4" stroke="#d0d7de"/>
 <text x="38" y="198" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">1. Intent and Spec</text>
 <text x="38" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">plan:spec</text>
-<text x="38" y="280" data-type-role="brick-text" font-size="17" fill="#57606a">drives the pinned Spec</text>
-<text x="38" y="302" data-type-role="brick-text" font-size="17" fill="#57606a">bundle; it commits</text>
-<text x="38" y="324" data-type-role="brick-text" font-size="17" fill="#57606a">define.json, a Plan</text>
+<text x="38" y="280" data-type-role="brick-text" font-size="17" fill="#57606a">the pinned Spec bundle</text>
+<text x="38" y="302" data-type-role="brick-text" font-size="17" fill="#57606a">writes define.json and</text>
+<text x="38" y="324" data-type-role="brick-text" font-size="17" fill="#57606a">reviewed-plan.json</text>
 <text x="38" y="350" data-type-role="legend" font-size="17" fill="#6e7781">Capture intent, p. 11-13;</text>
 <text x="38" y="370" data-type-role="legend" font-size="17" fill="#6e7781">Requirements &amp; design,</text>
 <text x="38" y="390" data-type-role="legend" font-size="17" fill="#6e7781">p. 15-17</text>

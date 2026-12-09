@@ -1,6 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { ArchitectureRefused, loadSources, readModel, type Sources } from './architecture-files.js';
+import { findCredential } from '@architect-os/sandbox';
+import {
+  ArchitectureRefused,
+  credentialShapes,
+  loadSources,
+  readModel,
+  type Sources,
+} from './architecture-files.js';
 import { catalogueImage } from './catalogue-image.js';
 import { explanationImage } from './explanation-image.js';
 import { overviewImage } from './overview-image.js';
@@ -36,6 +43,13 @@ export function architectureImages(sources: Sources): Map<string, string> {
   images.set(OVERVIEW_IMAGE, overviewImage(model, reasons));
   for (const e of model.explanations)
     images.set(join(EXPLAIN_DIR, `${e.id}.svg`), explanationImage(e, model, reasons));
+  // Every text each view draws, whatever field it came from, against the shapes of a credential.
+  const shapes = credentialShapes(sources, reasons);
+  for (const [path, svg] of images)
+    for (const match of svg.matchAll(/>([^<>]+)</g)) {
+      const shape = findCredential(match[1]!, shapes);
+      if (shape !== undefined) reasons.push(`${path}: a text holds the shape of a credential, ${shape}`);
+    }
   if (reasons.length > 0) throw new ArchitectureRefused([...new Set(reasons)].sort());
   return images;
 }

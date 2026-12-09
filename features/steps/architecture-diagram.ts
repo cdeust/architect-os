@@ -432,6 +432,8 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a line that cites a page': (c) => void ((station(c, 1)['lines'] as string[])[0] = 'Plan mode, p. 19'),
   'a line that holds the shape of a GitHub token': (c) =>
     void ((station(c, 1)['lines'] as string[])[0] = TOKEN),
+  'a band label that holds the shape of a GitHub token': (c) =>
+    void (((c.overview['foundation'] as Json)['items'] as Json[])[0]!['label'] = TOKEN),
   'a line past the room of a station': (c) =>
     void ((station(c, 0)['lines'] as string[])[0] = 'a line far too long for the room of a station'),
   'a band of every brick of its card': (c) => {
@@ -473,6 +475,11 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'explanations numbered with a gap': (c) => void (explanation(c, 'refused-pass')['number'] = 6),
 };
 
+When('the explanation {string} has two free rows at its end', function (id: string) {
+  const e = explanation(copy(this), id);
+  e['rows'] = (e['rows'] as number) + 2;
+});
+
 When('the copy of the files is broken with {}', function (defect: string) {
   const change = BREAKS[defect];
   assert.ok(change, `no defect named "${defect}"`);
@@ -505,6 +512,41 @@ const CHANGES: Record<string, (c: Copy) => void> = {
     void (brick(c, 'hosted-ci')['title'] = 'Hosted CI, in lanes'),
   'a new brick in a free slot of a card': (c) =>
     void c.bricks.set('added-brick.json', structuredClone(NEW_BRICK)),
+  'a new brick in the next free slot of that card': (c) =>
+    void c.bricks.set('other-brick.json', {
+      ...structuredClone(NEW_BRICK),
+      slot: 11,
+      title: 'Another brick',
+    }),
+  'the brick step-next removed': (c) => void c.bricks.delete('step-next.json'),
+  'the brick error-base removed, its neighbour': (c) => {
+    c.bricks.delete('error-base.json');
+    (c.overview['reflect'] as Json)['core'] = 'watch';
+  },
+  'a new step in the first free row of E4': (c) => {
+    const e = explanation(c, 'refused-pass');
+    const row = (e['rows'] as number) - 2;
+    (e['steps'] as Json[]).push({
+      id: 'added-one',
+      row,
+      lane: 'host',
+      kind: 'note',
+      text: 'One more step.',
+      paths: ['packages/sandbox/src/step-tool.ts'],
+    });
+  },
+  'another new step in the free row after it in E4': (c) => {
+    const e = explanation(c, 'refused-pass');
+    const row = (e['rows'] as number) - 1;
+    (e['steps'] as Json[]).push({
+      id: 'added-two',
+      row,
+      lane: 'host',
+      kind: 'note',
+      text: 'Another step.',
+      paths: ['packages/sandbox/src/step-tool.ts'],
+    });
+  },
   'a new sentence for the brick product-owner-review': (c) =>
     void (brick(c, 'product-owner-review')['text'] = 'The operator approves the Plan.'),
   'the brick auto-mode removed': (c) => void c.bricks.delete('auto-mode.json'),

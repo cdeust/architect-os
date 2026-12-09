@@ -127,7 +127,16 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
   // The steps, each a block placed from its own row; then the marks of their bricks.
   const blocks: string[] = [];
   const marks: string[] = [];
-  for (const step of [...e.steps].sort((a, b) => a.row - b.row)) {
+  // Each row is opened by a line no step changes, so two steps added or removed in neighbouring rows still merge.
+  const byRow = new Map(e.steps.map((s) => [s.row, s]));
+  for (let row = 0; row < e.rows; row += 1) {
+    blocks.push(`<!-- row ${row} -->`);
+    // The two places of marks of a row are opened the same way, whether a step holds the row or not.
+    const step = byRow.get(row);
+    if (!step) {
+      marks.push(`<!-- marks ${row} 0 -->`, `<!-- marks ${row} 1 -->`);
+      continue;
+    }
     const y0 = rowsTop + step.row * ROW_H;
     const out = [
       `<!-- step ${step.id} -->`,
@@ -160,9 +169,9 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
     }
     out.push('</g>');
     blocks.push(...out);
-    // Two places of marks a step, each opened by a line no brick changes, so a mark that comes or goes merges.
+    // Two places of marks a row, each opened by a line no brick changes, so a mark that comes or goes merges.
     [0, 1].forEach((k) => {
-      marks.push(`<!-- marks ${step.id} ${k} -->`);
+      marks.push(`<!-- marks ${row} ${k} -->`);
       const id = step.bricks[k];
       const brick = id === undefined ? undefined : bricks.get(id);
       if (!id || !brick) return;

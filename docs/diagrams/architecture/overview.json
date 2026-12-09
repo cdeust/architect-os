@@ -7,7 +7,7 @@
       "anchor": "intent-spec",
       "core": "plan-spec",
       "operator": "types a request",
-      "lines": ["drives the pinned Spec", "bundle; it commits", "define.json, a Plan"]
+      "lines": ["the pinned Spec bundle", "writes define.json and", "reviewed-plan.json"]
     },
     {
       "anchor": "approve-admit",
