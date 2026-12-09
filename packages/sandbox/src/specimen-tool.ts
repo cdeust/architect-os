@@ -28,7 +28,7 @@ import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './
 import { committedTree } from './committed-tree.js';
 import { PKG, processDependencies, srtOptions } from './code-tool.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
-import { measureSession } from './measure.js';
+import { measureSession, streamEvents } from './measure.js';
 import { criteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
@@ -952,6 +952,33 @@ export interface SpecimenDependencies {
 /** Un fichier illisible, ou un programme qui échoue : l'issue 3. */
 class Unreadable extends Error {}
 
+/** Ce qu'une ligne du flux dit d'une session : un message d'un modèle, ou l'erreur de l'amont sur laquelle elle a fini. */
+const servedLine = () =>
+  z.union([
+    z.object({ type: z.literal('assistant'), message: z.object({ model: z.string().optional() }) }),
+    z.object({ type: z.literal('result'), api_error_status: z.number().int() }),
+  ]);
+
+/**
+ * La classe d'une session qu'aucun modèle n'a servie, ou `undefined` pour une session servie : l'amont l'a refusée
+ * (`authentication` pour 401 et 403, `rate-limit` pour 429, `upstream` pour 5xx et la surcharge, `refused` pour un autre
+ * statut), ou aucun message n'est venu d'un modèle (`no-model-message` : Claude Code n'a écrit que les siens, marqués
+ * `<synthetic>`). Une telle session n'est pas un rejeu du spécimen : rien n'en est gardé ni ajouté (journal, §223).
+ */
+export function sessionIncident(stream: string): string | undefined {
+  // Les valeurs JSON du flux, comme la mesure les lit (`streamEvents`) : une ligne qui n'en est pas est ignorée.
+  const lines = streamEvents(stream)
+    .values.map((value) => servedLine().safeParse(value).data)
+    .filter((line) => line !== undefined);
+  // Les modèles des messages, lus de chaque ligne de message : une ligne de résultat n'en a pas.
+  const models = lines.filter((line) => line.type === 'assistant').map((line) => line.message.model);
+  const status = lines.find((line) => line.type === 'result')?.api_error_status;
+  if (status === 401 || status === 403) return 'authentication';
+  if (status === 429) return 'rate-limit';
+  if (status !== undefined) return status >= 500 ? 'upstream' : 'refused';
+  return models.some((model) => model !== '<synthetic>') ? undefined : 'no-model-message';
+}
+
 /** Ce que la vérification des rejeux lit : les fichiers des spécimens, ceux du lanceur, et l'épinglage. */
 export type SpecimenSources = Pick<
   SpecimenDependencies,
@@ -1207,6 +1234,9 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
     played = await playAll(deps, specimen, model, given, launcher, workspace).catch((error: Error) => {
       throw new Unreadable(`SPECIMEN_SESSION_FAILED: ${error.message}`);
     });
+    // Une session qu'aucun modèle n'a servie n'est pas un rejeu : ni preuve, ni ligne, un incident nommé par sa classe.
+    const incident = sessionIncident(played.session.stream);
+    if (incident !== undefined) throw new Unreadable(`SPECIMEN_SESSION_NOT_SERVED ${incident}`);
     // L'évaluation lit le worktree avant son retrait ; la preuve garde chaque lecture, pour la rejouer sans lui.
     const read = deps.readSource(workspace.root);
     const { exitCode, stopped, stream } = played.session;

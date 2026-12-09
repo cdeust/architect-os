@@ -503,6 +503,39 @@ Feature: the prompts of the launcher, replayed on specimens
       And the specimen workspace was opened on the base and the change of "review-anchor", then removed
       And the results were not written
 
+    Scenario Outline: a session that no model served is no replay of the specimen: <ending>
+      The upstream refused the session, or only the messages Claude Code writes itself reached the stream: nothing of
+      the specimen was played, so nothing is kept nor appended, and the incident is named by its class (journal §223).
+      Given the committed specimens and results
+      And the specimen session ends with <ending>
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 3 and says exactly "SPECIMEN_SESSION_NOT_SERVED <class>"
+      And the specimen workspace was opened on the base and the change of "review-anchor", then removed
+      And the results were not written
+      And no evidence was kept
+
+      Examples:
+        | ending                                        | class            |
+        | an upstream 401                               | authentication   |
+        | an upstream 403                               | authentication   |
+        | an upstream 429                               | rate-limit       |
+        | an upstream 400                               | refused          |
+        | an upstream 499                               | refused          |
+        | an upstream 500                               | upstream         |
+        | an upstream 529                               | upstream         |
+        | an upstream 500 after a message of the model  | upstream         |
+        | only the synthetic message of Claude Code     | no-model-message |
+        | no assistant message at all                   | no-model-message |
+        | a stream that is no JSON                      | no-model-message |
+
+    Scenario: a session a model served is a replay, recorded even when its predicates fail
+      Given the committed specimens, with only the owed results they started from
+      And the specimen session is served by claude-opus-5-5 and returns request_changes on line 6 only
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 1
+      And the specimens command printed "not-held review-anchor claude-opus-5-5"
+      And the results gained one replay of "review-anchor" on "claude-opus-5-5" bound to its current hashes, observed "refuse" with "D1", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
+
     Scenario: a workspace that cannot be opened is no replay
       Given the committed specimens and results
       And the specimen workspace cannot be opened

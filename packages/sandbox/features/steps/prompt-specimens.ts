@@ -2858,3 +2858,51 @@ Then(
     assert.deepEqual(status.sort(), Object.keys(steering).sort());
   },
 );
+
+// Sessions that no model served (journal §223): the stream Claude Code writes when the upstream refuses, or when only
+// its own messages, marked `<synthetic>`, reach the stream.
+
+const synthetic = { type: 'assistant', message: { id: 'msg_s', model: '<synthetic>', content: [] } };
+const ended = (status: number | undefined, assistant: unknown[] = [synthetic]) => {
+  const [, result] = stream(undefined, 0, 0)
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  result.is_error = status !== undefined;
+  if (status !== undefined) result.api_error_status = status;
+  return [...assistant, result].map((line) => JSON.stringify(line)).join('\n') + '\n';
+};
+const ENDINGS: Record<string, () => string> = {
+  'an upstream 401': () => ended(401),
+  'an upstream 403': () => ended(403),
+  'an upstream 429': () => ended(429),
+  'an upstream 400': () => ended(400),
+  'an upstream 499': () => ended(499),
+  'an upstream 500': () => ended(500),
+  'an upstream 529': () => ended(529),
+  'an upstream 500 after a message of the model': () =>
+    ended(500, [{ type: 'assistant', message: { id: 'msg_1', model: 'claude-opus-5-5', content: [] } }]),
+  'only the synthetic message of Claude Code': () => ended(undefined),
+  'no assistant message at all': () => ended(undefined, []),
+  'a stream that is no JSON': () => 'not json\n',
+};
+
+Given('the specimen session ends with {}', function (this: SandboxWorld, ending: string) {
+  scripted(this).session = ENDINGS[ending]!();
+});
+
+Given(
+  'the specimen session is served by claude-opus-5-5 and returns request_changes on line 6 only',
+  function () {
+    const served = { type: 'assistant', message: { id: 'msg_1', model: 'claude-opus-5-5', content: [] } };
+    const [, result] = stream(verdict('request_changes', [finding(READ_CITED, 6)]))
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    scripted(this).session = [served, result].map((line) => JSON.stringify(line)).join('\n') + '\n';
+  },
+);
+
+Then('no evidence was kept', function () {
+  assert.deepEqual([...scripted(this).evidence.keys()], []);
+});
