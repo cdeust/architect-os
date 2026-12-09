@@ -52,6 +52,7 @@ Feature: usage reading and command credential (host side)
       | the keychain did not return the item     | that prints "zz-secret" and exits with code 44                 | ^credential command exited with code 44$                |
       | a command that ends on a signal          | that prints "zz-secret" then kills itself with "SIGKILL"       | ^credential command ended by signal SIGKILL$            |
       | a command that cannot be started         | that does not exist                                            | ^credential command not started: ENOENT$                |
+      | a start that execFile refuses by throwing | whose argument holds a NUL byte, which execFile refuses by throwing | ^credential command not started: ERR_INVALID_ARG_VALUE$ |
 
   Scenario Outline: commandCredential reads <case>
     Given a credential command that prints the JSON '<json>'
@@ -85,49 +86,3 @@ Feature: usage reading and command credential (host side)
       | expiresAt | verdict  |
       | 61000     | refused  |
       | 61001     | accepted |
-
-  Scenario: apiKeyCredential reads ANTHROPIC_API_KEY and trims surrounding whitespace
-    Given an API key credential from the host env '{"ANTHROPIC_API_KEY":"  api-key-fixture  "}'
-    Then reading the credential gives '{"accessToken":"api-key-fixture"}'
-
-  Scenario Outline: apiKeyCredential refuses <case>
-    Given an API key credential from the host env '<env>'
-    Then reading the credential is refused with "^ANTHROPIC_API_KEY is missing or blank$"
-
-    Examples:
-      | case    | env                              |
-      | missing | {}                               |
-      | empty   | {"ANTHROPIC_API_KEY":""}         |
-      | blank   | {"ANTHROPIC_API_KEY":"   "}      |
-
-  Scenario Outline: hostCredential selects oauth (bearer) by default or when requested: <case>
-    Given a credential command that prints the JSON '{"claudeAiOauth":{"accessToken":"oauth-fixture"}}'
-    When I select the host credential with env '<env>'
-    Then the selected host credential scheme is "bearer"
-    And reading the credential gives '{"accessToken":"oauth-fixture"}'
-
-    Examples:
-      | case     | env                                  |
-      | unset    | {}                                   |
-      | explicit | {"ARCHITECT_OS_CLAUDE_AUTH":"oauth"} |
-
-  Scenario: hostCredential selects api-key (x-api-key) when requested and reads ANTHROPIC_API_KEY
-    Given a credential command with no argv
-    When I select the host credential with env '{"ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"api-key-fixture"}'
-    Then the selected host credential scheme is "x-api-key"
-    And reading the credential gives '{"accessToken":"api-key-fixture"}'
-
-  Scenario: hostCredential in api-key mode refuses a missing ANTHROPIC_API_KEY without falling back to OAuth
-    Given a credential command that prints the JSON '{"claudeAiOauth":{"accessToken":"oauth-fixture"}}'
-    When I select the host credential with env '{"ARCHITECT_OS_CLAUDE_AUTH":"api-key"}'
-    Then the selected host credential scheme is "x-api-key"
-    And reading the credential is refused with "^ANTHROPIC_API_KEY is missing or blank$"
-
-  Scenario Outline: hostCredential refuses an unknown ARCHITECT_OS_CLAUDE_AUTH value: <case>
-    Given a credential command with no argv
-    Then selecting the host credential with env '<env>' is refused with "<reason>"
-
-    Examples:
-      | case    | env                                    | reason                                                                         |
-      | unknown | {"ARCHITECT_OS_CLAUDE_AUTH":"magic"}   | ^unknown ARCHITECT_OS_CLAUDE_AUTH: magic \(expected oauth or api-key\)$        |
-      | empty   | {"ARCHITECT_OS_CLAUDE_AUTH":""}        | ^unknown ARCHITECT_OS_CLAUDE_AUTH:  \(expected oauth or api-key\)$             |

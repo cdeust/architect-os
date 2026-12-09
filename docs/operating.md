@@ -16,14 +16,15 @@ Native Windows is not planned. There is one means of isolation, `srt`: Docker is
 
 Complete the [workstation quick start](../README.md#quick-start) first. The gateway is separate from the Step loop and its Claude Code sign-in. This example uses an in-memory store: data is lost on restart.
 
-1. Save an Anthropic API key in `$HOME/.config/architect-os/broker/anthropic-key` as plain text, outside the checkout. Create the directory and the file privately, and enter the key with a trusted local editor. Do not put the key in a shell command or commit it.
+1. Save an Anthropic API key in `.config/architect-os/broker/anthropic-key` under the home of the account, as plain text, outside the checkout. The home of the account is the one the account database gives (the passwd entry), never `$HOME`: the broker resolves the `${home}` of its configuration from it, so a key laid under a `$HOME` that points elsewhere is not found. Create the directory and the file privately, and enter the key with a trusted local editor. Do not put the key in a shell command or commit it.
 
    ```sh
-   (umask 077; mkdir -p "$HOME/.config/architect-os/broker")
-   (umask 077; set -C; : > "$HOME/.config/architect-os/broker/anthropic-key")
+   ACCOUNT_HOME="$(node -p 'require("node:fs").realpathSync(require("node:os").userInfo().homedir)')"
+   (umask 077; mkdir -p "$ACCOUNT_HOME/.config/architect-os/broker")
+   (umask 077; set -C; : > "$ACCOUNT_HOME/.config/architect-os/broker/anthropic-key")
    ```
 
-   The second command refuses to overwrite an existing file. The file must have mode `0600` or otherwise deny all access to its group and others. The shipped broker configuration uses this path.
+   The last command refuses to overwrite an existing file. The file must have mode `0600` or otherwise deny all access to its group and others. The shipped broker configuration uses this path.
 
 2. From the checkout, with the runtime root still exported, create a separate client bearer token and start the gateway:
 

@@ -460,7 +460,7 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
     scheme,
     credentialUnavailable:
       scheme === 'x-api-key'
-        ? 'host credential unavailable: set ANTHROPIC_API_KEY on the host'
+        ? 'host credential unavailable: check the API key command of the host'
         : 'host credential unavailable: sign in with claude on the host',
     authorize: (key) => (!revoked && sameSecret(key, options.sessionToken) ? {} : null),
     onUsage: (record) => {
@@ -494,6 +494,93 @@ function commandFailure(error: ExecFileException): string {
 }
 
 /**
+ * Les noms que l'enfant d'une commande d'identifiant reçoit de l'hôte, liste fermée ; rien d'autre ne lui parvient, ni
+ * `PATH`, ni `HOME`, ni une variable de l'éditeur de liens ou de Node (journal, §197) :
+ * - `DBUS_SESSION_BUS_ADDRESS` : sous Linux, un client du service de secrets (`secret-tool`) joint ce service par le
+ *   bus de session, dont l'adresse n'est donnée que là.
+ * `/usr/bin/security` n'en demande aucun : il trouve le trousseau du compte par la base des comptes.
+ */
+export const CREDENTIAL_COMMAND_ENVIRONMENT: readonly string[] = ['DBUS_SESSION_BUS_ADDRESS'];
+
+/** Le dossier courant de l'enfant : la racine, jamais celui du lanceur. */
+const CREDENTIAL_COMMAND_DIRECTORY = '/';
+
+/**
+ * L'environnement de l'enfant : les noms de `CREDENTIAL_COMMAND_ENVIRONMENT`, pris à l'hôte par leur nom. Un nom que
+ * l'hôte ne porte pas reste `undefined`, que `child_process` ne transmet pas (`node:child_process`, option `env`).
+ */
+function credentialCommandEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const name of CREDENTIAL_COMMAND_ENVIRONMENT) env[name] = process.env[name];
+  return env;
+}
+
+/**
+ * La sortie d'une commande d'identifiant de l'hôte, celle du trousseau comme celle de la clé d'API, lancée sans shell :
+ * 10 s au plus, 64 Kio au plus, dans l'environnement fermé de `CREDENTIAL_COMMAND_ENVIRONMENT` et à la racine, jamais
+ * dans ceux du lanceur. Sans `PATH`, le programme est un chemin absolu (`CanonicalProgram`). La sortie reste en mémoire,
+ * chez l'appelant ; une erreur ne porte jamais la sortie de la commande, seulement pourquoi elle n'a rien rendu, que
+ * `execFile` la rappelle ou la lève.
+ */
+export function credentialCommandOutput(argv: readonly string[]): Promise<string> {
+  return new Promise((done, reject) => {
+    const [command, ...args] = argv;
+    if (command === undefined) return reject(new Error('credential command empty'));
+    const options = {
+      timeout: 10_000,
+      maxBuffer: 64 * 1024,
+      env: credentialCommandEnvironment(),
+      cwd: CREDENTIAL_COMMAND_DIRECTORY,
+    };
+    const failed = (error: ExecFileException) =>
+      reject(new Error(`credential command ${commandFailure(error)}`));
+    try {
+      execFile(command, args, options, (error, stdout) => (error ? failed(error) : done(stdout)));
+    } catch (error) {
+      // `execFile` lève au lieu de rappeler quand le lancement est refusé sur place (un argument qu'il n'accepte pas,
+      // un fichier que le système refuse de charger) : le même refus nommé, jamais l'erreur brute.
+      failed(error as ExecFileException);
+    }
+  });
+}
+
+/**
+ * Garde l'identifiant que `read` rend : relu quand son expiration approche (à moins de `marginMs`), et quand c'est
+ * celui que l'amont vient de refuser ; rien n'est écrit. Un identifiant sans expiration n'est relu que refusé.
+ */
+export function keptCredential(
+  read: () => Promise<Credential>,
+  marginMs = 60_000,
+  now: () => number = Date.now,
+): CredentialSource {
+  let cached: Credential | undefined;
+  const fresh = (c: Credential | undefined): c is Credential =>
+    c !== undefined && (c.expiresAt === undefined || c.expiresAt - now() > marginMs);
+  return async (refused) => {
+    if (fresh(cached) && cached.accessToken !== refused) return cached;
+    cached = await read();
+    if (!fresh(cached)) throw new Error('host credential expired');
+    return cached;
+  };
+}
+
+/** Le JSON `{ claudeAiOauth: { accessToken, expiresAt } }` que rend la commande du trousseau de Claude Code. */
+function oauthCredential(stdout: string): Credential {
+  let oauth: { accessToken?: unknown; expiresAt?: unknown } | undefined;
+  try {
+    oauth = (JSON.parse(stdout) as { claudeAiOauth?: { accessToken?: unknown; expiresAt?: unknown } })
+      .claudeAiOauth;
+  } catch {
+    throw new Error('credential is not JSON');
+  }
+  if (typeof oauth?.accessToken !== 'string') throw new Error('credential has no access token');
+  return {
+    accessToken: oauth.accessToken,
+    ...(typeof oauth.expiresAt === 'number' ? { expiresAt: oauth.expiresAt } : {}),
+  };
+}
+
+/**
  * Lit l'identifiant comme Claude Code sur l'hôte : la commande du trousseau rend le JSON
  * `{ claudeAiOauth: { accessToken, expiresAt } }`. Relu quand l'expiration approche, et quand le jeton gardé est
  * celui que l'amont vient de refuser ; rien n'est écrit.
@@ -504,68 +591,5 @@ export function commandCredential(
   marginMs = 60_000,
   now: () => number = Date.now,
 ): CredentialSource {
-  let cached: Credential | undefined;
-  const fresh = (c: Credential | undefined): c is Credential =>
-    c !== undefined && (c.expiresAt === undefined || c.expiresAt - now() > marginMs);
-  const read = () =>
-    new Promise<Credential>((done, reject) => {
-      const [command, ...args] = argv;
-      if (command === undefined) return reject(new Error('credential command empty'));
-      execFile(command, args, { timeout: 10_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
-        if (error) return reject(new Error(`credential command ${commandFailure(error)}`));
-        try {
-          const oauth = (
-            JSON.parse(stdout) as { claudeAiOauth?: { accessToken?: unknown; expiresAt?: unknown } }
-          ).claudeAiOauth;
-          if (typeof oauth?.accessToken !== 'string')
-            return reject(new Error('credential has no access token'));
-          done({
-            accessToken: oauth.accessToken,
-            ...(typeof oauth.expiresAt === 'number' ? { expiresAt: oauth.expiresAt } : {}),
-          });
-        } catch {
-          reject(new Error('credential is not JSON'));
-        }
-      });
-    });
-  return async (refused) => {
-    if (fresh(cached) && cached.accessToken !== refused) return cached;
-    cached = await read();
-    if (!fresh(cached)) throw new Error('host credential expired');
-    return cached;
-  };
-}
-
-/**
- * Lit une clé d'API Anthropic depuis l'environnement de l'hôte (`ANTHROPIC_API_KEY`).
- * Refuse si la variable est absente ou blanche, sans repli ni exposition de la valeur.
- */
-export function apiKeyCredential(env: Readonly<Record<string, string | undefined>>): CredentialSource {
-  return async () => {
-    const key = env['ANTHROPIC_API_KEY']?.trim();
-    if (!key) throw new Error('ANTHROPIC_API_KEY is missing or blank');
-    return { accessToken: key };
-  };
-}
-
-/** Identifiant retenu pour le proxy de l'hôte : son schéma amont et sa source. */
-export interface HostCredential {
-  readonly scheme: RelayOptions['scheme'];
-  readonly source: CredentialSource;
-}
-
-/**
- * Sélectionne l'identifiant de l'hôte selon `ARCHITECT_OS_CLAUDE_AUTH` :
- * - absent ou `'oauth'` (défaut) : OAuth du trousseau (`commandCredential`, schéma `'bearer'`) ;
- * - `'api-key'` : clé d'API de l'hôte dans `ANTHROPIC_API_KEY` (`apiKeyCredential`, schéma `'x-api-key'`) ;
- * - toute autre valeur : refus explicite, sans repli.
- */
-export function hostCredential(
-  env: Readonly<Record<string, string | undefined>>,
-  credentialCommand: readonly string[],
-): HostCredential {
-  const mode = env['ARCHITECT_OS_CLAUDE_AUTH'] ?? 'oauth';
-  if (mode === 'oauth') return { scheme: 'bearer', source: commandCredential(credentialCommand) };
-  if (mode === 'api-key') return { scheme: 'x-api-key', source: apiKeyCredential(env) };
-  throw new Error(`unknown ARCHITECT_OS_CLAUDE_AUTH: ${mode} (expected oauth or api-key)`);
+  return keptCredential(async () => oauthCredential(await credentialCommandOutput(argv)), marginMs, now);
 }

@@ -4,7 +4,7 @@
 // admise), et écrit le dossier d'entrée de la passe suivante, hors de tout checkout, prêt pour `npm run step`.
 // `nextPass` décide de tout ; ce fichier ne fait que lire, écrire et dire. `step-next.ts` ne fait que lui passer le processus.
 import { lstatSync, readFileSync, statSync } from 'node:fs';
-import { userInfo } from 'node:os';
+import { accountHome } from './account-home.js';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Writable } from 'node:stream';
 import { nextPass, NextPassRefusal, type NextPassError } from './refusal-brief.js';
@@ -139,7 +139,7 @@ export function stepNextDependencies(proc: {
     readRetained,
     publish: (folder, step, files) => publishStepIntake(folder, step, files, 'STEP_NEXT'),
     // Sans run admis, `retained` refuse avant toute citation : la racine est alors toujours posée.
-    places: { root: proc.env.ARCHITECT_OS_RUNTIME_ROOT!, home: userInfo().homedir },
+    places: { root: proc.env.ARCHITECT_OS_RUNTIME_ROOT!, home: accountHome() },
     stdout: proc.stdout,
     stderr: proc.stderr,
   };

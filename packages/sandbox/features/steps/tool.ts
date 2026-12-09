@@ -25,6 +25,13 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
   'a launcher prompt file outside the package': (t) => (t['launcherPromptFile'] = 'prompts/../../review.md'),
   'an empty launcher prompt file': (t) => (t['launcherPromptFile'] = ''),
   'no launcher prompt file': (t) => delete t['launcherPromptFile'],
+  'a relative credential program': (t) => (t['authProxy']['credentialCommand'][0] = 'security'),
+  'a credential program with a trailing slash': (t) =>
+    (t['authProxy']['credentialCommand'][0] = '/usr/bin/security/'),
+  'a credential program with ..': (t) =>
+    (t['authProxy']['credentialCommand'][0] = '/usr/bin/../bin/security'),
+  'an empty credential command': (t) => (t['authProxy']['credentialCommand'] = []),
+  'an empty credential argument': (t) => (t['authProxy']['credentialCommand'][1] = ''),
 };
 
 const credentialSource: CredentialSource = async () => ({ accessToken: 'unused' });
@@ -203,6 +210,7 @@ Then('parsing the broken code.json fails', function () {
 Then('parsing the broken code.json fails with the message {string}', function (message: string) {
   assert.throws(
     () => parseTool(stored(this, 'broken')),
-    (error: unknown) => error instanceof Error && error.message.includes(`"message": "${message}"`),
+    (error: unknown) =>
+      error instanceof Error && error.message.includes(`"message": ${JSON.stringify(message)}`),
   );
 });

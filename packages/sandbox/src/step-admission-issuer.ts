@@ -23,7 +23,7 @@ import {
 import { spawnSync } from 'node:child_process';
 import type { PlanApprovalReceipt } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
-import { userInfo } from 'node:os';
+import { accountHome } from './account-home.js';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { PKG } from './code-tool.js';
 import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
@@ -665,7 +665,7 @@ function deriveNextPassFiles(
     return nextPass({
       name: previousName,
       next: nextName,
-      places: { root: env.ARCHITECT_OS_RUNTIME_ROOT!, home: userInfo().homedir },
+      places: { root: env.ARCHITECT_OS_RUNTIME_ROOT!, home: accountHome() },
       recordText,
       read: (file) => guarded('ADMIT_NEXT_INPUTS_MISMATCH', () => readPublished(published, file)),
       verdict: (review) => read(`review.${review}.verdict.json`),

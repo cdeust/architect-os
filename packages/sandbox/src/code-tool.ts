@@ -1,4 +1,5 @@
 import { stepAdmissionAuthority } from './step-admission.js';
+import { accountHome } from './account-home.js';
 // L'outil de code isolé de la brique 1a.0 : Claude Code sous srt dans le worktree courant. `code.ts` lui passe le
 // processus ; tout ce que l'outil fait est ici, testé. Aucun secret ne franchit la frontière : le proxy
 // d'authentification, hors sandbox, détient l'identifiant ; la sandbox reçoit un jeton de session aléatoire, révoqué
@@ -6,19 +7,19 @@ import { stepAdmissionAuthority } from './step-admission.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline, type Readable, type Transform, type Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import {
-  hostCredential,
   startAuthProxy,
   type AuthProxy,
   type AuthProxyOptions,
   type CredentialSource,
   type RelayOptions,
 } from './auth-proxy.js';
+import { apiKeyCommandFile, hostCredential } from './host-credential.js';
 import { SandboxError, type SandboxExit, type SandboxRequest, type SandboxRunner } from './port.js';
 import { SrtSandboxRunner, standardStreamsAreTerminals, type SrtRunnerOptions } from './srt-runner.js';
 import { guardedStream, outputGuard } from './output-guard.js';
@@ -75,10 +76,11 @@ export { timer };
 export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   // Avant l'identifiant et le proxy : une session sans son prompt ne démarre pas.
   const prompt = deps.systemPrompt();
-  // La raison est celle que la source nomme (`commandCredential` ou `apiKeyCredential` : jamais de valeur secrète).
+  // La raison est celle que la source nomme (`commandCredential` ou `apiKeyCommandCredential` : jamais de valeur
+  // secrète, au plus le chemin du fichier de l'opérateur).
   const hint =
     deps.scheme === 'x-api-key'
-      ? "définir ANTHROPIC_API_KEY sur l'hôte"
+      ? "écrire la commande de la clé d'API dans ~/.config/architect-os/api-key-command.json (0600) sur l'hôte"
       : "se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau";
   await deps.credential().catch((error: Error) => {
     throw new SandboxError(
@@ -194,7 +196,7 @@ export function srtOptions(
     tmpRoot: tmpdir(),
     runtimeRoot: proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
     runDir: proc.env.ARCHITECT_OS_RUN_DIR!,
-    home: homedir(),
+    home: accountHome(),
     hostEnv: proc.env,
     trusted: [
       ...new Set([PKG, launcherRoot, join(ROOT, 'package.json')]),
@@ -205,7 +207,8 @@ export function srtOptions(
 }
 
 /**
- * Les dépendances réelles : `code.json`, l'identifiant du trousseau, le proxy d'`auth-proxy.ts`, l'adaptateur srt.
+ * Les dépendances réelles : `code.json`, l'identifiant de l'hôte (`host-credential.ts` : le trousseau, ou la commande
+ * de la clé d'API du fichier de l'opérateur `apiKeyCommand`), le proxy d'`auth-proxy.ts`, l'adaptateur srt.
  * Le worktree visé est INIT_CWD, fixé par npm, sinon le répertoire courant ; son prompt système vient du lanceur.
  */
 export function processDependencies(
@@ -213,10 +216,11 @@ export function processDependencies(
   isTerminalFd: (fd: number) => boolean = isatty,
   toolFile = 'code.json',
   launcherRoot = PKG,
+  apiKeyCommand: () => string = apiKeyCommandFile,
 ): CodeToolDependencies {
   const tool = loadTool(join(launcherRoot, toolFile));
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
-  const { scheme, source } = hostCredential(proc.env, tool.authProxy.credentialCommand);
+  const { scheme, source } = hostCredential(proc.env, tool.authProxy.credentialCommand, apiKeyCommand);
   return {
     tool,
     runtimeRoot: proc.env['ARCHITECT_OS_RUNTIME_ROOT'],
