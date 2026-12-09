@@ -52,7 +52,7 @@ function setField(target: Record<string, unknown>, path: string, value: unknown)
 
 const committed = (world: { state: Record<string, unknown> }) =>
   world.state['replay limit file'] as Record<string, unknown>;
-const GATE_LIMIT_MS = 900_000;
+const GATE_LIMIT_MS = 1_140_000;
 
 Given('the committed replay limit file', function () {
   this.state['replay limit file'] = JSON.parse(readFileSync(COMMITTED('replay-limit.json'), 'utf8'));
@@ -96,14 +96,14 @@ Then('the replay limit file repeats the limit of gate.json: {int} ms', function 
   assert.equal(committed(this)['limitMs'], limitMs);
   const limit = parsed(this);
   assert.ok(!('failure' in limit), JSON.stringify(limit));
-  assert.deepEqual(limit, { limitMs, alarmRatio: 0.8, maxRunMs: 600_000, scenarios: 8032 });
+  assert.deepEqual(limit, { limitMs, alarmRatio: 0.8, maxRunMs: 895_492, scenarios: 9554 });
 });
 
 Then('the replay limit file names the runs it was measured on', function () {
   const { provenance } = committed(this) as { provenance: { runs: string[] } };
   assert.deepEqual(
     provenance.runs.map((run) => run.replace('https://github.com/cdeust/architect-os/actions/runs/', '')),
-    ['46603466474', '46237703360', '46214667612', '46210325073', '46652668637'],
+    ['48219058428', '48240831062'],
   );
 });
 

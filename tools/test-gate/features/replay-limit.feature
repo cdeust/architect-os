@@ -1,6 +1,6 @@
 Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, and the gate is red when the number of scenarios carries the projected run past the alarm
   `replay.limitMs` of gate.json bounds the controls, the discoveries and the runs without a control of the replay. A run
-  of the whole suite takes from 344 s to more than 600 s on a hosted runner (run 46603466474 was stopped at 600 s), so
+  of the whole suite takes from 488 s to 895 s on a hosted runner (runs 48219058428 and 48240831062, the same code), so
   the limit is stated in tools/test-gate/replay-limit.json with the runs it comes from, and the gate projects the
   duration of a run from the number of scenarios of the suite: red when the projection passes a fraction of the limit.
   The projection compares counts, never durations: it gives the same answer on any runner. The duration of every run
@@ -9,7 +9,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
   Scenario: the replay limit file committed with the gate loads, repeats the limit of gate.json and names its runs
     Given the committed replay limit file
     Then the replay limit file is accepted
-    And the replay limit file repeats the limit of gate.json: 900000 ms
+    And the replay limit file repeats the limit of gate.json: 1140000 ms
     And the replay limit file names the runs it was measured on
 
   Scenario Outline: a replay limit file with <fault> is refused
@@ -29,7 +29,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
       | a ratio above one                       | alarmRatio             | 1.5                    |
       | a longest run of zero                   | measured.maxRunMs      | 0                      |
       | a fractional longest run                | measured.maxRunMs      | 1.5                    |
-      | a longest run above the alarm           | measured.maxRunMs      | 720001                 |
+      | a longest run above the alarm           | measured.maxRunMs      | 912001                 |
       | no scenario measured                    | measured.scenarios     | 0                      |
       | no measured run                         | provenance.runs        | []                     |
       | a run that is no run address            | provenance.runs        | ["46603466474"]        |
@@ -49,23 +49,23 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
     Then the replay limit file is accepted
 
     Examples:
-      | edge                         | longest | field              | value  |
-      | the least ratio              | 9000    | alarmRatio         | 0.01   |
-      | the greatest ratio           | 600000  | alarmRatio         | 0.99   |
-      | a longest run of one         | 1       | limitMs            | 900000 |
-      | a longest run at the alarm   | 720000  | limitMs            | 900000 |
-      | one scenario measured        | 600000  | measured.scenarios | 1      |
+      | edge                         | longest | field              | value   |
+      | the least ratio              | 11400   | alarmRatio         | 0.01    |
+      | the greatest ratio           | 895492  | alarmRatio         | 0.99    |
+      | a longest run of one         | 1       | limitMs            | 1140000 |
+      | a longest run at the alarm   | 912000  | limitMs            | 1140000 |
+      | one scenario measured        | 895492  | measured.scenarios | 1       |
 
   Scenario: the limit of gate.json is the one the file is read against
     Given the committed replay limit file
     When the gate states a replay limit of 600000 ms
     Then the replay limit file is refused with "limitMs differs from replay.limitMs 600000 of gate.json" at "limitMs"
-    When the gate states a replay limit of 900000 ms
+    When the gate states a replay limit of 1140000 ms
     Then the replay limit file is accepted
 
   Scenario: a longest run above the alarm is refused for that, at its own field
     Given the committed replay limit file
-    When the replay limit file field "measured.maxRunMs" is set to '720001'
+    When the replay limit file field "measured.maxRunMs" is set to '912001'
     Then the replay limit file is refused with "maxRunMs is above the alarm, alarmRatio times limitMs" at "measured.maxRunMs"
 
   Scenario: an absent or an unreadable replay limit file is refused
@@ -81,7 +81,7 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
       | 20        | 200       | 100     | 10       |
       | 1         | 34        | 100     | 3        |
       | 2         | 67        | 100     | 3        |
-      | 8032      | 600000    | 600000  | 8032     |
+      | 9554      | 895492    | 895492  | 9554     |
 
   Scenario Outline: the gate is red from the number of scenarios whose projected run passes the alarm: <scenarios>
     Then the limit of 1000 ms, a run of 100 ms measured on 10 scenarios, <verdict> a suite of <scenarios> scenarios
@@ -95,14 +95,14 @@ Feature: Test gate, rule 7: the limit of a whole-suite replay run is measured, a
       | 82        | refuses |
       | 1000      | refuses |
 
-  Scenario Outline: the committed numbers are red from 9639 scenarios, not before
-    Then the limit of 900000 ms, a run of 600000 ms measured on 8032 scenarios, <verdict> a suite of <scenarios> scenarios
+  Scenario Outline: the committed numbers are red from 9731 scenarios, not before
+    Then the limit of 1140000 ms, a run of 895492 ms measured on 9554 scenarios, <verdict> a suite of <scenarios> scenarios
 
     Examples:
       | scenarios | verdict |
-      | 8032      | accepts |
-      | 9638      | accepts |
-      | 9639      | refuses |
+      | 9554      | accepts |
+      | 9730      | accepts |
+      | 9731      | refuses |
 
   Scenario Outline: the local replay is refused before any run when its replay limit file is <fault>
     Given a gate repository
