@@ -1,0 +1,14 @@
+{
+  "anchor": "closing-loop",
+  "slot": 1,
+  "title": "The error base, written by the host",
+  "status": "ready",
+  "text": "npm run reflect binds each entry to kept attempts; no builder writes it; the gate is red on a defect seen twice with no check.",
+  "paths": ["reflection/errors.json"],
+  "evidence": ["packages/sandbox/features/reflect.feature", "features/descriptive/errors.feature"],
+  "beyond": {
+    "slot": 6,
+    "playbook": "p. 52, l. 1672-1674: a versioned lessons file",
+    "ours": "the host alone writes it, each entry bound to kept attempts, enforced by the gate"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "anchor": "subagents",
+  "slot": 4,
+  "title": "Disposable worktrees",
+  "status": "next",
+  "text": "One worktree per Step, made from the current head and removed at its end.",
+  "roadmap": ["Disposable worktrees"]
+}

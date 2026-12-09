@@ -1,0 +1,8 @@
+{
+  "anchor": "ci-cd",
+  "slot": 7,
+  "title": "The delivery gate",
+  "status": "next",
+  "text": "A required check that carries both reviewers' verdicts for the exact commit, Codex's once a verdict is bound to one.",
+  "roadmap": ["The delivery gate"]
+}

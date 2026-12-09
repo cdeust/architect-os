@@ -1,0 +1,8 @@
+{
+  "anchor": "evals",
+  "slot": 1,
+  "title": "Specimens still owed",
+  "status": "next",
+  "text": "A specimen for a review by dimension and for a Codex build, and a second review specimen.",
+  "roadmap": ["Prompts replayed on specimens"]
+}

@@ -1,0 +1,9 @@
+{
+  "anchor": "platform",
+  "slot": 0,
+  "title": "Gateway",
+  "status": "ready",
+  "text": "Auth, catalogue, routing, quotas and audit; it runs no agent and holds no business logic.",
+  "components": ["gateway"],
+  "evidence": ["gateway/features/gateway.feature", "features/integration/gateway.feature"]
+}

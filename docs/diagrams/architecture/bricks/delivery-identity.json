@@ -1,0 +1,8 @@
+{
+  "anchor": "ci-cd",
+  "slot": 5,
+  "title": "The delivery identity, from the target",
+  "status": "gap",
+  "text": "The target says which identity delivers, operator by default, and the pull request body says so.",
+  "gap": ["C-11"]
+}

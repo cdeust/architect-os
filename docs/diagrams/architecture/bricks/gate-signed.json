@@ -1,0 +1,8 @@
+{
+  "anchor": "ci-cd",
+  "slot": 3,
+  "title": "The gate signs its result from main",
+  "status": "gap",
+  "text": "A reusable workflow called from main attests the result; a pull request that empties gate.yml is not merged.",
+  "gap": ["C-12"]
+}

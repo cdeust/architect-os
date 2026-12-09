@@ -1,0 +1,8 @@
+{
+  "anchor": "hooks",
+  "slot": 2,
+  "title": "No forge token in a subprocess",
+  "status": "gap",
+  "text": "A scenario shows that a subprocess of the CI session sees neither the job's token nor an app's (p. 42, l. 1358).",
+  "gap": ["C-6"]
+}

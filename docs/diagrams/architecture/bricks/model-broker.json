@@ -1,0 +1,9 @@
+{
+  "anchor": "platform",
+  "slot": 4,
+  "title": "Model broker",
+  "status": "ready",
+  "text": "The only holder of the API key; a task token is bound to a list of models, a ceiling and a number of requests.",
+  "components": ["modules/broker"],
+  "evidence": ["modules/broker/features/broker.feature", "modules/broker/features/broker-bounds.feature"]
+}

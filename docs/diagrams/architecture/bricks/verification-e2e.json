@@ -1,0 +1,8 @@
+{
+  "anchor": "feedback-loop",
+  "slot": 4,
+  "title": "The verification from end to end",
+  "status": "next",
+  "text": "An intention, a specification, the code and the gate, replayed on two subjects; scenarios of one replay pass on another.",
+  "roadmap": ["The verification from end to end"]
+}

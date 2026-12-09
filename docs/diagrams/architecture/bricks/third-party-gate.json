@@ -1,0 +1,8 @@
+{
+  "anchor": "ci-cd",
+  "slot": 9,
+  "title": "A sandboxed gate for a third-party tree",
+  "status": "next",
+  "text": "A gate command runs on the host in a tree a session wrote; a target read on the host may not declare one.",
+  "roadmap": ["A sandboxed gate for a third-party tree"]
+}

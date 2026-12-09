@@ -1,0 +1,8 @@
+{
+  "anchor": "pr-review",
+  "slot": 3,
+  "title": "The verdict as an attested receipt",
+  "status": "gap",
+  "text": "The resolver would read a receipt signed by main's review workflow; the comment informs, and decides nothing.",
+  "gap": ["C-5a"]
+}

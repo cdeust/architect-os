@@ -1,0 +1,8 @@
+{
+  "anchor": "ci-cd",
+  "slot": 4,
+  "title": "The verdict, a required check",
+  "status": "gap",
+  "text": "Posted by the owner's GitHub App in a run from main, so a merge by hand is bounded too.",
+  "gap": ["C-5b"]
+}

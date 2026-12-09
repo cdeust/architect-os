@@ -1,0 +1,9 @@
+{
+  "anchor": "ci-cd",
+  "slot": 2,
+  "title": "Deliver: a pull request, never a merge",
+  "status": "ready",
+  "text": "The target is bound by the sealed receipt; CI on the same commit; the work branch pushed, a pull request opened.",
+  "components": ["tools/deliver"],
+  "evidence": ["tools/deliver/features/sequence.feature", "features/integration/third-party-delivery.feature"]
+}

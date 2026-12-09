@@ -1,0 +1,8 @@
+{
+  "anchor": "ci-cd",
+  "slot": 10,
+  "title": "The gate under the sandbox",
+  "status": "next",
+  "text": "The scenarios and the mutation of candidate code run isolated, not as the host.",
+  "roadmap": ["The gate under the sandbox"]
+}

@@ -1,0 +1,13 @@
+{
+  "anchor": "feedback-loop",
+  "slot": 0,
+  "title": "Checks with no model",
+  "status": "ready",
+  "text": "Configured commands in order under the checker profile, with no network and no write; the first failure stops the Step.",
+  "evidence": ["packages/sandbox/features/step-checks.feature", "features/sandbox/checker.feature"],
+  "beyond": {
+    "slot": 8,
+    "playbook": "p. 45, l. 1479-1484: claude -p in the build jobs, with a key",
+    "ours": "no model and no secret in the gate; the checks of a Step need no model"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "anchor": "platform",
+  "slot": 2,
+  "title": "Task worker",
+  "status": "ready",
+  "text": "One sandbox per task; it runs agents/<name>.md with a task token, and has no route to the database.",
+  "components": ["services/memory"],
+  "evidence": ["services/memory/features/task-worker.feature"]
+}

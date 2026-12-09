@@ -1,0 +1,8 @@
+{
+  "anchor": "capture-intent",
+  "slot": 3,
+  "title": "The product owner reviews, at the Plan",
+  "status": "ready",
+  "text": "The operator approves the Plan rendered from the request: later than the playbook asks, and bound to its hashes (Plan mode).",
+  "evidence": ["tools/plan/features/human-plan.feature"]
+}

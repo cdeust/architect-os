@@ -1,0 +1,9 @@
+{
+  "anchor": "requirements-design",
+  "slot": 2,
+  "title": "The evidence desk",
+  "status": "ready",
+  "text": "A fact enters the loop once the host has checked it against the DOI registry; the librarian trusts nothing.",
+  "components": ["tools/evidence"],
+  "evidence": ["tools/evidence/features/verify.feature", "features/integration/evidence-desk.feature"]
+}

@@ -1,0 +1,8 @@
+{
+  "anchor": "closing-loop",
+  "slot": 2,
+  "title": "The cost of an accepted Step",
+  "status": "ready",
+  "text": "Tokens and the cache share of every pass, read from the commit at HEAD, never from the working directory.",
+  "evidence": ["packages/sandbox/features/step-cost.feature"]
+}

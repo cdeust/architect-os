@@ -1,0 +1,12 @@
+{
+  "anchor": "ci-cd",
+  "slot": 1,
+  "title": "Sharded hosted CI",
+  "status": "ready",
+  "text": "Lanes planned from the commit, the plan derived again by the judge; a new commit cancels the run it supersedes.",
+  "paths": [".github/workflows/gate.yml", ".github/workflows/gate-lane.yml"],
+  "evidence": [
+    "tools/test-gate/features/hosted-plan.feature",
+    "features/descriptive/gate-concurrency.feature"
+  ]
+}

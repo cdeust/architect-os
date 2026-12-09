@@ -1,0 +1,8 @@
+{
+  "anchor": "plan-mode",
+  "slot": 3,
+  "title": "plan.md: the files and the risks",
+  "status": "gap",
+  "text": "Spec's reviewed plan carries neither; they must come from the producer. Until then the render writes none under both.",
+  "gap": ["C-2"]
+}

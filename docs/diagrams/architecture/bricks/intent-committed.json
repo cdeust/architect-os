@@ -1,0 +1,8 @@
+{
+  "anchor": "capture-intent",
+  "slot": 2,
+  "title": "intent.md committed with the Step",
+  "status": "gap",
+  "text": "The request stays in a private 0700 draft today; the host would publish steps/<name>/intent.md with the pass commit.",
+  "gap": ["C-2"]
+}

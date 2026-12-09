@@ -1,0 +1,8 @@
+{
+  "anchor": "evals",
+  "slot": 2,
+  "title": "Specimens for the CI review and skills",
+  "status": "gap",
+  "text": "The review agents, review-pr.md and the plugin skills have none; a change without a replay would turn the check red.",
+  "gap": ["C-8"]
+}

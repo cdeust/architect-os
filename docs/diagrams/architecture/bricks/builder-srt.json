@@ -1,0 +1,9 @@
+{
+  "anchor": "subagents",
+  "slot": 1,
+  "title": "Builder: Claude Code under srt",
+  "status": "ready",
+  "text": "It writes its worktree only: git metadata, steps/ and reflection/ are denied to it, and the host makes the commit.",
+  "paths": ["packages/sandbox/profiles/builder.json"],
+  "evidence": ["packages/sandbox/features/builder.feature", "packages/sandbox/features/pass-commit.feature"]
+}

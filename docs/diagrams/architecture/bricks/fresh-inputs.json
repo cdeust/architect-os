@@ -1,0 +1,11 @@
+{
+  "anchor": "feedback-loop",
+  "slot": 1,
+  "title": "Fresh inputs",
+  "status": "ready",
+  "text": "A new read-only session invents inputs; the host validates and plays each, and a failure blocks the Step. No live run yet.",
+  "evidence": [
+    "packages/sandbox/features/step-fresh-inputs.feature",
+    "packages/sandbox/features/fresh-inputs.feature"
+  ]
+}

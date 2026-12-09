@@ -1,0 +1,8 @@
+{
+  "anchor": "pr-review",
+  "slot": 5,
+  "title": "REVIEW.md, read at the base",
+  "status": "gap",
+  "text": "Three passes, the bar and the cap; a pull request that edits it is reviewed under the old one.",
+  "gap": ["C-9"]
+}

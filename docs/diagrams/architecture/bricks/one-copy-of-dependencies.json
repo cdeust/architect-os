@@ -1,0 +1,8 @@
+{
+  "anchor": "foundation",
+  "slot": 5,
+  "title": "One copy of the dependencies",
+  "status": "next",
+  "text": "One store the host writes, instead of a copy per worktree that a build session can write.",
+  "roadmap": ["One copy of the dependencies"]
+}

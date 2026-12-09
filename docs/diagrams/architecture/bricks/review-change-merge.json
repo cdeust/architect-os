@@ -1,0 +1,8 @@
+{
+  "anchor": "pr-review",
+  "slot": 6,
+  "title": "A change to the review, merged",
+  "status": "next",
+  "text": "A pull request that changes the review workflow gets no verdict today, so the resolver holds it.",
+  "roadmap": ["A change to the review, merged by the automaton"]
+}

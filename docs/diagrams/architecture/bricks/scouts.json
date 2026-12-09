@@ -1,0 +1,11 @@
+{
+  "anchor": "subagents",
+  "slot": 0,
+  "title": "Scouts whose citations the host rereads",
+  "status": "ready",
+  "text": "One question per read-only scout; only facts whose cited lines the host rereads enter the brief, with the error base.",
+  "evidence": [
+    "packages/sandbox/features/scout-facts.feature",
+    "packages/sandbox/features/step-errors.feature"
+  ]
+}

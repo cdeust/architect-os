@@ -1,0 +1,9 @@
+{
+  "anchor": "platform",
+  "slot": 5,
+  "title": "Contracts",
+  "status": "ready",
+  "text": "Result, Run and the zod schemas of tools and data operations; no logic.",
+  "components": ["packages/contracts"],
+  "evidence": ["packages/contracts/features/result.feature", "packages/contracts/features/tools.feature"]
+}
