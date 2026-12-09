@@ -17,6 +17,7 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
 import { tmpdir, userInfo } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { publishStepIntake } from '../../src/step-intake.js';
@@ -300,12 +301,18 @@ Then(
       return true;
     });
     try {
-      await import('../../src/step-next.js');
-      assert.equal(process.exitCode, 2);
-      assert.equal(
-        err,
-        'architect-os step:next: usage: step:next <steps/<name> folder> <state/steps/<run>/<name> folder> <next folder>\n',
-      );
+      // Twice, each time a fresh instance of the entry: a cached import runs nothing, and a runner that plays this
+      // scenario twice in one process (Stryker) would read that silence as a failure caused by the mutant.
+      for (let run = 0; run < 2; run += 1) {
+        err = '';
+        process.exitCode = undefined;
+        await import(`../../src/step-next.js?run=${randomUUID()}`);
+        assert.equal(process.exitCode, 2);
+        assert.equal(
+          err,
+          'architect-os step:next: usage: step:next <steps/<name> folder> <state/steps/<run>/<name> folder> <next folder>\n',
+        );
+      }
     } finally {
       write.mock.restore();
       process.exitCode = before;

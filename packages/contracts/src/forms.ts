@@ -9,6 +9,7 @@ const title = () => z.string().regex(/^[A-Za-z][A-Za-z0-9 ,'/()-]{0,62}[A-Za-z0-
 const prompt = () => z.string().regex(/^(?:(?!<!--|-->)[^\n\r])+$/);
 
 const unique = (values: readonly string[]) =>
+  // Stryker disable next-line MethodExpression: équivalent: titres et clés sont en ASCII (règle de title() et énumération des clés), où toUpperCase et toLowerCase forment les mêmes classes.
   new Set(values.map((value) => value.toLowerCase())).size === values.length;
 
 const intentFormSchema = () =>

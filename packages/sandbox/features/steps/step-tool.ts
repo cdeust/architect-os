@@ -19,7 +19,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { mock } from 'node:test';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import {
   processDependencies,
@@ -1386,9 +1386,15 @@ Then('the standalone code entry writes only its required Step diagnostic', async
     return true;
   });
   try {
-    await import('../../src/code.js');
-    assert.equal(process.exitCode, 2);
-    assert.equal(err, 'architect-os code: STEP_ADMISSION_REQUIRED. Start the approved Step instead.\n');
+    // Twice, each time a fresh instance of the entry: a cached import runs nothing, and a runner that plays this
+    // scenario twice in one process (Stryker) would read that silence as a failure caused by the mutant.
+    for (let run = 0; run < 2; run += 1) {
+      err = '';
+      process.exitCode = undefined;
+      await import(`../../src/code.js?run=${randomUUID()}`);
+      assert.equal(process.exitCode, 2);
+      assert.equal(err, 'architect-os code: STEP_ADMISSION_REQUIRED. Start the approved Step instead.\n');
+    }
   } finally {
     write.mock.restore();
     process.exitCode = before;

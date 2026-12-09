@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { Then, ROOT, stored, When } from './helpers.js';
 
 // The reading rules of an intent live in docs/design/journal/191.md alone (journal, §191). The codes are read from
@@ -97,5 +97,3 @@ Then('that copy is refused for naming an INTENT_ code', function () {
 Then('that copy is refused for restating a reading rule', function () {
   assert.deepEqual(restating(stored<Map<string, string>>(this, 'copy')), [TEMPLATE]);
 });
-
-void relative;

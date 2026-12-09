@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
@@ -516,30 +516,40 @@ Then('admit prints the issued receipt', function (this: World) {
   assert.equal(state.out, JSON.stringify({ status: 'issued', step: 'delivery', ...ISSUED }) + '\n');
 });
 
-When('the admit entry runs without arguments', async function (this: World) {
+When('the admit entry runs twice without arguments in one process', async function (this: World) {
   const argv = process.argv;
   const exitCode = process.exitCode;
-  let err = '';
-  const write = mock.method(process.stderr, 'write', (chunk: string) => {
-    err += chunk;
-    return true;
-  });
+  const runs: { code: typeof process.exitCode; err: string }[] = [];
   process.argv = [process.execPath, 'admit-cli.ts'];
   try {
-    await import('../../src/admit-cli.js');
-    this.state['admitEntry'] = { code: process.exitCode, err };
+    for (let run = 0; run < 2; run += 1) {
+      let err = '';
+      const write = mock.method(process.stderr, 'write', (chunk: string) => {
+        err += chunk;
+        return true;
+      });
+      process.exitCode = undefined;
+      try {
+        // A fresh instance of the entry each time: a cached import runs nothing, and a runner that plays this scenario
+        // twice in one process (Stryker) would read that silence as a failure caused by the mutant.
+        await import(`../../src/admit-cli.js?run=${randomUUID()}`);
+        runs.push({ code: process.exitCode, err });
+      } finally {
+        write.mock.restore();
+      }
+    }
+    this.state['admitEntry'] = runs;
   } finally {
-    write.mock.restore();
     process.argv = argv;
     process.exitCode = exitCode;
   }
 });
 
-Then('the admit entry printed its usage and set the exit code 2', function (this: World) {
-  assert.deepEqual(this.state['admitEntry'], {
-    code: 2,
-    err: USAGE,
-  });
+Then('each run of the admit entry printed its usage and set the exit code 2', function (this: World) {
+  assert.deepEqual(this.state['admitEntry'], [
+    { code: 2, err: USAGE },
+    { code: 2, err: USAGE },
+  ]);
 });
 
 Then(
