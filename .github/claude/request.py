@@ -144,23 +144,39 @@ def owner_thread(event: dict, api) -> list:
         page += 1
 
 
+GUARD_UNREADABLE = "The guard could not read this call."
+GUARD_UNEXPECTED = "The guard answered something other than silence or a refusal: the reply is refused."
+
+
 def guard_refusal(guard: Path, answer: str) -> str | None:
-    """The fixed reason the guard of the comments gives for the reply, or None when it lets it through."""
-    call = json.dumps({"tool_name": GUARD, "tool_input": {"body": answer}})
-    run = subprocess.run(
-        [sys.executable, "-I", str(guard)],
-        input=call,
-        capture_output=True,
-        text=True,
-        env={"PATH": "/usr/bin:/bin"},
-    )
+    """The fixed reason the guard of the comments gives for the reply, or None when it lets it through.
+
+    A closed list of one: the guard that ends with 0 and writes nothing lets the reply through. Its refusal, the object
+    comment-guard.py writes whole (a `deny` and its reason, text), gives its reason; every other output (another
+    decision, another shape, text that is not JSON, bytes that are not UTF-8) and a guard that cannot be started refuse
+    with a reason written here. Nothing is raised: the publisher asks for no token of the app after any of them.
+    """
+    call = json.dumps({"tool_name": GUARD, "tool_input": {"body": answer}}).encode()
+    try:
+        run = subprocess.run(
+            [sys.executable, "-I", str(guard)], input=call, capture_output=True, env={"PATH": "/usr/bin:/bin"}
+        )
+    except OSError:
+        return GUARD_UNREADABLE
     if run.returncode != 0:
-        return "The guard could not read this call."
-    out = run.stdout.strip()
-    if out == "":
+        return GUARD_UNREADABLE
+    if run.stdout.strip() == b"":
         return None
-    decision = json.loads(out)["hookSpecificOutput"]
-    return decision["permissionDecisionReason"] if decision["permissionDecision"] == "deny" else None
+    try:
+        answered = json.loads(run.stdout.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return GUARD_UNEXPECTED
+    decision = answered.get("hookSpecificOutput") if isinstance(answered, dict) else None
+    if isinstance(decision, dict) and decision.get("permissionDecision") == "deny":
+        reason = decision.get("permissionDecisionReason")
+        if isinstance(reason, str) and reason.strip():
+            return reason
+    return GUARD_UNEXPECTED
 
 
 def git_environment(token: str, scratch: str) -> dict[str, str]:

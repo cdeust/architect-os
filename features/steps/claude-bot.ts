@@ -871,6 +871,7 @@ async function publishRefused(
   world: Parameters<typeof stored>[0],
   script: string,
   reply: string,
+  guard?: string | null,
 ): Promise<{
   status: number | null;
   out: string;
@@ -883,6 +884,9 @@ async function publishRefused(
   for (const file of ['comment-guard.py', 'credential-shapes.json', 'verdict.json']) {
     writeFileSync(join(guardDir, file), readFileSync(join(ROOT, '.github/claude-review', file)));
   }
+  // A stand-in for the guard, in its place: what the publisher does with an answer the committed guard never gives.
+  if (guard === null) rmSync(join(guardDir, 'comment-guard.py'));
+  else if (guard !== undefined) writeFileSync(join(guardDir, 'comment-guard.py'), guard);
   mkdirSync(join(dir, 'temp/proposal'), { recursive: true });
   writeFileSync(join(dir, 'temp/proposal/answer.md'), reply);
   writeFileSync(join(dir, 'temp/proposal/change.patch'), '');
@@ -956,5 +960,106 @@ Then(
     );
     const result = await publishRefused(this, broken, REFUSED_REPLIES['a verdict line'] as string);
     assert.ok(result.hits > 0, 'the broken copy did not reach the identity token');
+  },
+);
+
+/**
+ * Stand-ins for the guard, each a Python program in its place: the answers the committed guard never gives (it writes
+ * nothing, or its refusal, and ends with 0). The publisher lets a reply through on one answer alone, silence.
+ */
+const answers = (text: string): string => `import sys\nsys.stdout.write(${JSON.stringify(text)})\n`;
+const decision = (fields: Record<string, unknown>): string =>
+  answers(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } }));
+const UNEXPECTED = 'The guard answered something other than silence or a refusal: the reply is refused.';
+const UNREADABLE = 'The guard could not read this call.';
+const GUARD_ANSWERS: Record<string, { guard: string | null; reason: string }> = {
+  'allows the call in words': { guard: decision({ permissionDecision: 'allow' }), reason: UNEXPECTED },
+  asks: { guard: decision({ permissionDecision: 'ask' }), reason: UNEXPECTED },
+  'refuses in another case': {
+    guard: decision({ permissionDecision: 'Deny', permissionDecisionReason: 'no' }),
+    reason: UNEXPECTED,
+  },
+  'refuses without a reason': { guard: decision({ permissionDecision: 'deny' }), reason: UNEXPECTED },
+  'refuses with a reason that is not text': {
+    guard: decision({ permissionDecision: 'deny', permissionDecisionReason: ['no'] }),
+    reason: UNEXPECTED,
+  },
+  'refuses with a blank reason': {
+    guard: decision({ permissionDecision: 'deny', permissionDecisionReason: ' ' }),
+    reason: UNEXPECTED,
+  },
+  'writes text that is not JSON': { guard: answers('ok'), reason: UNEXPECTED },
+  'writes a list': { guard: answers('[]'), reason: UNEXPECTED },
+  'writes an empty object': { guard: answers('{}'), reason: UNEXPECTED },
+  'writes a decision that is not an object': {
+    guard: answers('{"hookSpecificOutput": "deny"}'),
+    reason: UNEXPECTED,
+  },
+  'writes bytes that are not UTF-8': {
+    guard: 'import sys\nsys.stdout.buffer.write(bytes([0xff, 0xfe]))\n',
+    reason: UNEXPECTED,
+  },
+  'ends with 1 after writing nothing': { guard: 'import sys\nsys.exit(1)\n', reason: UNREADABLE },
+  'is not there': { guard: null, reason: UNREADABLE },
+};
+
+When(
+  'the publisher of the @claude bot is given a verdict line and a guard that {}',
+  async function (kind: string) {
+    const given = GUARD_ANSWERS[kind];
+    assert.ok(given !== undefined, `no guard named "${kind}"`);
+    this.state['published'] = await publishRefused(
+      this,
+      readFileSync(join(ROOT, '.github/claude/request.py'), 'utf8'),
+      REFUSED_REPLIES['a verdict line'] as string,
+      given.guard,
+    );
+    this.state['reason'] = given.reason;
+  },
+);
+
+Then(
+  'it fails with the reason the publisher holds for that answer, and no token of the app was asked for',
+  function () {
+    const result = stored<{ status: number | null; out: string; hits: number }>(this, 'published');
+    const reason = stored<string>(this, 'reason');
+    assert.equal(result.hits, 0, 'the identity token was asked for');
+    assert.equal(result.status, 1, result.out);
+    assert.equal(
+      result.out,
+      `::error title=Reply of the @claude bot refused, nothing published::${reason}\n`,
+    );
+  },
+);
+
+// The guard's own refusal is still the one printed: the closed list did not swallow the reason a model is told.
+Then(
+  'a guard that refuses with a reason of its own has that reason printed by the publisher',
+  async function () {
+    const result = await publishRefused(
+      this,
+      readFileSync(join(ROOT, '.github/claude/request.py'), 'utf8'),
+      'All done.\n',
+      decision({ permissionDecision: 'deny', permissionDecisionReason: 'A reason of the stand-in.' }),
+    );
+    assert.equal(result.hits, 0, 'the identity token was asked for');
+    assert.equal(
+      result.out,
+      '::error title=Reply of the @claude bot refused, nothing published::A reason of the stand-in.\n',
+    );
+  },
+);
+
+// The one answer that lets a reply through, shown alive: with a silent guard the publisher goes on to the identity token.
+Then(
+  'a guard that writes nothing and ends with 0 lets the publisher reach the identity token',
+  async function () {
+    const result = await publishRefused(
+      this,
+      readFileSync(join(ROOT, '.github/claude/request.py'), 'utf8'),
+      'All done.\n',
+      '',
+    );
+    assert.ok(result.hits > 0, `the publisher stopped before the identity token: ${result.out}`);
   },
 );

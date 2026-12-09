@@ -118,3 +118,31 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
 
   Scenario: a publisher of the @claude bot that asks for the token before the guard is caught
     Then a publisher that asks for the token of the app before the guard reaches the identity token with a refused reply
+
+  # The publisher lets a reply through on one answer of the guard alone: nothing written, exit 0. The committed guard
+  # gives that or its refusal; every other answer is played here with a stand-in in its place, and publishes nothing.
+  Scenario Outline: the publisher of the @claude bot publishes nothing when its guard <answer>
+    When the publisher of the @claude bot is given a verdict line and a guard that <answer>
+    Then it fails with the reason the publisher holds for that answer, and no token of the app was asked for
+
+    Examples:
+      | answer                                  |
+      | allows the call in words                |
+      | asks                                    |
+      | refuses in another case                 |
+      | refuses without a reason                |
+      | refuses with a reason that is not text  |
+      | refuses with a blank reason             |
+      | writes text that is not JSON            |
+      | writes a list                           |
+      | writes an empty object                  |
+      | writes a decision that is not an object |
+      | writes bytes that are not UTF-8         |
+      | ends with 1 after writing nothing       |
+      | is not there                            |
+
+  Scenario: the publisher of the @claude bot prints the reason of a guard that refuses
+    Then a guard that refuses with a reason of its own has that reason printed by the publisher
+
+  Scenario: the publisher of the @claude bot goes on when its guard writes nothing and ends with 0
+    Then a guard that writes nothing and ends with 0 lets the publisher reach the identity token
