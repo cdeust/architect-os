@@ -9,7 +9,8 @@ import { ROOT, Then, When, stored } from './helpers.js';
 /**
  * The two workflows copied from cdeust/Cortex, as far as this repository proves them: the resolver of
  * pipeline-after-merge.yml (a merge that waits is not a failure of the default branch, Cortex ADR-1128) and the
- * prompt of claude-review.yml (a verdict is read only from a comment that links the review run, Cortex ADR-1130).
+ * prompt of claude-review.yml. Since journal §198 the verdict is read from the review run of the default branch's file,
+ * never from a comment (Cortex ADR-1130 bound it to the run; the run itself now carries it).
  */
 interface Loaded {
   path: string;
@@ -257,32 +258,60 @@ Then('a copy whose resolver waits for nothing fails when refused {string}', func
   assert.equal(runResolver(broken, refusal).code, 1);
 });
 
-const VERDICT = 'End the tracking comment with exactly two lines:';
-const RUN_LINK =
-  '"[View job run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"';
-const VERDICT_WORDS = 'then "Verdict: approve" or "Verdict: block"';
+const VERDICT = 'Return "verdict": "approve" when no Blocker is open, "block" otherwise.';
+const FROM_THE_RUN = 'The resolver reads the verdict from this run, never from a comment (ADR-1130).';
+const NO_TOOL = 'You have no tool to post anything: return your review as the structured output';
+const VERDICT_STEPS = [
+  '      - name: Verdict approve',
+  "        if: steps.publish.outputs.verdict == 'approve'",
+  "        run: 'true'",
+  '      - name: Verdict block',
+  "        if: steps.publish.outputs.verdict == 'block'",
+  "        run: 'true'",
+  '',
+].join('\n');
 
 /**
- * The prompt asks for the link of the run, then the verdict, as the last two lines of the tracking comment: the only
- * comment that may carry a verdict, since the guard of the comments (.github/claude-review/comment-guard.py) refuses
- * one anywhere else, and the one the resolver reads (ADR-1130).
+ * The reviewer returns its verdict and posts nothing; the job that publishes ends with the two steps of the verdict,
+ * each on the value the publisher wrote, and with nothing after them: the step GitHub marks in success is what the
+ * resolver reads (docs/design/journal/198.md).
  */
-function assertVerdictLinksItsRun(workflow: string): void {
+function assertVerdictIsOfTheRun(workflow: string): void {
   const verdict = workflow.indexOf(VERDICT);
   assert.notEqual(verdict, -1, 'no verdict instruction in the prompt');
-  const link = workflow.indexOf(RUN_LINK, verdict);
-  assert.ok(link > verdict, 'no run link in the verdict instruction');
-  assert.ok(workflow.indexOf(VERDICT_WORDS, link) > link, 'the verdict does not follow the run link');
+  assert.ok(workflow.indexOf(FROM_THE_RUN, verdict) > verdict, 'the prompt does not say where the verdict is read');
+  assert.ok(workflow.includes(NO_TOOL), 'the prompt does not say the reviewer posts nothing');
+  assert.ok(workflow.endsWith(VERDICT_STEPS), 'the workflow does not end with the two steps of the verdict');
+  assert.ok(!/update_claude_comment|create_inline_comment/.test(workflow), 'the reviewer is given a comment tool');
 }
 
-Then('its prompt ends the tracking comment with the link of the run, then the verdict', function () {
-  assertVerdictLinksItsRun(text(this));
+Then('its reviewer returns the verdict, and its last job ends with the two steps of the verdict', function () {
+  assertVerdictIsOfTheRun(text(this));
 });
 
-Then('a review workflow without the link of the run is rejected', function () {
-  const broken = text(this).replace(RUN_LINK, '');
+const VERDICT_BREAKS: Record<string, (yaml: string) => string> = {
+  'whose step of approval runs whatever the publisher wrote': (yaml) =>
+    yaml.replace("        if: steps.publish.outputs.verdict == 'approve'\n", ''),
+  'whose step of approval reads the answer of the reviewer': (yaml) =>
+    yaml.replace(
+      "        if: steps.publish.outputs.verdict == 'approve'\n",
+      "        if: contains(needs.review.outputs.review, 'approve')\n",
+    ),
+  'with a step after the steps of the verdict': (yaml) => yaml + "      - name: Verdict approve\n        run: 'true'\n",
+  'whose reviewer is given the comment tool': (yaml) =>
+    yaml.replace(
+      '--allowedTools "Read,Grep,Glob"',
+      '--allowedTools "Read,Grep,Glob,mcp__github_comment__update_claude_comment"',
+    ),
+  'whose prompt asks for a verdict in a comment': (yaml) => yaml.replace(FROM_THE_RUN, ''),
+};
+
+Then('a review workflow {} is rejected by the rule of the verdict', function (kind: string) {
+  const breakIt = VERDICT_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken review workflow named "${kind}"`);
+  const broken = breakIt(text(this));
   assert.notEqual(broken, text(this));
-  assert.throws(() => assertVerdictLinksItsRun(broken));
+  assert.throws(() => assertVerdictIsOfTheRun(broken));
 });
 
 /**
@@ -316,35 +345,54 @@ const HEAD = '1'.repeat(40);
 const OLDER = '2'.repeat(40);
 const MERGED = '3'.repeat(40);
 const page = (path: string) => `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=1`;
+const CREATED = '2026-12-01T09:00:00Z';
 const OPEN_PR = {
   number: 7,
   state: 'open',
   draft: false,
   title: 'a change',
   labels: [],
+  created_at: CREATED,
   user: { login: 'someone', type: 'User' },
   head: { sha: HEAD, repo: { full_name: 'o/r' } },
   base: { ref: 'main', repo: { full_name: 'o/r' } },
 };
 const MERGED_PR = { ...OPEN_PR, state: 'closed', merged: true, merge_commit_sha: MERGED };
-const CLAUDE = { login: 'claude[bot]', id: 209825114, type: 'Bot' };
-const verdict = (user: object, run: number, word: string) => ({
-  user,
-  updated_at: '2026-12-01T10:00:00Z',
-  body: `Review.\n[View job run](https://github.com/o/r/actions/runs/${run})\nVerdict: ${word}\n`,
+/** A run of the default branch's review file, as GitHub lists it: its title names what it reviewed. */
+const reviewRun = (id: number, head = HEAD, changed: object = {}) => ({
+  id,
+  path: '.github/workflows/claude-review.yml',
+  event: 'workflow_run',
+  head_branch: 'main',
+  head_sha: '9'.repeat(40),
+  display_title: `PR Review feature ${head}`,
+  conclusion: 'success',
+  ...changed,
+});
+/** The jobs of a review run whose publisher ended the named steps in success. */
+const verdictJobs = (steps: string[], job = 'Claude review verdict') => ({
+  jobs: [
+    { name: 'Claude review', steps: [{ name: 'PR Review', conclusion: 'success' }] },
+    {
+      name: job,
+      steps: [
+        { name: 'Publish the review', conclusion: 'success' },
+        ...['Verdict approve', 'Verdict block'].map((name) => ({
+          name,
+          conclusion: steps.includes(name) ? 'success' : 'skipped',
+        })),
+      ],
+    },
+  ],
 });
 
-/** The answers of GitHub for a pull request whose head has one review run, 11, and the comments and reviews given. */
-function reviewed(comments: object[], reviews: object[], runHead = HEAD): Record<string, unknown> {
+/** The answers of GitHub for a pull request with the review runs given, each with the jobs given, and no comment read. */
+function reviewed(runs: [object & { id: number }, object][]): Record<string, unknown> {
   return {
-    [page(`/actions/workflows/claude-review.yml/runs?head_sha=${HEAD}`)]: {
-      workflow_runs: [{ id: 11, head_sha: runHead, conclusion: 'success' }],
+    [page(`/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D${CREATED}`)]: {
+      workflow_runs: runs.map(([run]) => run),
     },
-    [page('/actions/runs/11/jobs')]: {
-      jobs: [{ name: 'Claude review', steps: [{ name: 'PR Review', conclusion: 'success' }] }],
-    },
-    [page('/issues/7/comments')]: comments,
-    [page('/pulls/7/reviews')]: reviews,
+    ...Object.fromEntries(runs.map(([run, jobs]) => [page(`/actions/runs/${run.id}/jobs`), jobs])),
     [page('/pulls/7/commits')]: [],
     'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
     'GET /repos/o/r/pulls/7': { ...OPEN_PR, merged: true, merge_commit_sha: MERGED },
@@ -365,23 +413,48 @@ const mainRun = (
 const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> }> = {
   'Claude approves this head': {
     pr: OPEN_PR,
-    answers: reviewed([verdict(CLAUDE, 11, 'approve')], []),
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve'])]]),
   },
   'Claude blocks this head': {
     pr: OPEN_PR,
-    answers: reviewed([verdict(CLAUDE, 11, 'block')], []),
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict block'])]]),
   },
-  'an account named claude[bot] with another id approves this head': {
+  'Claude approved this head, then blocks it in a later review': {
     pr: OPEN_PR,
-    answers: reviewed([verdict({ ...CLAUDE, id: 1 }, 11, 'approve')], []),
-  },
-  'a user named claude[bot] approves this head': {
-    pr: OPEN_PR,
-    answers: reviewed([verdict({ ...CLAUDE, type: 'User' }, 11, 'approve')], []),
+    answers: reviewed([
+      [reviewRun(11), verdictJobs(['Verdict approve'])],
+      [reviewRun(12), verdictJobs(['Verdict block'])],
+    ]),
   },
   'Claude approves in a run of an older head': {
     pr: OPEN_PR,
-    answers: reviewed([verdict(CLAUDE, 11, 'approve')], [], OLDER),
+    answers: reviewed([[reviewRun(11, OLDER), verdictJobs(['Verdict approve'])]]),
+  },
+  'a run of the review file started by a pull request event approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11, HEAD, { event: 'pull_request' }), verdictJobs(['Verdict approve'])]]),
+  },
+  'a run of the review file on another branch approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11, HEAD, { head_branch: 'feature' }), verdictJobs(['Verdict approve'])]]),
+  },
+  'a run of another workflow file with the title of a review approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([
+      [reviewRun(11, HEAD, { path: '.github/workflows/other.yml' }), verdictJobs(['Verdict approve'])],
+    ]),
+  },
+  'a review run of this head ends both steps of the verdict in success': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve', 'Verdict block'])]]),
+  },
+  'the review of this head published no verdict': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11), verdictJobs([])]]),
+  },
+  'another job of the review run of this head ends the step of approval in success': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve'], 'Claude review')]]),
   },
   'a merged pull request whose commit no gate run judged': {
     pr: MERGED_PR,
@@ -461,17 +534,29 @@ Then(
 );
 
 const RESOLVER_BREAKS: Record<string, [(yaml: string) => string, string]> = {
-  'that reads Claude by its login alone': [
-    (yaml) => yaml.replace('if not _is(user, CLAUDE):', 'if user.get("login") != "claude[bot]":'),
-    'an account named claude[bot] with another id approves this head',
+  'that reads a review run whatever its event': [
+    (yaml) => yaml.replace('                  or run.get("event") != REVIEW_EVENT\n', ''),
+    'a run of the review file started by a pull request event approves this head',
   ],
-  'that reads Claude without its type': [
+  'that reads a review run whatever its branch': [
+    (yaml) => yaml.replace('                  or run.get("head_branch") != REVIEW_BRANCH\n', ''),
+    'a run of the review file on another branch approves this head',
+  ],
+  'that reads a review run whatever its file': [
     (yaml) =>
       yaml.replace(
-        'CLAUDE = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}',
-        'CLAUDE = {"login": "claude[bot]", "id": 209825114}',
+        '                  run.get("path") != REVIEW_PATH\n                  or run.get("event")',
+        '                  run.get("event")',
       ),
-    'a user named claude[bot] approves this head',
+    'a run of another workflow file with the title of a review approves this head',
+  ],
+  'that reads the step of approval in any job': [
+    (yaml) => yaml.replace('                  if job.get("name") == VERDICT_JOB\n', ''),
+    'another job of the review run of this head ends the step of approval in success',
+  ],
+  'that takes the first verdict instead of the latest': [
+    (yaml) => yaml.replace('max(verdicts)[1] == "approve"', 'min(verdicts)[1] == "approve"'),
+    'Claude approved this head, then blocks it in a later review',
   ],
 };
 

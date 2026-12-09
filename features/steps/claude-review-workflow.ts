@@ -68,15 +68,26 @@ const workflowTexts = (): { file: string; text: string }[] => {
 const ReviewJob = z.strictObject({
   name: z.literal('Claude review'),
   needs: z.literal('budget'),
-  if: z.string(),
+  // `skip` is `false` only for a pull request the budget of the default branch found and admitted.
+  if: z.literal("needs.budget.outputs.skip == 'false'"),
   'runs-on': z.string(),
+  // The model job reads: the job `publish`, without a model, is the one that writes (journal §198).
   permissions: z.strictObject({
     contents: z.literal('read'),
-    'pull-requests': z.literal('write'),
+    'pull-requests': z.literal('read'),
     'id-token': z.literal('write'),
   }),
+  outputs: z.strictObject({ review: z.literal('${{ steps.review.outputs.structured_output }}') }),
   steps: z.array(Step),
 });
+const RUN = '${{ github.sha }}';
+const EVENT_HEAD = '${{ github.event.workflow_run.head_sha }}';
+const FEDERATION = {
+  anthropic_federation_rule_id: '${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}',
+  anthropic_organization_id: '${{ secrets.ANTHROPIC_ORGANIZATION_ID }}',
+  anthropic_service_account_id: '${{ secrets.CLAUDE_REVIEW_SERVICE_ACCOUNT_ID }}',
+  anthropic_workspace_id: '${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}',
+};
 
 const REVIEW_FILES = {
   ref: '${{ github.sha }}',
@@ -102,7 +113,8 @@ export function assertClaudeReview(text: string): void {
     assert.ok(!(step.run ?? '').includes('${{'), `an expression in a command: ${step.name}`);
   }
   const main = index(steps, 'checks out main', (step) => step.name === 'Checkout repository');
-  assert.deepEqual(steps[main]?.with, { ref: 'main', 'fetch-depth': 1, 'persist-credentials': false });
+  // The commit of the run, which `workflow_run` makes the default branch's: never a branch by its name, never the head.
+  assert.deepEqual(steps[main]?.with, { ref: RUN, 'fetch-depth': 1, 'persist-credentials': false });
   const files = index(
     steps,
     'checks out the review files',
@@ -119,46 +131,35 @@ export function assertClaudeReview(text: string): void {
   const review = index(steps, 'runs the action', (step) => step.id === 'review');
   assert.ok(main < files && files < restrict && restrict < diff && diff < review, 'the order of the guards');
 
-  const diffEnv = steps[diff]?.env ?? {};
-  assert.deepEqual(Object.keys(diffEnv).sort(), [
-    'GH_TOKEN',
-    'HEAD_SHA',
-    'MAX_DIFF_BYTES',
-    'PR',
-    'REVIEWED_SHA',
-  ]);
-  assert.equal(diffEnv['GH_TOKEN'], '${{ github.token }}');
-  assert.equal(diffEnv['MAX_DIFF_BYTES'], '1048576');
-  for (const value of Object.values(diffEnv)) assert.ok(!value.includes('secrets.'), 'a secret for the diff');
-  for (const line of [
-    'head -c "$MAX_DIFF_BYTES"',
-    '# TRUNCATED',
-    'review-input/pr.diff',
-    'review-input/since.diff',
-  ]) {
-    assert.ok((steps[diff]?.run ?? '').includes(line), `the diff step lacks: ${line}`);
-  }
+  // What the reviewer reads of the pull request is written by the script of the default branch, from the head commit
+  // GitHub gives in the event and the pull request the budget found: no value a pull request writes, and no secret.
+  assert.deepEqual(steps[diff]?.env, {
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    PR: '${{ needs.budget.outputs.pr }}',
+    HEAD_SHA: EVENT_HEAD,
+    REVIEWED_SHA: '${{ needs.budget.outputs.reviewed_sha }}',
+    HEAD_FILES: '1',
+  });
+  assert.equal(steps[diff]?.run, 'python3 -I scripts/ci_review_input.py');
 
   const action = steps[review]!;
-  assert.equal(action.name, 'PR Review', 'scripts/ci_review_budget.py and the resolver read this name');
+  assert.equal(action.name, 'PR Review', 'scripts/ci_review_runs.py and the resolver read this name');
   assert.equal(action.uses, ACTION_PIN);
   const inputs = action.with ?? {};
   assert.deepEqual(Object.keys(inputs).sort(), [
     'allowed_bots',
+    ...Object.keys(FEDERATION),
     'claude_args',
-    'claude_code_oauth_token',
+    'github_token',
     'prompt',
-    'track_progress',
   ]);
-  assert.equal(inputs['claude_code_oauth_token'], '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}');
-  assert.equal(inputs['track_progress'], true);
+  for (const [name, value] of Object.entries(FEDERATION)) assert.equal(inputs[name], value);
+  // The job's token, so the action asks for no token of the Claude app: the reviewer publishes nothing.
+  assert.equal(inputs['github_token'], '${{ github.token }}');
   assert.equal(inputs['claude_args'], ACTIONS['claude-review.yml']?.inputs['claude_args']);
   const prompt = String(inputs['prompt']);
-  for (const told of [
-    'review-input/pr.diff',
-    'review-input/since.diff',
-    'mcp__github_comment__update_claude_comment',
-  ]) {
+  for (const told of ['review-input/pr.diff', 'review-input/since.diff', 'review-input/head/index.json']) {
     assert.ok(prompt.includes(told), `the prompt does not name ${told}`);
   }
   assert.ok(
@@ -188,13 +189,15 @@ const at = (yaml: string, find: string, replace: string): string => {
   return yaml.replace(find, () => replace);
 };
 
+const inReviewJob = (yaml: string, find: string, replace: string): string => {
+  const job = yaml.indexOf('\n  review:\n');
+  const next = yaml.indexOf('\n  publish:\n');
+  return yaml.slice(0, job) + at(yaml.slice(job, next), find, replace) + yaml.slice(next);
+};
+
 const BREAKS: Record<string, (yaml: string) => string> = {
   'that allows Bash': (yaml) =>
-    at(
-      yaml,
-      '--allowedTools "mcp__github_inline_comment__create_inline_comment"',
-      '--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*)"',
-    ),
+    at(yaml, '--allowedTools "Read,Grep,Glob"', '--allowedTools "Read,Grep,Glob,Bash(gh pr comment:*)"'),
   'in auto mode': (yaml) => at(yaml, '--permission-mode default', '--permission-mode auto'),
   'that loads other MCP servers': (yaml) => at(yaml, '            --strict-mcp-config\n', ''),
   'without the restriction': (yaml) =>
@@ -203,13 +206,13 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       '          sudo install -D -m 0644 -o root -g root review-config/.github/claude-review/managed-settings.json /etc/claude-code/managed-settings.json\n',
       '',
     ),
-  'without the guard of the comments': (yaml) =>
+  'that gives the reviewer a tool to comment': (yaml) =>
     at(
       yaml,
-      '          sudo install -D -m 0755 -o root -g root review-config/.github/claude-review/comment-guard.py /etc/claude-code/comment-guard.py\n',
-      '',
+      '--allowedTools "Read,Grep,Glob"',
+      '--allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment"',
     ),
-  'with the restriction from the default branch': (yaml) =>
+  'with the restriction taken from the working directory': (yaml) =>
     at(
       yaml,
       ' review-config/.github/claude-review/managed-settings.json',
@@ -217,26 +220,29 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     ),
   'that keeps the review files in the checkout': (yaml) => at(yaml, '          rm -rf review-config\n', ''),
   'that checks out the review files in cone mode': (yaml) =>
-    at(yaml, 'sparse-checkout-cone-mode: false', 'sparse-checkout-cone-mode: true'),
-  'that checks out the head of the PR as the working directory': (yaml) => {
-    const job = yaml.indexOf('\n  review:\n');
-    return (
-      yaml.slice(0, job) +
-      at(
-        yaml.slice(job),
-        '          ref: main\n',
-        '          ref: ${{ github.event.pull_request.head.sha }}\n',
-      )
-    );
-  },
+    inReviewJob(yaml, 'sparse-checkout-cone-mode: false', 'sparse-checkout-cone-mode: true'),
+  'that checks out the head of the PR as the working directory': (yaml) =>
+    inReviewJob(yaml, `          ref: ${RUN}\n`, `          ref: ${EVENT_HEAD}\n`),
+  'that checks out a branch by its name as the working directory': (yaml) =>
+    inReviewJob(yaml, `          ref: ${RUN}\n`, '          ref: main\n'),
   'with a secret for the diff': (yaml) =>
     at(
       yaml,
-      '          GH_TOKEN: ${{ github.token }}\n          PR:',
-      '          GH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n          PR:',
+      '          GH_REPO: ${{ github.repository }}\n          PR:',
+      '          GH_REPO: ${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}\n          PR:',
     ),
-  'without the bound of the diff': (yaml) =>
-    at(yaml, "MAX_DIFF_BYTES: '1048576'", "MAX_DIFF_BYTES: '999999999999'"),
+  'that writes the diff with commands of its own': (yaml) =>
+    at(
+      yaml,
+      '        run: python3 -I scripts/ci_review_input.py\n',
+      '        run: gh pr diff "$PR" > review-input/pr.diff\n',
+    ),
+  'that takes the number of the pull request from the request': (yaml) =>
+    inReviewJob(
+      yaml,
+      '          PR: ${{ needs.budget.outputs.pr }}\n',
+      '          PR: ${{ github.event.workflow_run.pull_requests[0].number }}\n',
+    ),
   'with the diff after the action': (yaml) => {
     const start = yaml.indexOf('      - name: Write the diff of the pull request\n');
     const end = yaml.indexOf('      - name: PR Review\n');
@@ -258,27 +264,43 @@ const BREAKS: Record<string, (yaml: string) => string> = {
   'that prints the full output': (yaml) =>
     at(
       yaml,
-      '          track_progress: true\n',
-      '          track_progress: true\n          show_full_output: true\n',
+      '          github_token: ${{ github.token }}\n',
+      '          github_token: ${{ github.token }}\n          show_full_output: true\n',
+    ),
+  'that asks for the token of the Claude app': (yaml) =>
+    at(yaml, '          github_token: ${{ github.token }}\n', ''),
+  'on the subscription token': (yaml) =>
+    at(
+      yaml,
+      '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n',
+      '          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
   'that asks for gh pr comment': (yaml) =>
     at(
       yaml,
-      'Publish only through your tracking comment',
-      'Use `gh pr comment` for top-level feedback. Publish only through your tracking comment',
+      'You have no tool to post anything',
+      'Use `gh pr comment` for top-level feedback. You have no tool to post anything',
     ),
   'with an event expression in a command': (yaml) =>
     at(
       yaml,
-      '          mkdir -p review-input\n',
-      '          mkdir -p review-input\n          echo "${{ github.event.pull_request.title }}"\n',
+      '        run: python3 -I scripts/ci_review_input.py\n',
+      '        run: python3 -I scripts/ci_review_input.py "${{ github.event.workflow_run.head_branch }}"\n',
     ),
   'with broader contents': (yaml) =>
     at(
       yaml,
-      '    permissions:\n      contents: read\n      pull-requests: write\n      id-token: write\n',
-      '    permissions:\n      contents: write\n      pull-requests: write\n      id-token: write\n',
+      '    permissions:\n      contents: read\n      pull-requests: read\n      id-token: write\n',
+      '    permissions:\n      contents: write\n      pull-requests: read\n      id-token: write\n',
     ),
+  'whose model job writes to the pull request': (yaml) =>
+    at(
+      yaml,
+      '    permissions:\n      contents: read\n      pull-requests: read\n      id-token: write\n',
+      '    permissions:\n      contents: read\n      pull-requests: write\n      id-token: write\n',
+    ),
+  'whose model job runs whatever the budget says': (yaml) =>
+    at(yaml, "    if: needs.budget.outputs.skip == 'false'\n", "    if: needs.budget.outputs.skip != 'true'\n"),
 };
 
 Then('a review workflow {} is rejected by the guards of the Claude review', function (kind: string) {
@@ -291,29 +313,14 @@ Then('a review workflow {} is rejected by the guards of the Claude review', func
 });
 
 /**
- * .github/claude-review/managed-settings.json: what the security review's settings deny, plus the hook that guards
- * the comments, and `allowManagedHooksOnly` so that no hook of the repository or of a plugin runs. No
- * `disableAllHooks`, which would turn the guard off too (code.claude.com/docs/en/hooks, "disableAllHooks").
+ * .github/claude-review/managed-settings.json: what the security review's settings deny, and every hook off. The
+ * reviewer has no tool that publishes since journal §198, so the hook that guarded its comments has nothing to guard:
+ * the guard (comment-guard.py) judges the whole comment in the job that publishes, where no model runs.
  */
 const DENIED = ['Bash', 'WebFetch', 'WebSearch', 'Write', 'Edit', 'NotebookEdit', 'Read(.git/**)'];
-const GUARDED =
-  '^(mcp__github_comment__update_claude_comment|mcp__github_inline_comment__create_inline_comment)$';
 const ReviewSettings = z.strictObject({
   $schema: z.literal('https://json.schemastore.org/claude-code-settings.json').optional(),
-  allowManagedHooksOnly: z.literal(true),
-  hooks: z.strictObject({
-    PreToolUse: z.tuple([
-      z.strictObject({
-        matcher: z.literal(GUARDED),
-        hooks: z.tuple([
-          z.strictObject({
-            type: z.literal('command'),
-            command: z.literal('python3 -I /etc/claude-code/comment-guard.py'),
-          }),
-        ]),
-      }),
-    ]),
-  }),
+  disableAllHooks: z.literal(true),
   permissions: z.strictObject({
     deny: z
       .array(z.string())
@@ -331,7 +338,7 @@ Given('the committed managed settings of the Claude review', function () {
   );
 });
 
-Then('they deny the shell, the web, writes and .git, and guard every comment', function () {
+Then('they deny the shell, the web, writes and .git, and turn every hook off', function () {
   ReviewSettings.parse(JSON.parse(stored<string>(this, 'review-settings')));
 });
 
@@ -349,17 +356,11 @@ const SETTINGS_BREAKS: Record<string, (s: Settings) => void> = {
   'that allow auto mode': (s) => {
     delete s['permissions'].disableAutoMode;
   },
-  'that let the repository add hooks': (s) => {
-    delete s['allowManagedHooksOnly'];
+  'that let a hook run': (s) => {
+    delete s['disableAllHooks'];
   },
-  'that turn every hook off, the guard included': (s) => {
-    s['disableAllHooks'] = true;
-  },
-  'that guard the inline comments only': (s) => {
-    s['hooks'].PreToolUse[0].matcher = '^mcp__github_inline_comment__create_inline_comment$';
-  },
-  'that run the guard from the checkout': (s) => {
-    s['hooks'].PreToolUse[0].hooks[0].command = 'python3 -I .github/claude-review/comment-guard.py';
+  'that add a hook': (s) => {
+    s['hooks'] = { PreToolUse: [{ matcher: 'Read', hooks: [{ type: 'command', command: 'true' }] }] };
   },
   'that set an environment': (s) => {
     s['env'] = { ANTHROPIC_BASE_URL: 'https://example.invalid' };
@@ -402,7 +403,7 @@ Then("the review's managed settings {} are rejected", function (kind: string) {
  */
 const SCRUB = 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB';
 const SCRUB_IMAGE = 'ubuntu-24.04';
-const WORKFLOW_KEYS = ['name', 'on', 'permissions', 'concurrency', 'jobs'];
+const WORKFLOW_KEYS = ['name', 'run-name', 'on', 'permissions', 'concurrency', 'jobs'];
 const JOB_KEYS = ['name', 'needs', 'if', 'runs-on', 'timeout-minutes', 'permissions', 'outputs', 'steps'];
 const STEP_KEYS = ['id', 'name', 'if', 'uses', 'with', 'env', 'run'];
 const PRESENT = "steps.credential.outputs.present == 'true'";
@@ -431,6 +432,8 @@ const script = (...lines: string[]): string => ['set -euo pipefail', ...lines, '
 const lines = (...each: string[]): string => [...each, ''].join('\n');
 const CHECKOUT_PIN = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const TOKEN = '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}';
+/** The model of a session, read by a step `model` from .github/claude/models.json (features/descriptive/claude-models.feature). */
+const MODEL = '--model "${{ steps.model.outputs.name }}"';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot]';
 /**
  * The three actions, by the name of their workflow file: the directory of their managed settings, where it is checked
@@ -474,14 +477,14 @@ export const ACTIONS: Record<
       claude_args: lines(
         '--permission-mode acceptEdits',
         '--allowedTools "Read,Glob,Grep,Edit,Write"',
-        '--model "claude-sonnet-5-5"',
+        MODEL,
       ),
     },
   },
   'claude-review.yml': {
     names: [
       'Checkout the review files of this run',
-      'Restrict Claude Code to reading and guard its comments',
+      'Restrict Claude Code to reading',
       'review',
       'PR Review',
     ],
@@ -489,22 +492,20 @@ export const ACTIONS: Record<
     path: 'review-config',
     run: script(
       install('review-config/.github/claude-review', 'managed-settings.json', '0644'),
-      install('review-config/.github/claude-review', 'comment-guard.py', '0755'),
-      // The shapes of a credential the guard reads beside itself (packages/sandbox/src/credential-shapes.ts reads the same file).
-      install('review-config/.github/claude-review', 'credential-shapes.json', '0644'),
       'rm -rf review-config',
     ),
     prompt: true,
     waits: WAITS,
     inputs: {
-      claude_code_oauth_token: TOKEN,
-      track_progress: true,
+      ...FEDERATION,
+      github_token: '${{ github.token }}',
       allowed_bots: BOTS,
       claude_args: lines(
         '--strict-mcp-config',
         '--permission-mode default',
-        '--allowedTools "mcp__github_inline_comment__create_inline_comment"',
-        '--model "claude-sonnet-5-5"',
+        '--allowedTools "Read,Grep,Glob"',
+        MODEL,
+        "--json-schema '${{ steps.schema.outputs.json }}'",
       ),
     },
   },
@@ -521,14 +522,14 @@ export const ACTIONS: Record<
     prompt: true,
     waits: WAITS_AFTER_CREDENTIAL,
     inputs: {
-      claude_code_oauth_token: TOKEN,
+      ...FEDERATION,
       github_token: '${{ github.token }}',
       allowed_bots: BOTS,
       claude_args: lines(
         '--strict-mcp-config',
         '--permission-mode default',
         '--allowedTools "Read,Grep,Glob"',
-        '--model "claude-opus-5-5"',
+        MODEL,
         "--json-schema '${{ steps.schema.outputs.json }}'",
       ),
     },

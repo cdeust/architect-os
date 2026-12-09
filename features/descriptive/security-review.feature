@@ -1,10 +1,11 @@
 Feature: The Claude security review
   claude-security-review.yml (docs/infrastructure.md, "The Claude security review") reviews a trusted pull request
-  for security on the owner's subscription, once, and blocks nothing. Its guards hold whatever engine runs in its
-  step `engine`: the trust rule of claude-review.yml, the default branch as Claude's working directory, the review
-  files taken from the commit of the run alone, the credential looked for before anything uses it, Claude Code
-  restricted to reading by managed settings, a diff written by a trusted step, one secret and no expression in a
-  command. Each guard has a broken copy below that the rules refuse.
+  for security, once, from the files of the default branch (`workflow_run`, journal §198), and blocks nothing. Its
+  guards hold whatever engine runs in its step `engine`: the trust rule of claude-review.yml and a budget counted by
+  the default branch, the default branch's commit as Claude's working directory, the review files taken from the
+  commit of the run alone, the credential looked for before anything uses it, Claude Code restricted to reading by
+  managed settings, a diff written by a trusted script, no secret but the identifiers of the federation rule and no
+  expression in a command. Each guard has a broken copy below that the rules refuse.
 
   Scenario: claude-security-review.yml holds the guards of an advisory review
     Given the committed workflow "claude-security-review.yml"
@@ -18,32 +19,37 @@ Feature: The Claude security review
       | kind                                          |
       | triggered by pull_request_target              |
       | with one more trigger                         |
-      | reviewing every push                          |
+      | triggered by a pull request event             |
+      | started by another workflow than the request  |
+      | whose title does not name the head            |
       | that cancels a review in progress             |
       | with a permission for the whole workflow      |
       | without the fork condition                    |
-      | that runs on drafts                           |
-      | that runs for Dependabot                      |
+      | whose model job runs whatever the budget says |
+      | whose budget counts under the cap of the other review |
+      | whose budget takes the head from the pull request of the request |
       | with broader contents                         |
       | with the identity token                       |
       | with an environment                           |
       | without a timeout                             |
       | with an action on a branch                    |
       | that checks out the head of the PR            |
+      | that checks out a branch by its name          |
       | that keeps the checkout credentials           |
       | that checks out the review files in cone mode |
       | that checks out the whole run commit          |
       | without the credential guard on the engine    |
       | without its skip notice                       |
       | without the restriction                       |
-      | with the restriction from the default branch  |
+      | with the restriction taken from the working directory |
       | with the diff after the engine                |
       | with an event expression in a command         |
       | with a secret in the environment of a step    |
       | with a second secret for the engine           |
       | with a secret for the diff                    |
-      | without the bound of the diff                 |
-      | without the cut of a long diff                |
+      | that writes the diff with commands of its own |
+      | on the subscription token                     |
+      | without the identity token of its run         |
       | with a step that may fail silently            |
       | that tracks progress                          |
       | that prints the full output                   |
@@ -61,8 +67,9 @@ Feature: The Claude security review
     Then neither the merge resolver nor the ruleset of main names the security review
 
   Scenario: a comment of the security review is never read as a verdict
-    The review comments as github-actions[bot] (the job's own token); the resolver reads verdicts of claude[bot] only.
-    Then the merge resolver reads a verdict only from a comment of claude[bot]
+    The review comments as github-actions[bot] (the job's own token); the resolver reads the verdict in the review run
+    of the default branch's file, and no comment at all.
+    Then the merge resolver reads no comment
 
   Scenario: the managed settings of the security review restrict Claude Code to reading the checkout
     Given the committed managed settings of the security review

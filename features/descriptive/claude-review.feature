@@ -1,10 +1,11 @@
 Feature: The Claude review
-  claude-review.yml runs the official mode of anthropics/claude-code-action (examples/pr-review-comprehensive.yml at
-  v1.0.290: track_progress, the action's comment tools) on the owner's subscription, and keeps this repository's
+  claude-review.yml runs anthropics/claude-code-action from the files of the default branch (`workflow_run`, journal
+  §198), with the identity token of its run for the model and no stored credential, and keeps this repository's
   stricter rules (docs/infrastructure.md, "The Claude review"): managed settings that deny the shell, the web, writes,
-  reads of .git and outside the checkout, with a hook that refuses a comment holding a mention, a misplaced verdict or
-  a credential before it is posted; both installed by a trusted step from the commit of the run; a diff written by a
-  trusted step; one pin of the action for the three workflows that use it. Each guard has a broken copy refused.
+  reads of .git and outside the checkout, installed by a trusted step from the commit of the run; a diff and the
+  files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job
+  without a model checks, guards and posts; one pin of the action for the three workflows that use it. Each guard has
+  a broken copy refused.
 
   Scenario: the review job holds the guards of the Claude review
     Given the committed review workflow
@@ -23,24 +24,30 @@ Feature: The Claude review
       | in auto mode                                                |
       | that loads other MCP servers                                |
       | without the restriction                                     |
-      | without the guard of the comments                           |
-      | with the restriction from the default branch                |
+      | that gives the reviewer a tool to comment                   |
+      | with the restriction taken from the working directory       |
       | that keeps the review files in the checkout                 |
       | that checks out the review files in cone mode               |
       | that checks out the head of the PR as the working directory |
+      | that checks out a branch by its name as the working directory |
       | with a secret for the diff                                  |
-      | without the bound of the diff                               |
+      | that writes the diff with commands of its own               |
+      | that takes the number of the pull request from the request  |
       | with the diff after the action                              |
       | with an action on a branch                                  |
       | with the older pin                                          |
       | that prints the full output                                 |
+      | that asks for the token of the Claude app                   |
+      | on the subscription token                                   |
       | that asks for gh pr comment                                 |
       | with an event expression in a command                       |
       | with broader contents                                       |
+      | whose model job writes to the pull request                  |
+      | whose model job runs whatever the budget says               |
 
-  Scenario: the managed settings of the Claude review deny and guard
+  Scenario: the managed settings of the Claude review deny, and turn every hook off
     Given the committed managed settings of the Claude review
-    Then they deny the shell, the web, writes and .git, and guard every comment
+    Then they deny the shell, the web, writes and .git, and turn every hook off
 
   Scenario Outline: managed settings of the Claude review <kind> are rejected
     Given the committed managed settings of the Claude review
@@ -52,10 +59,8 @@ Feature: The Claude review
       | that let Claude read .git                    |
       | that allow reads outside the checkout        |
       | that allow auto mode                         |
-      | that let the repository add hooks            |
-      | that turn every hook off, the guard included |
-      | that guard the inline comments only          |
-      | that run the guard from the checkout         |
+      | that let a hook run                          |
+      | that add a hook                              |
       | that set an environment                      |
 
   Scenario: every workflow that runs the action fixes its permission mode and forbids auto and bypass
@@ -100,7 +105,6 @@ Feature: The Claude review
       | claude-security-review.yml | with the contents of claude-review.yml, whose condition differs |
       | claude.yml | with the inputs written for the action of claude-review.yml |
       | claude-review.yml | with the inputs written for the action of claude.yml |
-      | claude-security-review.yml | with the inputs written for the action of claude-review.yml |
       | claude-review.yml | with another list of allowed bots |
       | claude-security-review.yml | with another list of allowed bots |
       | claude.yml | with a second permission mode, in the equals spelling, after the canonical one |
@@ -240,8 +244,8 @@ Feature: The Claude review
     Examples:
       | file                       | changes | prompts |
       | claude.yml                 | 121     | 0       |
-      | claude-review.yml          | 135     | 2       |
-      | claude-security-review.yml | 146     | 2       |
+      | claude-review.yml          | 151     | 2       |
+      | claude-security-review.yml | 161     | 2       |
 
   Scenario: the job of the @claude bot reads with its own token
     Its token is in the environment of Claude Code; the bot writes with the token of the Claude app.

@@ -1,43 +1,82 @@
 name: Claude security review
 
-# Advisory security review of a pull request by Claude, on the owner's subscription (docs/infrastructure.md,
-# "The Claude security review"). It blocks nothing: neither the resolver of pipeline-after-merge.yml nor the
+# Advisory security review of a pull request by Claude, run from the files of the default branch
+# (docs/infrastructure.md, "The Claude security review"; docs/design/journal/198.md). It blocks nothing: neither the resolver of pipeline-after-merge.yml nor the
 # ruleset of main names it. The reviewer publishes nothing: it returns JSON, and the job `publish`, without a
 # model or a secret, validates it, neutralises @mentions and `Verdict:` lines, and posts one comment as
 # github-actions[bot], whose comments the resolver never reads (features/descriptive/security-review.feature).
-# The guards hold whatever engine runs in the step `engine`: the trust rule of the other reviews, the default
+# The guards hold whatever engine runs in the step `engine`: the trust rule of the other review, the default
 # branch as Claude's working directory, the credential looked for before the engine, Claude Code restricted to
 # reading. The audit and its filter are adapted from anthropics/claude-code-security-review (provenance at the
 # head of each file in .github/claude-security-review/).
+# GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
+# `github.sha`: this file, the review files and the scripts all come from that one commit. Nothing of the request
+# (claude-review-request.yml, a file of the pull request) is believed but the head commit of the event. The model
+# is reached with the identity token of this run, under the rule of claude-review.yml (journal §185, §5): no
+# credential of the model is stored, and the job names no environment.
+# The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+run-name: Claude security review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
+
 on:
-  pull_request:
-    # One review per pull request, as the upstream action does: the pushes that follow are not reviewed.
-    types: [opened, reopened, ready_for_review]
+  workflow_run:
+    workflows: [Claude review request]
+    types: [completed]
 
 permissions: {}
 
-# One review at a time per pull request; a run in progress is never cancelled.
+# One review at a time per head branch; a run in progress is never cancelled.
 concurrency:
-  group: claude-security-review-${{ github.event.pull_request.number }}
+  group: claude-security-review-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
+  budget:
+    name: Claude security review budget
+    # One review per pull request, as the upstream action does: the pushes that follow are not reviewed. Counted
+    # here, from the default branch, by the script of claude-review.yml with this file's cap; the condition is the
+    # same first sieve, and the script decides from the API (no fork, no draft, not Dependabot's).
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # source: operational cap; the step is a few API calls.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.count.outputs.pr }}
+      skip: ${{ steps.count.outputs.skip }}
+    steps:
+      - name: Checkout the default branch's commit of this run
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Count the reviews this PR already received
+        id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVIEW_FILE: claude-security-review.yml
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: python3 -I scripts/ci_review_budget.py
+
   security-review:
     name: Claude security review
-    # The rule of claude-review.yml, word for word (the scenario compares them): a head in this
-    # repository, never a fork; no draft; no Dependabot, whose events get Dependabot's secrets only.
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository
-      && !github.event.pull_request.draft
-      && github.actor != 'dependabot[bot]'
+    needs: budget
+    # `skip` is `false` only for a pull request the budget found and admitted.
+    if: needs.budget.outputs.skip == 'false'
     runs-on: ubuntu-24.04
     # source: operational cap on one review; a review of claude-review.yml takes minutes.
     timeout-minutes: 30
-    # The repository secret of the other Claude workflows, without an environment (zizmor
-    # secrets-outside-env): the trust rule above is what keeps it from forks and Dependabot.
     permissions:
-      contents: read # the two checkouts and `gh pr diff`
-      pull-requests: read # `gh pr diff`; the reviewer posts nothing
+      contents: read # the two checkouts
+      pull-requests: read # the diff; the reviewer posts nothing
+      id-token: write # the exchange for the token of the model
     outputs:
       present: ${{ steps.credential.outputs.present }}
       findings: ${{ steps.engine.outputs.structured_output }}
@@ -48,11 +87,12 @@ jobs:
       - name: Checkout trusted default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 1
           persist-credentials: false
-      # The review files at the commit GitHub runs this workflow from, so the review of a PR uses the files
-      # it ships, as it uses its workflow. Only that directory: no CLAUDE.md nor settings of the PR (no cone).
+      # The review files at the commit GitHub runs this workflow from, which is the default branch's: a pull
+      # request cannot loosen the settings, the audit or the filter its own review runs under. Only that directory
+      # (no cone).
       - name: Checkout the review files of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,7 +105,7 @@ jobs:
       - name: Look for the review credential
         id: credential
         env:
-          PRESENT: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          PRESENT: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID != '' }}
         run: |
           if [ "$PRESENT" = true ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -75,11 +115,11 @@ jobs:
       - name: Say the review was skipped
         if: steps.credential.outputs.present != 'true'
         run: |
-          echo "::notice title=Claude security review::skipped: the repository secret CLAUDE_CODE_OAUTH_TOKEN is not set"
+          echo "::notice title=Claude security review::skipped: the repository secret CLAUDE_REVIEW_FEDERATION_RULE_ID is not set"
           {
             echo '### Claude security review'
             echo
-            echo 'Skipped: the repository secret CLAUDE_CODE_OAUTH_TOKEN is not set (docs/infrastructure.md).'
+            echo 'Skipped: the repository secret CLAUDE_REVIEW_FEDERATION_RULE_ID is not set (docs/infrastructure.md).'
           } >> "$GITHUB_STEP_SUMMARY"
       # Managed settings stand above every other source: no Bash, no web, no write, no hook, no read outside
       # the working directory nor of .git (where the engine writes its token in the origin URL). A prompt
@@ -89,35 +129,25 @@ jobs:
         id: settings
         if: steps.credential.outputs.present == 'true'
         run: sudo install -D -m 0644 -o root -g root review-config/.github/claude-security-review/managed-settings.json /etc/claude-code/managed-settings.json
-      # The diff the reviewer reads, fetched by this trusted step with the job's read token, no model and no
+      # The model of this session, from the descriptive file of the default branch's commit.
+      - name: Read the model of the review
+        id: model
+        if: steps.credential.outputs.present == 'true'
+        run: echo "name=$(python3 -I .github/claude/model.py security-review)" >> "$GITHUB_OUTPUT"
+      # The diff the reviewer reads, written by this trusted step with the job's read token, no model and no
       # other secret: without Bash, Claude cannot run gh. It is the PR diff as GitHub presents it (CLAUDE.md,
-      # Conventions). Above MAX_DIFF_BYTES the file keeps its first bytes behind a line that says so, and the
-      # job summary says it too; a diff GitHub refuses to produce (too large) fails this step.
+      # Conventions), read by the API from the head commit of the event (scripts/ci_review_input.py). Above its
+      # bound the file keeps its first bytes behind a line that says so, and the job summary says it too; a diff
+      # GitHub refuses to produce (too large) fails this step.
       - name: Write the diff of the pull request
         id: diff
         if: steps.credential.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          # source: operational bound, 1 MiB, far above a reviewable pull request of this repository.
-          MAX_DIFF_BYTES: '1048576'
-        run: |
-          set -euo pipefail
-          mkdir -p review-input
-          gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only > review-input/files.txt
-          gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" > review-input/whole.diff
-          size="$(wc -c < review-input/whole.diff | tr -d ' ')"
-          if [ "$size" -gt "$MAX_DIFF_BYTES" ]; then
-            {
-              echo "# TRUNCATED: this diff has $size bytes; only its first $MAX_DIFF_BYTES follow. The files after the cut are not reviewed."
-              head -c "$MAX_DIFF_BYTES" review-input/whole.diff
-            } > review-input/pr.diff
-            echo "::notice title=Claude security review::the diff has $size bytes; the review reads its first $MAX_DIFF_BYTES"
-            echo "The diff has $size bytes: the review reads its first $MAX_DIFF_BYTES." >> "$GITHUB_STEP_SUMMARY"
-          else
-            mv review-input/whole.diff review-input/pr.diff
-          fi
-          rm -f review-input/whole.diff
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.budget.outputs.pr }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -I scripts/ci_review_input.py
       # The shape of the reviewer's answer, from the commit of the run (findings.schema.json), on one line.
       - name: Read the shape of the findings
         id: schema
@@ -151,13 +181,16 @@ jobs:
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The job's own token, not the OIDC exchange of the Claude app: no identity token, and comments by
-          # github-actions[bot], which the merge resolver never reads as a verdict.
+          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ secrets.CLAUDE_REVIEW_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}
+          # The job's own token, not the OIDC exchange of the Claude app: the reviewer publishes nothing, and the
+          # job `publish` comments as github-actions[bot]. The merge resolver reads no comment.
           github_token: ${{ github.token }}
           allowed_bots: 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot]'
           prompt: |
-            You are the security reviewer of pull request #${{ github.event.pull_request.number }} of ${{ github.repository }}.
+            You are the security reviewer of pull request #${{ needs.budget.outputs.pr }} of ${{ github.repository }}.
             With the Read tool, read in this order:
             1. review-config/.github/claude-security-review/scan-instructions.txt: the audit you run.
             2. review-config/.github/claude-security-review/false-positive-filtering.txt: the filter every finding passes before it is posted.
@@ -168,7 +201,7 @@ jobs:
             --strict-mcp-config
             --permission-mode default
             --allowedTools "Read,Grep,Glob"
-            --model "claude-opus-5-5"
+            --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'
       - name: Report the review
         if: always() && steps.engine.outcome != 'skipped'
@@ -185,7 +218,7 @@ jobs:
   # commit of the run that trusts nothing of the reviewer's JSON.
   publish:
     name: Publish the security review
-    needs: security-review
+    needs: [budget, security-review]
     if: always() && needs.security-review.outputs.present == 'true'
     runs-on: ubuntu-24.04
     # source: operational cap; one validation and one comment.
@@ -206,6 +239,6 @@ jobs:
         env:
           FINDINGS: ${{ needs.security-review.outputs.findings }}
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ needs.budget.outputs.pr }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 -I review-config/.github/claude-security-review/publish.py post
