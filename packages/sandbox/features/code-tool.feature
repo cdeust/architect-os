@@ -242,7 +242,7 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
 
   Scenario: processDependencies selects x-api-key from ARCHITECT_OS_CLAUDE_AUTH=api-key and reads the key of the operator's command, never ANTHROPIC_API_KEY
     Given a process with env '{"INIT_CWD":"/target","ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"fake-key-of-the-env"}', the cwd "/elsewhere" and the arguments "node code.ts -p x"
-    And an operator file of the API key command holding '{"argv":["/bin/echo","fake-key-of-the-file"]}'
+    And an operator file of the API key command running '["/usr/bin/printf","fake-key-of-the-file"]', its program pinned
     When I build the process dependencies over that operator file
     Then the dependencies carry the scheme "x-api-key"
     And the dependencies credential reads "fake-key-of-the-file"

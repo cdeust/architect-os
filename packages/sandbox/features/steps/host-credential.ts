@@ -1,20 +1,29 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   appendFileSync,
   chmodSync,
+  closeSync,
   copyFileSync,
   existsSync,
+  ftruncateSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
+import { Writable } from 'node:stream';
 import { createServer, request, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -38,6 +47,8 @@ import {
   readApiKeyCommand,
 } from '../../src/host-credential.js';
 import { processRunnerOptions } from '../../src/process-options.js';
+import { specimenDependencies } from '../../src/specimen-tool.js';
+import { stepNextDependencies } from '../../src/step-next-tool.js';
 import { closedEnv, loadTemplate, resolveProfile, type ResolvedProfile } from '../../src/profile.js';
 import { stepAdmissionAuthority } from '../../src/step-admission.js';
 import { Given, PKG, Then, When, messageMatches, stored, type SandboxWorld } from './helpers.js';
@@ -77,6 +88,33 @@ function writeOperatorFile(world: SandboxWorld, text: string): string {
   world.state['apiKeyFile'] = file;
   return file;
 }
+
+/** A digest no file of a scenario has: the pin of a program that cannot be read. */
+const NO_DIGEST = '0'.repeat(64);
+
+/** The SHA-256 of the bytes of `file` at this moment, read in pieces, or `NO_DIGEST` when it is no readable file. */
+function digestOf(file: string): string {
+  let fd: number;
+  try {
+    if (!statSync(file).isFile()) return NO_DIGEST;
+    fd = openSync(file, 'r');
+  } catch {
+    return NO_DIGEST;
+  }
+  try {
+    const hash = createHash('sha256');
+    const piece = Buffer.alloc(1024 * 1024);
+    for (let read = readSync(fd, piece); read > 0; read = readSync(fd, piece))
+      hash.update(piece.subarray(0, read));
+    return hash.digest('hex');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The text of an operator file that runs `argv`, its program pinned to the digest of its bytes at this moment. */
+const pinned = (argv: readonly string[], sha256: string = digestOf(argv[0]!)): string =>
+  JSON.stringify({ argv, sha256 });
 
 /** A `/bin/sh` script of the scenario's root, 0700, under `name`: the OAuth command, and the script the key refuses. */
 function shellScript(world: SandboxWorld, name: string, body: string): string {
@@ -118,22 +156,67 @@ function printfCopy(folder: string, name: string, mode: number): string {
   return program;
 }
 
+type Parsed = ReturnType<typeof ApiKeyCommandSchema.safeParse>;
+
 When(
-  'the committed example of the operator file of the API key command is parsed by its schema',
+  'the committed example of the operator file of the API key command is parsed by its schema, as committed and with a digest in its sha256',
   function () {
-    this.state['example'] = ApiKeyCommandSchema.safeParse(JSON.parse(readFileSync(EXAMPLE, 'utf8')));
+    const example = JSON.parse(readFileSync(EXAMPLE, 'utf8')) as Record<string, unknown>;
+    this.state['example'] = [
+      ApiKeyCommandSchema.safeParse(example),
+      ApiKeyCommandSchema.safeParse({ ...example, sha256: digestOf('/usr/bin/printf') }),
+    ];
   },
 );
 
-Then('the example is accepted, with the argv {string}', function (argv: string) {
-  const parsed = stored<ReturnType<typeof ApiKeyCommandSchema.safeParse>>(this, 'example');
-  assert.equal(parsed.success, true);
-  assert.deepEqual(parsed.data?.argv, JSON.parse(argv));
+Then('the example as committed is refused by its schema, on its sha256 alone', function () {
+  const [committed] = stored<Parsed[]>(this, 'example');
+  assert.equal(committed!.success, false);
+  assert.deepEqual(
+    committed!.error!.issues.map((issue) => issue.path),
+    [['sha256']],
+  );
+});
+
+Then('the example with a digest is accepted, with the argv {string}', function (argv: string) {
+  const [, completed] = stored<Parsed[]>(this, 'example');
+  assert.equal(completed!.success, true);
+  assert.deepEqual(completed!.data?.argv, JSON.parse(argv));
 });
 
 Given('an operator file of the API key command holding {string}', function (json: string) {
   writeOperatorFile(this, json);
 });
+
+Given(
+  'an operator file of the API key command running {string}, its program pinned',
+  function (argv: string) {
+    writeOperatorFile(this, pinned(JSON.parse(argv) as string[]));
+  },
+);
+
+/** Changes one byte of `file`, its last, through a descriptor opened for writing: the write itself is the proof. */
+function changeLastByte(file: string): void {
+  const before = digestOf(file);
+  const fd = openSync(file, 'r+');
+  try {
+    const last = statSync(file).size - 1;
+    const byte = Buffer.alloc(1);
+    readSync(fd, byte, 0, 1, last);
+    byte[0] = byte[0]! ^ 0xff;
+    writeSync(fd, byte, 0, 1, last);
+  } finally {
+    closeSync(fd);
+  }
+  assert.notEqual(digestOf(file), before, 'the bytes of the program did not change');
+}
+
+/** `<root>/pinned`, a folder of the scenario, and in it a copy of printf named `key-command`, with `mode`. */
+function pinnedCopy(world: SandboxWorld, mode: number): string {
+  const folder = join(rootOf(world), 'pinned');
+  mkdirSync(folder, { recursive: true });
+  return printfCopy(folder, 'key-command', mode);
+}
 
 const CHANGES: Record<string, (world: SandboxWorld) => void> = {
   'it is absent': (w) => rmSync(fileOf(w)),
@@ -158,52 +241,59 @@ const CHANGES: Record<string, (world: SandboxWorld) => void> = {
   'it is writable by the others': (w) => chmodSync(fileOf(w), 0o602),
   'it has a second hard link': (w) => linkSync(fileOf(w), join(rootOf(w), 'second.json')),
   'it is not JSON': (w) => writeFileSync(fileOf(w), 'not json, fake-key'),
-  'its program is absent': (w) =>
-    writeOperatorFile(w, JSON.stringify({ argv: [join(rootOf(w), 'absent'), 'fake-key'] })),
-  'its program is a folder': (w) => writeOperatorFile(w, JSON.stringify({ argv: [rootOf(w), 'fake-key'] })),
-  'its program is writable by the group': (w) =>
-    writeOperatorFile(
-      w,
-      JSON.stringify({ argv: [printfCopy(rootOf(w), 'group-writable', 0o770), 'fake-key'] }),
-    ),
-  'its program is writable by the others': (w) =>
-    writeOperatorFile(
-      w,
-      JSON.stringify({ argv: [printfCopy(rootOf(w), 'other-writable', 0o702), 'fake-key'] }),
-    ),
+  'its program is absent': (w) => writeOperatorFile(w, pinned([join(rootOf(w), 'absent'), 'fake-key'])),
+  'its program is a folder': (w) => writeOperatorFile(w, pinned([rootOf(w), 'fake-key'])),
+  'its program is a named pipe': (w) => {
+    const pipe = join(rootOf(w), 'pipe');
+    execFileSync('mkfifo', [pipe]);
+    writeOperatorFile(w, pinned([pipe, 'fake-key']));
+  },
   'its program cannot be read': (w) =>
-    writeOperatorFile(
-      w,
-      JSON.stringify({ argv: [printfCopy(rootOf(w), 'execute-only', 0o100), 'fake-key'] }),
-    ),
-  'its program is a script of this account': (w) =>
-    writeOperatorFile(
-      w,
-      JSON.stringify({ argv: [shellScript(w, 'key-command', "printf '%s\\n' fake-key")] }),
-    ),
-  'its program is in a folder writable by the group': (w) =>
-    writeOperatorFile(w, JSON.stringify({ argv: [copyInFolder(w, 0o770), 'fake-key'] })),
-  'its program is in a folder writable by the others': (w) =>
-    writeOperatorFile(w, JSON.stringify({ argv: [copyInFolder(w, 0o707), 'fake-key'] })),
-  'its program is in a sticky folder open to all': (w) =>
-    writeOperatorFile(w, JSON.stringify({ argv: [copyInFolder(w, 0o1777), 'fake-key'] })),
-  'its program is two folders below a folder writable by the others': (w) => {
-    const open = openFolder(w, 0o700);
-    const below = join(open, 'a', 'b');
-    mkdirSync(below, { recursive: true, mode: 0o700 });
-    const program = printfCopy(below, 'key-command', 0o700);
-    chmodSync(open, 0o707);
-    writeOperatorFile(w, JSON.stringify({ argv: [program, 'fake-key'] }));
+    writeOperatorFile(w, pinned([printfCopy(rootOf(w), 'execute-only', 0o100), 'fake-key'])),
+  'its program is a script of this account, pinned': (w) =>
+    writeOperatorFile(w, pinned([shellScript(w, 'key-command', "printf '%s\\n' fake-key")])),
+  'its program is a pinned copy, one byte of which is then changed': (w) => {
+    const program = pinnedCopy(w, 0o700);
+    writeOperatorFile(w, pinned([program, 'fake-key']));
+    changeLastByte(program);
+  },
+  // The replay of the review: a copy that no mode bit lets anyone write (0555), a grant the mode does not show, a write.
+  'its program is a pinned copy, then written through a write grant (an ACL on macOS, its mode elsewhere)': (
+    w,
+  ) => {
+    const program = pinnedCopy(w, 0o555);
+    writeOperatorFile(w, pinned([program, 'fake-key']));
+    // Before the grant the write is refused (root apart, whom no mode stops): the grant alone is what lets it through.
+    if (process.getuid!() !== 0) assert.throws(() => changeLastByte(program), /EACCES|EPERM/);
+    if (process.platform === 'darwin') {
+      execFileSync('/bin/chmod', ['+a', 'everyone allow write', program]);
+      assert.equal(statSync(program).mode & 0o222, 0, 'the mode of the program shows a write grant');
+    } else chmodSync(program, 0o757);
+    changeLastByte(program);
+  },
+  'its program is a pinned copy, then replaced by another binary through its folder': (w) => {
+    const program = pinnedCopy(w, 0o555);
+    writeOperatorFile(w, pinned([program, 'fake-key']));
+    copyFileSync('/usr/bin/true', `${program}.other`);
+    renameSync(`${program}.other`, program);
+  },
+  'its program is a copy pinned to the digest of another binary': (w) =>
+    writeOperatorFile(w, pinned([pinnedCopy(w, 0o700), 'fake-key'], digestOf('/usr/bin/true'))),
+  'its program is a pinned copy open to all, in a folder open to all': (w) => {
+    const program = pinnedCopy(w, 0o777);
+    chmodSync(dirname(program), 0o777);
+    w.state['program'] = program;
+    writeOperatorFile(w, pinned([program, 'fake-key']));
   },
   'its program is a link to /usr/bin/printf': (w) => {
     const link = join(rootOf(w), 'printf');
     symlinkSync('/usr/bin/printf', link);
-    writeOperatorFile(w, JSON.stringify({ argv: [link, 'fake-key'] }));
+    writeOperatorFile(w, pinned([link, 'fake-key']));
   },
   'a folder above its program is a link to /usr/bin': (w) => {
     const link = join(rootOf(w), 'bin');
     symlinkSync('/usr/bin', link);
-    writeOperatorFile(w, JSON.stringify({ argv: [join(link, 'printf'), 'fake-key'] }));
+    writeOperatorFile(w, pinned([join(link, 'printf'), 'fake-key']));
   },
   // The three attacks of the review: a link of a closed folder that reaches /usr/bin/printf through a folder writable
   // by the others, which is neither on the given path nor on the real path.
@@ -212,7 +302,7 @@ const CHANGES: Record<string, (world: SandboxWorld) => void> = {
     symlinkSync('/usr/bin/printf', hop);
     const entry = join(closedFolder(w), 'entry');
     symlinkSync(hop, entry);
-    writeOperatorFile(w, JSON.stringify({ argv: [entry, 'fake-key'] }));
+    writeOperatorFile(w, pinned([entry, 'fake-key']));
   },
   'its program is under a folder link of a closed folder to a folder link of an open folder to /usr/bin': (
     w,
@@ -221,13 +311,13 @@ const CHANGES: Record<string, (world: SandboxWorld) => void> = {
     symlinkSync('/usr/bin', hop);
     const entry = join(closedFolder(w), 'entry');
     symlinkSync(hop, entry);
-    writeOperatorFile(w, JSON.stringify({ argv: [join(entry, 'printf'), 'fake-key'] }));
+    writeOperatorFile(w, pinned([join(entry, 'printf'), 'fake-key']));
   },
   'its program is a relative link of a closed folder to a link of an open folder to /usr/bin/printf': (w) => {
     symlinkSync('/usr/bin/printf', join(openFolder(w, 0o777), 'hop'));
     const entry = join(closedFolder(w), 'entry');
     symlinkSync('../open/hop', entry);
-    writeOperatorFile(w, JSON.stringify({ argv: [entry, 'fake-key'] }));
+    writeOperatorFile(w, pinned([entry, 'fake-key']));
   },
 };
 
@@ -247,54 +337,71 @@ function closedFolder(world: SandboxWorld): string {
   return folder;
 }
 
-/** A copy of `/usr/bin/printf`, 0700, in `<root>/open`, whose mode is then `mode`. */
-function copyInFolder(world: SandboxWorld, mode: number): string {
-  const folder = openFolder(world, 0o700);
-  const program = printfCopy(folder, 'key-command', 0o700);
-  chmodSync(folder, mode);
-  return program;
+/** A file of the scenario's root holding `bytes`, then extended with zero bytes to `size` when one is given. */
+function fileOfBytes(world: SandboxWorld, bytes: Buffer, size?: number): string {
+  const file = join(rootOf(world), 'key-command');
+  writeFileSync(file, bytes, { mode: 0o700 });
+  if (size !== undefined) {
+    const fd = openSync(file, 'r+');
+    try {
+      ftruncateSync(fd, size);
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return file;
 }
 
 const PROGRAMS: Record<string, (world: SandboxWorld) => string> = {
   "a copy of /usr/bin/printf in the scenario's folder": (w) => printfCopy(rootOf(w), 'key-command', 0o700),
-  '/usr/bin/printf': () => '/usr/bin/printf',
-  "a link of the scenario's folder to /usr/bin/printf": (w) => {
-    const link = join(rootOf(w), 'printf');
-    symlinkSync('/usr/bin/printf', link);
-    return link;
-  },
+  'the shell of this host, by its real path': () => SHELL,
+  'a file of no byte': (w) => fileOfBytes(w, Buffer.alloc(0)),
 };
 
-const ACCOUNTS: Record<string, () => number> = {
-  'this account': () => process.getuid!(),
-  'another account': () => process.getuid!() + 1,
-  root: () => 0,
-};
+/** The program a row names: one of `PROGRAMS`, or a file of the bytes, of the text or of the size the row writes. */
+function programOf(world: SandboxWorld, name: string): string {
+  const named = PROGRAMS[name];
+  if (named !== undefined) return named(world);
+  const bytes = /^a file of the bytes ([0-9a-f]+)$/.exec(name);
+  if (bytes !== null) return fileOfBytes(world, Buffer.from(bytes[1]!, 'hex'));
+  const text = /^a file of the text "(.+)"$/.exec(name);
+  if (text !== null) return fileOfBytes(world, Buffer.from(`${text[1]!}\n`));
+  const sized = /^a file of (\d+) bytes that starts with the bytes ([0-9a-f]+)$/.exec(name);
+  assert.ok(sized, `unknown program: ${name}`);
+  return fileOfBytes(world, Buffer.from(sized[2]!, 'hex'), Number(sized[1]));
+}
+
+const verdictOf = (refusal: ReturnType<typeof programRefusal>): string =>
+  refusal === undefined ? 'accepted' : `${refusal.code}: ${refusal.reason}`;
 
 Given(/^the API key command runs the program (.+)$/, function (program: string) {
-  const make = PROGRAMS[program];
-  assert.ok(make, `unknown program: ${program}`);
-  this.state['program'] = make(this);
+  this.state['program'] = programOf(this, program);
 });
 
-When(/^the program of the API key command is checked for (.+)$/, function (account: string) {
-  const uid = ACCOUNTS[account];
-  assert.ok(uid, `unknown account: ${account}`);
-  const refusal = programRefusal(stored<string>(this, 'program'), uid());
-  this.state['programCheck'] = refusal === undefined ? 'accepted' : `${refusal.code}: ${refusal.reason}`;
+When('the program of the API key command is checked against the digest of its bytes', function () {
+  const program = stored<string>(this, 'program');
+  this.state['programCheck'] = verdictOf(programRefusal(program, digestOf(program)));
 });
 
 /** The open descriptors of this process, by the listing of `/dev/fd` (on Linux, a link to `/proc/self/fd`). */
 const openDescriptors = (): number => readdirSync('/dev/fd').length;
 
-When('ten checks of the program of the API key command are made for this account', function () {
-  const before = openDescriptors();
-  let verdict: ReturnType<typeof programRefusal>;
-  for (let check = 0; check < 10; check++)
-    verdict = programRefusal(stored<string>(this, 'program'), process.getuid!());
-  this.state['descriptors'] = [before, openDescriptors()];
-  this.state['programCheck'] = verdict === undefined ? 'accepted' : `${verdict.code}: ${verdict.reason}`;
-});
+When(
+  'ten checks of the program of the API key command are made against the digest of its bytes, then ten against another digest',
+  function () {
+    const program = stored<string>(this, 'program');
+    const digest = digestOf(program);
+    const before = openDescriptors();
+    const verdicts = new Set<string>();
+    for (let check = 0; check < 10; check++) verdicts.add(verdictOf(programRefusal(program, digest)));
+    const refusals = new Set<string>();
+    for (let check = 0; check < 10; check++)
+      refusals.add(programRefusal(program, NO_DIGEST)?.code ?? 'accepted');
+    this.state['descriptors'] = [before, openDescriptors()];
+    assert.deepEqual([...refusals], ['API_KEY_COMMAND_PIN_MISMATCH']);
+    this.state['programCheck'] = [...verdicts].join(', ');
+  },
+);
 
 Then('the process holds as many open descriptors as before the checks', function () {
   const [before, after] = stored<[number, number]>(this, 'descriptors');
@@ -337,6 +444,21 @@ Then('reading the operator file of the API key command is refused with {string}'
   const read = stored<Read>(this, 'operatorFile');
   assert.ok('error' in read, `the operator file was read: ${JSON.stringify(read)}`);
   messageMatches(pattern)(read.error);
+});
+
+Then(
+  'the operator file of the API key command gives the argv of that copy and {string}',
+  function (argument: string) {
+    assert.deepEqual(stored<Read>(this, 'operatorFile'), {
+      argv: [stored<string>(this, 'program'), argument],
+    });
+  },
+);
+
+Then('the refusal holds no SHA-256 digest', function () {
+  const read = stored<Read>(this, 'operatorFile');
+  assert.ok('error' in read);
+  assert.doesNotMatch((read.error as Error).message, /[0-9a-f]{64}/i);
 });
 
 Then('the refusal does not contain {string}', function (text: string) {
@@ -432,8 +554,27 @@ Then(
   },
 );
 
+Then(
+  'the host paths of the specimen dependencies and the places of the step:next dependencies give the real home of the account',
+  function () {
+    const home = realpathSync(userInfo().homedir);
+    assert.notEqual(process.env['HOME'], home);
+    const proc = {
+      env: { ARCHITECT_OS_RUNTIME_ROOT: '/fixture/runtime' },
+      argv: ['node', 'tool'],
+      execPath: process.execPath,
+      cwd: () => rootOf(this),
+      stdin: new PassThrough(),
+      stdout: new Writable(),
+      stderr: new Writable(),
+    };
+    assert.deepEqual(specimenDependencies(proc, PKG).hostPaths(), { root: '/fixture/runtime', home });
+    assert.deepEqual(stepNextDependencies(proc).places, { root: '/fixture/runtime', home });
+  },
+);
+
 Given('an API key command source whose operator file runs {string}', function (argv: string) {
-  const file = writeOperatorFile(this, JSON.stringify({ argv: JSON.parse(argv) as string[] }));
+  const file = writeOperatorFile(this, pinned(JSON.parse(argv) as string[]));
   this.state['source'] = apiKeyCommandCredential(() => file);
 });
 
@@ -445,7 +586,7 @@ Given('an API key command source over an operator file that is absent', function
 Given(
   'an API key command source whose operator file runs a command that prints {string} at its first run and {string} afterwards',
   function (first: string, later: string) {
-    writeOperatorFile(this, JSON.stringify({ argv: countingCommand(this, first, later) }));
+    writeOperatorFile(this, pinned(countingCommand(this, first, later)));
     this.state['source'] = apiKeyCommandCredential(() => fileOf(this));
   },
 );
@@ -482,7 +623,7 @@ const ADAPTERS: Record<string, (world: SandboxWorld, first: string, later: strin
     return commandCredential([program]);
   },
   'API key command of the operator file': (world, first, later) => {
-    const file = writeOperatorFile(world, JSON.stringify({ argv: countingCommand(world, first, later) }));
+    const file = writeOperatorFile(world, pinned(countingCommand(world, first, later)));
     return apiKeyCommandCredential(() => file);
   },
 };
@@ -559,7 +700,7 @@ interface Host {
 }
 
 function hostProcess(world: SandboxWorld, argv: readonly string[]): void {
-  const file = writeOperatorFile(world, JSON.stringify({ argv }));
+  const file = writeOperatorFile(world, pinned(argv));
   world.state['apiKeyFile'] = file;
   const runtimeRoot = join(rootOf(world), 'runtime');
   mkdirSync(join(runtimeRoot, 'state'), { recursive: true, mode: 0o700 });

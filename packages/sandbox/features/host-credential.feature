@@ -4,93 +4,143 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
   every srt profile denies to the sessions. The command is not in the repository. The proxy runs it at run time, as
   it runs the command of the keychain: without a shell, bounded in time and output, the key kept in memory, never
   logged, written nor given to the sandbox, and read again when the upstream refuses it. The environment is no
-  source of the key (journal, §197). The program is a binary named by its real path: no link anywhere on it, no script.
-  Every key below is fake, printed by /usr/bin/printf, a copy of it, or the system shell given a counting body.
+  source of the key (journal, §197). The program is named by its real path, no link anywhere on it, and bound to its
+  content: the file carries the SHA-256 of the program, and only those exact bytes, a native executable, are accepted.
+  Who may write the program or a folder above it is no rule: no owner and no mode of the program is read.
+  Every key below is fake, printed by /usr/bin/printf, a copy of it, or the system shell given a counting body, each
+  pinned by the scenario to the digest of its bytes at that moment.
 
-  Rule: the operator file is one argv, the program an absolute path, and nothing else
+  Rule: the operator file is one argv, the program an absolute path, and the SHA-256 of that program; nothing else
 
-    Scenario: the committed example of the operator file matches its schema, its item a placeholder
-      When the committed example of the operator file of the API key command is parsed by its schema
-      Then the example is accepted, with the argv '["/usr/bin/security","find-generic-password","-s","<item-name>","-w"]'
+    Scenario: the committed example of the operator file holds a placeholder where the pin goes: refused as committed, accepted once a digest takes its place
+      When the committed example of the operator file of the API key command is parsed by its schema, as committed and with a digest in its sha256
+      Then the example as committed is refused by its schema, on its sha256 alone
+      And the example with a digest is accepted, with the argv '["/usr/bin/security","find-generic-password","-s","<item-name>","-w"]'
 
     Scenario Outline: a broken copy of the operator file is refused by its schema: <case>
       Given an operator file of the API key command holding '<json>'
       When I read the operator file of the API key command
-      Then reading the operator file of the API key command is refused with "^API_KEY_COMMAND_REFUSED: /.+/api-key-command\.json: does not match its schema"
+      Then reading the operator file of the API key command is refused with "^API_KEY_COMMAND_REFUSED: /.+/api-key-command\.json: does not match its schema \{.argv.:\[./absolute/program., \.\.\.\],.sha256.:.<64 lowercase hexadecimal digits>.\}$"
 
       Examples:
-        | case                           | json                                          |
-        | no argv                        | {}                                            |
-        | an empty argv                  | {"argv":[]}                                   |
-        | an argv that is a string       | {"argv":"/bin/echo fake-key"}                 |
-        | a relative program             | {"argv":["echo","fake-key"]}                  |
-        | a program that is not a string | {"argv":[1]}                                  |
-        | a program with ..              | {"argv":["/bin/../bin/echo","fake-key"]}      |
-        | an empty argument              | {"argv":["/bin/echo",""]}                     |
-        | an argument with a NUL byte    | {"argv":["/bin/echo","fake\u0000key"]}        |
-        | an argument that is a number   | {"argv":["/bin/echo",1]}                      |
-        | a key beside argv              | {"argv":["/bin/echo","fake-key"],"shell":true} |
+        | case                           | json                                                                                                                       |
+        | no argv                        | {"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                                              |
+        | an empty argv                  | {"argv":[],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                                    |
+        | an argv that is a string       | {"argv":"/bin/echo fake-key","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                  |
+        | a relative program             | {"argv":["echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                   |
+        | a program that is not a string | {"argv":[1],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                                   |
+        | a program with ..              | {"argv":["/bin/../bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
+        | an empty argument              | {"argv":["/bin/echo",""],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                      |
+        | an argument with a NUL byte    | {"argv":["/bin/echo","fake\u0000key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}         |
+        | an argument that is a number   | {"argv":["/bin/echo",1],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}                       |
+        | a key beside argv and sha256   | {"argv":["/bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","shell":true} |
+        | no sha256                      | {"argv":["/bin/echo","fake-key"]}                                                                                          |
+        | a sha256 that is a number      | {"argv":["/bin/echo","fake-key"],"sha256":1}                                                                               |
+        | an empty sha256                | {"argv":["/bin/echo","fake-key"],"sha256":""}                                                                              |
+        | a sha256 in capitals           | {"argv":["/bin/echo","fake-key"],"sha256":"E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"}              |
+        | a sha256 of 63 digits          | {"argv":["/bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85"}               |
+        | a sha256 with a digit before   | {"argv":["/bin/echo","fake-key"],"sha256":"0e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}             |
+        | a sha256 with a digit after    | {"argv":["/bin/echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8550"}             |
+        | a sha256 with a letter after f | {"argv":["/bin/echo","fake-key"],"sha256":"g3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}              |
+        | a sha256 with its prefix       | {"argv":["/bin/echo","fake-key"],"sha256":"sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
 
-    Scenario: a private operator file whose program is a binary only its owner writes is read as its argv
-      Given an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key"]}'
+    Scenario: a private operator file whose program holds the bytes its sha256 pins is read as its argv
+      Given an operator file of the API key command running '["/usr/bin/printf","fake-key"]', its program pinned
       When I read the operator file of the API key command
       Then the operator file of the API key command gives the argv '["/usr/bin/printf","fake-key"]'
 
-    Scenario Outline: the operator file is refused, by name and path, never by its content: <case>
-      Given an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key"]}'
+    Scenario Outline: the operator file is refused, by name and path, never by its arguments: <case>
+      Given an operator file of the API key command running '["/usr/bin/printf","fake-key"]', its program pinned
       And the operator file of the API key command is changed: <case>
       When I read the operator file of the API key command
       Then reading the operator file of the API key command is refused with "<reason>"
       And the refusal does not contain "fake-key"
 
       Examples:
-        | case                                                                                                 | reason                                                                                                                                     |
-        | it is absent                                                                                         | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                                                          |
-        | its folder is absent                                                                                 | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                                                          |
-        | its folder is a symbolic link                                                                        | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                                                |
-        | its folder is reached through a link                                                                 | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                                                |
-        | its folder is open to the group                                                                      | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                                                |
-        | it is a symbolic link to a private file                                                              | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
-        | it is readable by the group                                                                          | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
-        | it is writable by the others                                                                         | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
-        | it has a second hard link                                                                            | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
-        | it is not JSON                                                                                       | ^API_KEY_COMMAND_REFUSED: /.+: not JSON$                                                                                                   |
-        | its program is absent                                                                                | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
-        | its program is a folder                                                                              | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
-        | its program is writable by the group                                                                 | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
-        | its program is writable by the others                                                                | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
-        | its program cannot be read                                                                           | ^API_KEY_COMMAND_REFUSED: /.+: its program cannot be read$                                                                                 |
-        | its program is a script of this account                                                              | ^API_KEY_COMMAND_SCRIPT_REFUSED: /.+: its program is a script \(#!\): name a binary$                                                       |
-        | its program is in a folder writable by the group                                                     | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is in a folder writable by the others                                                    | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is in a sticky folder open to all                                                        | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is two folders below a folder writable by the others                                     | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is a link to /usr/bin/printf                                                             | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
-        | a folder above its program is a link to /usr/bin                                                     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
-        | its program is a link of a closed folder to a link of an open folder to /usr/bin/printf              | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
-        | its program is under a folder link of a closed folder to a folder link of an open folder to /usr/bin | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
-        | its program is a relative link of a closed folder to a link of an open folder to /usr/bin/printf     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
+        | case                                                                                                 | reason                                                                                                                   |
+        | it is absent                                                                                         | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                                        |
+        | its folder is absent                                                                                 | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                                        |
+        | its folder is a symbolic link                                                                        | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                              |
+        | its folder is reached through a link                                                                 | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                              |
+        | its folder is open to the group                                                                      | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                              |
+        | it is a symbolic link to a private file                                                              | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                  |
+        | it is readable by the group                                                                          | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                  |
+        | it is writable by the others                                                                         | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                  |
+        | it has a second hard link                                                                            | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                  |
+        | it is not JSON                                                                                       | ^API_KEY_COMMAND_REFUSED: /.+: not JSON$                                                                                 |
+        | its program is absent                                                                                | ^API_KEY_COMMAND_REFUSED: /.+: its program cannot be read$                                                               |
+        | its program cannot be read                                                                           | ^API_KEY_COMMAND_REFUSED: /.+: its program cannot be read$                                                               |
+        | its program is a folder                                                                              | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a regular file$                                                        |
+        | its program is a named pipe                                                                          | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a regular file$                                                        |
+        | its program is a script of this account, pinned                                                      | ^API_KEY_COMMAND_NOT_NATIVE: /.+: its program is not a native executable \(Mach-O or ELF\): name a binary$               |
+        | its program is a link to /usr/bin/printf                                                             | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$ |
+        | a folder above its program is a link to /usr/bin                                                     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$ |
+        | its program is a link of a closed folder to a link of an open folder to /usr/bin/printf              | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$ |
+        | its program is under a folder link of a closed folder to a folder link of an open folder to /usr/bin | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$ |
+        | its program is a relative link of a closed folder to a link of an open folder to /usr/bin/printf     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$ |
 
-    Scenario Outline: the owner of the program and of each folder above it is root or the account that reads: <case>
+  Rule: only the bytes the operator pinned are accepted, whoever may write them
+
+    Scenario Outline: a pinned program whose bytes are not the pinned ones is refused by name, and the refusal gives no digest: <case>
+      Given an operator file of the API key command running '["/usr/bin/printf","fake-key"]', its program pinned
+      And the operator file of the API key command is changed: <case>
+      When I read the operator file of the API key command
+      Then reading the operator file of the API key command is refused with "^API_KEY_COMMAND_PIN_MISMATCH: /.+/api-key-command\.json: its program ./.+/key-command. does not hold the bytes its sha256 pins: find out why it changed, then pin it again \(shasum -a 256, or sha256sum\)$"
+      And the refusal does not contain "fake-key"
+      And the refusal holds no SHA-256 digest
+
+      Examples:
+        | case                                                                                                   |
+        | its program is a pinned copy, one byte of which is then changed                                        |
+        | its program is a pinned copy, then written through a write grant (an ACL on macOS, its mode elsewhere) |
+        | its program is a pinned copy, then replaced by another binary through its folder                       |
+        | its program is a copy pinned to the digest of another binary                                           |
+
+    Scenario: a pinned program that anyone may write, in a folder anyone may write, is read: the pin is the rule, no mode is
+      Given an operator file of the API key command running '["/usr/bin/printf","fake-key"]', its program pinned
+      And the operator file of the API key command is changed: its program is a pinned copy open to all, in a folder open to all
+      When I read the operator file of the API key command
+      Then the operator file of the API key command gives the argv of that copy and "fake-key"
+
+    Scenario Outline: a program is a native executable, by a closed list of first bytes, of 64 MiB at most: <program>
+      Each file is checked against the true digest of its bytes: only what it is refuses it.
+
       Given the API key command runs the program <program>
-      When the program of the API key command is checked for <account>
+      When the program of the API key command is checked against the digest of its bytes
       Then the check of the program of the API key command gives "<verdict>"
 
       Examples:
-        | case                                                          | program                                            | account         | verdict                                                                                                         |
-        | a copy of a binary, of this account, in its folders           | a copy of /usr/bin/printf in the scenario's folder | this account    | accepted                                                                                                        |
-        | a copy of a binary, of this account, read for another account | a copy of /usr/bin/printf in the scenario's folder | another account | API_KEY_COMMAND_REFUSED: its program is not owned by root or this account                                       |
-        | a program of root, in folders of root                         | /usr/bin/printf                                    | another account | accepted                                                                                                        |
-        | a link to a program of root, read for root                    | a link of the scenario's folder to /usr/bin/printf | root            | API_KEY_COMMAND_REFUSED: its program is not named by its real path (a symbolic link on it, or another spelling) |
+        | program                                                      | verdict                                                                                           |
+        | a copy of /usr/bin/printf in the scenario's folder           | accepted                                                                                          |
+        | the shell of this host, by its real path                     | accepted                                                                                          |
+        | a file of the bytes feedface000000000000000000000000         | accepted                                                                                          |
+        | a file of the bytes feedfacf000000000000000000000000         | accepted                                                                                          |
+        | a file of the bytes cefaedfe000000000000000000000000         | accepted                                                                                          |
+        | a file of the bytes cffaedfe000000000000000000000000         | accepted                                                                                          |
+        | a file of the bytes cafebabe000000000000000000000000         | accepted                                                                                          |
+        | a file of the bytes bebafeca000000000000000000000000         | accepted                                                                                          |
+        | a file of the bytes 7f454c46000000000000000000000000         | accepted                                                                                          |
+        | a file of the bytes 7f454c46                                 | accepted                                                                                          |
+        | a file of 67108864 bytes that starts with the bytes 7f454c46 | accepted                                                                                          |
+        | a file of 67108865 bytes that starts with the bytes 7f454c46 | API_KEY_COMMAND_REFUSED: its program is larger than 64 MiB                                        |
+        | a file of the bytes 7f454c                                   | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of the bytes 007f454c46000000                         | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of the bytes cafebabf000000000000000000000000         | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of the bytes 7f454c47000000000000000000000000         | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of no byte                                            | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of the text "#!/bin/sh"                               | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of the text " #!/bin/sh"                              | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of the text "printf fake-key"                         | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
+        | a file of 70000 bytes that starts with the bytes 00000000    | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
 
-    Scenario: checking a program, which reads its first two bytes, leaves no descriptor of it open
+    Scenario: checking a program, which reads it whole, leaves no descriptor of it open, accepted or refused
       Given the API key command runs the program a copy of /usr/bin/printf in the scenario's folder
-      When ten checks of the program of the API key command are made for this account
+      When ten checks of the program of the API key command are made against the digest of its bytes, then ten against another digest
       Then the check of the program of the API key command gives "accepted"
       And the process holds as many open descriptors as before the checks
 
     Scenario: an operator file read for another account is refused: its folder is not that account's
-      Given an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key"]}'
+      Given an operator file of the API key command running '["/usr/bin/printf","fake-key"]', its program pinned
       When I read the operator file of the API key command as another account
       Then reading the operator file of the API key command is refused with "^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$"
 
@@ -102,6 +152,11 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       When the options of the code tool and of a platform process are made
       Then the home of both is the real home of the account
       And each of the five profiles denies the reading of the folder of the operator file and of the admission receipts
+
+    Scenario: the home that the evidence of a replay and a next brief write as <home> is the account's, never HOME
+      The issuer of a next pass derives the same brief with its own places: step-admission-next.feature plays it.
+      Given HOME is set to the scenario's folder
+      Then the host paths of the specimen dependencies and the places of the step:next dependencies give the real home of the account
 
   Rule: the key is the one line the command prints; nothing the command prints reaches an error
 
@@ -186,7 +241,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
 
     Scenario: hostCredential in api-key mode reads the key of the operator's command, and ANTHROPIC_API_KEY is no source
       Given a credential command that counts its runs and prints the access token "oauth-fixture" valid for one hour
-      And an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key-of-the-file"]}'
+      And an operator file of the API key command running '["/usr/bin/printf","fake-key-of-the-file"]', its program pinned
       When I select the host credential with env '{"ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"fake-key-of-the-env"}' and that operator file
       Then the selected host credential scheme is "x-api-key"
       And reading the credential gives '{"accessToken":"fake-key-of-the-file"}'
@@ -194,7 +249,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
 
     Scenario: hostCredential in api-key mode without an operator file is refused by name, and never falls back to OAuth
       Given a credential command that counts its runs and prints the access token "oauth-fixture" valid for one hour
-      And an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key-of-the-file"]}'
+      And an operator file of the API key command running '["/usr/bin/printf","fake-key-of-the-file"]', its program pinned
       And the operator file of the API key command is changed: it is absent
       When I select the host credential with env '{"ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"fake-key-of-the-env"}' and that operator file
       Then the selected host credential scheme is "x-api-key"

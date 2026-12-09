@@ -2,7 +2,8 @@
 // choisit : l'OAuth du trousseau de Claude Code, ou une clé d'API Anthropic que rend une commande de l'hôte. La commande
 // de la clé n'est pas dans le dépôt : elle est dans un fichier de l'opérateur, dans le dossier d'autorité de l'hôte, que
 // tout profil srt refuse aux sessions (journal, §197).
-import { closeSync, constants, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { z } from 'zod';
 import {
@@ -34,18 +35,27 @@ const argument = z
   .refine((value) => !value.includes('\0'));
 
 /**
- * Le schéma du fichier de l'opérateur : `argv`, le programme puis ses arguments, lancé sans shell. Le programme est un
- * chemin absolu, normalisé : jamais cherché dans `PATH`, aucun `..`. Rien d'autre : une clé de plus est refusée.
+ * Le schéma du fichier de l'opérateur, et rien d'autre (une clé de plus est refusée) :
+ * - `argv`, le programme puis ses arguments, lancé sans shell. Le programme est un chemin absolu, normalisé (aucun
+ *   `..`) : `argv[0]` n'est jamais cherché dans `PATH`. Ce que le programme fait de ses arguments appartient à
+ *   l'opérateur : `sh -c ...`, `env <nom>` ou le chemin d'un script donné à un interprète lancent ce qu'il a écrit là
+ *   (journal, §197).
+ * - `sha256`, l'épingle : le SHA-256 du fichier du programme, 64 chiffres hexadécimaux en minuscules, tel que
+ *   `shasum -a 256` ou `sha256sum` l'imprime. Seuls ces octets sont lancés (`programRefusal`).
  */
 export const ApiKeyCommandSchema = z.strictObject({
   argv: z.tuple(
     [argument.refine((program) => isAbsolute(program) && normalize(program) === program)],
     argument,
   ),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export type ApiKeyCommand = z.infer<typeof ApiKeyCommandSchema>;
 
-/** Un refus nommé, qui donne le chemin du fichier et la raison, jamais son contenu ni ce que la commande a rendu. */
+/**
+ * Un refus nommé, qui donne le chemin du fichier et la raison, jamais ses arguments, son épingle ni ce que la commande
+ * a rendu.
+ */
 const refused = (file: string, reason: string) => new Error(`API_KEY_COMMAND_REFUSED: ${file}: ${reason}`);
 
 /**
@@ -53,9 +63,9 @@ const refused = (file: string, reason: string) => new Error(`API_KEY_COMMAND_REF
  * raison : un dossier qui n'est pas un dossier privé du compte (lien, autre propriétaire, droit au groupe ou aux
  * autres), un fichier qui n'est pas un fichier privé du compte (lien, autre propriétaire, droit au groupe ou aux
  * autres, plusieurs liens, plus de 1 Mio), un contenu qui n'est pas du JSON de son schéma, un programme que
- * `programRefusal` refuse (un lien sur son chemin, un dossier au-dessus de lui ouvert ou d'un autre compte, pas un
- * fichier ordinaire, ouvert en écriture, d'un autre compte que root ou `uid`, illisible ; un script, sous son propre
- * code `API_KEY_COMMAND_SCRIPT_REFUSED`).
+ * `programRefusal` refuse (sous le code que celui-ci donne). Ce que ces contrôles du fichier voient est ce que `lstat`
+ * rend, propriétaire et bits de mode : ce qui arrête une session est le refus de srt sur le dossier d'autorité, pas eux
+ * (journal, §197).
  */
 export function readApiKeyCommand(file: string, uid: number = process.getuid!()): ApiKeyCommand {
   const directory = dirname(file);
@@ -87,86 +97,121 @@ export function readApiKeyCommand(file: string, uid: number = process.getuid!())
     throw refused(file, 'not JSON');
   }
   const parsed = ApiKeyCommandSchema.safeParse(raw);
-  if (!parsed.success) throw refused(file, 'does not match its schema {"argv":["/absolute/program", ...]}');
-  const refusal = programRefusal(parsed.data.argv[0], uid);
+  if (!parsed.success)
+    throw refused(
+      file,
+      'does not match its schema {"argv":["/absolute/program", ...],"sha256":"<64 lowercase hexadecimal digits>"}',
+    );
+  const refusal = programRefusal(parsed.data.argv[0], parsed.data.sha256);
   if (refusal !== undefined) throw new Error(`${refusal.code}: ${file}: ${refusal.reason}`);
   return parsed.data;
 }
 
-/**
- * Le programme et chacun de ses dossiers sont fermés : de root ou du compte `uid` qui lit, et sans droit d'écriture
- * pour le groupe ni pour les autres. Un seul prédicat pour les deux, que chaque scénario sur l'un éprouve pour l'autre.
- */
-const closed = (entry: { uid: number; mode: number }, uid: number): boolean =>
-  (entry.uid === 0 || entry.uid === uid) && (entry.mode & 0o022) === 0;
-
-/** Les dossiers au-dessus de `path`, de son parent jusqu'à `/`. */
-function foldersAbove(path: string): string[] {
-  const folders: string[] = [];
-  for (let folder = dirname(path); ; folder = dirname(folder)) {
-    folders.push(folder);
-    if (folder === dirname(folder)) return folders;
-  }
-}
-
-/** Un refus du programme : son code et sa raison, sans le contenu du fichier ni la sortie de la commande. */
+/** Un refus du programme : son code et sa raison, sans les arguments du fichier ni la sortie de la commande. */
 export interface ProgramRefusal {
-  readonly code: 'API_KEY_COMMAND_REFUSED' | 'API_KEY_COMMAND_SCRIPT_REFUSED';
+  readonly code: 'API_KEY_COMMAND_REFUSED' | 'API_KEY_COMMAND_NOT_NATIVE' | 'API_KEY_COMMAND_PIN_MISMATCH';
   readonly reason: string;
 }
 
-const NOT_OWNER_WRITTEN = 'its program is not a file that only its owner can write';
+/** Ce qu'un programme peut peser : au-delà, il est refusé par son nom plutôt que lu sans borne. */
+export const PROGRAM_BYTES_MAX = 64 * 1024 * 1024;
 
-/** Les deux premiers octets du programme, ouvert sans suivre de lien ; `undefined` s'il ne peut être lu. */
-function firstBytes(program: string): string | undefined {
-  let fd: number;
-  try {
-    fd = openSync(program, constants.O_RDONLY | constants.O_NOFOLLOW);
-  } catch {
-    return undefined;
-  }
-  try {
-    const head = Buffer.alloc(2);
-    return head.toString('latin1', 0, readSync(fd, head, 0, 2, 0));
-  } finally {
-    closeSync(fd);
-  }
+/**
+ * Les quatre premiers octets d'un exécutable natif, liste fermée : Mach-O 32 et 64 bits dans les deux ordres d'octets,
+ * binaire universel dans les deux ordres, ELF. Tout le reste (script `#!`, texte, fichier vide ou de moins de quatre
+ * octets) n'en est pas un.
+ */
+const NATIVE_MAGIC: readonly string[] = [
+  'feedface',
+  'feedfacf',
+  'cefaedfe',
+  'cffaedfe',
+  'cafebabe',
+  'bebafeca',
+  '7f454c46',
+];
+
+/** Ce qu'une lecture entière du programme donne : ses premiers octets et son SHA-256, en hexadécimal. */
+interface ProgramBytes {
+  readonly magic: string;
+  readonly sha256: string;
 }
 
 /**
- * Pourquoi le programme de la commande est refusé, ou `undefined`. Aucun lien sur son chemin : le chemin donné doit
- * être son propre chemin réel (`realpathSync.native`), sans quoi un lien, où qu'il soit et vers où qu'il mène,
- * ferait dépendre le programme lancé d'un dossier que ce contrôle ne voit pas. Puis le programme doit être un fichier
- * ordinaire de root ou du compte `uid`, que ni le groupe ni les autres ne peuvent écrire ; chaque dossier au-dessus de
- * lui, jusqu'à `/`, de root ou du compte, fermé en écriture au groupe et aux autres, bit collant compris : un dossier
- * collant ouvert à tous, même de root, est refusé, car un autre compte y crée une entrée qu'il possède. Enfin le
- * programme doit être lisible : s'il commence par `#!`, c'est un script, refusé (`API_KEY_COMMAND_SCRIPT_REFUSED`), car son
- * interprète, désigné dans le fichier, échapperait à ces contrôles ; l'opérateur nomme un binaire (journal, §197).
+ * Lit le programme en entier par le descripteur `fd`, une fois : ses quatre premiers octets et le SHA-256 de tout ce
+ * qui est lu sont ceux des mêmes octets. `undefined` dès que plus de `PROGRAM_BYTES_MAX` octets sont lus : la borne est
+ * comptée sur la lecture, pas sur une taille annoncée, qu'une écriture pendant la lecture dépasserait.
  */
-export function programRefusal(program: string, uid: number): ProgramRefusal | undefined {
+function programBytes(fd: number): ProgramBytes | undefined {
+  const hash = createHash('sha256');
+  const chunk = Buffer.alloc(64 * 1024);
+  let magic = '';
+  let total = 0;
+  for (;;) {
+    const read = readSync(fd, chunk, 0, chunk.length, null);
+    if (read === 0) return { magic, sha256: hash.digest('hex') };
+    total += read;
+    if (total > PROGRAM_BYTES_MAX) return undefined;
+    if (magic === '') magic = chunk.toString('hex', 0, Math.min(read, 4));
+    hash.update(chunk.subarray(0, read));
+  }
+}
+
+const UNREADABLE = 'its program cannot be read';
+
+/**
+ * Pourquoi le programme de la commande est refusé, ou `undefined`. La règle est fermée : seuls les octets que
+ * l'opérateur a épinglés sont lancés (journal, §197).
+ * 1. Le chemin donné est son propre chemin réel (`realpathSync.native`) : aucun lien nulle part sur lui, aucune autre
+ *    graphie.
+ * 2. Il est ouvert une seule fois, en lecture, sans suivre de lien ni attendre (`O_NOFOLLOW`, `O_NONBLOCK` : un tube
+ *    nommé posé là ne suspend pas l'hôte), et tout ce qui suit est jugé sur ce descripteur : un fichier ordinaire, lu
+ *    en entier, `PROGRAM_BYTES_MAX` octets au plus.
+ * 3. Ses premiers octets sont ceux d'un exécutable natif (`NATIVE_MAGIC`) : sinon `API_KEY_COMMAND_NOT_NATIVE`. Ce
+ *    n'est pas une frontière, c'est un garde-fou pour l'opérateur : un script épinglé lancerait un interprète que
+ *    l'épingle ne couvre pas.
+ * 4. Le SHA-256 de ce qui a été lu est l'épingle `sha256` : sinon `API_KEY_COMMAND_PIN_MISMATCH`, qui nomme le
+ *    programme et ne donne pas l'empreinte lue. Un refus qui tendrait la valeur qui le fait taire ferait de la
+ *    réépingle un réflexe ; l'opérateur regarde pourquoi le fichier a changé, puis la calcule lui-même.
+ * Ni propriétaire ni bit de mode, du programme ou d'un dossier au-dessus de lui, n'est lu : qui peut écrire le chemin
+ * (mode, ACL, volume monté sans propriétaires, autre compte, échange par un dossier) ne change pas ce qui est accepté,
+ * seulement s'il le reste. Entre cette lecture et `execFile`, qui lance par le chemin, il reste une fenêtre : la limite
+ * acceptée du journal, §197.
+ */
+export function programRefusal(program: string, sha256: string): ProgramRefusal | undefined {
   const refuse = (reason: string): ProgramRefusal => ({ code: 'API_KEY_COMMAND_REFUSED', reason });
   let real: string;
   try {
     real = realpathSync.native(program);
   } catch {
-    return refuse(NOT_OWNER_WRITTEN);
+    return refuse(UNREADABLE);
   }
   if (real !== program)
     return refuse('its program is not named by its real path (a symbolic link on it, or another spelling)');
-  const target = lstatSync(program);
-  if (!target.isFile() || (target.mode & 0o022) !== 0) return refuse(NOT_OWNER_WRITTEN);
-  if (!closed(target, uid)) return refuse('its program is not owned by root or this account');
-  for (const folder of foldersAbove(program))
-    // Le chemin est son chemin réel : chaque nom au-dessus est un dossier, jamais un lien.
-    if (!closed(lstatSync(folder), uid))
-      return refuse(
-        'a folder above its program is not owned by root or this account, or is writable by the group or the others',
-      );
-  const head = firstBytes(program);
-  if (head === undefined) return refuse('its program cannot be read');
-  if (head === '#!')
-    return { code: 'API_KEY_COMMAND_SCRIPT_REFUSED', reason: 'its program is a script (#!): name a binary' };
-  return undefined;
+  let fd: number;
+  try {
+    fd = openSync(program, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch {
+    return refuse(UNREADABLE);
+  }
+  try {
+    if (!fstatSync(fd).isFile()) return refuse('its program is not a regular file');
+    const bytes = programBytes(fd);
+    if (bytes === undefined) return refuse('its program is larger than 64 MiB');
+    if (!NATIVE_MAGIC.includes(bytes.magic))
+      return {
+        code: 'API_KEY_COMMAND_NOT_NATIVE',
+        reason: 'its program is not a native executable (Mach-O or ELF): name a binary',
+      };
+    if (bytes.sha256 !== sha256)
+      return {
+        code: 'API_KEY_COMMAND_PIN_MISMATCH',
+        reason: `its program ${JSON.stringify(program)} does not hold the bytes its sha256 pins: find out why it changed, then pin it again (shasum -a 256, or sha256sum)`,
+      };
+    return undefined;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Ce que la sortie de la commande peut porter : des caractères ASCII imprimables, puis au plus une fin de ligne. */

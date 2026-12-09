@@ -1,1 +1,4 @@
-{ "argv": ["/usr/bin/security", "find-generic-password", "-s", "<item-name>", "-w"] }
+{
+  "argv": ["/usr/bin/security", "find-generic-password", "-s", "<item-name>", "-w"],
+  "sha256": "<the 64 hexadecimal digits that `shasum -a 256 /usr/bin/security` prints (`sha256sum` on Linux), for the program of argv>"
+}
