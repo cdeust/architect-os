@@ -43,18 +43,13 @@ function commentEnd(line: string, at: number): number {
   return close < 0 ? -1 : close + CLOSE.length;
 }
 
-interface Paragraph {
-  /** A run of backticks no run on its own line closes: CommonMark may close it on a later line of the paragraph. */
-  open: boolean;
-}
-
 /**
  * One line of text outside a fence and outside a block comment: a code span closed on the line is kept as written, a
  * backslash escape is kept with the character it escapes, and a comment closed on the line is removed. A comment left
  * open, or one the host could read where CommonMark reads code (after a run of backticks left open in the paragraph,
  * or on an indented line), is refused by name: the text is never rewritten into something its author did not see.
  */
-function inlineText(line: string, paragraph: Paragraph): string {
+function inlineText(line: string, open: boolean): { readonly text: string; readonly open: boolean } {
   if (INDENTED.test(line) && line.includes(OPEN)) throw new IntentRefusal('INTENT_COMMENT_AMBIGUOUS');
   let text = '';
   let at = 0;
@@ -69,12 +64,12 @@ function inlineText(line: string, paragraph: Paragraph): string {
       const later = new RegExp(`(?<!\`)${run}(?!\`)`, 'g');
       later.lastIndex = at + run.length;
       const close = later.exec(line);
-      if (close === null) paragraph.open = true;
+      if (close === null) open = true;
       const end = close === null ? at + run.length : close.index + run.length;
       text += line.slice(at, end);
       at = end;
     } else if (line.startsWith(OPEN, at)) {
-      if (paragraph.open) throw new IntentRefusal('INTENT_COMMENT_AMBIGUOUS');
+      if (open) throw new IntentRefusal('INTENT_COMMENT_AMBIGUOUS');
       const end = commentEnd(line, at);
       if (end < 0) throw new IntentRefusal('INTENT_COMMENT_UNCLOSED');
       at = end;
@@ -83,7 +78,7 @@ function inlineText(line: string, paragraph: Paragraph): string {
       at += 1;
     }
   }
-  return text;
+  return { text, open };
 }
 
 /**
@@ -99,7 +94,8 @@ function readLines(source: string): { readonly text: string; readonly title?: st
   const lines: { text: string; title?: string }[] = [];
   let fence: string | undefined;
   let comment = false;
-  let paragraph: Paragraph = { open: false };
+  // A run of backticks no run on its own line closes: CommonMark may close it on a later line of the paragraph.
+  let open = false;
   for (const raw of source.split(/\r?\n/)) {
     if (fence !== undefined) {
       const run = /^ {0,3}(`+|~+)[ \t]*$/.exec(raw)?.[1];
@@ -123,29 +119,31 @@ function readLines(source: string): { readonly text: string; readonly title?: st
     if (rest !== undefined) {
       if (!BLANK.test(rest)) throw new IntentRefusal('INTENT_TEXT_AFTER_COMMENT');
       lines.push({ text: '' });
-      paragraph = { open: false };
+      open = false;
       continue;
     }
     const opening = FENCE.exec(raw)?.[1];
     if (opening !== undefined) {
       fence = opening;
       lines.push({ text: raw });
-      paragraph = { open: false };
+      open = false;
       continue;
     }
     if (BLANK.test(raw)) {
       lines.push({ text: raw });
-      paragraph = { open: false };
+      open = false;
       continue;
     }
     const heading = HEADING.exec(raw);
     if (heading !== null) {
       // A heading is a block of its own: it ends the paragraph before it, and its own text starts none.
-      lines.push({ text: raw, title: inlineText(raw.slice(heading[0].length), { open: false }).trim() });
-      paragraph = { open: false };
+      lines.push({ text: raw, title: inlineText(raw.slice(heading[0].length), false).text.trim() });
+      open = false;
       continue;
     }
-    lines.push({ text: inlineText(raw, paragraph) });
+    const read = inlineText(raw, open);
+    open = read.open;
+    lines.push({ text: read.text });
   }
   if (comment) throw new IntentRefusal('INTENT_COMMENT_UNCLOSED');
   return lines;

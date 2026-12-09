@@ -16,6 +16,9 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     Then Plan feature intake refuses with "INTENT_FILE_REFUSED" and no files of its own
     And Plan feature intake read at most 65537 bytes of the intent, through one descriptor opened without following a link or waiting, then closed
 
+  Scenario: the intent reader names its own refusal of a file over the bound
+    Then the intent reader itself refuses an intent one byte over the bound with "INTENT_FILE_REFUSED"
+
   Scenario: a compatible explicit model preset is respected without a fallback
     When Plan feature intake is invoked with "custom normal"
     Then Plan feature intake produces the normal binding in new private files

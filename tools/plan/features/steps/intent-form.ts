@@ -342,6 +342,17 @@ const READ: Record<string, readonly [string | undefined, string]> = {
   // Built by `intentText`: the heading of the next part follows the open run directly.
   'a code span left open, then a heading': [undefined, 'Run `foo'],
   'trailing spaces of a line kept': ['First.  \nSecond.', 'First.  \nSecond.'],
+  'a closed code span, then a comment': ['Use `a` <!-- b --> here.', 'Use `a`  here.'],
+  'a code span left open, then a fence': [
+    'Run `foo\n```\nx\n```\nThen <!-- x -->bar.',
+    'Run `foo\n```\nx\n```\nThen bar.',
+  ],
+  'a code span left open, then a block comment': [
+    'Run `foo\n<!-- note -->\nThen <!-- x -->bar.',
+    'Run `foo\n\nThen bar.',
+  ],
+  'a third-level heading in a part': ['First.\n### Detail\nSecond.', 'First.\n### Detail\nSecond.'],
+  'text indented by three spaces with a comment': ['   Text <!-- x --> here.', '   Text  here.'],
 };
 
 /** A Problem the host refuses by name, with the code it names. */
@@ -352,6 +363,7 @@ const REFUSED: Record<string, string> = {
   'a code span that spans lines over a comment': 'Run `foo\nbar <!-- x --> baz` now.',
   'a comment on an indented line': '    code <!-- x -->',
   'a comment after a tab': ' \tcode <!-- x -->',
+  'a comment opening a line indented by four spaces': '    <!-- x -->',
   'text after a block comment': '<!-- note --> Customers phone.',
   "text after a block comment's closing line": '<!-- a\nb --> Customers phone.',
 };
@@ -388,10 +400,14 @@ function intentText(variant: string): string {
       ].join('\n');
     case 'a heading indented by three spaces':
     case 'a heading after a tab':
+    case 'a heading with a comment':
+    case 'a heading indented by four spaces':
     case 'a heading glued after a comment': {
       const glued: Record<string, string> = {
         'a heading indented by three spaces': '   ## Proposed outcome',
         'a heading after a tab': '##\tProposed outcome',
+        'a heading with a comment': '## Proposed outcome <!-- guidance -->',
+        'a heading indented by four spaces': '    ## Proposed outcome',
         'a heading glued after a comment': '<!-- note -->## Proposed outcome',
       };
       return [...header, ...all.flatMap((t) => part(t))]
@@ -455,6 +471,9 @@ function intentText(variant: string): string {
       break;
     case 'unknown part':
       extra.push('', '## Risks', '', 'None known.');
+      break;
+    case 'a heading without a title':
+      extra.push('', '##', '', 'None known.');
       break;
     case 'Problem twice':
       titles = ['Problem', ...all];

@@ -126,6 +126,11 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | a code span left open, then a new paragraph   |
       | a code span left open, then a heading         |
       | trailing spaces of a line kept                |
+      | a closed code span, then a comment            |
+      | a code span left open, then a fence           |
+      | a code span left open, then a block comment   |
+      | a third-level heading in a part               |
+      | text indented by three spaces with a comment  |
 
   Scenario Outline: a heading of a part may be indented as CommonMark allows
     When the host reads the intent "<intent>"
@@ -135,6 +140,7 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | intent                            |
       | a heading indented by three spaces |
       | a heading after a tab             |
+      | a heading with a comment          |
 
   Scenario Outline: an intent that lacks what the form requires is refused by name
     When the host reads the intent "<intent>"
@@ -168,5 +174,8 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | text after a block comment | INTENT_TEXT_AFTER_COMMENT                |
       | text after a block comment's closing line | INTENT_TEXT_AFTER_COMMENT |
       | a heading glued after a comment | INTENT_TEXT_AFTER_COMMENT           |
+      | a comment opening a line indented by four spaces | INTENT_COMMENT_AMBIGUOUS |
+      | a heading indented by four spaces | INTENT_SECTION_MISSING: Proposed outcome |
+      | a heading without a title | INTENT_SECTION_UNKNOWN                     |
       | a fence with backticks in its info string | INTENT_SECTION_UNKNOWN    |
       | a fence indented by four spaces | INTENT_SECTION_UNKNOWN              |

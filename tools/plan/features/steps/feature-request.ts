@@ -21,7 +21,7 @@ import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
-import { loadIntentForm } from '../../src/infrastructure/forms.js';
+import { loadIntentForm, readIntentFile } from '../../src/infrastructure/forms.js';
 
 /** 64 KiB, written here as a number: the bound is checked against the value, not against the constant. */
 const INTENT_MAX_BYTES = 65536;
@@ -467,3 +467,19 @@ Then('Plan feature intake accepts the intent at its size limit', function () {
     CANONICAL + '\n' + 'x'.repeat(INTENT_MAX_BYTES - Buffer.byteLength(INTENT) - 1),
   );
 });
+
+Then(
+  'the intent reader itself refuses an intent one byte over the bound with {string}',
+  function (refusal: string) {
+    const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-intent-'));
+    try {
+      const path = join(root, 'intent.md');
+      writeFileSync(path, 'x'.repeat(INTENT_MAX_BYTES + 1));
+      assert.throws(() => readIntentFile(path), { message: refusal });
+      writeFileSync(path, 'x'.repeat(INTENT_MAX_BYTES));
+      assert.equal(readIntentFile(path), 'x'.repeat(INTENT_MAX_BYTES));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
