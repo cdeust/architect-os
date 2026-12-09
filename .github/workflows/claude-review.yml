@@ -10,6 +10,10 @@ name: PR Review
 # environment, which would change the subject of the token. The four identifiers give no access and sit in the
 # secret store so that the public log masks them.
 # The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.
+# The job `attest` signs the receipt of the verdict, which the resolver verifies (docs/design/journal/219.md). First
+# time of two: the receipt is observed and decides nothing, so no step on its path may change the conclusion of a run,
+# which the budget and the resolver read; the second time removes the three `continue-on-error` with the word
+# VERDICT_ENFORCED of pipeline-after-merge.yml (features/descriptive/verdict-receipt.feature holds them together).
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: PR Review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
 
@@ -248,6 +252,12 @@ jobs:
     permissions:
       contents: read # the checkout of the publisher
       pull-requests: write # the one comment of the review
+    # What the job `attest` signs: the verdict the publisher wrote, and the tally and the Codex count of the same answer.
+    outputs:
+      verdict: ${{ steps.publish.outputs.verdict }}
+      blockers: ${{ steps.fields.outputs.blockers }}
+      notes: ${{ steps.fields.outputs.notes }}
+      codex: ${{ steps.fields.outputs.codex }}
     steps:
       - name: Checkout the review files of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -279,3 +289,102 @@ jobs:
       - name: Verdict block
         if: steps.publish.outputs.verdict == 'block'
         run: 'true'
+      # The tally by severity of the answer the publisher checked, by its own functions, and the reviews of the Codex
+      # app bound to the head (.github/claude-review/receipt.py). After the two steps of the verdict, and isolated:
+      # while the receipt is observed, its failure is said by the job `attest` and changes no verdict.
+      - name: Read the fields of the receipt
+        id: fields
+        if: steps.publish.outputs.verdict != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          REVIEW: ${{ needs.review.outputs.review }}
+          VERDICT: ${{ steps.publish.outputs.verdict }}
+          INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}
+          INPUT_CUT: ${{ needs.review.outputs.input_cut }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.budget.outputs.pr }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -I review-config/.github/claude-review/receipt.py fields
+
+  # The receipt of the verdict, signed with the identity GitHub gives this run of the default branch's file: the
+  # certificate names .github/workflows/claude-review.yml@refs/heads/main, which no pull request can run on this event.
+  # The only job with the identity token beside the model's, and the right to record an attestation: no checkout, no
+  # read token, no secret; it signs what the job `publish` wrote and what GitHub sets in its environment, each value
+  # held by a closed pattern. The subject is what the resolver rebuilds alone (the pull request, its head, this run and
+  # its attempt); the predicate adds the verdict, the tally by severity and the Codex count.
+  attest:
+    name: Claude review receipt
+    needs: [budget, publish]
+    if: needs.publish.outputs.verdict != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10 # source: operational cap; the three steps are bounded below.
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Write the receipt
+        id: write
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          VERDICT: ${{ needs.publish.outputs.verdict }}
+          BLOCKERS: ${{ needs.publish.outputs.blockers }}
+          NOTES: ${{ needs.publish.outputs.notes }}
+          CODEX: ${{ needs.publish.outputs.codex }}
+          PR: ${{ needs.budget.outputs.pr }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 -I - "$RUNNER_TEMP" <<'RECEIPT'
+          import json, os, re, sys
+
+          def said(name, pattern):
+              value = os.environ.get(name, "")
+              if not re.fullmatch(pattern, value):
+                  sys.exit("no receipt: " + name + " is not what the job publish writes")
+              return value
+
+          verdict = said("VERDICT", r"approve|block")
+          # source: the shape of the answer, .github/claude-review/review.schema.json: at most 20 blockers, 3 notes.
+          blockers = int(said("BLOCKERS", r"[0-9]|1[0-9]|20"))
+          notes = int(said("NOTES", r"[0-3]"))
+          codex = said("CODEX", r"unread|0|[1-9][0-9]{0,2}")
+          if verdict == "approve" and blockers:
+              sys.exit("no receipt: an approval that counts a blocker")
+          subject = {
+              "repository": said("GITHUB_REPOSITORY", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"),
+              "pull_request": int(said("PR", r"[1-9][0-9]{0,9}")),
+              "head_sha": said("HEAD_SHA", r"[0-9a-f]{40}"),
+              "run_id": int(said("GITHUB_RUN_ID", r"[1-9][0-9]{0,19}")),
+              "run_attempt": int(said("GITHUB_RUN_ATTEMPT", r"[1-9][0-9]{0,4}")),
+          }
+          predicate = {
+              **subject,
+              "verdict": verdict,
+              "severity": {"blocker": blockers, "note": notes},
+              "codex": None if codex == "unread" else int(codex),
+          }
+          for name, value in (("review-receipt.json", subject), ("review-verdict.json", predicate)):
+              with open(os.path.join(sys.argv[1], name), "w", encoding="utf-8") as out:
+                  out.write(json.dumps(value, sort_keys=True, separators=(",", ":")))
+          RECEIPT
+      - name: Attest the receipt
+        id: attest
+        if: steps.write.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/review-receipt.json
+          predicate-type: https://github.com/cdeust/architect-os/review-verdict/v1
+          predicate-path: ${{ runner.temp }}/review-verdict.json
+          # A storage record describes a published artifact; a receipt is not one.
+          create-storage-record: false
+      - name: Report a receipt that was not attested
+        env:
+          WRITTEN: ${{ steps.write.outcome }}
+          ATTESTED: ${{ steps.attest.outcome }}
+        # The outcome of a step is its result before `continue-on-error` applies (docs.github.com, "Contexts
+        # reference", `steps.<step_id>.outcome`); a step that did not run has none. Every value but success is said.
+        run: |
+          test "$ATTESTED" = success || echo "::warning title=Review receipt::the receipt of this run was not attested (written: ${WRITTEN:-none}, attested: ${ATTESTED:-none}); observed, not required: the verdict of the review does not depend on it"

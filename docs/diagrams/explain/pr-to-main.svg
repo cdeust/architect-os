@@ -200,10 +200,10 @@ legend = 17
 </g>
 <!-- marks 3 1 -->
 <!-- marker review attested-verdict -->
-<g id="marker-review-attested-verdict" role="group" aria-label="The verdict as an attested receipt · gap C-5a" data-status="gap">
-<title>The verdict as an attested receipt · gap C-5a</title>
-<rect x="596" y="488" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="642" y="507" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5a</text>
+<g id="marker-review-attested-verdict" role="group" aria-label="The verdict as an attested receipt · next" data-status="next">
+<title>The verdict as an attested receipt · next</title>
+<rect x="596" y="488" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="623.5" y="507" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
 <!-- marks 4 0 -->
 <!-- marker review-bar review-md -->

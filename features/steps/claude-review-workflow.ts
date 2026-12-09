@@ -263,11 +263,12 @@ Then('the completeness of the input reaches the publisher from the writer of the
   const text = stored<string>(this, 'claude-review');
   assertClaudeReview(text);
   // In the whole file: the two outputs of the writer, each read once, by the model job; the three outputs of the
-  // model job, each read once, by the publisher.
+  // model job, each read twice, by the publisher and by the reader of the fields of the receipt (journal §219).
   const read = (pattern: RegExp): string[] =>
     [...text.matchAll(pattern)].map((found) => String(found[1])).sort();
   assert.deepEqual(read(/steps\.diff\.outputs\.([A-Za-z0-9_-]+)/g), ['complete', 'cut']);
-  assert.deepEqual(read(/needs\.review\.outputs\.([A-Za-z0-9_-]+)/g), Object.keys(REVIEW_OUTPUTS).sort());
+  const outputs = Object.keys(REVIEW_OUTPUTS);
+  assert.deepEqual(read(/needs\.review\.outputs\.([A-Za-z0-9_-]+)/g), [...outputs, ...outputs].sort());
 });
 
 Then(
