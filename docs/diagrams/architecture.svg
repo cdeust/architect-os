@@ -754,16 +754,16 @@ legend = 17
 </g>
 <!-- place gate-deliver 4 -->
 <!-- brick gate-signed -->
-<g id="brick-gate-signed" role="group" aria-label="The gate signs its result from main · gap C-12" data-status="gap">
-<title>The gate signs its result from main · gap C-12</title>
-<desc>A reusable workflow called from main attests the result; a pull request that empties gate.yml is not merged.</desc>
-<rect x="482" y="3896" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="496" y="3908" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="542" y="3927" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-12</text>
+<g id="brick-gate-signed" role="group" aria-label="The gate signs its result from main · next" data-status="next">
+<title>The gate signs its result from main · next</title>
+<desc>gate-run.yml signs a receipt of each run and the resolver reports who signed it; calling it from main, then requiring it, are next.</desc>
+<rect x="482" y="3896" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="496" y="3908" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="523.5" y="3927" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="496" y="3958" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The gate signs its result from main</text>
-<text x="496" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">A reusable workflow called from main attests the</text>
-<text x="496" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">result; a pull request that empties gate.yml is not</text>
-<text x="496" y="4028" data-type-role="brick-text" font-size="17" fill="#57606a">merged.</text>
+<text x="496" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">gate-run.yml signs a receipt of each run and the</text>
+<text x="496" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">resolver reports who signed it; calling it from main,</text>
+<text x="496" y="4028" data-type-role="brick-text" font-size="17" fill="#57606a">then requiring it, are next.</text>
 <text x="496" y="4078" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 5 -->
@@ -1222,14 +1222,14 @@ legend = 17
 <!-- brick approval-gates -->
 <g id="brick-approval-gates" role="group" aria-label="Gates: receipt, ruleset, resolver · ready" data-status="ready">
 <title>Gates: receipt, ruleset, resolver · ready</title>
-<desc>No builder session without a sealed receipt; main by pull request only, no bypass; the resolver merges on a green gate.</desc>
+<desc>No builder session without a sealed receipt; main by pull request only, no bypass; gate-run.yml signs each run; the resolver merges on a green gate.</desc>
 <rect x="36" y="6758" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="6770" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="6789" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="6820" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Gates: receipt, ruleset, resolver</text>
 <text x="50" y="6846" data-type-role="brick-text" font-size="17" fill="#57606a">No builder session without a sealed receipt; main by</text>
-<text x="50" y="6868" data-type-role="brick-text" font-size="17" fill="#57606a">pull request only, no bypass; the resolver merges on</text>
-<text x="50" y="6890" data-type-role="brick-text" font-size="17" fill="#57606a">a green gate.</text>
+<text x="50" y="6868" data-type-role="brick-text" font-size="17" fill="#57606a">pull request only, no bypass; gate-run.yml signs each</text>
+<text x="50" y="6890" data-type-role="brick-text" font-size="17" fill="#57606a">run; the resolver merges on a green gate.</text>
 <text x="50" y="6940" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 7 -->

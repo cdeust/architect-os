@@ -8,7 +8,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed target description is loaded
       Then the target description is accepted
       And the accepted target description asks for a pull request on "cdeust/architect-os" to "main" from a branch under "deliver/", titled "Deliver the step ${name}", by the remote "origin"
-      And the accepted target description requires the gate "npm run gate" and the jobs "gate-linux, gate-macos" of the workflow "gate-push"
+      And the accepted target description requires the gate "npm run gate" and the jobs "gate / gate-linux, gate / gate-macos" of the workflow "gate-push"
       And the accepted target description asks its workflow 90 times at most and runs a job left without a runner 6 times at most
       And the committed target description names the section of its design
 
@@ -82,8 +82,8 @@ Feature: The target description of this repository, tools/deliver/targets/archit
     Scenario: the committed Linux and macOS checks ignore an unrelated job but reserve the complete Linux lane prefix
       When the committed target description is loaded
       Then the target description is accepted
-      And the accepted target description judges the names "gate-linux, gate-macos, gate-linux-cucumber-1, gate-linux-cucumber-2, gate-linux-plan, gate-linux-lane-1 / mutation, gate-linux-lane-1 / replay, custom" with "custom" failing as "green"
-      And the accepted target description judges the names "gate-linux, gate-macos, gate-linux-cucumber-1, gate-linux-cucumber-2, gate-linux-plan, gate-linux-lane-1 / mutation, gate-linux-lane-1 / replay, gate-linux-lane-custom, custom" with "custom" failing as "failed"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / gate-linux-lane-custom, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "failed"
 
     Scenario: the committed aggregate binds the Linux producers and the family of its planned lanes to its admission step
       When the committed target description is loaded
