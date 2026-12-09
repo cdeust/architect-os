@@ -158,6 +158,8 @@ Feature: the Claude reviews run from the files of the default branch
       | is named by something else than a number | PR is not a number or HEAD_SHA is not a commit                                   |
 
   Scenario: the model of each Claude session is one descriptive file, read by every workflow that runs the action
+    The two reviews run the action; the bot `@claude` runs none, and its model step reads the same file through the
+    same reader (features/descriptive/claude-bot.feature).
     Given the committed models of the Claude sessions
     Then the reader of the models gives a model for each session, and every action takes its model from it
 
@@ -178,7 +180,6 @@ Feature: the Claude reviews run from the files of the default branch
 
     Examples:
       | file                       |
-      | claude.yml                 |
       | claude-review.yml          |
       | claude-security-review.yml |
 

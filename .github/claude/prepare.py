@@ -29,7 +29,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # The guard the publisher asks about the reply, checked out beside this directory with the line of a verdict it reads.
 GUARD = HERE.parent / "claude-review/comment-guard.py"
-MODEL = "claude-sonnet-5-5"
+# The one reader of the models of the Claude sessions of the CI, and its descriptive file beside it (models.json,
+# journal §201): the model of this session is the one it gives for `bot`, never a name written here.
+MODELS = HERE / "model.py"
+SESSION = "bot"
 # The tools the session is given, and the only ones: --tools removes every other built-in tool from what the model is
 # offered (claude --help of 2.1.326, "--tools <tools...>  Built-in tools to make available").
 TOOLS = "Read,Glob,Grep,Edit,Write"
@@ -67,6 +70,25 @@ def verdict_label() -> str:
         raise VerdictUnread(VERDICT_UNREAD) from unread
 
 
+class ModelUnread(Exception):
+    """The model of the session could not be read: no session is started (a fixed reason)."""
+
+
+MODEL_UNREAD = "The step of the model could not read the model of the bot beside it (models.json): no session started."
+
+
+def model() -> str:
+    """The model of the session, by the one reader of models.json: a file its rules refuse starts no session."""
+    try:
+        spec = importlib.util.spec_from_file_location("model", MODELS)
+        reader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reader)
+        return reader.models()[SESSION]
+    # Whatever stops the reading (no reader, no file, a file its rules refuse) stops the step.
+    except Exception as unread:
+        raise ModelUnread(MODEL_UNREAD) from unread
+
+
 class WorkspaceRefused(Exception):
     """The checkout of the request has a path the rules cannot carry: no session is started (a fixed reason)."""
 
@@ -92,13 +114,13 @@ def allowed(workspace: str) -> str:
     return f"Read(/{workspace}/**),Edit(/{workspace}/**)"
 
 
-def command(binary: str, workspace: str, label: str) -> list[str]:
+def command(binary: str, workspace: str, label: str, name: str) -> list[str]:
     """The arguments of the session, whole."""
     return [
         binary,
         "--print",
         "--model",
-        MODEL,
+        name,
         "--tools",
         TOOLS,
         "--allowedTools",
@@ -169,13 +191,14 @@ def main() -> int:
     try:
         prepared = environment(dict(os.environ), "")
         label = verdict_label()
-    except (TokenMissing, VerdictUnread) as refused:
+        name = model()
+    except (TokenMissing, VerdictUnread, ModelUnread) as refused:
         print(f"::error title=Model step of the @claude bot refused::{refused}", file=sys.stderr)
         return 2
     scratch = Path(os.environ["RUNNER_TEMP"])
     workspace = os.path.realpath(Path(os.environ["GITHUB_WORKSPACE"]) / "candidate")
     try:
-        arguments = command(str(cli()), workspace, label)
+        arguments = command(str(cli()), workspace, label, name)
     except WorkspaceRefused as refused:
         print(f"::error title=Model step of the @claude bot refused::{refused}", file=sys.stderr)
         return 2

@@ -534,7 +534,7 @@ function prepared(
     'spec = importlib.util.spec_from_file_location("prepare", sys.argv[1])',
     'module = importlib.util.module_from_spec(spec)',
     'spec.loader.exec_module(module)',
-    'print(json.dumps({"command": module.command("claude", sys.argv[2], module.verdict_label()),',
+    'print(json.dumps({"command": module.command("claude", sys.argv[2], module.verdict_label(), module.model()),',
     '  "environment": module.environment(dict(os.environ), "/home/session")}))',
   ].join('\n');
   const result = spawnSync('python3', ['-I', '-c', driver, script, workspace], {
@@ -610,16 +610,27 @@ function preparedWithout(
   return { status: result.status, out: `${result.stdout}${result.stderr}` };
 }
 
+const MODELS = '.github/claude/models.json';
+const committedOf = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
+
 /**
- * The files of the bot as the workflow checks them out, in a throwaway tree, beside a line of a verdict given here
- * (none when null): what prepare.py tells the session then.
+ * The files of the bot as the workflow checks them out, in a throwaway tree, beside a line of a verdict and the models
+ * of the sessions given here (none when null; the committed ones when not given): what prepare.py gives the session
+ * then. `script` stands for prepare.py when given.
  */
-function botBeside(world: Parameters<typeof stored>[0], verdict: string | null): string {
+function botBeside(
+  world: Parameters<typeof stored>[0],
+  verdict: string | null = committedOf('.github/claude-review/verdict.json'),
+  models: string | null = committedOf(MODELS),
+  script = committedOf(PREPARE),
+): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-bot-tree-')));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, '.github/claude'), { recursive: true });
   mkdirSync(join(dir, '.github/claude-review'));
-  writeFileSync(join(dir, PREPARE), readFileSync(join(ROOT, PREPARE)));
+  writeFileSync(join(dir, PREPARE), script);
+  writeFileSync(join(dir, '.github/claude/model.py'), committedOf('.github/claude/model.py'));
+  if (models !== null) writeFileSync(join(dir, MODELS), models);
   for (const file of ['comment-guard.py', 'credential-shapes.json']) {
     writeFileSync(
       join(dir, '.github/claude-review', file),
@@ -675,6 +686,63 @@ Then('the model step of the @claude bot beside {} starts no session and says why
     '::error title=Model step of the @claude bot refused::The step of the model could not read the line of a verdict beside the guard of the comments: no session started.\n',
   );
 });
+
+/** The model the session is started with, by a prepare.py and the files beside it. */
+const modelOf = (script?: string): string | undefined => {
+  const { command } = prepared(SESSION, script);
+  return command[command.indexOf('--model') + 1];
+};
+const SECOND_MODELS = (): string =>
+  JSON.stringify({ ...(JSON.parse(committedOf(MODELS)) as Record<string, string>), bot: 'claude-other-9-9' });
+
+Then(
+  'the session of the @claude bot is started with the model of the bot of the committed models, and with that of a second file beside it',
+  function () {
+    const { bot } = JSON.parse(committedOf(MODELS)) as { bot: string };
+    assert.notEqual(bot, 'claude-other-9-9');
+    assert.equal(modelOf(), bot);
+    assert.equal(modelOf(botBeside(this, undefined, SECOND_MODELS())), 'claude-other-9-9');
+  },
+);
+
+Then(
+  'a model step of the @claude bot that writes its model itself keeps it beside a second file',
+  function () {
+    const committed = committedOf(PREPARE);
+    const own = swap(committed, 'return reader.models()[SESSION]', 'return "claude-sonnet-5-5"');
+    assert.equal(modelOf(botBeside(this, undefined, SECOND_MODELS(), own)), 'claude-sonnet-5-5');
+  },
+);
+
+const UNREAD_MODELS: Record<string, string | null> = {
+  'no models': null,
+  'models that are not JSON': '{',
+  'models without that of the bot': JSON.stringify({
+    review: 'claude-sonnet-5-5',
+    'security-review': 'claude-opus-5-5',
+  }),
+  'models whose model of the bot carries an argument of the command line': JSON.stringify({
+    review: 'claude-sonnet-5-5',
+    'security-review': 'claude-opus-5-5',
+    bot: 'claude-sonnet-5-5 --dangerously-skip-permissions',
+  }),
+};
+
+Then(
+  'the model step of the @claude bot beside {} starts no session and names the models',
+  function (kind: string) {
+    assert.ok(kind in UNREAD_MODELS, `no models named "${kind}"`);
+    const { status, out } = preparedWithout(
+      'oauth-of-the-trial',
+      botBeside(this, undefined, UNREAD_MODELS[kind] as string | null),
+    );
+    assert.equal(status, 2, out);
+    assert.equal(
+      out,
+      '::error title=Model step of the @claude bot refused::The step of the model could not read the model of the bot beside it (models.json): no session started.\n',
+    );
+  },
+);
 
 const TOKENS: Record<string, string | undefined> = {
   'no token': undefined,

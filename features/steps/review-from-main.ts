@@ -854,11 +854,16 @@ Then('the writer of the input fails with {string}', function (refusal: string) {
 
 /** .github/claude/models.json and its reader. */
 const MODELS = '.github/claude/models.json';
+/** The two sessions an action runs, by the file of their workflow. */
 const SESSIONS: Record<string, string> = {
-  'claude.yml': 'bot',
   'claude-review.yml': 'review',
   'claude-security-review.yml': 'security-review',
 };
+/**
+ * The third session, the `@claude` bot, runs no action since journal §192: its model step reads the same file through
+ * the same reader (.github/claude/prepare.py, `model`), held by features/descriptive/claude-bot.feature.
+ */
+const READ = [...Object.values(SESSIONS), 'bot'];
 
 function readModel(models: string, session: string): { code: number | null; out: string } {
   const dir = mkdtempSync(join(tmpdir(), 'aos-models-'));
@@ -907,12 +912,21 @@ Then(
   'the reader of the models gives a model for each session, and every action takes its model from it',
   function () {
     const models = stored<string>(this, 'models');
-    for (const [file, session] of Object.entries(SESSIONS)) {
+    for (const session of READ) {
       const read = readModel(models, session);
       assert.equal(read.code, 0);
       assert.match(read.out, /^claude-[a-z0-9-]+\n$/);
-      assertModelOfTheFile(file, committed(file));
     }
+    for (const file of Object.keys(SESSIONS)) assertModelOfTheFile(file, committed(file));
+    // No workflow file but those two runs the action: a third would take its model from wherever it likes.
+    const runners = Object.entries(workflowFiles())
+      .filter(([, text]) =>
+        Object.values((parse(text) as Workflow).jobs).some((job) =>
+          (job.steps ?? []).some((step) => ACTION.test(step.uses ?? '')),
+        ),
+      )
+      .map(([file]) => file);
+    assert.deepEqual(runners, Object.keys(SESSIONS));
     assert.equal(readModel(models, 'another').code, 2);
   },
 );
@@ -931,7 +945,7 @@ Then('models of the Claude sessions {} are refused', function (kind: string) {
   const breakIt = MODEL_BREAKS[kind];
   assert.ok(breakIt !== undefined, `no broken models named "${kind}"`);
   const broken = breakIt(JSON.parse(stored<string>(this, 'models')) as Models);
-  for (const session of Object.values(SESSIONS)) {
+  for (const session of READ) {
     assert.deepEqual(readModel(broken, session), { code: 2, out: '' });
   }
 });

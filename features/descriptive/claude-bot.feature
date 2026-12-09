@@ -64,6 +64,23 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
       | an empty token                |
       | a token padded with a newline |
 
+  # The model of the session is the one .github/claude/models.json gives for the bot, read by the one reader of that
+  # file (journal §201): a second file changes the argument, a step that writes its model itself does not follow it,
+  # and a file the reader refuses starts no session.
+  Scenario: the session of the @claude bot is started with the model of the descriptive file
+    Then the session of the @claude bot is started with the model of the bot of the committed models, and with that of a second file beside it
+    And a model step of the @claude bot that writes its model itself keeps it beside a second file
+
+  Scenario Outline: the model step of the @claude bot beside <models> starts no session
+    Then the model step of the @claude bot beside <models> starts no session and names the models
+
+    Examples:
+      | models                                                                 |
+      | no models                                                              |
+      | models that are not JSON                                               |
+      | models without that of the bot                                         |
+      | models whose model of the bot carries an argument of the command line |
+
   # The two rules that allow carry the path of the checkout as it is: a path that could end a rule or widen one starts
   # no session.
   Scenario Outline: the model step of the @claude bot refuses a checkout whose path <path>
