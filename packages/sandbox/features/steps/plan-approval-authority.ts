@@ -423,8 +423,9 @@ Then(
   function (code: string) {
     const item = recording(this);
     assert.equal(item.refusal, code);
-    // Refused before any name was created: the refusal names nothing left behind.
-    assert.deepEqual(item.left, []);
+    // Refused before any name was created: the refusal names nothing left behind (a refusal without the field, of a
+    // floor before the retrait, names nothing either).
+    assert.deepEqual(item.left ?? [], []);
     // Not a directory, not a name: the tree of the scenario is as the change left it, byte for byte.
     assert.deepEqual(entries(item.root), item.before);
     assert.equal(existsSync('step-admission'), false);
