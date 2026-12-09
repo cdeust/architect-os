@@ -9,11 +9,12 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -271,7 +272,8 @@ process.exit(2);
 }
 
 function createWorkspace(mode = 'default'): DeliverWorkspace {
-  const root = mkdtempSync(join(tmpdir(), 'aos-deliver-test-'));
+  // The physical path: the staging directory is where the operator's private files live, reached through no link.
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-deliver-test-'));
   cleanupDirs.push(root);
   const launcher = join(root, 'launcher');
   const symlinkLauncher = join(root, 'symlink-launcher');
@@ -288,6 +290,7 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   mkdirSync(join(runtimeRoot, 'state', 'steps'), { recursive: true });
   mkdirSync(join(specRoot, 'mcp-server'), { recursive: true });
   mkdirSync(stepFolder, { recursive: true });
+  chmodSync(staging, 0o700);
 
   copyFileSync(join(ROOT, 'tools/plan/models.json'), join(launcher, 'tools/plan/models.json'));
   writeStubAos(launcher, logFile, mode);
@@ -1112,6 +1115,96 @@ When('the operator names an occupied specimens output', function () {
     ],
     ws.runtimeRoot,
   );
+});
+
+function admitWithSpecimens(ws: DeliverWorkspace, specimens: string): DeliverRunResult {
+  return runDeliverBin(
+    [
+      'admit',
+      ...['--launcher', ws.launcher, '--define', ws.defineFile, '--plan', ws.planFile],
+      ...['--policy', ws.policyFile, '--decision', ws.decisionFile, '--step-folder', ws.stepFolder],
+      ...['--worktree', ws.worktree, '--target', ws.target, '--specimens-out', specimens],
+    ],
+    ws.runtimeRoot,
+  );
+}
+
+When('the operator names a new specimens output in the private staging directory', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  this.state['specimensOut'] = join(ws.staging, 'specimens.json');
+  this.state['deliverResult'] = admitWithSpecimens(ws, join(ws.staging, 'specimens.json'));
+});
+
+Then('the named specimens output holds the proof, mode 0600, and the receipt was issued on it', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const specimens = stored<string>(this, 'specimensOut');
+  assert.equal(
+    readFileSync(specimens, 'utf8'),
+    `${JSON.stringify({ version: 1, specimens: { build: 'ok' } })}\n`,
+  );
+  assert.equal(statSync(specimens).mode & 0o7777, 0o600);
+  const calls = readFileSync(ws.logFile, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { args: string[] });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1]!.args[12], specimens);
+});
+
+When('the operator names a specimens output in {string}', function (place: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  // A private directory of its own, so that each case changes one thing only.
+  const directory = join(ws.root, 'private');
+  mkdirSync(directory, { mode: 0o700 });
+  let specimens = join(directory, 'specimens.json');
+  let created = specimens;
+  if (place === 'relative path') {
+    specimens = './specimens.json';
+    created = resolve('specimens.json');
+  } else if (place === 'dirty path') specimens = `${directory}/./specimens.json`;
+  else if (place === 'public directory') chmodSync(directory, 0o755);
+  else if (place === 'group directory') chmodSync(directory, 0o770);
+  else if (place === 'setgid directory') chmodSync(directory, 0o2700);
+  else if (place === 'linked directory') {
+    symlinkSync(directory, join(ws.root, 'alias'), 'dir');
+    specimens = join(ws.root, 'alias', 'specimens.json');
+  } else if (place === 'absent directory') specimens = created = join(ws.root, 'absent', 'specimens.json');
+  else if (place === 'file parent') {
+    writeFileSync(join(ws.root, 'plain-file'), '');
+    specimens = created = join(ws.root, 'plain-file', 'specimens.json');
+  } else if (place === 'checkout directory') mkdirSync(join(directory, '.git'));
+  else if (place === 'checkout descendant') mkdirSync(join(ws.root, '.git'));
+  else if (place === 'linked worktree') writeFileSync(join(ws.root, '.git'), 'gitdir: elsewhere\n');
+  else if (place === 'linked ancestor') {
+    // The directory itself is a private directory; the link is one level above it.
+    mkdirSync(join(ws.root, 'holder', 'inner'), { recursive: true, mode: 0o700 });
+    chmodSync(join(ws.root, 'holder', 'inner'), 0o700);
+    symlinkSync(join(ws.root, 'holder'), join(ws.root, 'via'), 'dir');
+    specimens = join(ws.root, 'via', 'inner', 'specimens.json');
+    created = join(ws.root, 'holder', 'inner', 'specimens.json');
+  } else if (place !== "another account's directory") assert.fail(place);
+  this.state['specimensOut'] = created;
+  if (place !== "another account's directory") {
+    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
+    return;
+  }
+  // A test cannot give a directory to another account without privilege. The adapter compares the owner with the
+  // effective user, so the same private directory is read here by an effective user who is not its owner.
+  const getuid = process.getuid!;
+  const owner = getuid();
+  process.getuid = () => owner + 1;
+  try {
+    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
+  } finally {
+    process.getuid = getuid;
+  }
+});
+
+Then('no specimens file was created and the launcher was never called', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(stored<string>(this, 'specimensOut')), false);
+  assert.equal(existsSync(join(ws.root, 'private', 'specimens.json')), false);
+  assert.equal(existsSync(ws.logFile), false);
 });
 
 Then('the operator notes remain unchanged and no receipt is issued', function () {
