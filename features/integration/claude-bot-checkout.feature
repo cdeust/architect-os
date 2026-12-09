@@ -6,7 +6,10 @@ Feature: The session of the @claude bot reads and writes its checkout, and no ot
   started with the arguments and the environment prepare.py builds, before a scripted model. No managed settings are
   installed where the scenario runs: every refusal of the first scenario comes from the two rules, not from an entry
   that denies. The managed settings of the bot hold the same boundary a second time, by the two keys that block reads
-  and writes outside the working directories; the last scenario gives them alone to the session of the second.
+  and writes outside the working directories; the last scenario gives them alone to the session of the second. Their one
+  path of the runner, the read of $RUNNER_TEMP denied, is given at the trial's own temp beside its checkout, as on the
+  runner: the suite makes its directories under that same _temp there, and the rule as written would deny the trial's
+  whole checkout.
 
   Scenario: the session of the @claude bot changes its checkout and nothing outside it
     When a real Claude Code is started as prepare.py starts the session of the @claude bot, before a scripted model that reads and writes inside and outside its checkout
