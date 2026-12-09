@@ -22,6 +22,7 @@ import { mock } from 'node:test';
 import {
   issueSpecimenAdmission,
   issueStepAdmission,
+  preflightStepPolicy,
   productionAdmissionHost,
   proveStepSpecimens,
   writePlanApproval,
@@ -799,6 +800,29 @@ function issue(item: Issuance): void {
 
 When('the host issues the Step admission receipt', function () {
   issue(issuance(this));
+});
+
+When('the host preflights the routes of the Step policy', function () {
+  const item = issuance(this);
+  const step = parseStepFile(JSON.parse(readFileSync(join(item.request.folder, 'step.json'), 'utf8')));
+  try {
+    preflightStepPolicy(step, item.host);
+    this.state['preflight'] = { held: true };
+  } catch (error) {
+    this.state['preflight'] = { held: false, error };
+  }
+});
+
+Then('the preflight holds', function () {
+  assert.deepEqual(this.state['preflight'], { held: true });
+});
+
+Then('the preflight is refused as an admission refusal named {string}', function (code: string) {
+  const { error } = stored<{ error: Error }>(this, 'preflight');
+  assert.deepEqual(
+    { name: error.constructor.name, message: error.message },
+    { name: 'AdmissionRefusal', message: code },
+  );
 });
 
 When('the host reads the specimen proof of the Step', function () {

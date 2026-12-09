@@ -151,6 +151,22 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a dirty worktree                                               | ADMIT_TREE_DIRTY               |
       | a missing launcher file                                        | ADMIT_LAUNCHER_UNREADABLE      |
 
+  Scenario: The preflight of a Step policy holds on the launcher and the specimens the issuer would read
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    When the host preflights the routes of the Step policy
+    Then the preflight holds
+
+  Scenario Outline: A refusal of the preflight of a Step policy is named as the issuer names it: <change>
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "<change>"
+    When the host preflights the routes of the Step policy
+    Then the preflight is refused as an admission refusal named "<code>"
+
+    Examples:
+      | change                  | code                      |
+      | a missing launcher file | ADMIT_LAUNCHER_UNREADABLE |
+      | a forged results line   | ADMIT_SPECIMENS_REFUSED   |
+
   Scenario: The production host reads the launcher Step reads and writes where Step looks
     Then the production admission host reads the launcher of this package and the Step authority directory
 

@@ -570,7 +570,17 @@ export function preflightStepPolicy(step: StepFile, host: AdmissionHost = produc
   } catch {
     return refuse('ADMIT_STEP_REFUSED');
   }
-  derivedSpecimens({ step, launcher: launcherFiles(host.readLauncher, step) }, host);
+  derivedSpecimens({ step, launcher: readableLauncher(host, step) }, host);
+}
+
+/** Les fichiers du lanceur que Step lira pour cette étape, ou le refus nommé quand l'un d'eux ne se lit pas. */
+function readableLauncher(host: AdmissionHost, step: StepFile): Record<string, string> {
+  try {
+    return launcherFiles(host.readLauncher, step);
+  } catch {
+    // Un fichier du lanceur manque ou ne se lit pas : Step refuserait aussi.
+    return refuse('ADMIT_LAUNCHER_UNREADABLE');
+  }
 }
 
 /**
@@ -683,13 +693,7 @@ function verifiedStep(
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);
-  let launcher: Record<string, string> | undefined;
-  try {
-    launcher = launcherFiles(host.readLauncher, step);
-  } catch {
-    // Un fichier du lanceur manque : Step refuserait aussi.
-  }
-  if (!launcher) return refuse('ADMIT_LAUNCHER_UNREADABLE');
+  const launcher = readableLauncher(host, step);
   const subject: StepAdmissionSubject = {
     name,
     worktree: root,
@@ -948,13 +952,7 @@ export function issueNextStepAdmission(
   const { step, inputs } = folderInputs(request.folder);
   if (!sameFileDigests(digests(derivedFiles), digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
 
-  let launcher: Record<string, string> | undefined;
-  try {
-    launcher = launcherFiles(host.readLauncher, step);
-  } catch {
-    // Un fichier du lanceur manque : Step refuserait aussi.
-  }
-  if (!launcher) return refuse('ADMIT_LAUNCHER_UNREADABLE');
+  const launcher = readableLauncher(host, step);
 
   const subject: StepAdmissionSubject = {
     name: nextName,
