@@ -76,12 +76,17 @@ WORKSPACE_REFUSED = "The checkout of the request has a path the rules of the ses
 
 def allowed(workspace: str) -> str:
     """What the session may do without being asked, a closed list of one place: read and change the files under the
-    checkout of the request. A tool named alone (`Edit`) is allowed on every path of the machine; these two rules name
-    the checkout, and in a session nobody answers, a call that no rule allows is refused. `Read(...)` covers Read, Glob
-    and Grep, `Edit(...)` covers Edit and Write, and a link of the checkout that leads out of it is read and written
-    through neither (code.claude.com/docs/en/permissions, "Read and Edit"; `//` begins an absolute path; played by
-    features/integration/claude-bot-checkout.feature on the pinned binary). The deny rules of the managed settings
-    still apply on top: they are a second barrier, not the list."""
+    checkout of the request. A tool named alone (`Edit`) is allowed on every path of the machine
+    (code.claude.com/docs/en/permissions, "Allow a file tool outside the working directories"); these two rules name
+    the checkout, and in a session nobody answers, a call that no rule allows is refused. File permissions are checked
+    against `Read(path)` and `Edit(path)` rules alone, whatever the tool: a read, a listing or a search that the first
+    does not match, an edit or a write that the second does not match, is not allowed ("`Write(path)`, `Glob(path)`,
+    and `Grep(path)` rules don't match"). `//` begins an absolute path ("How path patterns match"), and an allow rule
+    applies only when the path asked for and the file it resolves to both match, so a link of the checkout that leads
+    out of it is read and written through neither ("How rules match a symlinked path"). Each of these is played on the
+    pinned binary by features/integration/claude-bot-checkout.feature. The managed settings hold the same boundary a
+    second time, by `blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`, with their deny
+    entries on top."""
     if not WORKSPACE.fullmatch(workspace) or workspace != os.path.realpath(workspace):
         raise WorkspaceRefused(WORKSPACE_REFUSED)
     return f"Read(/{workspace}/**),Edit(/{workspace}/**)"

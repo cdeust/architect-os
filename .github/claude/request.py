@@ -238,6 +238,18 @@ def nested_repository(workspace: Path) -> bool:
     )
 
 
+def unrecordable(listed: bytes) -> str | None:
+    """Why a revision cannot be recorded against, from its `ls-tree -r -z` (`<mode> <type> <object>`, a tab, the path,
+    NUL), or None: it records a nested repository, or holds an attributes file, which the record does not read."""
+    for entry in filter(None, listed.split(b"\0")):
+        described, name = entry.split(b"\t", 1)
+        if described.startswith(GITLINK):
+            return "the revision holds a nested repository"
+        if name.rsplit(b"/", 1)[-1] == ATTRIBUTES:
+            return "the revision holds an attributes file: its edits cannot be recorded as they are"
+    return None
+
+
 def record(revision: str, workspace: Path, objects: Path, scratch: Path) -> bytes:
     """The patch of what the session changed in its checkout, against the revision of the request.
 
@@ -262,13 +274,9 @@ def record(revision: str, workspace: Path, objects: Path, scratch: Path) -> byte
             ).stdout
 
         git("init", "--quiet")
-        # `<mode> <type> <object>`, a tab, the path, NUL.
-        for entry in filter(None, git("ls-tree", "-r", "-z", revision).split(b"\0")):
-            described, name = entry.split(b"\t", 1)
-            if described.startswith(GITLINK):
-                raise ValueError("the revision holds a nested repository")
-            if name.rsplit(b"/", 1)[-1] == ATTRIBUTES:
-                raise ValueError("the revision holds an attributes file: its edits cannot be recorded as they are")
+        refused = unrecordable(git("ls-tree", "-r", "-z", revision))
+        if refused is not None:
+            raise ValueError(refused)
         git("read-tree", revision)
         git("add", "--all")
         return git(

@@ -111,6 +111,7 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
       | that allow auto mode                        |
       | that allow bypass mode                      |
       | that allow reads outside the checkout       |
+      | that allow writes outside the checkout      |
       | that let the checkout add hooks             |
       | that set an environment                     |
       | that allow a tool                           |

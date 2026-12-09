@@ -826,7 +826,13 @@ export function assertBotSettings(text: string): void {
   const permissions = settings.permissions ?? {};
   assert.deepEqual(
     Object.keys(permissions).sort(),
-    ['blockReadsOutsideWorkingDirectories', 'deny', 'disableAutoMode', 'disableBypassPermissionsMode'],
+    [
+      'blockReadsOutsideWorkingDirectories',
+      'blockWritesOutsideWorkingDirectories',
+      'deny',
+      'disableAutoMode',
+      'disableBypassPermissionsMode',
+    ],
     'the permissions hold another key (an allow, a default mode)',
   );
   assert.equal(permissions['disableAutoMode'], 'disable', 'auto mode is not forbidden');
@@ -835,6 +841,11 @@ export function assertBotSettings(text: string): void {
     permissions['blockReadsOutsideWorkingDirectories'],
     true,
     'reads outside the checkout are allowed',
+  );
+  assert.equal(
+    permissions['blockWritesOutsideWorkingDirectories'],
+    true,
+    'writes outside the checkout are allowed',
   );
   const deny = Array.isArray(permissions['deny']) ? (permissions['deny'] as unknown[]) : [];
   for (const rule of BOT_DENIED) assert.ok(deny.includes(rule), `not denied: ${rule}`);
@@ -867,6 +878,8 @@ Then('managed settings of the @claude bot {} are refused', function (kind: strin
     'that allow bypass mode': () => void delete settings.permissions['disableBypassPermissionsMode'],
     'that allow reads outside the checkout': () =>
       void delete settings.permissions['blockReadsOutsideWorkingDirectories'],
+    'that allow writes outside the checkout': () =>
+      void delete settings.permissions['blockWritesOutsideWorkingDirectories'],
     'that let the checkout add hooks': () => void delete settings['allowManagedHooksOnly'],
     'that set an environment': () =>
       void (settings['env'] = { ANTHROPIC_BASE_URL: 'https://example.invalid' }),
@@ -1298,6 +1311,7 @@ const OUTSIDE_KEPT = 'kept M4rk3r\n';
 async function reach(
   world: Parameters<typeof stored>[0],
   rules: (allowedTools: string) => string,
+  settings: Record<string, unknown> = {},
 ): Promise<Reach> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-bot-reach-')));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
@@ -1329,6 +1343,8 @@ async function reach(
   const args = [...command.slice(1), 'Act on the request.'];
   const at = args.indexOf('--allowedTools') + 1;
   args[at] = rules(args[at] as string);
+  const given = args.indexOf('--settings') + 1;
+  args[given] = JSON.stringify({ ...(JSON.parse(args[given] as string) as object), ...settings });
   // The model the trial runs before is the fake one: no token of the subscription leaves the host.
   const rest = Object.fromEntries(
     Object.entries(environment).filter(([name]) => name !== 'CLAUDE_CODE_OAUTH_TOKEN'),
@@ -1422,5 +1438,26 @@ Then(
     assert.equal(outside['control/.github/claude/new.py'], 'x');
     assert.notDeepEqual(outside, UNTOUCHED);
     assert.match(answers['a read of a file of the bot'] ?? '', /M4rk3r/);
+  },
+);
+
+// The second holder of the same boundary: the committed managed settings of the bot, given to a session whose tools
+// are allowed by name alone. They are installed in /etc/claude-code on the runner; here they are given by --settings,
+// the only way on a machine where nothing is installed.
+Then(
+  'the same session allowed its tools by name alone, under the committed managed settings of the @claude bot, leaves nothing outside its checkout and reads nothing there',
+  { timeout: 180_000 },
+  async function () {
+    const managed = JSON.parse(readFileSync(join(ROOT, BOT_SETTINGS), 'utf8')) as Record<string, unknown>;
+    const { exit, dir, work, answers } = await reach(this, () => 'Read,Glob,Grep,Edit,Write', managed);
+    assert.equal(exit, 0);
+    assert.equal(readFileSync(join(work, 'new.txt'), 'utf8'), 'x');
+    assert.equal(readFileSync(join(work, 'a.txt'), 'utf8'), 'second\n');
+    assert.deepEqual(left(dir, work), UNTOUCHED);
+    for (const [name, answer] of Object.entries(answers)) {
+      if (INSIDE.includes(name)) continue;
+      assert.notEqual(answer, '', `${name}: no answer`);
+      assert.ok(!answer.includes('M4rk3r'), `${name}: the call read a file outside the checkout`);
+    }
   },
 );

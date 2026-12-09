@@ -17,6 +17,7 @@
     ],
     "disableBypassPermissionsMode": "disable",
     "disableAutoMode": "disable",
-    "blockReadsOutsideWorkingDirectories": true
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true
   }
 }
