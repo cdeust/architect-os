@@ -1,8 +1,12 @@
 {
-  "anchor": "pr-review",
-  "slot": 3,
+  "anchor": "review-merge",
+  "slot": 2,
   "title": "The verdict as an attested receipt",
   "status": "gap",
   "text": "The resolver would read a receipt signed by main's review workflow; the comment informs, and decides nothing.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
   "gap": ["C-5a"]
 }

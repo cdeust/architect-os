@@ -1,8 +1,12 @@
 {
-  "anchor": "feedback-loop",
+  "anchor": "check-review",
   "slot": 2,
   "title": "Every test, a Gherkin scenario",
   "status": "ready",
   "text": "npm test runs the whole suite; npm run test:files runs exactly the features it is given.",
+  "practice": {
+    "name": "Feedback loop",
+    "pages": "p. 31-33"
+  },
   "evidence": ["features/descriptive/test-files-command.feature"]
 }

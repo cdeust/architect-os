@@ -1,8 +1,12 @@
 {
-  "anchor": "plan-mode",
-  "slot": 3,
+  "anchor": "approve-admit",
+  "slot": 4,
   "title": "plan.md: the files and the risks",
   "status": "gap",
   "text": "Spec's reviewed plan carries neither; they must come from the producer. Until then the render writes none under both.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
   "gap": ["C-2"]
 }

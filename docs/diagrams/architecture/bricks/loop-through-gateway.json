@@ -4,5 +4,9 @@
   "title": "The loop through the gateway",
   "status": "next",
   "text": "O.2: the orchestration as a service of the platform, not a session of the maintainer.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
   "roadmap": ["The loop through the gateway (O.2)"]
 }

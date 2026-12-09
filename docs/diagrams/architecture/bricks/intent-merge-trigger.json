@@ -1,8 +1,12 @@
 {
-  "anchor": "requirements-design",
-  "slot": 7,
+  "anchor": "intent-spec",
+  "slot": 4,
   "title": "A spec fired by the intent's merge",
   "status": "n/a",
-  "text": "The playbook ends with a job that writes the spec when an intent merges (p. 16, l. 446-452).",
+  "text": "No job writes a spec when an intent merges.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 16"
+  },
   "reason": "refused by decision: no session starts without the operator, who keeps cost and consent."
 }

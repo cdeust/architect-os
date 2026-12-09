@@ -1,8 +1,12 @@
 {
-  "anchor": "closing-loop",
+  "anchor": "reflect",
   "slot": 2,
   "title": "The cost of an accepted Step",
   "status": "ready",
   "text": "Tokens and the cache share of every pass, read from the commit at HEAD, never from the working directory.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
   "evidence": ["packages/sandbox/features/step-cost.feature"]
 }

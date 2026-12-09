@@ -1,8 +1,12 @@
 {
-  "anchor": "closing-loop",
-  "slot": 7,
+  "anchor": "reflect",
+  "slot": 9,
   "title": "The effect of the reflection",
   "status": "next",
   "text": "Research, pre-registered and not yet played: review rounds and cost per accepted Step.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
   "roadmap": ["Measure the effect of the reflection (research)"]
 }

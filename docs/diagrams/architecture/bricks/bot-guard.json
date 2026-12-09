@@ -1,8 +1,12 @@
 {
-  "anchor": "pr-review",
-  "slot": 4,
+  "anchor": "review-merge",
+  "slot": 5,
   "title": "The @claude bot cannot weigh on it",
   "status": "gap",
   "text": "Its comments guarded against a verdict line, its review triggers removed (draft pull request #218).",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
   "gap": ["C-6"]
 }

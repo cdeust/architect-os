@@ -1,0 +1,290 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1364" width="1400" height="1364" role="img" aria-labelledby="t d" font-family="Arial">
+<!--
+Typography (SVG units)
+family = Arial
+diagram-title = 32
+section-title = 25
+brick-name = 20
+brick-text = 17
+badge = 17
+legend = 17
+-->
+<title id="t">E1 · One feature, end to end, through our commands</title>
+<desc id="d">When an operator asks for a feature in plain words, what runs, in which order, on which side of which boundary, and where can it stop?</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f2328"/></marker>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c15f3c"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="1399" height="1363" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<text x="24" y="44" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">E1 · One feature, end to end, through our commands</text>
+<text x="24" y="82" data-type-role="section-title" font-size="25" fill="#1f2328">When an operator asks for a feature in plain words, what runs, in which order, on which side of which boundary, and</text>
+<text x="24" y="112" data-type-role="section-title" font-size="25" fill="#1f2328">where can it stop?</text>
+<rect x="24" y="130" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="57" y="149" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
+<rect x="98" y="130" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="125.5" y="149" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<rect x="161" y="130" width="51" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="186.5" y="149" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap</text>
+<path d="M228 143 H268" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="276" y="149" data-type-role="legend" font-size="17" fill="#57606a">a call</text>
+<path d="M340 143 H380" fill="none" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="388" y="149" data-type-role="legend" font-size="17" fill="#57606a">an answer</text>
+<path d="M491 143 H531" fill="none" stroke="#c15f3c" stroke-width="1.5" marker-end="url(#h)"/>
+<text x="539" y="149" data-type-role="legend" font-size="17" fill="#57606a">the operator acts</text>
+<path d="M691 143 H731" fill="none" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3" marker-end="url(#r)"/>
+<text x="739" y="149" data-type-role="legend" font-size="17" fill="#57606a">a refusal</text>
+<rect x="829" y="133" width="22" height="20" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="859" y="149" data-type-role="legend" font-size="17" fill="#57606a">a step inside one lane</text>
+<rect x="718" y="172" width="128" height="1144" rx="6" fill="#fbeee8" stroke="none"/>
+<text x="782" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Operator</text>
+<path d="M782 230 V1312" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="850" y="172" width="128" height="1144" rx="6" fill="#eef1f4" stroke="none"/>
+<text x="914" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Host</text>
+<path d="M914 230 V1312" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="982" y="172" width="128" height="1144" rx="6" fill="#fdf3e1" stroke="none"/>
+<text x="1046" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Sessions in</text>
+<text x="1046" y="222" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">srt or SBX</text>
+<path d="M1046 230 V1312" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="1114" y="172" width="128" height="1144" rx="6" fill="#e7f0fb" stroke="none"/>
+<text x="1178" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">GitHub</text>
+<path d="M1178 230 V1312" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="1246" y="172" width="128" height="1144" rx="6" fill="#f2ecfb" stroke="none"/>
+<text x="1310" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Model</text>
+<text x="1310" y="222" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">provider</text>
+<path d="M1310 230 V1312" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="24" y1="308" x2="1376" y2="308" stroke="#f6f8fa"/>
+<line x1="24" y1="380" x2="1376" y2="380" stroke="#f6f8fa"/>
+<line x1="24" y1="452" x2="1376" y2="452" stroke="#f6f8fa"/>
+<line x1="24" y1="524" x2="1376" y2="524" stroke="#f6f8fa"/>
+<line x1="24" y1="596" x2="1376" y2="596" stroke="#f6f8fa"/>
+<line x1="24" y1="668" x2="1376" y2="668" stroke="#f6f8fa"/>
+<line x1="24" y1="740" x2="1376" y2="740" stroke="#f6f8fa"/>
+<line x1="24" y1="812" x2="1376" y2="812" stroke="#f6f8fa"/>
+<line x1="24" y1="884" x2="1376" y2="884" stroke="#f6f8fa"/>
+<line x1="24" y1="956" x2="1376" y2="956" stroke="#f6f8fa"/>
+<line x1="24" y1="1028" x2="1376" y2="1028" stroke="#f6f8fa"/>
+<line x1="24" y1="1100" x2="1376" y2="1100" stroke="#f6f8fa"/>
+<line x1="24" y1="1172" x2="1376" y2="1172" stroke="#f6f8fa"/>
+<line x1="24" y1="1244" x2="1376" y2="1244" stroke="#f6f8fa"/>
+<text x="24" y="1344" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/e2e-feature.json; each step names the code it draws, and its commands follow the cases of the plugin&apos;s deliver.mjs.</text>
+<!-- step request -->
+<g id="step-request" role="group" aria-label="1. The operator describes the feature in plain words; the plugin keeps the sentence as a private draft.">
+<text x="24" y="260" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">1</text>
+<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator describes the feature in plain words; the plugin keeps</text>
+<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">the sentence as a private draft.</text>
+<desc>plugins/architect-os/lib/deliver.mjs tools/plan/src/feature-request.ts</desc>
+<text x="64" y="300" data-type-role="legend" font-size="17" fill="#6e7781">deliver.mjs · feature-request.ts</text>
+<rect x="777" y="265" width="10" height="10" rx="5" fill="#c15f3c" stroke="none"/>
+<path d="M788 270 H910" fill="none" stroke="#c15f3c" stroke-width="1.5" marker-end="url(#h)"/>
+</g>
+<!-- step plan-spec -->
+<g id="step-plan-spec" role="group" aria-label="2. plan:spec drives the pinned Spec bundle, one read-only session per model request; the host verifies each paged Spec write.">
+<text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
+<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">plan:spec drives the pinned Spec bundle, one read-only session per</text>
+<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">model request; the host verifies each paged Spec write.</text>
+<desc>tools/define/src/plan-spec.ts tools/define/src/infrastructure/prd-gen.ts</desc>
+<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">plan-spec.ts · prd-gen.ts</text>
+<rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 342 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- step model -->
+<g id="step-model" role="group" aria-label="3. A session reaches the model only through the host&apos;s auth proxy, with a token the host revokes at its end.">
+<text x="24" y="404" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">3</text>
+<text x="64" y="402" data-type-role="brick-text" font-size="17" fill="#1f2328">A session reaches the model only through the host&apos;s auth proxy, with</text>
+<text x="64" y="424" data-type-role="brick-text" font-size="17" fill="#1f2328">a token the host revokes at its end.</text>
+<desc>packages/sandbox/src/auth-proxy.ts</desc>
+<text x="64" y="444" data-type-role="legend" font-size="17" fill="#6e7781">auth-proxy.ts</text>
+<rect x="1041" y="409" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M1052 414 H1306" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- step question -->
+<g id="step-question" role="group" aria-label="4. A question of Spec goes to the operator; plan:spec resumes with the answer, until reviewed-plan.json.">
+<text x="24" y="476" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">4</text>
+<text x="64" y="474" data-type-role="brick-text" font-size="17" fill="#1f2328">A question of Spec goes to the operator; plan:spec resumes with the</text>
+<text x="64" y="496" data-type-role="brick-text" font-size="17" fill="#1f2328">answer, until reviewed-plan.json.</text>
+<desc>tools/define/src/plan-spec.ts</desc>
+<text x="64" y="516" data-type-role="legend" font-size="17" fill="#6e7781">plan-spec.ts</text>
+<rect x="909" y="481" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M908 486 H786" fill="none" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+</g>
+<!-- step summary -->
+<g id="step-summary" role="group" aria-label="5. plan summary renders the Plan as Markdown from its typed records alone.">
+<text x="24" y="548" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">5</text>
+<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">plan summary renders the Plan as Markdown from its typed records</text>
+<text x="64" y="568" data-type-role="brick-text" font-size="17" fill="#1f2328">alone.</text>
+<desc>tools/plan/src/application/summary.ts</desc>
+<text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">summary.ts</text>
+<rect x="909" y="553" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M908 558 H786" fill="none" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+</g>
+<!-- step approve -->
+<g id="step-approve" role="group" aria-label="6. The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest.">
+<text x="24" y="620" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">6</text>
+<text x="64" y="618" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator types approve in a terminal; the decision binds the</text>
+<text x="64" y="640" data-type-role="brick-text" font-size="17" fill="#1f2328">hashes of the document and of its manifest.</text>
+<desc>tools/plan/src/infrastructure/decision.ts</desc>
+<text x="64" y="660" data-type-role="legend" font-size="17" fill="#6e7781">decision.ts</text>
+<rect x="777" y="625" width="10" height="10" rx="5" fill="#c15f3c" stroke="none"/>
+<path d="M788 630 H910" fill="none" stroke="#c15f3c" stroke-width="1.5" marker-end="url(#h)"/>
+</g>
+<!-- step materialize -->
+<g id="step-materialize" role="group" aria-label="7. plan materialize writes the Step folder the approval covers; it starts nothing.">
+<text x="24" y="692" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">7</text>
+<text x="64" y="690" data-type-role="brick-text" font-size="17" fill="#1f2328">plan materialize writes the Step folder the approval covers; it starts</text>
+<text x="64" y="712" data-type-role="brick-text" font-size="17" fill="#1f2328">nothing.</text>
+<desc>tools/plan/src/main.ts tools/plan/src/application/prepare.ts</desc>
+<text x="64" y="732" data-type-role="legend" font-size="17" fill="#6e7781">main.ts · prepare.ts</text>
+<rect x="880" y="690" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- step admit -->
+<g id="step-admit" role="group" aria-label="8. admit: the single issuer checks all it attests, then seals the receipt in the host authority directory.">
+<text x="24" y="764" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">8</text>
+<text x="64" y="762" data-type-role="brick-text" font-size="17" fill="#1f2328">admit: the single issuer checks all it attests, then seals the receipt in</text>
+<text x="64" y="784" data-type-role="brick-text" font-size="17" fill="#1f2328">the host authority directory.</text>
+<desc>packages/sandbox/src/step-admission-issuer.ts tools/plan/src/infrastructure/admission.ts</desc>
+<text x="64" y="804" data-type-role="legend" font-size="17" fill="#6e7781">step-admission-issuer.ts · admission.ts</text>
+<rect x="880" y="762" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- step scouts -->
+<g id="step-scouts" role="group" aria-label="9. step checks the receipt and reads the errors base; scouts answer under the reviewer profile, each citation checked.">
+<text x="24" y="836" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">9</text>
+<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">step checks the receipt and reads the errors base; scouts answer</text>
+<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">under the reviewer profile, each citation checked.</text>
+<desc>packages/sandbox/src/step-tool.ts packages/sandbox/profiles/reviewer.json</desc>
+<text x="64" y="876" data-type-role="legend" font-size="17" fill="#6e7781">step-tool.ts · reviewer.json</text>
+<rect x="909" y="841" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 846 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- step build -->
+<g id="step-build" role="group" aria-label="10. One builder writes the worktree under the builder profile, or in an SBX VM; it cannot write the git directory.">
+<text x="24" y="908" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">10</text>
+<text x="64" y="906" data-type-role="brick-text" font-size="17" fill="#1f2328">One builder writes the worktree under the builder profile, or in an</text>
+<text x="64" y="928" data-type-role="brick-text" font-size="17" fill="#1f2328">SBX VM; it cannot write the git directory.</text>
+<desc>packages/sandbox/profiles/builder.json packages/sandbox/src/sbx-step.ts</desc>
+<text x="64" y="948" data-type-role="legend" font-size="17" fill="#6e7781">builder.json · sbx-step.ts</text>
+<rect x="909" y="913" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 918 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- step checks -->
+<g id="step-checks" role="group" aria-label="11. Checks run with no model and no network under the checker profile; then fresh inputs the build did not write.">
+<text x="24" y="980" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">11</text>
+<text x="64" y="978" data-type-role="brick-text" font-size="17" fill="#1f2328">Checks run with no model and no network under the checker profile;</text>
+<text x="64" y="1000" data-type-role="brick-text" font-size="17" fill="#1f2328">then fresh inputs the build did not write.</text>
+<desc>packages/sandbox/profiles/checker.json packages/sandbox/src/step-tool.ts</desc>
+<text x="64" y="1020" data-type-role="legend" font-size="17" fill="#6e7781">checker.json · step-tool.ts</text>
+<rect x="909" y="985" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 990 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- step reviews -->
+<g id="step-reviews" role="group" aria-label="12. Read-only reviews return typed verdicts; the host replays each scenario a review cites.">
+<text x="24" y="1052" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">12</text>
+<text x="64" y="1050" data-type-role="brick-text" font-size="17" fill="#1f2328">Read-only reviews return typed verdicts; the host replays each</text>
+<text x="64" y="1072" data-type-role="brick-text" font-size="17" fill="#1f2328">scenario a review cites.</text>
+<desc>packages/sandbox/src/review-verdict.ts packages/sandbox/src/step-tool.ts</desc>
+<text x="64" y="1092" data-type-role="legend" font-size="17" fill="#6e7781">review-verdict.ts · step-tool.ts</text>
+<rect x="909" y="1057" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 1062 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- step pass-commit -->
+<g id="step-pass-commit" role="group" aria-label="13. The host publishes steps/&lt;name&gt;/ and commits the pass, refused or not; a refused pass goes on in E4.">
+<text x="24" y="1124" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">13</text>
+<text x="64" y="1122" data-type-role="brick-text" font-size="17" fill="#1f2328">The host publishes steps/&lt;name&gt;/ and commits the pass, refused or</text>
+<text x="64" y="1144" data-type-role="brick-text" font-size="17" fill="#1f2328">not; a refused pass goes on in E4.</text>
+<desc>packages/sandbox/src/pass-commit.ts</desc>
+<text x="64" y="1164" data-type-role="legend" font-size="17" fill="#6e7781">pass-commit.ts</text>
+<rect x="880" y="1122" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- step deliver -->
+<g id="step-deliver" role="group" aria-label="14. deliver: preconditions, a trial branch, the gate, CI; then the work branch pushed and a pull request opened.">
+<text x="24" y="1196" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">14</text>
+<text x="64" y="1194" data-type-role="brick-text" font-size="17" fill="#1f2328">deliver: preconditions, a trial branch, the gate, CI; then the work</text>
+<text x="64" y="1216" data-type-role="brick-text" font-size="17" fill="#1f2328">branch pushed and a pull request opened.</text>
+<desc>tools/deliver/src/application/deliver.ts</desc>
+<text x="64" y="1236" data-type-role="legend" font-size="17" fill="#6e7781">deliver.ts</text>
+<rect x="909" y="1201" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 1206 H1174" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- step pull-request -->
+<g id="step-pull-request" role="group" aria-label="15. The operator reads the pull request; deliver never merges and never pushes main. E3 follows it.">
+<text x="24" y="1268" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">15</text>
+<text x="64" y="1266" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator reads the pull request; deliver never merges and never</text>
+<text x="64" y="1288" data-type-role="brick-text" font-size="17" fill="#1f2328">pushes main. E3 follows it.</text>
+<desc>tools/deliver/src/application/deliver.ts</desc>
+<text x="64" y="1308" data-type-role="legend" font-size="17" fill="#6e7781">deliver.ts</text>
+<rect x="1173" y="1273" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M1172 1278 H786" fill="none" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+</g>
+<!-- marks request 0 -->
+<!-- marker request intent-forms -->
+<g id="marker-request-intent-forms" role="group" aria-label="Intent and plan forms, a capture-intent skill · gap C-1" data-status="gap">
+<title>Intent and plan forms, a capture-intent skill · gap C-1</title>
+<rect x="596" y="242" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="637.5" y="261" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-1</text>
+</g>
+<!-- marks request 1 -->
+<!-- marker request intent-committed -->
+<g id="marker-request-intent-committed" role="group" aria-label="intent.md committed with the Step · gap C-2" data-status="gap">
+<title>intent.md committed with the Step · gap C-2</title>
+<rect x="596" y="272" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="637.5" y="291" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-2</text>
+</g>
+<!-- marks plan-spec 0 -->
+<!-- marker plan-spec policy-skills -->
+<g id="marker-plan-spec-policy-skills" role="group" aria-label="A target&apos;s policy skills · gap C-13" data-status="gap">
+<title>A target&apos;s policy skills · gap C-13</title>
+<rect x="596" y="314" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="642" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-13</text>
+</g>
+<!-- marks plan-spec 1 -->
+<!-- marks model 0 -->
+<!-- marks model 1 -->
+<!-- marks question 0 -->
+<!-- marks question 1 -->
+<!-- marks summary 0 -->
+<!-- marks summary 1 -->
+<!-- marks approve 0 -->
+<!-- marker approve approval-authority -->
+<g id="marker-approve-approval-authority" role="group" aria-label="The approval, written by the issuer alone · gap R6-a" data-status="gap">
+<title>The approval, written by the issuer alone · gap R6-a</title>
+<rect x="596" y="602" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="642" y="621" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R6-a</text>
+</g>
+<!-- marks approve 1 -->
+<!-- marks materialize 0 -->
+<!-- marks materialize 1 -->
+<!-- marks admit 0 -->
+<!-- marks admit 1 -->
+<!-- marks scouts 0 -->
+<!-- marks scouts 1 -->
+<!-- marks build 0 -->
+<!-- marks build 1 -->
+<!-- marks checks 0 -->
+<!-- marks checks 1 -->
+<!-- marks reviews 0 -->
+<!-- marks reviews 1 -->
+<!-- marks pass-commit 0 -->
+<!-- marker pass-commit pass-credential-shapes -->
+<g id="marker-pass-commit-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · gap R-2" data-status="gap">
+<title>Credential shapes before the pass commit · gap R-2</title>
+<rect x="596" y="1106" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="637.5" y="1125" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-2</text>
+</g>
+<!-- marks pass-commit 1 -->
+<!-- marks deliver 0 -->
+<!-- marker deliver delivery-identity -->
+<g id="marker-deliver-delivery-identity" role="group" aria-label="The delivery identity, from the target · gap C-11" data-status="gap">
+<title>The delivery identity, from the target · gap C-11</title>
+<rect x="596" y="1178" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="642" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-11</text>
+</g>
+<!-- marks deliver 1 -->
+<!-- marker deliver durable-intent -->
+<g id="marker-deliver-durable-intent" role="group" aria-label="A durable intent before the effect · gap R-6" data-status="gap">
+<title>A durable intent before the effect · gap R-6</title>
+<rect x="596" y="1208" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="637.5" y="1227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-6</text>
+</g>
+<!-- marks pull-request 0 -->
+<!-- marks pull-request 1 -->
+</svg>

@@ -43,26 +43,53 @@ type ListName = 'writes' | 'closes' | 'reaches';
 
 const REGENERATE = 'npm run diagram:isolation';
 
+// The views of docs/diagrams/ the static reading checks, as features/scripts/architecture-loop.py takes them: the
+// generated views by position, the setup overview and the explanation of one feature by the flag that names their role.
+const CATALOGUE = 'docs/diagrams/architecture.svg';
+const OVERVIEW = 'docs/diagrams/overview.svg';
+const FEATURE = 'docs/diagrams/explain/e2e-feature.svg';
+const EXPLANATIONS = [
+  FEATURE,
+  'docs/diagrams/explain/credentials.svg',
+  'docs/diagrams/explain/pr-to-main.svg',
+  'docs/diagrams/explain/refused-pass.svg',
+];
+const SETUP = 'docs/diagrams/setup-overview.svg';
+const GENERATED = [OVERVIEW, ...EXPLANATIONS, CATALOGUE];
+
+function loopArguments(replace: Record<string, string> = {}): string[] {
+  const at = (path: string) => replace[path] ?? path;
+  return [
+    '-B',
+    'features/scripts/architecture-loop.py',
+    ...GENERATED.map(at),
+    '--setup',
+    at(SETUP),
+    '--feature',
+    at(FEATURE),
+  ];
+}
+
 Then(
-  'the README embeds the two overviews and a clickable full architecture',
+  'the README embeds the setup, the overview and the four explanations, and links to the catalogue',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
-    const architecture = 'docs/diagrams/architecture.svg';
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
-    const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
-    assert.deepEqual(images, [...overviews, architecture]);
-    assert.match(
-      readme,
-      /\[!\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)\]\(docs\/diagrams\/architecture\.svg\)/,
-    );
+    assert.deepEqual(images, [SETUP, OVERVIEW, ...EXPLANATIONS]);
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\)/);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)/);
-    for (const diagram of [...overviews, architecture]) assert(statSync(join(ROOT, diagram)).isFile());
+    // Each explanation is shown under its question, as a heading of the README.
+    for (const path of EXPLANATIONS) {
+      const question = /<desc id="d">([^<]+)<\/desc>/.exec(readFileSync(join(ROOT, path), 'utf8'))?.[1];
+      assert.ok(question, `${path} has no question`);
+      const heading = readme.indexOf(`\n### ${question.replace(/&apos;/g, "'")}\n`);
+      assert.ok(heading >= 0, `the README holds no heading "${question}"`);
+      assert.ok(readme.indexOf(`](${path})`, heading) > heading, `${path} is not under its question`);
+    }
+    for (const diagram of [SETUP, ...GENERATED]) assert(statSync(join(ROOT, diagram)).isFile());
     assert(statSync(join(ROOT, IMAGE_FILE)).isFile());
-    execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
-      cwd: ROOT,
-    });
+    execFileSync('python3', loopArguments(), { cwd: ROOT });
   },
 );
 
@@ -518,12 +545,8 @@ function refuseBrokenOverview(
   reason: string,
   mutate: (source: string) => string,
 ): void {
-  const architecture = 'docs/diagrams/architecture.svg';
-  const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
-  assert.ok(overviews.includes(overview), `not a README overview: ${overview}`);
-  execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
-    cwd: ROOT,
-  });
+  assert.ok([SETUP, ...GENERATED].includes(overview), `not a view of the README: ${overview}`);
+  execFileSync('python3', loopArguments(), { cwd: ROOT });
   const dir = mkdtempSync(join(tmpdir(), 'architecture-overview-'));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const specimen = join(dir, 'overview.svg');
@@ -531,11 +554,7 @@ function refuseBrokenOverview(
   const broken = mutate(original);
   assert.notEqual(broken, original);
   writeFileSync(specimen, broken);
-  const others = overviews.map((path) => (path === overview ? specimen : path));
-  const run = spawnSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...others], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
+  const run = spawnSync('python3', loopArguments({ [overview]: specimen }), { cwd: ROOT, encoding: 'utf8' });
   assert.ifError(run.error);
   assert.equal(run.status, 1, `${overview} must be refused: ${reason}`);
   assert.ok(run.stderr.includes(reason), `${overview}: expected "${reason}" in ${run.stderr}`);
@@ -551,16 +570,13 @@ Then(
 );
 
 Then(
-  'the architecture diagram validator refuses a renamed workflow without Spec write verification',
+  'the architecture diagram validator refuses an explanation of a feature without its Spec write verification',
   function (this: ArchitectWorld) {
     refuseBrokenOverview(
       this,
-      'docs/diagrams/workflow-overview.svg',
-      'workflow must show verification of Spec writes in Define and Plan',
-      (original) =>
-        original
-          .replace('From requirement to pull request</title>', 'Different title</title>')
-          .replace('Verify paged Spec writes.', 'Track artifact writes.'),
+      FEATURE,
+      'the feature explanation must show that the host verifies each paged Spec write',
+      (original) => original.replaceAll('verifies each paged Spec write', 'tracks each write'),
     );
   },
 );

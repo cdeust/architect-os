@@ -1,8 +1,12 @@
 {
-  "anchor": "plan-mode",
-  "slot": 4,
+  "anchor": "approve-admit",
+  "slot": 5,
   "title": "The Anthropic model preset, connected",
   "status": "next",
   "text": "A preparatory preset that selects no route today: one precedence rule with the host policy, no second router.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
   "roadmap": ["Use the validated Anthropic preset"]
 }

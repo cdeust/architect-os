@@ -1,9 +1,13 @@
 {
-  "anchor": "requirements-design",
-  "slot": 2,
+  "anchor": "intent-spec",
+  "slot": 3,
   "title": "The evidence desk",
   "status": "ready",
   "text": "A fact enters the loop once the host has checked it against the DOI registry; the librarian trusts nothing.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 15-17"
+  },
   "components": ["tools/evidence"],
   "evidence": ["tools/evidence/features/verify.feature", "features/integration/evidence-desk.feature"]
 }

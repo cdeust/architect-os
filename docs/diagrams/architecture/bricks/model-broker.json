@@ -4,6 +4,10 @@
   "title": "Model broker",
   "status": "ready",
   "text": "The only holder of the API key; a task token is bound to a list of models, a ceiling and a number of requests.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
   "components": ["modules/broker"],
   "evidence": ["modules/broker/features/broker.feature", "modules/broker/features/broker-bounds.feature"]
 }

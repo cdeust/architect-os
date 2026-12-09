@@ -1,8 +1,12 @@
 {
-  "anchor": "closing-loop",
-  "slot": 4,
+  "anchor": "reflect",
+  "slot": 6,
   "title": "A red scheduled run becomes an intent",
   "status": "gap",
   "text": "Detection without a model, bands in a file; it stops at a request the operator triages, and opens no pull request.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
   "gap": ["C-3"]
 }

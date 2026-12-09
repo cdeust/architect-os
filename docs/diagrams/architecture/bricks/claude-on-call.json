@@ -1,8 +1,12 @@
 {
-  "anchor": "outside",
-  "slot": 1,
+  "anchor": "reflect",
+  "slot": 4,
   "title": "Claude on call with Claude Tag",
   "status": "n/a",
-  "text": "An incident channel the agent answers under its own identity (p. 52, l. 1661-1668).",
+  "text": "No incident channel exists, and no agent answers one.",
+  "practice": {
+    "name": "Claude on call",
+    "pages": "p. 51-52"
+  },
   "reason": "nothing is in service."
 }

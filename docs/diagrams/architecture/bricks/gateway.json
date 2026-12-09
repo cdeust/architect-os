@@ -4,6 +4,10 @@
   "title": "Gateway",
   "status": "ready",
   "text": "Auth, catalogue, routing, quotas and audit; it runs no agent and holds no business logic.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
   "components": ["gateway"],
   "evidence": ["gateway/features/gateway.feature", "features/integration/gateway.feature"]
 }

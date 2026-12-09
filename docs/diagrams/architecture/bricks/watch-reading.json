@@ -1,8 +1,12 @@
 {
-  "anchor": "closing-loop",
-  "slot": 6,
+  "anchor": "reflect",
+  "slot": 8,
   "title": "The reading of the watch, the inventory",
   "status": "next",
   "text": "O.3e: readers in parallel, then the inventory of what Anthropic offers and the platform does not use.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
   "roadmap": ["The reading of the watch, and the inventory (O.3e)"]
 }

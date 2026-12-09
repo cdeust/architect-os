@@ -1,9 +1,13 @@
 {
-  "anchor": "outside",
-  "slot": 0,
+  "anchor": "build",
+  "slot": 4,
   "title": "Auto mode, inside srt",
   "status": "ready",
-  "text": "The operator approves the Plan; the Step then applies each change with no prompt, inside srt, as auto mode does (p. 21, l. 606-609).",
+  "text": "The operator approves the Plan; the Step then applies each change with no prompt, inside srt.",
+  "practice": {
+    "name": "Auto mode",
+    "pages": "p. 21"
+  },
   "evidence": [
     "packages/sandbox/features/step-admission.feature",
     "packages/sandbox/features/builder.feature"

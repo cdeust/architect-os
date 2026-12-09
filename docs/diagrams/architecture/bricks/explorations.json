@@ -1,8 +1,12 @@
 {
-  "anchor": "requirements-design",
-  "slot": 5,
+  "anchor": "intent-spec",
+  "slot": 9,
   "title": "Explorations before the Plan",
   "status": "next",
   "text": "Three explorations before the Plan, and the human gates the first real run left open.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 15-17"
+  },
   "roadmap": ["Explorations and remaining human gates"]
 }

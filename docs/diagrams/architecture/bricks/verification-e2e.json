@@ -1,8 +1,12 @@
 {
-  "anchor": "feedback-loop",
-  "slot": 4,
+  "anchor": "check-review",
+  "slot": 8,
   "title": "The verification from end to end",
   "status": "next",
   "text": "An intention, a specification, the code and the gate, replayed on two subjects; scenarios of one replay pass on another.",
+  "practice": {
+    "name": "Feedback loop",
+    "pages": "p. 31-33"
+  },
   "roadmap": ["The verification from end to end"]
 }

@@ -1,8 +1,12 @@
 {
-  "anchor": "ci-cd",
+  "anchor": "gate-deliver",
   "slot": 6,
   "title": "A durable intent before the effect",
   "status": "gap",
   "text": "The delivery records what it will do before it pushes or opens anything.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
   "gap": ["R-6"]
 }

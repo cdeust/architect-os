@@ -1,13 +1,20 @@
 {
-  "anchor": "feedback-loop",
+  "anchor": "check-review",
   "slot": 0,
   "title": "Checks with no model",
   "status": "ready",
   "text": "Configured commands in order under the checker profile, with no network and no write; the first failure stops the Step.",
+  "practice": {
+    "name": "Feedback loop",
+    "pages": "p. 31-33"
+  },
   "evidence": ["packages/sandbox/features/step-checks.feature", "features/sandbox/checker.feature"],
   "beyond": {
     "slot": 8,
-    "playbook": "p. 45, l. 1478-1484: claude -p in a pipeline step that triages a failed build",
+    "playbook": {
+      "name": "CI/CD",
+      "pages": "p. 45"
+    },
     "ours": "no model and no secret in the gate; the checks of a Step need no model"
   }
 }

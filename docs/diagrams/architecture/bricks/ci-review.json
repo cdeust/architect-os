@@ -1,9 +1,13 @@
 {
-  "anchor": "pr-review",
-  "slot": 1,
+  "anchor": "review-merge",
+  "slot": 0,
   "title": "The CI Claude review, security review",
   "status": "ready",
   "text": "The action is pinned by SHA under managed settings; a guard hook reads its comments; subprocess environments are scrubbed.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
   "paths": [".github/workflows/claude-review.yml", ".github/claude-review"],
   "evidence": [
     "features/descriptive/claude-review.feature",

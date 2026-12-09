@@ -1,9 +1,13 @@
 {
-  "anchor": "skills",
-  "slot": 0,
+  "anchor": "build",
+  "slot": 5,
   "title": "Plugin skills, committed review agents",
   "status": "ready",
   "text": "verify, plan-preview and deliver-feature drive host commands; the three review agents live under .claude/agents.",
+  "practice": {
+    "name": "Skills",
+    "pages": "p. 25-26"
+  },
   "paths": ["plugins/architect-os/skills", ".claude/agents"],
   "evidence": [
     "features/descriptive/deliver-feature-plugin.feature",

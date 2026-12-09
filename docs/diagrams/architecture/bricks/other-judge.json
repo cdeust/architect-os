@@ -1,8 +1,12 @@
 {
-  "anchor": "requirements-design",
-  "slot": 6,
+  "anchor": "intent-spec",
+  "slot": 10,
   "title": "A judge from another provider",
   "status": "next",
   "text": "One request without a tool, on the specification alone; off by default.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 15-17"
+  },
   "roadmap": ["A judge from another provider"]
 }

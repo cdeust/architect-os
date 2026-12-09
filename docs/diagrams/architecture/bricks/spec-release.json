@@ -1,8 +1,12 @@
 {
-  "anchor": "requirements-design",
-  "slot": 4,
+  "anchor": "intent-spec",
+  "slot": 8,
   "title": "A published Spec release, a live self-run",
   "status": "next",
   "text": "The first live run (clsx-aos-demo#1) pinned Spec's main branch; owed: a published release, and a live run on architect-os.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 15-17"
+  },
   "roadmap": ["The first real run, end to end"]
 }

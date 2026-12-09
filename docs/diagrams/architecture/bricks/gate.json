@@ -1,14 +1,21 @@
 {
-  "anchor": "ci-cd",
+  "anchor": "gate-deliver",
   "slot": 0,
   "title": "The gate: changed-line mutation",
   "status": "ready",
   "text": "Scenario identities, no surviving mutant on a changed line, each verdict replayed, the sandbox scenarios on macOS; no secret.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
   "components": ["tools/test-gate"],
   "evidence": ["tools/test-gate/features/mutation.feature", "tools/test-gate/features/replay.feature"],
   "beyond": {
     "slot": 4,
-    "playbook": "p. 32, l. 997-1000: a hook, or check the diff in review",
+    "playbook": {
+      "name": "Feedback loop",
+      "pages": "p. 32"
+    },
     "ours": "every changed line is mutated, and no mutant may survive"
   }
 }

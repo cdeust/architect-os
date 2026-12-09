@@ -1,9 +1,13 @@
 {
-  "anchor": "subagents",
+  "anchor": "build",
   "slot": 3,
   "title": "One worktree per Step",
   "status": "ready",
   "text": "prepare-project makes <project>/.claude/worktrees/<name> on its branch step/<name>; reviews run in parallel.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
   "paths": ["scripts/prepare-project.mjs"],
   "evidence": ["features/sandbox/project-onboarding.feature"]
 }

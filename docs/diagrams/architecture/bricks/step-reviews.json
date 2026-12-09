@@ -1,9 +1,13 @@
 {
-  "anchor": "pr-review",
-  "slot": 0,
+  "anchor": "check-review",
+  "slot": 3,
   "title": "Step reviews: read-only, by dimension",
   "status": "ready",
   "text": "Sessions under the reviewer profile, one rubric per dimension; the host replays each cited scenario, and a block stops the Step.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
   "evidence": [
     "packages/sandbox/features/review-rubrics.feature",
     "packages/sandbox/features/review-verdict.feature",
@@ -11,7 +15,10 @@
   ],
   "beyond": {
     "slot": 7,
-    "playbook": "p. 29, l. 903-913: a verifier subagent that reports only",
+    "playbook": {
+      "name": "Subagents",
+      "pages": "p. 29"
+    },
     "ours": "the host rereads each cited line and replays each cited scenario"
   }
 }

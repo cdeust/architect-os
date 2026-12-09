@@ -1,8 +1,12 @@
 {
-  "anchor": "pr-review",
-  "slot": 2,
+  "anchor": "review-merge",
+  "slot": 3,
   "title": "The review runs from the files of main",
   "status": "gap",
   "text": "It runs today from the pull request's own workflow file, with a stored token; planned: workflow_run, from main.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
   "gap": ["C-7"]
 }

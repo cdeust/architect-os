@@ -1,9 +1,13 @@
 {
-  "anchor": "closing-loop",
+  "anchor": "reflect",
   "slot": 3,
   "title": "The watch of Anthropic",
   "status": "ready",
   "text": "A committed register of sources, compared every week with what is published; npm audit is red from a moderate advisory.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
   "components": ["tools/watch"],
   "evidence": ["tools/watch/features/check.feature", "tools/watch/features/compare.feature"]
 }

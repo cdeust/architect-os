@@ -1,8 +1,12 @@
 {
-  "anchor": "subagents",
-  "slot": 7,
+  "anchor": "build",
+  "slot": 11,
   "title": "The subscription patch trial",
   "status": "next",
   "text": "A production Step whose patch the real model chooses on the subscription, on the signal of the maintainer.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
   "roadmap": ["The subscription patch trial"]
 }

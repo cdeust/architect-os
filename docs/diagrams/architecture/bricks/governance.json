@@ -4,5 +4,9 @@
   "title": "Governance, measures per client",
   "status": "next",
   "text": "Managed settings, rights per client, a package to distribute; usage and cost per client and per accepted task.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
   "roadmap": ["Governance and distribution", "The measures of an engagement"]
 }

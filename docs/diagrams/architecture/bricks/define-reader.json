@@ -1,9 +1,13 @@
 {
-  "anchor": "requirements-design",
-  "slot": 0,
+  "anchor": "intent-spec",
+  "slot": 1,
   "title": "Define v1, from a pinned bundle",
   "status": "ready",
   "text": "A validated prd-gen handoff read over MCP from a bundle checked by path and SHA-256; ticket estimates reach the Step record.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 15-17"
+  },
   "components": ["tools/define"],
   "evidence": ["tools/define/features/reader.feature", "tools/define/features/verified-proposal.feature"]
 }

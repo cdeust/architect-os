@@ -49,7 +49,8 @@ Feature: the image of the profiles is produced from the profile files, the image
   regard to case. It is not a guarantee: a path or a host written in another form, or prose that contradicts the
   profiles without naming one, passes it. The static reading of the image (its elements, attributes, colours and
   references) and its typography stay with features/scripts/architecture-loop.py and architecture_typography.py,
-  played below on the image and on the two overviews of the README.
+  played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the four
+  explanations, journal §205) and on the setup overview of the README.
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
@@ -196,11 +197,11 @@ Feature: the image of the profiles is produced from the profile files, the image
       And the first run wrote exactly one file, "docs/diagrams/isolation-profiles.svg"
       And the second run changed nothing in the copy
 
-  Rule: the README embeds the architecture and links to the generated profile details
+  Rule: the README embeds the overview and the explanations and links to the catalogue and the profile details
 
-    Scenario: the README shows the two overviews and the full-size architecture inline
+    Scenario: the README shows the setup, the overview and each explanation under its question
       Given the text of the committed file "README.md"
-      Then the README embeds the two overviews and a clickable full architecture
+      Then the README embeds the setup, the overview and the four explanations, and links to the catalogue
 
   Scenario: The linked reference puts the SBX builder with its proof and keeps only the open trial on the roadmap
     Given the text of the committed file "README.md"
@@ -230,10 +231,10 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <style>text{font-family:serif}</style>                                                                                                 | style sheet             |
       | <text data-type-role="brick-text" font-size="17">next</text>                                                                          | badge role              |
 
-  Scenario Outline: each README overview holds the declared typography: <overview>, <defect>
-    The README shows the two overviews above the architecture; the gate holds them
+  Scenario Outline: each README view holds the declared typography: <overview>, <defect>
+    The README shows the setup overview, the generated overview and the explanations; the gate holds them
     to the same scale, declared in the comment that opens each file, and each dashed
-    note to the next badge it carries.
+    note of the setup overview to the next badge it carries.
     Then the architecture diagram validator refuses the overview "<overview>" broken with '<fragment>', because "<reason>"
 
     Examples:
@@ -241,13 +242,16 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/setup-overview.svg    | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/setup-overview.svg    | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
       | docs/diagrams/setup-overview.svg    | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
-      | docs/diagrams/workflow-overview.svg | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
-      | docs/diagrams/workflow-overview.svg | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
-      | docs/diagrams/workflow-overview.svg | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
-      | docs/diagrams/workflow-overview.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/overview.svg          | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/overview.svg          | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
+      | docs/diagrams/overview.svg          | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
+      | docs/diagrams/overview.svg          | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-size="17">next</text></g> | does not say ready |
+      | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/explain/pr-to-main.svg | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-size="17">gap</text></g> | gap badge |
 
-  Scenario: renaming the workflow does not remove its Spec obligation
-    Then the architecture diagram validator refuses a renamed workflow without Spec write verification
+  Scenario: the explanation of one feature keeps its Spec write obligation
+    Then the architecture diagram validator refuses an explanation of a feature without its Spec write verification
 
   Scenario: the image of the architecture accepts only static illustrations
     Then the architecture diagram validator rejects each inserted fragment
@@ -263,7 +267,7 @@ Feature: the image of the profiles is produced from the profile files, the image
   Scenario: the image of the architecture holds each id once
     Then the architecture diagram validator rejects each inserted fragment
       | <g id="brick-gate"/>         |
-      | <g id="play-hooks"/>         |
+      | <g id="brick-plan-approval"/> |
       | <g id="brick-srt-per-role"/> |
 
   Rule: the tripwire on the image of the architecture stops the plain forms only

@@ -1,8 +1,12 @@
 {
-  "anchor": "ci-cd",
-  "slot": 3,
+  "anchor": "gate-deliver",
+  "slot": 4,
   "title": "The gate signs its result from main",
   "status": "gap",
   "text": "A reusable workflow called from main attests the result; a pull request that empties gate.yml is not merged.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
   "gap": ["C-12"]
 }

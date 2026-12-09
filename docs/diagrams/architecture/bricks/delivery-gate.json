@@ -1,8 +1,12 @@
 {
-  "anchor": "ci-cd",
+  "anchor": "gate-deliver",
   "slot": 7,
   "title": "The delivery gate",
   "status": "next",
   "text": "A required check that carries both reviewers' verdicts for the exact commit, Codex's once a verdict is bound to one.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
   "roadmap": ["The delivery gate"]
 }

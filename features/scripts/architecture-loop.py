@@ -1,9 +1,13 @@
-"""The static reading of the README's images: the architecture (generated, journal §204) and the two overviews.
+"""The static reading of the README's images: the views generated from docs/diagrams/architecture/ (journal §204,
+§205: the catalogue, the overview and the explanations) and the hand-drawn setup overview.
 
-The architecture is held equal to its generator by features/arch/architecture-diagram.feature; what is read here is
-what any of the three images may hold (elements, attributes, colours, references, ids), their typography, and, in the
-architecture, that each brick shows the mark its group declares. The geometry of the hand-drawn loop that this file
-checked before §204 is now computed by the generator from one file per brick.
+Each generated view is held equal to its generator by the scenarios of features/arch (architecture-diagram,
+overview-diagram, explanation-diagrams); what is read here is what any image may hold (elements, attributes, colours,
+references, ids), its typography, and, in a generated view, that each group with a mark shows that mark first.
+
+Usage: architecture-loop.py VIEW.svg [VIEW.svg ...] [--setup SETUP.svg] [--feature E1.svg]
+The role of a file comes from the flag that names it, never from its title: --setup adds the check of its dashed notes,
+--feature the obligation of the explanation of one feature to show that the host verifies each paged Spec write.
 """
 import re
 import sys
@@ -58,36 +62,48 @@ def read_static_diagram(path):
     return root
 
 
-# The caller supplies both README overviews in setup, workflow order, or only
-# the architecture. A title in the diagram cannot select a weaker check.
-assert len(sys.argv) in (2, 4), "expected architecture, optionally followed by setup and workflow"
-root = read_static_diagram(Path(sys.argv[1]))
-check_typography(root)
-for role, overview in zip(("setup", "workflow"), sys.argv[2:]):
-    drawing = read_static_diagram(Path(overview))
+MARKS = {"ready": "ready", "next": "next", "na": "n/a"}
+
+
+def check_marks(root, name):
+    """Each group with a mark shows, as its first badge, the mark it declares (a gap with its id)."""
+    groups = [group for group in root.iter(f"{{{ns['s']}}}g") if "data-status" in group.attrib]
+    assert groups, f"{name} holds no mark"
+    for group in groups:
+        status = group.attrib["data-status"]
+        assert status in ("ready", "next", "gap", "na"), (group.get("id"), status)
+        badges = [node.text for node in group.findall("s:text[@data-type-role='badge']", ns)]
+        assert badges, f"{group.get('id')}: mark without its badge"
+        if status == "gap":
+            assert re.fullmatch(r"gap [A-Z][A-Za-z0-9-]*( [A-Z][A-Za-z0-9-]*)*", badges[0]), f"{group.get('id')}: gap badge {badges[0]!r}"
+        else:
+            assert badges[0] == MARKS[status], f"{group.get('id')}: badge {badges[0]!r} does not say {status}"
+
+
+arguments = sys.argv[1:]
+roles = {"--setup": None, "--feature": None}
+views = []
+while arguments:
+    argument = arguments.pop(0)
+    if argument in roles:
+        assert arguments and roles[argument] is None, f"{argument} names one file"
+        roles[argument] = arguments.pop(0)
+    else:
+        views.append(argument)
+assert views, "expected at least one generated view"
+for view in views:
+    drawing = read_static_diagram(Path(view))
     check_typography(drawing)
-    if role == "workflow":
-        define = drawing.find("s:g[@aria-label='Define and plan']", ns)
-        assert define is not None, "workflow is missing Define and Plan"
-        assert "Verify paged Spec writes." in [node.text for node in define.findall("s:text", ns)], (
-            "workflow must show verification of Spec writes in Define and Plan"
-        )
+    check_marks(drawing, view)
+if roles["--feature"] is not None:
+    feature = read_static_diagram(Path(roles["--feature"]))
+    said = " ".join(group.get("aria-label", "") for group in feature.iter(f"{{{ns['s']}}}g"))
+    assert "verifies each paged Spec write" in said, "the feature explanation must show that the host verifies each paged Spec write"
+if roles["--setup"] is not None:
+    setup = read_static_diagram(Path(roles["--setup"]))
+    check_typography(setup)
     # A dashed blue note says what is still to prove: the group that holds it carries its own next badge.
-    for group in drawing.iter(f"{{{ns['s']}}}g"):
+    for group in setup.iter(f"{{{ns['s']}}}g"):
         if any("stroke-dasharray" in rect.attrib for rect in group.findall("s:rect", ns)):
             badges = [node.text for node in group.findall("s:text[@data-type-role='badge']", ns)]
-            assert "next" in badges, f"{overview}: dashed note without its next badge"
-
-# Each brick of the architecture shows, as its first badge, the mark its group declares (a gap with its id).
-MARKS = {"ready": "ready", "next": "next", "na": "n/a"}
-bricks = [group for group in root.iter(f"{{{ns['s']}}}g") if "data-status" in group.attrib]
-assert bricks, "the architecture holds no brick"
-for group in bricks:
-    status = group.attrib["data-status"]
-    assert status in ("ready", "next", "gap", "na"), (group.get("id"), status)
-    badges = [node.text for node in group.findall("s:text[@data-type-role='badge']", ns)]
-    assert badges, f"{group.get('id')}: brick without its badge"
-    if status == "gap":
-        assert re.fullmatch(r"gap [A-Z][A-Za-z0-9-]*( [A-Z][A-Za-z0-9-]*)*", badges[0]), f"{group.get('id')}: gap badge {badges[0]!r}"
-    else:
-        assert badges[0] == MARKS[status], f"{group.get('id')}: badge {badges[0]!r} does not say {status}"
+            assert "next" in badges, f"{roles['--setup']}: dashed note without its next badge"

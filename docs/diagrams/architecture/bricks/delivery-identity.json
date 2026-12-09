@@ -1,8 +1,12 @@
 {
-  "anchor": "ci-cd",
+  "anchor": "gate-deliver",
   "slot": 5,
   "title": "The delivery identity, from the target",
   "status": "gap",
   "text": "The target says which identity delivers, operator by default, and the pull request body says so.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
   "gap": ["C-11"]
 }

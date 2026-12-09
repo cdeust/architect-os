@@ -4,6 +4,10 @@
   "title": "Data",
   "status": "ready",
   "text": "The only holder of pg; typed operations whose reads and writes are checked against DATA_OPS.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
   "components": ["data"],
   "evidence": ["data/features/operations.feature", "data/features/data-store-contract.feature"]
 }

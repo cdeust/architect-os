@@ -1,16 +1,23 @@
 {
-  "anchor": "evals",
-  "slot": 0,
+  "anchor": "check-review",
+  "slot": 4,
   "title": "Prompt specimens, replayed for real",
   "status": "ready",
   "text": "Scout, build, review and fresh-input prompts are held by real replays, verified in CI with no secret; admission requires them.",
+  "practice": {
+    "name": "Evals",
+    "pages": "p. 34-35"
+  },
   "evidence": [
     "packages/sandbox/features/prompt-specimens.feature",
     "features/integration/specimen-provenance.feature"
   ],
   "beyond": {
     "slot": 5,
-    "playbook": "p. 35, l. 1092-1110: an eval workflow holding an API key on pull_request",
+    "playbook": {
+      "name": "Evals",
+      "pages": "p. 35"
+    },
     "ours": "replays committed with their evidence, verified in CI with no secret"
   }
 }

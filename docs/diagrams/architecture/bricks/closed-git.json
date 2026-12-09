@@ -4,6 +4,10 @@
   "title": "Closed git",
   "status": "ready",
   "text": "Sessions cannot write .git; one file gives every git of the host its options; nested repositories are refused.",
+  "practice": {
+    "name": "none",
+    "reason": "the host's git, ours"
+  },
   "paths": ["packages/sandbox/git-closed.json"],
   "evidence": [
     "packages/sandbox/features/git-closed.feature",
@@ -11,7 +15,10 @@
   ],
   "beyond": {
     "slot": 3,
-    "playbook": "p. 27, l. 819-823: hooks that protect paths",
+    "playbook": {
+      "name": "Subagents",
+      "pages": "p. 27"
+    },
     "ours": "a session cannot write .git, and no configuration of the machine changes a verdict"
   }
 }
