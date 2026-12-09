@@ -11,15 +11,15 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { providerFixture } from './hosted-download.js';
+import { CALLER, providerFixture } from './hosted-download.js';
 import { ROOT, Then } from './helpers.js';
 import type { ArchitectWorld } from '../support/world.js';
 
 type Row = { name: string };
 const lanesUpTo = (count: number) => JSON.stringify(Array.from({ length: count }, (_, i) => i + 1));
 const ofLane = (lane: number) => (name: string) =>
-  name === `gate-linux-lane-${lane} / mutation` ||
-  name === `gate-linux-lane-${lane} / replay` ||
+  name === `${CALLER}gate-linux-lane-${lane} / mutation` ||
+  name === `${CALLER}gate-linux-lane-${lane} / replay` ||
   new RegExp(`^gate-(mutation|replay)-linux-[0-9]+-${lane}$`).test(name);
 
 function runJudge(
@@ -89,7 +89,7 @@ Then(
         case 'a lane job under a name no plan gives':
           edit(provider.JOBS, (rows) => [
             ...rows,
-            { ...rows[5]!, id: 30000, name: 'gate-linux-lane-01 / mutation' },
+            { ...rows[5]!, id: 30000, name: CALLER + 'gate-linux-lane-01 / mutation' },
           ]);
           break;
         case 'a lane artifact under a name no plan gives':
@@ -183,7 +183,8 @@ Then(
         case 'complete pages':
           break;
         case 'an omitted outside-plan entry':
-          rows[100]!.name = key === 'jobs' ? 'gate-linux-lane-2 / mutation' : 'gate-mutation-linux-1-2';
+          rows[100]!.name =
+            key === 'jobs' ? CALLER + 'gate-linux-lane-2 / mutation' : 'gate-mutation-linux-1-2';
           pages.pop(); // The outside-plan entry occupied the missing last page.
           break;
         case 'a missing total':

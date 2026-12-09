@@ -65,7 +65,19 @@ interface Loaded {
 
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
 
-function workflow(text: string): Workflow {
+/**
+ * How each entry of the gate calls the file that holds its jobs (docs/infrastructure.md, "The receipt of the gate").
+ * First time of two (docs/design/journal/206.md): the file of the commit the run judges, so that the pull request
+ * that brings gate-run.yml can run it. The second time writes here, and in gate.yml, the file of the default branch,
+ * `cdeust/architect-os/.github/workflows/gate-run.yml@main`: the one reference of a workflow by a branch name, since a
+ * commit SHA there would name a file that no later merge could change.
+ */
+export const GATE_RUN_CALL = './.github/workflows/gate-run.yml';
+
+/** The workflows a job may call: the jobs of the gate, from its two entries, and the lane, from those jobs. */
+const CALLED = [GATE_RUN_CALL, './.github/workflows/gate-lane.yml'];
+
+export function workflow(text: string): Workflow {
   return WorkflowSchema.parse(parse(text));
 }
 
@@ -78,7 +90,8 @@ function assertPinned(text: string): void {
     if (uses !== undefined) assert.match(uses, PINNED, `action not pinned by a 40-hex SHA: ${uses}`);
   }
   for (const { uses } of Object.values(workflow(text).jobs)) {
-    if (uses !== undefined) assert.equal(uses, './.github/workflows/gate-lane.yml');
+    if (uses !== undefined)
+      assert.ok(CALLED.includes(uses), `a job calls a workflow outside the closed list: ${uses}`);
   }
 }
 
@@ -136,11 +149,13 @@ const DISPATCH = {
 /**
  * The step that follows the checkout in each job of the gate that has steps: a dispatched run judges main's head as it
  * is when the run starts, so it refuses unless that head is the commit the dispatch names. It reads the input through
- * its environment, and has no condition (a step of the plan job has none): it does nothing on another event.
+ * its environment, and has no condition (a step of the plan job has none): it does nothing on another event. The
+ * jobs are those of gate-run.yml, a called workflow, where `inputs` would be its own: it takes none, and reads the
+ * commit the dispatch names from the event of the run, which no caller writes.
  */
 export const DISPATCH_GUARD = {
   name: 'Refuse a dispatch for another commit',
-  env: { DISPATCHED_SHA: '${{ inputs.sha }}' },
+  env: { DISPATCHED_SHA: '${{ github.event.inputs.sha }}' },
   run:
     'case "$GITHUB_EVENT_NAME" in\n' +
     '  workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;\n' +
@@ -149,7 +164,8 @@ export const DISPATCH_GUARD = {
 
 function assertDispatchGuarded(doc: Workflow, file: string): void {
   for (const [id, job] of Object.entries(doc.jobs)) {
-    if (job.uses !== undefined) continue;
+    // The lanes are a called workflow, and the job that signs the receipt checks out nothing and judges nothing.
+    if (job.uses !== undefined || id === 'sign') continue;
     // Right after the provisioning of the runtime root, which follows the checkout (the rule of hosted admission).
     const at = job.steps.findIndex((step) => step.run === provision);
     assert.ok(at !== -1, `the job ${id} of ${file} does not provision its runtime root`);
@@ -210,7 +226,26 @@ function refusedFor(refusal: RegExp): (error: unknown) => boolean {
     error instanceof assert.AssertionError && refusal.test(error.message.split('\n')[0] ?? '');
 }
 
-function assertGate(text: string, file: string): void {
+/** The file that holds the jobs of the gate, which each entry calls (docs/infrastructure.md, "The receipt of the gate"). */
+export const GATE_RUN = 'gate-run.yml';
+
+/** What the call job of an entry holds: the rights of the gate, and those the called file gives its job `sign`. */
+const CALL_PERMISSIONS = { contents: 'read', actions: 'read', 'id-token': 'write', attestations: 'write' };
+
+/** The two required checks, and the output of gate-run.yml each repeats. */
+const VERDICTS: [string, string][] = [
+  ['gate-linux', 'linux'],
+  ['gate-macos', 'macos'],
+];
+
+/**
+ * An entry of the gate: its triggers, the rights of the gate, one job that calls gate-run.yml and gives it nothing (no
+ * input, no secret, no condition, no matrix), and one job per required check. A job of a called workflow reports as
+ * `<caller job> / <job>` while the ruleset of main requires gate-linux and gate-macos, so each entry keeps a job of
+ * each name. It always runs (a skipped required job counts as passed), reads the result the called file gives of its
+ * verdict job through its environment, and is green for `success` alone: an output never set is empty, and red.
+ */
+function assertGateEntry(text: string, file: string): void {
   const doc = workflow(text);
   assert.ok(typeof doc.on === 'object' && !Array.isArray(doc.on), 'on is a mapping');
   const triggers = GATE_ENTRIES[file];
@@ -222,11 +257,158 @@ function assertGate(text: string, file: string): void {
     `the permissions of ${file} are not contents: read and actions: read`,
   );
   assert.ok(!text.includes('secrets.'), `${file} must not use a secret`);
+  assert.ok(!text.includes('continue-on-error'), `${file} must not let a job or a step fail unseen`);
   assert.deepEqual(
     Object.keys(doc.jobs).sort(),
-    ['gate-linux', 'gate-linux-cucumber', 'gate-linux-lane', 'gate-linux-plan', 'gate-macos'],
-    `the jobs of ${file} are not the five jobs of the gate`,
+    ['gate', 'gate-linux', 'gate-macos'],
+    `the jobs of ${file} are not the call of the gate and its two verdicts`,
   );
+  const call = doc.jobs['gate'];
+  assert.equal(call?.uses, GATE_RUN_CALL, `the job gate of ${file} does not call ${GATE_RUN}`);
+  assert.equal(call?.name, 'gate', `the job gate of ${file} has another name`);
+  assert.ok(
+    call?.with === undefined && call?.secrets === undefined,
+    `the job gate of ${file} gives ${GATE_RUN} an input or a secret`,
+  );
+  assert.ok(
+    call?.if === undefined && call?.needs === undefined && call?.strategy === undefined,
+    `the job gate of ${file} is conditional, waits for another job or is a matrix`,
+  );
+  assert.deepEqual(
+    call?.permissions,
+    CALL_PERMISSIONS,
+    `the job gate of ${file} does not hold exactly the rights of the gate and of its receipt`,
+  );
+  for (const [id, output] of VERDICTS) {
+    const job = doc.jobs[id];
+    const repeats = `the job ${id} of ${file} does not repeat the ${output} verdict of the called gate`;
+    assert.equal(job?.name, id, `the job ${id} has another name`);
+    assert.equal(job?.needs, 'gate', `the job ${id} of ${file} does not wait for the called gate alone`);
+    assert.equal(job?.if, '${{ always() }}', `the job ${id} of ${file} does not always run`);
+    assert.equal(job?.permissions, undefined, `the job ${id} sets its own permissions`);
+    assert.equal(job?.secrets, undefined, `the job ${id} receives secrets`);
+    assert.equal(job?.strategy, undefined, `the job ${id} of ${file} is a matrix`);
+    assert.equal(job?.['runs-on'], 'ubuntu-24.04', `the job ${id} of ${file} does not run on ubuntu-24.04`);
+    assert.equal(job?.steps.length, 1, repeats);
+    const [step] = job?.steps ?? [];
+    assert.ok(step?.uses === undefined && step?.if === undefined && step?.with === undefined, repeats);
+    assert.deepEqual(step?.env, { VERDICT: '${{ needs.gate.outputs.' + output + ' }}' }, repeats);
+    assert.equal(step?.run, 'test "$VERDICT" = success', repeats);
+  }
+}
+
+/** The action that signs the receipt (github.com/actions/attest, v4.2.2), and what the job `sign` gives it. */
+const ATTEST = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6';
+const RECEIPT_FILE = '${{ runner.temp }}/gate-receipt.json';
+export const RECEIPT_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v1';
+
+/**
+ * The job `sign` of gate-run.yml: the only job with the identity token of the run. It needs the two verdict jobs and
+ * nothing else, runs unless the run is cancelled, and has two steps: one that writes the receipt from what GitHub
+ * records of the run (the results of the two verdict jobs and the head of the pull request, through its environment;
+ * the rest from the variables of the runner), one that attests that file. No checkout, no artifact, no file of the
+ * judged tree: a pull request decides nothing of what is signed but the results of the jobs this file runs.
+ */
+function assertSign(doc: Workflow, text: string): void {
+  const sign = doc.jobs['sign'];
+  assert.deepEqual(
+    sign?.needs,
+    ['gate-linux', 'gate-macos'],
+    'the job sign does not need the two verdict jobs',
+  );
+  assert.equal(
+    sign?.if,
+    '${{ !cancelled() }}',
+    'the job sign does not run for every run that is not cancelled',
+  );
+  assert.equal(sign?.['runs-on'], 'ubuntu-24.04', 'the job sign does not run on ubuntu-24.04');
+  assert.deepEqual(
+    sign?.permissions,
+    { 'id-token': 'write', attestations: 'write' },
+    'the job sign does not hold exactly the identity token of the run and the right to record an attestation',
+  );
+  assert.equal(
+    text.match(/\bid-token\b/g)?.length,
+    1,
+    'the identity token of the run is named outside the permissions of the job sign',
+  );
+  const steps = sign?.steps ?? [];
+  assert.deepEqual(
+    steps.map(({ name }) => name),
+    ['Write the receipt', 'Attest the receipt'],
+    'the job sign has other steps than the writing of the receipt and its attestation',
+  );
+  const [write, attest] = steps;
+  assert.ok(
+    write?.uses === undefined && write?.if === undefined && attest?.if === undefined,
+    'a step of the job sign is an action it does not name, or has a condition',
+  );
+  assert.deepEqual(
+    write?.env,
+    {
+      PULL_REQUEST_HEAD: '${{ github.event.pull_request.head.sha }}',
+      LINUX_RESULT: '${{ needs.gate-linux.result }}',
+      MACOS_RESULT: '${{ needs.gate-macos.result }}',
+    },
+    'the receipt is not written from the results of the two verdict jobs and the head of the pull request',
+  );
+  assert.ok(
+    (write?.run ?? '').startsWith('python3 - "$RUNNER_TEMP/gate-receipt.json" <<\'RECEIPT\'\n'),
+    'the receipt is not written by the script of the job sign',
+  );
+  assert.equal(attest?.uses, ATTEST, 'the receipt is not attested by the pinned action');
+  assert.equal(attest?.run, undefined, 'the attestation of the receipt runs a command');
+  assert.deepEqual(
+    attest?.with,
+    {
+      'subject-path': RECEIPT_FILE,
+      'predicate-type': RECEIPT_PREDICATE,
+      'predicate-path': RECEIPT_FILE,
+      'create-storage-record': false,
+    },
+    'the attestation is not that of the receipt, as subject and as predicate, under its type',
+  );
+}
+
+/** The jobs of gate-run.yml that judge: every job but `sign`. */
+const JUDGING = ['gate-linux', 'gate-linux-cucumber', 'gate-linux-lane', 'gate-linux-plan', 'gate-macos'];
+
+function assertGate(text: string, file: string): void {
+  if (file !== GATE_RUN) return assertGateEntry(text, file);
+  const doc = workflow(text);
+  // A called workflow, and nothing else: no input and no secret, so that nothing a caller writes reaches a job, and
+  // the result of each verdict job as GitHub records it, which the entries repeat.
+  assert.ok(typeof doc.on === 'object' && !Array.isArray(doc.on), 'on is a mapping');
+  assert.ok(
+    isDeepStrictEqual(Object.keys(doc.on), ['workflow_call']),
+    `${file} is triggered by workflow_call alone`,
+  );
+  const called = doc.on['workflow_call'] as Record<string, unknown> | null;
+  assert.ok(
+    called !== null && isDeepStrictEqual(Object.keys(called), ['outputs']),
+    `${file} takes an input or a secret from its caller`,
+  );
+  const outputs = called['outputs'] as Record<string, { value?: unknown }>;
+  assert.ok(
+    isDeepStrictEqual(
+      Object.fromEntries(Object.entries(outputs).map(([name, output]) => [name, output.value])),
+      Object.fromEntries(VERDICTS.map(([id, output]) => [output, '${{ jobs.' + id + '.result }}'])),
+    ),
+    `${file} does not give its caller the results of its two verdict jobs`,
+  );
+  assert.deepEqual(
+    doc.permissions,
+    { contents: 'read', actions: 'read' },
+    `the permissions of ${file} are not contents: read and actions: read`,
+  );
+  assert.ok(!text.includes('secrets.'), `${file} must not use a secret`);
+  assert.ok(!/\binputs\./.test(text.replace(/github\.event\.inputs\./g, '')), `${file} reads an input`);
+  assert.deepEqual(
+    Object.keys(doc.jobs).sort(),
+    [...JUDGING, 'sign'],
+    `the jobs of ${file} are not the five jobs of the gate and the job that signs its receipt`,
+  );
+  assertSign(doc, text);
   const judge = doc.jobs['gate-linux'];
   assert.deepEqual(
     judge?.needs,
@@ -352,7 +534,7 @@ function assertGate(text: string, file: string): void {
   );
   assertDispatchGuarded(doc, file);
   for (const [id, job] of Object.entries(doc.jobs)) {
-    assert.equal(job.permissions, undefined, `the job ${id} sets its own permissions`);
+    if (id !== 'sign') assert.equal(job.permissions, undefined, `the job ${id} sets its own permissions`);
     assert.equal(job.secrets, undefined, `the job ${id} receives secrets`);
     assert.equal(
       job.name,
@@ -364,7 +546,7 @@ function assertGate(text: string, file: string): void {
       `the job ${id} has another name`,
     );
   }
-  for (const step of Object.values(doc.jobs).flatMap((job) => job.steps)) {
+  for (const step of JUDGING.flatMap((id) => doc.jobs[id]?.steps ?? [])) {
     assert.ok(!('cache' in (step.with ?? {})), `${file} must not use a cache`);
     if (step.uses?.startsWith('actions/checkout@') === true) {
       assert.equal(step.with?.['fetch-depth'], 2, 'checkout with fetch-depth: 2');
@@ -547,9 +729,7 @@ Then('it satisfies the gate workflow rules', function () {
 Then('Gate jobs reject explicit secrets and permissions', function () {
   const original = text(this);
   const entry = file(this);
-  const verify = original.includes('workflow_call:')
-    ? assertGateLane
-    : (source: string) => assertGate(source, entry);
+  const verify = entry === 'gate-lane.yml' ? assertGateLane : (source: string) => assertGate(source, entry);
   for (const [setting, refusal] of [
     ['secrets: inherit', /^the job \S+ receives secrets$/],
     ['permissions: write-all', /^the job \S+ sets its own permissions$/],
@@ -832,6 +1012,8 @@ const GUARD_BREAKS: Record<string, (yaml: string) => string> = {
       '      - name: Refuse a dispatch for another commit\n',
       "      - name: Refuse a dispatch for another commit\n        if: github.event_name == 'push'\n",
     ),
+  'whose refusal of a dispatch reads another input': (yaml) =>
+    yaml.replace('${{ github.event.inputs.sha }}', () => '${{ github.event.inputs.ref }}'),
 };
 
 Then('a copy of the gate {} is rejected', function (kind: string) {
@@ -905,12 +1087,222 @@ Then('a gate workflow with broader permissions is rejected', function () {
   );
 });
 
+/** A validator for assert.throws: an assertion of the rule whose first line is exactly the refusal. */
+function refusedWith(refusal: string): (error: unknown) => boolean {
+  return (error) => {
+    assert.ok(error instanceof assert.AssertionError, String(error));
+    assert.equal(error.message.split('\n')[0], refusal);
+    return true;
+  };
+}
+
+/** Replaces the first occurrence of an exact text; the replacement is taken as it is. */
+const first =
+  (from: string, to: string) =>
+  (yaml: string): string =>
+    yaml.replace(from, () => to);
+const afterFirst = (line: string, added: string) => first(line, line + added);
+
+const CALL = `    uses: ${GATE_RUN_CALL}\n`;
+const ALWAYS = '    if: ${{ always() }}\n';
+const REPEAT = '        run: test "$VERDICT" = success\n';
+
+/** Each broken copy of an entry of the gate, as an edit of its text. */
+const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
+  'that calls another file': first(CALL, '    uses: ./.github/workflows/gate-lane.yml\n'),
+  'that calls the file of another repository': first(
+    CALL,
+    '    uses: someone/else/.github/workflows/gate-run.yml@main\n',
+  ),
+  'that gives the called file an input': afterFirst(CALL, '    with:\n      sha: abc\n'),
+  'that gives the called file its secrets': afterFirst(CALL, '    secrets: inherit\n'),
+  'whose call is conditional': afterFirst(CALL, "    if: github.event_name == 'pull_request'\n"),
+  'whose call is a matrix': afterFirst(CALL, '    strategy:\n      matrix:\n        n: [1, 2]\n'),
+  'whose call holds one more right': afterFirst(
+    '      attestations: write\n',
+    '      pull-requests: write\n',
+  ),
+  'whose call may not ask for the identity token': first('      id-token: write\n', ''),
+  'whose call takes another name': first('    name: gate\n', '    name: run\n'),
+  'with a job of its own beside the call': (yaml) =>
+    yaml + "\n  extra:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: 'true'\n",
+  'without the job of one required check': (yaml) => yaml.slice(0, yaml.indexOf('\n  gate-macos:\n') + 1),
+  'whose Linux verdict is skipped with the call': first(ALWAYS, ''),
+  'whose macOS verdict runs only when the call succeeds': (yaml) => {
+    const at = yaml.lastIndexOf(ALWAYS);
+    return (
+      yaml.slice(0, at) + "    if: ${{ needs.gate.result == 'success' }}\n" + yaml.slice(at + ALWAYS.length)
+    );
+  },
+  'whose Linux verdict does not wait for the call': first('    needs: gate\n', ''),
+  'whose Linux verdict reads the macOS result': first(
+    'VERDICT: ${{ needs.gate.outputs.linux }}',
+    'VERDICT: ${{ needs.gate.outputs.macos }}',
+  ),
+  'whose macOS verdict is written in the file': first(
+    'VERDICT: ${{ needs.gate.outputs.macos }}',
+    'VERDICT: success',
+  ),
+  'whose Linux verdict accepts every result but failure': first(
+    REPEAT,
+    '        run: test "$VERDICT" != failure\n',
+  ),
+  'whose Linux verdict has a second step': afterFirst(REPEAT, "      - run: 'true'\n"),
+  'whose Linux verdict may fail unseen': afterFirst(
+    '    timeout-minutes: 5\n',
+    '    continue-on-error: true\n',
+  ),
+  'that names a secret': first('VERDICT: ${{ needs.gate.outputs.linux }}', 'VERDICT: ${{ secrets.VERDICT }}'),
+};
+
+Then('a copy of the entry of the gate {} is rejected: {string}', function (kind: string, refusal: string) {
+  const breakIt = ENTRY_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken entry of the gate named "${kind}"`);
+  // The committed entry satisfies the rule: the copy is refused for what the edit changed.
+  assertGate(text(this), file(this));
+  const broken = breakIt(text(this));
+  assert.notEqual(broken, text(this));
+  workflow(broken);
+  assert.throws(() => assertGate(broken, file(this)), refusedWith(refusal));
+});
+
+Then(
+  'its job {string}, given the result {string} of the called gate, exits {string}',
+  function (id: string, result: string, outcome: string) {
+    const steps = workflow(text(this)).jobs[id]?.steps ?? [];
+    assert.equal(steps.length, 1);
+    const run = spawnSync('/bin/sh', ['-e', '-c', steps[0]?.run as string], {
+      env: { PATH: '/usr/bin:/bin', VERDICT: result },
+      encoding: 'utf8',
+    });
+    assert.equal(run.status === 0 ? 'green' : 'red', outcome, run.stderr);
+  },
+);
+
+const WRITE_STEP = '      - name: Write the receipt\n';
+
+/** Each broken copy of gate-run.yml, as an edit of its text. */
+const RUN_BREAKS: Record<string, (yaml: string) => string> = {
+  'that takes an input from its caller': afterFirst(
+    '  workflow_call:\n',
+    '    inputs:\n      sha:\n        type: string\n',
+  ),
+  'that takes a secret from its caller': afterFirst(
+    '  workflow_call:\n',
+    '    secrets:\n      token:\n        required: false\n',
+  ),
+  'that is also triggered by pull_request': first(
+    'on:\n  workflow_call:\n',
+    'on:\n  pull_request:\n  workflow_call:\n',
+  ),
+  'that gives its caller a result written in the file': first(
+    'value: ${{ jobs.gate-linux.result }}',
+    'value: success',
+  ),
+  'that gives its caller the result of another job': first(
+    'value: ${{ jobs.gate-macos.result }}',
+    'value: ${{ jobs.gate-linux-plan.result }}',
+  ),
+  'whose refusal of a dispatch reads an input': (yaml) =>
+    yaml.replaceAll('${{ github.event.inputs.sha }}', () => '${{ inputs.sha }}'),
+  'without the job that signs the receipt': (yaml) => yaml.slice(0, yaml.indexOf('\n  sign:\n') + 1),
+  'where a job that judges may ask for the identity token': afterFirst(
+    '    name: gate-linux-plan\n',
+    '    permissions:\n      contents: read\n      id-token: write\n',
+  ),
+  'where every job may ask for the identity token': afterFirst('  actions: read\n', '  id-token: write\n'),
+  'whose signing job holds one more right': afterFirst(
+    '      attestations: write\n',
+    '      contents: write\n',
+  ),
+  'whose signing job needs one verdict job only': first(
+    '    needs: [gate-linux, gate-macos]\n',
+    '    needs: [gate-linux]\n',
+  ),
+  'whose signing job runs only when the verdicts are green': first(
+    '    if: ${{ !cancelled() }}\n',
+    '    if: ${{ success() }}\n',
+  ),
+  'whose signing job checks out the judged tree': first(
+    WRITE_STEP,
+    '      - name: Checkout\n        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n' +
+      '        with:\n          persist-credentials: false\n' +
+      WRITE_STEP,
+  ),
+  'whose signing job downloads an artifact': first(
+    WRITE_STEP,
+    '      - name: Reports\n        uses: actions/download-artifact@' + 'a'.repeat(40) + '\n' + WRITE_STEP,
+  ),
+  'whose receipt is written from a result written in the file': first(
+    'LINUX_RESULT: ${{ needs.gate-linux.result }}',
+    'LINUX_RESULT: success',
+  ),
+  'whose receipt reads the result of the plan job': first(
+    'MACOS_RESULT: ${{ needs.gate-macos.result }}',
+    'MACOS_RESULT: ${{ needs.gate-linux-plan.result }}',
+  ),
+  'whose receipt is written by a file of the judged tree': first(
+    'python3 - "$RUNNER_TEMP/gate-receipt.json"',
+    'python3 tools/receipt.py "$RUNNER_TEMP/gate-receipt.json"',
+  ),
+  'whose receipt is attested by an action named by a tag': first(ATTEST, 'actions/attest@v4'),
+  'whose attestation has another subject': first(
+    'subject-path: ${{ runner.temp }}/gate-receipt.json',
+    'subject-path: ${{ runner.temp }}/other.json',
+  ),
+  'whose attestation has another type': first('gate-receipt/v1', 'gate-receipt/v2'),
+  'whose attestation is conditional': afterFirst(
+    '      - name: Attest the receipt\n',
+    "        if: github.event_name == 'push'\n",
+  ),
+};
+
+Then('a copy of the jobs of the gate {} is rejected: {string}', function (kind: string, refusal: string) {
+  const breakIt = RUN_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken copy of the jobs of the gate named "${kind}"`);
+  assertGate(text(this), file(this));
+  const broken = breakIt(text(this));
+  assert.notEqual(broken, text(this));
+  workflow(broken);
+  assert.throws(() => assertGate(broken, file(this)), refusedWith(refusal));
+});
+
+Then('a copy of the workflow whose job calls {string} is rejected', function (called: string) {
+  assertPinned(text(this));
+  const broken = text(this).replace(/^( {4}uses: ).+$/m, (_line, key: string) => key + called);
+  assert.notEqual(broken, text(this));
+  assert.throws(() => assertPinned(broken), /a job calls a workflow outside the closed list/);
+});
+
 const provision = 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"';
+
+/**
+ * The jobs that check out nothing, a closed list: the two jobs of each entry of the gate that repeat a verdict, and the
+ * job that signs the receipt. Without a tree there is no project command to admit: such a job holds no checkout and
+ * no npm, npx or node command.
+ */
+const TREELESS: Record<string, string[]> = {
+  'gate.yml': ['gate-linux', 'gate-macos'],
+  'gate-push.yml': ['gate-linux', 'gate-macos'],
+  'gate-run.yml': ['sign'],
+};
+const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 
 function assertHostedAdmission(source: string, file: string): void {
   for (const [id, job] of Object.entries(workflow(source).jobs)) {
     if (job.uses) continue; // The called workflow has its own runner and provisioning check.
     const list = job.steps;
+    if (TREELESS[file]?.includes(id) === true) {
+      assert.ok(
+        list.every((step) => step.uses?.startsWith('actions/checkout@') !== true),
+        id + ': a job without a tree checks one out',
+      );
+      assert.ok(
+        list.every((step) => !PACKAGE_COMMAND.test(step.run ?? '')),
+        id + ': a job without a tree runs a package command',
+      );
+      continue;
+    }
     const checkout = list.findIndex((step) => step.uses?.startsWith('actions/checkout@'));
     const setup = list.findIndex((step) => step.uses?.startsWith('actions/setup-node@'));
     assert.ok(checkout >= 0 && setup > checkout + 1, id);
@@ -920,7 +1312,7 @@ function assertHostedAdmission(source: string, file: string): void {
       list.every((step) => !step.uses?.startsWith('actions/cache@') && !('cache' in (step.with ?? {}))),
     );
     if (file !== 'bench-sandbox.yml') assert.equal(list[setup]?.with?.['package-manager-cache'], false, id);
-    const isGate = ['gate.yml', 'gate-push.yml', 'gate-lane.yml', 'mutation-full.yml'].includes(file);
+    const isGate = ['gate-run.yml', 'gate-lane.yml', 'mutation-full.yml'].includes(file);
     const capture = './aos -- node tools/runtime/gate-job.mjs capture';
     const entry = isGate
       ? 'sh tools/runtime/gate-job.sh -- '
@@ -938,7 +1330,7 @@ function assertHostedAdmission(source: string, file: string): void {
       }
     }
     const commands = list.flatMap(({ run }) => (run ? [run.trimEnd()] : []));
-    const packages = commands.filter((cmd) => /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m.test(cmd));
+    const packages = commands.filter((cmd) => PACKAGE_COMMAND.test(cmd));
     assert.ok(packages.length > 0, id);
     for (const cmd of packages) {
       assert.ok(list.findIndex((step) => step.run?.trimEnd() === cmd) > setup, cmd);
@@ -1307,7 +1699,7 @@ Then('a disabled package installer with trailing whitespace is rejected', functi
 
 Then('the Linux package jobs use their shared host installer', function () {
   for (const [file, jobs] of Object.entries({
-    'gate.yml': ['gate-linux-cucumber'],
+    'gate-run.yml': ['gate-linux-cucumber'],
     'gate-lane.yml': ['mutation', 'replay'],
     'mutation-full.yml': ['mutation-full'],
     'bench-sandbox.yml': ['bench'],

@@ -40,6 +40,9 @@ const COMMITTED = `${REPOSITORY}tools/deliver/deliver.json`;
 const LOG = 'state/deliveries.jsonl';
 /** Where a launcher commits its target description. */
 const TARGET = 'tools/deliver/targets/architect-os.json';
+/** The two jobs the committed target requires: the verdict jobs of gate-run.yml, under the job that calls it. */
+const LINUX = 'gate / gate-linux';
+const MACOS = 'gate / gate-macos';
 
 interface Command {
   git: GitFixture;
@@ -172,16 +175,21 @@ function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: 
   command.gh.hasRun(git.hashOf('h1'), {
     id: 42,
     completed: true,
+    // A run of the push entry as GitHub lists it: the jobs of gate-run.yml under the job that calls it, the job
+    // that signs the receipt, and the two jobs of the entry that repeat a verdict, which the delivery does not read.
     jobs: [
+      LINUX,
+      MACOS,
+      'gate / gate-linux-cucumber-1',
+      'gate / gate-linux-cucumber-2',
+      'gate / gate-linux-plan',
+      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
+        'gate / gate-linux-lane-' + lane + ' / mutation',
+        'gate / gate-linux-lane-' + lane + ' / replay',
+      ]),
+      'gate / sign',
       'gate-linux',
       'gate-macos',
-      'gate-linux-cucumber-1',
-      'gate-linux-cucumber-2',
-      'gate-linux-plan',
-      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
-        'gate-linux-lane-' + lane + ' / mutation',
-        'gate-linux-lane-' + lane + ' / replay',
-      ]),
     ].map((name) => ({ name, conclusion: 'success', hadRunner: true, failedStep: false })),
   });
   assert.ok(committed.requires.ci.workflow);
@@ -965,9 +973,9 @@ Then('the pre-push hook of the delivery command has run', function () {
 Given('the delivery command has its required producer only in the preceding attempt', function () {
   const { git, gh } = commandOf(this);
   changeTarget(commandOf(this), 'requires.ci.dependencies', {
-    'gate-linux': { producers: ['producer'], admissionStep: 'Require all producers' },
+    [LINUX]: { producers: ['producer'], admissionStep: 'Require all producers' },
   });
-  const jobs = ['gate-linux', 'gate-macos'].map((name) => ({
+  const jobs = [LINUX, MACOS].map((name) => ({
     name,
     conclusion: 'success' as const,
     hadRunner: true,
@@ -990,14 +998,14 @@ Given(
   function (groups: string, pair: string, outcome: string) {
     const { git, gh } = commandOf(this);
     const planned = {
-      'gate-linux': {
+      [LINUX]: {
         producers: ['plan'],
         plannedProducers: { prefix: 'lane-', suffixes: ['-mutation', '-replay'] },
         admissionStep: 'Require all producers',
       },
     };
-    const fixed = { 'gate-macos': { producers: ['mac-preflight'], admissionStep: 'Check macOS' } };
-    const names = ['gate-linux', 'gate-macos', 'plan', 'lane-1-replay'];
+    const fixed = { [MACOS]: { producers: ['mac-preflight'], admissionStep: 'Check macOS' } };
+    const names = [LINUX, MACOS, 'plan', 'lane-1-replay'];
     const configurations = {
       'planned-only': planned,
       'fixed-first': { ...fixed, ...planned },
@@ -1005,7 +1013,7 @@ Given(
     };
     assert.ok(Object.hasOwn(configurations, groups), groups);
     const dependencies = configurations[groups as keyof typeof configurations];
-    if (Object.hasOwn(dependencies, 'gate-macos')) names.push('mac-preflight');
+    if (Object.hasOwn(dependencies, MACOS)) names.push('mac-preflight');
     changeTarget(commandOf(this), 'requires.ci.dependencies', dependencies);
     if (pair === 'complete') names.push('lane-1-mutation');
     const jobs = names.map((name) => ({
