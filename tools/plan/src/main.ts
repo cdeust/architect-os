@@ -9,6 +9,7 @@ import {
   verifiedPlanApproval,
   recordPlanApproval,
   renderPlanSummary,
+  type PlanRefusal,
 } from './application/summary.js';
 import { approvedReviewedPlan } from './application/admit.js';
 import {
@@ -32,6 +33,11 @@ interface PlanProcess {
   readonly stderr: { write(text: string): unknown };
   readonly readLine?: () => string | null | Promise<string | null>;
 }
+
+const PLAN_REFUSAL: Record<PlanRefusal, string> = {
+  not_approved: 'PLAN_NOT_APPROVED',
+  document_changed: 'PLAN_DOCUMENT_CHANGED',
+};
 
 function readText(path: string): string {
   // Preserve BOMs and refuse ill-formed UTF-8 so the SHA-256 covers the actual source bytes.
@@ -119,8 +125,7 @@ export async function runPlan(proc: PlanProcess, readForm: () => PlanForm = load
   } catch {
     return refuse('PLAN_NOT_APPROVED');
   }
-  if ('refused' in verdict)
-    return refuse(verdict.refused === 'document_changed' ? 'PLAN_DOCUMENT_CHANGED' : 'PLAN_NOT_APPROVED');
+  if ('refused' in verdict) return refuse(PLAN_REFUSAL[verdict.refused]);
   // A reviewed Plan is materialized like any other: the folder starts nothing until `npm run admit` has verified its
   // specimens and issued the receipt Step requires (journal, §125).
   try {

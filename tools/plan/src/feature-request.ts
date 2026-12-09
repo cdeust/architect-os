@@ -68,7 +68,8 @@ export function runFeatureRequest(
   try {
     parsed = JSON.parse(descriptor);
   } catch {
-    return fail('FEATURE_REQUEST_INVALID');
+    // Not JSON: `parsed` stays undefined, which names no intent, and the reading of `input` below refuses it as
+    // FEATURE_REQUEST_INVALID, as it refuses `null` or any descriptor without an object `input`.
   }
   let described: { feature_description: string } | undefined;
   if (parsed?.intent !== undefined) {

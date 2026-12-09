@@ -148,8 +148,10 @@ function handleRequest(flags, booleans) {
   const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
 
   const authority = { account, billing: 'subscription', quota };
+  // The descriptor is sent as JSON: a key whose value is undefined (`intent` without --intent, `request_size` without
+  // --request-size) is left out of it by JSON.stringify.
   const descriptor = {
-    ...(intent === undefined ? {} : { intent }),
+    intent,
     input: {
       bundle_sha256: bundleSha256,
       ...(intent === undefined ? { feature_description: feature } : {}),

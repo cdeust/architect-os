@@ -2,10 +2,15 @@
 // approbation, et les deux revues indépendantes d'un Plan revu. Le reste (dossier, arbre, lanceur, spécimens) est
 // vérifié par l'émetteur de `@architect-os/sandbox`.
 import type { PlanApprovalReceipt, PlanForm } from '@architect-os/contracts';
-import { missingPlanSection, verifiedPlanApproval } from './summary.js';
+import { missingPlanSection, verifiedPlanApproval, type PlanRefusal } from './summary.js';
 import type { preparePlan } from './prepare.js';
 
 type Draft = ReturnType<typeof preparePlan>;
+
+const ADMIT_REFUSAL: Record<PlanRefusal, string> = {
+  not_approved: 'ADMIT_NOT_APPROVED',
+  document_changed: 'ADMIT_PLAN_DOCUMENT_CHANGED',
+};
 
 /** Le Plan approuvé, dans la forme que l'émetteur atteste. */
 export interface AdmissionPlan {
@@ -47,10 +52,8 @@ export function approvedReviewedPlan(
   } catch {
     // Absente, pas du JSON, ou pas une décision d'approbation.
   }
-  if (!verdict || 'refused' in verdict)
-    throw new Error(
-      verdict?.refused === 'document_changed' ? 'ADMIT_PLAN_DOCUMENT_CHANGED' : 'ADMIT_NOT_APPROVED',
-    );
+  if (!verdict) throw new Error('ADMIT_NOT_APPROVED');
+  if ('refused' in verdict) throw new Error(ADMIT_REFUSAL[verdict.refused]);
   const approval = verdict.approved;
   const define = manifest.source_sha256.define;
   return {

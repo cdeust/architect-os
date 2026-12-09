@@ -148,6 +148,9 @@ export function recordPlanApproval(prepared: PreparedPlan, displayed: string) {
   } as const;
 }
 
+/** Why a decision is refused; each caller names each reason by its own code. */
+export type PlanRefusal = 'not_approved' | 'document_changed';
+
 /**
  * The decision, when it approves this execution manifest and, for a version 2 decision, the document rendered now.
  * `document_changed`: the manifest is the one approved, the document is not. The sources of the Plan are bound by the
@@ -158,7 +161,7 @@ export function verifiedPlanApproval(
   prepared: PreparedPlan,
   raw: unknown,
   form: PlanForm,
-): { readonly approved: PlanApprovalReceipt } | { readonly refused: 'not_approved' | 'document_changed' } {
+): { readonly approved: PlanApprovalReceipt } | { readonly refused: PlanRefusal } {
   const decision = planApprovalReceiptSchema().parse(raw);
   if (decision.approval_sha256 !== prepared.approval_sha256) return { refused: 'not_approved' };
   if (decision.version === 2 && decision.document_sha256 !== sha256(renderPlanSummary(prepared, form)))
