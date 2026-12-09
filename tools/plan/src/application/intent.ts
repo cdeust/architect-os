@@ -136,7 +136,7 @@ export function canonicalIntent(form: IntentForm, intent: Intent): string {
  */
 export function renderIntentTemplate(form: IntentForm): string {
   const lines = [
-    '<!-- Architect OS intent. Written whole from tools/plan/intent-form.json by `npm run intent:template`: change the form, never this copy. Replace each comment with your text. The host removes comments, reads a line that starts with "## " as a part (except inside a fenced code block, kept as written), and refuses a missing required part by its title. -->',
+    '<!-- Architect OS intent. Written whole from tools/plan/intent-form.json; replace each comment with your text; the reading rules are in docs/design/journal/191.md -->',
     '',
     `# ${form.heading}: <!-- ${form.title_prompt} -->`,
     '',
