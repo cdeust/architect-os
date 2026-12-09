@@ -10,7 +10,7 @@ LAUNCHER='<absolute path to the trusted launcher checkout>'
 ./aos -- npm run gate           # the CI gate (docs/design/platform-v3-srt.md §7): plan, cucumber, Stryker on the perimeter, verdict
 ./aos -- npm run gate -- --job macos   # features/sandbox only
 ./aos -- npm run check          # = npm test. Must be green before every PR.
-./aos -- npm run test:files -- <feature>[:line]...  # exactly the named .feature files (or one scenario by line) under the `files` profile of cucumber.mjs, never the suite and no Gate report; refuses zero paths and anything that is not an existing .feature (exit 2). `cucumber-js <file>` runs the whole suite (paths of the command line add to those of the default profile): use this instead
+./aos -- npm run test:files -- <feature>[:line]...  # exactly the named scenarios under the `files` profile of cucumber.mjs, never the suite and no Gate report: each path is literal (never a glob), a `:line` selects the scenario or example row on that line (a Scenario Outline header: all its rows), selectors combine by union, and the run must equal that plan; refuses zero paths, anything that is not an existing .feature, and any selector that selects no scenario (exit 2). `cucumber-js <file>` runs the whole suite (paths of the command line add to those of the default profile): use this instead
 ./aos -- npm run typecheck      # tsc -b, strict (also a scenario)
 ./aos -- npm run format:check   # prettier --check (npm run format to fix; also a scenario)
 ./aos -- npm run arch           # dependency-cruiser: layers, boundaries, cycles (also a scenario)

@@ -3,7 +3,11 @@ Feature: The command that runs exactly the named features
   the paths of the command line to those of the profile; `./aos` also drops ad-hoc environment variables, so a
   filter by variable falls back to the whole suite. `npm run test:files -- <feature path or path:line>...`
   (scripts/test-files.mjs, profile `files` of cucumber.mjs) is the one command that runs the named features and
-  nothing else. It never replaces `npm test` or the gate: it writes no Gate report.
+  nothing else. It never hands an argument to Cucumber as typed: each selector is a literal path, resolved by the
+  script to its own scenarios before anything runs (a whole file, or the line of a scenario or of an example row, the
+  header of a Scenario Outline selecting all its rows); a selector that selects nothing is refused; selectors combine
+  by union; Cucumber keeps exactly the planned scenarios, and the run must be the plan. It never replaces `npm test` or
+  the gate: it writes no Gate report.
 
   Scenario: the files profile has no path, no filter and no Gate report
     Given the committed cucumber configuration
@@ -34,7 +38,7 @@ Feature: The command that runs exactly the named features
       | features/descriptive/no-such-file.feature        | does not exist            |
       | features/descriptive/ruleset-main.feature:0      | is not a .feature path    |
       | ../outside.feature                               | is outside the repository |
-      | features/descriptive/ruleset-main.feature:9999   | hold no scenario to run   |
+      | features/descriptive/ruleset-main.feature:9999   | selects no scenario       |
 
   Scenario: one named feature runs only its scenarios
     When test:files is started with "features/descriptive/ruleset-main.feature"
@@ -43,3 +47,31 @@ Feature: The command that runs exactly the named features
   Scenario: a named line runs one scenario
     When test:files is started with "features/descriptive/ruleset-main.feature:8"
     Then it passes and ran exactly 1 scenarios
+
+  Scenario Outline: a selector selects its own scenarios, literally, and selectors combine by union
+    When test:files is started in a fixture repository with "<arguments>"
+    Then it exits 0 and ran exactly "<ran>"
+
+    Examples:
+      | arguments                                                | ran                                    |
+      | features/x[1].feature                                    | bracket-first,bracket-second           |
+      | features/x[1].feature:5                                  | bracket-second                         |
+      | features/multi.feature features/multi.feature:5          | first,second,outline-a,outline-b       |
+      | features/multi.feature:5 features/multi.feature          | first,second,outline-a,outline-b       |
+      | features/multi.feature:5 features/multi.feature:5        | second                                 |
+      | features/multi.feature:8                                 | outline-a,outline-b                    |
+      | features/multi.feature:13                                | outline-a                              |
+      | features/multi.feature:8 features/multi.feature:14       | outline-a,outline-b                    |
+      | features/@at.feature                                     | at                                     |
+
+  Scenario Outline: a selector that selects nothing, or that Cucumber cannot read literally, is refused before any run
+    When test:files is started in a fixture repository with "<arguments>"
+    Then it exits 2, ran nothing and says <refusal>
+
+    Examples:
+      | arguments                                           | refusal                                          |
+      | features/multi.feature:2 features/multi.feature:99  | "features/multi.feature:99" selects no scenario  |
+      | features/multi.feature:2 features/x1.feature:99     | "features/x1.feature:99" selects no scenario     |
+      | features/multi.feature:11                           | "features/multi.feature:11" selects no scenario  |
+      | features/empty.feature                              | "features/empty.feature" holds no scenario       |
+      | features/x{1,2}.feature                             | missing features/x{1,2}.feature                  |

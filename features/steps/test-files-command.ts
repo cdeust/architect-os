@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfiguration, loadSources } from '@cucumber/cucumber/api';
@@ -126,4 +136,107 @@ Then('it passes and ran exactly {int} scenarios', function (count: number) {
   const run = stored<Run>(this, 'filesRun');
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.equal(ran(run), count);
+});
+
+/**
+ * A repository of its own for the script: the committed scripts/test-files.mjs copied under its scripts/ (its root is
+ * the parent of its own directory), a stub of the manifest backstop, the node_modules of this checkout, a `files`
+ * profile whose one step records the name each scenario gives it, and features whose names Cucumber would read as a
+ * glob. Fixture features live only under this temporary root, never in the suite.
+ */
+const FIXTURE_FEATURES: Record<string, string> = {
+  'x[1].feature': [
+    'Feature: bracket',
+    '  Scenario: bracket first',
+    '    Given the fixture ran "bracket-first"',
+    '',
+    '  Scenario: bracket second',
+    '    Given the fixture ran "bracket-second"',
+  ].join('\n'),
+  'x1.feature': ['Feature: plain', '  Scenario: other', '    Given the fixture ran "other-x1"'].join('\n'),
+  'multi.feature': [
+    'Feature: multi',
+    '  Scenario: first',
+    '    Given the fixture ran "first"',
+    '',
+    '  Scenario: second',
+    '    Given the fixture ran "second"',
+    '',
+    '  Scenario Outline: outline',
+    '    Given the fixture ran "<name>"',
+    '',
+    '    Examples:',
+    '      | name      |',
+    '      | outline-a |',
+    '      | outline-b |',
+  ].join('\n'),
+  'empty.feature': 'Feature: empty\n',
+  '@at.feature': ['Feature: at', '  Scenario: at', '    Given the fixture ran "at"'].join('\n'),
+  'x{1,2}.feature': ['Feature: braces', '  Scenario: braces', '    Given the fixture ran "braces"'].join(
+    '\n',
+  ),
+};
+
+function startInFixture(args: string[]): Run & { ran: string[] } {
+  const root = mkdtempSync(join(tmpdir(), 'aos-test-files-'));
+  try {
+    mkdirSync(join(root, 'scripts'));
+    for (const name of ['test-files.mjs', 'test-files-plugin.mjs']) {
+      copyFileSync(join(ROOT, 'scripts', name), join(root, 'scripts', name));
+    }
+    writeFileSync(join(root, 'scripts', 'require-run.mjs'), '');
+    symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
+    writeFileSync(
+      join(root, 'cucumber.mjs'),
+      "export default {};\nexport const files = { import: ['steps/*.mjs'], retry: 0, strict: true, format: ['progress'] };\n",
+    );
+    mkdirSync(join(root, 'steps'));
+    writeFileSync(
+      join(root, 'steps', 'ran.mjs'),
+      [
+        "import { Given } from '@cucumber/cucumber';",
+        "import { appendFileSync } from 'node:fs';",
+        "Given('the fixture ran {string}', (name) => appendFileSync(new URL('../ran.log', import.meta.url), name + '\\n'));",
+      ].join('\n'),
+    );
+    mkdirSync(join(root, 'features'));
+    for (const [name, text] of Object.entries(FIXTURE_FEATURES))
+      writeFileSync(join(root, 'features', name), text);
+    const run = spawnSync(process.execPath, ['scripts/test-files.mjs', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
+    const log = join(root, 'ran.log');
+    const ran = existsSync(log)
+      ? readFileSync(log, 'utf8')
+          .split('\n')
+          .filter((line) => line !== '')
+      : [];
+    return { status: run.status, stdout: run.stdout, stderr: run.stderr, ran };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+When('test:files is started in a fixture repository with {string}', function (argumentsText: string) {
+  this.state['fixtureRun'] = startInFixture(argumentsText.split(' '));
+});
+
+Then('it exits 0 and ran exactly {string}', function (expected: string) {
+  const run = stored<Run & { ran: string[] }>(this, 'fixtureRun');
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.deepEqual(
+    [...run.ran].sort(),
+    expected.split(',').sort(),
+    'each planned scenario ran once, and nothing else',
+  );
+});
+
+Then('it exits 2, ran nothing and says {}', function (refusal: string) {
+  const run = stored<Run & { ran: string[] }>(this, 'fixtureRun');
+  assert.equal(run.status, 2, run.stdout + run.stderr);
+  assert.ok(run.stderr.includes(refusal), run.stderr);
+  assert.deepEqual(run.ran, []);
+  assert.equal(run.stdout, '', 'Cucumber did not start');
 });

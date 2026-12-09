@@ -1,30 +1,131 @@
-// `npm run test:files -- <feature path or path:line>...`: runs exactly the named features, never the suite.
+// `npm run test:files -- <feature path or path:line>...`: runs exactly the named scenarios, never the suite.
 // The default profile of cucumber.mjs has paths and Cucumber adds the paths of the command line to those of the
 // profile (see the comment above the `replay` profile in cucumber.mjs), so `cucumber-js <file>` runs everything.
-// The `files` profile has none; this script refuses every argument that is not an existing .feature file, with an
-// optional :line, and refuses zero arguments, so no input can fall back to the whole suite. It writes no Gate report.
+//
+// No argument is handed to Cucumber as it was typed: Cucumber reads a path as a glob (`features/x[1].feature` selects
+// `features/x1.feature`), a basename that starts with `@` as a rerun list, and merges a whole file named with a line of
+// the same file into that line, without a word for a line that selects nothing. The script therefore builds a closed
+// plan first: each selector is a literal path, read and parsed here with the @cucumber/gherkin that Cucumber pins, and
+// resolved to its own pickles (a whole file: all of them; a line: the pickles whose scenario line or example-row line
+// it is, so the header line of a Scenario Outline selects all its rows). A selector that resolves to nothing is
+// refused by name, before Cucumber starts. The selectors combine by union: a scenario named twice runs once, and a
+// whole file named with one of its lines runs the whole file. Cucumber is then given the files as escaped globs and no
+// line, and its plugin (scripts/test-files-plugin.mjs) keeps exactly the planned pickles, by URI and line; before the run, `loadSources` must
+// resolve those globs to the named files and hold every planned pickle; after it, the executed pickles must be the
+// planned ones. The `files` profile has no paths; zero arguments is refused, so no input can fall back to the suite.
+// It writes no Gate report.
 import './require-run.mjs';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateMessages } from '@cucumber/gherkin';
+import { IdGenerator, SourceMediaType } from '@cucumber/messages';
 import { loadConfiguration, loadSources, runCucumber } from '@cucumber/cucumber/api';
+import { escape } from 'glob';
+import { describe, difference, keyOf } from './test-files-plugin.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-/** The refusal of an argument, or null; the scope handed to Cucumber is the argument itself. */
-export function refusal(argument, root) {
+/** A selector `{ uri, line }` (line null for a whole file), or `{ reason }` for an argument that is refused. */
+export function selectorOf(argument, root) {
   const match = /^(.+?\.feature)(?::([1-9][0-9]*))?$/.exec(argument);
-  if (match === null) return 'is not a .feature path, with an optional :line';
+  if (match === null) return { reason: 'is not a .feature path, with an optional :line' };
   const path = resolve(root, match[1]);
-  const inside = relative(root, path);
-  if (inside.startsWith('..') || isAbsolute(inside)) return 'is outside the repository';
+  const uri = relative(root, path);
+  if (uri.startsWith('..') || isAbsolute(uri)) return { reason: 'is outside the repository' };
   let stat;
   try {
     stat = statSync(path);
   } catch {
-    return 'does not exist';
+    return { reason: 'does not exist' };
   }
-  return stat.isFile() ? null : 'is not a file';
+  if (!stat.isFile()) return { reason: 'is not a file' };
+  return { uri, line: match[2] === undefined ? null : Number(match[2]) };
+}
+
+/** The refusal of an argument, or null. */
+export function refusal(argument, root) {
+  return selectorOf(argument, root).reason ?? null;
+}
+
+/**
+ * The path Cucumber reads as this absolute file alone (lib/paths/paths.js of @cucumber/cucumber 12.9.0): a glob, read
+ * with `windowsPathsNoEscape`, so its magic characters are wrapped in a class by glob's own `escape`; and a basename
+ * that starts with `@` is a rerun list, so that `@` is wrapped too. Braces are expanded before any class is read and
+ * cannot be written literally: the check of `loadSources` in `main` refuses such a file by name.
+ */
+export function literalPath(path) {
+  const escaped = escape(path, { windowsPathsNoEscape: true, magicalBraces: true });
+  const slash = escaped.lastIndexOf('/');
+  return escaped[slash + 1] === '@'
+    ? `${escaped.slice(0, slash + 1)}[@]${escaped.slice(slash + 2)}`
+    : escaped;
+}
+
+/**
+ * The pickles of one feature text, each with its key and the lines that select it, as Cucumber's line filter reads
+ * them (lib/pickle_filter.js and lib/formatter/helpers/gherkin_document_parser.js of @cucumber/cucumber 12.9.0): the
+ * line of its scenario and, for a row of a Scenario Outline, the line of that row. `{ error }` when the text does not
+ * parse.
+ */
+export function picklesOf(text, uri, defaultDialect) {
+  const envelopes = generateMessages(text, uri, SourceMediaType.TEXT_X_CUCUMBER_GHERKIN_PLAIN, {
+    defaultDialect,
+    includeGherkinDocument: true,
+    includePickles: true,
+    includeSource: false,
+    newId: IdGenerator.incrementing(),
+  });
+  const failed = envelopes.find((envelope) => envelope.parseError !== undefined);
+  if (failed !== undefined) return { error: failed.parseError.message };
+  const lines = new Map();
+  const scenarios = (children) =>
+    children.flatMap((child) =>
+      child.rule !== undefined
+        ? scenarios(child.rule.children)
+        : child.scenario !== undefined
+          ? [child.scenario]
+          : [],
+    );
+  const feature = envelopes.find((envelope) => envelope.gherkinDocument !== undefined)?.gherkinDocument
+    .feature;
+  for (const scenario of scenarios(feature?.children ?? [])) {
+    lines.set(scenario.id, scenario.location.line);
+    for (const examples of scenario.examples) {
+      for (const row of examples.tableBody) lines.set(row.id, row.location.line);
+    }
+  }
+  const pickles = envelopes
+    .filter((envelope) => envelope.pickle !== undefined)
+    .map(({ pickle }) => ({
+      key: keyOf(uri, pickle.location.line),
+      lines: new Set(pickle.astNodeIds.map((id) => lines.get(id)).filter((line) => line !== undefined)),
+    }));
+  return { pickles };
+}
+
+/**
+ * The closed plan of the selectors: the sorted keys of the union of what each selects, or the refusal of the first
+ * selector that selects nothing. `picklesOfUri` gives the pickles of a named file, or `{ error }`.
+ */
+export function planOf(selectors, picklesOfUri) {
+  const planned = new Set();
+  for (const { argument, uri, line } of selectors) {
+    const parsed = picklesOfUri(uri);
+    if (parsed.error !== undefined)
+      return { refused: `${JSON.stringify(argument)} does not parse: ${parsed.error}` };
+    const selected = parsed.pickles.filter((pickle) => line === null || pickle.lines.has(line));
+    if (selected.length === 0) {
+      return {
+        refused:
+          line === null
+            ? `${JSON.stringify(argument)} holds no scenario`
+            : `${JSON.stringify(argument)} selects no scenario: line ${line} is neither a scenario nor an example row`,
+      };
+    }
+    for (const pickle of selected) planned.add(pickle.key);
+  }
+  return { planned: [...planned].sort() };
 }
 
 async function main(argv) {
@@ -34,24 +135,102 @@ async function main(argv) {
     );
     return 2;
   }
+  const selectors = [];
   for (const argument of argv) {
-    const reason = refusal(argument, ROOT);
-    if (reason !== null) {
-      process.stderr.write(`test:files: ${JSON.stringify(argument)} ${reason}\n`);
+    const selector = selectorOf(argument, ROOT);
+    if (selector.reason !== undefined) {
+      process.stderr.write(`test:files: ${JSON.stringify(argument)} ${selector.reason}\n`);
       return 2;
     }
+    selectors.push({ argument, ...selector });
   }
   const environment = { cwd: ROOT, stdout: process.stdout, stderr: process.stderr, env: process.env };
-  const { runConfiguration } = await loadConfiguration(
-    { profiles: ['files'], provided: { paths: argv } },
-    environment,
-  );
-  const { plan, errors } = await loadSources(runConfiguration.sources, environment);
-  if (errors.length > 0 || plan.length === 0) {
-    process.stderr.write('test:files: the named features hold no scenario to run\n');
+  const { runConfiguration } = await loadConfiguration({ profiles: ['files'] }, environment);
+  const parsed = new Map();
+  const picklesOfUri = (uri) => {
+    if (!parsed.has(uri)) {
+      parsed.set(
+        uri,
+        picklesOf(readFileSync(resolve(ROOT, uri), 'utf8'), uri, runConfiguration.sources.defaultDialect),
+      );
+    }
+    return parsed.get(uri);
+  };
+  const plan = planOf(selectors, picklesOfUri);
+  if (plan.refused !== undefined) {
+    process.stderr.write(`test:files: ${plan.refused}\n`);
     return 2;
   }
-  const { success } = await runCucumber(runConfiguration, environment);
+  const uris = [...new Set(selectors.map(({ uri }) => uri))].sort();
+  // Whole files, each as a path Cucumber reads as itself alone; Cucumber is given no line (its line filter keys on
+  // the unexpanded string, never on the path a glob resolved to).
+  const sources = {
+    ...runConfiguration.sources,
+    paths: uris.map((uri) => literalPath(resolve(ROOT, uri))),
+    names: [],
+    tagExpression: '',
+  };
+  let preview;
+  try {
+    preview = await loadSources(sources, environment);
+  } catch (error) {
+    process.stderr.write(
+      `test:files: Cucumber does not resolve the named files literally: ${error.message}\n`,
+    );
+    return 2;
+  }
+  const previewUris = [...new Set(preview.plan.map(({ uri }) => uri))].sort();
+  const previewKeys = preview.plan.map(({ uri, location }) => keyOf(uri, location.line));
+  const unresolved = difference(uris, previewUris);
+  const unparsed = difference(
+    plan.planned,
+    previewKeys.filter((key) => plan.planned.includes(key)),
+  );
+  if (preview.errors.length > 0 || unresolved !== null || unparsed !== null) {
+    process.stderr.write(
+      `test:files: Cucumber does not resolve the named files literally: ${
+        unresolved !== null
+          ? describe(unresolved)
+          : unparsed !== null
+            ? describe(unparsed)
+            : preview.errors[0].message
+      }\n`,
+    );
+    return 2;
+  }
+  const pickles = new Map();
+  const testCases = new Map();
+  const executed = [];
+  let success;
+  try {
+    ({ success } = await runCucumber(
+      {
+        ...runConfiguration,
+        sources,
+        plugins: {
+          specifiers: [new URL('./test-files-plugin.mjs', import.meta.url).href],
+          options: { testFiles: { planned: plan.planned } },
+        },
+      },
+      environment,
+      (envelope) => {
+        if (envelope.pickle) pickles.set(envelope.pickle.id, envelope.pickle);
+        if (envelope.testCase) testCases.set(envelope.testCase.id, envelope.testCase.pickleId);
+        if (envelope.testCaseStarted && envelope.testCaseStarted.attempt === 0) {
+          const pickle = pickles.get(testCases.get(envelope.testCaseStarted.testCaseId));
+          executed.push(keyOf(pickle.uri, pickle.location.line));
+        }
+      },
+    ));
+  } catch (error) {
+    process.stderr.write(`test:files: ${error.cause?.message ?? error.message}\n`);
+    return 2;
+  }
+  const ran = difference(plan.planned, executed);
+  if (ran !== null) {
+    process.stderr.write(`test:files: the run is not the plan: ${describe(ran)}\n`);
+    return 1;
+  }
   return success ? 0 : 1;
 }
 
