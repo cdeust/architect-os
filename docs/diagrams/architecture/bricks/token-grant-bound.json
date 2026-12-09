@@ -1,0 +1,12 @@
+{
+  "anchor": "platform",
+  "slot": 8,
+  "title": "The bound of each task token grant",
+  "status": "next",
+  "text": "A grant that binds the model of the task and a narrower budget, from a producer the catalogue does not have yet.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
+  "roadmap": ["The bound of each task token grant"]
+}

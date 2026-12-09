@@ -1,0 +1,12 @@
+{
+  "anchor": "gate-deliver",
+  "slot": 4,
+  "title": "The gate signs its result from main",
+  "status": "next",
+  "text": "gate-run.yml signs a receipt of each run and the resolver reports who signed it; calling it from main, then requiring it, are next.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "roadmap": ["The receipt of the gate, required"]
+}

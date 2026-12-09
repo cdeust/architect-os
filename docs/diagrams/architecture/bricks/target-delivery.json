@@ -1,0 +1,12 @@
+{
+  "anchor": "gate-deliver",
+  "slot": 8,
+  "title": "Delivery to any target, from a fork",
+  "status": "next",
+  "text": "A pull request on the target repository, and a fork as its head when the operator cannot push there.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "roadmap": ["A pull request on the target repository", "A fork as the head of the pull request"]
+}

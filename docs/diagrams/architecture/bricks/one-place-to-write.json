@@ -1,0 +1,12 @@
+{
+  "anchor": "foundation",
+  "slot": 8,
+  "title": "One place to write",
+  "status": "next",
+  "text": "What is copied, what is written and what drifts: one place for the state of a run.",
+  "practice": {
+    "name": "none",
+    "reason": "workstation hygiene, ours"
+  },
+  "roadmap": ["One place to write"]
+}

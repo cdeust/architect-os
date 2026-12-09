@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1102" width="1400" height="1102" role="img" aria-labelledby="t d" font-family="Arial">
+<!--
+Typography (SVG units)
+family = Arial
+diagram-title = 32
+section-title = 25
+brick-name = 20
+brick-text = 17
+badge = 17
+legend = 17
+-->
+<title id="t">E3 · From an open pull request to main</title>
+<desc id="d">Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f2328"/></marker>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c15f3c"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="1399" height="1101" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<text x="24" y="44" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">E3 · From an open pull request to main</text>
+<text x="24" y="82" data-type-role="section-title" font-size="25" fill="#1f2328">Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could</text>
+<text x="24" y="112" data-type-role="section-title" font-size="25" fill="#1f2328">still bend?</text>
+<rect x="24" y="130" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="57" y="149" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
+<rect x="98" y="130" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="125.5" y="149" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<rect x="161" y="130" width="51" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="186.5" y="149" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap</text>
+<path d="M228 143 H268" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="276" y="149" data-type-role="legend" font-size="17" fill="#57606a">a call</text>
+<path d="M340 143 H380" fill="none" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="388" y="149" data-type-role="legend" font-size="17" fill="#57606a">an answer</text>
+<path d="M491 143 H531" fill="none" stroke="#c15f3c" stroke-width="1.5" marker-end="url(#h)"/>
+<text x="539" y="149" data-type-role="legend" font-size="17" fill="#57606a">the operator acts</text>
+<path d="M691 143 H731" fill="none" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3" marker-end="url(#r)"/>
+<text x="739" y="149" data-type-role="legend" font-size="17" fill="#57606a">a refusal</text>
+<rect x="829" y="133" width="22" height="20" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="859" y="149" data-type-role="legend" font-size="17" fill="#57606a">a step inside one lane</text>
+<rect x="718" y="172" width="128" height="856" rx="6" fill="#eef1f4" stroke="none"/>
+<text x="782" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Host</text>
+<path d="M782 230 V1024" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="850" y="172" width="128" height="856" rx="6" fill="#e7f0fb" stroke="none"/>
+<text x="914" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Pull request</text>
+<path d="M914 230 V1024" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="982" y="172" width="128" height="856" rx="6" fill="#e7f0fb" stroke="none"/>
+<text x="1046" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Runs the</text>
+<text x="1046" y="222" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">PR&apos;s files</text>
+<path d="M1046 230 V1024" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="1114" y="172" width="128" height="856" rx="6" fill="#e7f0fb" stroke="none"/>
+<text x="1178" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Runs main&apos;s</text>
+<text x="1178" y="222" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">files</text>
+<path d="M1178 230 V1024" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="1246" y="172" width="128" height="856" rx="6" fill="#f6f8fa" stroke="none"/>
+<text x="1310" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">main</text>
+<path d="M1310 230 V1024" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="24" y1="308" x2="1376" y2="308" stroke="#f6f8fa"/>
+<line x1="24" y1="380" x2="1376" y2="380" stroke="#f6f8fa"/>
+<line x1="24" y1="452" x2="1376" y2="452" stroke="#f6f8fa"/>
+<line x1="24" y1="524" x2="1376" y2="524" stroke="#f6f8fa"/>
+<line x1="24" y1="596" x2="1376" y2="596" stroke="#f6f8fa"/>
+<line x1="24" y1="668" x2="1376" y2="668" stroke="#f6f8fa"/>
+<line x1="24" y1="740" x2="1376" y2="740" stroke="#f6f8fa"/>
+<line x1="24" y1="812" x2="1376" y2="812" stroke="#f6f8fa"/>
+<line x1="24" y1="884" x2="1376" y2="884" stroke="#f6f8fa"/>
+<line x1="24" y1="956" x2="1376" y2="956" stroke="#f6f8fa"/>
+<text x="24" y="1056" data-type-role="brick-text" font-size="17" fill="#1f2328">Required by docs/design/ruleset-main.json: gate-linux, gate-macos.</text>
+<text x="24" y="1082" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/pr-to-main.json; each job is a job of its workflow file, and the two checks drawn are those docs/design/ruleset-main.json requires.</text>
+<!-- row 0 -->
+<!-- step open -->
+<g id="step-open" role="group" aria-label="1. deliver opens the pull request from the work branch; it never merges and never pushes main.">
+<text x="24" y="260" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">1</text>
+<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">deliver opens the pull request from the work branch; it never merges</text>
+<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">and never pushes main.</text>
+<desc>tools/deliver/src/application/deliver.ts</desc>
+<text x="64" y="300" data-type-role="legend" font-size="17" fill="#6e7781">deliver.ts</text>
+<rect x="777" y="265" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M788 270 H910" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- row 1 -->
+<!-- step gate -->
+<g id="step-gate" role="group" aria-label="2. The gate runs as the merge commit has it, in gate-run.yml: shards, plan, lanes, gate-linux, gate-macos, a receipt.">
+<text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
+<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The gate runs as the merge commit has it, in gate-run.yml: shards,</text>
+<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">plan, lanes, gate-linux, gate-macos, a receipt.</text>
+<desc>.github/workflows/gate.yml .github/workflows/gate-run.yml</desc>
+<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">gate.yml · gate-run.yml</text>
+<rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 342 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- row 2 -->
+<!-- step lanes -->
+<g id="step-lanes" role="group" aria-label="3. Its lanes mutate the changed lines, and replay each verdict.">
+<text x="24" y="404" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">3</text>
+<text x="64" y="402" data-type-role="brick-text" font-size="17" fill="#1f2328">Its lanes mutate the changed lines, and replay each verdict.</text>
+<desc>.github/workflows/gate-lane.yml</desc>
+<text x="64" y="444" data-type-role="legend" font-size="17" fill="#6e7781">gate-lane.yml</text>
+<rect x="1012" y="402" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- row 3 -->
+<!-- step review -->
+<g id="step-review" role="group" aria-label="4. The Claude review runs on workflow_run, from the files of main; its run&apos;s step is the verdict.">
+<text x="24" y="476" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">4</text>
+<text x="64" y="474" data-type-role="brick-text" font-size="17" fill="#1f2328">The Claude review runs on workflow_run, from the files of main; its</text>
+<text x="64" y="496" data-type-role="brick-text" font-size="17" fill="#1f2328">run&apos;s step is the verdict.</text>
+<desc>.github/workflows/claude-review.yml</desc>
+<text x="64" y="516" data-type-role="legend" font-size="17" fill="#6e7781">claude-review.yml</text>
+<rect x="909" y="481" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M920 486 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- row 4 -->
+<!-- step review-bar -->
+<g id="step-review-bar" role="group" aria-label="5. No REVIEW.md read at the base holds the bar of the review yet.">
+<text x="24" y="548" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">5</text>
+<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">No REVIEW.md read at the base holds the bar of the review yet.</text>
+<desc>.github/claude-review</desc>
+<text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">claude-review</text>
+<rect x="1012" y="546" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- row 5 -->
+<!-- step review-change -->
+<g id="step-review-change" role="group" aria-label="6. A pull request that changes the review&apos;s workflow is reviewed like any other; the first real run waits for main.">
+<text x="24" y="620" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">6</text>
+<text x="64" y="618" data-type-role="brick-text" font-size="17" fill="#1f2328">A pull request that changes the review&apos;s workflow is reviewed like</text>
+<text x="64" y="640" data-type-role="brick-text" font-size="17" fill="#1f2328">any other; the first real run waits for main.</text>
+<desc>.github/workflows/claude-review.yml</desc>
+<text x="64" y="660" data-type-role="legend" font-size="17" fill="#6e7781">claude-review.yml</text>
+<rect x="1012" y="618" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- row 6 -->
+<!-- step retry -->
+<g id="step-retry" role="group" aria-label="7. On a schedule, from main, a review stopped by a rate limit is run again, a bounded number of times.">
+<text x="24" y="692" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">7</text>
+<text x="64" y="690" data-type-role="brick-text" font-size="17" fill="#1f2328">On a schedule, from main, a review stopped by a rate limit is run</text>
+<text x="64" y="712" data-type-role="brick-text" font-size="17" fill="#1f2328">again, a bounded number of times.</text>
+<desc>.github/workflows/claude-review-retry.yml scripts/ci_review_retry.py</desc>
+<text x="64" y="732" data-type-role="legend" font-size="17" fill="#6e7781">claude-review-retry.yml · ci_review_retry.py</text>
+<rect x="1144" y="690" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- row 7 -->
+<!-- step wake -->
+<g id="step-wake" role="group" aria-label="8. Each completed gate or review wakes the resolver, which runs from the files of main.">
+<text x="24" y="764" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">8</text>
+<text x="64" y="762" data-type-role="brick-text" font-size="17" fill="#1f2328">Each completed gate or review wakes the resolver, which runs from</text>
+<text x="64" y="784" data-type-role="brick-text" font-size="17" fill="#1f2328">the files of main.</text>
+<desc>.github/workflows/pipeline-after-merge.yml</desc>
+<text x="64" y="804" data-type-role="legend" font-size="17" fill="#6e7781">pipeline-after-merge.yml</text>
+<rect x="1041" y="769" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M1052 774 H1174" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- row 8 -->
+<!-- step decide -->
+<g id="step-decide" role="group" aria-label="9. It needs the gate&apos;s success and the Claude review&apos;s approval of the same head; it reads no Codex verdict.">
+<text x="24" y="836" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">9</text>
+<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">It needs the gate&apos;s success and the Claude review&apos;s approval of the</text>
+<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">same head; it reads no Codex verdict.</text>
+<desc>.github/workflows/pipeline-after-merge.yml</desc>
+<text x="64" y="876" data-type-role="legend" font-size="17" fill="#6e7781">pipeline-after-merge.yml</text>
+<rect x="1144" y="834" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- row 9 -->
+<!-- step merge -->
+<g id="step-merge" role="group" aria-label="10. It merges with the head pinned; the ruleset of main requires a pull request and the two checks, with no bypass.">
+<text x="24" y="908" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">10</text>
+<text x="64" y="906" data-type-role="brick-text" font-size="17" fill="#1f2328">It merges with the head pinned; the ruleset of main requires a pull</text>
+<text x="64" y="928" data-type-role="brick-text" font-size="17" fill="#1f2328">request and the two checks, with no bypass.</text>
+<desc>docs/design/ruleset-main.json .github/workflows/pipeline-after-merge.yml</desc>
+<text x="64" y="948" data-type-role="legend" font-size="17" fill="#6e7781">ruleset-main.json · pipeline-after-merge.yml</text>
+<rect x="1173" y="913" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M1184 918 H1306" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- row 10 -->
+<!-- step gate-push -->
+<g id="step-gate-push" role="group" aria-label="11. Then it dispatches the push entry of the gate, which judges the merge commit on main.">
+<text x="24" y="980" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">11</text>
+<text x="64" y="978" data-type-role="brick-text" font-size="17" fill="#1f2328">Then it dispatches the push entry of the gate, which judges the</text>
+<text x="64" y="1000" data-type-role="brick-text" font-size="17" fill="#1f2328">merge commit on main.</text>
+<desc>.github/workflows/gate-push.yml</desc>
+<text x="64" y="1020" data-type-role="legend" font-size="17" fill="#6e7781">gate-push.yml</text>
+<rect x="1173" y="985" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M1184 990 H1306" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- marks 0 0 -->
+<!-- marks 0 1 -->
+<!-- marks 1 0 -->
+<!-- marker gate gate-signed -->
+<g id="marker-gate-gate-signed" role="group" aria-label="The gate signs its result from main · next" data-status="next">
+<title>The gate signs its result from main · next</title>
+<rect x="596" y="314" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="623.5" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+</g>
+<!-- marks 1 1 -->
+<!-- marks 2 0 -->
+<!-- marks 2 1 -->
+<!-- marks 3 0 -->
+<!-- marker review review-from-main -->
+<g id="marker-review-review-from-main" role="group" aria-label="The review runs from the files of main · ready" data-status="ready">
+<title>The review runs from the files of main · ready</title>
+<rect x="596" y="458" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="477" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
+</g>
+<!-- marks 3 1 -->
+<!-- marker review attested-verdict -->
+<g id="marker-review-attested-verdict" role="group" aria-label="The verdict as an attested receipt · gap C-5a" data-status="gap">
+<title>The verdict as an attested receipt · gap C-5a</title>
+<rect x="596" y="488" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="642" y="507" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5a</text>
+</g>
+<!-- marks 4 0 -->
+<!-- marker review-bar review-md -->
+<g id="marker-review-bar-review-md" role="group" aria-label="REVIEW.md, read at the base · gap C-9" data-status="gap">
+<title>REVIEW.md, read at the base · gap C-9</title>
+<rect x="596" y="530" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="637.5" y="549" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-9</text>
+</g>
+<!-- marks 4 1 -->
+<!-- marks 5 0 -->
+<!-- marker review-change review-change-merge -->
+<g id="marker-review-change-review-change-merge" role="group" aria-label="The first real run of the reviews from main · next" data-status="next">
+<title>The first real run of the reviews from main · next</title>
+<rect x="596" y="602" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="623.5" y="621" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+</g>
+<!-- marks 5 1 -->
+<!-- marks 6 0 -->
+<!-- marks 6 1 -->
+<!-- marks 7 0 -->
+<!-- marks 7 1 -->
+<!-- marks 8 0 -->
+<!-- marker decide delivery-gate -->
+<g id="marker-decide-delivery-gate" role="group" aria-label="The delivery gate · next" data-status="next">
+<title>The delivery gate · next</title>
+<rect x="596" y="818" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="623.5" y="837" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+</g>
+<!-- marks 8 1 -->
+<!-- marker decide required-verdict -->
+<g id="marker-decide-required-verdict" role="group" aria-label="The verdict, a required check · gap C-5b" data-status="gap">
+<title>The verdict, a required check · gap C-5b</title>
+<rect x="596" y="848" width="93" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="642.5" y="867" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5b</text>
+</g>
+<!-- marks 9 0 -->
+<!-- marks 9 1 -->
+<!-- marks 10 0 -->
+<!-- marks 10 1 -->
+</svg>

@@ -1,0 +1,12 @@
+{
+  "anchor": "check-review",
+  "slot": 10,
+  "title": "What the checks take off a review",
+  "status": "next",
+  "text": "Pilot HR2: what the checks without a model remove from the cost of a review is not measured.",
+  "practice": {
+    "name": "Evals",
+    "pages": "p. 34-35"
+  },
+  "roadmap": ["What the checks take off a review (pilot HR2)"]
+}

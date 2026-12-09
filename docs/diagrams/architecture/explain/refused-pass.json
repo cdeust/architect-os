@@ -1,0 +1,142 @@
+{
+  "number": 4,
+  "title": "A refused pass, and how the next one learns from it",
+  "question": "When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?",
+  "lanes": [
+    {
+      "id": "operator",
+      "label": "Operator",
+      "zone": "operator"
+    },
+    {
+      "id": "host",
+      "label": "Host",
+      "zone": "host"
+    },
+    {
+      "id": "sandbox",
+      "label": "Read-only session",
+      "zone": "sandbox"
+    },
+    {
+      "id": "repository",
+      "label": "Step branch",
+      "zone": "repository"
+    }
+  ],
+  "rows": 12,
+  "steps": [
+    {
+      "id": "refused",
+      "row": 0,
+      "lane": "host",
+      "kind": "note",
+      "text": "A check fails, or a review blocks: the step ends refused, with the reason it names.",
+      "paths": ["packages/sandbox/src/step-tool.ts", "packages/sandbox/src/review-verdict.ts"]
+    },
+    {
+      "id": "commit",
+      "row": 1,
+      "lane": "host",
+      "to": "repository",
+      "kind": "call",
+      "text": "The host commits the refused pass too, with steps/<name>/record.json, on the step branch.",
+      "paths": ["packages/sandbox/src/pass-commit.ts", "packages/sandbox/src/pass-repository.ts"]
+    },
+    {
+      "id": "reflect",
+      "row": 2,
+      "lane": "operator",
+      "to": "host",
+      "kind": "human",
+      "text": "The operator runs reflect on the refused step.",
+      "paths": ["packages/sandbox/src/reflect.ts"]
+    },
+    {
+      "id": "session",
+      "row": 3,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "text": "A read-only session, under the reviewer profile, reads the refused step and proposes lessons.",
+      "paths": ["packages/sandbox/src/reflect-tool.ts"],
+      "profile": {
+        "name": "reviewer",
+        "hop": "auth proxy"
+      }
+    },
+    {
+      "id": "answer",
+      "row": 4,
+      "lane": "sandbox",
+      "to": "host",
+      "kind": "return",
+      "text": "Its answer is checked against its schema; the host keeps what it can check, bound to the kept attempts.",
+      "paths": ["packages/sandbox/src/reflect-tool.ts", "packages/sandbox/src/reflection-ports.ts"]
+    },
+    {
+      "id": "append",
+      "row": 5,
+      "lane": "host",
+      "to": "repository",
+      "kind": "call",
+      "text": "The host alone appends to reflection/errors.json; no builder can write it.",
+      "paths": ["packages/sandbox/src/error-base.ts", "reflection/errors.json"]
+    },
+    {
+      "id": "step-next",
+      "row": 6,
+      "lane": "operator",
+      "to": "host",
+      "kind": "human",
+      "text": "step:next writes the next brief: the brief byte for byte, the findings as data, refused whole on a credential shape.",
+      "paths": ["packages/sandbox/src/step-next-tool.ts", "packages/sandbox/src/refusal-brief.ts"]
+    },
+    {
+      "id": "admit-next",
+      "row": 7,
+      "lane": "operator",
+      "to": "host",
+      "kind": "human",
+      "text": "admit next seals the receipt of the next pass, with the refused commit at HEAD.",
+      "paths": ["tools/plan/src/admit-cli.ts"]
+    },
+    {
+      "id": "step",
+      "row": 8,
+      "lane": "operator",
+      "to": "host",
+      "kind": "human",
+      "text": "step reads the errors base before any session, and the pass runs again as in E1.",
+      "paths": ["packages/sandbox/src/step-tool.ts"],
+      "bricks": ["reflection-effect"]
+    },
+    {
+      "id": "stop",
+      "row": 9,
+      "lane": "host",
+      "to": "operator",
+      "kind": "refusal",
+      "text": "After two relaunches the series stops and goes back to the operator, with its reason.",
+      "paths": ["packages/sandbox/src/refusal-brief.ts", "packages/sandbox/src/step-series.ts"]
+    },
+    {
+      "id": "gate",
+      "row": 10,
+      "lane": "repository",
+      "kind": "note",
+      "text": "The gate turns red when one defect is seen in two steps with no committed check that holds it.",
+      "paths": ["features/descriptive/errors.feature"]
+    },
+    {
+      "id": "scheduled",
+      "row": 11,
+      "lane": "host",
+      "kind": "note",
+      "text": "A red scheduled run of the watch or of the full mutation does not yet become a queued intent.",
+      "paths": [".github/workflows/watch.yml", ".github/workflows/mutation-full.yml"],
+      "bricks": ["run-to-intent"]
+    }
+  ],
+  "footer": "Drawn from explain/refused-pass.json; each step names the code it draws."
+}

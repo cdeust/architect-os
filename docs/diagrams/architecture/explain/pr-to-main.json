@@ -1,0 +1,122 @@
+{
+  "number": 3,
+  "title": "From an open pull request to main",
+  "question": "Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?",
+  "requiredChecks": { "ruleset": "docs/design/ruleset-main.json", "checks": ["gate-linux", "gate-macos"] },
+  "lanes": [
+    { "id": "host", "label": "Host", "zone": "host" },
+    { "id": "pr", "label": "Pull request", "zone": "github" },
+    { "id": "pr-files", "label": "Runs the PR's files", "zone": "github" },
+    { "id": "main-files", "label": "Runs main's files", "zone": "github" },
+    { "id": "main", "label": "main", "zone": "repository" }
+  ],
+  "rows": 11,
+  "steps": [
+    {
+      "id": "open",
+      "row": 0,
+      "lane": "host",
+      "to": "pr",
+      "kind": "call",
+      "text": "deliver opens the pull request from the work branch; it never merges and never pushes main.",
+      "paths": ["tools/deliver/src/application/deliver.ts"]
+    },
+    {
+      "id": "gate",
+      "row": 1,
+      "lane": "pr",
+      "to": "pr-files",
+      "kind": "call",
+      "text": "The gate runs as the merge commit has it, in gate-run.yml: shards, plan, lanes, gate-linux, gate-macos, a receipt.",
+      "paths": [".github/workflows/gate.yml", ".github/workflows/gate-run.yml"],
+      "job": { "workflow": ".github/workflows/gate.yml", "name": "gate-linux" },
+      "bricks": ["gate-signed"]
+    },
+    {
+      "id": "lanes",
+      "row": 2,
+      "lane": "pr-files",
+      "kind": "note",
+      "text": "Its lanes mutate the changed lines, and replay each verdict.",
+      "paths": [".github/workflows/gate-lane.yml"],
+      "job": { "workflow": ".github/workflows/gate-lane.yml", "name": "mutation" }
+    },
+    {
+      "id": "review",
+      "row": 3,
+      "lane": "pr",
+      "to": "pr-files",
+      "kind": "call",
+      "text": "The Claude review runs on workflow_run, from the files of main; its run's step is the verdict.",
+      "paths": [".github/workflows/claude-review.yml"],
+      "job": { "workflow": ".github/workflows/claude-review.yml", "name": "review" },
+      "bricks": ["review-from-main", "attested-verdict"]
+    },
+    {
+      "id": "review-bar",
+      "row": 4,
+      "lane": "pr-files",
+      "kind": "note",
+      "text": "No REVIEW.md read at the base holds the bar of the review yet.",
+      "paths": [".github/claude-review"],
+      "bricks": ["review-md"]
+    },
+    {
+      "id": "review-change",
+      "row": 5,
+      "lane": "pr-files",
+      "kind": "note",
+      "text": "A pull request that changes the review's workflow is reviewed like any other; the first real run waits for main.",
+      "paths": [".github/workflows/claude-review.yml"],
+      "bricks": ["review-change-merge"]
+    },
+    {
+      "id": "retry",
+      "row": 6,
+      "lane": "main-files",
+      "kind": "note",
+      "text": "On a schedule, from main, a review stopped by a rate limit is run again, a bounded number of times.",
+      "paths": [".github/workflows/claude-review-retry.yml", "scripts/ci_review_retry.py"],
+      "job": { "workflow": ".github/workflows/claude-review-retry.yml", "name": "retry" }
+    },
+    {
+      "id": "wake",
+      "row": 7,
+      "lane": "pr-files",
+      "to": "main-files",
+      "kind": "call",
+      "text": "Each completed gate or review wakes the resolver, which runs from the files of main.",
+      "paths": [".github/workflows/pipeline-after-merge.yml"],
+      "job": { "workflow": ".github/workflows/pipeline-after-merge.yml", "name": "resolve" }
+    },
+    {
+      "id": "decide",
+      "row": 8,
+      "lane": "main-files",
+      "kind": "note",
+      "text": "It needs the gate's success and the Claude review's approval of the same head; it reads no Codex verdict.",
+      "paths": [".github/workflows/pipeline-after-merge.yml"],
+      "bricks": ["delivery-gate", "required-verdict"]
+    },
+    {
+      "id": "merge",
+      "row": 9,
+      "lane": "main-files",
+      "to": "main",
+      "kind": "call",
+      "text": "It merges with the head pinned; the ruleset of main requires a pull request and the two checks, with no bypass.",
+      "paths": ["docs/design/ruleset-main.json", ".github/workflows/pipeline-after-merge.yml"]
+    },
+    {
+      "id": "gate-push",
+      "row": 10,
+      "lane": "main-files",
+      "to": "main",
+      "kind": "call",
+      "text": "Then it dispatches the push entry of the gate, which judges the merge commit on main.",
+      "paths": [".github/workflows/gate-push.yml"],
+      "job": { "workflow": ".github/workflows/gate-push.yml", "name": "gate-linux" }
+    }
+  ],
+  "footer": "Drawn from explain/pr-to-main.json; each job is a job of its workflow file, and the two checks drawn are those docs/design/ruleset-main.json requires."
+}

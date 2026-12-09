@@ -1,0 +1,163 @@
+{
+  "number": 1,
+  "title": "One feature, end to end, through our commands",
+  "question": "When an operator asks for a feature in plain words, what runs, in which order, on which side of which boundary, and where can it stop?",
+  "commandsFrom": "plugins/architect-os/lib/deliver.mjs",
+  "lanes": [
+    { "id": "operator", "label": "Operator", "zone": "operator" },
+    { "id": "host", "label": "Host", "zone": "host" },
+    { "id": "sandbox", "label": "Sessions in srt or SBX", "zone": "sandbox" },
+    { "id": "github", "label": "GitHub", "zone": "github" },
+    { "id": "provider", "label": "Model provider", "zone": "provider" }
+  ],
+  "rows": 15,
+  "steps": [
+    {
+      "id": "request",
+      "row": 0,
+      "lane": "operator",
+      "to": "host",
+      "kind": "human",
+      "command": "request",
+      "text": "The operator describes the feature in plain words; the plugin keeps the sentence as a private draft.",
+      "paths": ["plugins/architect-os/lib/deliver.mjs", "tools/plan/src/feature-request.ts"],
+      "bricks": ["intent-forms", "intent-committed"]
+    },
+    {
+      "id": "plan-spec",
+      "row": 1,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "command": "plan-start",
+      "text": "plan:spec drives the pinned Spec bundle, one read-only session per model request; the host verifies each paged Spec write.",
+      "paths": ["tools/define/src/plan-spec.ts", "tools/define/src/infrastructure/prd-gen.ts"],
+      "bricks": ["policy-skills"]
+    },
+    {
+      "id": "model",
+      "row": 2,
+      "lane": "sandbox",
+      "to": "provider",
+      "kind": "call",
+      "text": "A session reaches the model only through the host's auth proxy, with a token the host revokes at its end.",
+      "paths": ["packages/sandbox/src/auth-proxy.ts"]
+    },
+    {
+      "id": "question",
+      "row": 3,
+      "lane": "host",
+      "to": "operator",
+      "kind": "return",
+      "command": "plan-resume",
+      "text": "A question of Spec goes to the operator; plan:spec resumes with the answer, until reviewed-plan.json.",
+      "paths": ["tools/define/src/plan-spec.ts"]
+    },
+    {
+      "id": "summary",
+      "row": 4,
+      "lane": "host",
+      "to": "operator",
+      "kind": "return",
+      "command": "plan-summary",
+      "text": "plan summary renders the Plan as Markdown from its typed records alone.",
+      "paths": ["tools/plan/src/application/summary.ts"]
+    },
+    {
+      "id": "approve",
+      "row": 5,
+      "lane": "operator",
+      "to": "host",
+      "kind": "human",
+      "command": "plan-approve",
+      "text": "The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest.",
+      "paths": ["tools/plan/src/infrastructure/decision.ts"],
+      "bricks": ["approval-authority"]
+    },
+    {
+      "id": "materialize",
+      "row": 6,
+      "lane": "host",
+      "kind": "note",
+      "command": "plan-materialize",
+      "text": "plan materialize writes the Step folder the approval covers; it starts nothing.",
+      "paths": ["tools/plan/src/main.ts", "tools/plan/src/application/prepare.ts"]
+    },
+    {
+      "id": "admit",
+      "row": 7,
+      "lane": "host",
+      "kind": "note",
+      "command": "admit",
+      "text": "admit: the single issuer checks all it attests, then seals the receipt in the host authority directory.",
+      "paths": ["packages/sandbox/src/step-admission-issuer.ts", "tools/plan/src/infrastructure/admission.ts"]
+    },
+    {
+      "id": "scouts",
+      "row": 8,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "command": "run-step",
+      "text": "step checks the receipt and reads the errors base; scouts answer under the reviewer profile, each citation checked.",
+      "paths": ["packages/sandbox/src/step-tool.ts", "packages/sandbox/profiles/reviewer.json"]
+    },
+    {
+      "id": "build",
+      "row": 9,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "text": "One builder writes the worktree under the builder profile, or in an SBX VM; it cannot write the git directory.",
+      "paths": ["packages/sandbox/profiles/builder.json", "packages/sandbox/src/sbx-step.ts"]
+    },
+    {
+      "id": "checks",
+      "row": 10,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "text": "Checks run with no model and no network under the checker profile; then fresh inputs the build did not write.",
+      "paths": ["packages/sandbox/profiles/checker.json", "packages/sandbox/src/step-tool.ts"]
+    },
+    {
+      "id": "reviews",
+      "row": 11,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "text": "Read-only reviews return typed verdicts; the host replays each scenario a review cites.",
+      "paths": ["packages/sandbox/src/review-verdict.ts", "packages/sandbox/src/step-tool.ts"]
+    },
+    {
+      "id": "pass-commit",
+      "row": 12,
+      "lane": "host",
+      "kind": "note",
+      "text": "The host publishes steps/<name>/ and commits the pass, refused or not; a refused pass goes on in E4.",
+      "paths": ["packages/sandbox/src/pass-commit.ts"],
+      "bricks": ["pass-credential-shapes"]
+    },
+    {
+      "id": "deliver",
+      "row": 13,
+      "lane": "host",
+      "to": "github",
+      "kind": "call",
+      "command": "deliver",
+      "text": "deliver: preconditions, a trial branch, the gate, CI; then the work branch pushed and a pull request opened.",
+      "paths": ["tools/deliver/src/application/deliver.ts"],
+      "bricks": ["delivery-identity", "durable-intent"]
+    },
+    {
+      "id": "pull-request",
+      "row": 14,
+      "lane": "github",
+      "to": "operator",
+      "kind": "return",
+      "text": "The operator reads the pull request; deliver never merges and never pushes main. E3 follows it.",
+      "paths": ["tools/deliver/src/application/deliver.ts"]
+    }
+  ],
+  "footer": "Drawn from explain/e2e-feature.json; each step names the code it draws, and its commands follow the cases of the plugin's deliver.mjs."
+}
