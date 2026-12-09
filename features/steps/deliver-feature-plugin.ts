@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -140,13 +140,22 @@ if (scriptName === 'plan') {
   }
 }
 if (scriptName === 'admit') {
-  if (subArgs[0] === 'proof') {
+  const automatic = subArgs[0] === 'auto';
+  if (subArgs[0] === 'proof' || automatic) {
     if (mode === 'admit-proof-refuse') {
       process.stderr.write('architect-os admit: ADMIT_SPECIMENS_DISAGREE\\n');
       process.exit(2);
     }
-    process.stdout.write(JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n');
-    process.exit(0);
+    if (!automatic) {
+      const out = subArgs[9];
+      if (subArgs[8] !== '--out') process.exit(3);
+      if (fs.existsSync(out)) {
+        process.stderr.write('architect-os admit: SPECIMENS_OUTPUT_EXISTS\\n');
+        process.exit(2);
+      }
+      fs.writeFileSync(out, JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n', { mode: 0o600, flag: 'wx' });
+      process.exit(0);
+    }
   }
   if (subArgs[0] === 'next') {
     if (mode === 'relaunch-pass-2-null-receipt') { process.stdout.write('null\\n'); process.exit(0); }
@@ -169,11 +178,11 @@ if (scriptName === 'admit') {
   }
   // Normal admit: verify specimens file exists and is valid JSON
   const specimensPath = subArgs[4];
-  if ((fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
+  if (!automatic && (fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
     process.stderr.write('test fixture: expected private specimens file\\n');
     process.exit(2);
   }
-  const parsed = JSON.parse(fs.readFileSync(specimensPath, 'utf8'));
+  const parsed = automatic ? { version: 1 } : JSON.parse(fs.readFileSync(specimensPath, 'utf8'));
   if (!parsed || parsed.version !== 1) {
     process.stderr.write('architect-os admit: ADMIT_SPECIMENS_REQUIRED\\n');
     process.exit(2);
@@ -288,6 +297,7 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   mkdirSync(symlinkLauncher, { recursive: true });
   mkdirSync(worktree, { recursive: true });
   mkdirSync(join(runtimeRoot, 'state', 'steps'), { recursive: true });
+  mkdirSync(join(runtimeRoot, 'state', 'plan-evidence'), { mode: 0o700 });
   mkdirSync(join(specRoot, 'mcp-server'), { recursive: true });
   mkdirSync(stepFolder, { recursive: true });
   chmodSync(staging, 0o700);
@@ -850,7 +860,7 @@ Then(
   },
 );
 
-Then('the admit command ran proof before issuing the receipt', function () {
+Then('admit delegated to the automatic host entry without an output file', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   const result = stored<DeliverRunResult>(this, 'deliverResult');
   const payload = JSON.parse(result.stdout) as { status: string; path: string };
@@ -860,9 +870,19 @@ Then('the admit command ran proof before issuing the receipt', function () {
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line) as { args: string[] });
-  assert.equal(lines.length, 2);
-  assert.ok(lines[0]!.args.includes('proof'), 'first call must be admit proof');
-  assert.ok(!lines[1]!.args.includes('proof'), 'second call must be admit');
+  assert.equal(lines.length, 1);
+  assert.deepEqual(lines[0]!.args.slice(6), [
+    'admit',
+    '--',
+    'auto',
+    ws.defineFile,
+    ws.planFile,
+    ws.policyFile,
+    ws.decisionFile,
+    ws.stepFolder,
+    ws.worktree,
+    ws.target,
+  ]);
 });
 
 Then(
@@ -1089,7 +1109,7 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
 
 When('the operator names an occupied specimens output', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  const occupied = join(ws.staging, 'specimens.json');
+  const occupied = join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json');
   writeFileSync(occupied, 'operator notes', { mode: 0o600 });
   this.state['deliverResult'] = runDeliverBin(
     [
@@ -1129,10 +1149,13 @@ function admitWithSpecimens(ws: DeliverWorkspace, specimens: string): DeliverRun
   );
 }
 
-When('the operator names a new specimens output in the private staging directory', function () {
+When('the operator names a new specimens output in the private evidence directory', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  this.state['specimensOut'] = join(ws.staging, 'specimens.json');
-  this.state['deliverResult'] = admitWithSpecimens(ws, join(ws.staging, 'specimens.json'));
+  this.state['specimensOut'] = join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json');
+  this.state['deliverResult'] = admitWithSpecimens(
+    ws,
+    join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json'),
+  );
 });
 
 Then('the named specimens output holds the proof, mode 0600, and the receipt was issued on it', function () {
@@ -1148,68 +1171,40 @@ Then('the named specimens output holds the proof, mode 0600, and the receipt was
     .split('\n')
     .map((line) => JSON.parse(line) as { args: string[] });
   assert.equal(calls.length, 2);
-  assert.equal(calls[1]!.args[12], specimens);
-});
-
-When('the operator names a specimens output in {string}', function (place: string) {
-  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  // A private directory of its own, so that each case changes one thing only.
-  const directory = join(ws.root, 'private');
-  mkdirSync(directory, { mode: 0o700 });
-  let specimens = join(directory, 'specimens.json');
-  let created = specimens;
-  if (place === 'relative path') {
-    specimens = './specimens.json';
-    created = resolve('specimens.json');
-  } else if (place === 'dirty path') specimens = `${directory}/./specimens.json`;
-  else if (place === 'public directory') chmodSync(directory, 0o755);
-  else if (place === 'group directory') chmodSync(directory, 0o770);
-  else if (place === 'setgid directory') chmodSync(directory, 0o2700);
-  else if (place === 'linked directory') {
-    symlinkSync(directory, join(ws.root, 'alias'), 'dir');
-    specimens = join(ws.root, 'alias', 'specimens.json');
-  } else if (place === 'absent directory') specimens = created = join(ws.root, 'absent', 'specimens.json');
-  else if (place === 'file parent') {
-    writeFileSync(join(ws.root, 'plain-file'), '');
-    specimens = created = join(ws.root, 'plain-file', 'specimens.json');
-  } else if (place === 'checkout directory') mkdirSync(join(directory, '.git'));
-  else if (place === 'checkout descendant') mkdirSync(join(ws.root, '.git'));
-  else if (place === 'linked worktree') writeFileSync(join(ws.root, '.git'), 'gitdir: elsewhere\n');
-  else if (place === 'linked ancestor') {
-    // The directory itself is a private directory; the link is one level above it.
-    mkdirSync(join(ws.root, 'holder', 'inner'), { recursive: true, mode: 0o700 });
-    chmodSync(join(ws.root, 'holder', 'inner'), 0o700);
-    symlinkSync(join(ws.root, 'holder'), join(ws.root, 'via'), 'dir');
-    specimens = join(ws.root, 'via', 'inner', 'specimens.json');
-    created = join(ws.root, 'holder', 'inner', 'specimens.json');
-  } else if (place !== "another account's directory") assert.fail(place);
-  this.state['specimensOut'] = created;
-  if (place !== "another account's directory") {
-    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
-    return;
-  }
-  // A test cannot give a directory to another account without privilege. The adapter compares the owner with the
-  // effective user, so the same private directory is read here by an effective user who is not its owner.
-  const getuid = process.getuid!;
-  const owner = getuid();
-  process.getuid = () => owner + 1;
-  try {
-    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
-  } finally {
-    process.getuid = getuid;
-  }
-});
-
-Then('no specimens file was created and the launcher was never called', function () {
-  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  assert.equal(existsSync(stored<string>(this, 'specimensOut')), false);
-  assert.equal(existsSync(join(ws.root, 'private', 'specimens.json')), false);
-  assert.equal(existsSync(ws.logFile), false);
+  assert.deepEqual(calls[0]!.args.slice(6), [
+    'admit',
+    '--',
+    'proof',
+    ws.defineFile,
+    ws.planFile,
+    ws.policyFile,
+    ws.decisionFile,
+    ws.stepFolder,
+    ws.worktree,
+    ws.target,
+    '--out',
+    specimens,
+  ]);
+  assert.deepEqual(calls[1]!.args.slice(6), [
+    'admit',
+    '--',
+    ws.defineFile,
+    ws.planFile,
+    ws.policyFile,
+    ws.decisionFile,
+    specimens,
+    ws.stepFolder,
+    ws.worktree,
+    ws.target,
+  ]);
 });
 
 Then('the operator notes remain unchanged and no receipt is issued', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  assert.equal(readFileSync(join(ws.staging, 'specimens.json'), 'utf8'), 'operator notes');
+  assert.equal(
+    readFileSync(join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json'), 'utf8'),
+    'operator notes',
+  );
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'proof']);
 });

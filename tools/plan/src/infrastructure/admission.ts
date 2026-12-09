@@ -1,7 +1,7 @@
 // L'adaptateur d'émission du reçu d'admission : le seul fichier de production qui importe l'émetteur de
 // `@architect-os/sandbox` (règle `step-admission-issuer-only-from-the-issuing-host`).
-import { realpathSync } from 'node:fs';
-import { basename, isAbsolute, normalize } from 'node:path';
+import { realpathSync, writeFileSync } from 'node:fs';
+import { basename, isAbsolute, join, normalize } from 'node:path';
 import {
   issueNextStepAdmission,
   issueSpecimenAdmission,
@@ -14,6 +14,8 @@ import {
   type NextAdmissionRequest,
   type ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
+import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
+import { OutputRefusal, requirePrivateOutputs } from './private-output.js';
 import { insideCheckout } from './publish.js';
 
 export type Issue = (request: AdmissionRequest) => IssuedAdmission;
@@ -70,3 +72,33 @@ export const productionIssuers: AdmissionIssuers = launcherIssuers();
 
 // Le même contrôle de preuves, sans création ni émission de reçu.
 export { preflightStepPolicy };
+
+/** Specimen exports are only written under admitted host state, which all session profiles deny in writing. */
+export function specimenOutput(
+  runtimeRoot: string | undefined,
+  path: string,
+): (proof: ReturnType<Prove>) => void {
+  const authorize = () => {
+    try {
+      if (!runtimeRoot) throw new OutputRefusal('SPECIMENS_OUTPUT_RUNTIME_REQUIRED');
+      const state = privateStateDirectory(runtimeRoot, []);
+      requirePrivateOutputs('SPECIMENS_OUTPUT', [path], join(state, 'plan-evidence'));
+    } catch (error) {
+      if (error instanceof OutputRefusal) throw error;
+      throw new OutputRefusal('SPECIMENS_OUTPUT_DIRECTORY_UNSAFE');
+    }
+  };
+  authorize();
+  return (proof) => {
+    authorize();
+    try {
+      writeFileSync(path, `${JSON.stringify(proof)}\n`, { mode: 0o600, flag: 'wx' });
+    } catch (error) {
+      throw new OutputRefusal(
+        (error as NodeJS.ErrnoException).code === 'EEXIST'
+          ? 'SPECIMENS_OUTPUT_EXISTS'
+          : 'SPECIMENS_OUTPUT_WRITE_REFUSED',
+      );
+    }
+  };
+}

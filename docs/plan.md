@@ -30,27 +30,33 @@ The host policy is a JSON object with `step` (build, scouts, checks, reviews and
 
 The preview contains the exact UTF-8 output texts and their manifest. The manifest binds the Define run and Step name to SHA-256 fingerprints of the three source files and every output file. The approval fingerprint is SHA-256 of the manifest encoded by `JSON.stringify`. Keep the preview and the decision file with the planning evidence outside the repository's `steps/` archive.
 
-Read the human Plan in Markdown, then approve it in a terminal. The approval is a separate action; answering a clarification does not approve the Plan.
+Read the human Plan in Markdown, then approve it in a terminal. The approval is a separate action; answering a clarification does not approve the Plan. For a reviewed flow, use the exact Define and reviewed Plan files produced together by Spec and keep the same `PLAN` for every command below. For the Plan-only preview, set `PLAN=proposal.json` instead and stop after materialization; no unreviewed proposal can be admitted.
 
 ```sh
-./aos -- npm run --silent plan -- summary define.json proposal.json policy.json > plan.md
-./aos -- npm run --silent plan -- approve define.json proposal.json policy.json "$PWD/decision.json"
+PLAN=reviewed-plan.json
+EVIDENCE="$ARCHITECT_OS_RUNTIME_ROOT/state/plan-evidence"
+mkdir -p -m 700 "$EVIDENCE"
+DECISION="$EVIDENCE/delivery-decision.json"
+SPECIMENS="$EVIDENCE/delivery-specimens.json"
+INTAKE="$EVIDENCE"
+./aos -- npm run --silent plan -- summary define.json "$PLAN" policy.json > "$EVIDENCE/plan.md"
+./aos -- npm run --silent plan -- approve define.json "$PLAN" policy.json "$DECISION"
 ```
 
-`plan summary` prints the objective, verification, requirements, tickets, acceptance and their requirement links, all execution policy fields and scout questions, independent planning review routes, and the full execution fingerprint. `plan approve` presents the same bytes on standard output and asks on standard error. Type `approve` and press Enter to confirm (case-insensitive, outer whitespace ignored). Redirected input or output, refusal, EOF, overlong input or an input error leave no decision. The command creates a new file with mode `0600`, and only where no session writes: its path is absolute (`PLAN_DECISION_ABSOLUTE_REQUIRED`) and written as it resolves (`PLAN_DECISION_CANONICAL_REQUIRED`), and its directory exists, belongs to the effective user with mode `0700`, is reached through no link and sits in no Git checkout, linked worktrees included (`PLAN_DECISION_INSIDE_CHECKOUT`). Any other refusal of the directory, or an existing final path, a link included, is `PLAN_DECISION_WRITE_REFUSED`. These are the conditions `plan feature-request` puts on the request and the policy, checked by the same function (`tools/plan/src/infrastructure/private-output.ts`). On macOS, use the physical path rather than an alias such as `/tmp`; the example passes `"$PWD/decision.json"` from a private directory, since a bare name is refused.
+`plan summary` prints the objective, verification, requirements, tickets, acceptance and their requirement links, all execution policy fields and scout questions, independent planning review routes, and the full execution fingerprint. `plan approve` presents the same bytes on standard output and asks on standard error. Type `approve` and press Enter to confirm (case-insensitive, outer whitespace ignored). Redirected input or output, refusal, EOF, overlong input or an input error leave no decision. The command creates a new file with mode `0600`, in a private physical directory: its path is absolute (`PLAN_DECISION_ABSOLUTE_REQUIRED`) and written as it resolves (`PLAN_DECISION_CANONICAL_REQUIRED`), and its directory exists, is owned by the process user with mode `0700`, is reached through no link and sits in no Git checkout, linked worktrees included (`PLAN_DECISION_INSIDE_CHECKOUT`). Any other refusal of the directory, or an existing final path, a link included, is `PLAN_DECISION_WRITE_REFUSED`. These are the conditions `plan feature-request` puts on the request and the policy, checked by the same function (`tools/plan/src/infrastructure/private-output.ts`). The example runs from the launcher checkout and writes under the admitted runtime’s host state. Pick fresh decision and specimen filenames for every attempt. On macOS, export the physical runtime path rather than an alias such as `/tmp`.
 
 The v2 decision binds the SHA-256 of the displayed Markdown and the SHA-256 of the execution manifest. Keep `plan.md`, the decision and the input files together as local evidence. Both `materialize` and `admit` re-derive and check the two digests before taking any action. Admission retains the validated versioned decision under the existing receipt approval field; Step checks the receipt and does not render the operator document. Existing v1 manual decisions retain manifest-only verification; they are not evidence of displayed Markdown. This local file is neither a cryptographic identity attestation nor the producer's implementation decision.
 
 The schema-validated Anthropic preset in `tools/plan/models.json` declares `claude-fable-5-2` for planning, `claude-sonnet-5-5` and `claude-haiku-5-5` for normal and fast builds, and `claude-opus-5-5` for independent review. The plugin's `request` command delegates preparation to `plan feature-request`. Plan loads this preset (or an explicit alternate file), validates the requested routes with the same contracts used by planning and Step, and checks committed prompt specimens for the resulting Step policy. The check is not a receipt and does not replace Admit. The default fast route is declared but unavailable until its Haiku build specimen is held; a fast request does not fall back to normal. Successful preparation creates two new private files without replacing existing files. At execution time, `plan:spec` still uses its request file and Step uses its approved host policy. A model call also depends on the configured transport and account.
 
 ```sh
-./aos -- npm run --silent plan -- materialize define.json proposal.json policy.json decision.json /absolute/intake/delivery
+./aos -- npm run --silent plan -- materialize define.json "$PLAN" policy.json "$DECISION" "$INTAKE/delivery"
 ```
 
 The destination must be new, match the approved Step name and stay outside every Git checkout, including linked worktrees and the `steps/` archive. Materialization revalidates the sources and output fingerprints before making the folder. It writes `brief.md`, configured scout questions and `step.json` last. `step.json` is the policy's Step with `acceptance` set to the approved `acceptance_ids`, in order; a policy that names its own is refused (`PLAN_INPUT_INVALID`): every review of the Step gives one status per criterion, and the host refuses a verdict that does not ([R2](design/exigences-spec.md)). Missing, refused or stale decisions produce exit 2 and leave the destination untouched. To start the sessions, run Step from the root of the target linked worktree. Set `LAUNCHER` to the absolute path of the trusted launcher checkout and pass the folder that Plan just materialized:
 
 ```sh
-"$LAUNCHER/aos" -- npm --prefix "$LAUNCHER" run step -- /absolute/intake/delivery
+"$LAUNCHER/aos" -- npm --prefix "$LAUNCHER" run step -- "$INTAKE/delivery"
 ```
 
 Step requires the separately issued host receipt `ARCHITECT_OS_STEP_EVIDENCE`, bound to the target tree, input bytes, launcher, reviews and prompt specimens. `npm run admit` issues it ([below](#issue-the-step-admission-receipt)). Step reads the approved folder once and validates `step.json` before launching sessions. The target worktree must be clean and on a `step/<series>` work branch; at its end Step commits the pass and `steps/<name>/` on that branch. The host archives the input hashes and the optional tickets in `steps/<name>/record.json` in the target worktree. Ticket points and dependencies are recorded, not yet used: no code chooses a model, effort or command from them. Session models and commands come from the host policy. Under `ARCHITECT_OS_RUNTIME_ROOT`, reports and verdicts go to `state/steps/<run-id>/delivery/` and raw streams to `run/<run-id>/tmp/steps/delivery/`.
@@ -63,11 +69,12 @@ Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using t
 
 ## Issue the Step admission receipt
 
-Only a reviewed Plan can be admitted. Run the issuer from the trusted launcher checkout, the one whose `aos` will start Step, with the same Plan sources and decision, the materialized folder and the root of the clean linked worktree. First print the specimen proof and save it, [read it](#read-and-save-the-specimen-proof), then issue the receipt with that file:
+Only a reviewed Plan can be admitted. Run the issuer from the trusted launcher checkout, the one whose `aos` will start Step, with the same Plan sources and decision, the materialized folder and the root of the clean linked worktree. Use the same reviewed Plan filename for approval, materialization and admission. First [have the host save the specimen proof](#read-and-save-the-specimen-proof), read it, then issue the receipt with that file:
 
 ```sh
-./aos -- npm run --silent admit -- proof define.json reviewed-plan.json policy.json decision.json "$INTAKE/delivery" "$WORKTREE" "$TARGET" > specimens.json
-./aos -- npm run --silent admit -- define.json reviewed-plan.json policy.json decision.json specimens.json "$INTAKE/delivery" "$WORKTREE" "$TARGET"
+./aos -- npm run --silent admit -- proof define.json "$PLAN" policy.json "$DECISION" "$INTAKE/delivery" "$WORKTREE" "$TARGET" --out "$SPECIMENS"
+cat "$SPECIMENS"
+./aos -- npm run --silent admit -- define.json "$PLAN" policy.json "$DECISION" "$SPECIMENS" "$INTAKE/delivery" "$WORKTREE" "$TARGET"
 ```
 
 `npm run admit` is a separate entry: `npm run step` never calls it, and a dependency rule lets only the issuing adapter of Plan import the issuer. Before it writes anything, the issuer:
@@ -87,11 +94,11 @@ The receipt is unsigned. The separation rests on two facts. Every srt profile de
 
 ### Read and save the specimen proof
 
-`specimens.json` is never written by hand. `npm run admit -- proof` takes the inputs of the issuance without that file and prints the proof the issuer derives for this Step, by the same function the issuance uses, so what you read is what your file will be compared with. Its standard output is one line of JSON and nothing else. Always redirect it under `npm run --silent`: without that flag npm prints its own banner on stdout before the proof, the saved file is then not JSON, and `npm run admit` refuses it (`ADMIT_SPECIMENS_REQUIRED`). Saved, it is the `specimens.json` that `npm run admit` accepts for the same inputs.
+`specimens.json` is never written by hand. `npm run --silent admit -- proof` takes the issuance inputs without the specimens file and prints one JSON line. With `--out`, the host also writes the same line exclusively, mode 0600, to a new absolute file directly under `$ARCHITECT_OS_RUNTIME_ROOT/state/plan-evidence`. The admitted runtime's shared state is not writable by Step sessions; an arbitrary private directory is not enough. The host will not use another destination if this check fails. The packaged plugin delegates this entirely to the host; if no export is requested, `admit auto` keeps the derived proof in memory and passes it to the same issuer, which re-derives and compares it before issuing.
 
-It goes through the checks of the issuance up to the derivation: the Plan sources and the decision, the folder, the worktree, the launcher and the committed replays, each with the code listed above, from `ADMIT_INPUT_INVALID` to `ADMIT_SPECIMENS_REQUIRED` for a derived proof Step would refuse. A refusal exits 2 with its code on stderr and leaves stdout empty, so a redirected file is then empty and `npm run admit` refuses it (`ADMIT_SPECIMENS_REQUIRED`). It seals nothing. The check of the sealed receipt (`ADMIT_EVIDENCE_MISMATCH`), the authority directory and the receipt belong to the issuance alone. It issues no receipt and makes no authority directory, and it changes no byte of the launcher checkout or of the target repository (its refs, index, working files and object store included, even on a dirty tree); the Step folder and the Plan sources keep their bytes. The read-only tree fingerprint (`fingerprintTree`) works in a temporary index and a throwaway object directory under the run's temporary directory, with the target's object store as its alternate, and removes both in `finally`; closed git passes `--no-optional-locks` on every call (journal, §155).
+It goes through the checks of the issuance up to the derivation: the Plan sources and the decision, the folder, the worktree, the launcher and the committed replays, each with the code listed above, from `ADMIT_INPUT_INVALID` to `ADMIT_SPECIMENS_REQUIRED` for a derived proof Step would refuse. A refusal exits 2 with its code on stderr and leaves stdout empty, and a failed derivation creates no export. It seals nothing. The check of the sealed receipt (`ADMIT_EVIDENCE_MISMATCH`), the authority directory and the receipt belong to the issuance alone. It issues no receipt and makes no authority directory, and it changes no byte of the launcher checkout or of the target repository (its refs, index, working files and object store included, even on a dirty tree); the Step folder and the Plan sources keep their bytes. The read-only tree fingerprint (`fingerprintTree`) works in a temporary index and a throwaway object directory under the run's temporary directory, with the target's object store as its alternate, and removes both in `finally`; closed git passes `--no-optional-locks` on every call (journal, §155).
 
-The first word selects the form: eight arguments that start with `proof` are never an issuance, and a Define file of that name is written `./proof`.
+The first word selects the form: a Define file named `proof` or `auto` is written `./proof` or `./auto`.
 
 Read the file before you admit. It holds one entry per role that the Step launches (`build`, `scout:<name>`, `review:<name>`, `fresh`): its model, the hash of the prompt the launcher will give it, and for each specimen of its tool that names its model, the specimen's identifier, the hash of its inputs and its expected outcome, observed as expected. Beside the role names and models of your own `step.json`, it carries only hashes and identifiers that the launcher commits in `packages/sandbox/specimens/specimens.json`: no prompt text, no path of the host, no credential.
 
@@ -135,7 +142,7 @@ set -e
 ./aos -- npm run --silent baseline:planning -- 02.jsonl proposal "$RUN_ID" "$PLUGIN_ROOT" "$BUNDLE_SHA256" delivery define.json > proposal.json
 ./aos -- npm run --silent baseline:planning -- 03.jsonl prepare define.json proposal.json policy.json > preview.json
 # After an independent decision on the preview:
-./aos -- npm run --silent baseline:planning -- 04.jsonl materialize define.json proposal.json policy.json decision.json "$INTAKE/delivery"
+./aos -- npm run --silent baseline:planning -- 04.jsonl materialize define.json proposal.json policy.json "$DECISION" "$INTAKE/delivery"
 ```
 
 To measure a model-drafted proposal, run `draft` in place of `proposal` after `define`. This path selects one provider and model. It uses the native draft receipt, which includes the reported provider usage when available.

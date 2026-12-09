@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -8,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -78,7 +80,7 @@ const admission = (world: World): Admission => {
 const calls = (state: Admission) =>
   state.requests.length + state.nextRequests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> [--out <specimens-out>] | admit auto <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or auto is written ./proof or ./auto\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -139,6 +141,11 @@ function run(world: World, args: readonly string[]): void {
   state.code = runAdmit(
     {
       argv: [process.execPath, 'admit', ...args],
+      ...(world.state['evidenceRuntime'] === undefined
+        ? {}
+        : {
+            env: { ARCHITECT_OS_RUNTIME_ROOT: world.state['evidenceRuntime'] as string },
+          }),
       stdout: { write: (text) => (state.out += text) },
       stderr: { write: (text) => (state.err += text) },
     },
@@ -327,6 +334,77 @@ When('the host runs admit proof with {string}', function (this: World, change: s
   const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(this, change);
   run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!]);
 });
+
+When('the host runs automatic admission', function (this: World) {
+  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(
+    this,
+    'measured specimens',
+  );
+  run(this, ['auto', define!, proposal!, policy!, decision!, folder!, worktree!, target!]);
+});
+
+Then('the issuer receives the derived proof without reading an exported file', function (this: World) {
+  const state = admission(this);
+  assert.equal(state.proofs.length, 1);
+  assert.deepEqual(state.requests, [{ ...state.proofs[0], specimens: PROOF }]);
+  assert.equal(state.code, 0, state.err);
+});
+
+When('the host exports a proof to {string}', function (this: World, place: string) {
+  const item = sources(this);
+  const root = join(item.root, 'runtime');
+  const evidence = join(root, 'state', 'plan-evidence');
+  for (const dir of [root, join(root, 'state')]) mkdirSync(dir, { mode: 0o700 });
+  if (place !== 'missing evidence directory') mkdirSync(evidence, { mode: 0o700 });
+  const absolute = join(evidence, 'specimens.json');
+  this.state['evidenceRuntime'] = place === 'no runtime' ? undefined : root;
+  this.state['exportedSpecimens'] = place === 'outside evidence' ? join(item.root, 'export.json') : absolute;
+  const path =
+    place === 'relative' ? relative(process.cwd(), absolute) : (this.state['exportedSpecimens'] as string);
+  if (place === 'occupied') writeFileSync(absolute, 'operator notes', { mode: 0o600 });
+  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(
+    this,
+    'measured specimens',
+  );
+  run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!, '--out', path]);
+});
+
+When('the host runs an export with {string}', function (this: World, shape: string) {
+  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(
+    this,
+    'measured specimens',
+  );
+  const args = ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!];
+  const output = join(sources(this).root, 'proof-output.json');
+  if (shape === 'auto') args[0] = 'auto';
+  args.push(shape === 'unknown option' ? '--output' : '--out', output);
+  if (shape === 'extra positional') args.push('extra');
+  run(this, args);
+});
+
+Then('the proof is saved as a new private file without issuing', function (this: World) {
+  const state = admission(this);
+  const path = this.state['exportedSpecimens'] as string;
+  assert.equal(state.code, 0, state.err);
+  assert.equal(state.proofs.length, 1);
+  assert.equal(state.requests.length, 0);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), PROOF);
+  assert.equal(readFileSync(path, 'utf8'), state.out);
+  assert.equal(statSync(path).mode & 0o7777, 0o600);
+});
+
+Then('the rejected export produced no file', function (this: World) {
+  assert.equal(existsSync(this.state['exportedSpecimens'] as string), false);
+});
+
+Then(
+  'the occupied export still holds the operator notes and no receipt was requested',
+  function (this: World) {
+    const state = admission(this);
+    assert.equal(readFileSync(this.state['exportedSpecimens'] as string, 'utf8'), 'operator notes');
+    assert.equal(state.requests.length, 0);
+  },
+);
 
 When('the host runs admit next with {string}', function (this: World, change: string) {
   const item = sources(this);
