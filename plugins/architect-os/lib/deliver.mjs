@@ -50,6 +50,36 @@ function requireAbsolutePath(value, label) {
   return value;
 }
 
+function insideCheckout(directory) {
+  // A primary checkout has a directory here and a linked worktree has a file.
+  if (lstatSync(join(directory, '.git'), { throwIfNoEntry: false })) return true;
+  const ancestor = dirname(directory);
+  return ancestor !== directory && insideCheckout(ancestor);
+}
+
+/**
+ * Where this adapter itself creates a file the operator names: a new file in an existing private host directory,
+ * never in a checkout a session can write. The path is absolute and written as it resolves; its directory belongs
+ * to the effective user, has mode 0700, is reached through no link, and has no `.git` in it nor above it. These are
+ * the conditions the host puts on the request, the policy and the decision (tools/plan, `requirePrivateOutputs`);
+ * the adapter repeats them because it runs installed, outside the launcher's packages.
+ */
+function requirePrivateOutput(value, label, code) {
+  const path = requireAbsolutePath(value, label);
+  if (resolve(path) !== path) throw new Error(`${code}_CANONICAL_REQUIRED`);
+  const parent = dirname(path);
+  const stat = lstatSync(parent, { throwIfNoEntry: false });
+  if (
+    !stat?.isDirectory() ||
+    stat.uid !== process.getuid() ||
+    (stat.mode & 0o7777) !== 0o700 ||
+    realpathSync(parent) !== parent
+  )
+    throw new Error(`${code}_DIRECTORY_UNSAFE`);
+  if (insideCheckout(parent)) throw new Error(`${code}_INSIDE_CHECKOUT`);
+  return path;
+}
+
 function requirePositiveInt(raw, label, fallback) {
   if (raw === undefined) return fallback;
   const parsed = Number(raw);
@@ -232,8 +262,9 @@ function handleAdmit(flags) {
   const explicitSpecimens = flags.get('specimens-out');
 
   let tempDir = null;
+  // The proof the issuer compares is refused where a session or another account could replace it, before any host call.
   const specimensPath = explicitSpecimens
-    ? requireAbsolutePath(explicitSpecimens, 'Specimens output path')
+    ? requirePrivateOutput(explicitSpecimens, 'Specimens output path', 'SPECIMENS_OUTPUT')
     : (() => {
         tempDir = mkdtempSync(join(tmpdir(), 'aos-specimens-'));
         return join(tempDir, 'specimens.json');

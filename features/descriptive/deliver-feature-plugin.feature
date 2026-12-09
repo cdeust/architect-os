@@ -78,6 +78,34 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the deliver tool exits with code 2 and stderr containing "EEXIST"
     And the operator notes remain unchanged and no receipt is issued
 
+  Scenario: a specimens output the operator names in a private directory receives the proof the receipt is issued on
+    Given a stubbed Architect OS deliver workspace
+    When the operator names a new specimens output in the private staging directory
+    Then the deliver tool exits with code 0
+    And the named specimens output holds the proof, mode 0600, and the receipt was issued on it
+
+  Scenario Outline: a specimens output is created only in a private host directory outside every checkout
+    Given a stubbed Architect OS deliver workspace
+    When the operator names a specimens output in "<place>"
+    Then the deliver tool exits with code 2 and stderr containing "<reason>"
+    And no specimens file was created and the launcher was never called
+
+    Examples:
+      | place                       | reason                                 |
+      | relative path               | Specimens output path must be absolute |
+      | dirty path                  | SPECIMENS_OUTPUT_CANONICAL_REQUIRED    |
+      | public directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | group directory             | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | setgid directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | another account's directory | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | linked directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | linked ancestor             | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | absent directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | file parent                 | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | checkout directory          | SPECIMENS_OUTPUT_INSIDE_CHECKOUT       |
+      | checkout descendant         | SPECIMENS_OUTPUT_INSIDE_CHECKOUT       |
+      | linked worktree             | SPECIMENS_OUTPUT_INSIDE_CHECKOUT       |
+
   Scenario: architect-os-deliver admit propagates refusal when proof fails
     Given a stubbed Architect OS deliver workspace where "admit proof" refuses with "ADMIT_SPECIMENS_DISAGREE"
     When architect-os-deliver runs "admit"
