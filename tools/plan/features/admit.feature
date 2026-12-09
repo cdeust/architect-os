@@ -69,6 +69,57 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit proof with "no specimens"
     Then admit prints the proof alone, in one line that reads back as the specimens file
 
+  Scenario: admit proof keeps the proof it prints in a new private file that the host writes
+    When the host runs admit proof keeping the proof in "a private directory"
+    Then admit prints the proof alone, in one line that reads back as the specimens file
+    And the kept file holds that line, mode 0600, and the issuer derived the proof once
+
+  Scenario Outline: admit proof keeps its proof only in a private host directory that nobody else can change: <place>
+    When the host runs admit proof keeping the proof in "<place>"
+    Then admit refuses with "<code>" before the issuer
+    And no file was kept
+
+    Examples:
+      | place                        | code                                    |
+      | a relative path              | ADMIT_SPECIMENS_OUTPUT_ABSOLUTE_REQUIRED |
+      | a dirty path                 | ADMIT_SPECIMENS_OUTPUT_CANONICAL_REQUIRED |
+      | a public directory           | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a group directory            | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a setgid directory           | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | another account's directory  | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a linked directory           | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a linked ancestor            | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | an absent directory          | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a file parent                | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | an ancestor open to the group | ADMIT_SPECIMENS_OUTPUT_REFUSED         |
+      | a distant ancestor open to the group | ADMIT_SPECIMENS_OUTPUT_REFUSED |
+      | an ancestor open to everyone | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a checkout directory         | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
+      | a checkout descendant        | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
+      | a linked worktree            | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
+
+  Scenario: A sticky directory that every account may write in, as /tmp is, does not close the private directory in it
+    When the host runs admit proof keeping the proof in "a sticky shared ancestor"
+    Then admit prints the proof alone, in one line that reads back as the specimens file
+    And the kept file holds that line, mode 0600, and the issuer derived the proof once
+
+  Scenario: A directory opened while the proof is derived is checked again before the file is written
+    Given the directory of the proof is opened to everyone while the proof is derived
+    When the host runs admit proof keeping the proof in "a private directory"
+    Then admit exits with 2, says "ADMIT_SPECIMENS_OUTPUT_REFUSED" and prints nothing
+    And no file was kept
+
+  Scenario: An occupied output is never replaced and nothing is printed
+    When the host runs admit proof keeping the proof in "an occupied output"
+    Then admit exits with 2, says "ADMIT_SPECIMENS_OUTPUT_REFUSED" and prints nothing
+    And the occupied output keeps its bytes
+
+  Scenario: A directory above the private one that belongs to neither the account nor the superuser closes it
+    Then the check of a private output refuses an ancestor of another account and accepts the same path for its own
+
+  Scenario: The ancestors that the access lists are read for are all the directories above the private one
+    Then the sealed ancestors of a private directory are every directory above it, the nearest first, up to the root
+
   Scenario: A refusal of the proof keeps its name and prints no proof
     Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
     When the host runs admit proof with "measured specimens"
@@ -120,7 +171,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | the proof form alone                     |
       | the proof form with one input            |
       | the proof form with six inputs           |
-      | the proof form with eight inputs         |
+      | the proof form with an output and one more |
       | the proof form with an empty input       |
       | the next form alone                      |
       | the next form with four inputs           |
