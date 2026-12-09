@@ -19,6 +19,7 @@ import {
   type Prove,
 } from './infrastructure/admission.js';
 import { readApprovalLine } from './infrastructure/decision.js';
+import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 
@@ -138,7 +139,31 @@ export async function runPlan(
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next';
+  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next, and a target named --out ./--out';
+
+const SPECIMENS_OUTPUT = 'ADMIT_SPECIMENS_OUTPUT';
+
+/** Un refus nommé du lieu où garder la preuve ; toute autre erreur de la vérification devient `_REFUSED`. */
+function namedOutputRefusal(error: unknown): Error {
+  return error instanceof OutputRefusal ? error : new Error(`${SPECIMENS_OUTPUT}_REFUSED`);
+}
+
+function checkSpecimensOutput(path: string): void {
+  try {
+    requirePrivateOutputs(SPECIMENS_OUTPUT, [path]);
+  } catch (error) {
+    throw namedOutputRefusal(error);
+  }
+}
+
+/** La ligne imprimée, gardée dans un fichier neuf (0600) ; la politique est rejouée à l'écriture, après la dérivation. */
+function keepSpecimensOutput(path: string, line: string): void {
+  try {
+    writePrivateOutput(SPECIMENS_OUTPUT, path, line);
+  } catch (error) {
+    throw namedOutputRefusal(error);
+  }
+}
 
 /**
  * Le Plan revu, re-dérivé de ses trois sources, avec l'approbation que l'opérateur doit avoir tapée sur lui. Rien n'est
@@ -229,7 +254,8 @@ function admitNext(args: readonly string[], issueNext: IssueNext): Record<string
  * §151) : sa sortie standard, gardée dans un fichier, est ce fichier. Le premier mot choisit la forme : un Define nommé
  * `proof` s'écrit `./proof`, et l'usage le dit. L'approbation du Plan est lue dans le répertoire d'autorité, jamais
  * prise d'un argument : la forme d'avant le §172, qui nommait le fichier de la décision, est refusée par son nom
- * (`ADMIT_DECISION_ARGUMENT_REFUSED`). Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie :
+ * (`ADMIT_DECISION_ARGUMENT_REFUSED`), comme celle du §200 qui gardait la preuve en neuvième argument : la sortie de
+ * la preuve se nomme après `--out`, jamais par son rang seul. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie :
  * 0 (émis, ou preuve imprimée), 2 (refus nommé, rien sur la sortie standard), 3 (erreur inattendue, rien n'est attesté).
  */
 export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers): number {
@@ -239,22 +265,33 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
     for (const path of left) proc.stderr.write(`architect-os admit: left behind: ${path}\n`);
     return code;
   };
-  // The two forms of before §172 that named the file of the decision, eight arguments: refused by name, never read.
-  if (args.length === 8) return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
+  // The forms of before §172 named the file of the decision: the Step and proof forms, eight arguments, and the proof
+  // form that kept its output, nine with `proof` first and no `--out` before the output. Refused by name, never read,
+  // before any path is looked at. The output of the proof form is told by its marker, never by its rank alone: without
+  // it, eight values after `proof` would read the same with a decision as with an output (journal, §172, arities).
+  const proofOut = args.length === 9 && args[0] === 'proof' && args[7] === '--out';
+  if (args.length === 8 || (args.length === 9 && args[0] === 'proof' && !proofOut))
+    return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
   const specimen = args.length === 2 && args[0] === 'specimen';
   const next = args.length === 6 && args[0] === 'next';
   // Seven arguments are the Step form, or the proof form after `proof`; after `next`, never the Step form.
   const step = args.length === 7 && args[0] !== 'next';
-  if (!(specimen || next || step) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  if (!(specimen || next || step || proofOut) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  // The output of the proof form: a new file the host writes where no session writes (`requirePrivateOutputs`).
+  const output = proofOut ? args[8]! : undefined;
   try {
+    // A refusal of where the proof would be kept comes before the derivation, and nothing is printed.
+    if (output !== undefined) checkSpecimensOutput(output);
     const printed = specimen
       ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
       : next
         ? admitNext(args.slice(1), issuers.next)
         : args[0] === 'proof'
-          ? stepProof(args.slice(1), issuers.proof)
+          ? stepProof(args.slice(1, 7), issuers.proof)
           : admitStep(args, issuers.step);
-    proc.stdout.write(`${JSON.stringify(printed)}\n`);
+    const line = `${JSON.stringify(printed)}\n`;
+    if (output !== undefined) keepSpecimensOutput(output, line);
+    proc.stdout.write(line);
     return 0;
   } catch (error) {
     // Only a named refusal keeps its name; anything else attests nothing.
