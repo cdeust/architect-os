@@ -147,6 +147,42 @@ Feature: the Claude reviews run from the files of the default branch
     Then every file of the input is one the script names, and the index gives the path of each file of the head
     And a file the pull request removes, one GitHub does not give and one above the bound are in the index without a file, each with its reason
 
+  Scenario: a pull request that rewrites the review policy is given the policy of the default branch
+    The action restores CLAUDE.md and the .claude directory from the base of a pull request, and not REVIEW.md
+    (src/github/operations/restore-config.ts at the pinned commit): read in a tree of the head, the policy would be
+    the one the author of the pull request wrote. The writer copies REVIEW.md from the checkout it runs in, which is
+    the default branch's commit of the run, before it asks anything of the pull request, and never asks the API for
+    it. The REVIEW.md of the head is one of the files under head/, to review like any other (journal §209).
+    When the input of a review is written, with the files of the head, for a pull request that "rewrites the review policy"
+    Then the policy of the input is the one of the default branch, and the one the pull request wrote is a file of its head
+    And the writer says to the job that the input is "complete"
+    When the input of a review is written, with the files of the head, for a pull request that "changes files Claude Code would load by their name"
+    Then no policy is written for a review that does not ask for one
+
+  Scenario Outline: no review input is written when the default branch <holds> its policy
+    Without a whole policy the step fails and no review runs: the copy of the head is never a fallback.
+    When the input of a review is written for a pull request that "rewrites the policy of a default branch <holds>"
+    Then the writer of the input fails for want of a policy, and nothing of the pull request was asked for
+
+    Examples:
+      | holds                       |
+      | that holds none             |
+      | where it is a link          |
+      | where it is a directory     |
+      | where it is above its bound |
+      | where it is not UTF-8       |
+
+  Scenario Outline: a copy of the writer <kind> gives a policy the default branch does not hold
+    Then a copy of the writer <kind> writes another policy, or one where none is due, for the pull request that "<situation>"
+
+    Examples:
+      | kind                                                             | situation                                                           |
+      | that takes the policy from the head of the pull request          | rewrites the review policy                                          |
+      | that follows a link at the name of the policy                    | rewrites the policy of a default branch where it is a link          |
+      | that goes on without a policy when the default branch holds none | rewrites the policy of a default branch that holds none             |
+      | that takes a policy above its bound                              | rewrites the policy of a default branch where it is above its bound |
+      | that takes a policy that is not UTF-8                            | rewrites the policy of a default branch where it is not UTF-8       |
+
   Scenario Outline: the input of a review is not written for a pull request that <situation>
     When the input of a review is written for a pull request that "<situation>"
     Then the writer of the input fails with "<refusal>"

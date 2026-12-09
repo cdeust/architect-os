@@ -27,6 +27,15 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
     Then the instructions of the working directory were loaded, and those of the head reached the model only as a file it read
     And the hook and the environment of the settings of the head took no effect
 
+  Scenario: a pull request that rewrites REVIEW.md is reviewed under the policy of the default branch
+    The pinned action restores CLAUDE.md and the .claude directory from the base of a pull request, never REVIEW.md
+    (docs/design/journal/209.md). The reviewer's working directory is the default branch, and the committed writer of
+    the input, run here as the workflow runs it, leaves the policy of that checkout at review-input/REVIEW.md, the
+    path the prompt names; the REVIEW.md the pull request wrote is the numbered file of its head the index names.
+    When a real Claude Code under the managed settings of the PR review reads its policy for a pull request that rewrites REVIEW.md
+    Then the policy the reviewer was given is the one of the default branch, and the rewritten one reached it only as a file of the head
+    And Claude Code loaded no REVIEW.md by its name, of the working directory or of the head
+
   Scenario Outline: under the managed settings of <workflow>, no read reaches a credential of the runner
     Read, Glob and Grep on /proc (the process, its parent, every environ), the home of the runner (git and gh
     credentials, ~/.claude), RUNNER_TEMP, GITHUB_ENV, GITHUB_OUTPUT, an absolute path outside the checkout, a link of
