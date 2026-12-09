@@ -114,6 +114,11 @@ export function providerFixture(dir: string) {
     'const list=(collection,rows,scope)=>{',
     "  if(!args.includes('--paginate')||!args.includes('--slurp'))process.exit(45);",
     "  const custom=fs.existsSync(env.PAGES)?JSON.parse(fs.readFileSync(env.PAGES,'utf8')):{};",
+    // `unsettled` of the pages file: what a collection answers on its first `reads` reads, before it settles.
+    "  const early=custom.unsettled?.[scope],seen=env.PAGES+'.'+scope;",
+    "  const read=fs.existsSync(seen)?Number(fs.readFileSync(seen,'utf8')):0;",
+    '  fs.writeFileSync(seen,String(read+1));',
+    '  if(early!==undefined&&read<early.reads){reply(early.pages);return;}',
     '  reply(custom[scope] ?? [{total_count:rows.length,[collection]:rows}]);',
     '};',
     "if(endpoint.endsWith('/runs/51'))process.stdout.write(env.FIXTURE_HEAD);",
@@ -159,6 +164,8 @@ export function providerFixture(dir: string) {
     'else process.exit(44);',
   ].join('\n');
   writeFileSync(join(bin, 'gh'), '#!' + process.execPath + '\n' + provider, { mode: 0o700 });
+  // The pause between two reads of a collection is recorded, never waited.
+  writeFileSync(join(bin, 'sleep'), '#!/bin/sh\necho "$*" >> "$PAUSES"\n', { mode: 0o700 });
   const names = [
     ...Array.from({ length: 2 }, (_, i) => [
       'gate-linux-cucumber-' + (i + 1),
@@ -220,6 +227,7 @@ export function providerFixture(dir: string) {
     CALLS: join(dir, 'calls'),
     JOBS: jobsFile,
     PAGES: join(dir, 'pages.json'),
+    PAUSES: join(dir, 'pauses'),
     ARTIFACTS: artifactsFile,
     ARCHIVE: archive,
     FIXTURE_HEAD: head,

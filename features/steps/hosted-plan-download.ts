@@ -179,8 +179,19 @@ Then(
         { total_count: rows.length, [key]: rows.slice(0, 100) },
         { total_count: rows.length, [key]: rows.slice(100) },
       ];
+      // What the collection answers on its first reads, when it settles after them.
+      let unsettled: { reads: number; pages: unknown } | null = null;
       switch (situation) {
         case 'complete pages':
+          break;
+        case 'a total above its rows on the first three reads':
+          unsettled = { reads: 3, pages: pages.map((page) => ({ ...page, total_count: rows.length + 1 })) };
+          break;
+        case 'a repeated ID across pages on the first three reads':
+          unsettled = {
+            reads: 3,
+            pages: [pages[0], { ...pages[1], [key]: [rows[0], ...rows.slice(101)] }],
+          };
           break;
         case 'an omitted outside-plan entry':
           rows[100]!.name = key === 'jobs' ? 'gate-linux-lane-2 / mutation' : 'gate-mutation-linux-1-2';
@@ -207,9 +218,25 @@ Then(
         default:
           throw new Error(situation);
       }
-      writeFileSync(provider.PAGES, JSON.stringify({ [key === 'jobs' ? 'attempt-' + attempt : key]: pages }));
+      const scope = key === 'jobs' ? 'attempt-' + attempt : key;
+      writeFileSync(
+        provider.PAGES,
+        JSON.stringify({
+          [scope]: pages,
+          ...(unsettled === null ? {} : { unsettled: { [scope]: unsettled } }),
+        }),
+      );
       const { result, reports } = runJudge(this, dir, provider, '[1]');
-      if (outcome === 'downloads') {
+      // Pages that disagree with their own count are read four times at most, three seconds apart; no other answer
+      // is read twice.
+      const fourth = outcome.endsWith(' on the fourth read');
+      assert.equal(
+        existsSync(provider.PAUSES) ? readFileSync(provider.PAUSES, 'utf8') : '',
+        fourth ? '3\n3\n3\n' : '',
+        result.stderr,
+      );
+      assert.equal(readFileSync(provider.PAGES + '.' + scope, 'utf8'), fourth ? '4' : '1');
+      if (outcome.startsWith('downloads')) {
         assert.equal(result.status, 0, result.stderr);
         assert.ok(existsSync(join(reports, 'mutation-shards/1/mutation-inventory.json')));
         assert.ok(existsSync(join(reports, 'replay-shards/1/replay.json')));
