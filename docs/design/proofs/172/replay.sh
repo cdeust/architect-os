@@ -35,15 +35,18 @@
 #                 exit 1), each judged by the verdict line it prints. FIRMLINK_BASE must name an existing directory of the caller's on the data volume (on this
 #                 workstation, a disposable directory under /private/tmp of the session): two empty directories are
 #                 made in it for the two runs and removed at the end.
-#   mutation      Stryker on the production lines the anchor adds since e0d96bef in the ten files of the change
+#   mutation      Stryker on the production lines the anchor adds since e0d96bef in the files of the change
 #                 (stryker-changed-lines.mjs), in a detached worktree at the anchor, built first; it must report
 #                 0 survivor and 0 mutant without coverage.
 #
 # The anchor is the commit that last changed this directory: the commit of the branch, or the commit a merge of it
 # made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
-# issuer sources of a9c2faef, 788b8acb and 0401b099 (with packages/sandbox/src/step-admission.ts, the reader of a
-# receipt, as each held it) are carried by their patches, which apply to the anchor.
-# The ranges hold while no other change to those nine files lands between e0d96bef and the anchor (journal §172,
+# issuer sources of a9c2faef, 788b8acb, 0401b099 and a814f875 (with packages/sandbox/src/step-admission.ts, the reader
+# of a receipt, as each held it) are carried by their patches, which apply to the anchor. Each of those sources holds
+# its own floor: the one floor of the anchor (packages/sandbox/src/authority-floor.ts, decision 9) stays in the tree
+# and is not read by them. Its own scenarios (packages/sandbox/features/authority-floor.feature) are outside the two
+# features these proofs play.
+# The ranges hold while no other change to those files lands between e0d96bef and the anchor (journal §172,
 # proof 6, says so).
 #
 # A detached worktree is made under PROOF_SCRATCH and removed at the end, whatever the outcome;
@@ -115,12 +118,14 @@ Reading an approval is refused by name and creates nothing: an authority inside 
 Reading an approval is refused by name and creates nothing: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
 Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree, named by its second spelling'
 
-# The five scenarios of what a refused writer leaves of what it created, red on every floor that removed nothing.
+# The five scenarios of what a refused writer leaves of what it created, red on every floor that removed nothing. The
+# fifth, a host with no user identity, is refused before anything is created by the floor of the anchor (decision 10:
+# no owner can be compared); every earlier floor created the names first and left them.
 left_behind='A created name replaced before the refusal is left where it is, and named with the created names above it
 A writer refused after it created names of the authority leaves none of them behind: a created name of the authority moved away before the refusal
 A writer refused after it created names of the authority leaves none of them behind: a name of the authority that cannot be created midway
 A writer refused after it created names of the authority leaves none of them behind: an authority created for another owner
-A writer refused after it created names of the authority leaves none of them behind: an authority created with no user identity'
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: a host with no user identity'
 
 # The issuer source a patch gives back ($1), at the anchor, played on the two features of the floor: the failed
 # scenarios must be exactly those standard input names, one per line, with the six of a second spelling and the five
@@ -290,10 +295,13 @@ EOF
     ;;
   mutation)
     detached "$anchor" mutation
-    # Every line the anchor adds since e0d96bef in the nine production files of the change, as Stryker ranges.
+    # Every line the anchor adds since e0d96bef in the production files of the change, as Stryker ranges.
     mutate=$(git -C "$worktree" diff -U0 --no-color --no-ext-diff e0d96bef "$anchor" -- \
       packages/contracts/src/plan.ts packages/sandbox/src/step-admission-issuer.ts packages/sandbox/src/step-admission.ts \
-      packages/sandbox/src/place-identity.ts \
+      packages/sandbox/src/place-identity.ts packages/sandbox/src/authority-floor.ts packages/sandbox/src/account-home.ts \
+      packages/sandbox/src/step-tool.ts packages/sandbox/src/specimen-tool.ts \
+      modules/broker/src/infrastructure/account-home.ts \
+      tools/deliver/src/infrastructure/file-admissions.ts tools/deliver/src/main.ts \
       plugins/architect-os/lib/deliver.mjs \
       tools/plan/src/application/admit.ts tools/plan/src/application/summary.ts \
       tools/plan/src/infrastructure/admission.ts tools/plan/src/infrastructure/decision.ts tools/plan/src/main.ts | awk '
