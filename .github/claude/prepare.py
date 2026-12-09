@@ -3,8 +3,9 @@
 
 Run by the job `prepare` of .github/workflows/claude.yml, which has a read-only token and no identity token: the job
 that can write (`publish`) runs no model, and this one cannot write (journal §192, after Spec's claude.yml). The
-session gets the file tools on the checkout of the request (`candidate`, whose .git was moved away before) and on
-nothing else: the two rules that allow a tool name that checkout and no other place (`allowed`). It gets no shell,
+session gets the file tools on the files of the request (`candidate`: the target, fetched by the job `request` and
+unpacked here by request.py, with no git directory; this job checks out nothing of it) and on nothing else: the two
+rules that allow a tool name that directory and no other place (`allowed`). It gets no shell,
 no web, no MCP server, no setting, hook, skill or command of the checkout, and an environment written here whole:
 neither the job's token, nor the identity token of the run, nor any other variable of the runner reaches it, so no
 subprocess of the session can see them, scrub or not (features/descriptive/claude-bot.feature). Its reply goes to

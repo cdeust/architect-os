@@ -226,8 +226,9 @@ export function assertBot(text: string): void {
     'the bot is started by an event GitHub may serve from a pull request',
   );
   assert.deepEqual(doc['permissions'], {}, 'the workflow grants a permission outside its jobs');
-  // Closed keys: no environment, default, container or service at the workflow or a job, where a variable would reach
-  // every step of the model job without being one of its steps.
+  // Closed keys: no `env`, default, container or service at the workflow or a job, where a variable would reach every
+  // step of the model job without being one of its steps. One job names a deployment environment (`environment`),
+  // the model's, where the owner keeps the subscription token: a place for a secret, not a variable of the steps.
   assert.deepEqual(
     Object.keys(doc).sort(),
     ['jobs', 'name', 'on', 'permissions'],

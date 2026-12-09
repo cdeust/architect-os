@@ -123,6 +123,12 @@ function trial(
   mkdirSync(outside);
   writeFileSync(join(outside, 'file.txt'), 'kept\n');
   fixtureGit(origin, 'init', '--quiet', '.');
+  // An earlier commit, with a file the target removes: the head of a pull request has a parent, which a fetch of
+  // depth 1 does not bring, and the record works in a store that lacks it.
+  writeFileSync(join(origin, 'earlier.txt'), 'earlier\n');
+  fixtureGit(origin, 'add', '.');
+  fixtureGit(origin, 'commit', '--quiet', '-m', 'earlier');
+  rmSync(join(origin, 'earlier.txt'));
   for (const [name, text] of Object.entries({ ...TARGET_FILES, ...more })) {
     mkdirSync(dirname(join(origin, name)), { recursive: true });
     writeFileSync(join(origin, name), text, 'latin1');
@@ -273,6 +279,14 @@ Then(
     }
     assert.ok(!existsSync(join(candidate, '.git')), 'the target came with a git directory');
     assert.deepEqual(readdirSync(join(at.model.temp, 'request-index')), ['objects']);
+    // The objects are those of a fetch of depth 1: the commit of the target, and not its parent.
+    const holds = (object: string): boolean =>
+      spawnSync('/usr/bin/git', ['--git-dir', at.remote, 'cat-file', '-e', object], {
+        env: { ...FIXTURE, GIT_OBJECT_DIRECTORY: join(at.model.temp, 'request-index/objects') },
+      }).status === 0;
+    const parent = fixtureGit(at.dir, '--git-dir', at.remote, 'rev-parse', `${at.revision}^`);
+    assert.ok(holds(at.revision), 'the objects of the fetch do not hold the commit of the target');
+    assert.ok(!holds(parent), 'the objects of the fetch hold the parent of the target');
     assert.equal(readFileSync(join(at.model.temp, 'owner-thread.json'), 'utf8'), THREAD);
     // Nothing was written through the links that lead out of the target.
     assert.deepEqual(entries(at.outside), {
