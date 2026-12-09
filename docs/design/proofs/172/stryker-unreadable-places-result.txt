@@ -1,0 +1,14 @@
+Preparing worktree (detached HEAD 071bf2b9)
+--------------------------|------------------|----------|-----------|------------|----------|----------|
+                          | % Mutation score |          |           |            |          |          |
+File                      |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+--------------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files                 | 100.00 |  100.00 |       22 |         0 |          0 |        0 |        0 |
+ place-identity.ts        | 100.00 |  100.00 |       14 |         0 |          0 |        0 |        0 |
+ step-admission-issuer.ts | 100.00 |  100.00 |        4 |         0 |          0 |        0 |        0 |
+ step-admission.ts        | 100.00 |  100.00 |        4 |         0 |          0 |        0 |        0 |
+--------------------------|--------|---------|----------|-----------|------------|----------|----------|
+[32m18:05:49 (86802) INFO MutationTestExecutor[39m Done in 4 minutes and 49 seconds.
+proof holds: survivors and mutants without coverage on the judges of a place the system may not read
+observed failures:
+0 0
