@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -175,11 +176,51 @@ const FIXTURE_FEATURES: Record<string, string> = {
   'x{1,2}.feature': ['Feature: braces', '  Scenario: braces', '    Given the fixture ran "braces"'].join(
     '\n',
   ),
+  'plain.feature': ['Feature: plain', '  Scenario: plain', '    Given the fixture ran "plain"'].join('\n'),
+  'back\\slash.feature': [
+    'Feature: backslash',
+    '  Scenario: backslash',
+    '    Given the fixture ran "backslash"',
+  ].join('\n'),
 };
 
-function startInFixture(args: string[]): Run & { ran: string[] } {
-  const root = mkdtempSync(join(tmpdir(), 'aos-test-files-'));
+/**
+ * Names that reach a file by another path, beside the features: a link to a feature of the root, a link to a file
+ * that is not a feature, a hard link, and a link to a file and to a directory outside the root (`../outside`, a
+ * sibling of the fixture root under the same temporary directory).
+ */
+function linkFixture(features: string, outside: string): void {
+  symlinkSync('plain.feature', join(features, 'link.feature'));
+  writeFileSync(
+    join(features, 'notes.txt'),
+    'Feature: notes\n  Scenario: notes\n    Given the fixture ran "notes"\n',
+  );
+  symlinkSync('notes.txt', join(features, 'notes.feature'));
+  linkSync(join(features, 'plain.feature'), join(features, 'hard.feature'));
+  mkdirSync(outside);
+  writeFileSync(
+    join(outside, 'o.feature'),
+    'Feature: outside\n  Scenario: outside\n    Given the fixture ran "outside"\n',
+  );
+  symlinkSync(outside, join(features, 'outlink'));
+  symlinkSync(join(outside, 'o.feature'), join(features, 'outfile.feature'));
+}
+
+/**
+ * `throughAlias`: the script is started by an absolute path through `<temporary>/alias`, a link to the fixture root, and
+ * `<alias>` in an argument is that link.
+ */
+function startInFixture(args: string[], throughAlias = false): Run & { ran: string[]; foldsCase: boolean } {
+  const temporary = mkdtempSync(join(tmpdir(), 'aos-test-files-'));
+  const root = join(temporary, 'repo');
+  const alias = join(temporary, 'alias');
   try {
+    mkdirSync(root);
+    symlinkSync(root, alias);
+    writeFileSync(
+      join(root, '..x.feature'),
+      ['Feature: dotdot', '  Scenario: dotdot', '    Given the fixture ran "dotdot"'].join('\n'),
+    );
     mkdirSync(join(root, 'scripts'));
     for (const name of ['test-files.mjs', 'test-files-plugin.mjs']) {
       copyFileSync(join(ROOT, 'scripts', name), join(root, 'scripts', name));
@@ -202,7 +243,11 @@ function startInFixture(args: string[]): Run & { ran: string[] } {
     mkdirSync(join(root, 'features'));
     for (const [name, text] of Object.entries(FIXTURE_FEATURES))
       writeFileSync(join(root, 'features', name), text);
-    const run = spawnSync(process.execPath, ['scripts/test-files.mjs', ...args], {
+    linkFixture(join(root, 'features'), join(temporary, 'outside'));
+    const foldsCase = existsSync(join(root, 'features', 'PLAIN.feature'));
+    const script = throughAlias ? join(alias, 'scripts', 'test-files.mjs') : 'scripts/test-files.mjs';
+    const named = args.map((argument) => argument.replaceAll('<alias>', alias));
+    const run = spawnSync(process.execPath, [script, ...named], {
       cwd: root,
       encoding: 'utf8',
       timeout: 120_000,
@@ -213,15 +258,22 @@ function startInFixture(args: string[]): Run & { ran: string[] } {
           .split('\n')
           .filter((line) => line !== '')
       : [];
-    return { status: run.status, stdout: run.stdout, stderr: run.stderr, ran };
+    return { status: run.status, stdout: run.stdout, stderr: run.stderr, ran, foldsCase };
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(temporary, { recursive: true, force: true });
   }
 }
 
 When('test:files is started in a fixture repository with {string}', function (argumentsText: string) {
   this.state['fixtureRun'] = startInFixture(argumentsText.split(' '));
 });
+
+When(
+  'test:files is started by a link to a fixture repository with {string}',
+  function (argumentsText: string) {
+    this.state['fixtureRun'] = startInFixture(argumentsText.split(' '), true);
+  },
+);
 
 Then('it exits 0 and ran exactly {string}', function (expected: string) {
   const run = stored<Run & { ran: string[] }>(this, 'fixtureRun');
@@ -233,13 +285,33 @@ Then('it exits 0 and ran exactly {string}', function (expected: string) {
   );
 });
 
-Then('it exits 2, ran nothing and says {}', function (refusal: string) {
-  const run = stored<Run & { ran: string[] }>(this, 'fixtureRun');
+const assertRefused = (run: Run & { ran: string[] }, refusal: string): void => {
   assert.equal(run.status, 2, run.stdout + run.stderr);
   assert.ok(run.stderr.includes(refusal), run.stderr);
   assert.deepEqual(run.ran, []);
   assert.equal(run.stdout, '', 'Cucumber did not start');
+};
+
+Then('it exits 2, ran nothing and says {}', function (refusal: string) {
+  assertRefused(stored<Run & { ran: string[] }>(this, 'fixtureRun'), refusal);
 });
+
+/**
+ * Where the filesystem of the fixture folds case (APFS by default), the other case of a name is the same file and runs
+ * once under its real name; where it does not (ext4 of the hosted runners), that name does not exist.
+ */
+Then(
+  'it ran {string} once where the filesystem folds case, else refused {string} as missing',
+  function (expected: string, argument: string) {
+    const run = stored<Run & { ran: string[]; foldsCase: boolean }>(this, 'fixtureRun');
+    if (!run.foldsCase) {
+      assertRefused(run, `${JSON.stringify(argument)} does not exist`);
+      return;
+    }
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.deepEqual(run.ran, [expected]);
+  },
+);
 
 interface FilterablePickle {
   pickle: { uri: string; location: { line: number } };

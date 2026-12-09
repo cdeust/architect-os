@@ -3,7 +3,8 @@ Feature: The command that runs exactly the named features
   the paths of the command line to those of the profile; `./aos` also drops ad-hoc environment variables, so a
   filter by variable falls back to the whole suite. `npm run test:files -- <feature path or path:line>...`
   (scripts/test-files.mjs, profile `files` of cucumber.mjs) is the one command that runs the named features and
-  nothing else. It never hands an argument to Cucumber as typed: each selector is a literal path, resolved by the
+  nothing else. It never hands an argument to Cucumber as typed: each selector is a literal path, identified by
+  the real path it reaches (a link or another case followed, a real path outside the repository refused), resolved by the
   script to its own scenarios before anything runs (a whole file, or the line of a scenario or of an example row, the
   header of a Scenario Outline selecting all its rows); a selector that selects nothing is refused; selectors combine
   by union; Cucumber keeps exactly the planned scenarios, and the run must be the plan. It never replaces `npm test` or
@@ -64,6 +65,24 @@ Feature: The command that runs exactly the named features
       | features/multi.feature:8 features/multi.feature:14       | outline-a,outline-b                    |
       | features/@at.feature                                     | at                                     |
       | features/x[1].feature:5 features/x1.feature              | bracket-second,other-x1                |
+      | features/link.feature features/plain.feature             | plain                                  |
+      | features/link.feature:2 features/plain.feature:2         | plain                                  |
+      | features/plain.feature features/link.feature:2           | plain                                  |
+      | ..x.feature                                              | dotdot                                 |
+
+  Scenario Outline: the script and an absolute selector reached through a link to the root are judged by their real path
+    When test:files is started by a link to a fixture repository with "<arguments>"
+    Then it exits 0 and ran exactly "<ran>"
+
+    Examples:
+      | arguments                                             | ran   |
+      | features/plain.feature                                | plain |
+      | <alias>/features/plain.feature                        | plain |
+      | <alias>/features/plain.feature features/plain.feature | plain |
+
+  Scenario: the other case of a name is the same file where the filesystem folds case
+    When test:files is started in a fixture repository with "features/PLAIN.feature features/plain.feature"
+    Then it ran "plain" once where the filesystem folds case, else refused "features/PLAIN.feature" as missing
 
   Scenario: the plugin keeps exactly the planned scenarios and refuses a plan Cucumber did not parse
     Then the test:files plugin keeps only the planned pickles
@@ -74,9 +93,14 @@ Feature: The command that runs exactly the named features
     Then it exits 2, ran nothing and says <refusal>
 
     Examples:
-      | arguments                                           | refusal                                          |
-      | features/multi.feature:2 features/multi.feature:99  | "features/multi.feature:99" selects no scenario  |
-      | features/multi.feature:2 features/x1.feature:99     | "features/x1.feature:99" selects no scenario     |
-      | features/multi.feature:11                           | "features/multi.feature:11" selects no scenario  |
-      | features/empty.feature                              | "features/empty.feature" holds no scenario       |
-      | features/x{1,2}.feature                             | missing features/x{1,2}.feature                  |
+      | arguments                                          | refusal                                                            |
+      | features/multi.feature:2 features/multi.feature:99 | "features/multi.feature:99" selects no scenario                    |
+      | features/multi.feature:2 features/x1.feature:99    | "features/x1.feature:99" selects no scenario                       |
+      | features/multi.feature:11                          | "features/multi.feature:11" selects no scenario                    |
+      | features/empty.feature                             | "features/empty.feature" holds no scenario                         |
+      | features/x{1,2}.feature                            | missing features/x{1,2}.feature                                    |
+      | features/back\\slash.feature                       | missing features/back\\slash.feature                               |
+      | features/outlink/o.feature                         | "features/outlink/o.feature" is outside the repository             |
+      | features/outfile.feature                           | "features/outfile.feature" is outside the repository               |
+      | features/notes.feature                             | "features/notes.feature" is not a .feature path                    |
+      | features/hard.feature features/plain.feature       | "features/plain.feature" names the file of "features/hard.feature" |

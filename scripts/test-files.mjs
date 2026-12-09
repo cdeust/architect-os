@@ -5,7 +5,9 @@
 // No argument is handed to Cucumber as it was typed: Cucumber reads a path as a glob (`features/x[1].feature` selects
 // `features/x1.feature`), a basename that starts with `@` as a rerun list, and merges a whole file named with a line of
 // the same file into that line, without a word for a line that selects nothing. The script therefore builds a closed
-// plan first: each selector is a literal path, read and parsed here with the @cucumber/gherkin that Cucumber pins, and
+// plan first: each selector is a literal path, identified by the real path it reaches (a link or another case of the
+// name is followed, the real path must be a .feature file under the real root, and a hard link named with its other
+// path is refused), read and parsed here with the @cucumber/gherkin that Cucumber pins, and
 // resolved to its own pickles (a whole file: all of them; a line: the pickles whose scenario line or example-row line
 // it is, so the header line of a Scenario Outline selects all its rows). A selector that resolves to nothing is
 // refused by name, before Cucumber starts. The selectors combine by union: a scenario named twice runs once, and a
@@ -15,8 +17,8 @@
 // planned ones. The `files` profile has no paths; zero arguments is refused, so no input can fall back to the suite.
 // It writes no Gate report.
 import './require-run.mjs';
-import { readFileSync, statSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateMessages } from '@cucumber/gherkin';
 import { IdGenerator, SourceMediaType } from '@cucumber/messages';
@@ -24,28 +26,53 @@ import { loadConfiguration, loadSources, runCucumber } from '@cucumber/cucumber/
 import { escape } from 'glob';
 import { PLAN_NOT_PARSED, describe, difference, keyOf } from './test-files-plugin.mjs';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+// The real path of the root: Cucumber writes each pickle's URI relative to its `cwd`, so the plan, the paths it is
+// given and that `cwd` must all be real paths, or a planned key would never meet a parsed one.
+const ROOT = realpathSync.native(fileURLToPath(new URL('..', import.meta.url)));
 
-/** A selector `{ uri, line }` (line null for a whole file), or `{ reason }` for an argument that is refused. */
+/**
+ * A selector `{ uri, line, file }` (line null for a whole file), or `{ reason }` for an argument that is refused.
+ * `root` is the real path of the repository. A file is identified by its real path (`realpathSync.native`: links
+ * followed, and on a filesystem that folds case the case of the disk), never by how it was typed: a name given through
+ * a link, or in another case, is accepted under the real path it reaches, and refused when that real path is not a
+ * `.feature` file under the root. `uri` is that real path, relative to the root, as Cucumber writes it; `file` is its
+ * device and inode, so that two real paths of one file (a hard link) are told apart from two files.
+ */
 export function selectorOf(argument, root) {
   const match = /^(.+?\.feature)(?::([1-9][0-9]*))?$/.exec(argument);
   if (match === null) return { reason: 'is not a .feature path, with an optional :line' };
   const path = resolve(root, match[1]);
-  const uri = relative(root, path);
-  if (uri.startsWith('..') || isAbsolute(uri)) return { reason: 'is outside the repository' };
-  let stat;
+  let real;
   try {
-    stat = statSync(path);
+    real = realpathSync.native(path);
   } catch {
-    return { reason: 'does not exist' };
+    // Only the wording of a path that reaches nothing is lexical; what exists is judged by its real path alone.
+    return { reason: outside(relative(root, path)) ? 'is outside the repository' : 'does not exist' };
   }
+  const uri = relative(root, real);
+  if (outside(uri)) return { reason: 'is outside the repository' };
+  if (!uri.endsWith('.feature')) return { reason: 'is not a .feature path, with an optional :line' };
+  const stat = statSync(real);
   if (!stat.isFile()) return { reason: 'is not a file' };
-  return { uri, line: match[2] === undefined ? null : Number(match[2]) };
+  return { uri, line: match[2] === undefined ? null : Number(match[2]), file: `${stat.dev}:${stat.ino}` };
 }
 
-/** The refusal of an argument, or null. */
-export function refusal(argument, root) {
-  return selectorOf(argument, root).reason ?? null;
+/** Whether a path relative to the root leaves it (an entry of the root named `..x` does not). */
+const outside = (uri) => uri === '..' || uri.startsWith(`..${sep}`) || isAbsolute(uri);
+
+/**
+ * The refusal of two selectors that name one file under two real paths (a hard link), or null: Cucumber would parse
+ * and run it once for each path.
+ */
+export function sameFile(selectors) {
+  const uriOf = new Map();
+  for (const { argument, uri, file } of selectors) {
+    const seen = uriOf.get(file);
+    if (seen !== undefined && seen.uri !== uri)
+      return `${JSON.stringify(argument)} names the file of ${JSON.stringify(seen.argument)} under another path`;
+    if (seen === undefined) uriOf.set(file, { argument, uri });
+  }
+  return null;
 }
 
 /**
@@ -144,6 +171,11 @@ async function main(argv) {
     }
     selectors.push({ argument, ...selector });
   }
+  const twice = sameFile(selectors);
+  if (twice !== null) {
+    process.stderr.write(`test:files: ${twice}\n`);
+    return 2;
+  }
   const environment = { cwd: ROOT, stdout: process.stdout, stderr: process.stderr, env: process.env };
   const { runConfiguration } = await loadConfiguration({ profiles: ['files'] }, environment);
   const parsed = new Map();
@@ -236,6 +268,15 @@ async function main(argv) {
   return success ? 0 : 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Whether this module is the entry of the process: started through a link, `argv[1]` is not its own path as written. */
+const isEntry = () => {
+  try {
+    return realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (isEntry()) {
   process.exitCode = await main(process.argv.slice(2));
 }
