@@ -24,6 +24,8 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | git     | an executable policy                          | its text, at the commit of the destination       |
         | memory  | an empty policy                               | its text, at the commit of the destination       |
         | git     | an empty policy                               | its text, at the commit of the destination       |
+        | memory  | a policy that starts with a byte order mark   | its text, at the commit of the destination       |
+        | git     | a policy that starts with a byte order mark   | its text, at the commit of the destination       |
         | memory  | a policy at its bound                         | its text, at the commit of the destination       |
         | git     | a policy at its bound                         | its text, at the commit of the destination       |
         | memory  | no policy                                     | none, at the commit of the destination           |
@@ -41,6 +43,20 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | memory  | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
         | git     | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
 
+    Scenario Outline: a destination whose commit is written "<commit>" is no destination
+      The commit of the destination is one hash of 40 hexadecimal digits, whatever an adapter gives: it enters the
+      brief and the record.
+      Given a destination of the memory adapter whose commit is written "<commit>"
+      When the host reads the review policy of that destination
+      Then the review policy read is STEP_REVIEW_POLICY_DESTINATION
+
+      Examples:
+        | commit                                   |
+        | main                                     |
+        | x<40 hex>                                |
+        | <40 hex>x                                |
+        | DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD |
+
   Rule: the destination is the one of the admitted target, whose description is read again as the receipt binds it
 
     Scenario Outline: an admitted target whose description <kind>
@@ -56,6 +72,7 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | declares the gate of a launcher            | upstream trunk            |
         | names another remote since the admission   | STEP_REVIEW_POLICY_TARGET |
         | is no longer JSON                          | STEP_REVIEW_POLICY_TARGET |
+        | holds a byte that is not UTF-8, under the hash of the receipt | STEP_REVIEW_POLICY_TARGET |
         | is no longer accepted by its schema        | STEP_REVIEW_POLICY_TARGET |
         | is gone                                    | STEP_REVIEW_POLICY_TARGET |
         | names another destination than the receipt | STEP_REVIEW_POLICY_TARGET |
@@ -147,6 +164,9 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
       And the brief of the session 2 does not contain "Review policy"
       And a destination without a policy gives the reviews no block
       And the published record field "reviewPolicy" is {"commit":"dddddddddddddddddddddddddddddddddddddddd","sha256":"none"}
+
+    Scenario: the production host reads no policy before the admission that binds the target
+      Then the production host of a Step gives no review policy before its admission
 
     Scenario: a Step without a review reads no policy and records none
       Given a step folder

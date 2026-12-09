@@ -4,7 +4,7 @@ The bar a review holds a change of this repository to. A reviewer is handed this
 
 ## Passes
 
-Run three passes and tag each finding with its pass. Each pass has a rubric: the questions it asks, and what it leaves to the two others.
+Run three passes and say, in the title or the reason of each finding, which pass found it. A review its host holds to one dimension runs that pass alone. Each pass has a rubric: the questions it asks, and what it leaves to the two others.
 
 - Bugs: logic errors, broken edge cases, subtle regressions. Rubric: `packages/sandbox/rubrics/correctness.json`
 - Security: injection, a missing authentication or authorization, a secret or personal data in a log, a boundary of isolation crossed. Rubric: `packages/sandbox/rubrics/security.json`
@@ -12,7 +12,7 @@ Run three passes and tag each finding with its pass. Each pass has a rubric: the
 
 ## What Important means here
 
-Reserve Important for a finding you traced or reproduced in the change and that breaks behaviour, leaks data or a secret, or breaches a rule of "What the review must refuse" (`CLAUDE.md`). An Important finding blocks: the CI review returns it as a Blocker, a Step review as a finding of a level its rubric admits. Everything else is a Nit: style, naming, wording, a comment, a test-coverage gap that states nothing false about security or behaviour. A Nit never blocks; it goes to the backlog.
+Reserve Important for a finding you traced or reproduced in the change and that breaks behaviour, leaks data or a secret, or breaches a rule of "What the review must refuse" (`CLAUDE.md`). An Important finding blocks: the CI review returns it as a Blocker, a Step review as a finding of any level its rubric admits but `proposal`, which never blocks. Everything else is a Nit: style, naming, wording, a comment, a test-coverage gap that states nothing false about security or behaviour. A Nit never blocks; it goes to the backlog.
 
 ## Cap the nits
 

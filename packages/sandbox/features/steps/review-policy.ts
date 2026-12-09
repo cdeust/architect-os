@@ -13,6 +13,8 @@ import {
   type DestinationTree,
   type ReviewPolicy,
 } from '../../src/review-policy.js';
+import { stepDependencies } from '../../src/step-tool.js';
+import { PassThrough } from 'node:stream';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit } from './pass-repository.js';
 
@@ -34,6 +36,11 @@ const HELD: Record<
   'a policy': { kind: 'file', bytes: Buffer.from(POLICY) },
   'an executable policy': { kind: 'executable', bytes: Buffer.from(POLICY) },
   'an empty policy': { kind: 'file', bytes: Buffer.alloc(0) },
+  // The mark is part of the file: the text the reviews get, and its hash, keep it.
+  'a policy that starts with a byte order mark': {
+    kind: 'file',
+    bytes: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(POLICY)]),
+  },
   'a policy at its bound': { kind: 'file', bytes: Buffer.alloc(reviewPolicyMaxBytes(), 'x') },
   'a policy one byte above its bound': { kind: 'file', bytes: Buffer.alloc(reviewPolicyMaxBytes() + 1, 'x') },
   'a policy that is not UTF-8': { kind: 'file', bytes: Buffer.from([0x23, 0x20, 0xff, 0x0a]) },
@@ -109,6 +116,19 @@ Given(
   },
 );
 
+Given(
+  'a destination of the memory adapter whose commit is written {string}',
+  function (this: SandboxWorld, commit: string) {
+    const written = commit.replace('<40 hex>', COMMIT);
+    this.state['policyDestination'] = {
+      tree: inMemoryDestinationTree({
+        commit: written,
+        entry: { regular: true, bytes: Buffer.from(POLICY) },
+      }),
+    } satisfies Destination;
+  },
+);
+
 When('the host reads the review policy of that destination', function (this: SandboxWorld) {
   const { tree } = stored<Destination>(this, 'policyDestination');
   try {
@@ -157,7 +177,13 @@ Given('an admitted target whose description {}', function (this: SandboxWorld, k
   if (kind === 'names another remote since the admission')
     writeFileSync(path, JSON.stringify({ ...TARGET, remote: 'elsewhere' }));
   else if (kind === 'is no longer JSON') writeFileSync(path, '{');
-  else if (kind === 'is no longer accepted by its schema') {
+  else if (kind === 'holds a byte that is not UTF-8, under the hash of the receipt') {
+    // Inside a string of the JSON: read loosely, it would still be a description the schema accepts.
+    const bytes = Buffer.from(admitted.replace('A target', 'A\u0000target'));
+    bytes[bytes.indexOf(0)] = 0xff;
+    writeFileSync(path, bytes);
+    receipt.sha256 = createHash('sha256').update(bytes).digest('hex');
+  } else if (kind === 'is no longer accepted by its schema') {
     const broken = JSON.stringify({ ...TARGET, remote: '--upload-pack=x' });
     writeFileSync(path, broken);
     receipt.sha256 = sha256(broken);
@@ -226,6 +252,24 @@ Then(
     const policy = brief.indexOf('\n## Review policy of the repository\n');
     const rubric = brief.indexOf('\n## Rubric of the dimension ');
     assert.ok(policy > 0 && rubric > policy, brief);
+  },
+);
+
+Then(
+  'the production host of a Step gives no review policy before its admission',
+  function (this: SandboxWorld) {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-policy-host-')));
+    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const proc = {
+      ...process,
+      env: { ...process.env, INIT_CWD: dir },
+      cwd: () => dir,
+      argv: [process.execPath, 'step', dir],
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      stdin: new PassThrough(),
+    };
+    assert.throws(() => stepDependencies(proc).reviewPolicy(), { message: 'STEP_ADMISSION_REQUIRED' });
   },
 );
 

@@ -14,6 +14,7 @@ import { ReviewPolicyRefusal, reviewPolicyPath, type DestinationTree } from './r
 import type { AdmittedTarget } from './step-admission.js';
 import { hostGit } from './tree-fingerprint.js';
 
+// Stryker disable next-line StringLiteral: équivalent: ce texte n'entre que dans le message d'une erreur que `commit` rattrape pour rendre `undefined`.
 const WHAT = 'la lecture de la destination';
 
 /** Le distant et la destination d'une cible : deux noms que son schéma a admis (`refName`), jamais une option. */
@@ -29,18 +30,31 @@ export interface TargetRefs {
  */
 export function admittedTargetRefs(target: AdmittedTarget): TargetRefs {
   const refused = new ReviewPolicyRefusal('STEP_REVIEW_POLICY_TARGET');
-  let raw: unknown;
-  try {
-    const bytes = readFileSync(target.path);
-    if (createHash('sha256').update(bytes).digest('hex') !== target.sha256) throw refused;
-    raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    // Absente, illisible, changée depuis l'admission, ou qui n'est plus du JSON.
+  const bytes = bytesAt(target.path);
+  if (bytes === undefined || createHash('sha256').update(bytes).digest('hex') !== target.sha256)
     throw refused;
-  }
-  const parsed = parseTargetRefs(raw);
+  // Une description qui n'est pas du JSON en UTF-8 strict se lit `undefined`, que le schéma refuse comme le reste.
+  const parsed = parseTargetRefs(jsonOf(bytes));
   if (!parsed.ok || parsed.destination !== target.destination) throw refused;
   return { remote: parsed.remote, destination: parsed.destination };
+}
+
+function bytesAt(path: string): Buffer | undefined {
+  try {
+    return readFileSync(path);
+  } catch {
+    // Absente ou illisible.
+  }
+  return undefined;
+}
+
+function jsonOf(bytes: Buffer): unknown {
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    // Des octets qui ne sont pas de l'UTF-8, ou un texte qui n'est pas du JSON.
+  }
+  return undefined;
 }
 
 /** L'arbre de la destination dans le dépôt du worktree que `root` rend ; chaque appel git est borné à `timeoutMs`. */
@@ -73,8 +87,8 @@ export function gitDestinationTree(
       if (tree.entries.length === 0) return undefined;
       const file = tree.entries.find((entry) => entry.path === path);
       // Des entrées sous ce chemin sans entrée à ce chemin : un dossier, pas un fichier.
-      if (file === undefined) return { regular: false, size: 0, bytes: () => Buffer.alloc(0) };
-      return { regular: file.regular, size: file.size, bytes: () => tree.bytes([file])[0]! };
+      if (file === undefined || !file.regular) return { regular: false };
+      return { regular: true, size: file.size, bytes: () => tree.bytes([file])[0]! };
     },
   };
 }

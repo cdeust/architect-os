@@ -807,16 +807,11 @@ function readBase(deps: StepDependencies): { base: ErrorBase; text: string } {
 
 /**
  * La politique de revue que les revues de l'étape recevront, lue avant toute session ; `undefined` pour une étape sans
- * revue, qui n'a aucun lecteur à qui la donner. Une politique qui ne se lit pas refuse l'étape par son nom.
+ * revue, qui n'a aucun lecteur à qui la donner. Une politique qui ne se lit pas lève un `ReviewPolicyRefusal`, que
+ * `runStep` rend comme tout refus d'avant session : son nom sur la sortie d'erreur, code 2.
  */
 function readPolicy(deps: StepDependencies, step: StepFile): ReviewPolicy | undefined {
-  if (step.reviews.length === 0) return undefined;
-  try {
-    return deps.reviewPolicy();
-  } catch (error) {
-    if (error instanceof ReviewPolicyRefusal) throw new Refusal(error.message);
-    throw error;
-  }
+  return step.reviews.length === 0 ? undefined : deps.reviewPolicy();
 }
 
 /** Le brief de la construction, les erreurs de sa phase, puis les faits vérifiés. */
@@ -1296,7 +1291,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
     return record.outcome === 'passed' ? 0 : 1;
   } catch (error) {
-    if (error instanceof Refusal || error instanceof PassRefusal) {
+    if (error instanceof Refusal || error instanceof PassRefusal || error instanceof ReviewPolicyRefusal) {
       deps.stderr.write(`architect-os step: ${error.message}\n`);
       return 2;
     }

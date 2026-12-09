@@ -15,15 +15,13 @@ export const reviewPolicyPath = (): string => 'REVIEW.md';
 /** La borne, en octets, d'une politique que les revues reçoivent entière. Source : borne opérationnelle, 64 Kio. */
 export const reviewPolicyMaxBytes = (): number => 64 * 1024;
 
-/** L'entrée d'un arbre au chemin de la politique. */
-export interface PolicyEntry {
-  /** Un fichier ordinaire (mode 100644 ou 100755) ; un lien, un dossier ou un dépôt imbriqué n'en sont pas. */
-  readonly regular: boolean;
-  /** Les octets du blob d'un fichier ordinaire ; sans sens sinon. */
-  readonly size: number;
-  /** Les octets du fichier ; appelé seulement pour un fichier ordinaire sous la borne. */
-  readonly bytes: () => Buffer;
-}
+/**
+ * L'entrée d'un arbre au chemin de la politique : un fichier ordinaire (mode 100644 ou 100755), avec sa taille et ses
+ * octets, lus seulement sous la borne ; ou autre chose, un lien, un dossier, un dépôt imbriqué, dont rien n'est lu.
+ */
+export type PolicyEntry =
+  | { readonly regular: false }
+  | { readonly regular: true; readonly size: number; readonly bytes: () => Buffer };
 
 /**
  * Le port : l'arbre de la destination d'une cible, tel que le dépôt du worktree le tient. Deux adaptateurs, celui de git
@@ -79,14 +77,13 @@ export function inMemoryDestinationTree(
 ): DestinationTree {
   return {
     commit: () => destination?.commit,
-    entry: () =>
-      destination?.entry === undefined
-        ? undefined
-        : {
-            regular: destination.entry.regular,
-            size: destination.entry.bytes.length,
-            bytes: () => destination.entry!.bytes,
-          },
+    entry: () => {
+      const entry = destination?.entry;
+      if (entry === undefined) return undefined;
+      return entry.regular
+        ? { regular: true, size: entry.bytes.length, bytes: () => entry.bytes }
+        : { regular: false };
+    },
   };
 }
 
