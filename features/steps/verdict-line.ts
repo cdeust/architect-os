@@ -90,7 +90,7 @@ Then(
     assert.deepEqual(read.resolver, [label, approve, block]);
     assert.equal(read.line, `^${label}: (${approve}|${block})\\s*$`);
     assert.equal(read.exact, `${label}: (${approve}|${block})`);
-    assert.equal(read.word, `${label}[\\W_]*:`);
+    assert.equal(read.word, `${[...label].join('[^\\w\\s]*')}[\\W_]*:`);
   },
 );
 

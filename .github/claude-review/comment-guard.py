@@ -33,8 +33,10 @@ mixes Latin letters with letters of another script (`mixed`), whatever the lette
 two blanks. That reading is a net, not the boundary: the resolver of pipeline-after-merge.yml never reads a verdict in
 a comment that carries the marker of the publisher, and it reads ASCII alone. What the net leaves through is played
 (features/descriptive/comment-guard.feature): a word of one script whose letters the table does not hold (a Latin
-letter with a stroke, a small capital), and what only a renderer joins (a tag whose attribute holds a `>`, the text of
-a link). No reader of this repository takes these for a verdict or a link.
+letter with a stroke, a small capital), and what only a renderer joins around a letter or a space (a tag whose
+attribute holds `a > b`, the text of a link). No reader of this repository takes these for a verdict or a link. What
+it refuses beyond its aim is played too: two scripts joined by anything but a blank (a word of another script against
+a tag, a file name, an address).
 
 Only the standard library: it runs as Claude Code's child, with nothing installed.
 """
@@ -165,8 +167,10 @@ class Verdict:
         # The one line a review may end its tracking comment with: what the resolver reads, to the letter.
         self.exact = re.compile(rf"{label}: ({approve}|{block})")
         # For the answer of the bot, in every reading and in any case: the label before a colon wherever it stands
-        # (`> Verdict:`, `**Verdict:**`, `_Verdict_:`, mid-sentence).
-        self.word = re.compile(rf"{label}[\W_]*:", re.IGNORECASE)
+        # (`> Verdict:`, `**Verdict:**`, `_Verdict_:`, mid-sentence). Between two of its letters, whatever is neither
+        # a letter, a digit nor a space does not cut it: a sign that prints nothing or prints a blank is such a
+        # character, and no list names them.
+        self.word = re.compile(r"[^\w\s]*".join(label) + r"[\W_]*:", re.IGNORECASE)
 
 
 def visible(text: str) -> str:
