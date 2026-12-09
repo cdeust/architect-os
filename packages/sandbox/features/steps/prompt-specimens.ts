@@ -2480,7 +2480,8 @@ Object.assign(SPECIMEN_EDITS, CI_EDITS);
 Then('the check exits with 0 and reports every specimen held', function () {
   const s = scripted(this);
   assert.equal(s.code, 0, s.stderr);
-  for (const line of reported(s)) assert.equal(line.state, 'held', line.specimen);
+  for (const line of reported(s))
+    assert.equal(line.state, RETIRED.includes(line.specimen) ? 'retired' : 'held', line.specimen);
 });
 
 Then(
