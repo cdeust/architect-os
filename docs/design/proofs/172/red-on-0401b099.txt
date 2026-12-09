@@ -1,9 +1,9 @@
-Preparing worktree (detached HEAD dfbf174d)
+Preparing worktree (detached HEAD b67e6ed9)
 the file system of the worktree folds case: yes
-            at ArchitectWorld.<anonymous> (<checkout>/packages/sandbox/features/steps/plan-approval-authority.ts:600:12)
+            at ArchitectWorld.<anonymous> (<checkout>b099-94989/packages/sandbox/features/steps/plan-approval-authority.ts:721:12)
     ✔ After # tools/plan/features/steps/plan.ts:145
     ✔ After # tools/plan/features/steps/model-preset.ts:31
-    ✔ After # tools/plan/features/steps/human-plan.ts:141
+    ✔ After # tools/plan/features/steps/human-plan.ts:142
     ✔ After # tools/plan/features/steps/feature-request.ts:39
     ✔ After # tools/define/features/steps/reader.ts:169
     ✔ After # packages/sandbox/features/steps/step-cost.ts:343
@@ -13,7 +13,7 @@ the file system of the worktree folds case: yes
     ✔ After # features/steps/define-delivery-command.ts:63
     ✔ After # features/support/postgres.ts:24
 
-25) Scenario: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it # packages/sandbox/features/step-admission-issuer.feature:182
+30) Scenario: A target inside the worktree named by a case variant of the worktree is refused where the disk puts it # packages/sandbox/features/step-admission-issuer.feature:182
     ✔ Given an approved Step folder for a clean linked worktree with measured specimens # packages/sandbox/features/steps/step-admission-issuer.ts:79
     ✔ And the issuance is changed by "a target file inside the worktree, named by a case variant of the worktree" # packages/sandbox/features/steps/step-admission-issuer.ts:757
     ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:800
@@ -24,10 +24,10 @@ the file system of the worktree folds case: yes
         + undefined
         - 'ADMIT_TARGET_INSIDE_WORKTREE'
 
-            at ArchitectWorld.<anonymous> (<checkout>/packages/sandbox/features/steps/step-admission-issuer.ts:1045:12)
+            at ArchitectWorld.<anonymous> (<checkout>b099-94989/packages/sandbox/features/steps/step-admission-issuer.ts:1045:12)
     ✔ After # tools/plan/features/steps/plan.ts:145
     ✔ After # tools/plan/features/steps/model-preset.ts:31
-    ✔ After # tools/plan/features/steps/human-plan.ts:141
+    ✔ After # tools/plan/features/steps/human-plan.ts:142
     ✔ After # tools/plan/features/steps/feature-request.ts:39
     ✔ After # tools/define/features/steps/reader.ts:169
     ✔ After # packages/sandbox/features/steps/step-cost.ts:343
@@ -37,12 +37,17 @@ the file system of the worktree folds case: yes
     ✔ After # features/steps/define-delivery-command.ts:63
     ✔ After # features/support/postgres.ts:24
 
-282 scenarios (25 failed, 257 passed)
-1132 steps (25 failed, 1107 passed)
-2m19.339s (executing steps: 2m17.325s)
+288 scenarios (30 failed, 258 passed)
+1159 steps (30 failed, 4 skipped, 1125 passed)
+1m21.653s (executing steps: 1m21.035s)
 proof holds: the floor of 0401b099 resolves the place with the JavaScript realpath and creates at the path as typed
 observed failures:
+A created name replaced before the refusal is left where it is, and named with the created names above it
 A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+A writer refused after it created names of the authority leaves none of them behind: a created name of the authority moved away before the refusal
+A writer refused after it created names of the authority leaves none of them behind: a name of the authority that cannot be created midway
+A writer refused after it created names of the authority leaves none of them behind: an authority created for another owner
+A writer refused after it created names of the authority leaves none of them behind: an authority created with no user identity
 An approval a session left in its worktree is never read through a case variant of that worktree
 An authority in another spelling is refused before the file system is asked anything: an authority named through a link, then back by a dot-dot into the launcher checkout
 An authority in another spelling is refused before the file system is asked anything: an authority named with a dot segment
