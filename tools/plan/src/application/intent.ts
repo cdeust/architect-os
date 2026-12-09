@@ -25,58 +25,148 @@ const CLOSE = '-->';
 const SECTION = '## ';
 /** A fence of CommonMark: up to three spaces, then three or more backticks or tildes; a backtick fence's info has none. */
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+/** A part's heading: `##` after up to three spaces, then a space, a tab or the end of the line. */
+const HEADING = /^ {0,3}##(?=[ \t]|$)/;
+/** A comment that starts its line (after up to three spaces) is a block of its own, as in CommonMark. */
+const BLOCK_COMMENT = /^ {0,3}<!--/;
+/** Four columns of indentation: indented code, or a continuation the host does not tell apart from it. */
+const INDENTED = /^(?: {0,3}\t| {4})/;
+const BLANK = /^[ \t]*$/;
+const PUNCTUATION = /^[!-/:-@[-`{-~]$/;
+
+/** Where the comment that opens at `at` ends, or -1: `<!-->` and `<!--->` are comments too, as in CommonMark. */
+function commentEnd(line: string, at: number): number {
+  const after = at + OPEN.length;
+  if (line.startsWith('>', after)) return after + 1;
+  if (line.startsWith('->', after)) return after + 2;
+  const close = line.indexOf(CLOSE, after);
+  return close < 0 ? -1 : close + CLOSE.length;
+}
+
+interface Paragraph {
+  /** A run of backticks no run on its own line closes: CommonMark may close it on a later line of the paragraph. */
+  open: boolean;
+}
 
 /**
- * The lines of a document as the host reads them: a comment (guidance of the template) is removed, a line that starts
- * with `## ` outside a fenced code block opens a part. Inside a fence every line is text, kept as written, comment
- * delimiters and `## ` included: an intent may quote code or Markdown. A fence closes on a line of the same character,
- * at least as long, and nothing else; one left open runs to the end of the document, as in CommonMark. A comment that
- * spans lines joins the text before it and the text after it on one line; one left open hides the rest of the
- * document, as in CommonMark, and a required part it hides is refused by its title.
+ * One line of text outside a fence and outside a block comment: a code span closed on the line is kept as written, a
+ * backslash escape is kept with the character it escapes, and a comment closed on the line is removed. A comment left
+ * open, or one the host could read where CommonMark reads code (after a run of backticks left open in the paragraph,
+ * or on an indented line), is refused by name: the text is never rewritten into something its author did not see.
  */
-function readLines(source: string): { readonly text: string; readonly heading: boolean }[] {
-  const lines: { text: string; heading: boolean }[] = [];
-  const emit = (text: string, heading = text.startsWith(SECTION)) => lines.push({ text, heading });
+function inlineText(line: string, paragraph: Paragraph): string {
+  if (INDENTED.test(line) && line.includes(OPEN)) throw new IntentRefusal('INTENT_COMMENT_AMBIGUOUS');
+  let text = '';
+  let at = 0;
+  while (at < line.length) {
+    const char = line[at]!;
+    if (char === '\\' && PUNCTUATION.test(line[at + 1] ?? '')) {
+      text += line.slice(at, at + 2);
+      at += 2;
+    } else if (char === '`') {
+      const run = /^`+/.exec(line.slice(at))![0];
+      // The span closes on the first later run of exactly the same length.
+      const later = new RegExp(`(?<!\`)${run}(?!\`)`, 'g');
+      later.lastIndex = at + run.length;
+      const close = later.exec(line);
+      if (close === null) paragraph.open = true;
+      const end = close === null ? at + run.length : close.index + run.length;
+      text += line.slice(at, end);
+      at = end;
+    } else if (line.startsWith(OPEN, at)) {
+      if (paragraph.open) throw new IntentRefusal('INTENT_COMMENT_AMBIGUOUS');
+      const end = commentEnd(line, at);
+      if (end < 0) throw new IntentRefusal('INTENT_COMMENT_UNCLOSED');
+      at = end;
+    } else {
+      text += char;
+      at += 1;
+    }
+  }
+  return text;
+}
+
+/**
+ * The lines of a document as the host reads them, by a closed grammar of three constructs, blocks first: a fenced code
+ * block, a comment, a code span. Every other character is text, kept as written. Inside a fence every line is text,
+ * comment delimiters and `## ` included: an intent may quote code or Markdown. A fence closes on a line of the same
+ * character, at least as long, and nothing else; one left open runs to the end of the document, as in CommonMark. A
+ * comment that starts its line is a block: it runs to the line that closes it, `## ` lines included, nothing may follow
+ * its close on that line, and it reads as a blank line, so the paragraphs around it stay apart. Any other line is read
+ * by `inlineText`. A line `## ` outside a fence and a block comment opens a part; `title` is its title.
+ */
+function readLines(source: string): { readonly text: string; readonly title?: string }[] {
+  const lines: { text: string; title?: string }[] = [];
   let fence: string | undefined;
   let comment = false;
-  let line = '';
+  let paragraph: Paragraph = { open: false };
   for (const raw of source.split(/\r?\n/)) {
     if (fence !== undefined) {
       const run = /^ {0,3}(`+|~+)[ \t]*$/.exec(raw)?.[1];
       if (run !== undefined && run[0] === fence[0] && run.length >= fence.length) fence = undefined;
-      emit(raw, false);
+      lines.push({ text: raw });
       continue;
     }
-    // A line that starts outside a comment may open a fence; inside a comment it is hidden like the rest.
-    const opening = comment ? undefined : FENCE.exec(raw)?.[1];
+    let rest: string | undefined;
+    if (comment) {
+      const close = raw.indexOf(CLOSE);
+      if (close < 0) continue;
+      comment = false;
+      rest = raw.slice(close + CLOSE.length);
+    } else if (BLOCK_COMMENT.test(raw)) {
+      const at = raw.indexOf(OPEN);
+      const end = commentEnd(raw, at);
+      comment = end < 0;
+      if (comment) continue;
+      rest = raw.slice(end);
+    }
+    if (rest !== undefined) {
+      if (!BLANK.test(rest)) throw new IntentRefusal('INTENT_TEXT_AFTER_COMMENT');
+      lines.push({ text: '' });
+      paragraph = { open: false };
+      continue;
+    }
+    const opening = FENCE.exec(raw)?.[1];
     if (opening !== undefined) {
       fence = opening;
-      emit(raw, false);
+      lines.push({ text: raw });
+      paragraph = { open: false };
       continue;
     }
-    let rest = raw;
-    for (;;) {
-      const at = rest.indexOf(comment ? CLOSE : OPEN);
-      if (!comment) line += at < 0 ? rest : rest.slice(0, at);
-      if (at < 0) break;
-      rest = rest.slice(at + (comment ? CLOSE : OPEN).length);
-      comment = !comment;
+    if (BLANK.test(raw)) {
+      lines.push({ text: raw });
+      paragraph = { open: false };
+      continue;
     }
-    if (comment) continue;
-    emit(line);
-    line = '';
+    const heading = HEADING.exec(raw);
+    if (heading !== null) {
+      // A heading is a block of its own: it ends the paragraph before it, and its own text starts none.
+      lines.push({ text: raw, title: inlineText(raw.slice(heading[0].length), { open: false }).trim() });
+      paragraph = { open: false };
+      continue;
+    }
+    lines.push({ text: inlineText(raw, paragraph) });
   }
-  // The text before a comment left open; empty otherwise, which no part keeps (each part is trimmed, the header too).
-  emit(line);
+  if (comment) throw new IntentRefusal('INTENT_COMMENT_UNCLOSED');
   return lines;
 }
 
-/** Comments are guidance of the template: removed before anything is read, except inside a fenced code block. */
+/** A part's text: its lines as written, without the blank lines before and after them. */
+function partText(lines: readonly string[]): string {
+  const blank = (line: string) => BLANK.test(line);
+  let start = 0;
+  let end = lines.length;
+  while (start < end && blank(lines[start]!)) start += 1;
+  while (end > start && blank(lines[end - 1]!)) end -= 1;
+  return lines.slice(start, end).join('\n');
+}
+
+/** Comments are guidance of the template: removed by `readLines`, except inside a fenced code block. */
 export function parseIntent(form: IntentForm, source: string): Intent {
   const header: string[] = [];
   const found: { title: string; lines: string[] }[] = [];
-  for (const { text, heading } of readLines(source)) {
-    if (heading) found.push({ title: text.slice(SECTION.length).trim(), lines: [] });
+  for (const { text, title } of readLines(source)) {
+    if (title !== undefined) found.push({ title, lines: [] });
     else (found.at(-1)?.lines ?? header).push(text);
   }
 
@@ -109,7 +199,7 @@ export function parseIntent(form: IntentForm, source: string): Intent {
     if (index <= last)
       throw new IntentRefusal(index === last ? 'INTENT_SECTION_DUPLICATE' : 'INTENT_SECTION_ORDER', name);
     last = index;
-    texts.set(name, part.lines.join('\n').trim());
+    texts.set(name, partText(part.lines));
   }
   const sections = [];
   for (const { title: name, required } of form.sections) {

@@ -257,15 +257,52 @@ const FENCED: Record<string, string> = {
   'tilde inside a backtick fence': '```\n~~~\n## Risks\n```',
 };
 
+/** A Problem the host reads by its closed grammar: the source, then the text Spec receives. */
+const READ: Record<string, readonly [string | undefined, string]> = {
+  'a code span holding a comment': [
+    'Remove `<!-- note -->` from the output.',
+    'Remove `<!-- note -->` from the output.',
+  ],
+  'a code span holding a comment opener': ['Strip every `<!--` token.', 'Strip every `<!--` token.'],
+  'a longer code span holding a backtick': ['Use ``a ` <!-- b`` here.', 'Use ``a ` <!-- b`` here.'],
+  'two code spans on one line': ['Use `a` or `<!-- b -->`.', 'Use `a` or `<!-- b -->`.'],
+  'an escaped comment opener': ['Write \\<!-- literally.', 'Write \\<!-- literally.'],
+  'escaped backticks around a comment': ['A \\`<!-- x -->\\` pair.', 'A \\`\\` pair.'],
+  'a backslash before a letter': ['C:\\path <!-- x -->ok', 'C:\\path ok'],
+  'indented code': ['    const x = 1;\n    foo();', '    const x = 1;\n    foo();'],
+  'an inline comment': ['Customers <!-- note --> phone.', 'Customers  phone.'],
+  'empty comments': ['A <!-->B <!--->C <!---->D', 'A B C D'],
+  'a block comment between two paragraphs': ['First.\n<!-- note -->\nSecond.', 'First.\n\nSecond.'],
+  'a block comment indented by three spaces': ['First.\n   <!-- note -->\nSecond.', 'First.\n\nSecond.'],
+  'a block comment that spans a heading': ['First.\n<!-- a\n## Risks\nb -->\nSecond.', 'First.\n\nSecond.'],
+  'a block comment closed with spaces after it': ['First.\n<!-- a\nb -->  \nSecond.', 'First.\n\nSecond.'],
+  'a code span left open without a comment': ['Run `foo\nbar --> baz.', 'Run `foo\nbar --> baz.'],
+  'a code span left open, then a new paragraph': ['Run `foo\n\nThen <!-- x -->bar.', 'Run `foo\n\nThen bar.'],
+  // Built by `intentText`: the heading of the next part follows the open run directly.
+  'a code span left open, then a heading': [undefined, 'Run `foo'],
+  'trailing spaces of a line kept': ['First.  \nSecond.', 'First.  \nSecond.'],
+};
+
+/** A Problem the host refuses by name, with the code it names. */
+const REFUSED: Record<string, string> = {
+  'a comment left open': 'Customers phone <!-- unfinished',
+  'a comment that spans lines': 'Customers phone <!-- a note\nover lines --> to ask.',
+  'a code span left open before a comment': 'Run `foo <!-- x --> bar.',
+  'a code span that spans lines over a comment': 'Run `foo\nbar <!-- x --> baz` now.',
+  'a comment on an indented line': '    code <!-- x -->',
+  'a comment after a tab': ' \tcode <!-- x -->',
+  'text after a block comment': '<!-- note --> Customers phone.',
+  "text after a block comment's closing line": '<!-- a\nb --> Customers phone.',
+};
+
 /** Each case is the complete intent with one change. */
 function intentText(variant: string): string {
   const header = [...HEADER];
   let titles = all;
   const extra: string[] = [];
-  if (FENCED[variant] !== undefined)
-    return [...header, ...part('Problem', FENCED[variant]), ...all.slice(1).flatMap((t) => part(t))].join(
-      '\n',
-    );
+  const problem = FENCED[variant] ?? READ[variant]?.[0] ?? REFUSED[variant];
+  if (problem !== undefined)
+    return [...header, ...part('Problem', problem), ...all.slice(1).flatMap((t) => part(t))].join('\n');
   switch (variant) {
     case 'complete':
       break;
@@ -288,19 +325,33 @@ function intentText(variant: string): string {
         ...part('Problem', '    ```\n## Risks\n    ```'),
         ...all.slice(1).flatMap((t) => part(t)),
       ].join('\n');
-    case 'a comment left open':
-      // A comment that never closes runs to the end of the document, as in CommonMark: the parts below it are hidden.
+    case 'a heading indented by three spaces':
+    case 'a heading after a tab':
+    case 'a heading glued after a comment': {
+      const glued: Record<string, string> = {
+        'a heading indented by three spaces': '   ## Proposed outcome',
+        'a heading after a tab': '##\tProposed outcome',
+        'a heading glued after a comment': '<!-- note -->## Proposed outcome',
+      };
+      return [...header, ...all.flatMap((t) => part(t))]
+        .join('\n')
+        .replace('## Proposed outcome ', glued[variant]!);
+    }
+    case 'a code span left open, then a heading':
+      // The heading ends the paragraph: the comment on the line after it is read, not refused.
       return [
         ...header,
-        ...part('Problem', 'Customers phone <!-- unfinished'),
-        ...all.slice(1).flatMap((t) => part(t)),
+        '',
+        '## Problem',
+        'Run `foo',
+        '## Proposed outcome',
+        'Customers see the status <!-- g -->in the portal.',
+        ...all.slice(2).flatMap((t) => part(t)),
       ].join('\n');
-    case 'a comment that spans lines':
-      return [
-        ...header,
-        ...part('Problem', 'Customers phone <!-- a note\n## Risks\nover lines --> to ask.'),
-        ...all.slice(1).flatMap((t) => part(t)),
-      ].join('\n');
+    case 'a block comment left open':
+      // Last in the document: no later line closes it.
+      extra.push('', '<!-- unfinished', 'Customers phone.');
+      break;
     case 'required parts only':
       titles = required;
       break;
@@ -374,13 +425,18 @@ Then('the intent is accepted with the canonical text {string}', function (varian
 });
 
 Then('the intent is accepted with its Problem {string} kept as written', function (variant: string) {
-  const problem =
-    variant === 'a comment that spans lines'
-      ? 'Customers phone  to ask.'
-      : (FENCED[variant] ?? assert.fail(variant));
-  assert.equal(state(this).error, undefined);
+  const problem = FENCED[variant] ?? assert.fail(variant);
+  assertProblem(this, problem);
+});
+
+Then('the intent is accepted with its Problem {string} read by the grammar', function (variant: string) {
+  assertProblem(this, (READ[variant] ?? assert.fail(variant))[1]);
+});
+
+function assertProblem(world: object, problem: string) {
+  assert.equal(state(world).error, undefined);
   assert.equal(
-    state(this).canonical,
+    state(world).canonical,
     [
       '# Intent: Claim status self-service',
       '',
@@ -389,7 +445,7 @@ Then('the intent is accepted with its Problem {string} kept as written', functio
       ...all.flatMap((title) => ['', `## ${title}`, '', title === 'Problem' ? problem : PARTS[title]!]),
     ].join('\n'),
   );
-});
+}
 
 Then('the intent is refused with {string}', function (refusal: string) {
   const { error, canonical } = state(this);

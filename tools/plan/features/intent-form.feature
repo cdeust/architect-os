@@ -88,7 +88,40 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | shorter fence inside a longer one |
       | indented fence                    |
       | tilde inside a backtick fence     |
-      | a comment that spans lines        |
+
+  Scenario Outline: outside a fence the host reads code spans, escapes and comments by its closed grammar
+    When the host reads the intent "<intent>"
+    Then the intent is accepted with its Problem "<intent>" read by the grammar
+
+    Examples:
+      | intent                                        |
+      | a code span holding a comment                 |
+      | a code span holding a comment opener          |
+      | a longer code span holding a backtick         |
+      | two code spans on one line                    |
+      | an escaped comment opener                     |
+      | escaped backticks around a comment            |
+      | a backslash before a letter                   |
+      | indented code                                 |
+      | an inline comment                             |
+      | empty comments                                |
+      | a block comment between two paragraphs        |
+      | a block comment indented by three spaces      |
+      | a block comment that spans a heading          |
+      | a block comment closed with spaces after it   |
+      | a code span left open without a comment       |
+      | a code span left open, then a new paragraph   |
+      | a code span left open, then a heading         |
+      | trailing spaces of a line kept                |
+
+  Scenario Outline: a heading of a part may be indented as CommonMark allows
+    When the host reads the intent "<intent>"
+    Then the intent is accepted with the canonical text "complete"
+
+    Examples:
+      | intent                            |
+      | a heading indented by three spaces |
+      | a heading after a tab             |
 
   Scenario Outline: an intent that lacks what the form requires is refused by name
     When the host reads the intent "<intent>"
@@ -109,6 +142,15 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | Problem again at the end | INTENT_SECTION_ORDER: Problem              |
       | parts out of order     | INTENT_SECTION_ORDER: Problem                |
       | a fence left open      | INTENT_SECTION_MISSING: Proposed outcome     |
-      | a comment left open    | INTENT_SECTION_MISSING: Proposed outcome     |
+      | a comment left open    | INTENT_COMMENT_UNCLOSED                      |
+      | a comment that spans lines | INTENT_COMMENT_UNCLOSED                  |
+      | a block comment left open | INTENT_COMMENT_UNCLOSED                   |
+      | a code span left open before a comment | INTENT_COMMENT_AMBIGUOUS     |
+      | a code span that spans lines over a comment | INTENT_COMMENT_AMBIGUOUS |
+      | a comment on an indented line | INTENT_COMMENT_AMBIGUOUS              |
+      | a comment after a tab  | INTENT_COMMENT_AMBIGUOUS                     |
+      | text after a block comment | INTENT_TEXT_AFTER_COMMENT                |
+      | text after a block comment's closing line | INTENT_TEXT_AFTER_COMMENT |
+      | a heading glued after a comment | INTENT_TEXT_AFTER_COMMENT           |
       | a fence with backticks in its info string | INTENT_SECTION_UNKNOWN    |
       | a fence indented by four spaces | INTENT_SECTION_UNKNOWN              |
