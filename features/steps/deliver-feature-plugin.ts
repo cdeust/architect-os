@@ -1147,7 +1147,14 @@ Then('the named specimens output holds the proof, mode 0600, and the receipt was
     .map((line) => JSON.parse(line) as { args: string[] });
   assert.equal(calls.length, 2);
   // `admit -- <define> <plan> <policy> <specimens> …`: no decision between the policy and the specimens (journal, §172).
-  assert.deepEqual(calls[1]!.args.slice(6, 12), ['admit', '--', ws.defineFile, ws.planFile, ws.policyFile, specimens]);
+  assert.deepEqual(calls[1]!.args.slice(6, 12), [
+    'admit',
+    '--',
+    ws.defineFile,
+    ws.planFile,
+    ws.policyFile,
+    specimens,
+  ]);
 });
 
 When('the operator names a specimens output in {string}', function (place: string) {
