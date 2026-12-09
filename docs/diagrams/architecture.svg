@@ -463,7 +463,7 @@
   <text x="868" y="3307" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Suite duration</text>
   <rect x="1277" y="3287" width="70" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
   <text x="1312" y="3306" data-type-role="badge" font-size="17" fill="#0969da" font-weight="600" text-anchor="middle">next</text>
-  <text x="868" y="3335" data-type-role="brick-text" font-size="17" fill="#57606a">Replay limit guarded, from a measured floor (§142).</text>
+  <text x="868" y="3335" data-type-role="brick-text" font-size="17" fill="#57606a">Replay bound follows the suite under a ceiling (§203).</text>
   <text x="868" y="3359" data-type-role="brick-text" font-size="17" fill="#57606a">Owed: where the time goes, alone and under contention;</text>
   <text x="868" y="3383" data-type-role="brick-text" font-size="17" fill="#57606a">run in parallel what shares no port and no file.</text>
 </g>
