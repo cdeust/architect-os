@@ -20,11 +20,12 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed target description is loaded
       Then the accepted target description requires the identity '"operator"'
 
-    Scenario: a copy of the committed file that leaves its identity out is refused: a requirement is never silent
+    Scenario: a copy of the committed file that leaves its identity out is accepted as the operator's: the same target as the committed file
       When the committed target description is loaded
       And the target description field "requires.identity" is removed
       And the target description is parsed
-      Then the target description is refused with a reason holding '$.requires.identity the identity is "operator" or the declaration of an application'
+      Then the target description is accepted
+      And the accepted target description requires the identity '"operator"'
 
     Scenario: a broken copy of the committed file is refused with the reason of the schema
       When the committed target description is loaded

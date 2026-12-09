@@ -293,12 +293,8 @@ When(
         workPrefix: 'aos/',
         trialPrefix: 'aos-trial/',
         pullRequestTitle: 'Step ${name}',
-        requires: {
-          step: { outcome: 'passed', checks: ['test'] },
-          gate: 'none',
-          ci: 'none',
-          identity: 'operator',
-        },
+        // No `identity`: a description written before the key existed is delivered as the operator's (journal §213).
+        requires: { step: { outcome: 'passed', checks: ['test'] }, gate: 'none', ci: 'none' },
         appendOnly: [],
       },
       null,
@@ -834,12 +830,7 @@ When(
         workPrefix: 'aos/',
         trialPrefix: 'aos-trial-',
         pullRequestTitle: 'Step ${name}',
-        requires: {
-          step: { outcome: 'passed', checks: 'none' },
-          gate: 'none',
-          ci: 'none',
-          identity: 'operator',
-        },
+        requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
         appendOnly: [],
       }),
     );

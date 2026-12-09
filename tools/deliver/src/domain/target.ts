@@ -28,7 +28,8 @@ export interface Target {
     gate: GateRequirement | None;
     ci: CiRequirement | None;
     /**
-     * The identity the delivery acts under on the forge (docs/design/journal/213.md). `'operator'` requires nothing:
+     * The identity the delivery acts under on the forge (docs/design/journal/213.md). Always here: a description
+     * that leaves the key out is parsed as `'operator'`. `'operator'` requires nothing:
      * the push and the pull request are those of the credential of the host, and the body says so. An application is
      * checked with the forge before any push, and git then pushes with the token the client of the forge holds.
      */

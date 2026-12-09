@@ -139,7 +139,6 @@ Given('an approved Step folder for a clean linked worktree with measured specime
         step: { outcome: 'passed', checks: 'none' },
         gate: 'none',
         ci: 'none',
-        identity: 'operator',
       },
       appendOnly: [],
     }),

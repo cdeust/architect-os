@@ -1,6 +1,6 @@
-Feature: the identity a delivery acts under is a written requirement of its target (docs/design/journal/213.md)
-  A target writes `requires.identity`: "operator", the credential of the host, of which nothing is required, or the
-  declaration of a GitHub App by its name. An application is checked before any push: the one effective push address
+Feature: the identity a delivery acts under is a requirement of its target (docs/design/journal/213.md)
+  A target writes `requires.identity`: "operator", the credential of the host, of which nothing is required and which
+  a key left out means too, or the declaration of a GitHub App by its name, never inferred. An application is checked before any push: the one effective push address
   is the https address of the repository, the forge answers for the account `<app>[bot]`, and git is given the token
   the client of the forge takes from the host, by its environment, with no other credential. The schema and its broken
   copies are in packages/sandbox/features/delivery-target.feature; the committed files in target.feature.

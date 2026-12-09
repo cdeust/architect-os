@@ -5,7 +5,9 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
   repository is tools/deliver/targets/architect-os.json (tools/deliver/features/target.feature loads it).
 
   Each requirement of a delivery is written: the checks of the Step, the gate, the continuous integration. One the
-  description does not make is "none", never a key left out. A gate command is a program the delivery runs on the host,
+  description does not make is "none", never a key left out. The identity of the delivery is the one exception: left
+  out, it is "operator", what a delivery did before the key existed, so that a description written before it keeps its
+  bytes, its SHA-256 and its receipts (docs/design/journal/213.md). A gate command is a program the delivery runs on the host,
   outside any sandbox, in a tree a session wrote: only a description the commit of the launcher records may declare
   one. The schema has two readings, each its own entry point: the one of the launcher, which the reader of the
   launcher's object store alone imports in production (features/arch/guard.feature holds the rule), and the one of a
@@ -246,7 +248,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks     |
         | requires.gate            |
         | requires.ci              |
-        | requires.identity        |
 
     Scenario Outline: a value that breaks a rule
       Given a delivery target of the base form
@@ -557,7 +558,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       When the delivery target is parsed as a description read on the host
       Then the delivery target is refused with the reason "$.appendOnly append-only paths need the base a gate names"
 
-  Rule: the identity a delivery acts under is written: "operator", or the declaration of an application by its name (docs/design/journal/213.md)
+  Rule: the identity a delivery acts under is "operator", written or left out, or the declaration of an application by its name (docs/design/journal/213.md)
 
     Scenario Outline: the launcher's reading accepts the identity <value>
       Given a delivery target of the base form
@@ -587,13 +588,19 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | "operator"                     |
         | {"app":"aos-livraison-cdeust"} |
 
-    Scenario: on the host too, an identity left out is refused: a requirement is never silent
+    Scenario: in the launcher's reading, an identity left out is the operator's, and the parsed target writes it
+      Given a delivery target of the base form
+      And the delivery target field "requires.identity" is removed
+      When the delivery target is parsed
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
+
+    Scenario: on the host too, an identity left out is the operator's: a description written before the key is still read
       Given a delivery target of the base form
       And the delivery target field "requires.gate" is set to '"none"'
       And the delivery target field "appendOnly" is set to '[]'
       And the delivery target field "requires.identity" is removed
       When the delivery target is parsed as a description read on the host
-      Then the delivery target is refused with the reason '$.requires.identity the identity is "operator" or the declaration of an application'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
 
     Scenario Outline: an identity that is neither is refused, and the reason names its key: <value>
       Given a delivery target of the base form

@@ -140,11 +140,13 @@ function writtenRequirements(raw: unknown): {
  * The identity a delivery acts under on the forge (docs/design/journal/213.md): `"operator"`, the credential of the
  * host, of which nothing is required, or the declaration of a GitHub App, by its name alone (no identifier, no key).
  * The name is an operator's text: lower-case letters, digits and hyphens, so that it is inert wherever it is shown.
- * Written like every requirement, never left out; judged as the declaration unless it is `"operator"`, so that a fault
- * names its own key.
+ * The one requirement a description may leave out: a key left out is `"operator"`, what a delivery did before the key
+ * existed, so that a description written before it keeps its bytes, its SHA-256 and the receipts bound to it; the
+ * parse writes `"operator"` there, and every reader of a target finds the key. An application is never inferred: it
+ * is declared. A value of any other kind is judged as the declaration, so that a fault names its own key.
  */
 function identityRequirement(written: unknown) {
-  if (written === 'operator') return z.literal('operator');
+  if (written === undefined || written === 'operator') return z.literal('operator').default('operator');
   const name = z
     .string()
     .regex(

@@ -209,7 +209,6 @@ function scenarioTarget(world: ArchitectWorld): string {
           step: { outcome: 'passed', checks: 'none' },
           gate: 'none',
           ci: 'none',
-          identity: 'operator',
         },
         appendOnly: [],
       }),
