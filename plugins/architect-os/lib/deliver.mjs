@@ -1,14 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import {
-  accessSync,
-  constants,
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { accessSync, constants, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
@@ -48,36 +39,6 @@ function requireAbsolutePath(value, label) {
     throw new Error(`${label} must be absolute.`);
   }
   return value;
-}
-
-function insideCheckout(directory) {
-  // A primary checkout has a directory here and a linked worktree has a file.
-  if (lstatSync(join(directory, '.git'), { throwIfNoEntry: false })) return true;
-  const ancestor = dirname(directory);
-  return ancestor !== directory && insideCheckout(ancestor);
-}
-
-/**
- * Where this adapter itself creates a file the operator names: a new file in an existing private host directory,
- * never in a checkout a session can write. The path is absolute and written as it resolves; its directory belongs
- * to the effective user, has mode 0700, is reached through no link, and has no `.git` in it nor above it. These are
- * the conditions the host puts on the request, the policy and the decision (tools/plan, `requirePrivateOutputs`);
- * the adapter repeats them because it runs installed, outside the launcher's packages.
- */
-function requirePrivateOutput(value, label, code) {
-  const path = requireAbsolutePath(value, label);
-  if (resolve(path) !== path) throw new Error(`${code}_CANONICAL_REQUIRED`);
-  const parent = dirname(path);
-  const stat = lstatSync(parent, { throwIfNoEntry: false });
-  if (
-    !stat?.isDirectory() ||
-    stat.uid !== process.getuid() ||
-    (stat.mode & 0o7777) !== 0o700 ||
-    realpathSync(parent) !== parent
-  )
-    throw new Error(`${code}_DIRECTORY_UNSAFE`);
-  if (insideCheckout(parent)) throw new Error(`${code}_INSIDE_CHECKOUT`);
-  return path;
 }
 
 function requirePositiveInt(raw, label, fallback) {
@@ -269,11 +230,13 @@ function handleAdmit(flags) {
   const explicitSpecimens = flags.get('specimens-out');
 
   let tempDir = null;
-  // The proof the issuer compares is refused where a session or another account could replace it, before any host call.
+  // The host writes the proof (`admit proof <inputs> <output>`) and refuses where a session or another account could
+  // replace it; the adapter holds no policy of its own. Without a name from the operator the file is kept in a
+  // directory made here, by its physical path, and removed with it.
   const specimensPath = explicitSpecimens
-    ? requirePrivateOutput(explicitSpecimens, 'Specimens output path', 'SPECIMENS_OUTPUT')
+    ? requireAbsolutePath(explicitSpecimens, 'Specimens output path')
     : (() => {
-        tempDir = mkdtempSync(join(tmpdir(), 'aos-specimens-'));
+        tempDir = mkdtempSync(join(realpathSync(tmpdir()), 'aos-specimens-'));
         return join(tempDir, 'specimens.json');
       })();
 
@@ -287,12 +250,12 @@ function handleAdmit(flags) {
       stepFolder,
       worktree,
       targetFile,
+      specimensPath,
     ]);
     if (proof.status !== 0) {
       if (proof.stderr) process.stderr.write(proof.stderr);
       return proof.status;
     }
-    writeFileSync(specimensPath, proof.stdout, { mode: 0o600, flag: 'wx' });
 
     const issued = runAos(launcher, launcher.launcherDir, 'admit', [
       defineFile,
