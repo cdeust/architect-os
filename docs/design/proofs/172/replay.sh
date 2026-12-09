@@ -30,6 +30,14 @@
 #                 second spelling, the five of what a refused writer leaves, and the name replaced by a link while it
 #                 is created (that floor created the next names through the link) must fail. Every earlier floor
 #                 fails the six and the five too: each list below is completed with them.
+#   red-f702e5ec  the one floor, red on the production sources of f702e5ec (decisions 9 to 13): the same, with
+#                 production-before-one-floor.patch (the nine production sources of packages/sandbox, tools/plan and
+#                 modules/broker as f702e5ec held them: two floors for one directory, no look at the directories
+#                 above the authority, a created name recorded by the reading of its identity, an approval read twice,
+#                 the home resolved by the JavaScript realpath), on the seven features that play those decisions;
+#                 exactly the scenarios named below must fail, every other one pass. The sources of tools/deliver are
+#                 left as the anchor holds them: its scenarios build its reader with the launcher checkout and would
+#                 fail on the earlier signature for that reason alone.
 #   firmlink      the same floor against the real firmlink of macOS, without a scenario's resolver: firmlink.ts at the
 #                 anchor (every attack refused, exit 0), then with issuer-before-identity.patch (an attack accepted,
 #                 exit 1), each judged by the verdict line it prints. FIRMLINK_BASE must name an existing directory of the caller's on the data volume (on this
@@ -64,7 +72,7 @@ case $PROOF_SCRATCH in /*) ;; *) printf 'PROOF_SCRATCH must be absolute\n' >&2; 
 [ -d "$PROOF_SCRATCH" ] && [ -w "$PROOF_SCRATCH" ] || { printf 'PROOF_SCRATCH is not a writable directory\n' >&2; exit 2; }
 
 usage() {
-  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | firmlink | mutation\n' "$0" >&2
+  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | red-f702e5ec | firmlink | mutation\n' "$0" >&2
   exit 2
 }
 [ "$#" -eq 1 ] || usage
@@ -127,12 +135,15 @@ A writer refused after it created names of the authority leaves none of them beh
 A writer refused after it created names of the authority leaves none of them behind: an authority created for another owner
 An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: a host with no user identity'
 
-# The issuer source a patch gives back ($1), at the anchor, played on the two features of the floor: the failed
-# scenarios must be exactly those standard input names, one per line, with the six of a second spelling and the five
-# of what a refused writer leaves, and every other one green. A line `case: <name>` names a scenario expected red only where the file system of the worktree
-# folds case.
+# The sources a patch gives back ($1), at the anchor, played on the features $paths names (the two features of the
+# floor unless the caller names others): the failed scenarios must be exactly those standard input names, one per
+# line, with those of $always (the six of a second spelling and the five of what a refused writer leaves, unless the
+# caller names others), and every other one green. A line `case: <name>` names a scenario expected red only where the
+# file system of the worktree folds case.
+paths="'packages/sandbox/features/plan-approval-authority.feature', 'packages/sandbox/features/step-admission-issuer.feature'"
+always=$(printf '%s\n' "$second_spelling" "$left_behind")
 floor_red() {
-  lines=$(cat; printf '%s\n' "$second_spelling" "$left_behind")
+  lines=$(cat; [ -z "$always" ] || printf '%s\n' "$always")
   detached "$anchor" "$2"
   probe=$worktree/.CaseProbe-$$
   : >"$probe"
@@ -146,11 +157,11 @@ floor_red() {
   fi
   (cd "$worktree" && git apply "$here/$1")
   # Paths given on the command line are added to those of cucumber.mjs: a configuration of its own scopes the run.
-  cat >"$worktree/cucumber-proof.mjs" <<'CONFIG'
+  cat >"$worktree/cucumber-proof.mjs" <<CONFIG
 import base from './cucumber.mjs';
 export default {
   ...base,
-  paths: ['packages/sandbox/features/plan-approval-authority.feature', 'packages/sandbox/features/step-admission-issuer.feature'],
+  paths: [$paths],
   format: ['progress'],
 };
 CONFIG
@@ -263,6 +274,47 @@ EOF
     floor_red issuer-before-identity.patch red-a814f875 \
       'the floor of a814f875 compares the strings of real paths, which a firmlink gives one directory two of' <<'EOF'
 Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
+EOF
+    ;;
+  red-f702e5ec)
+    paths="'packages/sandbox/features/authority-floor.feature', 'packages/sandbox/features/plan-approval-authority.feature', 'packages/sandbox/features/step-admission.feature', 'tools/plan/features/admit.feature', 'tools/plan/features/human-plan.feature', 'features/integration/plan-approval-authority.feature', 'modules/broker/features/broker-start.feature'"
+    always=
+    floor_red production-before-one-floor.patch red-f702e5ec \
+      'f702e5ec holds two floors for one directory, judges no directory above the authority, and reads an approval twice' <<'EOF'
+A created name whose identity could not be read is never removed, and is named with the created name above it
+A parent the writer created, opened to the others before the created place is judged again, refuses the authority and is removed
+A recorded approval is not read from an authority below a directory the account does not hold: a grandparent of the authority opened to the others
+A recorded approval is not read from an authority below a directory the account does not hold: a parent of the authority of another account
+A recorded approval is not read from an authority below a directory the account does not hold: a parent of the authority opened to the group
+A recorded approval is not read from an authority below a directory the account does not hold: a parent of the authority opened to the others
+A recorded approval is not read from an authority below a directory the account does not hold: an absent authority directory below a directory the others can write
+An approval under the worktree the act judges is never opened: admit and its proof refuse the place of the authority, the approval changed to approve another document
+An approval under the worktree the act judges is never opened: admit and its proof refuse the place of the authority, the approval removed
+An authority to create below a directory the account does not hold is refused before anything is created: an authority below a directory of another account
+An authority to create below a directory the account does not hold is refused before anything is created: an authority below a directory the group can write
+An authority to create below a directory the account does not hold is refused before anything is created: an authority below a directory the others can write
+Refuse a parent that cannot act as a private authority directory
+Refuse a parent that cannot act as a private authority directory
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with a rejected decision
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with a version 1 approval
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with an approval for another preview
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with an approval of another document
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with an approval that is not JSON
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with no approval in the authority
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with a rejected decision
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with a version 1 approval
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with an approval for another preview
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with an approval of another document
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with an approval that is not JSON
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with no approval in the authority
+case: the home of the account is the place the system resolves, in the case the disk holds
+case: The home of the account is the place the system resolves, the one the floor of the authority judges by
+The reader of a receipt holds the authority to the floor of its writers: below a directory the group can write
+The reader of a receipt holds the authority to the floor of its writers: below a directory the others can write
+The reader of a receipt holds the authority to the floor of its writers: inside the launcher checkout
+The reader of a receipt holds the authority to the floor of its writers: that does not exist
+The reader of a receipt takes as its launcher the checkout this package is read from
+Without a user identity no owner is compared, and no name is created, whoever owns the directories above
 EOF
     ;;
   firmlink)

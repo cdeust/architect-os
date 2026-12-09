@@ -1,0 +1,558 @@
+diff --git a/modules/broker/src/infrastructure/account-home.ts b/modules/broker/src/infrastructure/account-home.ts
+index 44d4e309..8c7bd75c 100644
+--- a/modules/broker/src/infrastructure/account-home.ts
++++ b/modules/broker/src/infrastructure/account-home.ts
+@@ -2,13 +2,11 @@ import { realpathSync } from 'node:fs';
+ import { userInfo } from 'node:os';
+ 
+ /**
+- * The home of the account the broker runs under, as the account database gives it (`userInfo`, the passwd entry), its
+- * real place as the system resolves it (`realpathSync.native`: links followed, the case of the disk, the resolution
+- * `accountHome` of `packages/sandbox` uses, so that both name one home by one string): never `HOME`, which a caller can
+- * set. `${home}` of `broker.json` resolves to it, so that the key file the broker
++ * The home of the account the broker runs under, as the account database gives it (`userInfo`, the passwd entry), real
++ * path: never `HOME`, which a caller can set. `${home}` of `broker.json` resolves to it, so that the key file the broker
+  * reads does not move with the environment of whoever starts it (journal, §197). The broker cannot import
+  * `packages/sandbox`, whose `accountHome` is the same reading: it has its own.
+  */
+ export function accountHome(): string {
+-  return realpathSync.native(userInfo().homedir);
++  return realpathSync(userInfo().homedir);
+ }
+diff --git a/packages/sandbox/src/account-home.ts b/packages/sandbox/src/account-home.ts
+index 334d742e..4e514a25 100644
+--- a/packages/sandbox/src/account-home.ts
++++ b/packages/sandbox/src/account-home.ts
+@@ -6,16 +6,12 @@ import { userInfo } from 'node:os';
+ import { join } from 'node:path';
+ 
+ /**
+- * Le home du compte courant tel que la base des comptes le donne (`userInfo`, l'entrée passwd), son lieu réel tel que
+- * le système le rend (`realpathSync.native` : liens suivis, casse du disque) : jamais `HOME`, qu'un appelant, une
+- * session comprise, peut poser. Les refus de srt et les lectures de l'hôte se placent ainsi sous le même dossier, quel
+- * que soit l'environnement du lanceur. La résolution est celle du plancher du répertoire d'autorité
+- * (`authority-floor.ts`), qui exige d'un lieu qu'il soit son propre lieu réel par elle : résolu autrement (le
+- * `realpathSync` de JavaScript garde la casse tapée), un home que la base des comptes écrit dans une autre casse que le
+- * disque ferait refuser toute autorité (journal, §172, décision 13).
++ * Le home du compte courant tel que la base des comptes le donne (`userInfo`, l'entrée passwd), chemin réel : jamais
++ * `HOME`, qu'un appelant, une session comprise, peut poser. Les refus de srt et les lectures de l'hôte se placent ainsi
++ * sous le même dossier, quel que soit l'environnement du lanceur.
+  */
+ export function accountHome(): string {
+-  return realpathSync.native(userInfo().homedir);
++  return realpathSync(userInfo().homedir);
+ }
+ 
+ /**
+diff --git a/packages/sandbox/src/specimen-tool.ts b/packages/sandbox/src/specimen-tool.ts
+index 46abe5db..335aa431 100644
+--- a/packages/sandbox/src/specimen-tool.ts
++++ b/packages/sandbox/src/specimen-tool.ts
+@@ -40,7 +40,6 @@ import type { CheckReport } from './step-checks.js';
+ import {
+   freezeStepLauncher,
+   readStepAdmission,
+-  stepAdmissionAuthority,
+   requireSpecimenAdmission,
+   type SpecimenAdmissionSubject,
+ } from './step-admission.js';
+@@ -1344,15 +1343,7 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
+         sandboxCheck(new SrtSandboxRunner(srtOptions(proc, {}, dir)), cwd)(command, limitSeconds),
+       ),
+     admitSpecimen: (subject) =>
+-      requireSpecimenAdmission(
+-        readStepAdmission(
+-          proc.env.ARCHITECT_OS_SPECIMEN_EVIDENCE,
+-          checkout,
+-          stepAdmissionAuthority(),
+-          checkout,
+-        ),
+-        subject,
+-      ),
++      requireSpecimenAdmission(readStepAdmission(proc.env.ARCHITECT_OS_SPECIMEN_EVIDENCE, checkout), subject),
+     builder: (cwd, launcher) => ({
+       build: (request) =>
+         onFrozen(launcher, cwd, (dir) =>
+diff --git a/packages/sandbox/src/step-admission-issuer.ts b/packages/sandbox/src/step-admission-issuer.ts
+index ef824a26..5e8f4ed1 100644
+--- a/packages/sandbox/src/step-admission-issuer.ts
++++ b/packages/sandbox/src/step-admission-issuer.ts
+@@ -7,9 +7,7 @@
+ // l'approbation d'un Plan tapée au terminal (`writePlanApproval`, journal §172) et sceller un reçu ; chaque fois un
+ // fichier nouveau, jamais un autre. Il émet aussi le reçu étroit du spécimen de la construction (`kind: "specimen"`),
+ // que seul le rejeu de ce spécimen accepte. Il ne scelle que sur une approbation version 2 lue dans l'autorité
+-// (`readPlanApproval`, la seule lecture d'une approbation : celle de `plan materialize`, qui ne juge aucun worktree, et
+-// celle de l'émetteur lui-même pour `admit` et `admit -- proof`, une fois, hors du worktree que l'acte juge). Le
+-// répertoire d'autorité est jugé par un seul plancher, celui de `authority-floor.ts`, que le lecteur d'un reçu lit aussi.
++// (`readPlanApproval`, la seule lecture d'une approbation, celle de `plan materialize`, `admit` et `admit -- proof`).
+ // Il donne enfin à lire, sans rien sceller ni rien créer, la preuve de spécimens qu'il dérive pour une étape
+ // (`proveStepSpecimens`, journal §151) : celle à laquelle il compare le fichier de l'opérateur.
+ import {
+@@ -17,11 +15,15 @@ import {
+   constants,
+   fsyncSync,
+   linkSync,
++  lstatSync,
++  mkdirSync,
+   openSync,
+   readFileSync,
+   realpathSync,
++  rmdirSync,
+   unlinkSync,
+   writeSync,
++  type Stats,
+ } from 'node:fs';
+ import { spawnSync } from 'node:child_process';
+ import {
+@@ -32,14 +34,13 @@ import {
+ } from '@architect-os/contracts';
+ import { createHash, randomUUID } from 'node:crypto';
+ import { accountHome } from './account-home.js';
+-import { authorityFloor as floorOfAuthority, judgeable, type AuthorityUnsafe } from './authority-floor.js';
+-import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
++import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+ import { PKG } from './code-tool.js';
+ import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
+ import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
+ import { readPrivateText } from './private-text.js';
+ import { nextPass, NextPassRefusal } from './refusal-brief.js';
+-import { within } from './place-identity.js';
++import { apartByIdentity, identityOf, realPlace, within } from './place-identity.js';
+ import { provenSpecimens } from './specimen-provenance.js';
+ import {
+   launcherFilesOf,
+@@ -264,29 +265,106 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
+ }
+ 
+ /**
+- * Le plancher du répertoire d'autorité pour l'émetteur : celui de tous (`authorityFloor` de `authority-floor.ts`, que le
+- * lecteur d'un reçu de Step et de Deliver lit aussi), sur ce que l'hôte de l'émission dit de l'autorité, du checkout de
+- * son lanceur et de son identité, et sur le `worktree` que l'acte juge, quand il y en a un. Son refus est rendu sous le
+- * code de l'émetteur, avec ce qu'un écrivain refusé a laissé (`left`).
++ * La forme qu'un lieu doit avoir pour être jugé : absolu, normalisé (ni composant vide, ni `.`, ni `..`), sans `/`
++ * final, et autre que la racine. Une seule orthographe par lieu : un `/` final ne nomme pas un autre répertoire, mais le
++ * nom d'un reçu est `join(racine, nom)` et Step compare `dirname` du reçu à la racine de l'autorité, octet pour octet
++ * (`readStepAdmission`) ; un `.` ou un `..` se résolvent dans le noyau après les liens qui les précèdent, quand
++ * `normalize` les efface avant (journal, §172, décision 5).
++ */
++const judgeable = (path: string) => isAbsolute(path) && normalize(path) === path && !path.endsWith(sep);
++
++/**
++ * Le plancher du répertoire d'autorité, un seul pour ses écrivains et pour son lecteur (journal, §172, décision 5). Le
++ * candidat de l'hôte doit être `judgeable` et être son propre lieu réel (`realPlace`) : un lien, une variante de casse,
++ * un `.`, un `..` ou un `//` sont refusés avant tout regard sur le répertoire. Ce lieu doit être à part du checkout du
++ * lanceur et du worktree que l'acte juge, quand il y en a un, jugé par identité (`apartByIdentity`) : ni dedans, ni le
++ * même, ni l'un de leurs ancêtres, sous quelque orthographe que le système rende l'un ou l'autre (un lien de firmware de
++ * macOS en donne deux à un même répertoire). Rien n'est créé avant ce jugement. `create` (les écrivains) crée ensuite
++ * les noms qui manquent, un par un, 0700, depuis l'ancêtre résolu, sans en adopter un qui existerait déjà ; chaque nom
++ * créé doit être un répertoire, pas un lien, et garder jusqu'au bout l'identité lue juste après sa création ; le lieu
++ * créé est alors jugé de nouveau, entier, par le même juge ; refusé après la création, l'écrivain retire ce qu'il a
++ * créé et nomme ce qu'il laisse (`removeCreated`). Sans `create` (le lecteur, qui ne crée rien), un répertoire
++ * absent rend `undefined`. Le lieu doit enfin être un répertoire du propriétaire effectif, privé. Tout autre écart :
++ * `ADMIT_AUTHORITY_UNSAFE`. Rend le lieu réel, seul chemin que les écrivains et le lecteur passent ensuite au système,
++ * et l'identité effective à laquelle il a été comparé, lue une fois.
++ *
++ * Limite acceptée : entre le jugement et le dernier `mkdir`, un ancêtre déjà jugé pourrait être remplacé. Seul
++ * l'utilisateur de l'hôte peut écrire ces ancêtres (une session srt n'écrit pas hors de son worktree et de ses dossiers
++ * temporaires, et ni l'un ni l'autre n'est un ancêtre de l'autorité) ; celui qui le ferait est celui que l'autorité
++ * sert. Le second jugement, après la création, ferme la fenêtre pour tout ce qui est créé.
+  */
+ function authorityFloor(
+   host: AdmissionHost,
+   worktree: string | undefined,
+   create: boolean,
+-): { readonly root: string; readonly uid: number } | undefined {
++): { readonly root: string; readonly uid: number | undefined } | undefined {
++  let judged: ReturnType<typeof realPlace> | undefined;
++  let others: string[] = [];
+   try {
+-    return floorOfAuthority(
+-      {
+-        authority: host.authority,
+-        launcherCheckout: () => launcherCheckout(host.launcherRoot),
+-        worktree,
+-        uid: host.uid,
+-      },
+-      create,
+-    );
+-  } catch (error) {
+-    throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', (error as AuthorityUnsafe).left);
++    const candidate = host.authority();
++    if (judgeable(candidate) && (worktree === undefined || judgeable(worktree))) {
++      const place = realPlace(candidate);
++      others = [launcherCheckout(host.launcherRoot), ...(worktree === undefined ? [] : [worktree])];
++      if (join(place.present, ...place.missing) === candidate && apartByIdentity(candidate, others))
++        judged = place;
++    }
++  } catch {
++    // Pas de lieu réel (autorité illisible, checkout ou worktree introuvable, lien qui ne mène nulle part) : il n'est pas une autorité.
++  }
++  if (judged === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
++  const root = join(judged.present, ...judged.missing);
++  if (judged.missing.length > 0 && !create) return undefined;
++  const uid = host.uid();
++  let found: Stats | undefined;
++  // Chaque nom créé, avec l'identité de ce qui s'y trouve juste après sa création, répertoire ou non.
++  const created: (readonly [string, string])[] = [];
++  try {
++    let made = judged.present;
++    for (const name of judged.missing) {
++      made = join(made, name);
++      mkdirSync(made, { mode: 0o700 });
++      created.push([made, identityOf(made)]);
++      // Rien n'est créé au travers d'un nom qui n'est plus un répertoire ; un échange après la lecture de l'identité,
++      // le jugement qui suit la création le voit.
++      if (!lstatSync(made).isDirectory()) throw new Error();
++    }
++    if (
++      created.every(([path, identity]) => identityOf(path) === identity) &&
++      realpathSync.native(root) === root &&
++      apartByIdentity(root, others)
++    )
++      found = lstatSync(root);
++  } catch {
++    // Un nom qui ne peut pas être créé, ou qu'un autre a pris ou remplacé entre-temps : il n'est pas une autorité.
++  }
++  // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
++  if (found?.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0) return { root, uid };
++  throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', removeCreated(created));
++}
++
++/**
++ * Ce qu'un écrivain refusé laisse du répertoire d'autorité : rien qu'il ait créé, sauf ce qui n'est plus à lui. Du plus
++ * profond au moins profond, chaque nom créé est retiré (`rmdirSync`, jamais récursif : un répertoire qui n'est pas vide
++ * reste) s'il garde l'identité (`dev`, `ino`) lue juste après sa création ; un nom absent n'est rien à retirer. Rend les
++ * noms laissés : celui dont l'identité a changé, celui que `rmdir` n'a pas pu retirer (un lien, ou un fichier, qui
++ * avait pris le nom dès sa création ; un répertoire qui n'est pas vide), et par là chacun de ses ancêtres créés. Ne lève jamais : le refus reste celui de
++ * l'appelant. Limite acceptée : entre `lstat` et `rmdir`, le nom pourrait être remplacé par un répertoire vide ; seul
++ * l'utilisateur de l'hôte écrit ces ancêtres (`authorityFloor`), et `rmdir` n'emporte rien qu'un répertoire vide.
++ */
++function removeCreated(created: readonly (readonly [string, string])[]): string[] {
++  const left: string[] = [];
++  for (const [path, identity] of [...created].reverse()) {
++    try {
++      if (identityOf(path) === identity) {
++        rmdirSync(path);
++        continue;
++      }
++    } catch (error) {
++      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
++    }
++    left.push(path);
+   }
++  return left;
+ }
+ 
+ /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */
+@@ -383,14 +461,12 @@ export function writePlanApproval(
+ 
+ /**
+  * L'approbation du Plan dont `approval_sha256` est l'empreinte re-dérivée des trois sources, lue dans le répertoire
+- * d'autorité : la seule lecture d'une approbation. `plan materialize` l'appelle sans worktree (il n'en juge aucun) ;
+- * pour `admit`, `admit -- proof` et les deux scellements, l'émetteur l'appelle lui-même, une fois, avec le worktree
+- * que l'acte juge (`requireRecordedApproval`) : l'entrée de Plan ne lit plus rien de l'autorité pour eux (journal,
+- * §172, décision 12). Elle ne crée rien. L'autorité est jugée par le plancher même de ses écrivains (`authorityFloor`) :
+- * un chemin relatif ou dans une autre orthographe que son lieu réel (lien, casse, `.`, `..`, `//`, `/` final), un lieu
+- * dans le checkout du lanceur ou dans `worktree` ou l'un de leurs ancêtres, un ancêtre que le compte ne tient pas, un
+- * répertoire qui n'est pas privé ou au propriétaire effectif : `ADMIT_AUTHORITY_UNSAFE`. Il lit au lieu réel que le
+- * plancher rend, jamais au chemin de l'hôte.
++ * d'autorité : la seule lecture d'une approbation (`plan materialize`, `admit`, `admit -- proof` et les deux
++ * scellements). Elle ne crée rien. L'autorité est jugée par le plancher même de ses écrivains (`authorityFloor`) : un
++ * chemin relatif ou dans une autre orthographe que son lieu réel (lien, casse, `.`, `..`, `//`, `/` final), un lieu
++ * dans le checkout du lanceur ou dans `worktree` (le worktree que l'émission juge, quand il y en a un) ou l'un de leurs
++ * ancêtres, un répertoire qui n'est pas privé ou au propriétaire effectif : `ADMIT_AUTHORITY_UNSAFE`. Il lit au lieu
++ * réel que le plancher rend, jamais au chemin de l'hôte.
+  * Répertoire bien placé mais absent, ou fichier absent : `ADMIT_NOT_APPROVED`. Un fichier qui n'est pas ordinaire,
+  * privé, à un seul lien, en JSON d'une approbation : `ADMIT_APPROVAL_INVALID` ; en version 1 :
+  * `ADMIT_APPROVAL_VERSION_REFUSED` ; dont le contenu ne dit pas son nom : `ADMIT_APPROVAL_MISMATCH`.
+@@ -408,7 +484,7 @@ export function readPlanApproval(
+   let text: string;
+   try {
+     // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, le catch nomme le refus par le code de l'erreur
+-    text = readPrivateText(approvalPath(root, approval_sha256), uid, 'ADMIT_APPROVAL_INVALID');
++    text = readPrivateText(approvalPath(root, approval_sha256), uid!, 'ADMIT_APPROVAL_INVALID');
+   } catch (error) {
+     return refuse(
+       (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'ADMIT_NOT_APPROVED' : 'ADMIT_APPROVAL_INVALID',
+@@ -428,10 +504,8 @@ export function readPlanApproval(
+ 
+ /**
+  * L'approbation qu'un reçu nouveau scellera : version 2, et celle que l'autorité tient pour ce Plan, octet pour octet.
+- * `approval` est ce que l'appelant attend d'elle sans l'avoir lue : pour une étape, l'approbation que l'opérateur doit
+- * avoir tapée, calculée des sources par l'entrée de Plan ; pour une passe suivante, celle du reçu précédent. Une
+- * approbation version 1, même portée par un reçu déjà scellé, n'entre dans aucun reçu nouveau. L'autorité est lue ici,
+- * une seule fois par acte, hors du `worktree` que le reçu admettra, au plancher même où il sera écrit.
++ * Une approbation version 1, même portée par un reçu déjà scellé, n'entre dans aucun reçu nouveau. L'autorité est lue
++ * hors du `worktree` que le reçu admettra, au plancher même où il sera écrit.
+  */
+ function requireRecordedApproval(approval: PlanApprovalReceipt, host: AdmissionHost, worktree: string): void {
+   if (approval.version !== 2) refuse('ADMIT_APPROVAL_VERSION_REFUSED');
+@@ -753,7 +827,7 @@ function readPreviousReceipt(
+   const authority = authorityFloor(host, worktree, false);
+   let raw: unknown;
+   try {
+-    raw = readStepAdmission(receiptPath, worktree, authority!.root, launcherCheckout(host.launcherRoot));
++    raw = readStepAdmission(receiptPath, worktree, authority!.root);
+   } catch {
+     // Absent, unreadable, or outside the private authority directory.
+   }
+diff --git a/packages/sandbox/src/step-admission.ts b/packages/sandbox/src/step-admission.ts
+index c7b7ae3f..8dc08b29 100644
+--- a/packages/sandbox/src/step-admission.ts
++++ b/packages/sandbox/src/step-admission.ts
+@@ -1,11 +1,9 @@
+-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+-import { fileURLToPath } from 'node:url';
++import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+ import { z } from 'zod';
+ import { planApprovalReceiptSchema } from '@architect-os/contracts';
+ import { tmpdir } from 'node:os';
+ import { apartByIdentity } from './place-identity.js';
+-import { authorityFloor } from './authority-floor.js';
+ import { hostAuthority } from './account-home.js';
+ import { readPrivateText } from './private-text.js';
+ import { parseTool } from './tool.js';
+@@ -408,44 +406,30 @@ function apartOrUnreadable(place: string, worktree: string): boolean {
+   }
+ }
+ 
+-/**
+- * Le checkout dont ce module est lu : celui du lanceur de la commande qui lit un reçu (`npm run step`, `npm run deliver`
+- * et `npm run specimens` lisent ce paquet du checkout qui les lance).
+- */
+-export const LAUNCHER_CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+-
+-/**
+- * Only the designated host authority may supply a receipt. The CLI cannot override its root. The authority is judged
+- * by the one floor of its writers (`authorityFloor` of `authority-floor.ts`; journal §172, decision 9): its own real
+- * place, apart from the checkout of the launcher and from `worktree`, every ancestor held by the account, a private
+- * directory of the effective owner. The receipt is read at the place the floor returns.
+- */
++/** Only the designated host authority may supply a receipt. The CLI cannot override its root. */
+ export function readStepAdmission(
+   path: string | undefined,
+   worktree: string,
+   authorityRoot = stepAdmissionAuthority(),
+-  launcherCheckout = LAUNCHER_CHECKOUT,
+ ): unknown {
+-  if (!path || !isAbsolute(path) || dirname(path) !== authorityRoot)
++  if (
++    !path ||
++    !isAbsolute(path) ||
++    dirname(path) !== authorityRoot ||
++    realpathSync.native(authorityRoot) !== authorityRoot ||
++    realpathSync.native(path) !== path
++  )
+     throw new Error('STEP_ADMISSION_REQUIRED');
+-  let authority: ReturnType<typeof authorityFloor>;
+-  try {
+-    authority = authorityFloor(
+-      {
+-        authority: () => authorityRoot,
+-        launcherCheckout: () => launcherCheckout,
+-        worktree,
+-        uid: () => process.getuid?.(),
+-      },
+-      false,
+-    );
+-  } catch {
+-    // Refusé par le plancher : aucun reçu n'est lu d'un lieu qui n'est pas une autorité.
+-  }
+-  // Absente, l'autorité ne tient aucun reçu. Présente, son lieu réel est le chemin même que l'appelant a nommé.
+-  if (authority === undefined || realpathSync.native(path) !== path)
++  // Le répertoire d'autorité, ni dans le worktree ni l'un de ses ancêtres, jugé par identité (`apartByIdentity`, le juge
++  // du plancher de l'émetteur, journal §172, décision 5) : une chaîne ne dit pas où est un lieu.
++  if (!apartOrUnreadable(authorityRoot, worktree)) throw new Error('STEP_ADMISSION_REQUIRED');
++  const uid = process.getuid?.();
++  if (uid === undefined) throw new Error('STEP_ADMISSION_REQUIRED');
++  const parent = statSync(dirname(path));
++  if (parent.uid !== uid || !parent.isDirectory() || (parent.mode & 0o077) !== 0) {
+     throw new Error('STEP_ADMISSION_REQUIRED');
+-  return JSON.parse(readPrivateText(path, authority.uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
++  }
++  return JSON.parse(readPrivateText(path, uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
+ }
+ 
+ /** Copies exactly the admitted prompt, profile and tool bytes for use by all native ports. */
+diff --git a/packages/sandbox/src/step-tool.ts b/packages/sandbox/src/step-tool.ts
+index ad0a31ee..bdd909cd 100644
+--- a/packages/sandbox/src/step-tool.ts
++++ b/packages/sandbox/src/step-tool.ts
+@@ -1488,7 +1488,6 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
+     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
+     readLauncher,
+     admit: (subject) => {
+-      // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
+       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());
+       const digest = requireStepAdmission(receipt, subject);
+       snapshot = freezeStepLauncher(subject.launcher, root());
+diff --git a/tools/plan/src/application/admit.ts b/tools/plan/src/application/admit.ts
+index d9ed96d1..6fc422ff 100644
+--- a/tools/plan/src/application/admit.ts
++++ b/tools/plan/src/application/admit.ts
+@@ -1,8 +1,8 @@
+ // Ce que Plan apporte au reçu d'admission de Step (journal, §125) : le manifeste re-dérivé des trois sources, son
+ // approbation, et les deux revues indépendantes d'un Plan revu. Le reste (dossier, arbre, lanceur, spécimens) est
+ // vérifié par l'émetteur de `@architect-os/sandbox`.
+-import type { PlanApprovalReceipt } from '@architect-os/contracts';
+-import { planApprovalOf, renderPlanSummary } from './summary.js';
++import type { PlanApprovalDecision, PlanApprovalReceipt } from '@architect-os/contracts';
++import { verifiedPlanApproval } from './summary.js';
+ import type { preparePlan } from './prepare.js';
+ 
+ type Draft = ReturnType<typeof preparePlan>;
+@@ -25,18 +25,24 @@ export interface AdmissionPlan {
+ type Review = NonNullable<Draft['independent_reviews']>['define'];
+ 
+ /**
+- * Le Plan que l'émetteur attestera, s'il a été revu par deux acteurs indépendants ; lève `ADMIT_REVIEWED_PLAN_REQUIRED`
+- * pour une proposition sans revue. Son approbation est celle que l'opérateur doit avoir tapée sur le Markdown rendu de
+- * nouveau des mêmes sources (`planApprovalOf`), calculée ici et jamais lue : l'émetteur seul lit l'autorité, une fois,
+- * sous le plancher qui connaît le worktree que l'acte juge, et refuse une approbation absente (`ADMIT_NOT_APPROVED`) ou
+- * qui n'est pas celle-ci, octet pour octet (`ADMIT_APPROVAL_MISMATCH`) (journal, §172, décision 12).
++ * Le Plan que la décision approuve, s'il a été revu par deux acteurs indépendants ; lève `ADMIT_REVIEWED_PLAN_REQUIRED`
++ * pour une proposition sans revue. La décision est celle que le répertoire d'autorité tient sous l'empreinte re-dérivée
++ * des sources (`readApproval`, qui lève son refus nommé, `ADMIT_NOT_APPROVED` quand il n'y en a pas) ; lève
++ * `ADMIT_APPROVAL_MISMATCH` quand elle n'approuve pas le Markdown rendu de nouveau (journal, §172).
+  */
+-export function approvedReviewedPlan(draft: Draft): AdmissionPlan {
++export function approvedReviewedPlan(
++  draft: Draft,
++  readApproval: (approval_sha256: string) => PlanApprovalDecision,
++): AdmissionPlan {
+   const { manifest, independent_reviews: reviews } = draft;
+   if (!reviews) throw new Error('ADMIT_REVIEWED_PLAN_REQUIRED');
+   // `preparePlan` sets the reviews and this digest from the same reviewed receipt: one is never without the other.
+   const reviewed = manifest.source_sha256.reviewed_plan as string;
+-  const approval: PlanApprovalReceipt = planApprovalOf(draft, renderPlanSummary(draft));
++  const approval: PlanApprovalReceipt | undefined = verifiedPlanApproval(
++    draft,
++    readApproval(draft.approval_sha256),
++  );
++  if (!approval) throw new Error('ADMIT_APPROVAL_MISMATCH');
+   const define = manifest.source_sha256.define;
+   return {
+     manifest: {
+diff --git a/tools/plan/src/infrastructure/admission.ts b/tools/plan/src/infrastructure/admission.ts
+index 081f9f91..8256c1c6 100644
+--- a/tools/plan/src/infrastructure/admission.ts
++++ b/tools/plan/src/infrastructure/admission.ts
+@@ -1,7 +1,6 @@
+ // L'adaptateur d'émission du reçu d'admission : le seul fichier de production qui importe l'émetteur de
+ // `@architect-os/sandbox` (règle `step-admission-issuer-only-from-the-issuing-host`). `plan approve` y enregistre
+-// l'approbation tapée au terminal et `plan materialize` l'y lit ; pour `admit` et `admit -- proof`, l'émetteur la lit
+-// lui-même, hors du worktree que l'acte juge (journal, §172).
++// l'approbation tapée au terminal, `plan materialize`, `admit` et `admit -- proof` l'y lisent (journal, §172).
+ import { realpathSync } from 'node:fs';
+ import { basename, isAbsolute, normalize } from 'node:path';
+ import {
+@@ -36,21 +35,18 @@ export type IssueNext = (request: NextAdmissionRequest) => IssuedAdmission;
+ export type IssueSpecimen = (specimen: string) => IssuedAdmission;
+ /**
+  * La preuve de spécimens que l'émetteur dérive pour une étape, celle que le reçu portera : aucun reçu n'est émis ;
+- * l'approbation est lue par l'émetteur dans le répertoire d'autorité, où rien n'est créé (`npm run admit -- proof`,
+- * journal §151 et §172).
++ * l'approbation est lue dans le répertoire d'autorité, où rien n'est créé (`npm run admit -- proof`, journal §151 et
++ * §172).
+  */
+ export type Prove = (request: ProofRequest) => ReturnType<typeof proveStepSpecimens>;
+-/**
+- * L'approbation d'un Plan, par l'empreinte re-dérivée de ses trois sources, lue dans le répertoire d'autorité pour
+- * `plan materialize`, qui ne juge aucun worktree. `admit` et `admit -- proof` ne la demandent pas : l'émetteur la lit.
+- */
++/** L'approbation d'un Plan, par l'empreinte re-dérivée de ses trois sources, lue dans le répertoire d'autorité. */
+ export type ReadApproval = (approval_sha256: string) => PlanApprovalDecision;
+ /** Enregistre dans le répertoire d'autorité l'approbation tapée au terminal, jamais par-dessus une autre. */
+ export type WriteApproval = (decision: PlanApprovalDecision) => { readonly path: string };
+ 
+ /**
+  * Ce que `npm run plan` et `npm run admit` demandent à l'émetteur : le reçu d'une étape, d'une passe suivante, d'un
+- * spécimen, la preuve, et, pour `npm run plan` seul, l'écriture et la lecture de l'approbation d'un Plan.
++ * spécimen, la preuve, et l'écriture et la lecture de l'approbation d'un Plan.
+  */
+ export interface AdmissionIssuers {
+   readonly step: Issue;
+diff --git a/tools/plan/src/main.ts b/tools/plan/src/main.ts
+index ea50901e..7bce6f55 100644
+--- a/tools/plan/src/main.ts
++++ b/tools/plan/src/main.ts
+@@ -17,6 +17,7 @@ import {
+   type Issue,
+   type IssueNext,
+   type Prove,
++  type ReadApproval,
+ } from './infrastructure/admission.js';
+ import { readApprovalLine } from './infrastructure/decision.js';
+ import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
+@@ -141,11 +142,10 @@ const ADMIT_USAGE =
+   'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next';
+ 
+ /**
+- * Le Plan revu, re-dérivé de ses trois sources, avec l'approbation que l'opérateur doit avoir tapée sur lui. Rien n'est
+- * lu de l'autorité ici : l'émetteur y lit l'approbation, une fois, hors du worktree que l'acte juge (journal, §172,
+- * décision 12).
++ * Le Plan revu et approuvé, re-dérivé de ses trois sources ; l'approbation de l'opérateur est lue dans le répertoire
++ * d'autorité sous l'empreinte qu'elles donnent, jamais à un chemin de l'appelant (journal, §172).
+  */
+-function approvedPlan(define: string, proposal: string, policy: string) {
++function approvedPlan(define: string, proposal: string, policy: string, readApproval: ReadApproval) {
+   let draft: ReturnType<typeof preparePlan>;
+   try {
+     const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
+@@ -153,11 +153,15 @@ function approvedPlan(define: string, proposal: string, policy: string) {
+   } catch {
+     throw new Error('ADMIT_INPUT_INVALID');
+   }
+-  return approvedReviewedPlan(draft);
++  return approvedReviewedPlan(draft, readApproval);
+ }
+ 
+ /** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
+-function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
++function admitStep(
++  args: readonly string[],
++  issue: Issue,
++  readApproval: ReadApproval,
++): Record<string, unknown> {
+   const [define, proposal, policy, specimens, folder, worktree, target] = args as [
+     string,
+     string,
+@@ -167,7 +171,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
+     string,
+     string,
+   ];
+-  const plan = approvedPlan(define, proposal, policy);
++  const plan = approvedPlan(define, proposal, policy, readApproval);
+   let declared: unknown;
+   try {
+     declared = JSON.parse(readText(specimens));
+@@ -188,7 +192,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
+  * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
+  * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
+  */
+-function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
++function stepProof(args: readonly string[], prove: Prove, readApproval: ReadApproval): ReturnType<Prove> {
+   const [define, proposal, policy, folder, worktree, target] = args as [
+     string,
+     string,
+@@ -197,7 +201,7 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
+     string,
+     string,
+   ];
+-  const plan = approvedPlan(define, proposal, policy);
++  const plan = approvedPlan(define, proposal, policy, readApproval);
+   return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
+ }
+ 
+@@ -252,8 +256,8 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
+       : next
+         ? admitNext(args.slice(1), issuers.next)
+         : args[0] === 'proof'
+-          ? stepProof(args.slice(1), issuers.proof)
+-          : admitStep(args, issuers.step);
++          ? stepProof(args.slice(1), issuers.proof, issuers.approval)
++          : admitStep(args, issuers.step, issuers.approval);
+     proc.stdout.write(`${JSON.stringify(printed)}\n`);
+     return 0;
+   } catch (error) {
