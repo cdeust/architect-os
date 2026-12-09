@@ -36,8 +36,9 @@ Un fichier descriptif, `tools/watch/watch.json`, nomme chaque source, ce que la 
 | `changelog` | Un fichier dont les titres `## x.y.z` sont des versions | `read.version` | Une version au-dessus de celle lue |
 | `page` | Une page de documentation en Markdown | `read.sha256` | L'empreinte a changé, ou la page n'a jamais été lue |
 | `index` | Un index `llms.txt` | La liste commitée de ses adresses (`tools/watch/indexes/<id>.txt`), et rien d'autre : la liste présente, l'index a été lu ; absente, il ne l'a jamais été. Elle ne porte aucune date : l'historique git du fichier la donne | Une page ajoutée ou retirée, ou l'index jamais lu |
+| `publication` | La page d'un article qui lie un document (un PDF) et dont le texte n'est jamais le même deux fois (un nonce par réponse), si bien que son empreinte ne dit rien. Journal §215 | La liste commitée des adresses des documents qu'elle lie, sur `assets.claude.com` (`tools/watch/documents/<id>.txt`), à la forme de celle d'un index : présente, la page a été lue ; absente, jamais. Une adresse est le SHA-1 du fichier (40 chiffres hexadécimaux, `.pdf`) : une nouvelle édition a une nouvelle adresse, l'ancienne garde ses octets | Une adresse ajoutée ou retirée, ou la page jamais lue ; la sortie nomme les mécanismes à relire |
 
-Une source `page` porte `mechanisms` (les fichiers du dépôt qui s'appuient sur elle ; chacun doit exister) et `relies` (ce sur quoi ils s'appuient, en une phrase). C'est la concordance demandée : quand la page change, la commande nomme les mécanismes à relire.
+Une source `page` ou `publication` porte `mechanisms` (les fichiers du dépôt qui s'appuient sur elle ; chacun doit exister) et `relies` (ce sur quoi ils s'appuient, en une phrase). C'est la concordance demandée : quand la page change, la commande nomme les mécanismes à relire.
 
 L'index est ce qui nourrit l'inventaire des ajouts : une page nouvelle est une chose qu'Anthropic met à disposition et que personne n'a encore classée.
 
@@ -99,10 +100,11 @@ L'outil lit du texte distant sur un runner et sur le poste du mainteneur. Ce tex
 
 | | Menace | Parade |
 |---|---|---|
-| **S** | Une source usurpée, ou une redirection vers un autre hôte | HTTPS seul ; liste fermée d'hôtes, écrite dans le code et non dans le registre ; aucune redirection suivie hors de cette liste |
+| **S** | Une source usurpée, ou une redirection vers un autre hôte | HTTPS seul ; liste fermée de cinq hôtes (`claude.com` y est entré avec le journal §215, avec ses menaces), écrite dans le code et non dans le registre ; aucune redirection suivie hors de cette liste. `assets.claude.com`, où sont les documents d'une `publication`, n'y est pas : une adresse y est reconnue dans un texte, jamais demandée |
 | **T** | Le texte lu contient des commandes de workflow GitHub (`::error::`, `::add-mask::`) ou des séquences de terminal, et la commande l'imprime | Aucun texte distant n'est imprimé ni écrit dans le dépôt. Seuls sortent : des identifiants du registre, des versions et des adresses qui passent une expression stricte, des empreintes, des comptes, des raisons d'une liste fermée |
 | **T** | Une PR marque une source comme lue sans l'avoir lue | Visible au diff du registre ; même risque accepté que R-6 pour la porte |
 | **T** | `read` écrit dans le dépôt une liste d'adresses prise d'un index | Seules sont écrites les adresses de l'hôte de l'index qui passent l'expression stricte ; tout le reste du texte est ignoré ; un index sans aucune adresse est illisible et rien n'est écrit |
+| **T** | `read` écrit dans le dépôt une liste d'adresses prise d'une `publication` | Seules sont écrites les adresses `https://assets.claude.com/<40 chiffres hexadécimaux en minuscules>.pdf` qui passent l'expression stricte (ni majuscule, ni autre longueur, ni autre extension, ni autre hôte, ni suite de caractères d'adresse) ; une page sans aucune adresse de cette forme est illisible et rien n'est écrit |
 | **R** | Qui a lu quoi | Le registre porte la date d'une page et d'un changelog, l'historique git de sa liste celle d'un index ; la décision est au relevé, dans l'historique git |
 | **I** | Une requête porte une identité | Aucun secret, aucun jeton, aucun en-tête propre au dépôt ou à son propriétaire |
 | **D** | Une source lente, énorme ou absente | Délai et taille bornés par source ; « illisible », sortie 3, distincte de « en retard » ; une lecture par source et par run, pas de reprise |
