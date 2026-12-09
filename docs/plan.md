@@ -34,7 +34,7 @@ Read the human Plan in Markdown, then approve it in a terminal. The approval is 
 
 ```sh
 ./aos -- npm run --silent plan -- summary define.json proposal.json policy.json > plan.md
-./aos -- npm run --silent plan -- approve define.json proposal.json policy.json decision.json
+./aos -- npm run --silent plan -- approve define.json proposal.json policy.json "$PWD/decision.json"
 ```
 
 `plan summary` prints the objective, verification, requirements, tickets, acceptance and their requirement links, all execution policy fields and scout questions, independent planning review routes, and the full execution fingerprint. `plan approve` presents the same bytes on standard output and asks on standard error. Type `approve` and press Enter to confirm (case-insensitive, outer whitespace ignored). Redirected input or output, refusal, EOF, overlong input or an input error leave no decision. The command creates a new file with mode `0600`, and only where no session writes: its path is absolute (`PLAN_DECISION_ABSOLUTE_REQUIRED`) and written as it resolves (`PLAN_DECISION_CANONICAL_REQUIRED`), and its directory exists, belongs to the effective user with mode `0700`, is reached through no link and sits in no Git checkout, linked worktrees included (`PLAN_DECISION_INSIDE_CHECKOUT`). Any other refusal of the directory, or an existing final path, a link included, is `PLAN_DECISION_WRITE_REFUSED`. These are the conditions `plan feature-request` puts on the request and the policy, checked by the same function (`tools/plan/src/infrastructure/private-output.ts`). On macOS, use the physical path rather than an alias such as `/tmp`; pass `"$PWD/decision.json"` from a private directory rather than the bare name shown above.
