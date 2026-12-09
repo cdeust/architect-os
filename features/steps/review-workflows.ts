@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
+import { RECEIPT_PREDICATE } from './workflows.js';
 
 /**
  * The two workflows copied from cdeust/Cortex, as far as this repository proves them: the resolver of
@@ -682,13 +683,22 @@ Then(
 
 /**
  * Runs the reader of the source run of the resolver, the real one, on the event given and a client of GitHub that
- * answers each call from a table; it prints the run the resolver would merge on, or the refusal.
+ * answers each call from a table; it prints the run the resolver would merge on, or the refusal, and apart from it
+ * what the resolver wrote on its output meanwhile. The reader ends by verifying the receipt of the gate run it read
+ * (journal, §206): the table answers that verification too (`VERIFY`), so the reader never starts the program `gh`
+ * of the host, and what it reads depends on no machine and on no network.
  */
+const VERIFY = 'gh attestation verify';
 const SOURCE_DRIVER = [
-  'import json, os, sys',
+  'import contextlib, io, json, os, sys',
   'ns = {"__name__": "resolver_scenario"}',
   'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
   'answers = json.loads(os.environ["ANSWERS"])',
+  'def verify(_path, _identity):',
+  `    if "${VERIFY}" not in answers:`,
+  `        raise ns["PostMergeError"]("the scenario answers no ${VERIFY}")`,
+  `    return answers["${VERIFY}"]`,
+  'ns["gh_attestation_verify"] = verify',
   'class Scripted:',
   '    records = ns["GitHub"].records',
   '    def request(self, method, path, body=None):',
@@ -697,11 +707,14 @@ const SOURCE_DRIVER = [
   '            raise ns["PostMergeError"]("the scenario answers no " + key)',
   '        return answers[key]',
   'event = json.loads(open(os.environ["GITHUB_EVENT_PATH"]).read())',
+  'said = io.StringIO()',
   'try:',
-  '    run = ns["_source_run"](event, "o/r", Scripted())',
-  '    print(json.dumps([run["id"], run["woken_by_review"]]))',
+  '    with contextlib.redirect_stdout(said):',
+  '        run = ns["_source_run"](event, "o/r", Scripted())',
+  '    source = json.dumps([run["id"], run["woken_by_review"]])',
   'except ns["PostMergeError"] as refusal:',
-  '    print(str(refusal))',
+  '    source = str(refusal)',
+  'print(json.dumps({"source": source, "said": said.getvalue()}))',
 ].join('\n');
 
 const GATE_RUN = {
@@ -733,7 +746,39 @@ const gateJob = (id: number, name: string) => ({
   status: 'completed',
   conclusion: 'success',
 });
+/**
+ * One verified attestation as `gh attestation verify --format json` gives it, as far as the resolver reads it: the
+ * type and the predicate of its statement, the file that signed it and the attempt of the run it was signed in.
+ */
+export const verifiedAttestation = (
+  type: string,
+  predicate: unknown,
+  signer: string,
+  invocation: string,
+): unknown => ({
+  verificationResult: {
+    statement: { predicateType: type, predicate },
+    signature: { certificate: { subjectAlternativeName: signer, runInvocationURI: invocation } },
+  },
+});
+/** The receipt of the gate run above: its two verdict jobs green, signed in it by gate-run.yml of main. */
+const GATE_RECEIPT = verifiedAttestation(
+  RECEIPT_PREDICATE,
+  {
+    repository: 'o/r',
+    event: GATE_RUN.event,
+    head_sha: HEAD,
+    run_id: GATE_RUN.id,
+    run_attempt: GATE_RUN.run_attempt,
+    jobs: { 'gate-linux': 'success', 'gate-macos': 'success' },
+  },
+  'https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main',
+  `https://github.com/o/r/actions/runs/${GATE_RUN.id}/attempts/${GATE_RUN.run_attempt}`,
+);
+/** What the resolver says of that receipt, before the words that tell whether a merge needs it. */
+const RECEIPT_VERIFIED = `::notice title=Gate receipt::receipt of run ${GATE_RUN.id} attempt ${GATE_RUN.run_attempt} verified`;
 const SOURCE_ANSWERS: Record<string, unknown> = {
+  [VERIFY]: [GATE_RECEIPT],
   'GET /repos/o/r/actions/runs/21': REVIEW_RUN,
   'GET /repos/o/r/actions/runs/31': GATE_RUN,
   [page(`/actions/workflows/gate.yml/runs?head_sha=${HEAD}&event=pull_request&status=success`)]: {
@@ -769,7 +814,15 @@ function sourceOf(workflow: string, woken: string): string {
     event,
   );
   assert.equal(result.code, 0, result.err);
-  return result.out.trimEnd();
+  const { source, said } = JSON.parse(result.out) as { source: string; said: string };
+  // A run is read only with its receipt verified, and the resolver says so in one line; a refusal says nothing.
+  if (source.startsWith('[')) {
+    assert.match(said, /^[^\n]*\n$/, 'the resolver wrote more than the line of the receipt');
+    assert.ok(said.startsWith(RECEIPT_VERIFIED), `the receipt of the source run is not verified: ${said}`);
+  } else {
+    assert.equal(said, '');
+  }
+  return source;
 }
 
 When('its resolver is woken by {string}', function (woken: string) {
