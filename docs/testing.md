@@ -37,6 +37,8 @@ From the repository root:
 ./aos -- npm run gate -- --job macos      # sandbox scenarios
 ```
 
+Stryker runs the suite in a copy of the tree whose `node_modules` is a link to the one of the checkout. A workspace package imported by its name (`@architect-os/contracts`, `@architect-os/sandbox`, and each subpath the sandbox exports) is therefore mapped to its source by the `paths` of `tsconfig.base.json`, which tsx applies before Node resolves anything: without the mapping the specifier loads the file of the checkout, a second instance of the module that carries no mutant, and a mutant survives in the tool while the independent replay, which writes it in the tree itself, sees a scenario fail on it. `features/descriptive/workspace-specifiers.feature` requires one exact entry for every export of a workspace package that names one of its sources and no other entry (a pattern would name modules a package does not export, which plain Node refuses), requires that a specifier and its source file load one module, and rejects seven broken copies of the table by name (journal, §172).
+
 Stryker's first run (the whole `mutation` profile, before any mutant) has an explicit bound of 20 minutes (`dryRunTimeoutMinutes`), a fuse against a run that never ends: the default of 5 minutes was reached silently on 18 November 2026, when that run took up to 4 min 49 s and the suite kept growing.
 
 One set of scenarios is outside the gate, with its own profile in `cucumber.mjs`: `modules/broker/live/` spends on the real API with a real key, and is a command of the owner. It is not counted by the gate, and mutation does not apply to it: it adds no production line of its own.
