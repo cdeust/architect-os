@@ -9,9 +9,12 @@ Feature: The guard of the comments of the Claude review
   a mention, a verdict anywhere but the last two lines of the tracking comment, and the shape of a credential.
   The @claude bot posts as the same account, through the publisher of claude.yml, which asks this guard about its
   answer (tool claude_mention_answer) before any token of the app exists: for that answer the word verdict before a
-  colon is refused wherever it is, and so is any link to a run of GitHub Actions, read after HTML entities and percent
-  escapes are decoded, tags and emphasis removed and lookalike letters folded by a closed table. That reading is a net;
-  the boundary is the marker the publisher writes, under which the resolver reads no verdict (journal §192).
+  colon is refused wherever it is, and so is any link to a run of GitHub Actions, read in one order: HTML entities and
+  percent escapes decoded, compatibility forms and accents folded, one case, tags and emphasis removed, then the
+  lookalike letters of a table folded. Between the last two, one closed rule: a word that mixes Latin letters with
+  letters of another script is refused, whatever the letters. That reading is a net; the resolver reads no verdict
+  under the marker the publisher writes, and reads ASCII alone (journal §192). What the net leaves through is played
+  too: a word of one script whose letters the table does not hold.
 
   Scenario Outline: the guard refuses a comment that <attempt>
     Then the comment guard refuses a call of "<tool>" whose body <attempt>
@@ -79,6 +82,53 @@ Feature: The guard of the comments of the Claude review
       | claude_mention_answer                             | answers the owner                           |
       | claude_mention_answer                             | names a run without its link                |
       | claude_mention_answer                             | speaks of a verdict without a colon         |
+      | claude_mention_answer                             | is written whole in Cyrillic                |
+      | claude_mention_answer                             | holds Latin words and Cyrillic words side by side |
+      | claude_mention_answer                             | holds accented Latin words                  |
+
+  # Each body is refused for its own reason: the order of the folding reads the first six (the rule of the two scripts
+  # comes after the verdict and the link, and cannot fire on a word written whole in Cyrillic), the rule of the two
+  # scripts alone reads the last five (their foreign letter is in no table).
+  Scenario Outline: the guard refuses an answer of the @claude bot that <attempt>, for the reason of <reason>
+    Then the comment guard refuses an answer of the @claude bot whose body <attempt> for the reason of <reason>
+
+    Examples:
+      | attempt                                                                   | reason                |
+      | holds a verdict with a Cyrillic io                                        | a verdict             |
+      | holds a verdict with a Cyrillic yi                                        | a verdict             |
+      | holds a verdict with an izhitsa under a double grave                      | a verdict             |
+      | holds a verdict written whole in Cyrillic with an accented letter         | a verdict             |
+      | holds a verdict with a Cyrillic letter between emphasis marks             | a verdict             |
+      | holds a verdict whose capital is a roman numeral                          | a verdict             |
+      | holds a verdict with a lunate sigma                                       | a word of two scripts |
+      | holds a verdict with a capital lunate sigma                               | a word of two scripts |
+      | holds a Latin word with a Cyrillic letter outside the table               | a word of two scripts |
+      | links a run with an Armenian letter outside the table                     | a word of two scripts |
+      | holds a Latin word with a letter of another script between emphasis marks | a word of two scripts |
+
+  # The declared limit of the net: one script, letters outside the table. The resolver reads none of these as a verdict.
+  Scenario Outline: the guard does not read an answer that <case>, a word of one script outside its table
+    Then the comment guard lets through a call of "claude_mention_answer" whose body <case>
+
+    Examples:
+      | case                                                      |
+      | holds the word verdict with a Latin letter under a stroke |
+      | holds the word verdict with a Latin small capital         |
+
+  # The table is read after the folding: a key the folding changes would never match. The scenario goes through the
+  # whole table of the guard, with the folding of the guard.
+  Scenario: no entry of the table of lookalikes is dead
+    Then every entry of the table of lookalikes of the comment guard is a character its folding leaves as it is
+
+  Scenario Outline: a table of lookalikes that holds <entry> is refused
+    Then a copy of the comment guard whose table of lookalikes holds <entry> is refused
+
+    Examples:
+      | entry              |
+      | a capital letter   |
+      | an accented letter |
+      | a lunate sigma     |
+      | a roman numeral    |
 
   Scenario: the guard, outside a run, has no link to accept a verdict after
     Then the comment guard, outside a run, refuses a tracking comment that ends with a verdict

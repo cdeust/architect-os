@@ -35,6 +35,18 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
       | with the secret given by the environment of the workflow     |
       | with an empty environment on the model job                   |
       | with a proof of bubblewrap that differs from the reviews     |
+      | with the secret given to the resolver of the request by an index      |
+      | with every secret given to the step that records the edits            |
+      | with the job token given to the publisher by an index                 |
+      | with the secret handed to the publisher by an output of the model job |
+      | with the secret given to the upload of the proposal by an index       |
+      | with a model job that runs on another condition                       |
+
+  # The rules compare every value of the workflow with one they write, and search for no text: a secret or the token of
+  # the job has no place to be named, in any form of expression, that no assertion reads. Played on every value and
+  # every map of the committed file.
+  Scenario: no value and no map of the workflow of the @claude bot can name a secret unread
+    Then every copy of the workflow of the @claude bot that names a secret in one of its values, or under a key added to one of its maps, is refused
 
   Scenario: the session of the @claude bot is given the file tools and an environment written whole
     Then the session of the @claude bot is given the file tools and an environment written whole

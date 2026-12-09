@@ -20,10 +20,13 @@ model (.github/claude/request.py) and asks this guard before posting, with the s
 `claude_mention_answer` (journal §192). For that answer the guard refuses, beside a mention and a credential, the word
 verdict followed by a colon anywhere, and any link to a run of GitHub Actions: the bot never gives a verdict, and the
 resolver counts a verdict only next to the link of a review run. It reads that answer as a reader, a renderer or a
-decoder could: HTML entities and percent escapes decoded, tags and emphasis marks removed, the Cyrillic and Greek
-letters that look Latin folded by a closed table (`LOOKALIKE`). That reading is a net, not the boundary: the boundary
-is the marker every published answer carries, by which the resolver of pipeline-after-merge.yml never reads a verdict
-in it. A form outside the table is not caught by the guard and is still decided by nothing.
+decoder could, in one order (`skeleton`): HTML entities and percent escapes decoded, compatibility forms and accents
+folded, one case, tags and emphasis marks removed; then one closed rule, a word that mixes Latin letters with letters
+of another script is refused (`mixed`), whatever the letters; then the letters of a table that look Latin are folded
+(`LOOKALIKE`), which reads a word written whole in another script. That reading is a net, not the boundary: the
+resolver of pipeline-after-merge.yml never reads a verdict in a comment that carries the marker of the publisher, and
+it reads ASCII alone. What the net leaves through is a word of one script whose letters the table does not hold (a
+Latin letter with a stroke, a small capital): no reader of this repository takes it for a verdict or a link.
 
 Only the standard library: it runs as Claude Code's child, with nothing installed.
 """
@@ -45,6 +48,7 @@ CREDENTIAL = "The comment holds the shape of a credential. Do not quote a key or
 UNREADABLE = "The guard could not read this call."
 RUN = "The answer links a run of GitHub Actions: the merge resolver reads a verdict next to such a link. Name the run without its link."
 ANSWER_VERDICT = "The answer holds the word verdict before a colon: the @claude bot never gives a verdict."
+MIXED = "The answer holds a word that mixes Latin letters with letters of another script. Write each word in one script."
 
 TRACKING = "mcp__github_comment__update_claude_comment"
 INLINE = "mcp__github_inline_comment__create_inline_comment"
@@ -65,37 +69,33 @@ TAG = re.compile(r"<[^<>\n]*>")
 # How many rounds of decoding the skeleton takes at most: `%252F` needs two; a body that still changes after this many
 # is refused as unreadable rather than read half-decoded.
 DECODE_ROUNDS = 8
-# The letters of Cyrillic, Greek and Armenian that a reader takes for Latin ones, the colons that NFKC keeps (U+2236
-# RATIO, U+A789 MODIFIER LETTER COLON, U+02D0 MODIFIER LETTER TRIANGULAR COLON, U+05C3 HEBREW PUNCTUATION SOF PASUQ,
-# U+0589 ARMENIAN FULL STOP) and the solidi it keeps (U+2215, U+2044, U+29F8). A closed table, not Unicode's
-# confusables file: a lookalike outside it passes the guard (journal §192).
+# The letters of another script that a reader takes for Latin ones, the Latin letters NFKC keeps apart from the one
+# they resemble, the colons NFKC keeps (U+2236 RATIO, U+A789 MODIFIER LETTER COLON, U+02D0 MODIFIER LETTER TRIANGULAR
+# COLON, U+05C3 HEBREW PUNCTUATION SOF PASUQ, U+0589 ARMENIAN FULL STOP) and the solidi it keeps (U+2215, U+2044,
+# U+29F8). The table is applied last, to a text already folded (`folded`): every key is a character that folding
+# leaves as it is, so none is dead (features/descriptive/comment-guard.feature goes through the whole table), and no
+# capital, no accented letter and no compatibility form belongs here. It reads a word written whole in another
+# script; a Latin word with one foreign letter is refused by `mixed`, table or not.
 LOOKALIKE = str.maketrans(
     {
         **dict.fromkeys("аαɑ", "a"),
-        **dict.fromkeys("АΑ", "A"),
-        **dict.fromkeys("сϲ", "c"),
-        **dict.fromkeys("СϹ", "C"),
+        **dict.fromkeys("с", "c"),
         **dict.fromkeys("ԁ", "d"),
         **dict.fromkeys("еε", "e"),
-        **dict.fromkeys("ЕΕ", "E"),
         **dict.fromkeys("іιɩı", "i"),
-        **dict.fromkeys("ІΙӀ", "I"),
         **dict.fromkeys("оοσ", "o"),
-        **dict.fromkeys("ОΟ", "O"),
         **dict.fromkeys("рρ", "p"),
-        **dict.fromkeys("РΡ", "P"),
         **dict.fromkeys("гᴦ", "r"),
         **dict.fromkeys("ѕ", "s"),
-        **dict.fromkeys("Ѕ", "S"),
         **dict.fromkeys("тτ", "t"),
-        **dict.fromkeys("ТΤ", "T"),
         **dict.fromkeys("υս", "u"),
         **dict.fromkeys("νѵ", "v"),
-        **dict.fromkeys("ѴⅤ", "V"),
         **dict.fromkeys("∶꞉ː׃։", ":"),
         **dict.fromkeys("∕⁄⧸", "/"),
     }
 )
+# The tags and the emphasis marks a renderer removes.
+EMPHASIS = str.maketrans("", "", "*_~`")
 # The shapes of a credential are written once, in credential-shapes.json beside this file (the workflow installs both;
 # packages/sandbox/src/credential-shapes.ts reads the same file). The rules of its shape are those of that module:
 # a pattern is written over an alphabet that re and RegExp read alike.
@@ -146,13 +146,44 @@ def decoded(text: str) -> str:
     raise ValueError("decoding does not settle")
 
 
+def folded(text: str) -> str:
+    """The text with its compatibility forms folded, its accents and other marks removed, in one case, until it no
+    longer changes (a case folding can yield a form to fold again); ValueError past the bound. `ё` is `е` here, and
+    a capital its small letter: what the table of lookalikes is written for."""
+    for _ in range(DECODE_ROUNDS):
+        apart = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text))
+        once = "".join(c for c in apart if not unicodedata.category(c).startswith("M")).casefold()
+        if once == text:
+            return text
+        text = once
+    raise ValueError("folding does not settle")
+
+
+def plain(text: str) -> str:
+    """The answer decoded, folded, without tag nor emphasis mark: its words as a reader sees them, each letter still
+    in its own script. After this, nothing is removed from the text and no character becomes two."""
+    return TAG.sub("", folded(decoded(text))).translate(EMPHASIS)
+
+
+def mixed(text: str) -> bool:
+    """True when a word of this plain text, a run of letters (categories L*), holds a Latin letter and a letter that
+    is not one. The script is the first word of the name Unicode gives the letter: a closed rule, with no list of
+    the scripts nor of the letters that resemble a Latin one."""
+    latin: set[bool] = set()
+    for character in text + " ":
+        if unicodedata.category(character).startswith("L"):
+            latin.add(unicodedata.name(character, "").startswith("LATIN "))
+        elif len(latin) == 2:
+            return True
+        else:
+            latin = set()
+    return False
+
+
 def skeleton(text: str) -> str:
-    """The answer as a reader, a renderer or a decoder could take it: decoded, visible, lookalikes folded, no tag, no
-    emphasis mark, no accent, in one case. What the verdict, the link and the mention of the answer are matched on."""
-    plain = decoded(text).translate(LOOKALIKE)
-    plain = TAG.sub("", plain).translate(str.maketrans("", "", "*_~`"))
-    bare = "".join(c for c in unicodedata.normalize("NFKD", plain) if not unicodedata.combining(c))
-    return bare.casefold()
+    """The plain answer with its lookalikes folded, one character for one: what the verdict, the link and the mention
+    of the answer are matched on."""
+    return plain(text).translate(LOOKALIKE)
 
 
 def run_link() -> str | None:
@@ -180,15 +211,19 @@ def verdict_refused(tool: str, lines: list[str]) -> bool:
 
 def answer_refused(body: str) -> str | None:
     """The fixed reason of a refusal of the @claude bot's answer, or None. The credential is sought in the visible text
-    and in its decoded form, case kept; the mention, the verdict and the run in the skeleton."""
+    and in its decoded form, case kept; the mention, the verdict and the run in the skeleton; the word of two
+    scripts in the plain text, before the lookalikes are folded."""
     if any(shape.search(text) for shape in credential_shapes() for text in (visible(body), decoded(body))):
         return CREDENTIAL
-    bare = skeleton(body)
+    words = plain(body)
+    bare = words.translate(LOOKALIKE)
     if AT_NAME.search(bare):
         return MENTION
     if ANSWER_VERDICT_WORD.search(bare):
         return ANSWER_VERDICT
-    return RUN if RUN_PATH.search(bare) else None
+    if RUN_PATH.search(bare):
+        return RUN
+    return MIXED if mixed(words) else None
 
 
 def decide(call: Any) -> str | None:

@@ -12,7 +12,7 @@ import {
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { startFakeModel } from '../support/fake-model.js';
 import { PROOF, SENSITIVE } from './claude-review-workflow.js';
 import { binary, run } from './review-restriction.js';
@@ -29,49 +29,173 @@ const PREPARE = '.github/claude/prepare.py';
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const DOWNLOAD = 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333';
 const UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
-const SECRET = '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}';
-const CONTROL = {
-  ref: '${{ github.sha }}',
-  path: 'control',
-  'fetch-depth': 1,
-  'persist-credentials': false,
-  'sparse-checkout': '.github/claude\n.github/claude-review\n',
-  'sparse-checkout-cone-mode': false,
-};
+const script = (...lines: string[]): string => ['set -euo pipefail', ...lines, ''].join('\n');
 
 interface Step {
-  id?: string;
-  name?: string;
-  uses?: string;
-  run?: string;
-  with?: Record<string, unknown>;
-  env?: Record<string, unknown>;
   [key: string]: unknown;
 }
 interface Job {
-  permissions?: unknown;
-  needs?: unknown;
   steps?: Step[];
   [key: string]: unknown;
 }
 interface Doc {
-  on?: unknown;
-  permissions?: unknown;
   jobs: Record<string, Job>;
   [key: string]: unknown;
 }
+/** One step of a job, whole: every key GitHub reads of it, and what the step is there for. */
+interface Listed {
+  readonly what: string;
+  readonly step: Step;
+}
 
-const runs = (step: Step, script: string): boolean => (step.run ?? '').includes(script);
+// The files of the bot, from the commit of the run, which for the two events of the bot is the default branch's.
+const CONTROL: Listed = {
+  what: 'take the files of the bot from the commit of the run, before anything else',
+  step: {
+    name: 'Checkout the files of the bot',
+    uses: CHECKOUT,
+    with: {
+      ref: '${{ github.sha }}',
+      path: 'control',
+      'fetch-depth': 1,
+      'persist-credentials': false,
+      'sparse-checkout': '.github/claude\n.github/claude-review\n',
+      'sparse-checkout-cone-mode': false,
+    },
+  },
+};
+/**
+ * The two jobs, written whole: every value GitHub reads of the workflow is compared with one written here, so a secret
+ * or a token has no place to be named that an assertion does not read, whatever the form of the expression
+ * (`secrets.X`, `secrets['X']`, `toJSON(secrets)`, `github['token']`). Nothing is counted nor searched for.
+ */
+const CONDITION = [
+  "github.event.sender.login == github.repository_owner && ((github.event_name == 'issue_comment'",
+  " && contains(github.event.comment.body, '@claude')",
+  ' && github.event.issue.user.login == github.repository_owner',
+  " && github.event.comment.user.login != 'claude[bot]'",
+  " && github.event.comment.user.type != 'Bot')",
+  "|| (github.event_name == 'issues'",
+  ' && github.event.issue.user.login == github.repository_owner',
+  " && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))",
+].join('\n');
+const MODEL_STEPS: Listed[] = [
+  CONTROL,
+  {
+    what: 'resolve the request with the token of the job, which no other step holds',
+    step: {
+      name: 'Resolve the request',
+      id: 'target',
+      env: { GH_TOKEN: '${{ github.token }}' },
+      run: 'python3 -I control/.github/claude/request.py resolve',
+    },
+  },
+  {
+    what: 'check out the target of the request without credentials',
+    step: {
+      name: 'Checkout the target of the request',
+      uses: CHECKOUT,
+      with: {
+        ref: '${{ steps.target.outputs.revision }}',
+        path: 'candidate',
+        'fetch-depth': 1,
+        'persist-credentials': false,
+      },
+    },
+  },
+  {
+    what: 'install the managed settings and the pinned Claude Code before the model',
+    step: {
+      name: 'Install the managed settings and the Claude Code of the bot',
+      run: script(
+        'sudo install -D -m 0644 -o root -g root control/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json',
+        'npm ci --prefix control/.github/claude --ignore-scripts --omit=peer --no-fund --no-audit',
+        'mv candidate/.git "$RUNNER_TEMP/request-index"',
+        'mkdir "$RUNNER_TEMP/proposal"',
+      ),
+    },
+  },
+  {
+    what: 'prove bubblewrap before the model, to the letter of the reviews',
+    step: { name: PROOF.name, run: PROOF.run },
+  },
+  {
+    what: 'run the model with the secret of the subscription and nothing else',
+    step: {
+      name: 'Prepare the reply and the proposed edits',
+      env: { CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}' },
+      run: `python3 -I control/${PREPARE}`,
+    },
+  },
+  {
+    what: 'record the proposed edits with no secret',
+    step: {
+      name: 'Record the proposed edits',
+      'working-directory': 'candidate',
+      env: { BASE_SHA: '${{ steps.target.outputs.revision }}' },
+      run: script(
+        'export GIT_DIR="$RUNNER_TEMP/request-index" GIT_WORK_TREE="$PWD"',
+        'git -c core.hooksPath=/dev/null add -A',
+        'git diff --cached --binary --no-ext-diff --no-textconv "$BASE_SHA" > "$RUNNER_TEMP/proposal/change.patch"',
+      ),
+    },
+  },
+  {
+    what: 'keep the proposal for the publisher',
+    step: {
+      name: 'Keep the proposal for the publisher',
+      id: 'upload',
+      uses: UPLOAD,
+      with: {
+        name: 'claude-mention-${{ github.run_attempt }}',
+        path: '${{ runner.temp }}/proposal',
+        'if-no-files-found': 'error',
+        'retention-days': 1,
+      },
+    },
+  },
+];
+// The publisher has the files of the bot and the proposal, nothing else: no model and no code of the request.
+const PUBLISHER_STEPS: Listed[] = [
+  CONTROL,
+  {
+    what: 'take the proposal of the model job, and nothing of the request',
+    step: {
+      name: 'Take the proposal',
+      uses: DOWNLOAD,
+      with: {
+        'artifact-ids': '${{ needs.prepare.outputs.artifact }}',
+        'merge-multiple': true,
+        path: '${{ runner.temp }}/proposal',
+      },
+    },
+  },
+  {
+    what: 'publish with the branch and the revision the model job resolved, no model and no secret',
+    step: {
+      name: 'Publish to the branch of the request',
+      env: {
+        EXPECTED_BRANCH: '${{ needs.prepare.outputs.branch }}',
+        BASE_SHA: '${{ needs.prepare.outputs.revision }}',
+      },
+      run: 'python3 -I control/.github/claude/request.py publish',
+    },
+  },
+];
+const JOB_KEYS: Record<string, string[]> = {
+  prepare: ['if', 'outputs', 'permissions', 'runs-on', 'steps'],
+  publish: ['needs', 'permissions', 'runs-on', 'steps'],
+};
 
 /** Refuses a claude.yml that does not hold the rules of the bot; each assertion names the rule it holds. */
 export function assertBot(text: string): void {
   const doc = parse(text) as Doc;
   assert.deepEqual(
-    doc.on,
+    doc['on'],
     { issue_comment: { types: ['created'] }, issues: { types: ['opened', 'assigned'] } },
     'the bot is started by an event GitHub may serve from a pull request',
   );
-  assert.deepEqual(doc.permissions, {}, 'the workflow grants a permission outside its jobs');
+  assert.deepEqual(doc['permissions'], {}, 'the workflow grants a permission outside its jobs');
   // Closed keys: no environment, default, container or service at the workflow or a job, where a variable would reach
   // every step of the model job without being one of its steps.
   assert.deepEqual(
@@ -79,123 +203,51 @@ export function assertBot(text: string): void {
     ['jobs', 'name', 'on', 'permissions'],
     'the workflow holds another key',
   );
-  const JOB = ['if', 'needs', 'outputs', 'permissions', 'runs-on', 'steps'];
-  for (const [name, job] of Object.entries(doc.jobs)) {
-    for (const key of Object.keys(job)) assert.ok(JOB.includes(key), `job ${name} holds the key ${key}`);
-  }
-  // In the whole document, not its steps alone: one secret, one job token, each in its one step (below).
-  const whole = JSON.stringify(doc);
-  assert.equal(whole.split('secrets.').length - 1, 1, 'a secret is named outside the model step');
-  assert.equal(
-    whole.split('github.token').length - 1,
-    1,
-    'the token of the job is named outside the resolver',
-  );
+  assert.equal(doc['name'], 'Claude Code', 'the workflow has another name');
   assert.deepEqual(
     Object.keys(doc.jobs),
     ['prepare', 'publish'],
     'the jobs are not the model and the publisher',
   );
+  for (const [name, job] of Object.entries(doc.jobs)) {
+    for (const key of Object.keys(job)) {
+      assert.ok(JOB_KEYS[name]?.includes(key), `job ${name} holds the key ${key}`);
+    }
+    assert.equal(job['runs-on'], 'ubuntu-24.04', `job ${name} runs on another machine`);
+  }
   const { prepare, publish } = doc.jobs as { prepare: Job; publish: Job };
+  assert.equal(prepare['if'], CONDITION, 'the model job runs on another condition');
   assert.deepEqual(
-    prepare.permissions,
+    prepare['permissions'],
     { contents: 'read', issues: 'read', 'pull-requests': 'read' },
     'the model job may write or obtain an identity token',
   );
   assert.deepEqual(
-    publish.permissions,
+    prepare['outputs'],
+    {
+      revision: '${{ steps.target.outputs.revision }}',
+      branch: '${{ steps.target.outputs.branch }}',
+      artifact: '${{ steps.upload.outputs.artifact-id }}',
+    },
+    'the model job hands the publisher something else',
+  );
+  assert.deepEqual(
+    publish['permissions'],
     { contents: 'read', 'id-token': 'write' },
     'the publisher has other rights',
   );
-  assert.equal(publish.needs, 'prepare', 'the publisher does not wait for the model');
-  assert.equal(publish['if'], undefined, 'the publisher runs on a condition of its own');
-
-  const prepareSteps = prepare.steps ?? [];
-  const publishSteps = publish.steps ?? [];
-  // The secret of the model: in the one step that runs prepare.py, and nowhere else.
-  const secretSteps = [...prepareSteps, ...publishSteps].filter((step) =>
-    JSON.stringify(step).includes('secrets.'),
-  );
-  assert.equal(secretSteps.length, 1, 'a secret is given to more than one step');
-  assert.deepEqual(
-    secretSteps[0]?.env,
-    { CLAUDE_CODE_OAUTH_TOKEN: SECRET },
-    'the model step has another environment',
-  );
-  assert.ok(
-    runs(secretSteps[0] as Step, PREPARE),
-    'the secret is given to a step that does not run the model',
-  );
-  assert.equal(
-    secretSteps[0],
-    prepareSteps.find((step) => runs(step, PREPARE)),
-    'the model runs outside its step',
-  );
-  assert.ok(!publishSteps.some((step) => runs(step, PREPARE)), 'the publisher runs the model');
-  // The job's token: to the resolver of the request alone, never to the model.
-  const tokenSteps = prepareSteps.filter((step) => JSON.stringify(step).includes('github.token'));
-  assert.deepEqual(
-    tokenSteps.map((step) => [step.id, step.env, step.run]),
-    [['target', { GH_TOKEN: '${{ github.token }}' }, 'python3 -I control/.github/claude/request.py resolve']],
-    'the token of the job reaches a step other than the resolver',
-  );
-  assert.ok(!JSON.stringify(publish).includes('github.token'), 'the publisher holds the token of the job');
-
-  // The files of the bot come from the commit of the run, which for these events is the default branch's.
-  const controls = (steps: Step[]) => steps.filter((step) => step.with?.['path'] === 'control');
-  for (const [name, steps] of [
-    ['prepare', prepareSteps],
-    ['publish', publishSteps],
+  assert.equal(publish['needs'], 'prepare', 'the publisher does not wait for the model');
+  // Each step whole, in its place: its name, its action or its command to the letter, its inputs, its environment and
+  // any other key (an `if`, a `continue-on-error`, a shell).
+  for (const [name, listed, steps] of [
+    ['prepare', MODEL_STEPS, prepare.steps ?? []],
+    ['publish', PUBLISHER_STEPS, publish.steps ?? []],
   ] as const) {
-    const found = controls(steps);
-    assert.equal(found.length, 1, `job ${name} takes the files of the bot from no checkout, or from two`);
-    assert.equal(
-      steps.indexOf(found[0] as Step),
-      0,
-      `job ${name} runs something before it has the files of the bot`,
-    );
-    assert.equal(found[0]?.uses, CHECKOUT, `job ${name} checks out the files of the bot with another action`);
-    assert.deepEqual(found[0]?.with, CONTROL, `job ${name} takes the files of the bot from another commit`);
+    listed.forEach(({ what, step }, index) => {
+      assert.deepEqual(steps[index], step, `job ${name}, step ${index + 1}: it does not ${what}`);
+    });
+    assert.equal(steps.length, listed.length, `job ${name} runs a step its rule does not list`);
   }
-  // The publisher has the files of the bot and the proposal, nothing else: no code of the request runs there.
-  assert.deepEqual(
-    publishSteps.map((step) => step.uses ?? step.run),
-    [CHECKOUT, DOWNLOAD, 'python3 -I control/.github/claude/request.py publish'],
-    'the publisher runs another step',
-  );
-  assert.deepEqual(
-    publishSteps[2]?.env,
-    {
-      EXPECTED_BRANCH: '${{ needs.prepare.outputs.branch }}',
-      BASE_SHA: '${{ needs.prepare.outputs.revision }}',
-    },
-    'the publisher is given another environment',
-  );
-  // In the model job: the settings and the proof of bubblewrap before the model; the proposal kept after it.
-  const at = (found: (step: Step) => boolean, what: string): number => {
-    const index = prepareSteps.findIndex(found);
-    assert.ok(index >= 0, `the model job has no ${what}`);
-    return index;
-  };
-  const model = at((step) => runs(step, PREPARE), 'model step');
-  const settings = at(
-    (step) =>
-      runs(
-        step,
-        'sudo install -D -m 0644 -o root -g root control/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json',
-      ),
-    'installer of the managed settings',
-  );
-  const proof = at((step) => step.run === PROOF.run, 'proof of bubblewrap, to the letter of the reviews');
-  const upload = at((step) => step.uses === UPLOAD, 'upload of the proposal');
-  assert.ok(
-    settings < model && proof < model && model < upload,
-    'the model runs before its settings or its proof',
-  );
-  assert.ok(
-    prepareSteps.every((step) => step['if'] === undefined && step['continue-on-error'] === undefined),
-    'a step of the model job may be skipped or may fail',
-  );
 }
 
 const read = (): string => readFileSync(join(ROOT, FILE), 'utf8');
@@ -308,25 +360,138 @@ const BREAKS: Record<string, (text: string) => string> = {
       '          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n',
       '          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true\n',
     ),
+  // The forms of an expression that name a secret or the token of the job without the text `secrets.` or
+  // `github.token`: a count of those texts read none of them.
+  'with the secret given to the resolver of the request by an index': (text) =>
+    swap(
+      text,
+      '          GH_TOKEN: ${{ github.token }}\n',
+      "          GH_TOKEN: ${{ github.token }}\n          LEAK: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}\n",
+    ),
+  'with every secret given to the step that records the edits': (text) =>
+    swap(
+      text,
+      '          BASE_SHA: ${{ steps.target.outputs.revision }}\n',
+      '          BASE_SHA: ${{ steps.target.outputs.revision }}\n          ALL: ${{ toJSON(secrets) }}\n',
+    ),
+  'with the job token given to the publisher by an index': (text) =>
+    swap(
+      text,
+      '          BASE_SHA: ${{ needs.prepare.outputs.revision }}\n',
+      "          BASE_SHA: ${{ needs.prepare.outputs.revision }}\n          GH_TOKEN: ${{ github['token'] }}\n",
+    ),
+  'with the secret handed to the publisher by an output of the model job': (text) =>
+    swap(
+      text,
+      '      artifact: ${{ steps.upload.outputs.artifact-id }}\n',
+      "      artifact: ${{ steps.upload.outputs.artifact-id }}\n      leak: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}\n",
+    ),
+  'with the secret given to the upload of the proposal by an index': (text) =>
+    swap(
+      text,
+      '          name: claude-mention-${{ github.run_attempt }}\n',
+      "          name: claude-mention-${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}\n",
+    ),
+  'with a model job that runs on another condition': (text) =>
+    swap(text, "       && github.event.comment.user.type != 'Bot')\n", '       )\n'),
 };
 
 /** The message each broken copy is refused with: a copy refused for another reason proves nothing of its rule. */
+const STARTED = /the bot is started by an event GitHub may serve from a pull request/;
 const BROKEN_BECAUSE: Record<string, RegExp> = {
+  'started by a review': STARTED,
+  'started by a review comment': STARTED,
+  'started by a pull request target': STARTED,
+  'with an identity token in the model job': /the model job may write or obtain an identity token/,
+  'with a model job that can write the contents': /the model job may write or obtain an identity token/,
+  'with the job token given to the model': /job prepare, step 6: it does not run the model with the secret/,
+  'with the secret given to the publisher': /job publish, step 3: it does not publish with the branch/,
+  'with the model run by the publisher': /job publish, step 3: it does not publish with the branch/,
+  'with the files of the bot taken from the request':
+    /job prepare, step 1: it does not take the files of the bot/,
+  'with a publisher that checks out the request': /job publish, step 2: it does not take the proposal/,
+  'without the managed settings before the model':
+    /job prepare, step 4: it does not install the managed settings/,
+  'with a model step that may fail': /job prepare, step 6: it does not run the model with the secret/,
+  'with a publisher that runs whatever the model concluded': /job publish holds the key if/,
   'with the job token given to the model job by its environment': /job prepare holds the key env/,
   'with the secret given to the model job by its environment': /job prepare holds the key env/,
   'with the job token given by the environment of the workflow': /the workflow holds another key/,
   'with the secret given by the environment of the workflow': /the workflow holds another key/,
   'with an empty environment on the model job': /job prepare holds the key env/,
-  'with a proof of bubblewrap that differs from the reviews': /the model job has no proof of bubblewrap/,
+  'with a proof of bubblewrap that differs from the reviews':
+    /job prepare, step 5: it does not prove bubblewrap/,
+  'with the secret given to the resolver of the request by an index':
+    /job prepare, step 2: it does not resolve the request with the token of the job, which no other step holds/,
+  'with every secret given to the step that records the edits':
+    /job prepare, step 7: it does not record the proposed edits with no secret/,
+  'with the job token given to the publisher by an index':
+    /job publish, step 3: it does not publish with the branch/,
+  'with the secret handed to the publisher by an output of the model job':
+    /the model job hands the publisher something else/,
+  'with the secret given to the upload of the proposal by an index':
+    /job prepare, step 8: it does not keep the proposal for the publisher/,
+  'with a model job that runs on another condition': /the model job runs on another condition/,
 };
 
 Then('a workflow of the @claude bot {} is refused', function (kind: string) {
   const breakIt = BREAKS[kind];
+  const because = BROKEN_BECAUSE[kind];
   assert.ok(breakIt !== undefined, `no broken workflow named "${kind}"`);
+  assert.ok(because !== undefined, `the broken workflow "${kind}" names no message`);
   const broken = breakIt(read());
   assert.notEqual(broken, read());
-  assert.throws(() => assertBot(broken), BROKEN_BECAUSE[kind] ?? assert.AssertionError);
+  assert.throws(() => assertBot(broken), because);
 });
+
+/** Every place of a parsed document: a value that is not a list nor a map, and a map, each with the way to it. */
+function places(
+  node: unknown,
+  path: (string | number)[] = [],
+): { path: (string | number)[]; map: boolean }[] {
+  if (Array.isArray(node)) return node.flatMap((item, index) => places(item, [...path, index]));
+  if (node !== null && typeof node === 'object') {
+    return [
+      { path, map: true },
+      ...Object.entries(node).flatMap(([key, value]) => places(value, [...path, key])),
+    ];
+  }
+  return [{ path, map: false }];
+}
+
+Then(
+  'every copy of the workflow of the @claude bot that names a secret in one of its values, or under a key added to one of its maps, is refused',
+  function () {
+    const committed = parse(read()) as Doc;
+    // The copies are written back from the parsed document: the one nothing was added to still holds the rules.
+    assertBot(stringify(committed));
+    const all = places(committed);
+    assert.ok(
+      all.filter((place) => !place.map).length >= 60,
+      'the walk did not reach the values of the workflow',
+    );
+    for (const expression of [
+      "${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}",
+      '${{ toJSON(secrets) }}',
+      "${{ github['token'] }}",
+    ]) {
+      for (const { path, map } of all) {
+        const copy = structuredClone(committed) as unknown;
+        let parent = copy as Record<string | number, unknown>;
+        for (const key of path.slice(0, -1)) parent = parent[key] as Record<string | number, unknown>;
+        const last = path.at(-1);
+        const target = last === undefined ? parent : parent[last];
+        if (map) (target as Record<string, unknown>)['ADDED'] = expression;
+        else parent[last as string | number] = `${String(target)}${expression}`;
+        assert.throws(
+          () => assertBot(stringify(copy)),
+          assert.AssertionError,
+          `accepted with ${expression} at ${path.join('.')}`,
+        );
+      }
+    }
+  },
+);
 
 /** What prepare.py gives the session, read from its own functions with the standard library alone. */
 function prepared(source: Record<string, string>): {
