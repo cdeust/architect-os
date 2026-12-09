@@ -198,9 +198,9 @@ Given('a checkout of depth 2 of {}, as actions\\/checkout leaves it', function (
   forge.checkout = checkout;
 });
 
-When('the step of gate.yml that points the destination runs in that checkout', function () {
+When('the step of gate-run.yml that points the destination runs in that checkout', function () {
   const forge = forgeOf(this);
-  const doc = parse(readFileSync(join(ROOT, '.github/workflows/gate.yml'), 'utf8')) as {
+  const doc = parse(readFileSync(join(ROOT, '.github/workflows/gate-run.yml'), 'utf8')) as {
     jobs: Record<string, { steps?: { name?: string; run?: string; env?: Record<string, string> }[] }>;
   };
   const step = doc.jobs['gate-linux']?.steps?.find((candidate) =>

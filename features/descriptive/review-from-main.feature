@@ -11,12 +11,20 @@ Feature: the Claude reviews run from the files of the default branch
     A workflow that names a stored credential is started only by events GitHub serves from the default branch
     (workflow_run, schedule, issue_comment, issues); one that exchanges under the rule of the reviews, by workflow_run
     alone. broker-live.yml names the four identifiers of its own rule and nothing else: its own scenario holds it to
-    main (features/descriptive/workflows.feature).
+    main (features/descriptive/workflows.feature). The three files of the gate name no secret: they ask for the
+    identity token of the run to sign its receipt (journal §206), on a pull request too, where GitHub runs the copy of
+    the pull request. That token exchanges nothing: the certificate it obtains names the file that ran and the
+    reference it was called at, the resolver accepts gate-run.yml at refs/heads/main alone, and each rule at Anthropic
+    is pinned by its owner to its own workflow of the default branch. A pull request could already ask for it in a
+    file of its own.
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
       | broker-live.yml            | push schedule workflow_dispatch |
       | claude-review.yml          | workflow_run                    |
       | claude-security-review.yml | workflow_run                    |
       | claude.yml                 | issue_comment issues            |
+      | gate-push.yml              | push workflow_dispatch          |
+      | gate-run.yml               | workflow_call                   |
+      | gate.yml                   | pull_request                    |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the rule of the default branch
     Then a copy of "<file>" <kind> is refused by the rule of the default branch

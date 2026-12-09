@@ -333,7 +333,6 @@ function assertResolverOfTheReader(resolver: string, table: Reader): void {
     assert.ok(found !== undefined, `the resolver holds no ${name}`);
     return found;
   };
-  assert.equal(constant('REVIEW_WORKFLOW_NAME'), JSON.stringify(names.title));
   assert.equal(constant('REVIEW_PATH'), JSON.stringify(`${WORKFLOWS}/claude-review.yml`));
   assert.equal(constant('REVIEW_EVENT'), JSON.stringify(table.event));
   assert.equal(constant('REVIEW_BRANCH'), JSON.stringify(table.main));

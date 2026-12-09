@@ -14,10 +14,12 @@ const HEAD = `# GENERATED from .github/workflows/gate.yml by \`npm run workflow:
 # Do not edit: change gate.yml, then run the command. features/descriptive/gate-concurrency.feature requires this
 # file to equal what the command writes.
 # The CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, verdict.
-# No secret, no cache. The token is the automatic one, restricted to contents: read and actions: read.
-# The push entry. The pull-request entry is gate.yml; the jobs below are its jobs, unchanged, so that both report the
-# checks gate-linux and gate-macos as jobs of their own run: a job of a called workflow would report as
-# \`<caller job> / <job>\`.
+# No secret, no cache. The token is the automatic one, restricted to contents: read and actions: read; the job that
+# calls the gate adds the identity token of the run and the right to record an attestation, which the called file gives
+# to its job \`sign\` alone (docs/infrastructure.md, "The receipt of the gate").
+# The push entry. The pull-request entry is gate.yml; the jobs below are its jobs, unchanged: the call of gate-run.yml,
+# which holds the jobs of the gate, and one job per required check, gate-linux and gate-macos, since a job of a called
+# workflow reports as \`<caller job> / <job>\`.
 # No concurrency key, here or on a job: a run on main publishes the base of the count that the next run reads, and a
 # run on a trial branch is the one the delivery waits for. A run in no group cannot be cancelled through a group.
 name: gate-push
