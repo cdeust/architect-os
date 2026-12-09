@@ -51,9 +51,9 @@ export class ReviewPolicyRefusal extends Error {}
  * rien à ce chemin rend `text: undefined`.
  */
 export function readReviewPolicy(tree: DestinationTree): ReviewPolicy {
-  const commit = tree.commit();
-  if (commit === undefined || !/^[0-9a-f]{40}$/.test(commit))
-    throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_DESTINATION');
+  // Une seule expression valide et nomme le commit : aucun, ou un texte qui n'est pas une empreinte, n'en donne pas.
+  const commit = tree.commit()?.match(/^[0-9a-f]{40}$/)?.[0];
+  if (commit === undefined) throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_DESTINATION');
   const entry = tree.entry(commit);
   if (entry === undefined) return { commit, text: undefined };
   if (!entry.regular) throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_NOT_A_FILE');
@@ -75,10 +75,11 @@ export function readReviewPolicy(tree: DestinationTree): ReviewPolicy {
 export function inMemoryDestinationTree(
   destination: { commit: string; entry?: { regular: boolean; bytes: Buffer } } | undefined,
 ): DestinationTree {
+  if (destination === undefined) return { commit: () => undefined, entry: () => undefined };
   return {
-    commit: () => destination?.commit,
+    commit: () => destination.commit,
     entry: () => {
-      const entry = destination?.entry;
+      const entry = destination.entry;
       if (entry === undefined) return undefined;
       return entry.regular
         ? { regular: true, size: entry.bytes.length, bytes: () => entry.bytes }

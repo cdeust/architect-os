@@ -78,8 +78,8 @@ export function gitDestinationTree(
           .trim();
       } catch {
         // Le dépôt ne tient pas cette référence : l'appelant refuse l'étape par son nom.
-        return undefined;
       }
+      return undefined;
     },
     entry(commit) {
       const path = reviewPolicyPath();

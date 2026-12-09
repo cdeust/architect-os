@@ -57,6 +57,20 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | <40 hex>x                                |
         | DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD |
 
+    Scenario Outline: the <adapter> adapter gives nothing of <held> but that it is no regular file
+      Of an entry that is not a regular file, nothing is read: the port gives no size, no bytes, nothing that a reader
+      could take for a policy.
+      Given a destination of the <adapter> adapter that holds <held>
+      When the host asks that adapter for the entry at the name of the policy, in the commit of the destination
+      Then the entry given says only that it is no regular file
+
+      Examples:
+        | adapter | held                                  |
+        | memory  | a link at the name of the policy      |
+        | git     | a link at the name of the policy      |
+        | memory  | a directory at the name of the policy |
+        | git     | a directory at the name of the policy |
+
   Rule: the destination is the one of the admitted target, whose description is read again as the receipt binds it
 
     Scenario Outline: an admitted target whose description <kind>

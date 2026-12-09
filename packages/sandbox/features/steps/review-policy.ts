@@ -149,6 +149,18 @@ Then('the review policy read is {}', function (this: SandboxWorld, expected: str
   assert.equal(read, expected);
 });
 
+When(
+  'the host asks that adapter for the entry at the name of the policy, in the commit of the destination',
+  function (this: SandboxWorld) {
+    const { tree, commit } = stored<Destination>(this, 'policyDestination');
+    this.state['policyEntry'] = tree.entry(commit!);
+  },
+);
+
+Then('the entry given says only that it is no regular file', function (this: SandboxWorld) {
+  assert.deepStrictEqual(this.state['policyEntry'], { regular: false });
+});
+
 // --- the remote and the destination of the admitted target ------------------------------------------------------
 
 const TARGET = {
