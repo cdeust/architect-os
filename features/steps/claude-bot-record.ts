@@ -301,7 +301,7 @@ Then('no command was run for it, and the patch holds the edit', function () {
   const recorded = stored<Recorded>(this, 'recorded');
   assert.ok(!existsSync(at.mark), 'the git of the record ran a command it was left');
   assert.equal(recorded.status, 0, recorded.out);
-  assert.ok(paths(recorded.patch ?? '').includes('a.txt'), recorded.patch);
+  assert.ok(paths(recorded.patch ?? '').includes('a.txt'), recorded.patch ?? '');
   assert.match(recorded.patch ?? '', /^\+second$/m);
 });
 
