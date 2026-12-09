@@ -2,8 +2,13 @@ name: Claude Code
 
 # Two events only, both of which GitHub serves from the default branch whatever a pull request holds: a comment on
 # an issue or a pull request, and an issue opened or assigned. A review and a review comment are not among them:
-# for those GitHub runs the file of the pull request's merge commit, with the secret (docs/design/journal/201.md;
-# docs/infrastructure.md, "Which commit a run takes its files from").
+# for those GitHub runs the file of the pull request's merge commit, which would hold the identity token (docs/design/journal/201.md;
+# docs/infrastructure.md, "Which commit a run takes its files from"). The bot's loop is asked for in a comment on the
+# conversation of the pull request, not on a line of a review: a deviation from the playbook, for that reason
+# (docs/design/journal/211.md).
+# The model is reached with the identity token of this run, exchanged at Anthropic under a rule of this file's own,
+# which accepts it on the default branch for these two events alone: no credential of the model is stored. The job
+# names no environment, which would change the subject of the token.
 on:
   issue_comment:
     types: [created]
@@ -12,19 +17,22 @@ on:
 
 jobs:
   claude:
-    # Only the owner, members and collaborators can trigger Claude (docs/design/platform-v3-srt.md §9.1 C.4).
+    # Only the owner can trigger Claude (docs/design/journal/211.md).
     # For both events GitHub runs this file from the default branch, this condition included.
     if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.comment.author_association == 'OWNER') ||
+      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) && github.event.issue.author_association == 'OWNER')
     runs-on: ubuntu-24.04
-    # The job's own token is in the environment of Claude Code, as DEFAULT_WORKFLOW_TOKEN for the action's CI tools
-    # (src/mcp/install-mcp-server.ts at 4411a9e9): it reads and nothing more. The bot writes with the token of the
-    # Claude app, which the action gets by OIDC (id-token).
+    # The one job of this file, and the one that asks for an identity token: it is for the model alone. The action is
+    # given the token of this job (github_token), so it does not exchange the identity token for a token of the
+    # Claude app as well (setupGitHubToken, src/github/token.ts at 4411a9e9): what the bot writes, it writes with
+    # these three scopes, the ones the action names for the token of the app (DEFAULT_PERMISSIONS, same file).
     permissions:
-      contents: read # the checkout
+      contents: write # the commits of the bot, through the API
+      pull-requests: write # its answer on a pull request
+      issues: write # its answer on an issue
       actions: read # the action's CI tools read the results of the runs
-      id-token: write # the exchange for the token of the Claude app
+      id-token: write # the exchange for the token of the model
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,6 +65,24 @@ jobs:
         id: model
         run: echo "name=$(python3 -I .github/claude/model.py bot)" >> "$GITHUB_OUTPUT"
 
+      # For an author the action trusts, it restores .claude and .mcp.json from the BASE branch of the pull request,
+      # not from the default branch (chooseConfigBranch, src/github/operations/config-branch.ts at 4411a9e9), and it
+      # enables every MCP server of the project: a pull request opened onto a branch its author wrote would start a
+      # command of that branch in this job, which holds the identity token. Such a pull request is refused here,
+      # with the token of the job, before the proof of bubblewrap and the action (docs/design/journal/211.md).
+      - name: Refuse a pull request whose base is not the default branch
+        id: base
+        if: github.event.issue.pull_request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          base=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .base.ref)
+          test -n "$DEFAULT_BRANCH"
+          test "$base" = "$DEFAULT_BRANCH"
       # Claude Code refuses to start under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 on Linux without bubblewrap (run
       # 45771449067), and the action installs it only when allowed_non_write_users is set, in a step that may fail
       # (action.yml at 4411a9e9, "Install subprocess isolation dependencies"). This step installs what that one
@@ -84,10 +110,18 @@ jobs:
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_federation_rule_id: ${{ secrets.CLAUDE_BOT_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ secrets.CLAUDE_BOT_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ secrets.CLAUDE_BOT_WORKSPACE_ID }}
+          # The job's own token, not the OIDC exchange of the Claude app.
+          github_token: ${{ github.token }}
+          # Commits go through the API of GitHub, signed by it: without this input the action allows the session four
+          # git wrappers through Bash (src/modes/tag/index.ts at 4411a9e9), and the managed settings deny Bash.
+          use_commit_signing: true
           # The mode is set, not left to the action: from v1.0.290 a session starts in auto mode unless one of
           # several inputs is set (defaultsToAutoMode, src/modes/permission-mode.ts). acceptEdits lets Claude edit
-          # the files of the checkout, which is what the bot is asked for; the action adds its git wrappers and comment tool.
+          # the files of the checkout, which is what the bot is asked for; the action adds its commit and comment tools.
           claude_args: |
             --permission-mode acceptEdits
             --allowedTools "Read,Glob,Grep,Edit,Write"

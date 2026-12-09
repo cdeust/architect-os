@@ -2,11 +2,16 @@
   "anchor": "reflect",
   "slot": 7,
   "title": "The playbook in the watch register",
-  "status": "gap",
-  "text": "The PDF and its fingerprint, the federation pages and the restore list of the pinned review action.",
+  "status": "ready",
+  "text": "The playbook's PDF address and the restore list of the pinned review action are sources; a new edition turns the watch red.",
   "practice": {
     "name": "Closing the loop",
     "pages": "p. 48-50"
   },
-  "gap": ["C-10"]
+  "paths": ["tools/watch/watch.json", "tools/watch/documents/playbook.txt"],
+  "evidence": [
+    "tools/watch/features/publication.feature",
+    "tools/watch/features/compare.feature",
+    "tools/watch/features/register.feature"
+  ]
 }

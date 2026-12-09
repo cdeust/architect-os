@@ -57,8 +57,8 @@
       "row": 4,
       "lane": "pr-files",
       "kind": "note",
-      "text": "No REVIEW.md read at the base holds the bar of the review yet.",
-      "paths": [".github/claude-review"],
+      "text": "Its bar is the REVIEW.md of main, copied to review-input/ by the trusted step; the one of the head is a file under review.",
+      "paths": ["REVIEW.md", "scripts/ci_review_input.py"],
       "bricks": ["review-md"]
     },
     {
