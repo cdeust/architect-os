@@ -31,13 +31,18 @@ Feature: the Claude reviews run from the files of the default branch
 
   Scenario: one job per rule asks for an identity token, by its name
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
-    review, and the one job of the @claude bot, under the second rule (journal §211). A job replaces the permissions of
-    its workflow, and `write-all` grants the token too.
+    review, and the one job of the @claude bot, under the second rule (journal §211). The gate asks for it to sign its
+    receipt, and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls gate-run.yml,
+    and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
+    the token too.
     Then the jobs that ask for an identity token are exactly:
       | broker-live.yml            | broker-live     |
       | claude-review.yml          | review          |
       | claude-security-review.yml | security-review |
       | claude.yml                 | claude          |
+      | gate-push.yml              | gate            |
+      | gate-run.yml               | sign            |
+      | gate.yml                   | gate            |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs
@@ -49,6 +54,8 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-security-review.yml | whose first job asks for an identity token too    |
       | claude-review.yml          | whose first job is granted every permission       |
       | gate.yml                   | whose workflow asks for an identity token         |
+      | gate-run.yml               | whose workflow asks for an identity token         |
+      | gate-push.yml              | whose workflow asks for an identity token         |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the rule of the default branch
     Then a copy of "<file>" <kind> is refused by the rule of the default branch
@@ -85,6 +92,8 @@ Feature: the Claude reviews run from the files of the default branch
       | claude.yml                 | that reads a secret by a name it computes               |
       | claude.yml                 | that names the subscription token in a condition without markers |
       | gate.yml                   | whose called workflow inherits every secret             |
+      | gate-push.yml              | whose called workflow inherits every secret             |
+      | gate-run.yml               | whose called workflow inherits every secret             |
       | claude.yml                 | that gives the action a credential of the model from a variable |
       | claude.yml                 | that sets a credential of the model in its environment  |
       | claude.yml                 | without the guard of the base of the pull request       |

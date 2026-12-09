@@ -318,12 +318,11 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
         '',
       ].join('\n'),
     ),
-  'whose called workflow inherits every secret': (yaml) =>
-    at(
-      yaml,
-      '    uses: ./.github/workflows/gate-lane.yml\n',
-      '    uses: ./.github/workflows/gate-lane.yml\n    secrets: inherit\n',
-    ),
+  'whose called workflow inherits every secret': (yaml) => {
+    const call = /^ {4}uses: \.\/\.github\/workflows\/[a-z-]+\.yml\n/m.exec(yaml);
+    assert.ok(call !== null, 'the committed file no longer calls a workflow of its own');
+    return at(yaml, call[0], `${call[0]}    secrets: inherit\n`);
+  },
   'that gives the action a credential of the model from a variable': (yaml) =>
     at(
       yaml,
