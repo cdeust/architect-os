@@ -43,6 +43,7 @@
     "typecheck": "node scripts/require-run.mjs && tsc -b",
     "format": "node scripts/require-run.mjs && prettier --write .",
     "format:check": "node scripts/require-run.mjs && prettier --check .",
+    "test:files": "node scripts/require-run.mjs && node scripts/test-files.mjs",
     "pretest": "node scripts/require-run.mjs && tsc -b",
     "test": "node scripts/require-run.mjs && cucumber-js",
     "arch": "node scripts/require-run.mjs && depcruise --config .dependency-cruiser.cjs packages data gateway services modules tools plugins",

@@ -72,6 +72,12 @@ export const mutation = withReport({ paths: mutationPaths }, 'reports/mutation/c
 // this profile has none: with the default ones, a replay would run the whole suite and overwrite reports/cucumber.ndjson.
 export const replay = { import: config.import, retry: 0, strict: true };
 
+// The files profile is used only by `npm run test:files` (scripts/test-files.mjs), which names the features to run on
+// the command line. It has no paths for the same reason as `replay` (the paths of the command line add to those of a
+// profile, so `cucumber-js <file>` under the default profile runs the whole suite) and no format of its own, so it
+// writes no Gate report: reports/cucumber.ndjson stays as it was. The script refuses zero paths.
+export const files = { import: config.import, retry: 0, strict: true, format: ['progress'] };
+
 // The live profile is a command of the owner, `npm run broker:live`, never the gate nor `npm test`: its one scenario
 // spends on the real upstream with the owner's test key (T-04R), and gate.yml holds no secret (platform-v3-srt.md §7).
 // modules/broker/live is outside every path above, so no other profile counts it.
