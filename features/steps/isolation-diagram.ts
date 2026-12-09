@@ -35,33 +35,61 @@ import type { ArchitectWorld } from '../support/world.js';
 
 // The scenarios of features/arch/isolation-diagram.feature. Two files, two guarantees: docs/diagrams/isolation-profiles.svg
 // is the image that features/support/isolation-rows.ts produces from the five profile files, and the whole file must
-// equal it; docs/diagrams/architecture.svg is drawn by hand, and only a tripwire reads it. The text of the file under test
+// equal it; the sentences of docs/diagrams/architecture.svg are written by hand in the files it is generated from, and
+// only a tripwire reads them. The text of the file under test
 // is the one the step "the text of the committed file" stores under `sourceText`.
 
 type ListName = 'writes' | 'closes' | 'reaches';
 
 const REGENERATE = 'npm run diagram:isolation';
 
+// The views of docs/diagrams/ the static reading checks, as features/scripts/architecture-loop.py takes them: the
+// generated views by position, the setup overview and the explanation of one feature by the flag that names their role.
+const CATALOGUE = 'docs/diagrams/architecture.svg';
+const OVERVIEW = 'docs/diagrams/overview.svg';
+const FEATURE = 'docs/diagrams/explain/e2e-feature.svg';
+const EXPLANATIONS = [
+  FEATURE,
+  'docs/diagrams/explain/credentials.svg',
+  'docs/diagrams/explain/pr-to-main.svg',
+  'docs/diagrams/explain/refused-pass.svg',
+];
+const SETUP = 'docs/diagrams/setup-overview.svg';
+const GENERATED = [OVERVIEW, ...EXPLANATIONS, CATALOGUE];
+
+function loopArguments(replace: Record<string, string> = {}): string[] {
+  const at = (path: string) => replace[path] ?? path;
+  return [
+    '-B',
+    'features/scripts/architecture-loop.py',
+    ...GENERATED.map(at),
+    '--setup',
+    at(SETUP),
+    '--feature',
+    at(FEATURE),
+  ];
+}
+
 Then(
-  'the README embeds the two overviews and a clickable full architecture',
+  'the README embeds the setup, the overview and the four explanations, and links to the catalogue',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
-    const architecture = 'docs/diagrams/architecture.svg';
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
-    const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
-    assert.deepEqual(images, [...overviews, architecture]);
-    assert.match(
-      readme,
-      /\[!\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)\]\(docs\/diagrams\/architecture\.svg\)/,
-    );
+    assert.deepEqual(images, [SETUP, OVERVIEW, ...EXPLANATIONS]);
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\)/);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)/);
-    for (const diagram of [...overviews, architecture]) assert(statSync(join(ROOT, diagram)).isFile());
+    // Each explanation is shown under its question, as a heading of the README.
+    for (const path of EXPLANATIONS) {
+      const question = /<desc id="d">([^<]+)<\/desc>/.exec(readFileSync(join(ROOT, path), 'utf8'))?.[1];
+      assert.ok(question, `${path} has no question`);
+      const heading = readme.indexOf(`\n### ${question.replace(/&apos;/g, "'")}\n`);
+      assert.ok(heading >= 0, `the README holds no heading "${question}"`);
+      assert.ok(readme.indexOf(`](${path})`, heading) > heading, `${path} is not under its question`);
+    }
+    for (const diagram of [SETUP, ...GENERATED]) assert(statSync(join(ROOT, diagram)).isFile());
     assert(statSync(join(ROOT, IMAGE_FILE)).isFile());
-    execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
-      cwd: ROOT,
-    });
+    execFileSync('python3', loopArguments(), { cwd: ROOT });
   },
 );
 
@@ -103,7 +131,7 @@ function compareImage(svg: string, profiles: Record<string, ProfileTemplate>): s
   ];
 }
 
-/** The tripwire of the hand-drawn picture: a template string (`${`), a network list host (port left out), any case. */
+/** The tripwire of the image of the architecture: a template string (`${`), a network list host (port left out), any case. */
 function tripwire(svg: string, profiles: Record<string, ProfileTemplate>): string[] {
   const findings: string[] = [];
   for (const template of svg.matchAll(/[^\s<>"]*\$\{[^\s<>"]*/g))
@@ -143,12 +171,12 @@ Then('the generated image is refused for exactly', function (table: { raw(): str
   );
 });
 
-Then('the hand-drawn picture passes its tripwire', function () {
+Then('the image of the architecture passes its tripwire', function () {
   assert.deepEqual(tripwire(stored<string>(this, 'sourceText'), templates(this)), []);
 });
 
 Then(
-  'the hand-drawn picture is stopped by its tripwire for exactly',
+  'the image of the architecture is stopped by its tripwire for exactly',
   function (table: { raw(): string[][] }) {
     assert.deepEqual(
       tripwire(stored<string>(this, 'sourceText'), templates(this)),
@@ -306,7 +334,7 @@ Given('a temporary copy of the repository holding the five profiles and a folder
   mkdirSync(join(root, 'packages', 'sandbox'), { recursive: true });
   cpSync(join(ROOT, PROFILES_DIR), join(root, PROFILES_DIR), { recursive: true });
   mkdirSync(join(root, 'docs', 'diagrams'), { recursive: true });
-  writeFileSync(join(root, 'docs', 'diagrams', 'architecture.svg'), 'hand-drawn');
+  writeFileSync(join(root, 'docs', 'diagrams', 'architecture.svg'), 'another image');
   this.state['copyRoot'] = root;
   this.state['snapshots'] = [snapshot(root)];
 });
@@ -452,110 +480,6 @@ Then(
   },
 );
 
-Then('each orchestration phase owns its cards and connects to the next phase', function () {
-  execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', 'docs/diagrams/architecture.svg'], {
-    cwd: ROOT,
-  });
-});
-
-function mutateLoopCard(svg: string, ariaLabel: string, transform: (card: string) => string): string {
-  const matching = [...svg.matchAll(/<g\s+([^>]+)>/g)].filter((tag) => {
-    const attributes = new Map(
-      [...tag[1]!.matchAll(/([^\s=]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]),
-    );
-    return attributes.get('role') === 'group' && attributes.get('aria-label') === ariaLabel;
-  });
-  assert.equal(matching.length, 1, `expected exactly one card: ${ariaLabel}`);
-  const start = matching[0]!.index;
-  const end = svg.indexOf('</g>', start);
-  assert.notEqual(end, -1, `card closing tag not found: ${ariaLabel}`);
-  const card = svg.slice(start, end + 4);
-  const mutated = transform(card);
-  assert.notEqual(mutated, card, `mutation did not change card: ${ariaLabel}`);
-  return svg.slice(0, start) + mutated + svg.slice(end + 4);
-}
-
-function moveIsolation(original: string, by: number): string {
-  const placement = /translate\(0 ([\d.]+)\)/.exec(original);
-  assert.ok(placement, 'the committed image places no section by a vertical translate');
-  return original.replace(placement[0], `translate(0 ${Number(placement[1]) + by})`);
-}
-
-function brokenLoopDiagram(original: string, mutation: string): string {
-  switch (mutation) {
-    case 'a ready card placed in the right column':
-      return mutateLoopCard(original, 'Optional spec-only judge · next', (card) =>
-        card
-          .replace(
-            'aria-label="Optional spec-only judge · next"',
-            'aria-label="Optional spec-only judge · ready"',
-          )
-          .replace('stroke="#0969da" stroke-dasharray="5 4"', 'stroke="#1a7f37" stroke-width="1.5"')
-          .replace('>next</text>', '>ready</text>'),
-      );
-    case 'a next card placed in the left column':
-      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
-        card
-          .replace('aria-label="Define v1 · ready"', 'aria-label="Define v1 · next"')
-          .replace('stroke="#1a7f37" stroke-width="1.5"', 'stroke="#0969da" stroke-dasharray="5 4"')
-          .replace('>ready</text>', '>next</text>'),
-      );
-    case 'a ready card without a green border':
-      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
-        card.replace('stroke="#1a7f37" stroke-width="1.5"', 'stroke="#8c959f" stroke-width="1.5"'),
-      );
-    case 'a ready card without an outer card frame':
-      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
-        card.replace(/\n  <rect x="269" [^>]+>\n/, '\n'),
-      );
-    case 'a Define card without write and receipt verification':
-      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
-        card.replace('Verify paged writes and replay SHA-256 receipts.', 'Track artifact writes.'),
-      );
-    case 'two ready cards overlapping in the same column': {
-      const planTop = /aria-label="Plan v1 · ready">\s+<rect x="269" y="(\d+)" width="570"/.exec(original);
-      assert.ok(planTop, 'the Plan card must have a frame');
-      return mutateLoopCard(original, 'Define v1 · ready', (card) =>
-        card.replace(
-          /<rect x="269" y="(\d+)" width="570" height="\d+"/,
-          (_, top: string) =>
-            `<rect x="269" y="${top}" width="570" height="${Number(planTop[1]) - Number(top) + 1}"`,
-        ),
-      );
-    }
-    // The section moved 100 units up, then down, from where the committed image places it: the same two attacks
-    // whatever height the loop above it takes.
-    case 'the isolation section placed over delivery':
-      return moveIsolation(original, -100);
-    case 'the isolation section placed over verification':
-      return moveIsolation(original, 100);
-    default:
-      throw new Error(`unknown broken loop mutation: ${mutation}`);
-  }
-}
-
-Then(
-  'the architecture diagram validator refuses each broken loop copy',
-  function (table: { hashes(): { mutation: string; reason: string }[] }) {
-    const path = join(ROOT, 'docs/diagrams/architecture.svg');
-    execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', path], { cwd: ROOT });
-    const original = readFileSync(path, 'utf8');
-    const dir = mkdtempSync(join(tmpdir(), 'architecture-loop-'));
-    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-    const specimen = join(dir, 'diagram.svg');
-    for (const { mutation, reason } of table.hashes()) {
-      writeFileSync(specimen, brokenLoopDiagram(original, mutation));
-      const run = spawnSync('python3', ['-B', 'features/scripts/architecture-loop.py', specimen], {
-        cwd: ROOT,
-        encoding: 'utf8',
-      });
-      assert.ifError(run.error);
-      assert.equal(run.status, 1, mutation);
-      assert.ok(run.stderr.includes(reason), `${mutation}: expected "${reason}" in ${run.stderr}`);
-    }
-  },
-);
-
 Then(
   'the linked technical reference puts the SBX builder with its proof and keeps only its open trial on the roadmap',
   function () {
@@ -621,12 +545,8 @@ function refuseBrokenOverview(
   reason: string,
   mutate: (source: string) => string,
 ): void {
-  const architecture = 'docs/diagrams/architecture.svg';
-  const overviews = ['docs/diagrams/setup-overview.svg', 'docs/diagrams/workflow-overview.svg'];
-  assert.ok(overviews.includes(overview), `not a README overview: ${overview}`);
-  execFileSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...overviews], {
-    cwd: ROOT,
-  });
+  assert.ok([SETUP, ...GENERATED].includes(overview), `not a view of the README: ${overview}`);
+  execFileSync('python3', loopArguments(), { cwd: ROOT });
   const dir = mkdtempSync(join(tmpdir(), 'architecture-overview-'));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const specimen = join(dir, 'overview.svg');
@@ -634,11 +554,7 @@ function refuseBrokenOverview(
   const broken = mutate(original);
   assert.notEqual(broken, original);
   writeFileSync(specimen, broken);
-  const others = overviews.map((path) => (path === overview ? specimen : path));
-  const run = spawnSync('python3', ['-B', 'features/scripts/architecture-loop.py', architecture, ...others], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
+  const run = spawnSync('python3', loopArguments({ [overview]: specimen }), { cwd: ROOT, encoding: 'utf8' });
   assert.ifError(run.error);
   assert.equal(run.status, 1, `${overview} must be refused: ${reason}`);
   assert.ok(run.stderr.includes(reason), `${overview}: expected "${reason}" in ${run.stderr}`);
@@ -654,16 +570,13 @@ Then(
 );
 
 Then(
-  'the architecture diagram validator refuses a renamed workflow without Spec write verification',
+  'the architecture diagram validator refuses an explanation of a feature without its Spec write verification',
   function (this: ArchitectWorld) {
     refuseBrokenOverview(
       this,
-      'docs/diagrams/workflow-overview.svg',
-      'workflow must show verification of Spec writes in Define and Plan',
-      (original) =>
-        original
-          .replace('From requirement to pull request</title>', 'Different title</title>')
-          .replace('Verify paged Spec writes.', 'Track artifact writes.'),
+      FEATURE,
+      'the feature explanation must show that the host verifies each paged Spec write',
+      (original) => original.replaceAll('verifies each paged Spec write', 'tracks each write'),
     );
   },
 );

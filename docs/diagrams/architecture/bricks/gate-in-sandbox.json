@@ -1,0 +1,12 @@
+{
+  "anchor": "gate-deliver",
+  "slot": 10,
+  "title": "The gate under the sandbox",
+  "status": "next",
+  "text": "The scenarios and the mutation of candidate code run isolated, not as the host.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "roadmap": ["The gate under the sandbox"]
+}

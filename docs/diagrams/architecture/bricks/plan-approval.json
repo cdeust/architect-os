@@ -1,0 +1,21 @@
+{
+  "anchor": "approve-admit",
+  "slot": 0,
+  "title": "The Plan, approved by its hashes",
+  "status": "ready",
+  "text": "The host renders the Plan from typed records; the operator types approve, binding the hashes of the document and the manifest.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
+  "components": ["tools/plan"],
+  "evidence": ["tools/plan/features/human-plan.feature", "packages/contracts/features/plan-approval.feature"],
+  "beyond": {
+    "slot": 0,
+    "playbook": {
+      "name": "PR review",
+      "pages": "p. 39"
+    },
+    "ours": "a human approves the Plan, bound to the text shown. Partial until R6-a, C-5a and C-12"
+  }
+}

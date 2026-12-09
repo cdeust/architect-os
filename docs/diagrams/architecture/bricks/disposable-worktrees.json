@@ -1,0 +1,12 @@
+{
+  "anchor": "build",
+  "slot": 9,
+  "title": "Disposable worktrees",
+  "status": "next",
+  "text": "One worktree per Step, made from the current head and removed at its end.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
+  "roadmap": ["Disposable worktrees"]
+}

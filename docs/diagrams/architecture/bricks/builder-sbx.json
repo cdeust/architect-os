@@ -1,0 +1,12 @@
+{
+  "anchor": "build",
+  "slot": 2,
+  "title": "Builder: Codex in a Docker SBX VM",
+  "status": "ready",
+  "text": "The pinned native client runs in a VM, metered by the Step's Responses proxy; the record keeps its usage.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
+  "evidence": ["packages/sandbox/features/sbx-vm.feature", "bench/sbx/native-builder.feature"]
+}
