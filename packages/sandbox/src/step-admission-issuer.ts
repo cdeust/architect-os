@@ -32,7 +32,7 @@ import {
 } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { accountHome } from './account-home.js';
-import { authorityFloor as floorOfAuthority, judgeable, type AuthorityUnsafe } from './authority-floor.js';
+import { authorityFloor as floorOfAuthority, judgeable } from './authority-floor.js';
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { PKG } from './code-tool.js';
 import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
@@ -274,19 +274,17 @@ function authorityFloor(
   worktree: string | undefined,
   create: boolean,
 ): { readonly root: string; readonly uid: number } | undefined {
-  try {
-    return floorOfAuthority(
-      {
-        authority: host.authority,
-        launcherCheckout: () => launcherCheckout(host.launcherRoot),
-        worktree,
-        uid: host.uid,
-      },
-      create,
-    );
-  } catch (error) {
-    throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', (error as AuthorityUnsafe).left);
-  }
+  const judged = floorOfAuthority(
+    {
+      authority: host.authority,
+      launcherCheckout: () => launcherCheckout(host.launcherRoot),
+      worktree,
+      uid: host.uid,
+    },
+    create,
+  );
+  if (judged.status === 'unsafe') throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', judged.left);
+  return judged.status === 'held' ? judged : undefined;
 }
 
 /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */

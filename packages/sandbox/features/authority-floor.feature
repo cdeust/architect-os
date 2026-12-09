@@ -44,6 +44,19 @@ Feature: One floor judges the host authority directory, for every writer and eve
     Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE" and nothing is created anywhere
     And the refusal names nothing left behind
 
+  Scenario: A created name replaced by a private directory right after its identity was read refuses the authority, and is left and named
+    Given a host authority directory for the approval of a Plan
+    And the recording of the approval is changed by "a created name of the authority replaced by a private directory right after its identity was read"
+    When the host records the approval of the Plan
+    Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE", the replacing directory is left in place, and the refusal names it and each created name above it
+
+  Scenario: A created authority the system resolves to another spelling is refused, and what was created is removed
+    Given a host authority directory for the approval of a Plan
+    And the recording of the approval is changed by "a created authority that the system resolves to another spelling"
+    When the host records the approval of the Plan
+    Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE" and nothing is created anywhere
+    And the refusal names nothing left behind
+
   Scenario: A created name whose identity could not be read is never removed, and is named with the created name above it
     Given a host authority directory for the approval of a Plan
     And the recording of the approval is changed by "a created name of the authority whose identity cannot be read"
@@ -64,6 +77,13 @@ Feature: One floor judges the host authority directory, for every writer and eve
       | a grandparent of the authority opened to the others                  |
       | a parent of the authority of another account                         |
       | an absent authority directory below a directory the others can write |
+
+  Scenario: A worktree that exists but is not named by its one absolute spelling gives the authority no place
+    Given a host authority directory for the approval of a Plan
+    And the host records the approval of the Plan
+    And the authority is changed by "a worktree named by a dot"
+    When the host reads the approval of the Plan
+    Then reading the approval is refused with "ADMIT_AUTHORITY_UNSAFE" and the authority is as the change left it
 
   Scenario Outline: The reader of a receipt holds the authority to the floor of its writers: <place>
     Then the reader of a Step receipt, given an authority "<place>", answers "<answer>"

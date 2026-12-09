@@ -8,16 +8,17 @@ import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { apartByIdentity, identityOf, realPlace } from './place-identity.js';
 
 /**
- * Le refus du plancher. `left` nomme ce qu'un écrivain refusé a créé du répertoire d'autorité et n'a pas retiré
- * (`removeCreated`), du plus profond au moins profond ; vide pour un lecteur et pour un refus d'avant toute création.
- * Chaque appelant le rend sous son propre code (`ADMIT_AUTHORITY_UNSAFE`, `STEP_ADMISSION_REQUIRED`).
+ * Ce que le plancher rend, une valeur et jamais une levée : `held`, l'autorité, son lieu réel et l'identité effective à
+ * laquelle elle a été comparée ; `absent`, un lieu bien placé sous des ancêtres tenus, où il n'y a pas encore de
+ * répertoire (un lecteur seul le reçoit) ; `unsafe`, le refus, où `left` nomme ce qu'un écrivain refusé a créé du
+ * répertoire d'autorité et n'a pas retiré (`removeCreated`), du plus profond au moins profond, vide pour un lecteur et
+ * pour un refus d'avant toute création. Chaque appelant rend le refus sous son propre code (`ADMIT_AUTHORITY_UNSAFE`,
+ * `STEP_ADMISSION_REQUIRED`).
  */
-export class AuthorityUnsafe extends Error {
-  constructor(readonly left: readonly string[] = []) {
-    // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, chaque appelant le rend sous son propre code
-    super('AUTHORITY_UNSAFE');
-  }
-}
+export type AuthorityJudgement =
+  | { readonly status: 'held'; readonly root: string; readonly uid: number }
+  | { readonly status: 'absent' }
+  | { readonly status: 'unsafe'; readonly left: readonly string[] };
 
 /**
  * La forme qu'un lieu doit avoir pour être jugé : absolu, normalisé (ni composant vide, ni `.`, ni `..`), sans `/`
@@ -104,41 +105,41 @@ function removeCreated(created: readonly Created[]): string[] {
  * chaque nom est inscrit dès sa création, avant la lecture de son identité ; il doit être un répertoire, pas un lien, et
  * garder jusqu'au bout l'identité lue juste après sa création ; le lieu créé est alors jugé de nouveau, entier, par les
  * mêmes juges ; refusé après la création, l'écrivain retire ce qu'il a créé et nomme ce qu'il laisse (`removeCreated`).
- * Sans `create` (un lecteur, qui ne crée rien), un répertoire absent sous des ancêtres tenus rend `undefined`. Le lieu
- * doit enfin être un répertoire du propriétaire effectif, privé. Tout autre écart : `AuthorityUnsafe`, et rien d'autre
- * n'est levé de ce que l'appelant dit du lieu. Rend le lieu réel, seul chemin que les écrivains et les lecteurs passent
- * ensuite au système, et l'identité effective à laquelle il a été comparé, lue une fois.
+ * Sans `create` (un lecteur, qui ne crée rien), un répertoire absent sous des ancêtres tenus rend `absent`. Le lieu
+ * doit enfin être un répertoire du propriétaire effectif, privé. Tout autre écart : `unsafe`. Rend le lieu réel, seul
+ * chemin que les écrivains et les lecteurs passent ensuite au système, et l'identité effective à laquelle il a été
+ * comparé, lue une fois.
  *
  * Limite acceptée : entre le jugement et le dernier `mkdir`, un ancêtre déjà jugé pourrait être remplacé par le compte
  * lui-même ou par root, les seuls qui puissent écrire ces ancêtres une fois jugés tenus ; celui qui le ferait est celui
  * que l'autorité sert. Le second jugement, après la création, ferme la fenêtre pour tout ce qui est créé.
  */
-export function authorityFloor(
-  place: AuthorityPlace,
-  create: boolean,
-): { readonly root: string; readonly uid: number } | undefined {
-  let judged: (ReturnType<typeof realPlace> & { readonly uid: number }) | undefined;
-  let others: string[] = [];
+export function authorityFloor(place: AuthorityPlace, create: boolean): AuthorityJudgement {
+  let judged:
+    (ReturnType<typeof realPlace> & { readonly uid: number; readonly others: readonly string[] }) | undefined;
   try {
     const candidate = place.authority();
     const { worktree } = place;
     if (judgeable(candidate) && (worktree === undefined || judgeable(worktree))) {
       const real = realPlace(candidate);
-      others = [realpathSync.native(place.launcherCheckout()), ...(worktree === undefined ? [] : [worktree])];
+      const others = [
+        realpathSync.native(place.launcherCheckout()),
+        ...(worktree === undefined ? [] : [worktree]),
+      ];
       if (join(real.present, ...real.missing) === candidate && apartByIdentity(candidate, others)) {
         const uid = place.uid();
         // Ce qui est présent du lieu, et tout ce qui est au-dessus, est jugé avant toute création, et avant de dire à
         // un lecteur qu'il n'y a pas d'autorité. Sans identité effective, aucun propriétaire ne se compare.
-        if (uid !== undefined && heldByAccount(real.present, uid)) judged = { ...real, uid };
+        if (uid !== undefined && heldByAccount(real.present, uid)) judged = { ...real, uid, others };
       }
     }
   } catch {
     // Pas de lieu réel (autorité illisible, checkout ou worktree introuvable, lien qui ne mène nulle part) : il n'est pas une autorité.
   }
-  if (judged === undefined) throw new AuthorityUnsafe();
-  const { uid } = judged;
+  if (judged === undefined) return { status: 'unsafe', left: [] };
+  const { uid, others } = judged;
   const root = join(judged.present, ...judged.missing);
-  if (judged.missing.length > 0 && !create) return undefined;
+  if (judged.missing.length > 0 && !create) return { status: 'absent' };
   let found: Stats | undefined;
   const created: Created[] = [];
   try {
@@ -164,6 +165,7 @@ export function authorityFloor(
   } catch {
     // Un nom qui ne peut pas être créé, ou qu'un autre a pris ou remplacé entre-temps, un ancêtre qui ne se lit plus : il n'est pas une autorité.
   }
-  if (found?.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0) return { root, uid };
-  throw new AuthorityUnsafe(removeCreated(created));
+  if (found?.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0)
+    return { status: 'held', root, uid };
+  return { status: 'unsafe', left: removeCreated(created) };
 }

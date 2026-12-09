@@ -428,22 +428,18 @@ export function readStepAdmission(
 ): unknown {
   if (!path || !isAbsolute(path) || dirname(path) !== authorityRoot)
     throw new Error('STEP_ADMISSION_REQUIRED');
-  let authority: ReturnType<typeof authorityFloor>;
-  try {
-    authority = authorityFloor(
-      {
-        authority: () => authorityRoot,
-        launcherCheckout: () => launcherCheckout,
-        worktree,
-        uid: () => process.getuid?.(),
-      },
-      false,
-    );
-  } catch {
-    // Refusé par le plancher : aucun reçu n'est lu d'un lieu qui n'est pas une autorité.
-  }
-  // Absente, l'autorité ne tient aucun reçu. Présente, son lieu réel est le chemin même que l'appelant a nommé.
-  if (authority === undefined || realpathSync.native(path) !== path)
+  const authority = authorityFloor(
+    {
+      authority: () => authorityRoot,
+      launcherCheckout: () => launcherCheckout,
+      worktree,
+      uid: () => process.getuid?.(),
+    },
+    false,
+  );
+  // Refusée par le plancher, ou absente : aucun reçu n'est lu d'un lieu qui n'est pas une autorité. Tenue, son lieu
+  // réel est le chemin même que l'appelant a nommé.
+  if (authority.status !== 'held' || realpathSync.native(path) !== path)
     throw new Error('STEP_ADMISSION_REQUIRED');
   return JSON.parse(readPrivateText(path, authority.uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
 }

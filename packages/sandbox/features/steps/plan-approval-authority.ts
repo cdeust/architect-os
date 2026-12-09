@@ -377,6 +377,48 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
       syncBuiltinESMExports();
     });
   },
+  // Another process takes the last name the writer created, right after the writer read its identity, and puts a
+  // private directory of the account there: everything the floor then looks at is in order but that identity.
+  'a created name of the authority replaced by a private directory right after its identity was read': (
+    item,
+  ) => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'aos-taken-')));
+    item.taken = join(outside, 'taken');
+    item.outside.push(outside);
+    const original = fs.lstatSync;
+    let done = false;
+    // The first look at the created authority that is not the reading of its identity (read in `bigint`).
+    const replaced = mock.method(fs, 'lstatSync', (asked: fs.PathLike, options?: fs.StatOptions) => {
+      const found = original(asked, options);
+      if (!done && asked === item.authority && found !== undefined && options?.bigint !== true) {
+        done = true;
+        fs.renameSync(item.authority, item.taken!);
+        mkdirSync(item.authority, { mode: 0o700 });
+      }
+      return found;
+    });
+    syncBuiltinESMExports();
+    item.restore.push(() => {
+      replaced.mock.restore();
+      syncBuiltinESMExports();
+    });
+  },
+  // Once created, the authority is resolved by the system to another spelling of the same directory, as a firmlink
+  // would: every name the writer created is its own and every directory above is held, but the place the system
+  // gives back is not the one the floor judged.
+  'a created authority that the system resolves to another spelling': (item) => {
+    const alias = join(item.root, 'alias');
+    symlinkSync(dirname(item.authority), alias);
+    const original = fs.realpathSync.native;
+    const replaced = mock.method(fs.realpathSync, 'native', (path: fs.PathLike) =>
+      path === item.authority ? join(alias, basename(item.authority)) : original(path),
+    );
+    syncBuiltinESMExports();
+    item.restore.push(() => {
+      replaced.mock.restore();
+      syncBuiltinESMExports();
+    });
+  },
   // Every name is created under ancestors the account holds; one of them is then opened to the others, before the
   // floor judges the created place again.
   'a created parent of the authority opened to the others before the refusal': (item) =>
@@ -771,6 +813,10 @@ const AUTHORITY_CHANGES: Record<string, (item: Recording) => void> = {
   // The floor resolves no worktree against the working directory: a relative one has no place.
   'a relative worktree': (item) => {
     item.worktree = 'worktree';
+  },
+  // The working directory itself, which exists and is apart from the authority: only its form refuses it.
+  'a worktree named by a dot': (item) => {
+    item.worktree = '.';
   },
   'an approval that is a link': (item) => {
     const copy = join(item.root, 'copy.json');
