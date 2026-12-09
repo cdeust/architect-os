@@ -16,6 +16,8 @@ export type ModelTurn =
 export interface ModelRequest {
   readonly path: string;
   readonly apiKey: string | undefined;
+  /** The Authorization header, whole: where a session that holds a subscription token sends it. */
+  readonly authorization: string | undefined;
   readonly body: { tools?: { name: string }[]; system?: unknown; messages?: unknown[]; model?: string };
 }
 
@@ -115,6 +117,7 @@ export async function startFakeModel(
       requests.push({
         path,
         apiKey: Array.isArray(key) ? key[0] : key,
+        authorization: req.headers['authorization'],
         body: raw === '' ? {} : (JSON.parse(raw) as ModelRequest['body']),
       });
       if (req.method === 'POST' && path === '/v1/messages/count_tokens') {

@@ -28,7 +28,7 @@ import { ROOT, Then, When, stored } from './helpers.js';
  * before any token of the app exists, and writes with that token alone.
  */
 const FILE = '.github/workflows/claude.yml';
-const PREPARE = '.github/claude/prepare.py';
+export const PREPARE = '.github/claude/prepare.py';
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const DOWNLOAD = 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333';
 const UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
@@ -706,7 +706,7 @@ function prepared(
 
 // What a hosted runner, and the action of the former bot, put in an environment: the job's token, the token of the
 // Claude app as the action passed it, the identity token's request, the runtime token.
-const RUNNER = {
+export const RUNNER = {
   GITHUB_TOKEN: 'job-token-of-the-trial',
   GH_TOKEN: 'job-token-of-the-trial',
   OVERRIDE_GITHUB_TOKEN: 'app-token-of-the-trial',
@@ -770,14 +770,14 @@ function preparedWithout(
 }
 
 const MODELS = '.github/claude/models.json';
-const committedOf = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
+export const committedOf = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
 
 /**
  * The files of the bot as the workflow checks them out, in a throwaway tree, beside a line of a verdict and the models
  * of the sessions given here (none when null; the committed ones when not given): what prepare.py gives the session
  * then. `script` stands for prepare.py when given.
  */
-function botBeside(
+export function botBeside(
   world: Parameters<typeof stored>[0],
   verdict: string | null = committedOf('.github/claude-review/verdict.json'),
   models: string | null = committedOf(MODELS),
