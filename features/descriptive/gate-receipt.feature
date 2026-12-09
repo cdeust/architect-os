@@ -10,8 +10,10 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
 
   Two times, as for the receipt of the tests of Spec. In the first, which this tree holds, the entries call the file of
   the commit the run judges and the resolver reports what it verified without requiring it: a receipt signed by a pull
-  request's copy is seen refused on every run. The second names the file of the default branch in the entries, then
-  sets RECEIPT_ENFORCED. The scenarios play both values of that word on the committed resolver.
+  request's copy is seen refused on every run that signed one (a run whose attestation failed is green, carries a
+  warning, and is refused for its absent receipt: see the rule of the two times below). The second names the file of
+  the default branch in the entries, then sets RECEIPT_ENFORCED. The scenarios play both values of that word on the
+  committed resolver.
 
   No scenario reaches GitHub or Sigstore: `gh attestation verify` is replaced by an answer of the scenario, or by a
   program of the scenario named gh. That the real command refuses a receipt signed from a pull request is proven by
