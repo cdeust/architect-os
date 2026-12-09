@@ -8,15 +8,18 @@ Feature: the Claude reviews run from the files of the default branch
   is one descriptive file. Each rule has a broken copy refused.
 
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
-    A workflow that names a stored credential is started only by events GitHub serves from the default branch
-    (workflow_run, schedule, issue_comment, issues); one that exchanges under the rule of the reviews, by workflow_run
-    alone. broker-live.yml names the four identifiers of its own rule and nothing else: its own scenario holds it to
-    main (features/descriptive/workflows.feature). The three files of the gate name no secret: they ask for the
-    identity token of the run to sign its receipt (journal §206), on a pull request too, where GitHub runs the entry
-    of the pull request and, called from it, the jobs of the default branch (journal §218). That token exchanges nothing: the certificate it obtains names the file that ran and the
-    reference it was called at, the resolver accepts gate-run.yml at refs/heads/main alone, and each rule at Anthropic
-    is pinned by its owner to its own workflow of the default branch. A pull request could already ask for it in a
-    file of its own.
+    No workflow names a stored credential: every secret named is an identifier of a federation rule, which gives no
+    access (journal §211). A workflow that exchanges under the rule of the reviews is started by workflow_run alone;
+    one that exchanges under the rule of the @claude bot, by issue_comment and issues alone: the events GitHub serves
+    from the default branch, and its action follows a step that refuses a pull request whose base is not the default
+    branch, since the action takes the configuration of a trusted author's pull request from that base.
+    broker-live.yml names the four identifiers of its own rule and nothing else: its own scenario holds it to main
+    (features/descriptive/workflows.feature). The three files of the gate name no secret: they ask for the identity
+    token of the run to sign its receipt (journal §206), on a pull request too, where GitHub runs the entry of the
+    pull request and, called from it, the jobs of the default branch (journal §218). That token exchanges nothing: the
+    certificate it obtains names the file that ran and the reference it was called at, the resolver accepts
+    gate-run.yml at refs/heads/main alone, and each rule at Anthropic is pinned by its owner to its own workflow of
+    the default branch. A pull request could already ask for it in a file of its own.
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
       | broker-live.yml            | push schedule workflow_dispatch |
       | claude-review.yml          | workflow_run                    |
@@ -25,6 +28,34 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-push.yml              | push workflow_dispatch          |
       | gate-run.yml               | workflow_call                   |
       | gate.yml                   | pull_request                    |
+
+  Scenario: one job per rule asks for an identity token, by its name
+    An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
+    review, and the one job of the @claude bot, under the second rule (journal §211). The gate asks for it to sign its
+    receipt, and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls gate-run.yml,
+    and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
+    the token too.
+    Then the jobs that ask for an identity token are exactly:
+      | broker-live.yml            | broker-live     |
+      | claude-review.yml          | review          |
+      | claude-security-review.yml | security-review |
+      | claude.yml                 | claude          |
+      | gate-push.yml              | gate            |
+      | gate-run.yml               | sign            |
+      | gate.yml                   | gate            |
+
+  Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
+    Then a copy of "<file>" <kind> is refused by the list of the jobs
+
+    Examples:
+      | file                       | kind                                              |
+      | claude.yml                 | with a second job that asks for an identity token |
+      | claude-review.yml          | whose first job asks for an identity token too    |
+      | claude-security-review.yml | whose first job asks for an identity token too    |
+      | claude-review.yml          | whose first job is granted every permission       |
+      | gate.yml                   | whose workflow asks for an identity token         |
+      | gate-run.yml               | whose workflow asks for an identity token         |
+      | gate-push.yml              | whose workflow asks for an identity token         |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the rule of the default branch
     Then a copy of "<file>" <kind> is refused by the rule of the default branch
@@ -35,6 +66,8 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-security-review.yml | started by a pull request event too                     |
       | claude.yml                 | started by a review of a pull request too               |
       | claude.yml                 | started by a comment of a review too                    |
+      | claude.yml                 | started by a pull request event too                     |
+      | claude.yml                 | started by hand too                                     |
       | claude-review.yml          | started by pull_request_target                          |
       | claude-review.yml          | started by hand too                                     |
       | claude-review.yml          | that checks out the default branch by its name          |
@@ -44,10 +77,33 @@ Feature: the Claude reviews run from the files of the default branch
       | claude.yml                 | that checks out the default branch by its name          |
       | claude-review.yml          | whose model job names an environment                    |
       | claude-security-review.yml | whose model job names an environment                    |
+      | claude.yml                 | whose job names an environment                          |
       | claude-review.yml          | whose action asks for the token of the Claude app       |
+      | claude.yml                 | whose action asks for the token of the Claude app       |
       | watch.yml                  | that names the subscription token                       |
       | gate.yml                   | that names the subscription token                       |
+      | claude.yml                 | that names the subscription token                       |
+      | claude.yml                 | that names an API key of the model                      |
+      | claude-review.yml          | that names an API key of the model                      |
+      | gate.yml                   | that names the subscription token between square brackets |
+      | gate.yml                   | that names the subscription token between square brackets and double quotes |
+      | claude.yml                 | that names the subscription token in other capitals     |
+      | gate.yml                   | that reads every secret at once                         |
+      | claude.yml                 | that reads a secret by a name it computes               |
+      | claude.yml                 | that names the subscription token in a condition without markers |
+      | gate.yml                   | whose called workflow inherits every secret             |
+      | gate-push.yml              | whose called workflow inherits every secret             |
+      | gate-run.yml               | whose called workflow inherits every secret             |
+      | claude.yml                 | that gives the action a credential of the model from a variable |
+      | claude.yml                 | that sets a credential of the model in its environment  |
+      | claude.yml                 | without the guard of the base of the pull request       |
+      | claude.yml                 | whose guard of the base runs for no pull request        |
+      | claude.yml                 | whose guard of the base may fail                        |
+      | claude.yml                 | whose guard of the base does not compare it             |
+      | claude.yml                 | whose guard of the base is followed by a step no rule reads |
       | watch.yml                  | that exchanges under the rule of the reviews            |
+      | watch.yml                  | that exchanges under the rule of the bot                |
+      | claude-review.yml          | that exchanges under the rule of the bot                |
 
   Scenario: the request is the one file of the reviews that GitHub takes from the pull request, and it holds nothing
     Then the request of the reviews holds no permission, no secret, no checkout and no action, and both reviews wait for it alone

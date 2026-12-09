@@ -615,7 +615,13 @@ const install = (from: string, file: string, mode: string): string =>
 const script = (...lines: string[]): string => ['set -euo pipefail', ...lines, ''].join('\n');
 const lines = (...each: string[]): string => [...each, ''].join('\n');
 const CHECKOUT_PIN = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
-const TOKEN = '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}';
+/** The second federation rule, of the @claude bot (docs/design/journal/211.md); the organization is the same. */
+const BOT_FEDERATION = {
+  anthropic_federation_rule_id: '${{ secrets.CLAUDE_BOT_FEDERATION_RULE_ID }}',
+  anthropic_organization_id: '${{ secrets.ANTHROPIC_ORGANIZATION_ID }}',
+  anthropic_service_account_id: '${{ secrets.CLAUDE_BOT_SERVICE_ACCOUNT_ID }}',
+  anthropic_workspace_id: '${{ secrets.CLAUDE_BOT_WORKSPACE_ID }}',
+};
 /** The model of a session, read by a step `model` from .github/claude/models.json (features/descriptive/claude-models.feature). */
 const MODEL = '--model "${{ steps.model.outputs.name }}"';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot]';
@@ -657,7 +663,9 @@ export const ACTIONS: Record<
     prompt: false,
     waits: WAITS,
     inputs: {
-      claude_code_oauth_token: TOKEN,
+      ...BOT_FEDERATION,
+      github_token: '${{ github.token }}',
+      use_commit_signing: true,
       claude_args: lines(
         '--permission-mode acceptEdits',
         '--allowedTools "Read,Glob,Grep,Edit,Write"',
@@ -1489,14 +1497,94 @@ Then(
 );
 
 Then(
-  'the job of the @claude bot reads with its own token and writes with the token of the Claude app',
+  'the job of the @claude bot holds the three scopes it writes with, reads the runs and asks for an identity token',
   function () {
     const doc = parse(readFileSync(join(ROOT, '.github/workflows/claude.yml'), 'utf8')) as {
       jobs: Record<string, { permissions?: unknown }>;
     };
     assert.deepEqual(
       Object.values(doc.jobs).map((job) => job.permissions),
-      [{ contents: 'read', actions: 'read', 'id-token': 'write' }],
+      [
+        {
+          contents: 'write',
+          'pull-requests': 'write',
+          issues: 'write',
+          actions: 'read',
+          'id-token': 'write',
+        },
+      ],
     );
+  },
+);
+
+/** Who starts the bot: the owner, in a comment or an issue that names it. Held to the letter, broken copies refused. */
+const OWNER_ALONE = [
+  "(github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && github.event.comment.author_association == 'OWNER') ||",
+  "(github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) && github.event.issue.author_association == 'OWNER')",
+  '',
+].join('\n');
+function assertOwnerAlone(text: string): void {
+  const doc = parse(text) as { jobs: Record<string, { if?: unknown }> };
+  assert.deepEqual(
+    Object.values(doc.jobs).map((job) => job.if),
+    [OWNER_ALONE],
+    'the bot is not started by the owner alone',
+  );
+}
+
+Then('the job of the @claude bot runs for a comment or an issue of the owner alone', function () {
+  const committed = readFileSync(join(ROOT, '.github/workflows/claude.yml'), 'utf8');
+  assertOwnerAlone(committed);
+  const owner = "author_association == 'OWNER'";
+  const broken = [
+    committed.replace(
+      owner,
+      `contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association)`,
+    ),
+    committed.replaceAll(owner, "author_association != 'NONE'"),
+    committed.replace(` && github.event.issue.${owner}`, ''),
+    committed.replace(/\n    if: \|\n.*\n.*\n/, '\n'),
+  ];
+  for (const copy of broken) {
+    assert.notEqual(copy, committed);
+    assert.throws(() => assertOwnerAlone(copy), /the bot is not started by the owner alone/);
+  }
+});
+
+/**
+ * .github/claude/managed-settings.json: the bot edits the files of its checkout and nothing else. No shell (its
+ * commits go through the API, `use_commit_signing`), no web, and no write outside the working directory, in every
+ * mode (`permissions.blockWritesOutsideWorkingDirectories`, Claude Code 2.1.314, docs/claude-code-watch.md).
+ */
+const BOT_DENIED = ['Bash', 'WebFetch', 'WebSearch', 'NotebookEdit'];
+function assertBotSettings(settings: string): void {
+  const permissions = (JSON.parse(settings) as { permissions?: Record<string, unknown> }).permissions ?? {};
+  const deny = Array.isArray(permissions['deny']) ? (permissions['deny'] as unknown[]) : [];
+  for (const tool of BOT_DENIED) assert.ok(deny.includes(tool), `not denied: ${tool}`);
+  assert.equal(
+    permissions['blockWritesOutsideWorkingDirectories'],
+    true,
+    'writes outside the checkout are not blocked',
+  );
+}
+
+Then(
+  'the managed settings of the @claude bot deny the shell and the web and block writes outside the checkout',
+  function () {
+    const settings = readFileSync(join(ROOT, '.github/claude/managed-settings.json'), 'utf8');
+    assertBotSettings(settings);
+    const parsed = JSON.parse(settings) as { permissions: Record<string, unknown> & { deny: string[] } };
+    for (const tool of BOT_DENIED) {
+      const deny = parsed.permissions.deny.filter((rule) => rule !== tool);
+      const broken = { ...parsed, permissions: { ...parsed.permissions, deny } };
+      assert.throws(() => assertBotSettings(JSON.stringify(broken)), new RegExp(`^.*not denied: ${tool}$`));
+    }
+    for (const value of [false, undefined]) {
+      const permissions = { ...parsed.permissions, blockWritesOutsideWorkingDirectories: value };
+      assert.throws(
+        () => assertBotSettings(JSON.stringify({ ...parsed, permissions })),
+        /writes outside the checkout are not blocked/,
+      );
+    }
   },
 );

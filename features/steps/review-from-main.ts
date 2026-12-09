@@ -29,6 +29,11 @@ const RUN = '${{ github.sha }}';
 /** The events GitHub serves from the default branch, with its last commit as the commit of the run. */
 const DEFAULT_BRANCH_EVENTS = ['issue_comment', 'issues', 'schedule', 'workflow_run'];
 const REVIEW_RULE = /\bCLAUDE_REVIEW_[A-Z_]+_ID\b/;
+/** The second rule, of the @claude bot (docs/design/journal/211.md): it accepts claude.yml on these two events alone. */
+const BOT_RULE = /\bCLAUDE_BOT_[A-Z_]+_ID\b/;
+const BOT_EVENTS = ['issue_comment', 'issues'];
+/** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
+const STORED_CREDENTIAL = /^(?:anthropic_api_key|anthropic_auth_token|claude_code_oauth_token)$/i;
 /** An identifier of a federation rule: it gives no access, and sits in the secret store so that a public log masks it. */
 const RULE_IDENTIFIER = /^[A-Z][A-Z_]*(?:FEDERATION_RULE|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID$/;
 const ACTION = /^anthropics\/claude-code-(base-)?action[/@]/i;
@@ -42,17 +47,20 @@ interface Step {
   with?: Record<string, unknown>;
   env?: Record<string, string>;
 }
+type Permissions = Record<string, string> | string;
 interface Job {
   name?: string;
+  if?: string;
   environment?: unknown;
-  permissions?: Record<string, string>;
+  secrets?: unknown;
+  permissions?: Permissions;
   steps?: Step[];
 }
 interface Workflow {
   name?: string;
   'run-name'?: string;
   on: Record<string, unknown>;
-  permissions?: Record<string, string>;
+  permissions?: Permissions;
   jobs: Record<string, Job>;
 }
 
@@ -72,24 +80,96 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-const secretsOf = (doc: Workflow): string[] => [
-  ...new Set(
-    strings(doc).flatMap((text) =>
-      [...text.matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!),
-    ),
-  ),
-];
-const asksIdentity = (doc: Workflow): boolean =>
-  [doc.permissions, ...Object.values(doc.jobs).map((job) => job.permissions)].some(
-    (permissions) => permissions?.['id-token'] === 'write',
+/**
+ * The step before the proof of bubblewrap and the action of the bot, to the letter: for an author it trusts the action restores .claude
+ * and .mcp.json from the base branch of the pull request, so a pull request whose base is not the default branch is
+ * refused before it, with the token of the job (docs/design/journal/211.md).
+ */
+const BASE_GUARD = {
+  name: 'Refuse a pull request whose base is not the default branch',
+  id: 'base',
+  if: 'github.event.issue.pull_request',
+  env: {
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    PR: '${{ github.event.issue.number }}',
+    DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
+  },
+  run: [
+    'set -euo pipefail',
+    'base=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .base.ref)',
+    'test -n "$DEFAULT_BRANCH"',
+    'test "$base" = "$DEFAULT_BRANCH"',
+    '',
+  ].join('\n'),
+};
+function assertBaseGuard(file: string, id: string, steps: Step[]): void {
+  steps.forEach((step, index) => {
+    if (step.uses === undefined || !ACTION.test(step.uses)) return;
+    assert.deepEqual(
+      steps[index - 2],
+      BASE_GUARD,
+      `${file}: the action of job ${id} does not follow the guard of the base of the pull request`,
+    );
+  });
+}
+
+/** Every key of every mapping of a parsed document. */
+function keys(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(keys);
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, held]) => [key, ...keys(held)]);
+  }
+  return [];
+}
+
+/** Where GitHub evaluates an expression: between its markers in any text, and the whole of a condition. */
+function expressions(doc: Workflow): string[] {
+  const marked = strings(doc).flatMap((text) =>
+    [...text.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1]!),
   );
+  const jobs = Object.values(doc.jobs);
+  const conditions = [...jobs, ...jobs.flatMap((job) => job.steps ?? [])].map((held) => held.if);
+  return [...marked, ...conditions.filter((held) => typeof held === 'string')];
+}
+
+/** All the secrets at once: the whole context read, or given to a called workflow. */
+const EVERY_SECRET = '*';
+/**
+ * The secrets a workflow names, in capitals: an expression is not case-sensitive, and `secrets.X` and `secrets['X']`
+ * are one name. Any other use of the context (`toJSON(secrets)`, `secrets[name]`, `secrets.*`), and a job that hands
+ * its secrets to a called workflow (`secrets: inherit`), is every secret. The word inside a quoted text of an
+ * expression is taken for the context too: the rule fails closed.
+ */
+const secretsOf = (doc: Workflow): string[] => [
+  ...new Set([
+    ...expressions(doc).flatMap((expression) =>
+      [
+        ...expression.matchAll(
+          /\bsecrets\b(?:\s*\.\s*([A-Za-z_][A-Za-z0-9_-]*)|\s*\[\s*'([^']*)'\s*\]|\s*\[\s*"([^"]*)"\s*\])?/gi,
+        ),
+      ].map((m) => (m[1] ?? m[2] ?? m[3] ?? EVERY_SECRET).toUpperCase()),
+    ),
+    ...Object.values(doc.jobs).flatMap((job) => (typeof job.secrets === 'string' ? [EVERY_SECRET] : [])),
+  ]),
+];
+/** A job replaces the permissions of its workflow, whole; a text (`write-all`) grants every scope. */
+const asksIdentityAs = (permissions: Permissions | undefined): boolean =>
+  typeof permissions === 'string' ? permissions !== 'read-all' : permissions?.['id-token'] === 'write';
+const identityJobs = (doc: Workflow): string[] =>
+  Object.entries(doc.jobs)
+    .filter(([, job]) => asksIdentityAs(job.permissions ?? doc.permissions))
+    .map(([id]) => id)
+    .sort();
+const asksIdentity = (doc: Workflow): boolean => identityJobs(doc).length > 0;
 
 /**
  * The rule of the default branch for the workflow files given: the events of each file that names a secret or asks
- * for an identity token. A stored credential (a secret that is not an identifier of a rule) is named only by a file
- * that default-branch events start; the rule of the reviews, only by a file that workflow_run starts. Such a file, and
- * every file that default-branch events alone start, checks out nothing but the commit of its run and names no
- * environment; an action started by workflow_run is given the token of its job.
+ * for an identity token. No file names a stored credential: a secret that is not an identifier of a rule, or a key
+ * under which the action takes a credential of the model. The rule of the reviews is named only by a file that
+ * workflow_run starts; the rule of the bot, only by one that a comment or an issue starts. Such a file, and every
+ * file that default-branch events alone start, checks out nothing but the commit of its run and names no
+ * environment; its action is given the token of its job, so the identity token is exchanged for the model alone.
  */
 function eventsOfPrivileged(files: Record<string, string>): Record<string, string> {
   const found: Record<string, string> = {};
@@ -98,13 +178,17 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const events = Object.keys(doc.on).sort();
     const secrets = secretsOf(doc);
     const fromDefault = events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
-    const credentials = secrets.filter((name) => !RULE_IDENTIFIER.test(name));
-    assert.ok(
-      credentials.length === 0 || fromDefault,
-      `${file} names the credential ${credentials.join(', ')} and is started by ${events.join(', ')}`,
-    );
+    const credentials = [
+      ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
+      ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
+    ];
+    assert.deepEqual(credentials, [], `${file} names a stored credential`);
     if (secrets.some((name) => REVIEW_RULE.test(name))) {
       assert.deepEqual(events, ['workflow_run'], `${file} exchanges under the rule of the reviews`);
+    }
+    if (secrets.some((name) => BOT_RULE.test(name))) {
+      assert.deepEqual(events, BOT_EVENTS, `${file} exchanges under the rule of the bot`);
+      for (const [id, job] of Object.entries(doc.jobs)) assertBaseGuard(file, id, job.steps ?? []);
     }
     const privileged = secrets.length > 0 || asksIdentity(doc);
     if (privileged || fromDefault) {
@@ -121,7 +205,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
               `${file}: job ${id} checks out ${String(ref)}, not the commit of its run`,
             );
           }
-          if (step.uses !== undefined && ACTION.test(step.uses) && events.includes('workflow_run')) {
+          if (step.uses !== undefined && ACTION.test(step.uses) && privileged) {
             assert.equal(
               step.with?.['github_token'],
               '${{ github.token }}',
@@ -146,6 +230,21 @@ Then(
   },
 );
 
+/** The jobs that ask for an identity token, by name: one per rule that exchanges it, and no other job of any file. */
+const identityJobsOf = (files: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(files)
+      .map(([file, text]) => [file, identityJobs(parse(text) as Workflow).join(' ')])
+      .filter(([, jobs]) => jobs !== ''),
+  );
+
+Then('the jobs that ask for an identity token are exactly:', function (table: DataTable) {
+  assert.deepEqual(
+    identityJobsOf(workflowFiles()),
+    Object.fromEntries(table.raw().map(([file, jobs]) => [file, jobs])),
+  );
+});
+
 const at = (text: string, find: string, replace: string): string => {
   assert.ok(text.includes(find), `the committed file no longer has: ${find}`);
   return text.replace(find, () => replace);
@@ -158,6 +257,13 @@ const TOKEN_STEP = [
   '',
 ].join('\n');
 const RULE_STEP = TOKEN_STEP.replace('CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_REVIEW_FEDERATION_RULE_ID');
+const BOT_RULE_STEP = TOKEN_STEP.replace('CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_BOT_FEDERATION_RULE_ID');
+/** The step that reads the subscription token, with its expression written another way. */
+const tokenStep = (expression: string): string =>
+  TOKEN_STEP.replace('${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}', expression);
+const GUARD_HEAD =
+  '      - name: Refuse a pull request whose base is not the default branch\n        id: base\n';
+const THE_JOB = '    runs-on: ubuntu-24.04\n';
 /** The first `steps:` of a workflow, with one step more at its head. */
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
 
@@ -187,10 +293,67 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
       "    if: needs.budget.outputs.skip == 'false'\n",
       "    if: needs.budget.outputs.skip == 'false'\n    environment: review\n",
     ),
+  'whose job names an environment': (yaml) => at(yaml, THE_JOB, `${THE_JOB}    environment: bot\n`),
   'whose action asks for the token of the Claude app': (yaml) =>
     at(yaml, '          github_token: ${{ github.token }}\n', ''),
   'that names the subscription token': (yaml) => withStep(yaml, TOKEN_STEP),
+  'that names an API key of the model': (yaml) =>
+    withStep(yaml, TOKEN_STEP.replace('CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY')),
+  'that names the subscription token between square brackets': (yaml) =>
+    withStep(yaml, tokenStep("${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}")),
+  'that names the subscription token between square brackets and double quotes': (yaml) =>
+    withStep(yaml, tokenStep('${{ secrets["CLAUDE_CODE_OAUTH_TOKEN"] }}')),
+  'that names the subscription token in other capitals': (yaml) =>
+    withStep(yaml, tokenStep('${{ SECRETS.claude_code_oauth_token }}')),
+  'that reads every secret at once': (yaml) => withStep(yaml, tokenStep('${{ toJSON(secrets) }}')),
+  'that reads a secret by a name it computes': (yaml) =>
+    withStep(yaml, tokenStep("${{ secrets[format('{0}_TOKEN', 'CLAUDE_CODE_OAUTH')] }}")),
+  'that names the subscription token in a condition without markers': (yaml) =>
+    withStep(
+      yaml,
+      [
+        '      - name: Read the token',
+        "        if: secrets.CLAUDE_CODE_OAUTH_TOKEN != ''",
+        "        run: 'true'",
+        '',
+      ].join('\n'),
+    ),
+  'whose called workflow inherits every secret': (yaml) => {
+    // The call of a workflow of this repository: by `./` (gate-run.yml calls its lane) or, from the two entries of the
+    // gate, by the repository and `@main` (docs/design/journal/218.md).
+    const call =
+      /^ {4}uses: (?:\.\/|cdeust\/architect-os\/)\.github\/workflows\/[a-z-]+\.yml(?:@main)?\n/m.exec(yaml);
+    assert.ok(call !== null, 'the committed file no longer calls a workflow of this repository');
+    return at(yaml, call[0], `${call[0]}    secrets: inherit\n`);
+  },
+  'that gives the action a credential of the model from a variable': (yaml) =>
+    at(
+      yaml,
+      '          github_token: ${{ github.token }}\n',
+      '          github_token: ${{ github.token }}\n          anthropic_api_key: ${{ vars.MODEL_KEY }}\n',
+    ),
+  'that sets a credential of the model in its environment': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    env:\n      CLAUDE_CODE_OAUTH_TOKEN: \${{ vars.TOKEN }}\n`),
+  'without the guard of the base of the pull request': (yaml) =>
+    at(yaml, GUARD_HEAD, '      - name: Another step\n        id: base\n'),
+  'whose guard of the base runs for no pull request': (yaml) =>
+    at(
+      yaml,
+      `${GUARD_HEAD}        if: github.event.issue.pull_request\n`,
+      `${GUARD_HEAD}        if: false\n`,
+    ),
+  'whose guard of the base may fail': (yaml) =>
+    at(yaml, GUARD_HEAD, `${GUARD_HEAD}        continue-on-error: true\n`),
+  'whose guard of the base does not compare it': (yaml) =>
+    at(yaml, '          test "$base" = "$DEFAULT_BRANCH"\n', ''),
+  'whose guard of the base is followed by a step no rule reads': (yaml) =>
+    at(
+      yaml,
+      '      - name: Prove bubblewrap before the scrub of subprocesses\n',
+      "      - run: 'true'\n      - name: Prove bubblewrap before the scrub of subprocesses\n",
+    ),
   'that exchanges under the rule of the reviews': (yaml) => withStep(yaml, RULE_STEP),
+  'that exchanges under the rule of the bot': (yaml) => withStep(yaml, BOT_RULE_STEP),
 };
 
 Then(
@@ -204,6 +367,31 @@ Then(
     assert.throws(() => eventsOfPrivileged({ ...files, [file]: broken }), assert.AssertionError);
   },
 );
+
+const IDENTITY = '      id-token: write\n';
+const IDENTITY_BREAKS: Record<string, (yaml: string) => string> = {
+  'with a second job that asks for an identity token': (yaml) =>
+    `${yaml}  second:\n    runs-on: ubuntu-24.04\n    permissions:\n${IDENTITY}    steps:\n      - run: 'true'\n`,
+  'whose first job asks for an identity token too': (yaml) =>
+    at(yaml, '    permissions:\n', `    permissions:\n${IDENTITY}`),
+  'whose workflow asks for an identity token': (yaml) =>
+    at(yaml, '\npermissions:\n', '\npermissions:\n  id-token: write\n'),
+  'whose first job is granted every permission': (yaml) =>
+    at(
+      yaml,
+      '    permissions:\n      contents: read\n      actions: read\n      pull-requests: read\n',
+      '    permissions: write-all\n',
+    ),
+};
+
+Then('a copy of {string} {} is refused by the list of the jobs', function (file: string, kind: string) {
+  const breakIt = IDENTITY_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken copy named "${kind}"`);
+  const files = workflowFiles();
+  const broken = breakIt(files[file] as string);
+  assert.notEqual(broken, files[file]);
+  assert.notDeepEqual(identityJobsOf({ ...files, [file]: broken }), identityJobsOf(files));
+});
 
 /** The request: the one file of the chain a pull request writes, so it holds nothing a pull request could use. */
 const REQUEST = 'claude-review-request.yml';
