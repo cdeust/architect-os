@@ -98,8 +98,9 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
     And I run step:next with "<published> <retained> <intake>/demo-2"
     Then step:next refuses with "STEP_NEXT_RETAINED_REFUSED"
 
-  Scenario: the entry of step:next only hands it the process
-    Then the entry of step:next, given the arguments of this process, refuses with its usage
+  Scenario: the entry of step:next only hands it the process, each time it runs in the process
+    Then the entry of step:next, run without arguments, refuses with its usage
+    And the entry of step:next, run without arguments, refuses with its usage
 
   Rule: a refusal writes one line on stderr, exits with 2 and writes nothing
 

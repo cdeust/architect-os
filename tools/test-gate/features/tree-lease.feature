@@ -62,5 +62,6 @@ Feature: The Gate host invokes the installed native lease protocol
     And the gate replay record of the mutation report confirms the mutants "0, 1, 2, 3, 4, 5, 6"
     Then a real full Gate publishes the checked commit, preserves it on plan and revokes it on red
 
-  Scenario: Both public Gate entrypoints propagate the lease result
+  Scenario: Both public Gate entrypoints propagate the lease result, each time they run in the process
     Then both public Gate entries propagate the native lease status and arguments
+    And both public Gate entries propagate the native lease status and arguments
