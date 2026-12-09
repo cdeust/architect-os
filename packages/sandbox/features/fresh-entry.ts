@@ -6,7 +6,7 @@
 // The URL of the module is the key of the ESM cache, its query string included: a new token loads a new instance of
 // the entry file, whose body then runs again; its imports stay the cached instances of the process, as in production.
 // It stays in this process so that, under Stryker, the instrumented entry runs where the active mutant is set: in a
-// child process the scenario would judge no mutant at all. Journal, docs/design/journal/213.md.
+// child process the scenario would judge no mutant at all. Journal, docs/design/journal/212.md.
 import { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
