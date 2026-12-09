@@ -164,6 +164,7 @@ Feature: Test gate, rule 7: the bound of a whole-suite replay run follows the sc
       | 11        | 120000  | 1920000 | 48000   | 10       | one scenario more, the minute above                    |
       | 2         | 60000   | 600000  | 100     | 1000     | the fixture suites: the least bound, one minute        |
       | 10        | 1000    | 1000    | 100     | 10       | a ceiling under one minute                             |
+      | 0         | 60000   | 1920000 | 895492  | 9554     | a report without a scenario: one minute, never zero    |
 
   Scenario Outline: the local replay is refused before any run when its replay limit file is <fault>
     Given a gate repository

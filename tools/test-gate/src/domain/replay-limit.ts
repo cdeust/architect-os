@@ -29,12 +29,15 @@ const MINUTE_MS = 60_000;
 
 /**
  * The bound of one run of the replay for a suite of `scenarios` scenarios: its projected duration over the ratio,
- * rounded up to the minute, and never above the ceiling. It follows the suite: a suite that grows gets a longer
- * bound, and a run is stopped when it is slower than the measured rate by more than the ratio allows.
+ * rounded up to the minute, one minute at least, and never above the ceiling. It follows the suite: a suite that
+ * grows gets a longer bound, and a run is stopped when it is slower than the measured rate by more than the ratio
+ * allows.
  */
 export function runLimitMs(limit: ReplayLimit, scenarios: number): number {
-  const bound = Math.ceil(projectedRunMs(limit, scenarios) / limit.alarmRatio / MINUTE_MS) * MINUTE_MS;
-  return Math.min(limit.limitMs, bound);
+  const minutes = Math.ceil(projectedRunMs(limit, scenarios) / limit.alarmRatio / MINUTE_MS);
+  // Never zero, which Node reads as no timeout (child_process.spawn, `timeout`): a report without a scenario, which
+  // starts no run, still states a bound.
+  return Math.min(limit.limitMs, Math.max(1, minutes) * MINUTE_MS);
 }
 
 /**
