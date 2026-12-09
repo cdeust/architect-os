@@ -7,6 +7,7 @@ import {
   linkSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -281,6 +282,23 @@ When(/^the program of the API key command is checked for (.+)$/, function (accou
   assert.ok(uid, `unknown account: ${account}`);
   const refusal = programRefusal(stored<string>(this, 'program'), uid());
   this.state['programCheck'] = refusal === undefined ? 'accepted' : `${refusal.code}: ${refusal.reason}`;
+});
+
+/** The open descriptors of this process, by the listing of `/dev/fd` (on Linux, a link to `/proc/self/fd`). */
+const openDescriptors = (): number => readdirSync('/dev/fd').length;
+
+When('ten checks of the program of the API key command are made for this account', function () {
+  const before = openDescriptors();
+  let verdict: ReturnType<typeof programRefusal>;
+  for (let check = 0; check < 10; check++)
+    verdict = programRefusal(stored<string>(this, 'program'), process.getuid!());
+  this.state['descriptors'] = [before, openDescriptors()];
+  this.state['programCheck'] = verdict === undefined ? 'accepted' : `${verdict.code}: ${verdict.reason}`;
+});
+
+Then('the process holds as many open descriptors as before the checks', function () {
+  const [before, after] = stored<[number, number]>(this, 'descriptors');
+  assert.equal(after, before);
 });
 
 Then('the check of the program of the API key command gives {string}', function (verdict: string) {

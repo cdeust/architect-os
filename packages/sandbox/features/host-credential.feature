@@ -83,6 +83,12 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | a program of root, in folders of root                         | /usr/bin/printf                                    | another account | accepted                                                                                                        |
         | a link to a program of root, read for root                    | a link of the scenario's folder to /usr/bin/printf | root            | API_KEY_COMMAND_REFUSED: its program is not named by its real path (a symbolic link on it, or another spelling) |
 
+    Scenario: checking a program, which reads its first two bytes, leaves no descriptor of it open
+      Given the API key command runs the program a copy of /usr/bin/printf in the scenario's folder
+      When ten checks of the program of the API key command are made for this account
+      Then the check of the program of the API key command gives "accepted"
+      And the process holds as many open descriptors as before the checks
+
     Scenario: an operator file read for another account is refused: its folder is not that account's
       Given an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key"]}'
       When I read the operator file of the API key command as another account
