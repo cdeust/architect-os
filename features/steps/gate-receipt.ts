@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
-import { resolverSource } from './review-workflows.js';
+import { resolverSource, verifiedAttestation } from './review-workflows.js';
 import { RECEIPT_PREDICATE, attestationIsolated, requiredAttestation, workflow } from './workflows.js';
 
 /**
@@ -209,20 +209,13 @@ const attestation = (
     type?: string;
     predicate?: unknown;
   } = {},
-): unknown => ({
-  verificationResult: {
-    statement: {
-      predicateType: change.type ?? RECEIPT_PREDICATE,
-      predicate: 'predicate' in change ? change.predicate : SUBJECT,
-    },
-    signature: {
-      certificate: {
-        subjectAlternativeName: change.signer ?? SIGNER,
-        runInvocationURI: change.invocation ?? INVOCATION,
-      },
-    },
-  },
-});
+): unknown =>
+  verifiedAttestation(
+    change.type ?? RECEIPT_PREDICATE,
+    'predicate' in change ? change.predicate : SUBJECT,
+    change.signer ?? SIGNER,
+    change.invocation ?? INVOCATION,
+  );
 
 type Verdict = { results: unknown } | { refuse: string } | { crash: string };
 
