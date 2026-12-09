@@ -28,6 +28,7 @@ import {
   writePlanApproval,
   type AdmissionHost,
 } from '../../src/step-admission-issuer.js';
+import { secondSpelling } from '../second-spelling.js';
 import { Given, PKG, Then, When, caseVariant, foldsCase, stored, type SandboxWorld } from './helpers.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -188,6 +189,29 @@ function nameAuthority(item: Recording, authority: string): void {
   item.authority = authority;
 }
 
+/**
+ * `path`, an existing directory, in its second spelling (`second-spelling.ts`): the same directory for the kernel,
+ * another string for the native resolver. The resolver is given back once the act has been judged.
+ */
+function spelledAgain(item: Recording, path: string): string {
+  const { spelling, restore } = secondSpelling(path);
+  item.restore.push(restore);
+  return spelling;
+}
+
+/** A launcher checkout of the scenario at `<root>/checkout`, and the authority named inside it by its second spelling. */
+function insideCheckoutSpelledAgain(item: Recording): void {
+  launcherUnder(item, item.root);
+  item.checkout = join(item.root, 'checkout');
+  nameAuthority(item, join(spelledAgain(item, item.checkout), 'step-admission'));
+}
+
+/** A launcher checkout of the scenario under the authority, which is named by its second spelling. */
+function aboveCheckoutSpelledAgain(item: Recording): void {
+  launcherUnder(item, item.authority);
+  nameAuthority(item, spelledAgain(item, item.authority));
+}
+
 /** What a change does to the recording: to the decision, the authority or the host. */
 const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
   'a version 1 decision': (item) => {
@@ -248,6 +272,11 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
   'an authority that is the parent of the launcher checkout': (item) => launcherUnder(item, item.authority),
   'an authority that is the grandparent of the launcher checkout': (item) =>
     launcherUnder(item, join(item.authority, 'between')),
+  // The same directory under two strings: only its identity puts the authority in the checkout, or above it.
+  'an authority inside a launcher checkout of the scenario, named by its second spelling':
+    insideCheckoutSpelledAgain,
+  'an authority that is the parent of a launcher checkout of the scenario, named by its second spelling':
+    aboveCheckoutSpelledAgain,
   // Another process takes the first name the writer creates and puts a link to a directory of its own there: what the
   // writer creates next goes through the link, and only the real place of the created directory shows it.
   'a name of the authority replaced by a link while it is created': (item) => {
@@ -490,6 +519,30 @@ const AUTHORITY_CHANGES: Record<string, (item: Recording) => void> = {
     writeFileSync(join(item.root, 'parent'), '');
     Object.assign(item.host, { authority: () => join(item.root, 'parent', 'step-admission') });
   },
+  // What a session can write in its worktree: a private directory and a valid approval of this Plan in it, read
+  // through the second spelling of the worktree, or of the authority above it.
+  'an authority inside the worktree, named by its second spelling': (item) => {
+    const worktree = join(item.root, 'worktree');
+    mkdirSync(join(worktree, 'step-admission'), { recursive: true, mode: 0o700 });
+    fs.copyFileSync(approvalPath(item), join(worktree, 'step-admission', `approval.${item.asked}.json`));
+    item.worktree = worktree;
+    nameAuthority(item, join(spelledAgain(item, worktree), 'step-admission'));
+  },
+  'an authority that is the parent of the worktree, named by its second spelling': (item) => {
+    item.worktree = join(item.authority, 'worktree');
+    mkdirSync(item.worktree);
+    nameAuthority(item, spelledAgain(item, item.authority));
+  },
+  'an authority inside a launcher checkout of the scenario, named by its second spelling': (item) => {
+    const approval = readFileSync(approvalPath(item));
+    insideCheckoutSpelledAgain(item);
+    mkdirSync(join(item.checkout!, 'step-admission'), { mode: 0o700 });
+    writeFileSync(join(item.checkout!, 'step-admission', `approval.${item.asked}.json`), approval, {
+      mode: 0o600,
+    });
+  },
+  'an authority that is the parent of a launcher checkout of the scenario, named by its second spelling':
+    aboveCheckoutSpelledAgain,
   // The floor resolves no worktree against the working directory: a relative one has no place.
   'a relative worktree': (item) => {
     item.worktree = 'worktree';
@@ -550,5 +603,17 @@ Then(
     // checkout of the launcher, named directly or through a link, is not created either.
     assert.equal(existsSync('step-admission'), false);
     assert.equal(existsSync(NEVER_CREATED), false);
+  },
+);
+
+Given(
+  'a launcher checkout of the scenario beside the authority, whose nearest present ancestor holds both',
+  function () {
+    const item = recording(this);
+    // `<root>/checkout` beside `<root>/home/.config/architect-os/step-admission`, which does not exist yet: `<root>`, its
+    // nearest present ancestor, is an ancestor of the checkout, and a directory still to be created is the ancestor of
+    // nothing.
+    assert.equal(existsSync(join(item.root, 'home')), false);
+    launcherUnder(item, item.root);
   },
 );

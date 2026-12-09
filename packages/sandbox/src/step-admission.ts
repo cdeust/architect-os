@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { planApprovalReceiptSchema } from '@architect-os/contracts';
 import { tmpdir, userInfo } from 'node:os';
+import { apartByIdentity } from './place-identity.js';
 import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
 import { rubricDimension, rubricFile } from './review-rubric.js';
@@ -395,6 +396,15 @@ export function stepAdmissionAuthority(): string {
   return join(realpathSync.native(userInfo().homedir), '.config', 'architect-os', 'step-admission');
 }
 
+/** `place` à part de `worktree` par identité (`apartByIdentity`) ; un lieu que le système ne lit pas ne l'est pas. */
+function apartOrUnreadable(place: string, worktree: string): boolean {
+  try {
+    return apartByIdentity(place, [worktree]);
+  } catch {
+    return false;
+  }
+}
+
 /** Only the designated host authority may supply a receipt. The CLI cannot override its root. */
 export function readStepAdmission(
   path: string | undefined,
@@ -409,8 +419,9 @@ export function readStepAdmission(
     realpathSync.native(path) !== path
   )
     throw new Error('STEP_ADMISSION_REQUIRED');
-  const fromWorktree = relative(realpathSync.native(worktree), path);
-  if (!fromWorktree.startsWith('..' + sep)) throw new Error('STEP_ADMISSION_REQUIRED');
+  // Le répertoire d'autorité, ni dans le worktree ni l'un de ses ancêtres, jugé par identité (`apartByIdentity`, le juge
+  // du plancher de l'émetteur, journal §172, décision 5) : une chaîne ne dit pas où est un lieu.
+  if (!apartOrUnreadable(authorityRoot, worktree)) throw new Error('STEP_ADMISSION_REQUIRED');
   const uid = process.getuid?.();
   if (uid === undefined) throw new Error('STEP_ADMISSION_REQUIRED');
   const parent = statSync(dirname(path));
@@ -425,8 +436,7 @@ export function freezeStepLauncher(files: Readonly<Record<string, string>>, work
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-')));
   const dispose = () => rmSync(dir, { recursive: true, force: true });
   try {
-    if (!relative(realpathSync(worktree), dir).startsWith('..' + sep))
-      throw new Error('STEP_ADMISSION_REQUIRED');
+    if (!apartOrUnreadable(dir, worktree)) throw new Error('STEP_ADMISSION_REQUIRED');
     for (const [name, text] of Object.entries(files)) {
       const file = resolve(dir, name);
       if (!file.startsWith(dir + sep) || relative(dir, file) !== name)

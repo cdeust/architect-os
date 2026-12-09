@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir, userInfo } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
 import {
@@ -15,6 +15,7 @@ import {
   stepAdmissionAuthority,
   type StepAdmissionSubject,
 } from '../../src/step-admission.js';
+import { secondSpelling } from '../second-spelling.js';
 import { admittedFixture } from './admission-fixture.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -214,6 +215,7 @@ Then('the Step authority reader refuses {string}', function (condition: string) 
   withReceipt((file, directory, worktree) => {
     let path: string | undefined = file;
     let candidate = worktree;
+    let restore = () => {};
     switch (condition) {
       case 'missing path':
         path = undefined;
@@ -226,6 +228,17 @@ Then('the Step authority reader refuses {string}', function (condition: string) 
         break;
       case 'worktree authority':
         candidate = directory;
+        break;
+      // The same directories under another string: only their identity puts the authority in the worktree.
+      case 'worktree authority, named by its second spelling':
+        ({ spelling: candidate, restore } = secondSpelling(directory));
+        break;
+      case 'authority inside the worktree, named by its second spelling':
+        ({ spelling: candidate, restore } = secondSpelling(dirname(directory)));
+        break;
+      case 'worktree under the authority':
+        candidate = join(directory, 'worktree');
+        fs.mkdirSync(candidate, { mode: 0o700 });
         break;
       case 'shared directory':
         fs.chmodSync(directory, 0o750);
@@ -252,14 +265,18 @@ Then('the Step authority reader refuses {string}', function (condition: string) 
       default:
         assert.fail(condition);
     }
-    assert.throws(
-      () => readStepAdmission(path, candidate, directory),
-      condition === 'invalid UTF-8'
-        ? TypeError
-        : condition === 'invalid JSON'
-          ? SyntaxError
-          : { message: 'STEP_ADMISSION_REQUIRED' },
-    );
+    try {
+      assert.throws(
+        () => readStepAdmission(path, candidate, directory),
+        condition === 'invalid UTF-8'
+          ? TypeError
+          : condition === 'invalid JSON'
+            ? SyntaxError
+            : { message: 'STEP_ADMISSION_REQUIRED' },
+      );
+    } finally {
+      restore();
+    }
   });
 });
 
@@ -381,8 +398,15 @@ Then('the frozen launcher cleans its temporary directory after {string}', functi
           })
         : undefined;
     syncBuiltinESMExports();
+    const restores: (() => void)[] = [];
     try {
-      const parent = condition === 'copy inside worktree' ? fs.realpathSync(tmpdir()) : worktree;
+      const temporary = fs.realpathSync.native(tmpdir());
+      const spelled =
+        condition === 'copy inside worktree, named by its second spelling'
+          ? secondSpelling(temporary)
+          : undefined;
+      restores.push(spelled?.restore ?? (() => {}));
+      const parent = condition === 'copy inside worktree' ? temporary : (spelled?.spelling ?? worktree);
       const name = condition === 'noncanonical file name' ? 'prompts//build.md' : 'prompts/build.md';
       const files = { 'code.json': '{}', [name]: 'Build.' };
       assert.throws(
@@ -393,6 +417,7 @@ Then('the frozen launcher cleans its temporary directory after {string}', functi
       assert.equal(typeof dir, 'string');
       assert.equal(fs.existsSync(dir as string), false);
     } finally {
+      for (const restore of restores) restore();
       created.mock.restore();
       failed?.mock.restore();
       syncBuiltinESMExports();

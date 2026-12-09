@@ -63,18 +63,21 @@ Feature: The Step admission receipt binds the approved work and its launcher
     Then the Step authority reader refuses "<condition>"
 
     Examples:
-      | condition                   |
-      | missing path                |
-      | relative path               |
-      | different parent            |
-      | worktree authority          |
-      | shared directory            |
-      | shared receipt              |
-      | extra hard link             |
-      | directory receipt           |
-      | oversized receipt           |
-      | invalid UTF-8               |
-      | invalid JSON                |
+      | condition                                                   |
+      | missing path                                                |
+      | relative path                                               |
+      | different parent                                            |
+      | worktree authority                                          |
+      | worktree authority, named by its second spelling            |
+      | authority inside the worktree, named by its second spelling |
+      | worktree under the authority                                |
+      | shared directory                                            |
+      | shared receipt                                              |
+      | extra hard link                                             |
+      | directory receipt                                           |
+      | oversized receipt                                           |
+      | invalid UTF-8                                               |
+      | invalid JSON                                                |
 
   Scenario Outline: Enforce the exact one-mebibyte byte limit at its boundary
     Then an authority receipt of <size> bytes is "<decision>"
@@ -109,10 +112,11 @@ Feature: The Step admission receipt binds the approved work and its launcher
     Then the frozen launcher cleans its temporary directory after "<condition>"
 
     Examples:
-      | condition                   |
-      | copy inside worktree        |
-      | noncanonical file name      |
-      | storage failure             |
+      | condition                                          |
+      | copy inside worktree                               |
+      | copy inside worktree, named by its second spelling |
+      | noncanonical file name                             |
+      | storage failure                                    |
 
   Scenario: A build-only Step binds no scout or review launcher
     Then a build-only Step admission verifies using only the build launcher files

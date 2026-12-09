@@ -6,7 +6,8 @@
 #
 # PROOF_SCRATCH is an existing directory of the caller's, made for this run and disposed of by the caller (on a
 # workstation that keeps a ledger of what a session creates, the directory that ledger made for it): the report of
-# each command is written there, never in a shared temporary directory, and removed at the end.
+# each command and the detached worktree of the proof are made there, never in a shared temporary directory nor under
+# the worktrees of the main checkout, and removed at the end.
 #
 # <proof> is one of:
 #   red-e0d96bef  the defect, red on the code before the change: a detached worktree at e0d96bef, red-proof.patch applied
@@ -24,7 +25,15 @@
 #                 0401b099 held it). The scenarios of a case variant are red only where the file system of the
 #                 worktree folds case (APFS by default); on one that keeps case they are expected green, and the
 #                 script says which it found.
-#   mutation      Stryker on the production lines the anchor adds since e0d96bef in the nine files of the change
+#   red-a814f875  the identity of a place, red on the floor that compared the strings of real paths: the same, with
+#                 issuer-before-identity.patch (the sources as a814f875 held them); exactly the six scenarios of a
+#                 second spelling must fail. Every earlier floor fails them too: each list below is completed with them.
+#   firmlink      the same floor against the real firmlink of macOS, without a scenario's resolver: firmlink.ts at the
+#                 anchor (every attack refused, exit 0), then with issuer-before-identity.patch (every attack accepted,
+#                 exit 1). FIRMLINK_BASE must name an existing directory of the caller's on the data volume (on this
+#                 workstation, a disposable directory under /private/tmp of the session): two empty directories are
+#                 made in it for the two runs and removed at the end.
+#   mutation      Stryker on the production lines the anchor adds since e0d96bef in the ten files of the change
 #                 (stryker-changed-lines.mjs), in a detached worktree at the anchor, built first; it must report
 #                 0 survivor and 0 mutant without coverage.
 #
@@ -35,7 +44,7 @@
 # The ranges hold while no other change to those nine files lands between e0d96bef and the anchor (journal §172,
 # proof 6, says so).
 #
-# A detached worktree is made under <main checkout>/.claude/worktrees/ and removed at the end, whatever the outcome;
+# A detached worktree is made under PROOF_SCRATCH and removed at the end, whatever the outcome;
 # the script checks that git no longer lists it and that its directory is gone, and fails otherwise. Each command runs
 # through the `aos` of the tree it runs in (CLAUDE.md, Commands). Exit 0: the proof holds; 1: it does not, or what it
 # made could not be removed; 2: usage.
@@ -50,17 +59,19 @@ case $PROOF_SCRATCH in /*) ;; *) printf 'PROOF_SCRATCH must be absolute\n' >&2; 
 [ -d "$PROOF_SCRATCH" ] && [ -w "$PROOF_SCRATCH" ] || { printf 'PROOF_SCRATCH is not a writable directory\n' >&2; exit 2; }
 
 usage() {
-  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | mutation\n' "$0" >&2
+  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | firmlink | mutation\n' "$0" >&2
   exit 2
 }
 [ "$#" -eq 1 ] || usage
 
 worktree=
 report=
+bases=
 cleanup() {
   status=$?
   trap - EXIT INT TERM
   [ -z "$report" ] || rm -f "$report"
+  for base in $bases; do rm -rf "$base"; done
   if [ -n "$worktree" ]; then
     git -C "$main" worktree remove --force "$worktree" >/dev/null 2>&1 || true
     git -C "$main" worktree prune
@@ -73,9 +84,9 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# A detached worktree at $1, made fresh under the main checkout, its dependencies installed from the lockfile.
+# A detached worktree at $1, made fresh under PROOF_SCRATCH, its dependencies installed from the lockfile.
 detached() {
-  worktree=$main/.claude/worktrees/proof-172-$2-$$
+  worktree=$PROOF_SCRATCH/proof-172-$2-$$
   git -C "$main" worktree add --detach "$worktree" "$1" >/dev/null
   (cd "$worktree" && ./aos -- npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
 }
@@ -94,11 +105,20 @@ verdict() {
   exit 1
 }
 
+# The six scenarios of a second spelling (second-spelling.ts), red on every floor that compared strings.
+second_spelling='An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority inside a launcher checkout of the scenario, named by its second spelling
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority inside a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority inside the worktree, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree, named by its second spelling'
+
 # The issuer source a patch gives back ($1), at the anchor, played on the two features of the floor: the failed
-# scenarios must be exactly those standard input names, one per line, and every other one green. A line `case: <name>`
-# names a scenario expected red only where the file system of the worktree folds case.
+# scenarios must be exactly those standard input names, one per line, with the six of a second spelling, and every
+# other one green. A line `case: <name>` names a scenario expected red only where the file system of the worktree
+# folds case.
 floor_red() {
-  lines=$(cat)
+  lines=$(cat; printf '%s\n' "$second_spelling")
   detached "$anchor" "$2"
   probe=$worktree/.CaseProbe-$$
   : >"$probe"
@@ -225,11 +245,38 @@ Reading an approval is refused by name and creates nothing: an authority whose p
 Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
 EOF
     ;;
+  red-a814f875)
+    floor_red issuer-before-identity.patch red-a814f875 \
+      'the floor of a814f875 compares the strings of real paths, which a firmlink gives one directory two of' </dev/null
+    ;;
+  firmlink)
+    : "${FIRMLINK_BASE:?export a directory of your own on the data volume for the firmlink proof}"
+    case $FIRMLINK_BASE in /*) ;; *) printf 'FIRMLINK_BASE must be absolute\n' >&2; exit 2 ;; esac
+    detached "$anchor" firmlink
+    at_anchor=$FIRMLINK_BASE/firmlink-anchor-$$
+    before=$FIRMLINK_BASE/firmlink-before-$$
+    bases="$at_anchor $before"
+    mkdir "$at_anchor" "$before"
+    anchor_status=0
+    (cd "$worktree" && ./aos -- npx tsx docs/design/proofs/172/firmlink.ts "$at_anchor" </dev/null) >"$report" 2>&1 ||
+      anchor_status=$?
+    printf 'at the anchor (exit %s):\n' "$anchor_status"
+    cat "$report"
+    [ "$anchor_status" -ne 2 ] || exit 1
+    (cd "$worktree" && git apply "$here/issuer-before-identity.patch")
+    before_status=0
+    (cd "$worktree" && ./aos -- npx tsx docs/design/proofs/172/firmlink.ts "$before" </dev/null) >"$report" 2>&1 ||
+      before_status=$?
+    printf 'with issuer-before-identity.patch (exit %s):\n' "$before_status"
+    cat "$report"
+    verdict '0 1' "$anchor_status $before_status" 'the identity floor refuses the firmlink, the floor of a814f875 does not'
+    ;;
   mutation)
     detached "$anchor" mutation
     # Every line the anchor adds since e0d96bef in the nine production files of the change, as Stryker ranges.
     mutate=$(git -C "$worktree" diff -U0 --no-color --no-ext-diff e0d96bef "$anchor" -- \
       packages/contracts/src/plan.ts packages/sandbox/src/step-admission-issuer.ts packages/sandbox/src/step-admission.ts \
+      packages/sandbox/src/place-identity.ts \
       plugins/architect-os/lib/deliver.mjs \
       tools/plan/src/application/admit.ts tools/plan/src/application/summary.ts \
       tools/plan/src/infrastructure/admission.ts tools/plan/src/infrastructure/decision.ts tools/plan/src/main.ts | awk '

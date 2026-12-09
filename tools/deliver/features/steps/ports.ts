@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   AdmissionReceiptView,
@@ -9,6 +9,7 @@ import type {
   PullRequestResult,
   Stage,
 } from '../../src/domain/ports.js';
+import { secondSpelling } from '../../../../packages/sandbox/features/second-spelling.js';
 import { FileAdmissions } from '../../src/infrastructure/file-admissions.js';
 import { GitRepository } from '../../src/infrastructure/git-repository.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
@@ -820,6 +821,33 @@ Then('file admissions refuses {string}', function (scenario: string) {
       { mode: 0o600 },
     );
     assert.equal(admissions.receipt('step', digest), undefined);
+  } else if (scenario === 'an authority inside the worktree, named by its second spelling') {
+    // A receipt a session could write in its worktree, sealed and named as Deliver asks: only the identity of the
+    // worktree, under another string, refuses the authority that holds it (journal, §172, decision 5).
+    const inside = join(worktree, 'authority');
+    mkdirSync(inside, { mode: 0o700 });
+    const receipt = sampleReceipt('step');
+    const payload = sealedPayload(receipt);
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(inside, `step-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    // Refused under the plain spelling of the worktree, as under the second; moved to the authority beside the
+    // worktree, the same receipt is read: what is refused is the place, not the receipt.
+    assert.equal(new FileAdmissions(worktree, inside).receipt('step', digest), undefined);
+    const spelled = secondSpelling(worktree);
+    try {
+      assert.equal(
+        new FileAdmissions(worktree, join(spelled.spelling, 'authority')).receipt('step', digest),
+        undefined,
+      );
+    } finally {
+      spelled.restore();
+    }
+    renameSync(join(inside, `step-${digest}.json`), join(authority, `step-${digest}.json`));
+    assert.deepEqual(admissions.receipt('step', digest), receipt);
   } else {
     assert.fail(scenario);
   }

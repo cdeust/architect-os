@@ -33,12 +33,13 @@ import {
 } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { userInfo } from 'node:os';
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { PKG } from './code-tool.js';
 import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
+import { apartByIdentity, identityOf, realPlace, within } from './place-identity.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
@@ -262,49 +263,23 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
 const judgeable = (path: string) => isAbsolute(path) && normalize(path) === path && !path.endsWith(sep);
 
 /**
- * Le lieu réel d'un chemin `judgeable`, qu'il existe ou non : le chemin réel que le système rend
- * (`realpathSync.native`, qui suit les liens et rend la casse du disque, `step-tool.ts`, `sourceLocator`) de son plus
- * proche ancêtre présent (`lstat`, qui ne suit pas le dernier lien), et les noms qui manquent sous lui, dans l'ordre. Lève
- * si un ancêtre ne se lit pas (autre chose qu'un nom absent : un fichier au milieu, un dossier fermé) ou si un lien ne
- * mène nulle part. N'ouvre ni ne crée rien ; la racine existe toujours, la remontée s'y arrête.
- */
-function realPlace(path: string): { readonly present: string; readonly missing: readonly string[] } {
-  const missing: string[] = [];
-  let present = path;
-  for (;;) {
-    try {
-      lstatSync(present);
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    missing.unshift(basename(present));
-    present = dirname(present);
-  }
-  return { present: realpathSync.native(present), missing };
-}
-
-/**
- * Deux chemins réels absolus sont à part quand aucun ne contient l'autre (décision 5). Le chemin relatif de l'un à
- * l'autre est fait de `..` puis de noms : il commence par `..` et finit par un nom quand ils sont à part ; le même lieu
- * (``) ou un lieu dessous ne commencent pas par `..`, un ancêtre finit par `..`. Un nom qui commence par deux points
- * n'est pas `..`.
- */
-const apart = (one: string, other: string) => {
-  const segments = relative(one, other).split(sep);
-  return segments[0] === '..' && segments[segments.length - 1] !== '..';
-};
-
-/**
  * Le plancher du répertoire d'autorité, un seul pour ses écrivains et pour son lecteur (journal, §172, décision 5). Le
  * candidat de l'hôte doit être `judgeable` et être son propre lieu réel (`realPlace`) : un lien, une variante de casse,
- * un `.`, un `..` ou un `//` sont refusés avant tout regard sur le répertoire. Ce lieu doit être à part du checkout réel
- * du lanceur et du lieu réel du worktree que l'acte juge, quand il y en a un : ni dedans, ni l'un de leurs ancêtres.
- * Rien n'est créé avant ce jugement. `create` (les écrivains) crée ensuite les noms qui manquent, un par un, 0700, depuis
- * l'ancêtre résolu, sans en adopter un qui existerait déjà, puis résout de nouveau le lieu créé et le compare ; sans lui
- * (le lecteur, qui ne crée rien), un répertoire absent rend `undefined`. Le lieu doit enfin être un répertoire du
- * propriétaire effectif, privé. Tout autre écart : `ADMIT_AUTHORITY_UNSAFE`. Rend le lieu réel, seul chemin que les
- * écrivains et le lecteur passent ensuite au système, et l'identité effective à laquelle il a été comparé, lue une fois.
+ * un `.`, un `..` ou un `//` sont refusés avant tout regard sur le répertoire. Ce lieu doit être à part du checkout du
+ * lanceur et du worktree que l'acte juge, quand il y en a un, jugé par identité (`apartByIdentity`) : ni dedans, ni le
+ * même, ni l'un de leurs ancêtres, sous quelque orthographe que le système rende l'un ou l'autre (un lien de firmware de
+ * macOS en donne deux à un même répertoire). Rien n'est créé avant ce jugement. `create` (les écrivains) crée ensuite
+ * les noms qui manquent, un par un, 0700, depuis l'ancêtre résolu, sans en adopter un qui existerait déjà ; chaque nom
+ * créé doit être un répertoire, pas un lien, et garder jusqu'au bout l'identité lue juste après sa création ; le lieu
+ * créé est alors jugé de nouveau, entier, par le même juge. Sans `create` (le lecteur, qui ne crée rien), un répertoire
+ * absent rend `undefined`. Le lieu doit enfin être un répertoire du propriétaire effectif, privé. Tout autre écart :
+ * `ADMIT_AUTHORITY_UNSAFE`. Rend le lieu réel, seul chemin que les écrivains et le lecteur passent ensuite au système,
+ * et l'identité effective à laquelle il a été comparé, lue une fois.
+ *
+ * Limite acceptée : entre le jugement et le dernier `mkdir`, un ancêtre déjà jugé pourrait être remplacé. Seul
+ * l'utilisateur de l'hôte peut écrire ces ancêtres (une session srt n'écrit pas hors de son worktree et de ses dossiers
+ * temporaires, et ni l'un ni l'autre n'est un ancêtre de l'autorité) ; celui qui le ferait est celui que l'autorité
+ * sert. Le second jugement, après la création, ferme la fenêtre pour tout ce qui est créé.
  */
 function authorityFloor(
   host: AdmissionHost,
@@ -312,20 +287,17 @@ function authorityFloor(
   create: boolean,
 ): { readonly root: string; readonly uid: number | undefined } | undefined {
   let judged: ReturnType<typeof realPlace> | undefined;
+  let others: string[] = [];
   try {
     const candidate = host.authority();
-    if (judgeable(candidate)) {
+    if (judgeable(candidate) && (worktree === undefined || judgeable(worktree))) {
       const place = realPlace(candidate);
-      const real = join(place.present, ...place.missing);
-      if (
-        real === candidate &&
-        apart(real, launcherCheckout(host.launcherRoot)) &&
-        (worktree === undefined || (judgeable(worktree) && apart(real, placeOf(worktree))))
-      )
+      others = [launcherCheckout(host.launcherRoot), ...(worktree === undefined ? [] : [worktree])];
+      if (join(place.present, ...place.missing) === candidate && apartByIdentity(candidate, others))
         judged = place;
     }
   } catch {
-    // Pas de lieu réel (autorité illisible, checkout du lanceur introuvable, lien qui ne mène nulle part) : il n'est pas une autorité.
+    // Pas de lieu réel (autorité illisible, checkout ou worktree introuvable, lien qui ne mène nulle part) : il n'est pas une autorité.
   }
   if (judged === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
   const root = join(judged.present, ...judged.missing);
@@ -334,24 +306,26 @@ function authorityFloor(
   let found: Stats | undefined;
   try {
     let made = judged.present;
+    const created: [string, string][] = [];
     for (const name of judged.missing) {
       made = join(made, name);
       mkdirSync(made, { mode: 0o700 });
+      if (!lstatSync(made).isDirectory()) throw new Error('ADMIT_AUTHORITY_UNSAFE');
+      created.push([made, identityOf(made)]);
     }
-    if (realpathSync.native(root) === root) found = lstatSync(root);
+    if (
+      created.every(([path, identity]) => identityOf(path) === identity) &&
+      realpathSync.native(root) === root &&
+      apartByIdentity(root, others)
+    )
+      found = lstatSync(root);
   } catch {
-    // Un nom qui ne peut pas être créé, ou qu'un autre a pris entre-temps : il n'est pas une autorité.
+    // Un nom qui ne peut pas être créé, ou qu'un autre a pris ou remplacé entre-temps : il n'est pas une autorité.
   }
   // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
   if (found?.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0) return { root, uid };
   return refuse('ADMIT_AUTHORITY_UNSAFE');
 }
-
-/** Le lieu réel d'un chemin `judgeable` qui peut ne pas exister (`realPlace`), en un chemin. */
-const placeOf = (path: string) => {
-  const { present, missing } = realPlace(path);
-  return join(present, ...missing);
-};
 
 /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */
 const privateAuthority = (host: AdmissionHost, worktree?: string): string =>
@@ -570,6 +544,19 @@ function seal(value: unknown): StepAdmissionAuthority {
 }
 
 /**
+ * `place` est dans le worktree `root`, jugé par identité (`within`) ; un lieu que le système ne lit pas y est tenu :
+ * l'appelant refuse. Une chaîne ne dit pas où est un lieu (un lien de firmware de macOS donne deux chemins réels au même
+ * répertoire, journal §172, décision 5).
+ */
+function insideOrUnreadable(place: string, root: string): boolean {
+  try {
+    return within(place, root);
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Valide la description de cible de livraison : chemin absolu, fichier ordinaire hors du worktree, UTF-8 et JSON
  * valides, accepté par le schéma (seul le fichier commité du lanceur peut déclarer une porte), et chaque contrôle
  * d'étape exigé par la cible existe dans le fichier de l'étape.
@@ -587,7 +574,7 @@ function verifiedTarget(
   } catch {
     return refuse('ADMIT_TARGET_INVALID');
   }
-  if (!relative(worktreeRoot, realTarget).startsWith('..' + sep)) {
+  if (insideOrUnreadable(realTarget, worktreeRoot)) {
     return refuse('ADMIT_TARGET_INSIDE_WORKTREE');
   }
   let read: { bytes: Buffer; raw: unknown } | undefined;
@@ -654,8 +641,7 @@ function verifiedStep(
   if (!sameFileDigests(plan.manifest.files_sha256, digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
   const { root, tree } = cleanWorktree(request.worktree, host);
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
-  if (!relative(root, realpathSync.native(host.launcherRoot)).startsWith('..' + sep))
-    refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
+  if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);
   let launcher: Record<string, string> | undefined;
   try {
@@ -887,16 +873,12 @@ export function issueNextStepAdmission(
   if (nextName === previousName) refuse('ADMIT_FOLDER_INVALID');
 
   const { root, tree } = cleanWorktree(request.worktree, host);
-  if (!relative(root, realpathSync.native(host.launcherRoot)).startsWith('..' + sep)) {
-    refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
-  }
+  if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
 
   const previous = readPreviousReceipt(request.previousReceipt, root, host);
   // Le reçu précédent a pu être scellé avant le §172 : son approbation n'est reconduite que si l'autorité la tient.
   requireRecordedApproval(previous.payload.approval, host, root);
-  if (!relative(root, previous.payload.target.path).startsWith('..' + sep)) {
-    refuse('ADMIT_TARGET_INSIDE_WORKTREE');
-  }
+  if (insideOrUnreadable(previous.payload.target.path, root)) refuse('ADMIT_TARGET_INSIDE_WORKTREE');
 
   if (request.published !== join(root, 'steps', previousName)) refuse('ADMIT_NEXT_RECORD_INVALID');
   const { text: recordText, record } = readPublishedRecord(request.published);
