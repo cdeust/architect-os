@@ -98,7 +98,6 @@ import { parseTool } from './tool.js';
 import {
   freezeStepLauncher,
   readStepAdmission,
-  stepAdmissionAuthority,
   requireStepAdmission,
   type StepAdmissionSubject,
 } from './step-admission.js';
@@ -1489,12 +1488,8 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher,
     admit: (subject) => {
-      const receipt = readStepAdmission(
-        proc.env.ARCHITECT_OS_STEP_EVIDENCE,
-        root(),
-        stepAdmissionAuthority(),
-        resolve(PKG, '..', '..'),
-      );
+      // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
+      const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());
       const digest = requireStepAdmission(receipt, subject);
       snapshot = freezeStepLauncher(subject.launcher, root());
       return digest;

@@ -279,7 +279,7 @@ function authorityFloor(
       {
         authority: host.authority,
         launcherCheckout: () => launcherCheckout(host.launcherRoot),
-        ...(worktree === undefined ? {} : { worktree }),
+        worktree,
         uid: host.uid,
       },
       create,

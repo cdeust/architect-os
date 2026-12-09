@@ -14,6 +14,7 @@ import { apartByIdentity, identityOf, realPlace } from './place-identity.js';
  */
 export class AuthorityUnsafe extends Error {
   constructor(readonly left: readonly string[] = []) {
+    // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, chaque appelant le rend sous son propre code
     super('AUTHORITY_UNSAFE');
   }
 }
@@ -34,8 +35,8 @@ export interface AuthorityPlace {
   readonly authority: () => string;
   /** Le checkout du lanceur, présent : l'autorité n'est ni dedans, ni lui, ni l'un de ses ancêtres. */
   readonly launcherCheckout: () => string;
-  /** Le worktree que l'acte juge, quand il y en a un : même règle que pour le checkout du lanceur. */
-  readonly worktree?: string;
+  /** Le worktree que l'acte juge, quand il y en a un (`undefined` sinon) : même règle que pour le checkout du lanceur. */
+  readonly worktree: string | undefined;
   /** L'identité effective de l'hôte, lue une fois ; sans elle aucun propriétaire ne se compare, et tout est refusé. */
   readonly uid: () => number | undefined;
 }
@@ -78,7 +79,8 @@ function removeCreated(created: readonly Created[]): string[] {
   const left: string[] = [];
   for (const { path, identity } of [...created].reverse()) {
     try {
-      if (identity !== undefined && identityOf(path) === identity) {
+      // Un nom sans identité lue n'est égal à aucune : il n'est pas retiré.
+      if (identityOf(path) === identity) {
         rmdirSync(path);
         continue;
       }

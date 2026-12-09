@@ -1,6 +1,7 @@
 // The one floor of the host authority directory (journal, §172, decisions 9, 10 and 13), seen from its reader of a receipt
 // and from the home it is named under, on the real file system of the scenario. Its writers and the reader of an
-// approval are played by `plan-approval-authority.ts`, on the same floor.
+// approval are played by `plan-approval-authority.ts`, on the same floor. The reader is imported whole: the proofs of
+// §172 load this file beside earlier sources of the reader, which do not export its launcher checkout.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs, { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { join } from 'node:path';
 import { mock } from 'node:test';
 import type { PlanApprovalDecision } from '@architect-os/contracts';
 import { accountHome, hostAuthority } from '../../src/account-home.js';
-import { readStepAdmission } from '../../src/step-admission.js';
+import * as admission from '../../src/step-admission.js';
 import {
   productionAdmissionHost,
   readPlanApproval,
@@ -56,7 +57,7 @@ Then(
       if (place !== 'that does not exist' && authority !== root) directory(authority, 0o700);
       const file = join(authority, 'receipt.json');
       if (place !== 'that does not exist') writeFileSync(file, JSON.stringify(RECEIPT), { mode: 0o600 });
-      const read = () => readStepAdmission(file, worktree, authority, launcher);
+      const read = () => admission.readStepAdmission(file, worktree, authority, launcher);
       if (answer === 'the receipt') assert.deepEqual(read(), RECEIPT);
       else assert.throws(read, { message: answer });
     } finally {
@@ -64,6 +65,12 @@ Then(
     }
   },
 );
+
+Then('the launcher checkout of the reader of a Step receipt is the checkout of this package', function () {
+  // `PKG` is `packages/sandbox` of the checkout the scenarios run from: Step, Deliver and the replay of a specimen
+  // read this package from the checkout that launches them.
+  assert.equal(admission.LAUNCHER_CHECKOUT, join(PKG, '..', '..'));
+});
 
 Then(
   'the home of an account written in another case than the disk is the place the system resolves, and an approval is recorded and read under it',

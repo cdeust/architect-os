@@ -50,6 +50,8 @@ interface Recording {
   left?: readonly string[];
   /** Where a change put the created authority it took away, outside the root of the scenario. */
   taken?: string;
+  /** How many names the writer asked the file system to create, when a change counts them. */
+  created?: () => number;
   /** Whether the writer created a name through the link a change put in place of one it created. */
   throughLink?: boolean;
   /** What the root of the scenario held right before the recording or the reading. */
@@ -354,6 +356,27 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     reportedAs(item, belowShared(item, 0o700), (found) => Object.assign(found, { uid: otherAccount() })),
   'an authority below a directory of root': (item) =>
     reportedAs(item, belowShared(item, 0o755), (found) => Object.assign(found, { uid: 0 })),
+  // No owner can be compared, and every directory the floor looks at is reported as root's: a floor that compared
+  // owners without an identity would find each of them held, and create the names before it refused.
+  'a host with no user identity, below directories reported as those of root': (item) => {
+    Object.assign(item.host, { uid: () => undefined });
+    const original = fs.lstatSync;
+    const reported = mock.method(fs, 'lstatSync', (asked: fs.PathLike, options?: fs.StatOptions) => {
+      const found = original(asked, options);
+      if (found !== undefined && options?.bigint !== true) Object.assign(found, { uid: 0 });
+      return found;
+    });
+    const made = mock.method(fs, 'mkdirSync');
+    syncBuiltinESMExports();
+    item.created = () => made.mock.callCount();
+    item.restore.push(() => {
+      const count = made.mock.callCount();
+      item.created = () => count;
+      reported.mock.restore();
+      made.mock.restore();
+      syncBuiltinESMExports();
+    });
+  },
   // Every name is created under ancestors the account holds; one of them is then opened to the others, before the
   // floor judges the created place again.
   'a created parent of the authority opened to the others before the refusal': (item) =>
@@ -797,9 +820,8 @@ When('the host reads the approval of the Plan', function () {
   }
 });
 
-Then('the approval read is the one recorded', function () {
-  const item = recording(this);
-  assert.deepEqual({ refusal: item.refusal, read: item.read }, { refusal: undefined, read: item.decision });
+Then('the writer never asked the file system to create a name', function () {
+  assert.equal(recording(this).created!(), 0);
 });
 
 Then(

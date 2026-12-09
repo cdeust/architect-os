@@ -19,6 +19,13 @@ Feature: One floor judges the host authority directory, for every writer and eve
       | an authority below a directory the group can write  |
       | an authority below a directory of another account   |
 
+  Scenario: Without a user identity no owner is compared, and no name is created, whoever owns the directories above
+    Given a host authority directory for the approval of a Plan
+    And the recording of the approval is changed by "a host with no user identity, below directories reported as those of root"
+    When the host records the approval of the Plan
+    Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE" and nothing is created anywhere
+    And the writer never asked the file system to create a name
+
   Scenario Outline: An authority to create below a directory the account holds is recorded: <ancestor>
     Given a host authority directory for the approval of a Plan
     And the recording of the approval is changed by "<ancestor>"
@@ -71,6 +78,9 @@ Feature: One floor judges the host authority directory, for every writer and eve
       | below a directory the others can write        | STEP_ADMISSION_REQUIRED |
       | below a directory the group can write         | STEP_ADMISSION_REQUIRED |
       | that does not exist                           | STEP_ADMISSION_REQUIRED |
+
+  Scenario: The reader of a receipt takes as its launcher the checkout this package is read from
+    Then the launcher checkout of the reader of a Step receipt is the checkout of this package
 
   Scenario: The home of the account is the place the system resolves, the one the floor of the authority judges by
     Then the home of an account written in another case than the disk is the place the system resolves, and an approval is recorded and read under it
