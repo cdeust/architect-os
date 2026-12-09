@@ -1,8 +1,8 @@
-Feature: the image of the profiles is produced from the profile files, the hand-drawn picture has a tripwire
+Feature: the image of the profiles is produced from the profile files, the image of the architecture has a tripwire
   A diagram of the isolation is read as a statement of security: one that says less than a profile opens is a false
   statement. Two files, and each says exactly what it guarantees: the generated image lists, for each profile, the
   paths it opens and closes for writing, its network list and its token variables, then counts the paths denied for
-  reading, and the gate holds it equal to the files; the hand-drawn picture shows who starts what and what holds the
+  reading, and the gate holds it equal to the files; the image of the architecture shows who starts what and what holds the
   credential, and the reviewer of each change reads it.
 
   docs/diagrams/isolation-profiles.svg is produced whole: one function (features/support/isolation-rows.ts) writes, from
@@ -39,15 +39,17 @@ Feature: the image of the profiles is produced from the profile files, the hand-
   one file, no new directory and no other entry changed, and that the second run changes nothing: a new empty directory
   would be seen, and so would a file rewritten with the same bytes, by its times.
 
-  docs/diagrams/architecture.svg is drawn by hand: it is the one image of the architecture, and its part on the
-  sandboxes shows who starts what, and what holds the credential. Its box of Claude Code names two profiles and gives
-  them a session token and their own folders, and an arrow says what they reach; the lists of each profile are in the
-  other image, which the first scenarios hold equal to the files. No
-  scenario backs the statements of the hand-drawn picture: they are read by the reviewer of each change, like the README
-  (CLAUDE.md, « What the review must refuse », refuses a change that leaves a diagram as it was). The tripwire of the
-  last rule refuses exactly two forms: a template string (a dollar and a brace) and a host of a network list of a
-  profile, compared without regard to case. It is not a guarantee: a path or a host written in another form, or prose
-  that contradicts the profiles without naming one, passes it.
+  docs/diagrams/architecture.svg is the one image of the architecture: since journal §204 it is generated too, from
+  the files of docs/diagrams/architecture/ (features/arch/architecture-diagram.feature holds it equal to them), but the
+  sentences of its bricks are written by hand, and its band on isolation says who holds the credential; the lists of
+  each profile are in the other image, which the first scenarios hold equal to the files. No scenario backs what those
+  sentences state: they are read by the reviewer of each change, like the README (CLAUDE.md, « What the review must
+  refuse », refuses a change that leaves a diagram as it was). The tripwire of the last rule refuses exactly two forms
+  in the image: a template string (a dollar and a brace) and a host of a network list of a profile, compared without
+  regard to case. It is not a guarantee: a path or a host written in another form, or prose that contradicts the
+  profiles without naming one, passes it. The static reading of the image (its elements, attributes, colours and
+  references) and its typography stay with features/scripts/architecture-loop.py and architecture_typography.py,
+  played below on the image and on the two overviews of the README.
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
@@ -200,29 +202,14 @@ Feature: the image of the profiles is produced from the profile files, the hand-
       Given the text of the committed file "README.md"
       Then the README embeds the two overviews and a clickable full architecture
 
-  Scenario: The README loop groups each capability with its phase and follows the numbered path
-    Then each orchestration phase owns its cards and connects to the next phase
-
-  Scenario: The loop keeps ready bricks in green cards on the left and next bricks in dashed blue cards on the right
-    Then the architecture diagram validator refuses each broken loop copy
-      | mutation                                             | reason                                                  |
-      | a ready card placed in the right column              | ready card must be in left column                       |
-      | a next card placed in the left column                | next card must be in right column                       |
-      | a ready card without a green border                  | ready card must have green border                       |
-      | a ready card without an outer card frame             | outer card rect does not enclose                        |
-      | a Define card without write and receipt verification | Brief must show the implemented Spec write verification |
-      | two ready cards overlapping in the same column       | overlapping ready cards                                 |
-      | the isolation section placed over delivery           | runtime isolation overlaps delivery                     |
-      | the isolation section placed over verification       | runtime isolation overlaps verification                 |
-
   Scenario: The linked reference puts the SBX builder with its proof and keeps only the open trial on the roadmap
     Given the text of the committed file "README.md"
     Then the linked technical reference puts the SBX builder with its proof and keeps only its open trial on the roadmap
 
-  Scenario: Text in the hand-drawn diagram uses its declared family and one size per role
-    At the README width of 920 px the 1400-unit drawing uses Arial throughout.
+  Scenario: Text in the image of the architecture uses its declared family and one size per role
+    At the README width of 920 px the 1400-unit image uses Arial throughout.
     Diagram and section titles use 32 and 25 units, brick names 20, and body lines,
-    badges and legends 17 (11.17 px at that width, the floor the loop already holds).
+    badges and legends 17 (11.17 px at that width, the floor of the README).
     Then the architecture diagram validator rejects each inserted fragment
       | <g font-family="serif"/>                                                         |
       | <text data-type-role="brick-text" font-size="10.5">Body</text>                   |
@@ -262,7 +249,7 @@ Feature: the image of the profiles is produced from the profile files, the hand-
   Scenario: renaming the workflow does not remove its Spec obligation
     Then the architecture diagram validator refuses a renamed workflow without Spec write verification
 
-  Scenario: the hand-drawn diagram accepts only static illustrations
+  Scenario: the image of the architecture accepts only static illustrations
     Then the architecture diagram validator rejects each inserted fragment
       | <image/>                                 |
       | <g style="display:none"/>                |
@@ -273,30 +260,29 @@ Feature: the image of the profiles is produced from the profile files, the hand-
       | <g data-components="url(#a)"/>           |
       | <g data-components="data "/>             |
 
-  Scenario: the README cannot duplicate its gateway or runtime drawing
+  Scenario: the image of the architecture holds each id once
     Then the architecture diagram validator rejects each inserted fragment
-      | <g id="gateway-call"/>      |
-      | <g id="runtime-isolation"/> |
-      | <g id="runtime-srt"/>       |
-      | <g id="runtime-sbx"/>       |
+      | <g id="brick-gate"/>         |
+      | <g id="play-hooks"/>         |
+      | <g id="brick-srt-per-role"/> |
 
-  Rule: the tripwire on the hand-drawn picture stops the plain forms only
+  Rule: the tripwire on the image of the architecture stops the plain forms only
 
-    Scenario: the committed hand-drawn picture passes its tripwire
+    Scenario: the committed image of the architecture passes its tripwire
       Given the five committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
-      Then the hand-drawn picture passes its tripwire
+      Then the image of the architecture passes its tripwire
 
-    Scenario: the hand-drawn picture with a template string is stopped
+    Scenario: the image of the architecture with a template string is stopped
       Given the five committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
-      When the text "the credential stays on the host" is replaced by "the credential stays on the host, not in ${home}/.npm"
-      Then the hand-drawn picture is stopped by its tripwire for exactly
+      When the text "The auth proxy alone holds the Claude credential" is replaced by "The auth proxy in ${home}/.npm alone holds the Claude credential"
+      Then the image of the architecture is stopped by its tripwire for exactly
         | a template string: ${home}/.npm |
 
-    Scenario: the hand-drawn picture with a host of a profile in upper case is stopped
+    Scenario: the image of the architecture with a host of a profile in upper case is stopped
       Given the five committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
-      When the text "The authentication proxy on the host" is replaced by "The authentication proxy on REGISTRY.NPMJS.ORG"
-      Then the hand-drawn picture is stopped by its tripwire for exactly
+      When the text "The auth proxy alone holds" is replaced by "The auth proxy on REGISTRY.NPMJS.ORG holds"
+      Then the image of the architecture is stopped by its tripwire for exactly
         | a host of a network list: registry.npmjs.org |

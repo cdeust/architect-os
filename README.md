@@ -71,7 +71,9 @@ The gateway and the Step loop are separate paths. The gateway authenticates MCP 
 
 ## Full architecture
 
-[![Full Architect OS architecture: Define, Plan, Step, Gate and Delivery, runtime isolation, the native gateway, the evidence desk, and Anthropic Watch.](docs/diagrams/architecture.svg)](docs/diagrams/architecture.svg)
+How architect-os realises Anthropic's AI-native SDLC playbook: the playbook's own map of its plays (figure 3), the artifact each stage commits for the next, then each play with what is on `main` (`ready`), decided (`next`), lacking (`gap`, with the correction that closes it) or not applicable, and where architect-os holds more than the playbook. The image is generated from one file per brick (`docs/diagrams/architecture/`, `./aos -- npm run diagram:architecture`), so a pull request changes its own brick and never another's.
+
+[![Architect OS against Anthropic's AI-native SDLC playbook: figure 3 of the playbook, the artifact rail, one card per play with ready, next, gap and n/a bricks, isolation and host, the MCP platform, and where architect-os holds more than the playbook.](docs/diagrams/architecture.svg)](docs/diagrams/architecture.svg)
 
 [Open the full-size diagram](docs/diagrams/architecture.svg) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
 

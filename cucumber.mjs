@@ -48,6 +48,8 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/arch/guard: dependency-cruiser in a child process on zz-fixture-* files it writes into the tree; no
 //   production line in process. Workers that collide on those files made it fail: the configuration runs one worker
 //   (stryker.config.mjs), and the collision is what happened when it ran several and would happen again if raised.
+// - features/arch/architecture-diagram: reads the files of docs/diagrams/architecture/, the roadmap and one image, and
+//   calls functions of features/support, which is not production code; no production line in process.
 // - features/arch/closed-git-environment-text: reads the text of three production files that Stryker instruments, so on
 //   the copy it would judge another text; no production line in process.
 // - features/arch/no-container-command: reads the text of the files git tracks or would track, outside Markdown, any

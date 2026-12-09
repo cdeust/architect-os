@@ -389,8 +389,8 @@ function readFrame(value: unknown, reasons: string[]): Frame {
 /** A component is a top-level directory of the shape COMPONENT of .dependency-cruiser.cjs names, or one of packages/*. */
 const COMPONENT = /^(gateway|data|(services|modules|tools|packages)\/[a-z][a-z0-9-]*)$/;
 /** Words whose count changes with every pull request: the image states none (docs/readme-facts.json holds them). */
-const MOVING_COUNT = /\b\d[\d,.]*\s+(scenarios?|mutants?|tests?|commits?|files?|lines?|sections?)\b/i;
-const COMMIT_HASH = /\b[0-9a-f]{7,40}\b/;
+export const MOVING_COUNT = /\b\d[\d,.]*\s+(scenarios?|mutants?|tests?|commits?|files?|lines?|sections?)\b/i;
+export const COMMIT_HASH = /\b[0-9a-f]{7,40}\b/;
 const PAGE = /\bp\. \d+/;
 
 function readBrick(
@@ -450,9 +450,9 @@ function readBrick(
   };
   for (const [status, key] of Object.entries(wanted) as [Status, keyof Brick][]) {
     const present = key === 'reason' ? brick.reason !== '' : (brick[key] as string[]).length > 0;
-    if (status === brick.status && !present) r.fail(`a ${status} brick gives no ${key}`);
+    if (status === brick.status && !present) r.fail(`a brick marked ${status} gives no ${key}`);
     if (status !== brick.status && present)
-      r.fail(`a ${brick.status} brick gives ${key}, which belongs to ${status}`);
+      r.fail(`a brick marked ${brick.status} gives ${key}, which belongs to ${status}`);
   }
   for (const path of brick.evidence)
     if (!path.endsWith('.feature') || sources.kindOf(path) !== 'file')
@@ -605,8 +605,7 @@ function slotText(title: string, body: string): { title: string[]; body: string[
   if (!titleLines || titleLines.length > 2) return 'the title does not fit its two lines';
   const bodyLines = wrap(body, SLOT_ROOM, SIZE['brick-text']);
   const room = titleLines.length === 1 ? 4 : 3;
-  if (!bodyLines || bodyLines.length > room)
-    return `the text does not fit its ${room} lines (${bodyLines ? bodyLines.length : 'a word wider than'} ${bodyLines ? 'lines' : 'the line'})`;
+  if (!bodyLines || bodyLines.length > room) return `the text does not fit its ${room} lines`;
   return { title: titleLines, body: bodyLines };
 }
 
@@ -887,8 +886,8 @@ function brickBlock(brick: Brick, frame: Frame, layout: Layout, reasons: string[
     const origin = slotOrigin(layout, brick.anchor, brick.slot);
     out.push(...slotLines(origin.x, origin.y, look, badges, owner, lines));
   }
-  if (brick.beyond) {
-    const ledger = frame.anchors.find((a) => a.kind === 'ledger')!;
+  const ledger = frame.anchors.find((a) => a.kind === 'ledger');
+  if (brick.beyond && ledger) {
     const said = slotText(
       brick.title,
       `Playbook, ${brick.beyond.playbook}. architect-os: ${brick.beyond.ours}.`,
@@ -941,8 +940,8 @@ export function architectureImage(sources: Sources): string {
         `bricks/${brick.id}.json: slot ${brick.slot} of ${brick.anchor} is taken by bricks/${other}.json`,
       );
     else taken.set(key, brick.id);
-    if (brick.beyond) {
-      const ledger = frame.anchors.find((a) => a.kind === 'ledger')!;
+    const ledger = frame.anchors.find((a) => a.kind === 'ledger');
+    if (brick.beyond && ledger) {
       if (brick.beyond.slot >= ledger.rows * COLUMNS)
         reasons.push(
           `bricks/${brick.id}.json: beyond.slot ${brick.beyond.slot} is past the capacity of ${ledger.id} (${ledger.rows * COLUMNS} slots)`,
