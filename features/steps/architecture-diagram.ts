@@ -361,8 +361,8 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a next brick naming a row the roadmap does not hold': (c) =>
     void (brick(c, 'disposable-worktrees')['roadmap'] = ['Worktrees thrown away']),
   'a next row of the roadmap that no brick draws': (c) => void c.bricks.delete('disposable-worktrees.json'),
-  'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('gate-signed.json'),
-  'a gap brick whose id is no gap row': (c) => void (brick(c, 'gate-signed')['gap'] = ['C-99']),
+  'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('delivery-identity.json'),
+  'a gap brick whose id is no gap row': (c) => void (brick(c, 'delivery-identity')['gap'] = ['C-99']),
   'an n/a brick without its reason': (c) => void delete brick(c, 'deploy-rollback')['reason'],
   'a brick without its practice': (c) => void delete brick(c, 'gate')['practice'],
   'a practice outside the closed list': (c) =>

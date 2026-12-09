@@ -19,7 +19,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { mock } from 'node:test';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import {
   processDependencies,
@@ -55,6 +55,7 @@ import {
 } from '../../src/step-tool.js';
 import type { DataTable } from '@cucumber/cucumber';
 import { baseFromRows, written } from './error-base.js';
+import { runEntry } from '../fresh-entry.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 interface Call {
@@ -1379,26 +1380,10 @@ Then('native launch reads the frozen launcher even after the original changes', 
 });
 
 Then('the standalone code entry writes only its required Step diagnostic', async function () {
-  const before = process.exitCode;
-  let err = '';
-  const write = mock.method(process.stderr, 'write', (chunk: string) => {
-    err += chunk;
-    return true;
+  assert.deepEqual(await runEntry(new URL('../../src/code.ts', import.meta.url)), {
+    code: 2,
+    err: 'architect-os code: STEP_ADMISSION_REQUIRED. Start the approved Step instead.\n',
   });
-  try {
-    // Twice, each time a fresh instance of the entry: a cached import runs nothing, and a runner that plays this
-    // scenario twice in one process (Stryker) would read that silence as a failure caused by the mutant.
-    for (let run = 0; run < 2; run += 1) {
-      err = '';
-      process.exitCode = undefined;
-      await import(`../../src/code.js?run=${randomUUID()}`);
-      assert.equal(process.exitCode, 2);
-      assert.equal(err, 'architect-os code: STEP_ADMISSION_REQUIRED. Start the approved Step instead.\n');
-    }
-  } finally {
-    write.mock.restore();
-    process.exitCode = before;
-  }
 });
 
 Then('an isolated Step host binds its fixture receipt and releases the snapshot', async function () {

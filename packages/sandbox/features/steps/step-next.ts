@@ -17,9 +17,9 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import { mock } from 'node:test';
 import { tmpdir, userInfo } from 'node:os';
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { runEntry } from '../fresh-entry.js';
 import { publishStepIntake } from '../../src/step-intake.js';
 import { runStepNext, stepNextDependencies } from '../../src/step-next-tool.js';
 import { sha256 } from '../../src/step-record.js';
@@ -291,34 +291,12 @@ Then('the intake publisher refused with {string}', function (code: string) {
   assert.equal(existsSync(stored<string>(this, 'intake folder')), false);
 });
 
-Then(
-  'the entry of step:next, given the arguments of this process, refuses with its usage',
-  async function () {
-    const before = process.exitCode;
-    let err = '';
-    const write = mock.method(process.stderr, 'write', (chunk: string) => {
-      err += chunk;
-      return true;
-    });
-    try {
-      // Twice, each time a fresh instance of the entry: a cached import runs nothing, and a runner that plays this
-      // scenario twice in one process (Stryker) would read that silence as a failure caused by the mutant.
-      for (let run = 0; run < 2; run += 1) {
-        err = '';
-        process.exitCode = undefined;
-        await import(`../../src/step-next.js?run=${randomUUID()}`);
-        assert.equal(process.exitCode, 2);
-        assert.equal(
-          err,
-          'architect-os step:next: usage: step:next <steps/<name> folder> <state/steps/<run>/<name> folder> <next folder>\n',
-        );
-      }
-    } finally {
-      write.mock.restore();
-      process.exitCode = before;
-    }
-  },
-);
+Then('the entry of step:next, run without arguments, refuses with its usage', async function () {
+  assert.deepEqual(await runEntry(new URL('../../src/step-next.ts', import.meta.url), []), {
+    code: 2,
+    err: 'architect-os step:next: usage: step:next <steps/<name> folder> <state/steps/<run>/<name> folder> <next folder>\n',
+  });
+});
 
 When(
   'the kept output of the check {string} names a file under the admitted root and one under the home folder',

@@ -27,8 +27,10 @@ const base = 'Base of the count (artifact of the last green main run)';
 const fetch = 'Fetch reports from the effective producer jobs';
 const mutation = 'Fetch the mutation report';
 const token = '${{ github.token }}';
-// The two entries of the gate (pull requests, pushes) carry the same jobs; the lane workflow is called by both.
-const ENTRIES = ['gate.yml', 'gate-push.yml'];
+// The jobs of the gate are in gate-run.yml, which both entries (pull requests, pushes) call; it calls the lane workflow.
+const ENTRIES = ['gate-run.yml'];
+/** What GitHub writes before the name of a job of gate-run.yml: the name of the job that calls it, in each entry. */
+export const CALLER = 'gate / ';
 function downloads(file: string, doc: Gate) {
   assert.ok(!doc.env?.['GH_TOKEN']);
   const expected: Record<string, string[]> = ENTRIES.includes(file)
@@ -168,18 +170,18 @@ export function providerFixture(dir: string) {
   writeFileSync(join(bin, 'sleep'), '#!/bin/sh\necho "$*" >> "$PAUSES"\n', { mode: 0o700 });
   const names = [
     ...Array.from({ length: 2 }, (_, i) => [
-      'gate-linux-cucumber-' + (i + 1),
+      CALLER + 'gate-linux-cucumber-' + (i + 1),
       'gate-cucumber-linux-2-' + (i + 1),
     ]),
     ...Array.from({ length: 16 }, (_, i) =>
       ['mutation', 'replay'].map((kind) => [
-        'gate-linux-lane-' + (i + 1) + ' / ' + kind,
+        CALLER + 'gate-linux-lane-' + (i + 1) + ' / ' + kind,
         'gate-' + kind + '-linux-2-' + (i + 1),
       ]),
     ).flat(),
   ];
   // A failed-jobs rerun retains the successful third mutation producer from attempt one.
-  const prior = 'gate-linux-lane-3 / mutation';
+  const prior = CALLER + 'gate-linux-lane-3 / mutation';
   const jobs = names.map(([name], i) => ({
     name,
     id: 100 + i,
@@ -246,7 +248,7 @@ Then(
     try {
       const env = providerFixture(dir);
       const job = kind === 'lane' ? 'replay' : kind === 'macos base' ? 'gate-macos' : 'gate-linux';
-      const file = kind === 'lane' ? 'gate-lane.yml' : 'gate.yml';
+      const file = kind === 'lane' ? 'gate-lane.yml' : 'gate-run.yml';
       const name = kind.endsWith(' base') ? base : kind === 'lane' ? mutation : fetch;
       const step = actual(file).jobs[job]?.steps?.find((s) => s.name === name);
       assert.equal(step?.env?.['GH_TOKEN'], token);
@@ -473,7 +475,7 @@ Then('the Gate resolves the producer history for {string}', function (history: s
     const rows = JSON.parse(readFileSync(provider.JOBS, 'utf8'));
     const original = rows.find(
       (j: { name: string; run_attempt: number }) =>
-        j.name === 'gate-linux-lane-3 / mutation' && j.run_attempt === 1,
+        j.name === CALLER + 'gate-linux-lane-3 / mutation' && j.run_attempt === 1,
     );
     const copy = { ...original, run_attempt: 2, id: 2100 };
     const latest = { ...original, run_attempt: 3, id: 3100 };

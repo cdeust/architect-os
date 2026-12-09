@@ -16,12 +16,16 @@
     },
     "ci": {
       "workflow": "gate-push",
-      "jobs": ["gate-linux", "gate-macos"],
+      "jobs": ["gate / gate-linux", "gate / gate-macos"],
       "dependencies": {
-        "gate-linux": {
-          "producers": ["gate-linux-cucumber-1", "gate-linux-cucumber-2", "gate-linux-plan"],
+        "gate / gate-linux": {
+          "producers": [
+            "gate / gate-linux-cucumber-1",
+            "gate / gate-linux-cucumber-2",
+            "gate / gate-linux-plan"
+          ],
           "plannedProducers": {
-            "prefix": "gate-linux-lane-",
+            "prefix": "gate / gate-linux-lane-",
             "suffixes": [" / mutation", " / replay"]
           },
           "admissionStep": "Require all producers"

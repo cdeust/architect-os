@@ -229,5 +229,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
 
   Scenario: The admit entry only hands the process to runAdmit
-    When the admit entry runs twice without arguments in one process
-    Then each run of the admit entry printed its usage and set the exit code 2
+    When the admit entry runs without arguments
+    Then the admit entry printed its usage and set the exit code 2
+    When the admit entry runs without arguments
+    Then the admit entry printed its usage and set the exit code 2

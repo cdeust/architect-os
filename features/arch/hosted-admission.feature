@@ -72,6 +72,9 @@ Feature: Hosted runtime admission
       | a job of a lane outside the plan, without its artifact   |
       | a lane job under a name no plan gives                    |
       | a lane artifact under a name no plan gives               |
+      | a run whose producers are jobs of the entry itself       |
+      | a run whose producers are under another calling job      |
+      | a run whose Cucumber producers alone are jobs of the entry itself |
       | no plan                                                  |
       | an empty plan                                            |
       | a plan that skips a lane                                 |

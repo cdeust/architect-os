@@ -71,6 +71,9 @@ jobs=$(printf '%s\n' "$jobs" | jq -cse '
   else error("ambiguous attempt boundaries") end')
 artifacts=$(listing "$repository/artifacts?per_page=100" artifacts)
 artifact_names=$(printf '%s\n' "$artifacts" | jq -c '[.[].name]')
+# The producers are jobs of gate-run.yml, which the job `gate` of each entry of the gate calls: GitHub names a job of a
+# called workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.
+caller='gate / '
 job_origin() {
   printf '%s\n' "$jobs" | jq -er --arg name "$1" --arg prefix "$2" --arg suffix "$3" --arg head "$head" \
     --argjson artifacts "$artifact_names" --argjson run "$GITHUB_RUN_ID" '
@@ -142,7 +145,7 @@ download_artifact() (
 )
 download_mutation() {
   lane=$1
-  binding=$(job_origin "gate-linux-lane-$lane / mutation" gate-mutation-linux- "-$lane")
+  binding=$(job_origin "${caller}gate-linux-lane-$lane / mutation" gate-mutation-linux- "-$lane")
   attempt=${binding%% *}
   job=${binding#* }
   name="gate-mutation-linux-$attempt-$lane"
@@ -170,11 +173,11 @@ test "$#" -eq 0
 plan_file=$(node "$entry/tools/test-gate/report-files.mjs" path reports/mutation-lanes.json)
 lanes=$(jq -er 'if type == "array" and length >= 1 and length <= 256 and . == [range(1; length + 1)]
   then length else error("plan absent or invalid") end' "$plan_file")
-printf '%s\n' "$jobs" | jq -e --argjson lanes "$lanes" '
-  [range(1; $lanes + 1) | "gate-linux-lane-\(.) / mutation", "gate-linux-lane-\(.) / replay"] as $planned
+printf '%s\n' "$jobs" | jq -e --argjson lanes "$lanes" --arg caller "$caller" '
+  [range(1; $lanes + 1) | "\($caller)gate-linux-lane-\(.) / mutation", "\($caller)gate-linux-lane-\(.) / replay"] as $planned
   | [.[].jobs[].name] as $names
   | if ($planned | all(. as $name | $names | index($name) != null)) | not then error("planned producer absent")
-    elif ($names | any(startswith("gate-linux-lane-") and (. as $name | $planned | index($name) == null)))
+    elif ($names | any(startswith($caller + "gate-linux-lane-") and (. as $name | $planned | index($name) == null)))
     then error("producer outside the plan") else true end' > /dev/null
 printf '%s\n' "$artifact_names" | jq -e --argjson lanes "$lanes" '
   [.[] | select(test("^gate-(mutation|replay)-linux-"))
@@ -182,7 +185,7 @@ printf '%s\n' "$artifact_names" | jq -e --argjson lanes "$lanes" '
         | (.lane | tonumber) as $lane | $lane < 1 or $lane > $lanes)]
   | if length == 0 then true else error("artifact outside the plan") end' > /dev/null
 for part in 1 2; do
-  binding=$(job_origin "gate-linux-cucumber-$part" gate-cucumber-linux- "-$part")
+  binding=$(job_origin "${caller}gate-linux-cucumber-$part" gate-cucumber-linux- "-$part")
   attempt=${binding%% *}
   name="gate-cucumber-linux-$attempt-$part"
   artifact=$(artifact_origin "$name")
@@ -192,7 +195,7 @@ done
 download_replay() {
   part=$1
   download_mutation "$part"
-  binding=$(job_origin "gate-linux-lane-$part / replay" gate-replay-linux- "-$part")
+  binding=$(job_origin "${caller}gate-linux-lane-$part / replay" gate-replay-linux- "-$part")
   attempt=${binding%% *}
   name="gate-replay-linux-$attempt-$part"
   artifact=$(artifact_origin "$name")

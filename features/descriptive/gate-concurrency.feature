@@ -7,9 +7,11 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
   cannot be empty and `concurrency` cannot be left out conditionally, so those runs have their own entry,
   gate-push.yml, which declares no group at all (docs/infrastructure.md, "The two entries of the gate").
 
+  The jobs of the gate are in gate-run.yml, which each entry calls (docs/infrastructure.md, "The receipt of the gate").
   The ruleset of main requires the checks gate-linux and gate-macos, and a job of a called workflow reports as
-  `<caller job> / <job>`: both verdict jobs stay jobs of each entry. The push entry is written whole from the
-  pull-request entry by `npm run workflow:gate-push`: its own head, then the same bytes from the line `jobs:` to the end.
+  `<caller job> / <job>`: each entry keeps one job of each name, which repeats the verdict of the called job. The push
+  entry is written whole from the pull-request entry by `npm run workflow:gate-push`: its own head, then the same bytes
+  from the line `jobs:` to the end.
 
   The scenarios compare the parsed files with literal values and check that keys are absent; they evaluate no
   expression. What they cannot see is a group that another workflow computes at run time: it could only cancel a run of
@@ -70,7 +72,7 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
         | gate-push.yml gains an environment above its jobs | gate-push.yml holds other keys than name, on, permissions and jobs           |
         | gate.yml widens its permissions                   | the permissions of gate-push.yml are not those of gate.yml                   |
 
-  Rule: the push entry and the lane workflow declare no concurrency key, at workflow level nor on a job
+  Rule: the push entry, the jobs of the gate and the lane workflow declare no concurrency key, at workflow level nor on a job
 
     Scenario Outline: a copy where <fault> is refused, since a run in a group can be cancelled by a later run that names it
       Given a copy of the committed workflows of the gate where <fault>
@@ -82,6 +84,8 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
         | gate-push.yml declares a group in the string form | gate-push.yml declares a concurrency key                   |
         | gate-push.yml declares an empty concurrency key   | gate-push.yml declares a concurrency key                   |
         | a job of the two entries declares a group         | the job gate-linux of gate.yml declares a concurrency key  |
+        | gate-run.yml declares a group                     | gate-run.yml declares a concurrency key                    |
+        | the signing job of gate-run.yml declares a group  | the job sign of gate-run.yml declares a concurrency key    |
         | gate-lane.yml declares a group                    | gate-lane.yml declares a concurrency key                   |
         | the replay job of gate-lane.yml declares a group  | the job replay of gate-lane.yml declares a concurrency key |
 
@@ -136,7 +140,7 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
 
   Rule: each reader of a gate run names the entry it reads
 
-    Each verdict job requests its own base through the admitted main-push retrieval script. The delivery waits for the
+    Each verdict job of gate-run.yml requests its own base through the admitted main-push retrieval script. The delivery waits for the
     run of a trial branch, a run of the push entry. The resolver of pipeline-after-merge.yml merges on a run of a pull
     request, a run of the pull-request entry, which it names by path and by display name.
 
@@ -146,7 +150,7 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
 
       Examples:
         | fault                                                     | refusal                                                                    |
-        | both entries fetch the base outside the gate retrieval script | the job gate-linux does not read the base of the count from the push entry |
+        | the jobs of the gate fetch the base outside the gate retrieval script | the job gate-linux does not read the base of the count from the push entry |
         | only gate-macos requests the Linux base                       | the job gate-macos does not read the base of the count from the push entry |
         | the delivery waits for the pull-request entry             | the delivery does not wait for the push entry                              |
         | the push entry takes the name of the pull-request entry   | gate-push.yml is not named gate-push                                       |
