@@ -529,8 +529,8 @@ const INPUT_CASES: Record<string, InputCase> = {
     answers: {
       'repos/o/r/pulls/7': [pullAt(HEAD)],
       'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
-      [`repos/o/r/compare/${REVIEWED}...${HEAD}`]: 'diff --git a/a.ts b/a.ts\n+since\n',
     },
+    // What the workflow gave before journal §201, § 4: named again, it is read by nothing.
     env: { REVIEWED_SHA: REVIEWED },
   },
   'changes files Claude Code would load by their name': {
@@ -631,10 +631,14 @@ Then('the diff of the input keeps its first bytes behind a line that says what w
   assert.equal((JSON.parse(out) as string[]).length, 1, 'the cut is not said to the job');
 });
 
-Then('the input holds the change since the commit the previous review read', function () {
-  const { dir } = written(this);
-  assert.equal(readFileSync(join(dir, 'since.diff'), 'utf8'), 'diff --git a/a.ts b/a.ts\n+since\n');
-});
+Then(
+  'the input holds the whole diff of the pull request again, and no diff since an earlier review',
+  function () {
+    const { dir } = written(this);
+    assert.deepEqual(readdirSync(dir).sort(), ['files.txt', 'pr.diff']);
+    assert.equal(readFileSync(join(dir, 'pr.diff'), 'utf8'), DIFF);
+  },
+);
 
 interface Entry {
   path: string;
@@ -653,9 +657,9 @@ Then(
       .filter((entry) => entry.isFile())
       .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
       .sort();
-    // A closed list of names: the three of the input, the index, and numbers.
+    // A closed list of names: the two of the input, the index, and numbers.
     for (const name of everything)
-      assert.match(name, /^(files\.txt|pr\.diff|since\.diff|head\/index\.json|head\/[0-9]{4})$/);
+      assert.match(name, /^(files\.txt|pr\.diff|head\/index\.json|head\/[0-9]{4})$/);
     assert.ok(!existsSync(join(dir, '..', 'etc')), 'a path of the pull request climbed out of the input');
     const index = indexOf(dir);
     for (const path of HOSTILE) {

@@ -51,7 +51,6 @@ jobs:
       round: ${{ steps.count.outputs.round }}
       cap: ${{ steps.count.outputs.cap }}
       skip: ${{ steps.count.outputs.skip }}
-      reviewed_sha: ${{ steps.count.outputs.reviewed_sha }}
     steps:
       - name: Checkout the default branch's commit of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,9 +116,10 @@ jobs:
         run: echo "name=$(python3 -I .github/claude/model.py review)" >> "$GITHUB_OUTPUT"
       # What the reviewer reads of the pull request, written by this trusted step with the job's read token: without
       # Bash, Claude cannot run gh, and nothing of the head is checked out. pr.diff is the PR diff as GitHub presents
-      # it (CLAUDE.md, Conventions); since.diff, on a later review, the change from the commit the previous review
-      # read to this head; head/, the pull request's version of each file it changes, under names made by the
-      # script (scripts/ci_review_input.py).
+      # it (CLAUDE.md, Conventions); head/, the pull request's version of each file it changes, under names made by
+      # the script (scripts/ci_review_input.py). Every review is given the whole pull request and nothing of an
+      # earlier review: in agent mode the reviewer sees no comment, so it cannot know an earlier Blocker, and a
+      # diff narrowed to the last push would let a commit beside a Blocker be approved (journal §201, § 4).
       - name: Write the diff of the pull request
         id: diff
         env:
@@ -127,7 +127,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ needs.budget.outputs.pr }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          REVIEWED_SHA: ${{ needs.budget.outputs.reviewed_sha }}
           HEAD_FILES: '1'
         run: python3 -I scripts/ci_review_input.py
       # The shape of the reviewer's answer, from the default branch's commit (review.schema.json), on one line.
@@ -176,7 +175,7 @@ jobs:
             Review contract (ADR-1119): this is review ${{ needs.budget.outputs.round }} of at most ${{ needs.budget.outputs.cap }}.
             A Blocker is a defect you traced or reproduced in the diff that makes CI, security or a CLAUDE.md non-negotiable wrong. Everything else is a Note.
             Return one entry of "blockers" per Blocker, with the file and a line the diff adds or changes. Return at most 3 "notes", one line each. Rate a docstring, comment, wording, naming or test-coverage gap above Note only if it states something false about security or behaviour.
-            The commit reviewed by the previous review is "${{ needs.budget.outputs.reviewed_sha }}" (empty on the first review). If it is not empty: first check that each earlier Blocker is fixed, then review only the change since that commit, in review-input/since.diff, and do not re-audit unchanged code.
+            Every review reads the whole pull request from scratch: review all of review-input/pr.diff, whatever this pull request was told before. You are given nothing of an earlier review; a defect that is in the diff is yours to find, and it is a Blocker now whether or not an earlier review saw it.
             In "summary", say what you reviewed; on the last review, say which part of the PR is accepted and which files or commits carry the open Blockers, so the author can merge the accepted part and send the rest to a refinement PR.
             Return "verdict": "approve" when no Blocker is open, "block" otherwise. The resolver reads the verdict from this run, never from a comment (ADR-1130).
           # No Bash: the managed settings deny it. No comment tool: the job `publish` posts the answer.

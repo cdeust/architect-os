@@ -8,8 +8,12 @@ writes under `review-input/` (docs/design/journal/201.md).
 
   pr.diff      the diff of the pull request as GitHub presents it (CLAUDE.md, Conventions), bounded
   files.txt    the paths it changes, one per line
-  since.diff   with REVIEWED_SHA: the change from the commit the previous review read to this head, bounded
   head/        with HEAD_FILES=1: the pull request's version of each file it adds or changes
+
+Every review reads the whole pull request: nothing here depends on an earlier review, and no diff "since the
+previous review" is written. The action runs in agent mode, where the reviewer is given no comment of the pull
+request, so a later review cannot know the Blockers of an earlier one; a diff narrowed to the last push would let a
+commit beside a Blocker be approved (docs/design/journal/201.md, § 4).
 
 A file of the head is never written under its own name. Claude Code loads some files by their name (CLAUDE.md, a
 .claude directory, .mcp.json), wherever in its working directory they sit; a list of the names to refuse would be
@@ -24,7 +28,6 @@ Any API error exits non-zero. Only the standard library.
 Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
 https://docs.github.com/en/rest/repos/contents#get-repository-content
-https://docs.github.com/en/rest/commits/commits#compare-two-commits
 """
 
 from __future__ import annotations
@@ -131,14 +134,6 @@ def write_input(gh: Gh, env, out: Path) -> list[str]:
     (out / "pr.diff").write_bytes(diff)
     if cut:
         notes.append(f"The diff review-input/pr.diff was cut: the review reads its first {MAX_DIFF_BYTES} bytes.")
-    reviewed = env.get("REVIEWED_SHA", "")
-    if SHA.fullmatch(reviewed):
-        since, cut = bounded(gh(["-H", DIFF, f"repos/{repo}/compare/{reviewed}...{head}"]))
-        (out / "since.diff").write_bytes(since)
-        if cut:
-            notes.append(
-                f"The diff review-input/since.diff was cut: the review reads its first {MAX_DIFF_BYTES} bytes."
-            )
     if env.get("HEAD_FILES") == "1":
         index = write_head(gh, repo, head, files, out / "head")
         missing = sum(1 for entry in index if entry["file"] is None)

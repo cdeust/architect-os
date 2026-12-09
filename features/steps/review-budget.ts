@@ -200,7 +200,6 @@ interface Budget {
   pr: number | string;
   round: number;
   skip: string;
-  reviewed_sha: string;
 }
 
 function budgetOf(world: Parameters<typeof stored>[0]): Budget {
@@ -218,8 +217,8 @@ Then('the budget names the pull request {string}', function (number: string) {
   assert.equal(String(budgetOf(this).pr), number);
 });
 
-Then('the budget gives the head of the earlier review as the commit already reviewed', function () {
-  assert.equal(budgetOf(this).reviewed_sha, EARLIER);
+Then('the budget gives the pull request, round 2, the cap and no skip, and nothing else', function () {
+  assert.deepEqual(budgetOf(this), { pr: 7, round: 2, cap: 3, skip: 'false' });
 });
 
 /**

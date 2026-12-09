@@ -51,9 +51,10 @@ Feature: the budget of the Claude reviews finds the pull request by the API and 
       | two open pull requests with this head       |
       | a security review asked for a draft         |
 
-  Scenario: the budget gives the commit the previous review read
+  Scenario: the budget tells a later review its round, and nothing of what the earlier one read
+    Every review reads the whole pull request (journal §201, § 4): the commit an earlier review read has no reader.
     When the budget of the Claude review counts a pull request with "one run reviewed"
-    Then the budget gives the head of the earlier review as the commit already reviewed
+    Then the budget gives the pull request, round 2, the cap and no skip, and nothing else
 
   Scenario Outline: the budget job of <file> takes nothing of the request but its head commit
     Then the budget job of "<file>" takes the head commit of the event alone, with read permissions

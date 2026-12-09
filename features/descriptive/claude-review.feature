@@ -11,6 +11,15 @@ Feature: The Claude review
     Given the committed review workflow
     Then the review job holds the guards of the Claude review
 
+  Scenario: every review reads the whole pull request, and is told nothing of an earlier one
+    In agent mode the pinned action gives the reviewer its prompt alone, no comment of the pull request: a later review
+    cannot know the Blockers of an earlier one. Told to read only the change since the earlier review, it would approve
+    a commit pushed beside a Blocker, and the resolver would merge on that approval. So no round is narrowed: the
+    budget gives the round and the cap and nothing of what was read, the writer of the diff is given the head alone,
+    and the prompt names the whole diff and no other (journal §201, § 4).
+    Given the committed review workflow
+    Then every review reads the whole pull request, and nothing of the workflow names an earlier review
+
   Scenario: one pin of the action for every workflow that uses it
     Then the three workflows that use the action pin it to one commit
 
@@ -44,6 +53,11 @@ Feature: The Claude review
       | with broader contents                                       |
       | whose model job writes to the pull request                  |
       | whose model job runs whatever the budget says               |
+      | whose budget tells which commit an earlier review read      |
+      | that gives the writer of the diff the commit of an earlier review |
+      | that tells a later review to read only the change since the earlier one |
+      | that names to a later review a diff since the earlier one   |
+      | that names to the reviewer the commit of an earlier review  |
 
   Scenario: the managed settings of the Claude review deny, and turn every hook off
     Given the committed managed settings of the Claude review

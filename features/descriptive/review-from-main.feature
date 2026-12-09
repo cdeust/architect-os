@@ -95,8 +95,13 @@ Feature: the Claude reviews run from the files of the default branch
     Then the input holds the diff as GitHub gives it, the paths it changes, and no file of the head
     When the input of a review is written for a pull request that "has a diff above the bound"
     Then the diff of the input keeps its first bytes behind a line that says what was cut
+
+  Scenario: the input of a later review is the whole pull request again
+    The reviewer is given nothing of an earlier review, so a diff narrowed to the last push would hide the commit an
+    earlier Blocker sits in. The writer reads no commit of an earlier review, even one its environment names: the
+    table that stands for `gh` has no answer for a comparison of two commits, and none is asked.
     When the input of a review is written for a pull request that "was reviewed before"
-    Then the input holds the change since the commit the previous review read
+    Then the input holds the whole diff of the pull request again, and no diff since an earlier review
 
   Scenario: no file of the head is written under a name the pull request chose
     A CLAUDE.md, a .claude directory, a .mcp.json, a path that climbs out: Claude Code loads some by their name, and a

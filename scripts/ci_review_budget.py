@@ -13,8 +13,9 @@ is a success of the default branch's file, bound by its title to the head branch
 since the pull request was, and its model step itself succeeded, so a run that skipped the model because the cap
 was reached does not count (ADR-1119).
 
-Writes `pr`, `round`, `cap`, `skip` and `reviewed_sha` to $GITHUB_OUTPUT; `skip` is `false` only for a pull request
-found and under its cap. At the cap no further review runs: the accepted part merges, the rest leaves the pull
+Writes `pr`, `round`, `cap` and `skip` to $GITHUB_OUTPUT, and nothing else of an earlier review: every review reads
+the whole pull request, so no job is told which commit the previous one read (docs/design/journal/201.md, § 4).
+`skip` is `false` only for a pull request found and under its cap. At the cap no further review runs: the accepted part merges, the rest leaves the pull
 request for a refinement pull request with a new budget. For claude-review.yml the label `claude-rereview` raises
 the cap by one (a fourth review, never a fifth), however long the label stays attached (ADR-1119). Any API or
 protocol error exits non-zero: no silent fallback to "review".
@@ -54,22 +55,20 @@ def exhausted(file: str) -> str:
 
 def decide(reviews: list[Record], labels: list[str], file: str) -> Record:
     names = REVIEWS[file]
-    ordered = sorted(reviews, key=lambda run: run["created_at"])
-    count = len(ordered)
+    count = len(reviews)
     # The label grants exactly one more review, however long it stays attached.
     allowed = names["cap"] + (1 if names["label"] is not None and names["label"] in labels else 0)
     return {
         "round": count + 1,
         "cap": names["cap"],
         "skip": "true" if count >= allowed else "false",
-        "reviewed_sha": ordered[-1]["head"] if ordered else "",
     }
 
 
 def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
     pull = runs_module.pull_of(gh, repo, head)
     if pull is None:
-        return {"pr": "", "round": 0, "cap": REVIEWS[file]["cap"], "skip": "true", "reviewed_sha": ""}
+        return {"pr": "", "round": 0, "cap": REVIEWS[file]["cap"], "skip": "true"}
     earlier = [
         run
         for run in runs_module.review_runs(gh, repo, file, pull["created_at"])

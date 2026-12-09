@@ -104,8 +104,30 @@ function index(steps: StepT[], label: string, found: (step: StepT) => boolean): 
   return at;
 }
 
+/**
+ * What the budget tells the jobs after it, a closed list: the pull request, the round, the cap and whether to skip.
+ * Nothing of what an earlier review read: every review reads the whole pull request (journal §201, § 4).
+ */
+const BUDGET_OUTPUTS = {
+  pr: '${{ steps.count.outputs.pr }}',
+  round: '${{ steps.count.outputs.round }}',
+  cap: '${{ steps.count.outputs.cap }}',
+  skip: '${{ steps.count.outputs.skip }}',
+};
+/** The expressions of the prompt, a closed list: the repository and three values of the budget. */
+const PROMPT_EXPRESSIONS = [
+  '${{ github.repository }}',
+  '${{ needs.budget.outputs.cap }}',
+  '${{ needs.budget.outputs.pr }}',
+  '${{ needs.budget.outputs.round }}',
+];
+/** The sentence of the contract that makes every review a whole one. */
+const WHOLE_REVIEW =
+  'Every review reads the whole pull request from scratch: review all of review-input/pr.diff, whatever this pull request was told before. You are given nothing of an earlier review; a defect that is in the diff is yours to find, and it is a Blocker now whether or not an earlier review saw it.';
+
 export function assertClaudeReview(text: string): void {
-  const doc = parse(text) as { jobs: Record<string, unknown> };
+  const doc = parse(text) as { jobs: Record<string, { outputs?: unknown } | undefined> };
+  assert.deepEqual(doc.jobs['budget']?.outputs, BUDGET_OUTPUTS, 'the outputs of the budget');
   const job = ReviewJob.parse(doc.jobs['review']);
   const steps = job.steps;
   for (const step of steps) {
@@ -138,7 +160,6 @@ export function assertClaudeReview(text: string): void {
     GH_REPO: '${{ github.repository }}',
     PR: '${{ needs.budget.outputs.pr }}',
     HEAD_SHA: EVENT_HEAD,
-    REVIEWED_SHA: '${{ needs.budget.outputs.reviewed_sha }}',
     HEAD_FILES: '1',
   });
   assert.equal(steps[diff]?.run, 'python3 -I scripts/ci_review_input.py');
@@ -159,9 +180,30 @@ export function assertClaudeReview(text: string): void {
   assert.equal(inputs['github_token'], '${{ github.token }}');
   assert.equal(inputs['claude_args'], ACTIONS['claude-review.yml']?.inputs['claude_args']);
   const prompt = String(inputs['prompt']);
-  for (const told of ['review-input/pr.diff', 'review-input/since.diff', 'review-input/head/index.json']) {
+  for (const told of ['review-input/pr.diff', 'review-input/head/index.json']) {
     assert.ok(prompt.includes(told), `the prompt does not name ${told}`);
   }
+  // Every review is a whole one. In agent mode the action gives the reviewer the prompt alone (src/modes/agent/
+  // index.ts at the pin), no comment of the pull request: a later review cannot know an earlier Blocker, so nothing
+  // may narrow what it reads. The files the prompt names under review-input/ and its expressions are closed lists;
+  // the script writes no other file (features/descriptive/review-from-main.feature).
+  assert.ok(prompt.includes(WHOLE_REVIEW), 'the prompt does not say that every review is a whole one');
+  assert.deepEqual(
+    [...new Set(prompt.match(/review-input\/[A-Za-z0-9_.\/-]*/g) ?? [])].sort(),
+    [
+      'review-input/',
+      'review-input/files.txt',
+      'review-input/head/',
+      'review-input/head/index.json',
+      'review-input/pr.diff',
+    ],
+    'the files of the input the prompt names',
+  );
+  assert.deepEqual(
+    [...new Set(prompt.match(/\$\{\{[^}]*\}\}/g) ?? [])].sort(),
+    PROMPT_EXPRESSIONS,
+    'the expressions of the prompt',
+  );
   assert.ok(
     !/`gh pr|\bgh pr (comment|diff|view)\b/.test(prompt),
     'the prompt asks for gh, which has no shell',
@@ -175,6 +217,17 @@ Given('the committed review workflow', function () {
 Then('the review job holds the guards of the Claude review', function () {
   assertClaudeReview(stored<string>(this, 'claude-review'));
 });
+
+Then(
+  'every review reads the whole pull request, and nothing of the workflow names an earlier review',
+  function () {
+    const text = stored<string>(this, 'claude-review');
+    assertClaudeReview(text);
+    // Every value of the budget a job reads, in the whole file: the closed list of its outputs, each one read.
+    const read = [...text.matchAll(/needs\.budget\.outputs\.([A-Za-z0-9_-]+)/g)].map((found) => found[1]);
+    assert.deepEqual([...new Set(read)].sort(), Object.keys(BUDGET_OUTPUTS).sort());
+  },
+);
 
 Then('the three workflows that use the action pin it to one commit', function () {
   const pins = workflowTexts().flatMap(({ file, text }) =>
@@ -305,6 +358,47 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       "    if: needs.budget.outputs.skip == 'false'\n",
       "    if: needs.budget.outputs.skip != 'true'\n",
     ),
+  // The three ways a later review was narrowed to the last push (journal §201, § 4), each refused by its own guard.
+  'whose budget tells which commit an earlier review read': (yaml) =>
+    at(
+      yaml,
+      '      skip: ${{ steps.count.outputs.skip }}\n',
+      '      skip: ${{ steps.count.outputs.skip }}\n      reviewed_sha: ${{ steps.count.outputs.reviewed_sha }}\n',
+    ),
+  'that gives the writer of the diff the commit of an earlier review': (yaml) =>
+    at(
+      yaml,
+      "          HEAD_FILES: '1'\n",
+      "          REVIEWED_SHA: ${{ github.event.workflow_run.head_sha }}\n          HEAD_FILES: '1'\n",
+    ),
+  'that tells a later review to read only the change since the earlier one': (yaml) =>
+    at(
+      yaml,
+      WHOLE_REVIEW,
+      'If this is not the first review: first check that each earlier Blocker is fixed, then review only the change since the previous review, and do not re-audit unchanged code.',
+    ),
+  'that names to a later review a diff since the earlier one': (yaml) =>
+    at(
+      yaml,
+      WHOLE_REVIEW,
+      `${WHOLE_REVIEW} The change since the previous review is in review-input/since.diff.`,
+    ),
+  'that names to the reviewer the commit of an earlier review': (yaml) =>
+    at(
+      yaml,
+      WHOLE_REVIEW,
+      `${WHOLE_REVIEW} The previous review read "\${{ github.event.workflow_run.head_sha }}".`,
+    ),
+};
+
+/** The refusal each of these copies must meet: a copy refused for another reason proves nothing. */
+const REFUSALS: Record<string, RegExp> = {
+  'whose budget tells which commit an earlier review read': /the outputs of the budget/,
+  'that gives the writer of the diff the commit of an earlier review': /REVIEWED_SHA/,
+  'that tells a later review to read only the change since the earlier one':
+    /the prompt does not say that every review is a whole one/,
+  'that names to a later review a diff since the earlier one': /the files of the input the prompt names/,
+  'that names to the reviewer the commit of an earlier review': /the expressions of the prompt/,
 };
 
 Then('a review workflow {} is rejected by the guards of the Claude review', function (kind: string) {
@@ -313,7 +407,9 @@ Then('a review workflow {} is rejected by the guards of the Claude review', func
   const original = stored<string>(this, 'claude-review');
   const broken = breakIt(original);
   assert.notEqual(broken, original);
-  assert.throws(() => assertClaudeReview(broken));
+  const refusal = REFUSALS[kind];
+  if (refusal === undefined) assert.throws(() => assertClaudeReview(broken));
+  else assert.throws(() => assertClaudeReview(broken), refusal);
 });
 
 /**
