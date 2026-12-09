@@ -244,10 +244,10 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
   const next = args.length === 6 && args[0] === 'next';
   // The proof form takes the seven inputs of the issuance without the specimens file, and may take a new file to keep
   // the proof in, written here by the host where no session writes (`requirePrivateOutputs`).
-  const proofForm = args[0] === 'proof' && (args.length === 8 || args.length === 9);
-  if (!(specimen || next || args.length === 8 || proofForm) || args.some((arg) => arg === ''))
+  const proofOut = args.length === 9 && args[0] === 'proof';
+  if (!(specimen || next || proofOut || args.length === 8) || args.some((arg) => arg === ''))
     return fail(ADMIT_USAGE);
-  const output = proofForm && args.length === 9 ? args[8]! : undefined;
+  const output = proofOut ? args[8]! : undefined;
   try {
     // A refusal of where the proof would be kept comes before the derivation, and nothing is printed.
     if (output !== undefined) checkSpecimensOutput(output);
