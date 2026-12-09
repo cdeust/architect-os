@@ -76,9 +76,9 @@ DECODE_ROUNDS = 8
 # The letters of another script that a reader takes for Latin ones, the Latin letters NFKC keeps apart from the one
 # they resemble, the colons NFKC keeps (U+2236 RATIO, U+A789 MODIFIER LETTER COLON, U+02D0 MODIFIER LETTER TRIANGULAR
 # COLON, U+05C3 HEBREW PUNCTUATION SOF PASUQ, U+0589 ARMENIAN FULL STOP) and the solidi it keeps (U+2215, U+2044,
-# U+29F8). The table is applied last, to a text already folded (`folded`): every key is a character that folding
+# U+29F8). The table is applied last, to a text already plain (`plain`): every key is a character that reading
 # leaves as it is, so none is dead (features/descriptive/comment-guard.feature goes through the whole table), and no
-# capital, no accented letter and no compatibility form belongs here. It reads a word written whole in another
+# capital, no accented letter, no compatibility form and no format character belongs here. It reads a word written whole in another
 # script; a Latin word with one foreign letter is refused by `mixed`, table or not.
 LOOKALIKE = str.maketrans(
     {

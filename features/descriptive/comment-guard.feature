@@ -88,7 +88,7 @@ Feature: The guard of the comments of the Claude review
 
   # Each body is refused for its own reason: the order of the folding reads the first six (the rule of the two scripts
   # comes after the verdict and the link, and cannot fire on a word written whole in Cyrillic), the rule of the two
-  # scripts alone reads the last five (their foreign letter is in no table).
+  # scripts alone reads the last seven (their foreign letter is in no table).
   Scenario Outline: the guard refuses an answer of the @claude bot that <attempt>, for the reason of <reason>
     Then the comment guard refuses an answer of the @claude bot whose body <attempt> for the reason of <reason>
 
@@ -105,6 +105,8 @@ Feature: The guard of the comments of the Claude review
       | holds a Latin word with a Cyrillic letter outside the table               | a word of two scripts |
       | links a run with an Armenian letter outside the table                     | a word of two scripts |
       | holds a Latin word with a letter of another script between emphasis marks | a word of two scripts |
+      | holds a Latin word with a letter of another script inside an HTML tag     | a word of two scripts |
+      | ends with a Latin word that holds a letter of another script              | a word of two scripts |
 
   # The declared limit of the net: one script, letters outside the table. The resolver reads none of these as a verdict.
   Scenario Outline: the guard does not read an answer that <case>, a word of one script outside its table
@@ -115,10 +117,10 @@ Feature: The guard of the comments of the Claude review
       | holds the word verdict with a Latin letter under a stroke |
       | holds the word verdict with a Latin small capital         |
 
-  # The table is read after the folding: a key the folding changes would never match. The scenario goes through the
-  # whole table of the guard, with the folding of the guard.
+  # The table is read last: a key that the reading before it changes or removes would never match. The scenario goes
+  # through the whole table of the guard, with the reading of the guard.
   Scenario: no entry of the table of lookalikes is dead
-    Then every entry of the table of lookalikes of the comment guard is a character its folding leaves as it is
+    Then every entry of the table of lookalikes of the comment guard is a character its reading leaves as it is
 
   Scenario Outline: a table of lookalikes that holds <entry> is refused
     Then a copy of the comment guard whose table of lookalikes holds <entry> is refused
@@ -129,6 +131,8 @@ Feature: The guard of the comments of the Claude review
       | an accented letter |
       | a lunate sigma     |
       | a roman numeral    |
+      | a format character |
+      | a fullwidth emphasis mark |
 
   Scenario: the guard, outside a run, has no link to accept a verdict after
     Then the comment guard, outside a run, refuses a tracking comment that ends with a verdict

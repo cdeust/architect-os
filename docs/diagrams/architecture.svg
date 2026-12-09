@@ -766,8 +766,8 @@
   <g role="group" aria-label="main takes pull requests only · ready · next">
   <rect x="24" y="5582.5" width="1352" height="92" rx="6" fill="#f6f8fa" stroke="#8c959f"/>
   <text x="36" y="5612.5" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">main takes pull requests only: docs/design/ruleset-main.json and pipeline-after-merge.yml</text>
-  <text x="36" y="5638.5" data-type-role="brick-text" font-size="17" fill="#57606a">The ruleset requires a pull request, gate-linux and gate-macos, no bypass. The resolver merges, its head pinned, on a green gate</text>
-  <text x="36" y="5660.5" data-type-role="brick-text" font-size="17" fill="#57606a">and the Claude verdict of that head, then dispatches gate-push on the merge. Next: Codex, once a verdict is bound to a commit.</text>
+  <text x="36" y="5638.5" data-type-role="brick-text" font-size="17" fill="#57606a">The ruleset requires a pull request, gate-linux and gate-macos, no bypass. The resolver merges, its head pinned, on a green gate and the</text>
+  <text x="36" y="5660.5" data-type-role="brick-text" font-size="17" fill="#57606a">Claude verdict of that head, a line written once for it and the comment guard; then gate-push runs. Next: Codex, once a verdict is bound to a commit.</text>
   <rect x="1228" y="5590.5" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="1260" y="5608.5" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
   <rect x="1302" y="5590.5" width="64" height="24" rx="12" fill="#ddf4ff" stroke="#0969da"/>

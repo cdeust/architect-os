@@ -138,6 +138,8 @@ const REFUSED: Record<string, unknown> = {
   'links a run with an Armenian letter outside the table':
     'See github.com/owner/repo/actio\u0578s/ru\u0578s/41.',
   'holds a Latin word with a letter of another script between emphasis marks': 'Done, t*\u04BB*e end.',
+  'holds a Latin word with a letter of another script inside an HTML tag': 'Done, t<b>\u04BB</b>e end.',
+  'ends with a Latin word that holds a letter of another script': 'Done, t\u04BBe',
 };
 // The bodies refused only in the answer of the @claude bot: a review may end its tracking comment with a verdict, and
 // quote or link what it reviews.
@@ -174,6 +176,8 @@ const ANSWER_ONLY = new Set([
   'holds a Latin word with a Cyrillic letter outside the table',
   'links a run with an Armenian letter outside the table',
   'holds a Latin word with a letter of another script between emphasis marks',
+  'holds a Latin word with a letter of another script inside an HTML tag',
+  'ends with a Latin word that holds a letter of another script',
 ]);
 const PASSED: Record<string, string> = {
   'says what is wrong without a mention': 'The token reaches the log; ask the maintainer (codex) to mask it.',
@@ -265,8 +269,9 @@ Then(
 );
 
 /**
- * The table of lookalikes of a guard, read from the guard itself with its own folding: the keys its folding changes
- * (dead: the text reaches the table already folded, so such a key never matches) and the entries that are not one
+ * The table of lookalikes of a guard, read from the guard itself with its own reading: the keys that everything the
+ * guard does before the table (`plain`: decoding, format characters, folding, tags, emphasis) changes or removes
+ * (dead: the text reaches the table already plain, so such a key never matches) and the entries that are not one
  * character outside ASCII for one small ASCII letter, a colon or a solidus.
  */
 function tableDefects(guardFile: string): { entries: number; dead: string[]; malformed: string[] } {
@@ -278,7 +283,7 @@ function tableDefects(guardFile: string): { entries: number; dead: string[]; mal
     'table = module.LOOKALIKE',
     'name = lambda key: "U+%04X" % key',
     'print(json.dumps({"entries": len(table),',
-    '  "dead": [name(key) for key in table if module.folded(chr(key)) != chr(key)],',
+    '  "dead": [name(key) for key in table if module.plain(chr(key)) != chr(key)],',
     '  "malformed": [name(key) for key, value in table.items()',
     '    if key < 128 or not (isinstance(value, str) and len(value) == 1 and value in "abcdefghijklmnopqrstuvwxyz:/")]}))',
   ].join('\n');
@@ -291,11 +296,11 @@ function tableDefects(guardFile: string): { entries: number; dead: string[]; mal
 }
 
 Then(
-  'every entry of the table of lookalikes of the comment guard is a character its folding leaves as it is',
+  'every entry of the table of lookalikes of the comment guard is a character its reading leaves as it is',
   function () {
     const { entries, dead, malformed } = tableDefects(join(ROOT, GUARD));
     assert.ok(entries > 0, 'the guard has no table');
-    assert.deepEqual(dead, [], 'entries the folding changes before the table is read');
+    assert.deepEqual(dead, [], 'entries the reading changes or removes before the table is read');
     assert.deepEqual(
       malformed,
       [],
@@ -305,12 +310,15 @@ Then(
 );
 
 // One entry added to the first line of the table: a capital (casefolded before the table), an accented letter (its
-// mark removed before the table), a compatibility form (U+03F2 folds to a sigma, U+2164 to a V).
+// mark removed before the table), a compatibility form (U+03F2 folds to a sigma, U+2164 to a V), a format character
+// (U+200B, removed before anything is read) and an emphasis mark of another width (U+FF0A folds to `*`, removed).
 const DEAD_ENTRIES: Record<string, string> = {
   'a capital letter': '\u0410',
   'an accented letter': '\u0451',
   'a lunate sigma': '\u03F2',
   'a roman numeral': '\u2164',
+  'a format character': '\u200B',
+  'a fullwidth emphasis mark': '\uFF0A',
 };
 
 Then('a copy of the comment guard whose table of lookalikes holds {} is refused', function (kind: string) {
