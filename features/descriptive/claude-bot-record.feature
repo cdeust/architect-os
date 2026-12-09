@@ -1,13 +1,15 @@
 Feature: The git of the @claude bot is the closed git of the host, and its record trusts no git directory a session could reach
-  .github/claude/request.py starts git three times: to check the name of a branch, to record what the session changed
-  in its checkout (mode `record`, in the job of the model, after the session) and to push that as one commit (mode
-  `publish`). Each is given what precedes its subcommand and its whole environment from packages/sandbox/git-closed.json,
-  through the one Python reader of that file (tools/test-gate/with-tree-lock.py), both checked out with the files of
-  the bot: no configuration of the machine, no hook, no filter, no file monitor. The record is given a store and an
-  index made after the session ended; of the git directory of the request, which the workflow moved out of the
-  checkout, it reads the objects alone. The session cannot write outside its checkout
-  (features/integration/claude-bot-checkout.feature); this is the second barrier, played here as if it could
-  (journal §192).
+  .github/claude/request.py starts git four times: to check the name of a branch, to fetch the target of a request
+  (mode `fetch`, in the job of the request; features/descriptive/claude-bot-request.feature), to record what the
+  session changed in its checkout (mode `record`, in the job of the model, after the session) and to push that as one
+  commit (mode `publish`). Each is given what precedes its subcommand and its whole environment from
+  packages/sandbox/git-closed.json, through the one Python reader of that file (tools/test-gate/with-tree-lock.py),
+  both checked out with the files of the bot: no configuration of the machine, no hook, no filter, no file monitor.
+  The record is given a store and an index made after the session ended; of the store of the fetch, the model job
+  unpacks the objects alone, and the record reads them as an alternate. The scenarios put a whole git directory in
+  that place, with what a session could have left in one, and the record follows none of it. The session cannot write
+  outside its checkout (features/integration/claude-bot-checkout.feature); this is the second barrier, played here as
+  if it could (journal §192).
 
   Scenario: a checkout the session did not touch records an empty patch
     When the record of the @claude bot is taken of a checkout the session did not touch

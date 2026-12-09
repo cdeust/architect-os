@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Resolve a request to the @claude bot, record what the model changed, then publish it, without running any of it.
+"""Resolve a request to the @claude bot, fetch its target as data, record what the model changed, then publish it,
+without running any of it.
 
-Three modes, two jobs of .github/workflows/claude.yml (journal §192, after Spec's scripts/ci-mention/request.py):
+Five modes, three jobs of .github/workflows/claude.yml (journal §192, after Spec's scripts/ci-mention/request.py):
 
-- `resolve`, in the job `prepare`, with the job's read-only token: the branch and the commit the request targets
+- `resolve`, in the job `request`, with the job's read-only token: the branch and the commit the request targets
   (the head of a pull request of this repository, or a new branch for an issue), and the earlier comments of the
   owner, for the model step (.github/claude/prepare.py).
+- `fetch`, in the job `request`, which names no credential of the model: the commit of the request, fetched with the
+  job's read-only token into a store made here, its files written out and packed with the objects and the comments
+  of the owner into one archive, `request/request.tar`. That archive is how the target reaches the job that holds
+  the subscription token: as data, never by a checkout there (journal §201, § 6).
+- `unpack`, in the job `prepare`, with no token: the archive, unpacked by a closed list of what a member may be (a
+  directory, a regular file, and in the files of the target a link, never followed here), into the places the
+  session and the record expect. Nothing of the archive is run, and no git is started.
 - `record`, in the job `prepare`, after the session and with no token: the patch of what the session changed in its
   checkout, against the commit of the request, written for the publisher. Its git is given a store and an index made
-  here after the session ended; of the git directory of the request (moved away before the session) only the objects
-  are read, as an alternate, so no configuration, hook, attributes file or link of that directory is followed.
+  here after the session ended; of the store of the fetch only the objects are read, as an alternate, so no
+  configuration, hook, attributes file or link of a git directory is followed.
 - `publish`, in the job `publish`, which runs no model and checks out no code of the request: it first asks the guard
   of the comments of claude[bot] (.github/claude-review/comment-guard.py, tool `claude_mention_answer`) about the
   reply; refused, the job fails with the fixed reason of the guard, before any token of the app exists, and nothing
@@ -17,9 +25,9 @@ Three modes, two jobs of .github/workflows/claude.yml (journal §192, after Spec
   the patch to a bare object store, pushes one commit to the target branch, opens a draft pull request for an issue,
   posts the reply with the marker of the publication, and revokes the token.
 
-The marker `<!-- claude-mention-run <run id> -->` ends every comment this publisher posts. The merge resolver of
-pipeline-after-merge.yml never reads a verdict in a comment that holds it: the bot posts as claude[bot], the account
-whose verdict decides a merge.
+The marker `<!-- claude-mention-run <run id> -->` ends every comment this publisher posts: a reader knows by it that
+the comment answers a mention, and a job run again finds its comment and posts no second one. No program decides a
+merge on a comment since journal §201 (the resolver reads the step of a review run).
 
 Every git of this script is the closed git of the host: what precedes its subcommand and its environment come from
 packages/sandbox/git-closed.json, read by the one Python reader of that file, the guard of the checkout
@@ -36,8 +44,10 @@ import importlib.util
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -55,7 +65,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def marker(run_id: str) -> str:
-    """The line that ends every comment of this publisher; pipeline-after-merge.yml reads no verdict in such a comment."""
+    """The line that ends every comment of this publisher, by which a job run again finds the comment it posted."""
     return f"<!-- claude-mention-run {int(run_id)} -->"
 
 
@@ -284,19 +294,125 @@ def record(revision: str, workspace: Path, objects: Path, scratch: Path) -> byte
         )
 
 
+def identified(token: str, home: str) -> dict[str, str]:
+    """What a git that talks to the forge sets for itself, beside the closed git: a home that holds nothing (curl would
+    read a .netrc of the runner's), no prompt, and the token as a header read from the environment."""
+    header = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return {
+        "HOME": home,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+        "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {header}",
+    }
+
+
+ARCHIVE = "request/request.tar"
+# The three names at the root of the archive, and where each goes in the job of the model: the files of the target
+# (the checkout of the session), the objects of the fetch (the alternate of the record), the comments of the owner.
+TARGET, OBJECTS, THREAD = "candidate", "objects", "owner-thread.json"
+
+
+def fetch(url: str, token: str, revision: str, scratch: Path) -> None:
+    """The commit of the request as data: fetched into a store made here, its files written out by the closed git
+    (the attributes of the empty tree: the bytes of the commit as they are, which is what the record compares), then
+    packed with the objects of the store into scratch/request/request.tar, beside the comments of the owner that
+    `resolve` wrote. A revision the record could not record against is refused here, before any session is paid for.
+    Nothing of the revision is run: no hook, no filter, no attributes file, no nested repository entered."""
+    work = scratch / "request"
+    store, tree, home = work / "store", work / TARGET, work / "home"
+    for made in (store, tree, home):
+        made.mkdir(parents=True)
+    argv, environment = closed_git(identified(token, str(home)))
+
+    def git(*args: str) -> bytes:
+        return subprocess.run(
+            [*argv, "--git-dir", str(store), "--work-tree", str(tree), *args],
+            env=environment,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        ).stdout
+
+    git("init", "--quiet")
+    git("fetch", "--no-tags", "--depth=1", "--recurse-submodules=no", url, revision)
+    refused = unrecordable(git("ls-tree", "-r", "-z", revision))
+    if refused is not None:
+        raise ValueError(refused)
+    git("read-tree", revision)
+    git("checkout-index", "--all")
+
+    def plain(member: tarfile.TarInfo) -> tarfile.TarInfo:
+        # No name nor number of the runner's account travels: the archive says what the files are, not whose.
+        member.uid = member.gid = 0
+        member.uname = member.gname = ""
+        return member
+
+    with tarfile.open(scratch / ARCHIVE, "w", format=tarfile.PAX_FORMAT) as archive:
+        archive.add(tree, TARGET, filter=plain)
+        archive.add(store / "objects", OBJECTS, filter=plain)
+        archive.add(scratch / THREAD, THREAD, filter=plain)
+
+
+class ArchiveRefused(Exception):
+    """The archive of the request holds a member outside the closed list: nothing more is unpacked (a fixed reason)."""
+
+
+ARCHIVE_REFUSED = "The archive of the request holds a member its rules do not list: the job stops before any session."
+
+
+def unpack(archive: Path, workspace: Path, scratch: Path) -> None:
+    """The archive of the job `request`, unpacked where the session and the record expect its three parts.
+
+    A closed list, since this job holds the subscription token in a later step and the names are those of a pull
+    request: a member is a directory or a regular file, or under the files of the target a link, created as a link and
+    never followed here; its name is relative, under one of the three names of the archive, with no empty, `.` or
+    `..` part; no name comes twice, and none stands under a member that is not a directory. So nothing is written
+    outside the three destinations, and nothing through a link the archive brought. The destinations are made here:
+    one that exists already is refused. What the session may then reach through a link of the target is held by its
+    own rules (.github/claude/prepare.py, `allowed`)."""
+    places = {TARGET: workspace / TARGET, OBJECTS: scratch / "request-index" / OBJECTS, THREAD: scratch / THREAD}
+    (scratch / "request-index").mkdir()
+    kinds: dict[tuple[str, ...], str] = {}
+    with tarfile.open(archive, "r:") as opened:
+        for member in opened:
+            parts = tuple(member.name.split("/"))
+            kind = "directory" if member.isdir() else "file" if member.isreg() else "link" if member.issym() else None
+            if (
+                kind is None
+                or parts[0] not in places
+                or any(part in ("", ".", "..") for part in parts)
+                or parts in kinds
+                or (kind == "link" and parts[0] != TARGET)
+                or (parts[0] == THREAD and (kind != "file" or len(parts) != 1))
+                or (parts[0] != THREAD and len(parts) == 1 and kind != "directory")
+                or (len(parts) > 1 and kinds.get(parts[:-1]) != "directory")
+            ):
+                raise ArchiveRefused(ARCHIVE_REFUSED)
+            kinds[parts] = kind
+            to = places[parts[0]].joinpath(*parts[1:])
+            if kind == "directory":
+                to.mkdir()
+            elif kind == "link":
+                os.symlink(member.linkname, to)
+            else:
+                source = opened.extractfile(member)
+                mode = 0o755 if member.mode & stat.S_IXUSR else 0o644
+                with os.fdopen(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode), "wb") as out:
+                    while block := source.read(1 << 20):
+                        out.write(block)
+                os.chmod(to, mode)
+    if set(places) - {parts[0] for parts in kinds}:
+        raise ArchiveRefused(ARCHIVE_REFUSED)
+
+
 def push(url: str, token: str, candidate: Target, revision: str, patch: bytes, stamp: str, scratch: Path) -> None:
     """One commit of the patch on the revision, pushed to the target branch, from a bare object store only."""
-    header = base64.b64encode(f"x-access-token:{token}".encode()).decode()
     with tempfile.TemporaryDirectory(dir=scratch) as store:
-        # What this call sets for itself, beside the closed git: a home that holds nothing (curl would read a .netrc
-        # of the runner's), no prompt, the token as a header read from the environment, a fixed identity and date.
+        # What this call sets for itself, beside the closed git and what `identified` gives: a fixed identity and date.
         argv, environment = closed_git(
             {
-                "HOME": store,
-                "GIT_TERMINAL_PROMPT": "0",
-                "GIT_CONFIG_COUNT": "1",
-                "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-                "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {header}",
+                **identified(token, store),
                 "GIT_AUTHOR_NAME": "Claude",
                 "GIT_COMMITTER_NAME": "Claude",
                 "GIT_AUTHOR_EMAIL": "claude[bot]@users.noreply.github.com",
@@ -385,6 +501,20 @@ def publish(event: dict, repository: str, token: str, candidate: Target, api, sc
 
 def main(mode: str) -> int:
     scratch = Path(os.environ["RUNNER_TEMP"])
+    if mode == "fetch":
+        revision = os.environ["REVISION"]
+        if not SHA.fullmatch(revision):
+            raise ValueError("invalid target revision")
+        url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}.git"
+        fetch(url, os.environ["GH_TOKEN"], revision, scratch)
+        return 0
+    if mode == "unpack":
+        try:
+            unpack(scratch / ARCHIVE, Path(os.environ["GITHUB_WORKSPACE"]), scratch)
+        # No archive, one that is not a tar, a destination that exists: refused like a member outside the list.
+        except (OSError, tarfile.TarError) as unread:
+            raise ArchiveRefused(ARCHIVE_REFUSED) from unread
+        return 0
     if mode == "record":
         revision = os.environ["BASE_SHA"]
         if not SHA.fullmatch(revision):
@@ -428,4 +558,7 @@ if __name__ == "__main__":
         sys.exit(main(sys.argv[1]))
     except ClosedGitRefused as refused:
         print(f"::error title=Git of the @claude bot refused::{refused}", flush=True)
+        sys.exit(2)
+    except ArchiveRefused as refused:
+        print(f"::error title=Request of the @claude bot refused::{refused}", flush=True)
         sys.exit(2)

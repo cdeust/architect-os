@@ -1,12 +1,14 @@
 Feature: The @claude bot cannot weigh on a verdict and never runs the file of a pull request
   .github/workflows/claude.yml (journal §192, after Spec's claude.yml). GitHub serves a comment and an issue event from
   the default branch, a review and a review comment from the pull request's merge commit: the bot is started by the
-  first two only. The model runs in a job that reads and cannot write, and has no identity token; its session gets the
-  file tools on the checkout of the request and an environment written whole by .github/claude/prepare.py. The
-  publisher runs no model and no code of the request: the guard of the comments of claude[bot]
-  (.github/claude-review/comment-guard.py, tool claude_mention_answer) reads the reply before any token of the Claude
-  app exists, and a refused reply publishes nothing (features/descriptive/comment-guard.feature). Each rule has a
-  broken copy refused.
+  first two only. Three jobs. The job of the request holds no credential of the model: it alone reaches for the commit
+  the request targets, fetches it as data and hands it on as one archive. The model runs in the one job that names the
+  subscription token and its environment, which reads the files of the bot and nothing more, has no identity token and
+  checks out nothing of the request; its session gets the file tools on the unpacked target and an environment written
+  whole by .github/claude/prepare.py. The publisher runs no model and no code of the request: the guard of the comments
+  of claude[bot] (.github/claude-review/comment-guard.py, tool claude_mention_answer) reads the reply before any token
+  of the Claude app exists, and a refused reply publishes nothing (features/descriptive/comment-guard.feature). Each
+  rule has a broken copy refused.
 
   Scenario: the workflow of the @claude bot holds its rules
     Then the workflow of the @claude bot holds its rules
@@ -15,34 +17,49 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
     Then a workflow of the @claude bot <kind> is refused
 
     Examples:
-      | kind                                                         |
-      | started by a review                                          |
-      | started by a review comment                                  |
-      | started by a pull request target                             |
-      | with an identity token in the model job                      |
-      | with a model job that can write the contents                 |
-      | with the job token given to the model                        |
-      | with the secret given to the publisher                       |
-      | with the model run by the publisher                          |
-      | with the files of the bot taken from the request             |
-      | with a publisher that checks out the request                 |
-      | without the managed settings before the model                |
-      | with a model step that may fail                              |
-      | with a publisher that runs whatever the model concluded      |
-      | with the job token given to the model job by its environment |
-      | with the secret given to the model job by its environment    |
-      | with the job token given by the environment of the workflow  |
-      | with the secret given by the environment of the workflow     |
-      | with an empty environment on the model job                   |
-      | with a proof of bubblewrap that differs from the reviews     |
+      | kind                                                                  |
+      | started by a review                                                   |
+      | started by a review comment                                           |
+      | started by a pull request target                                      |
+      | with an identity token in the model job                               |
+      | with a model job that can write the contents                          |
+      | with a model job that reads the pull requests                         |
+      | with the job token given to the model                                 |
+      | with the secret given to the publisher                                |
+      | with the model run by the publisher                                   |
+      | with the files of the bot taken from the request                      |
+      | with a publisher that checks out the request                          |
+      | with the target of the request checked out by the model job           |
+      | with the target of the request checked out by the job of the request  |
+      | with the target of the request fetched by the model job               |
+      | with the subscription token named by the job that fetches the target  |
+      | with an identity token in the job of the request                      |
+      | with a job of the request that can write the contents                 |
+      | with a job of the request in the environment of the token             |
+      | with a publisher in the environment of the token                      |
+      | with a model job outside the environment of the token                 |
+      | with a model job in another environment                               |
+      | with a model job that does not wait for the request                   |
+      | with the request kept as its files, not as one archive                |
+      | with a model job that does not unpack the request by request.py       |
+      | without the managed settings before the model                         |
+      | with a model step that may fail                                       |
+      | with a publisher that runs whatever the model concluded               |
+      | with the job token given to the model job by its environment          |
+      | with the secret given to the model job by its environment             |
+      | with the job token given by the environment of the workflow           |
+      | with the secret given by the environment of the workflow              |
+      | with an empty environment on the model job                            |
+      | with a proof of bubblewrap that differs from the reviews              |
       | with the secret given to the resolver of the request by an index      |
       | with every secret given to the step that records the edits            |
       | with the job token given to the publisher by an index                 |
       | with the secret handed to the publisher by an output of the model job |
       | with the secret given to the upload of the proposal by an index       |
-      | with a model job that runs on another condition                       |
+      | with a job of the request that runs on another condition              |
       | with a record that starts a git of its own                            |
       | with a git before the record                                          |
+      | without the closed git among the files of the job of the request      |
       | without the closed git among the files of the model job               |
       | without the reader of the closed git among the files of the publisher |
 

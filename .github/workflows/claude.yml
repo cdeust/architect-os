@@ -3,7 +3,7 @@ name: Claude Code
 # The @claude bot (journal §192, after Spec's claude.yml). Two events only, both of which GitHub serves from the default
 # branch whatever the pull request holds: a comment on an issue or a pull request, and an issue opened or assigned. A
 # review and a review comment are not among them: for those GitHub runs the file of the pull request's merge commit,
-# with the secret (docs/infrastructure.md, "Which commit a run takes its files from").
+# with the secret (docs/design/journal/201.md; docs/infrastructure.md, "Which commit a run takes its files from").
 on:
   issue_comment:
     types: [created]
@@ -13,9 +13,10 @@ on:
 permissions: {}
 
 jobs:
-  # The model, with a token that reads and nothing more, and no identity token: nothing in this job can write to the
-  # forge or obtain a token of the Claude app. The session's environment is written whole by prepare.py.
-  prepare:
+  # The request, with a token that reads and no credential of the model: this job alone reaches for the commit the
+  # request targets, which a pull request wrote. It fetches it as data, by the closed git of request.py, and hands it
+  # on as one archive. No step of this file checks out anything but the commit of its run (journal §201, § 6).
+  request:
     if: >-
       github.event.sender.login == github.repository_owner
       && ((github.event_name == 'issue_comment'
@@ -57,19 +58,62 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I control/.github/claude/request.py resolve
-      - name: Checkout the target of the request
+      # No git is started by this file: request.py gives the fetch the closed git of the host and a store of its own.
+      - name: Fetch the target of the request as data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ steps.target.outputs.revision }}
+        run: python3 -I control/.github/claude/request.py fetch
+      # One tar, made by request.py: an artifact keeps neither the mode of a file nor a hidden file (README of the
+      # pinned action, "Permission Loss", "Uploading Hidden Files").
+      - name: Keep the request for the model
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: claude-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/request/request.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  # The model. The only job that names the subscription token, and the only one that names the environment the owner
+  # keeps it in, limited to the default branch (docs/infrastructure.md, "The @claude bot"). Its token reads the
+  # contents and nothing more, it asks for no identity token, and it checks out nothing of the request: the target
+  # arrives as the archive of the job above, unpacked by request.py. The session's environment is written whole by
+  # prepare.py.
+  prepare:
+    needs: request
+    environment: claude-bot
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout the files of the bot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.target.outputs.revision }}
-          path: candidate
+          ref: ${{ github.sha }}
+          path: control
           fetch-depth: 1
           persist-credentials: false
+          sparse-checkout: |
+            .github/claude
+            .github/claude-review
+            packages/sandbox/git-closed.json
+            tools/test-gate/with-tree-lock.py
+          sparse-checkout-cone-mode: false
+      - name: Take the request
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.request.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/request
       - name: Install the managed settings and the Claude Code of the bot
         run: |
           set -euo pipefail
           sudo install -D -m 0644 -o root -g root control/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json
           npm ci --prefix control/.github/claude --ignore-scripts --omit=peer --no-fund --no-audit
-          mv candidate/.git "$RUNNER_TEMP/request-index"
+          python3 -I control/.github/claude/request.py unpack
           mkdir "$RUNNER_TEMP/proposal"
       # prepare.py sets CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, under which Claude Code refuses to start on Linux without
       # bubblewrap (docs/infrastructure.md, "Bubblewrap before the scrub").
@@ -89,10 +133,10 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: python3 -I control/.github/claude/prepare.py
       # No git is started by this file: request.py gives the record the closed git of the host, a store and an index
-      # of its own, and of the git directory moved away above only the objects.
+      # of its own, and of the store of the fetch only the objects.
       - name: Record the proposed edits
         env:
-          BASE_SHA: ${{ steps.target.outputs.revision }}
+          BASE_SHA: ${{ needs.request.outputs.revision }}
         run: python3 -I control/.github/claude/request.py record
       - name: Keep the proposal for the publisher
         id: upload
@@ -106,7 +150,7 @@ jobs:
   # No model and no code of the request: the guard of the comments of claude[bot] reads the reply first, and only an
   # accepted reply gets a token of the Claude app, by the identity token of this run.
   publish:
-    needs: prepare
+    needs: [request, prepare]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -133,6 +177,6 @@ jobs:
           path: ${{ runner.temp }}/proposal
       - name: Publish to the branch of the request
         env:
-          EXPECTED_BRANCH: ${{ needs.prepare.outputs.branch }}
-          BASE_SHA: ${{ needs.prepare.outputs.revision }}
+          EXPECTED_BRANCH: ${{ needs.request.outputs.branch }}
+          BASE_SHA: ${{ needs.request.outputs.revision }}
         run: python3 -I control/.github/claude/request.py publish

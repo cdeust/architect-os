@@ -11,7 +11,10 @@ Feature: the Claude reviews run from the files of the default branch
     A workflow that names a stored credential is started only by events GitHub serves from the default branch
     (workflow_run, schedule, issue_comment, issues); one that exchanges under the rule of the reviews, by workflow_run
     alone. broker-live.yml names the four identifiers of its own rule and nothing else: its own scenario holds it to
-    main (features/descriptive/workflows.feature).
+    main (features/descriptive/workflows.feature). One stored credential is left, the subscription token of the bot
+    `@claude`: it is named by one job, the only job of these workflows that names an environment, `claude-bot`, where
+    the owner keeps it for the default branch alone; that job checks out nothing but the commit of its run, like every
+    job of these files (journal §192; features/descriptive/claude-bot.feature).
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
       | broker-live.yml            | push schedule workflow_dispatch |
       | claude-review.yml          | workflow_run                    |
@@ -36,9 +39,17 @@ Feature: the Claude reviews run from the files of the default branch
       | claude.yml                 | that checks out the default branch by its name          |
       | claude-review.yml          | whose model job names an environment                    |
       | claude-security-review.yml | whose model job names an environment                    |
+      | claude-review.yml          | whose model job names the environment of the bot        |
+      | claude.yml                 | that checks out the target of the request               |
+      | claude.yml                 | whose model job names no environment                    |
+      | claude.yml                 | whose model job names another environment               |
+      | claude.yml                 | whose publisher names the environment of the bot too    |
+      | claude.yml                 | whose job of the request names the subscription token   |
       | claude-review.yml          | whose action asks for the token of the Claude app       |
       | watch.yml                  | that names the subscription token                       |
       | gate.yml                   | that names the subscription token                       |
+      | watch.yml                  | that names the subscription token by an index           |
+      | gate.yml                   | that gives every secret to a step                       |
       | watch.yml                  | that exchanges under the rule of the reviews            |
 
   Scenario: the request is the one file of the reviews that GitHub takes from the pull request, and it holds nothing

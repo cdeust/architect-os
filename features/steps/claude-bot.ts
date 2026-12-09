@@ -69,8 +69,8 @@ const CONTROL: Listed = {
   },
 };
 /**
- * The two jobs, written whole: every value GitHub reads of the workflow is compared with one written here, so a secret
- * or a token has no place to be named that an assertion does not read, whatever the form of the expression
+ * The three jobs, written whole: every value GitHub reads of the workflow is compared with one written here, so a
+ * secret or a token has no place to be named that an assertion does not read, whatever the form of the expression
  * (`secrets.X`, `secrets['X']`, `toJSON(secrets)`, `github['token']`). Nothing is counted nor searched for.
  */
 const CONDITION = [
@@ -83,10 +83,14 @@ const CONDITION = [
   ' && github.event.issue.user.login == github.repository_owner',
   " && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))",
 ].join('\n');
-const MODEL_STEPS: Listed[] = [
+/** The environment the owner keeps the subscription token in, limited to the default branch (journal §192). */
+export const BOT_ENVIRONMENT = 'claude-bot';
+// The job of the request reaches for the commit a pull request wrote, and holds no credential of the model: it
+// resolves the request and fetches its target as data, both with the token of the job, by request.py.
+const REQUEST_STEPS: Listed[] = [
   CONTROL,
   {
-    what: 'resolve the request with the token of the job, which no other step holds',
+    what: 'resolve the request with the token of the job',
     step: {
       name: 'Resolve the request',
       id: 'target',
@@ -95,26 +99,52 @@ const MODEL_STEPS: Listed[] = [
     },
   },
   {
-    what: 'check out the target of the request without credentials',
+    what: 'fetch the target of the request as data, with the token of the job and no other credential, by the closed git of request.py',
     step: {
-      name: 'Checkout the target of the request',
-      uses: CHECKOUT,
+      name: 'Fetch the target of the request as data',
+      env: { GH_TOKEN: '${{ github.token }}', REVISION: '${{ steps.target.outputs.revision }}' },
+      run: 'python3 -I control/.github/claude/request.py fetch',
+    },
+  },
+  {
+    what: 'keep the request for the model as the one archive request.py made',
+    step: {
+      name: 'Keep the request for the model',
+      id: 'upload',
+      uses: UPLOAD,
       with: {
-        ref: '${{ steps.target.outputs.revision }}',
-        path: 'candidate',
-        'fetch-depth': 1,
-        'persist-credentials': false,
+        name: 'claude-request-${{ github.run_attempt }}',
+        path: '${{ runner.temp }}/request/request.tar',
+        'if-no-files-found': 'error',
+        'retention-days': 1,
+      },
+    },
+  },
+];
+// The model job has the files of the bot and the archive of the request, which request.py unpacks: it checks out
+// nothing of the request, fetches nothing, and names the token of the job in no step.
+const MODEL_STEPS: Listed[] = [
+  CONTROL,
+  {
+    what: 'take the request as the archive of the job that fetched it',
+    step: {
+      name: 'Take the request',
+      uses: DOWNLOAD,
+      with: {
+        'artifact-ids': '${{ needs.request.outputs.artifact }}',
+        'merge-multiple': true,
+        path: '${{ runner.temp }}/request',
       },
     },
   },
   {
-    what: 'install the managed settings and the pinned Claude Code before the model',
+    what: 'install the managed settings and the pinned Claude Code, then unpack the request, before the model',
     step: {
       name: 'Install the managed settings and the Claude Code of the bot',
       run: script(
         'sudo install -D -m 0644 -o root -g root control/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json',
         'npm ci --prefix control/.github/claude --ignore-scripts --omit=peer --no-fund --no-audit',
-        'mv candidate/.git "$RUNNER_TEMP/request-index"',
+        'python3 -I control/.github/claude/request.py unpack',
         'mkdir "$RUNNER_TEMP/proposal"',
       ),
     },
@@ -135,7 +165,7 @@ const MODEL_STEPS: Listed[] = [
     what: 'record the proposed edits with no secret, by the closed git of request.py and no git of its own',
     step: {
       name: 'Record the proposed edits',
-      env: { BASE_SHA: '${{ steps.target.outputs.revision }}' },
+      env: { BASE_SHA: '${{ needs.request.outputs.revision }}' },
       run: 'python3 -I control/.github/claude/request.py record',
     },
   },
@@ -170,19 +200,20 @@ const PUBLISHER_STEPS: Listed[] = [
     },
   },
   {
-    what: 'publish with the branch and the revision the model job resolved, no model and no secret',
+    what: 'publish with the branch and the revision the job of the request resolved, no model and no secret',
     step: {
       name: 'Publish to the branch of the request',
       env: {
-        EXPECTED_BRANCH: '${{ needs.prepare.outputs.branch }}',
-        BASE_SHA: '${{ needs.prepare.outputs.revision }}',
+        EXPECTED_BRANCH: '${{ needs.request.outputs.branch }}',
+        BASE_SHA: '${{ needs.request.outputs.revision }}',
       },
       run: 'python3 -I control/.github/claude/request.py publish',
     },
   },
 ];
 const JOB_KEYS: Record<string, string[]> = {
-  prepare: ['if', 'outputs', 'permissions', 'runs-on', 'steps'],
+  request: ['if', 'outputs', 'permissions', 'runs-on', 'steps'],
+  prepare: ['environment', 'needs', 'outputs', 'permissions', 'runs-on', 'steps'],
   publish: ['needs', 'permissions', 'runs-on', 'steps'],
 };
 
@@ -205,29 +236,55 @@ export function assertBot(text: string): void {
   assert.equal(doc['name'], 'Claude Code', 'the workflow has another name');
   assert.deepEqual(
     Object.keys(doc.jobs),
-    ['prepare', 'publish'],
-    'the jobs are not the model and the publisher',
+    ['request', 'prepare', 'publish'],
+    'the jobs are not the request, the model and the publisher',
   );
   for (const [name, job] of Object.entries(doc.jobs)) {
     for (const key of Object.keys(job)) {
       assert.ok(JOB_KEYS[name]?.includes(key), `job ${name} holds the key ${key}`);
     }
     assert.equal(job['runs-on'], 'ubuntu-24.04', `job ${name} runs on another machine`);
+    // One checkout in the whole file, the files of the bot at the commit of the run: the target of a request is never
+    // checked out, by any job (journal §201, § 6).
+    for (const step of job.steps ?? []) {
+      if (typeof step['uses'] !== 'string' || !step['uses'].startsWith('actions/checkout@')) continue;
+      assert.deepEqual(
+        step,
+        CONTROL.step,
+        `job ${name} checks out something else than the files of the bot at the commit of the run`,
+      );
+    }
   }
-  const { prepare, publish } = doc.jobs as { prepare: Job; publish: Job };
-  assert.equal(prepare['if'], CONDITION, 'the model job runs on another condition');
+  const { request, prepare, publish } = doc.jobs as { request: Job; prepare: Job; publish: Job };
+  assert.equal(request['if'], CONDITION, 'the job of the request runs on another condition');
   assert.deepEqual(
-    prepare['permissions'],
+    request['permissions'],
     { contents: 'read', issues: 'read', 'pull-requests': 'read' },
-    'the model job may write or obtain an identity token',
+    'the job of the request may write or obtain an identity token',
   );
   assert.deepEqual(
-    prepare['outputs'],
+    request['outputs'],
     {
       revision: '${{ steps.target.outputs.revision }}',
       branch: '${{ steps.target.outputs.branch }}',
       artifact: '${{ steps.upload.outputs.artifact-id }}',
     },
+    'the job of the request hands on something else',
+  );
+  assert.equal(prepare['needs'], 'request', 'the model job does not wait for the request');
+  assert.equal(
+    prepare['environment'],
+    BOT_ENVIRONMENT,
+    'the model job is outside the environment of the subscription token',
+  );
+  assert.deepEqual(
+    prepare['permissions'],
+    { contents: 'read' },
+    'the model job may write, read more than the files of the bot or obtain an identity token',
+  );
+  assert.deepEqual(
+    prepare['outputs'],
+    { artifact: '${{ steps.upload.outputs.artifact-id }}' },
     'the model job hands the publisher something else',
   );
   assert.deepEqual(
@@ -235,10 +292,15 @@ export function assertBot(text: string): void {
     { contents: 'read', 'id-token': 'write' },
     'the publisher has other rights',
   );
-  assert.equal(publish['needs'], 'prepare', 'the publisher does not wait for the model');
+  assert.deepEqual(
+    publish['needs'],
+    ['request', 'prepare'],
+    'the publisher does not wait for the request and the model',
+  );
   // Each step whole, in its place: its name, its action or its command to the letter, its inputs, its environment and
   // any other key (an `if`, a `continue-on-error`, a shell).
   for (const [name, listed, steps] of [
+    ['request', REQUEST_STEPS, request.steps ?? []],
     ['prepare', MODEL_STEPS, prepare.steps ?? []],
     ['publish', PUBLISHER_STEPS, publish.steps ?? []],
   ] as const) {
@@ -260,6 +322,33 @@ const swap = (text: string, from: string, to: string): string => {
   return text.replace(from, to);
 };
 
+/** The text with the nth occurrence (from 1) of `from` replaced by `to`; an AssertionError when there is none. */
+const swapNth = (text: string, nth: number, from: string, to: string): string => {
+  let at = -1;
+  for (let seen = 0; seen < nth; seen += 1) {
+    at = text.indexOf(from, at + 1);
+    assert.notEqual(at, -1, `the workflow has no occurrence ${nth} of "${from}"`);
+  }
+  return text.slice(0, at) + to + text.slice(at + from.length);
+};
+const MODEL_JOB = '    needs: request\n    environment: claude-bot\n    runs-on: ubuntu-24.04\n';
+const MODEL_RIGHTS = '    permissions:\n      contents: read\n    outputs:\n';
+const REQUEST_RIGHTS = '      contents: read\n      issues: read\n      pull-requests: read\n';
+const RECORD = '        run: python3 -I control/.github/claude/request.py record\n';
+const PUBLISH =
+  '          BASE_SHA: ${{ needs.request.outputs.revision }}\n        run: python3 -I control/.github/claude/request.py publish\n';
+const TOKEN_OF_THE_MODEL = '          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n';
+const FETCH_STEP = [
+  '      - name: Fetch the target of the request as data',
+  '        env:',
+  '          GH_TOKEN: ${{ github.token }}',
+  '          REVISION: ${{ needs.request.outputs.revision }}',
+  '        run: python3 -I control/.github/claude/request.py fetch',
+  '',
+].join('\n');
+const checkoutOf = (ref: string): string =>
+  `      - uses: ${CHECKOUT}\n        with:\n          ref: ${ref}\n          path: candidate\n          persist-credentials: false\n`;
+
 const BREAKS: Record<string, (text: string) => string> = {
   'started by a review': (text) =>
     swap(
@@ -280,21 +369,19 @@ const BREAKS: Record<string, (text: string) => string> = {
       '  issues:\n    types: [opened, assigned]\n  pull_request_target:\n',
     ),
   'with an identity token in the model job': (text) =>
-    swap(text, '      pull-requests: read\n', '      pull-requests: read\n      id-token: write\n'),
+    swap(text, MODEL_RIGHTS, '    permissions:\n      contents: read\n      id-token: write\n    outputs:\n'),
   'with a model job that can write the contents': (text) =>
-    swap(text, '      contents: read\n      issues: read\n', '      contents: write\n      issues: read\n'),
+    swap(text, MODEL_RIGHTS, '    permissions:\n      contents: write\n    outputs:\n'),
+  'with a model job that reads the pull requests': (text) =>
+    swap(
+      text,
+      MODEL_RIGHTS,
+      '    permissions:\n      contents: read\n      pull-requests: read\n    outputs:\n',
+    ),
   'with the job token given to the model': (text) =>
-    swap(
-      text,
-      '          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
-      '          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n          GH_TOKEN: ${{ github.token }}\n',
-    ),
+    swap(text, TOKEN_OF_THE_MODEL, `${TOKEN_OF_THE_MODEL}          GH_TOKEN: \${{ github.token }}\n`),
   'with the secret given to the publisher': (text) =>
-    swap(
-      text,
-      '          BASE_SHA: ${{ needs.prepare.outputs.revision }}\n        run: python3 -I control/.github/claude/request.py publish\n',
-      '          BASE_SHA: ${{ needs.prepare.outputs.revision }}\n          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n        run: python3 -I control/.github/claude/request.py publish\n',
-    ),
+    swap(text, PUBLISH, PUBLISH.replace('        run:', `${TOKEN_OF_THE_MODEL}        run:`)),
   'with the model run by the publisher': (text) =>
     swap(
       text,
@@ -311,7 +398,63 @@ const BREAKS: Record<string, (text: string) => string> = {
     swap(
       text,
       '      - name: Take the proposal\n',
-      `      - uses: ${CHECKOUT}\n        with:\n          ref: \${{ needs.prepare.outputs.revision }}\n          persist-credentials: false\n      - name: Take the proposal\n`,
+      `${checkoutOf('${{ needs.request.outputs.revision }}')}      - name: Take the proposal\n`,
+    ),
+  // What journal §201 announced red: the target checked out, by the action, in the job that names the token, in
+  // place of the archive.
+  'with the target of the request checked out by the model job': (text) =>
+    swap(
+      text,
+      '      - name: Take the request\n',
+      `${checkoutOf('${{ needs.request.outputs.revision }}')}      - name: Take the request\n`,
+    ),
+  'with the target of the request checked out by the job of the request': (text) =>
+    swap(
+      text,
+      '      - name: Fetch the target of the request as data\n',
+      `${checkoutOf('${{ steps.target.outputs.revision }}')}      - name: Fetch the target of the request as data\n`,
+    ),
+  'with the target of the request fetched by the model job': (text) =>
+    swap(text, '      - name: Take the request\n', `${FETCH_STEP}      - name: Take the request\n`),
+  'with the subscription token named by the job that fetches the target': (text) =>
+    swap(
+      text,
+      '          REVISION: ${{ steps.target.outputs.revision }}\n',
+      `          REVISION: \${{ steps.target.outputs.revision }}\n${TOKEN_OF_THE_MODEL}`,
+    ),
+  'with an identity token in the job of the request': (text) =>
+    swap(text, REQUEST_RIGHTS, `${REQUEST_RIGHTS}      id-token: write\n`),
+  'with a job of the request that can write the contents': (text) =>
+    swap(text, REQUEST_RIGHTS, REQUEST_RIGHTS.replace('contents: read', 'contents: write')),
+  'with a job of the request in the environment of the token': (text) =>
+    swap(
+      text,
+      '    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
+      '    environment: claude-bot\n    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
+    ),
+  'with a publisher in the environment of the token': (text) =>
+    swap(
+      text,
+      '    needs: [request, prepare]\n',
+      '    needs: [request, prepare]\n    environment: claude-bot\n',
+    ),
+  'with a model job outside the environment of the token': (text) =>
+    swap(text, MODEL_JOB, MODEL_JOB.replace('    environment: claude-bot\n', '')),
+  'with a model job in another environment': (text) =>
+    swap(text, MODEL_JOB, MODEL_JOB.replace('claude-bot', 'review')),
+  'with a model job that does not wait for the request': (text) =>
+    swap(text, MODEL_JOB, MODEL_JOB.replace('    needs: request\n', '')),
+  'with the request kept as its files, not as one archive': (text) =>
+    swap(
+      text,
+      '          path: ${{ runner.temp }}/request/request.tar\n',
+      '          path: ${{ runner.temp }}/request\n',
+    ),
+  'with a model job that does not unpack the request by request.py': (text) =>
+    swap(
+      text,
+      '          python3 -I control/.github/claude/request.py unpack\n',
+      '          tar -xf "$RUNNER_TEMP/request/request.tar" -C "$GITHUB_WORKSPACE"\n',
     ),
   'without the managed settings before the model': (text) =>
     swap(
@@ -326,18 +469,14 @@ const BREAKS: Record<string, (text: string) => string> = {
       '      - name: Prepare the reply and the proposed edits\n        continue-on-error: true\n',
     ),
   'with a publisher that runs whatever the model concluded': (text) =>
-    swap(text, '    needs: prepare\n', '    needs: prepare\n    if: always()\n'),
+    swap(text, '    needs: [request, prepare]\n', '    needs: [request, prepare]\n    if: always()\n'),
   'with the job token given to the model job by its environment': (text) =>
-    swap(
-      text,
-      '    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
-      '    runs-on: ubuntu-24.04\n    env:\n      GH_TOKEN: ${{ github.token }}\n    permissions:\n      contents: read\n      issues: read\n',
-    ),
+    swap(text, MODEL_JOB, `${MODEL_JOB}    env:\n      GH_TOKEN: \${{ github.token }}\n`),
   'with the secret given to the model job by its environment': (text) =>
     swap(
       text,
-      '    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
-      '    runs-on: ubuntu-24.04\n    env:\n      ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n    permissions:\n      contents: read\n      issues: read\n',
+      MODEL_JOB,
+      `${MODEL_JOB}    env:\n      ANTHROPIC_API_KEY: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n`,
     ),
   'with the job token given by the environment of the workflow': (text) =>
     swap(text, 'permissions: {}\n', 'permissions: {}\n\nenv:\n  GITHUB_TOKEN: ${{ github.token }}\n'),
@@ -347,12 +486,7 @@ const BREAKS: Record<string, (text: string) => string> = {
       'permissions: {}\n',
       'permissions: {}\n\nenv:\n  CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
-  'with an empty environment on the model job': (text) =>
-    swap(
-      text,
-      '    runs-on: ubuntu-24.04\n    permissions:\n      contents: read\n      issues: read\n',
-      '    runs-on: ubuntu-24.04\n    env: {}\n    permissions:\n      contents: read\n      issues: read\n',
-    ),
+  'with an empty environment on the model job': (text) => swap(text, MODEL_JOB, `${MODEL_JOB}    env: {}\n`),
   'with a proof of bubblewrap that differs from the reviews': (text) =>
     swap(
       text,
@@ -368,22 +502,18 @@ const BREAKS: Record<string, (text: string) => string> = {
       "          GH_TOKEN: ${{ github.token }}\n          LEAK: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}\n",
     ),
   'with every secret given to the step that records the edits': (text) =>
-    swap(
-      text,
-      '          BASE_SHA: ${{ steps.target.outputs.revision }}\n',
-      '          BASE_SHA: ${{ steps.target.outputs.revision }}\n          ALL: ${{ toJSON(secrets) }}\n',
-    ),
+    swap(text, RECORD, `          ALL: \${{ toJSON(secrets) }}\n${RECORD}`),
   'with the job token given to the publisher by an index': (text) =>
     swap(
       text,
-      '          BASE_SHA: ${{ needs.prepare.outputs.revision }}\n',
-      "          BASE_SHA: ${{ needs.prepare.outputs.revision }}\n          GH_TOKEN: ${{ github['token'] }}\n",
+      PUBLISH,
+      PUBLISH.replace('        run:', "          GH_TOKEN: ${{ github['token'] }}\n        run:"),
     ),
   'with the secret handed to the publisher by an output of the model job': (text) =>
     swap(
       text,
-      '      artifact: ${{ steps.upload.outputs.artifact-id }}\n',
-      "      artifact: ${{ steps.upload.outputs.artifact-id }}\n      leak: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}\n",
+      `${MODEL_RIGHTS}      artifact: \${{ steps.upload.outputs.artifact-id }}\n`,
+      `${MODEL_RIGHTS}      artifact: \${{ steps.upload.outputs.artifact-id }}\n      leak: \${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}\n`,
     ),
   'with the secret given to the upload of the proposal by an index': (text) =>
     swap(
@@ -391,49 +521,74 @@ const BREAKS: Record<string, (text: string) => string> = {
       '          name: claude-mention-${{ github.run_attempt }}\n',
       "          name: claude-mention-${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}\n",
     ),
-  'with a model job that runs on another condition': (text) =>
+  'with a job of the request that runs on another condition': (text) =>
     swap(text, "       && github.event.comment.user.type != 'Bot')\n", '       )\n'),
   // The record as it was: a git started by the workflow, on the git directory of the request, with the environment
   // of the runner.
   'with a record that starts a git of its own': (text) =>
     swap(
       text,
-      '        run: python3 -I control/.github/claude/request.py record\n',
+      RECORD,
       '        working-directory: candidate\n        run: |\n          set -euo pipefail\n          export GIT_DIR="$RUNNER_TEMP/request-index" GIT_WORK_TREE="$PWD"\n          git -c core.hooksPath=/dev/null add -A\n          git diff --cached --binary --no-ext-diff --no-textconv "$BASE_SHA" > "$RUNNER_TEMP/proposal/change.patch"\n',
     ),
   'with a git before the record': (text) =>
     swap(
       text,
-      '        run: python3 -I control/.github/claude/request.py record\n',
+      RECORD,
       '        run: git -C candidate status && python3 -I control/.github/claude/request.py record\n',
     ),
+  'without the closed git among the files of the job of the request': (text) =>
+    swapNth(text, 1, '            packages/sandbox/git-closed.json\n', ''),
   'without the closed git among the files of the model job': (text) =>
-    swap(text, '            packages/sandbox/git-closed.json\n', ''),
-  'without the reader of the closed git among the files of the publisher': (text) => {
-    const line = '            tools/test-gate/with-tree-lock.py\n';
-    const last = text.lastIndexOf(line);
-    assert.notEqual(last, text.indexOf(line), 'the workflow names the reader once');
-    return text.slice(0, last) + text.slice(last + line.length);
-  },
+    swapNth(text, 2, '            packages/sandbox/git-closed.json\n', ''),
+  'without the reader of the closed git among the files of the publisher': (text) =>
+    swapNth(text, 3, '            tools/test-gate/with-tree-lock.py\n', ''),
 };
 
 /** The message each broken copy is refused with: a copy refused for another reason proves nothing of its rule. */
 const STARTED = /the bot is started by an event GitHub may serve from a pull request/;
+const MODEL_RIGHTS_REFUSED =
+  /the model job may write, read more than the files of the bot or obtain an identity token/;
 const BROKEN_BECAUSE: Record<string, RegExp> = {
   'started by a review': STARTED,
   'started by a review comment': STARTED,
   'started by a pull request target': STARTED,
-  'with an identity token in the model job': /the model job may write or obtain an identity token/,
-  'with a model job that can write the contents': /the model job may write or obtain an identity token/,
-  'with the job token given to the model': /job prepare, step 6: it does not run the model with the secret/,
+  'with an identity token in the model job': MODEL_RIGHTS_REFUSED,
+  'with a model job that can write the contents': MODEL_RIGHTS_REFUSED,
+  'with a model job that reads the pull requests': MODEL_RIGHTS_REFUSED,
+  'with the job token given to the model': /job prepare, step 5: it does not run the model with the secret/,
   'with the secret given to the publisher': /job publish, step 3: it does not publish with the branch/,
   'with the model run by the publisher': /job publish, step 3: it does not publish with the branch/,
   'with the files of the bot taken from the request':
-    /job prepare, step 1: it does not take the files of the bot/,
-  'with a publisher that checks out the request': /job publish, step 2: it does not take the proposal/,
+    /job request checks out something else than the files of the bot at the commit of the run/,
+  'with a publisher that checks out the request':
+    /job publish checks out something else than the files of the bot at the commit of the run/,
+  'with the target of the request checked out by the model job':
+    /job prepare checks out something else than the files of the bot at the commit of the run/,
+  'with the target of the request checked out by the job of the request':
+    /job request checks out something else than the files of the bot at the commit of the run/,
+  'with the target of the request fetched by the model job':
+    /job prepare, step 2: it does not take the request as the archive of the job that fetched it/,
+  'with the subscription token named by the job that fetches the target':
+    /job request, step 3: it does not fetch the target of the request as data, with the token of the job and no other credential/,
+  'with an identity token in the job of the request':
+    /the job of the request may write or obtain an identity token/,
+  'with a job of the request that can write the contents':
+    /the job of the request may write or obtain an identity token/,
+  'with a job of the request in the environment of the token': /job request holds the key environment/,
+  'with a publisher in the environment of the token': /job publish holds the key environment/,
+  'with a model job outside the environment of the token':
+    /the model job is outside the environment of the subscription token/,
+  'with a model job in another environment':
+    /the model job is outside the environment of the subscription token/,
+  'with a model job that does not wait for the request': /the model job does not wait for the request/,
+  'with the request kept as its files, not as one archive':
+    /job request, step 4: it does not keep the request for the model as the one archive/,
+  'with a model job that does not unpack the request by request.py':
+    /job prepare, step 3: it does not install the managed settings and the pinned Claude Code, then unpack/,
   'without the managed settings before the model':
-    /job prepare, step 4: it does not install the managed settings/,
-  'with a model step that may fail': /job prepare, step 6: it does not run the model with the secret/,
+    /job prepare, step 3: it does not install the managed settings/,
+  'with a model step that may fail': /job prepare, step 5: it does not run the model with the secret/,
   'with a publisher that runs whatever the model concluded': /job publish holds the key if/,
   'with the job token given to the model job by its environment': /job prepare holds the key env/,
   'with the secret given to the model job by its environment': /job prepare holds the key env/,
@@ -441,24 +596,27 @@ const BROKEN_BECAUSE: Record<string, RegExp> = {
   'with the secret given by the environment of the workflow': /the workflow holds another key/,
   'with an empty environment on the model job': /job prepare holds the key env/,
   'with a proof of bubblewrap that differs from the reviews':
-    /job prepare, step 5: it does not prove bubblewrap/,
+    /job prepare, step 4: it does not prove bubblewrap/,
   'with the secret given to the resolver of the request by an index':
-    /job prepare, step 2: it does not resolve the request with the token of the job, which no other step holds/,
+    /job request, step 2: it does not resolve the request with the token of the job/,
   'with every secret given to the step that records the edits':
-    /job prepare, step 7: it does not record the proposed edits with no secret/,
+    /job prepare, step 6: it does not record the proposed edits with no secret/,
   'with the job token given to the publisher by an index':
     /job publish, step 3: it does not publish with the branch/,
   'with the secret handed to the publisher by an output of the model job':
     /the model job hands the publisher something else/,
   'with the secret given to the upload of the proposal by an index':
-    /job prepare, step 8: it does not keep the proposal for the publisher/,
-  'with a model job that runs on another condition': /the model job runs on another condition/,
-  'with a record that starts a git of its own': /job prepare, step 7: it does not record the proposed edits/,
-  'with a git before the record': /job prepare, step 7: it does not record the proposed edits/,
+    /job prepare, step 7: it does not keep the proposal for the publisher/,
+  'with a job of the request that runs on another condition':
+    /the job of the request runs on another condition/,
+  'with a record that starts a git of its own': /job prepare, step 6: it does not record the proposed edits/,
+  'with a git before the record': /job prepare, step 6: it does not record the proposed edits/,
+  'without the closed git among the files of the job of the request':
+    /job request checks out something else than the files of the bot at the commit of the run/,
   'without the closed git among the files of the model job':
-    /job prepare, step 1: it does not take the files of the bot/,
+    /job prepare checks out something else than the files of the bot at the commit of the run/,
   'without the reader of the closed git among the files of the publisher':
-    /job publish, step 1: it does not take the files of the bot/,
+    /job publish checks out something else than the files of the bot at the commit of the run/,
 };
 
 Then('a workflow of the @claude bot {} is refused', function (kind: string) {

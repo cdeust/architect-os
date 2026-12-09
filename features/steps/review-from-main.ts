@@ -72,13 +72,25 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-const secretsOf = (doc: Workflow): string[] => [
+/**
+ * A use of the `secrets` context in a text: by a name after a dot, by a name between quotes in an index, or any other
+ * way (`toJSON(secrets)`, `secrets[format(...)]`, `secrets.*`), which names them all and is written `*` here. A count of
+ * the text `secrets.` alone read none of the last two (journal §192).
+ */
+const SECRET_USE =
+  /\bsecrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)")\s*\]|([.[),]))/g;
+const secretsOf = (part: unknown): string[] => [
   ...new Set(
-    strings(doc).flatMap((text) =>
-      [...text.matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!),
-    ),
+    strings(part).flatMap((text) => [...text.matchAll(SECRET_USE)].map((m) => m[1] ?? m[2] ?? m[3] ?? '*')),
   ),
 ];
+/**
+ * The environments a workflow may name, a closed table by file and job: one, where the owner keeps the subscription
+ * token of the `@claude` bot, limited to the default branch, so that no workflow a pull request adds can read it once
+ * the repository-level secret is gone (journal §192; §201, § 5). GitHub judges the branch rule of an environment on
+ * the `GITHUB_REF` of the run, which is the default branch for `issue_comment` and `issues`.
+ */
+const ENVIRONMENTS: Record<string, Record<string, string>> = { 'claude.yml': { prepare: 'claude-bot' } };
 const asksIdentity = (doc: Workflow): boolean =>
   [doc.permissions, ...Object.values(doc.jobs).map((job) => job.permissions)].some(
     (permissions) => permissions?.['id-token'] === 'write',
@@ -87,9 +99,10 @@ const asksIdentity = (doc: Workflow): boolean =>
 /**
  * The rule of the default branch for the workflow files given: the events of each file that names a secret or asks
  * for an identity token. A stored credential (a secret that is not an identifier of a rule) is named only by a file
- * that default-branch events start; the rule of the reviews, only by a file that workflow_run starts. Such a file, and
- * every file that default-branch events alone start, checks out nothing but the commit of its run and names no
- * environment; an action started by workflow_run is given the token of its job.
+ * that default-branch events start, and only inside a job that names the environment written for it; the rule of the
+ * reviews, only by a file that workflow_run starts. Such a file, and every file that default-branch events alone
+ * start, checks out nothing but the commit of its run, in every job, and names no environment but the one of the
+ * table; an action started by workflow_run is given the token of its job.
  */
 function eventsOfPrivileged(files: Record<string, string>): Record<string, string> {
   const found: Record<string, string> = {};
@@ -103,6 +116,17 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       credentials.length === 0 || fromDefault,
       `${file} names the credential ${credentials.join(', ')} and is started by ${events.join(', ')}`,
     );
+    const outside = secretsOf({
+      ...doc,
+      jobs: Object.fromEntries(
+        Object.entries(doc.jobs).filter(([id]) => ENVIRONMENTS[file]?.[id] === undefined),
+      ),
+    }).filter((name) => !RULE_IDENTIFIER.test(name));
+    assert.deepEqual(
+      outside,
+      [],
+      `${file} names the credential ${outside.join(', ')} outside a job that names its environment`,
+    );
     if (secrets.some((name) => REVIEW_RULE.test(name))) {
       assert.deepEqual(events, ['workflow_run'], `${file} exchanges under the rule of the reviews`);
     }
@@ -110,7 +134,11 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     if (privileged || fromDefault) {
       for (const [id, job] of Object.entries(doc.jobs)) {
         if (privileged && fromDefault) {
-          assert.equal(job.environment, undefined, `${file}: job ${id} names an environment`);
+          assert.equal(
+            job.environment,
+            ENVIRONMENTS[file]?.[id],
+            `${file}: job ${id} does not name the environment written for it, or names one where none is`,
+          );
         }
         for (const step of job.steps ?? []) {
           if (!fromDefault) continue;
@@ -187,9 +215,44 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
       "    if: needs.budget.outputs.skip == 'false'\n",
       "    if: needs.budget.outputs.skip == 'false'\n    environment: review\n",
     ),
+  'whose model job names the environment of the bot': (yaml) =>
+    at(
+      yaml,
+      "    if: needs.budget.outputs.skip == 'false'\n",
+      "    if: needs.budget.outputs.skip == 'false'\n    environment: claude-bot\n",
+    ),
+  // The bot: the target of a request is checked out by no job, the token is named in the one job of the environment.
+  'that checks out the target of the request': (yaml) =>
+    at(
+      yaml,
+      '      - name: Fetch the target of the request as data\n',
+      '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          ref: ${{ steps.target.outputs.revision }}\n          path: candidate\n      - name: Fetch the target of the request as data\n',
+    ),
+  'whose model job names no environment': (yaml) => at(yaml, '    environment: claude-bot\n', ''),
+  'whose model job names another environment': (yaml) =>
+    at(yaml, '    environment: claude-bot\n', '    environment: main\n'),
+  'whose publisher names the environment of the bot too': (yaml) =>
+    at(
+      yaml,
+      '    needs: [request, prepare]\n',
+      '    needs: [request, prepare]\n    environment: claude-bot\n',
+    ),
+  'whose job of the request names the subscription token': (yaml) =>
+    at(
+      yaml,
+      '          REVISION: ${{ steps.target.outputs.revision }}\n',
+      '          REVISION: ${{ steps.target.outputs.revision }}\n          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+    ),
   'whose action asks for the token of the Claude app': (yaml) =>
     at(yaml, '          github_token: ${{ github.token }}\n', ''),
   'that names the subscription token': (yaml) => withStep(yaml, TOKEN_STEP),
+  'that names the subscription token by an index': (yaml) =>
+    withStep(
+      yaml,
+      TOKEN_STEP.replace('secrets.CLAUDE_CODE_OAUTH_TOKEN', "secrets['CLAUDE_CODE_OAUTH_TOKEN']"),
+    ),
+  'that gives every secret to a step': (yaml) =>
+    withStep(yaml, TOKEN_STEP.replace('secrets.CLAUDE_CODE_OAUTH_TOKEN', 'toJSON(secrets)')),
   'that exchanges under the rule of the reviews': (yaml) => withStep(yaml, RULE_STEP),
 };
 

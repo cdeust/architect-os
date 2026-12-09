@@ -19,9 +19,11 @@ import { ROOT, Then, When, stored } from './helpers.js';
 /**
  * The git of the @claude bot (.github/claude/request.py, journal §192): the record of what the session changed and
  * the push of the publisher are given the closed git of the host, from packages/sandbox/git-closed.json through the
- * one Python reader of that file, and the record a store of its own. Each scenario lays the files out as the workflow
- * does: `control` (the files of the bot), `candidate` (the checkout of the request, its git directory moved to the
- * temp of the runner) and the home of the runner.
+ * one Python reader of that file, and the record a store of its own. Each scenario lays the files out as the model job
+ * has them: `control` (the files of the bot), `candidate` (the files of the target) and the home of the runner. The
+ * job unpacks the objects of the fetch alone under `request-index` (features/descriptive/claude-bot-request.feature);
+ * here a whole git directory stands there, with whatever a scenario leaves in it, to show that the record follows
+ * none of it.
  */
 const REQUEST = '.github/claude/request.py';
 const CLOSED = 'packages/sandbox/git-closed.json';
@@ -559,7 +561,8 @@ Then('request.py of the @claude bot starts no program but through its closed git
   const started = [...text.matchAll(/subprocess\.run\(\s*\[([^\],]+),/g)].map((found) =>
     String(found[1]).trim(),
   );
-  assert.deepEqual(started.sort(), ['*argv', '*argv', '*argv', 'sys.executable']);
+  // Four gits (the name of a branch, the fetch, the record, the push) and the guard.
+  assert.deepEqual(started.sort(), ['*argv', '*argv', '*argv', '*argv', 'sys.executable']);
   // No call the pattern above did not read, no other way to start a program, and never the environment of the runner.
   assert.equal([...text.matchAll(/subprocess\.(?!DEVNULL|PIPE)\w+/g)].length, started.length);
   assert.doesNotMatch(
