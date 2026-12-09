@@ -1175,9 +1175,29 @@ When('the operator names a specimens output in {string}', function (place: strin
   } else if (place === 'checkout directory') mkdirSync(join(directory, '.git'));
   else if (place === 'checkout descendant') mkdirSync(join(ws.root, '.git'));
   else if (place === 'linked worktree') writeFileSync(join(ws.root, '.git'), 'gitdir: elsewhere\n');
-  else assert.fail(place);
+  else if (place === 'linked ancestor') {
+    // The directory itself is a private directory; the link is one level above it.
+    mkdirSync(join(ws.root, 'holder', 'inner'), { recursive: true, mode: 0o700 });
+    chmodSync(join(ws.root, 'holder', 'inner'), 0o700);
+    symlinkSync(join(ws.root, 'holder'), join(ws.root, 'via'), 'dir');
+    specimens = join(ws.root, 'via', 'inner', 'specimens.json');
+    created = join(ws.root, 'holder', 'inner', 'specimens.json');
+  } else if (place !== "another account's directory") assert.fail(place);
   this.state['specimensOut'] = created;
-  this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
+  if (place !== "another account's directory") {
+    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
+    return;
+  }
+  // A test cannot give a directory to another account without privilege. The adapter compares the owner with the
+  // effective user, so the same private directory is read here by an effective user who is not its owner.
+  const getuid = process.getuid!;
+  const owner = getuid();
+  process.getuid = () => owner + 1;
+  try {
+    this.state['deliverResult'] = admitWithSpecimens(ws, specimens);
+  } finally {
+    process.getuid = getuid;
+  }
 });
 
 Then('no specimens file was created and the launcher was never called', function () {

@@ -91,18 +91,20 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     And no specimens file was created and the launcher was never called
 
     Examples:
-      | place               | reason                              |
-      | relative path       | must be absolute                    |
-      | dirty path          | SPECIMENS_OUTPUT_CANONICAL_REQUIRED |
-      | public directory    | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE   |
-      | group directory     | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE   |
-      | setgid directory    | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE   |
-      | linked directory    | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE   |
-      | absent directory    | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE   |
-      | file parent         | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE   |
-      | checkout directory  | SPECIMENS_OUTPUT_INSIDE_CHECKOUT    |
-      | checkout descendant | SPECIMENS_OUTPUT_INSIDE_CHECKOUT    |
-      | linked worktree     | SPECIMENS_OUTPUT_INSIDE_CHECKOUT    |
+      | place                       | reason                                 |
+      | relative path               | Specimens output path must be absolute |
+      | dirty path                  | SPECIMENS_OUTPUT_CANONICAL_REQUIRED    |
+      | public directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | group directory             | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | setgid directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | another account's directory | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | linked directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | linked ancestor             | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | absent directory            | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | file parent                 | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | checkout directory          | SPECIMENS_OUTPUT_INSIDE_CHECKOUT       |
+      | checkout descendant         | SPECIMENS_OUTPUT_INSIDE_CHECKOUT       |
+      | linked worktree             | SPECIMENS_OUTPUT_INSIDE_CHECKOUT       |
 
   Scenario: architect-os-deliver admit propagates refusal when proof fails
     Given a stubbed Architect OS deliver workspace where "admit proof" refuses with "ADMIT_SPECIMENS_DISAGREE"
