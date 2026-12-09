@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
@@ -16,7 +16,7 @@ interface Loaded {
   text: string;
 }
 
-interface Ended {
+export interface Ended {
   code: number | null;
   out: string;
   err: string;
@@ -26,7 +26,7 @@ interface Ended {
 const text = (world: Parameters<typeof stored>[0]): string => stored<Loaded>(world, 'workflow').text;
 
 /** The resolver exactly as the workflow embeds it: the body of its first Python heredoc, without its indentation. */
-function resolverSource(workflow: string): string {
+export function resolverSource(workflow: string): string {
   const body = workflow.split("          python3 - <<'PY'\n")[1]?.split('\n          PY')[0];
   assert.notEqual(body, undefined, 'no resolver heredoc in the workflow');
   return (body as string)
@@ -46,13 +46,29 @@ const DRIVER = [
   'sys.exit(ns["main"]())',
 ].join('\n');
 
-function runResolver(
+/** Where the first step of the job resolve checks the review files out, under the workspace of the run. */
+export const VERDICT_FILE = '.github/claude-review/verdict.json';
+
+/**
+ * A workspace as the job resolve has it when the resolver starts: the review files of the default branch under
+ * `control`, with the committed line of a verdict or the text given in its place (null: no file).
+ */
+export function resolverWorkspace(dir: string, verdictFile?: string | null): string {
+  const workspace = join(dir, 'workspace');
+  mkdirSync(join(workspace, 'control/.github/claude-review'), { recursive: true });
+  const words = verdictFile === undefined ? readFileSync(join(ROOT, VERDICT_FILE), 'utf8') : verdictFile;
+  if (words !== null) writeFileSync(join(workspace, 'control', VERDICT_FILE), words);
+  return workspace;
+}
+
+export function runResolver(
   workflow: string,
   refusal: string,
   driver = DRIVER,
   pullRequest = '',
   answers: Record<string, unknown> = {},
   calls?: string[],
+  verdictFile?: string | null,
 ): Ended {
   const dir = mkdtempSync(join(tmpdir(), 'after-merge-'));
   try {
@@ -73,6 +89,7 @@ function runResolver(
         GITHUB_REPOSITORY: 'o/r',
         GH_TOKEN: 't',
         GITHUB_OUTPUT: output,
+        GITHUB_WORKSPACE: resolverWorkspace(dir, verdictFile),
         REFUSAL: refusal,
         PULL_REQUEST: pullRequest,
         ANSWERS: JSON.stringify(answers),
@@ -260,7 +277,9 @@ Then('a copy whose resolver waits for nothing fails when refused {string}', func
 const VERDICT = 'End the tracking comment with exactly two lines:';
 const RUN_LINK =
   '"[View job run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"';
-const VERDICT_WORDS = 'then "Verdict: approve" or "Verdict: block"';
+// The two lines of a verdict, from the file the resolver and the guard read (features/descriptive/verdict-line.feature).
+const WORDS = JSON.parse(readFileSync(join(ROOT, VERDICT_FILE), 'utf8')) as Record<string, string>;
+const VERDICT_WORDS = `then "${WORDS['label']}: ${WORDS['approve']}" or "${WORDS['label']}: ${WORDS['block']}"`;
 
 /**
  * The prompt asks for the link of the run, then the verdict, as the last two lines of the tracking comment: the only
@@ -457,10 +476,23 @@ const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> 
   },
 };
 
-function meet(workflow: string, situation: string, calls: string[]): Ended {
+export function meet(
+  workflow: string,
+  situation: string,
+  calls: string[],
+  verdictFile?: string | null,
+): Ended {
   const given = SITUATIONS[situation];
   assert.ok(given !== undefined, `no situation named "${situation}"`);
-  return runResolver(workflow, '', SCRIPTED_DRIVER, JSON.stringify(given.pr), given.answers, calls);
+  return runResolver(
+    workflow,
+    '',
+    SCRIPTED_DRIVER,
+    JSON.stringify(given.pr),
+    given.answers,
+    calls,
+    verdictFile,
+  );
 }
 
 When('its resolver meets a pull request where {string}', function (situation: string) {

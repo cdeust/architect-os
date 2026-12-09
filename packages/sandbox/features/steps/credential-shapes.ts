@@ -112,6 +112,8 @@ Given('a copy of the committed credential shapes with the change {string}', func
   const dir = mkdtempSync(join(tmpdir(), 'aos-shapes-'));
   this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   copyFileSync(GUARD, join(dir, 'comment-guard.py'));
+  // The other file the guard reads beside itself, as committed: a copy the guard refuses is refused for its shapes.
+  copyFileSync(join(ROOT, '.github', 'claude-review', 'verdict.json'), join(dir, 'verdict.json'));
   if (change === 'no file beside the guard') rmSync(join(dir, 'credential-shapes.json'), { force: true });
   else writeFileSync(join(dir, 'credential-shapes.json'), CHANGES[change]!(readFileSync(SHAPES, 'utf8')));
   this.state['shapes copy'] = dir;

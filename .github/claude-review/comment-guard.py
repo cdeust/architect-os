@@ -11,7 +11,9 @@ the tracking comment (`mcp__github_comment__update_claude_comment`) and the inli
 A comment is acted on when it is created: an app such as Codex obeys an @mention whoever writes it, and the merge
 resolver of pipeline-after-merge.yml reads a line `Verdict:` of claude[bot] next to the link of the run. So the
 guard refuses a mention anywhere, a verdict anywhere but the last line of the tracking comment after the link of
-this run, and the shape of a credential. It reads the body as it reads (format characters removed, compatibility
+this run, and the shape of a credential. The line of a verdict is written once, in verdict.json beside this file:
+the resolver builds what it takes for a verdict from that file, this guard what it refuses, so every line the resolver
+reads as a verdict is one the guard knows (features/descriptive/verdict-line.feature). It reads the body as it reads (format characters removed, compatibility
 forms folded), so a zero-width character cuts neither a mention nor a key. Its reasons are fixed: none echoes the
 comment. What it cannot read, it refuses.
 
@@ -57,12 +59,14 @@ ANSWER = "claude_mention_answer"
 
 # An @ before a letter or a digit: the start of a GitHub login, which a mention needs.
 AT_NAME = re.compile(r"@[A-Za-z0-9]")
-VERDICT_LINE = re.compile(r"^\s*verdict\s*:", re.IGNORECASE)
-VERDICT_EXACT = re.compile(r"Verdict: (approve|block)")
-# For the answer of the bot, matched on its skeleton (`skeleton`): the word verdict before a colon, wherever it stands
-# (`> Verdict:`, `**Verdict:**`, `_Verdict_:`, mid-sentence), and the path of a run of GitHub Actions in any form the
+# The line of a verdict, written once for this guard and for the resolver of pipeline-after-merge.yml (the workflows
+# install or check out the file with the guard): a label, the word that approves, the word that blocks, each of ASCII
+# letters. The resolver reads `<label>: <approve or block>` alone on a line; `Verdict` builds from the same words what
+# the guard refuses.
+VERDICT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verdict.json")
+VERDICT_WORD = re.compile(r"[A-Za-z]+")
+# For the answer of the bot, matched on its skeleton (`skeleton`): the path of a run of GitHub Actions in any form the
 # resolver could match (it searches `/actions/runs/<id>` anywhere). `[\W_]`: an underscore is a word character.
-ANSWER_VERDICT_WORD = re.compile(r"verdict[\W_]*:")
 RUN_PATH = re.compile(r"actions[\W_]*runs[\W_]*[0-9]")
 # An HTML tag as a renderer removes it (`<b>`, `</b>`, `<span class="x">`).
 TAG = re.compile(r"<[^<>\n]*>")
@@ -127,6 +131,28 @@ def credential_shapes() -> list[re.Pattern[str]]:
     if len(set(names)) != len(names):
         raise ValueError("credential shapes")
     return [re.compile(shape["pattern"]) for shape in shapes]
+
+
+class Verdict:
+    """What the guard reads of a verdict, from the words of verdict.json; ValueError for a file its rules refuse."""
+
+    def __init__(self) -> None:
+        with open(VERDICT_FILE, encoding="utf-8") as file:
+            data = json.load(file)
+        if not isinstance(data, dict) or set(data) != {"label", "approve", "block"}:
+            raise ValueError("verdict words")
+        label, approve, block = data["label"], data["approve"], data["block"]
+        if not all(isinstance(word, str) and VERDICT_WORD.fullmatch(word) for word in (label, approve, block)):
+            raise ValueError("verdict words")
+        if approve == block:
+            raise ValueError("verdict words")
+        # A line that starts as a verdict, in any case and spacing: wider than what the resolver reads.
+        self.line = re.compile(rf"^\s*{label}\s*:", re.IGNORECASE)
+        # The one line a review may end its tracking comment with: what the resolver reads, to the letter.
+        self.exact = re.compile(rf"{label}: ({approve}|{block})")
+        # For the answer of the bot, on its skeleton, which is in one case: the label before a colon wherever it
+        # stands (`> Verdict:`, `**Verdict:**`, `_Verdict_:`, mid-sentence).
+        self.word = re.compile(rf"{label.casefold()}[\W_]*:")
 
 
 def visible(text: str) -> str:
@@ -196,20 +222,20 @@ def run_link() -> str | None:
     return f"[View job run]({server}/{repository}/actions/runs/{run_id})"
 
 
-def verdict_refused(tool: str, lines: list[str]) -> bool:
-    at = [index for index, line in enumerate(lines) if VERDICT_LINE.match(line)]
+def verdict_refused(verdict: Verdict, tool: str, lines: list[str]) -> bool:
+    at = [index for index, line in enumerate(lines) if verdict.line.match(line)]
     if not at:
         return False
     if tool != TRACKING or len(at) > 1:
         return True
     filled = [line.strip() for line in lines if line.strip()]
-    if len(filled) < 2 or not VERDICT_EXACT.fullmatch(filled[-1]):
+    if len(filled) < 2 or not verdict.exact.fullmatch(filled[-1]):
         return True
     link = run_link()
     return link is None or filled[-2] != link
 
 
-def answer_refused(body: str) -> str | None:
+def answer_refused(verdict: Verdict, body: str) -> str | None:
     """The fixed reason of a refusal of the @claude bot's answer, or None. The credential is sought in the visible text
     and in its decoded form, case kept; the mention, the verdict and the run in the skeleton; the word of two
     scripts in the plain text, before the lookalikes are folded."""
@@ -219,7 +245,7 @@ def answer_refused(body: str) -> str | None:
     bare = words.translate(LOOKALIKE)
     if AT_NAME.search(bare):
         return MENTION
-    if ANSWER_VERDICT_WORD.search(bare):
+    if verdict.word.search(bare):
         return ANSWER_VERDICT
     if RUN_PATH.search(bare):
         return RUN
@@ -237,14 +263,16 @@ def decide(call: Any) -> str | None:
     body = payload.get("body") if isinstance(payload, dict) else None
     if not isinstance(body, str):
         return UNREADABLE
+    # Read before anything is decided: a guard that cannot read the line of a verdict refuses every comment.
+    verdict = Verdict()
     if tool == ANSWER:
-        return answer_refused(body)
+        return answer_refused(verdict, body)
     text = visible(body)
     if any(shape.search(text) for shape in credential_shapes()):
         return CREDENTIAL
     if AT_NAME.search(text):
         return MENTION
-    if verdict_refused(tool, text.splitlines()):
+    if verdict_refused(verdict, tool, text.splitlines()):
         return VERDICT
     return None
 

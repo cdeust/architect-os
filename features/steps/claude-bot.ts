@@ -880,7 +880,7 @@ async function publishRefused(
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const guardDir = join(dir, 'workspace/control/.github/claude-review');
   mkdirSync(guardDir, { recursive: true });
-  for (const file of ['comment-guard.py', 'credential-shapes.json']) {
+  for (const file of ['comment-guard.py', 'credential-shapes.json', 'verdict.json']) {
     writeFileSync(join(guardDir, file), readFileSync(join(ROOT, '.github/claude-review', file)));
   }
   mkdirSync(join(dir, 'temp/proposal'), { recursive: true });

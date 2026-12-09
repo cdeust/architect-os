@@ -118,6 +118,7 @@ jobs:
           sudo install -D -m 0644 -o root -g root review-config/.github/claude-review/managed-settings.json /etc/claude-code/managed-settings.json
           sudo install -D -m 0755 -o root -g root review-config/.github/claude-review/comment-guard.py /etc/claude-code/comment-guard.py
           sudo install -D -m 0644 -o root -g root review-config/.github/claude-review/credential-shapes.json /etc/claude-code/credential-shapes.json
+          sudo install -D -m 0644 -o root -g root review-config/.github/claude-review/verdict.json /etc/claude-code/verdict.json
           rm -rf review-config
       # The diff the reviewer reads, fetched by this trusted step with the job's read token: without Bash, Claude
       # cannot run gh. pr.diff is the PR diff as GitHub presents it (CLAUDE.md, Conventions); since.diff, on a

@@ -37,6 +37,19 @@ jobs:
       run_tests: ${{ steps.resolve.outputs.run_tests }}
       pr_number: ${{ steps.resolve.outputs.pr_number }}
     steps:
+      # The line of a verdict (.github/claude-review/verdict.json), which the guard of the comments of claude[bot] reads
+      # too. For workflow_run GitHub runs the file of the default branch and github.sha is its last commit, never the
+      # head of the pull request: the resolver reads the words of main. Only that directory, no cone, no credential
+      # kept in the checkout.
+      - name: Checkout the review files of the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: .github/claude-review
+          sparse-checkout-cone-mode: false
       - name: Resolve protected merge
         id: resolve
         env:
@@ -346,6 +359,32 @@ jobs:
           # comments with this marker (.github/claude/request.py, marker), and a comment that holds it is never a
           # verdict, whatever else it holds: a later reply of the bot shaped as a verdict decides nothing (journal §192).
           MENTION_MARKER = re.compile(r"<!-- claude-mention-run [0-9]+ -->")
+          # The line of a verdict is written once, in verdict.json beside the guard of the comments of claude[bot]
+          # (.github/claude-review/comment-guard.py), which builds from the same words what it refuses: this resolver
+          # reads no line as a verdict that the guard does not know (features/descriptive/verdict-line.feature). The
+          # first step of the job checks the file out under `control`, from the commit of the run.
+          VERDICT_FILE = "control/.github/claude-review/verdict.json"
+          VERDICT_WORD = re.compile(r"[A-Za-z]+")
+
+
+          def _verdict_words():
+              """The label, the approval and the block of verdict.json; ValueError for a file its rules refuse."""
+              file = Path(os.environ["GITHUB_WORKSPACE"]) / VERDICT_FILE
+              data = json.loads(file.read_text(encoding="utf-8"))
+              if not isinstance(data, dict) or set(data) != {"label", "approve", "block"}:
+                  raise ValueError("verdict.json does not hold a label, an approval and a block")
+              words = (data["label"], data["approve"], data["block"])
+              if not all(isinstance(word, str) and VERDICT_WORD.fullmatch(word) for word in words):
+                  raise ValueError("verdict.json holds a word that is not of ASCII letters")
+              if words[1] == words[2]:
+                  raise ValueError("verdict.json approves and blocks with one word")
+              return words
+
+
+          def _verdict_line(words):
+              """The one line read as a verdict: the label, a colon, a space, one of the two words, alone on its line."""
+              label, approve, block = words
+              return re.compile(rf"^{label}: ({approve}|{block})\s*$", re.M)
 
 
           def _is(user, account):
@@ -391,6 +430,8 @@ jobs:
               reviewed = [run for run in runs if _ran_the_review(run, prefix, api)]
               require(reviewed, "merge held: no Claude review ran on this head")
               links = [f"/actions/runs/{run['id']}" for run in reviewed]
+              words = _verdict_words()
+              line = _verdict_line(words)
               verdicts = []
               for comment in api.records(f"{prefix}/issues/{number}/comments"):
                   user = comment.get("user") or {}
@@ -399,11 +440,11 @@ jobs:
                       continue
                   if not any(re.search(re.escape(link) + r"(?!\d)", body) for link in links):
                       continue
-                  found = re.findall(r"^Verdict: (approve|block)\s*$", body, re.M)
+                  found = line.findall(body)
                   if found:
                       verdicts.append((comment["updated_at"], found[-1]))
               require(verdicts, "merge held: Claude has not posted a verdict on this head")
-              require(max(verdicts)[1] == "approve", "merge held: Claude review verdict is block")
+              require(max(verdicts)[1] == words[1], "merge held: Claude review verdict is block")
 
 
           # Files a low-risk dependency update may touch (ADR-1126). Anything else, a
