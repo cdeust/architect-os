@@ -7,7 +7,7 @@ import { checkPrivateDirectory } from '@architect-os/sandbox/state-journal';
 export class OutputRefusal extends Error {}
 
 /**
- * Where Plan writes a file the operator names (a feature request and its policy, an approval decision): new
+ * Where Plan writes a file the operator names (a feature request and its policy): new
  * files in one existing private host directory, never in a checkout a session can write. Each path is absolute
  * and written as it resolves; their one parent is a directory of the effective user, mode 0700, reached
  * through no link (`checkPrivateDirectory` throws without a name otherwise), with no `.git` in it nor above it.
