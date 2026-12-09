@@ -287,7 +287,7 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
       : next
         ? admitNext(args.slice(1), issuers.next)
         : args[0] === 'proof'
-          ? stepProof(args.slice(1, 7), issuers.proof)
+          ? stepProof(args.slice(1), issuers.proof)
           : admitStep(args, issuers.step);
     const line = `${JSON.stringify(printed)}\n`;
     if (output !== undefined) keepSpecimensOutput(output, line);
