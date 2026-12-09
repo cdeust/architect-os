@@ -725,7 +725,20 @@ When('the host runs admit proof keeping the proof in {string}', function (this: 
   const { output, created, foreign } = proofOutput(this, place);
   this.state['proofOutput'] = created;
   const args = ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!, output];
-  if (!foreign) return run(this, args);
+  if (!foreign) {
+    run(this, args);
+    // Where the place is one the host accepts, a refusal says which directory it did not like.
+    if (place === 'a private directory' || place === 'a sticky shared ancestor') {
+      let cause = 'the check accepts the place';
+      try {
+        requirePrivateOutputs('OUTPUT', [output]);
+      } catch (error) {
+        cause = (error as Error).message;
+      }
+      assert.equal(admission(this).code, 0, `the host refused ${place}: ${cause}`);
+    }
+    return;
+  }
   // A test cannot give a directory to another account without privilege: the host reads it as an account that is not
   // its owner.
   const getuid = process.getuid!;

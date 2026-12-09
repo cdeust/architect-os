@@ -18,7 +18,9 @@ function requireSealedAncestors(directory: string, account: number): string[] {
     const stat = lstatSync(ancestor);
     const sticky = (stat.mode & 0o1000) !== 0;
     if ((stat.uid !== 0 && stat.uid !== account) || ((stat.mode & 0o022) !== 0 && !sticky))
-      throw new Error('unsafe ancestor of a private output: ' + ancestor);
+      throw new Error(
+        `unsafe ancestor of a private output: ${ancestor} (owner ${stat.uid}, mode ${(stat.mode & 0o7777).toString(8)})`,
+      );
     chain.push(ancestor);
     if (dirname(ancestor) === ancestor) return chain;
   }

@@ -45,7 +45,9 @@ export function requireNoAccessList(directories: readonly string[], probe = '/bi
   const listed = spawnSync(probe, [mac ? '-lde' : '-ld', ...directories], { encoding: 'utf8' });
   if (listed.status !== 0) throw new Error('the access lists of a private output could not be read');
   if (exposesAccessList(listed.stdout, mac))
-    throw new Error('an access list lets another account into a private output');
+    throw new Error(
+      `an access list lets another account into a private output:\n${listed.stdout.trim().slice(0, 600)}`,
+    );
 }
 
 export function checkPrivateDirectory(path: string, device: bigint): void {
