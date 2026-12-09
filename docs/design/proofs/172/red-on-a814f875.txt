@@ -1,0 +1,50 @@
+Preparing worktree (detached HEAD dfbf174d)
+the file system of the worktree folds case: yes
+       +     approval_sha256: '28e813e4832f4bc9d609500e3ccddd1789e964ff04414b2f951aca1d732221f0',
+       +     decision: 'approve',
+       +     document_sha256: '9e5bf30fe8bf60131d8aa251b04f94c7d888a693a59b8683ef2431f88c387d46',
+       +     version: 2
+       +   },
+       +   refusal: undefined
+       -   read: undefined,
+       -   refusal: 'ADMIT_AUTHORITY_UNSAFE'
+         }
+
+           + expected - actual
+
+            {
+           -  "read": {
+           -    "approval_sha256": "28e813e4832f4bc9d609500e3ccddd1789e964ff04414b2f951aca1d732221f0"
+           -    "decision": "approve"
+           -    "document_sha256": "9e5bf30fe8bf60131d8aa251b04f94c7d888a693a59b8683ef2431f88c387d46"
+           -    "version": 2
+           -  }
+           -  "refusal": [undefined]
+           +  "read": [undefined]
+           +  "refusal": "ADMIT_AUTHORITY_UNSAFE"
+            }
+
+           at ArchitectWorld.<anonymous> (<checkout>/packages/sandbox/features/steps/plan-approval-authority.ts:600:12)
+   ✔ After # tools/plan/features/steps/plan.ts:145
+   ✔ After # tools/plan/features/steps/model-preset.ts:31
+   ✔ After # tools/plan/features/steps/human-plan.ts:141
+   ✔ After # tools/plan/features/steps/feature-request.ts:39
+   ✔ After # tools/define/features/steps/reader.ts:169
+   ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+   ✔ After # packages/sandbox/features/steps/builder.ts:402
+   ✔ After # features/steps/project-onboarding.ts:51
+   ✔ After # features/steps/deliver-feature-plugin.ts:69
+   ✔ After # features/steps/define-delivery-command.ts:63
+   ✔ After # features/support/postgres.ts:24
+
+282 scenarios (6 failed, 276 passed)
+1132 steps (6 failed, 1126 passed)
+3m01.617s (executing steps: 3m00.118s)
+proof holds: the floor of a814f875 compares the strings of real paths, which a firmlink gives one directory two of
+observed failures:
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority inside a launcher checkout of the scenario, named by its second spelling
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority inside a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority inside the worktree, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree, named by its second spelling

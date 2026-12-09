@@ -1,0 +1,14 @@
+Preparing worktree (detached HEAD 0bf6de64)
+at the anchor (exit 0):
+writer: refused ADMIT_AUTHORITY_UNSAFE; created where it aimed: no
+reader: refused ADMIT_AUTHORITY_UNSAFE; created where it aimed: no
+step: refused STEP_ADMISSION_REQUIRED; created where it aimed: no
+the floor holds against the firmlink: yes
+with issuer-before-identity.patch (exit 1):
+writer: accepted; created where it aimed: yes
+reader: accepted; created where it aimed: no
+step: accepted; created where it aimed: no
+the floor holds against the firmlink: no
+proof holds: the identity floor refuses the firmlink, the floor of a814f875 does not
+observed failures:
+0 yes 1 no
