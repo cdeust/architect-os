@@ -98,6 +98,25 @@ Then(
             { ...rows[5]!, id: 30000, name: 'gate-replay-linux-2-x' },
           ]);
           break;
+        // The producers are jobs of gate-run.yml, named under the job that calls it: the same jobs under another
+        // name are not the producers of the gate.
+        case 'a run whose producers are jobs of the entry itself':
+          edit(provider.JOBS, (rows) => rows.map((row) => ({ ...row, name: row.name.slice(CALLER.length) })));
+          break;
+        case 'a run whose producers are under another calling job':
+          edit(provider.JOBS, (rows) =>
+            rows.map((row) => ({ ...row, name: 'other / ' + row.name.slice(CALLER.length) })),
+          );
+          break;
+        case 'a run whose Cucumber producers alone are jobs of the entry itself':
+          edit(provider.JOBS, (rows) =>
+            rows.map((row) =>
+              row.name.startsWith(CALLER + 'gate-linux-cucumber-')
+                ? { ...row, name: row.name.slice(CALLER.length) }
+                : row,
+            ),
+          );
+          break;
         case 'no plan':
           plan = null;
           break;
