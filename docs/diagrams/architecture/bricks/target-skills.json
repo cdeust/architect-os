@@ -1,0 +1,12 @@
+{
+  "anchor": "build",
+  "slot": 7,
+  "title": "Skills of a third-party target",
+  "status": "gap",
+  "text": "Nothing loads them today, so figure 3's edge from Skills to Requirements & design stays open for a target.",
+  "practice": {
+    "name": "Skills",
+    "pages": "p. 25-26"
+  },
+  "gap": ["C-13"]
+}

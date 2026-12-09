@@ -1,0 +1,16 @@
+{
+  "anchor": "intent-spec",
+  "slot": 0,
+  "title": "A feature request in plain words",
+  "status": "ready",
+  "text": "/architect-os:deliver-feature turns a request into a Plan preview, and refuses to plan without proven Step routes.",
+  "practice": {
+    "name": "Capture intent",
+    "pages": "p. 11-13"
+  },
+  "paths": ["plugins/architect-os/skills/deliver-feature/SKILL.md", "plugins/architect-os/lib/deliver.mjs"],
+  "evidence": [
+    "features/descriptive/deliver-feature-plugin.feature",
+    "tools/plan/features/feature-request.feature"
+  ]
+}

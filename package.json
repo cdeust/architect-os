@@ -33,6 +33,7 @@
     "step:cost": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/step-cost.ts",
     "reflect": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/reflect.ts",
     "evidence": "node scripts/require-run.mjs && node --import tsx tools/evidence/src/cli.ts",
+    "diagram:architecture": "node scripts/require-run.mjs && node --import tsx features/scripts/architecture-diagram.ts",
     "diagram:isolation": "node scripts/require-run.mjs && node --import tsx features/scripts/isolation-diagram.ts",
     "workflow:gate-push": "node scripts/require-run.mjs && node --import tsx features/scripts/gate-push-entry.ts",
     "intent:template": "node scripts/require-run.mjs && node --import tsx features/scripts/intent-template.ts",

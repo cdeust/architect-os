@@ -1,0 +1,652 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import {
+  ARCHITECTURE_DIR,
+  ArchitectureRefused,
+  COMMIT_HASH,
+  EXPLAIN_DIR,
+  MOVING_COUNT,
+  OVERVIEW_IMAGE,
+  REGENERATE,
+  ROADMAP_FILE,
+  architectureImages,
+  loadSources,
+  writeArchitectureImages,
+  type RoadmapRow,
+  type Sources,
+} from '../support/architecture-image.js';
+import type { ArchitectWorld } from '../support/world.js';
+import { Given, ROOT, Then, When, stored } from './helpers.js';
+
+// The scenarios of features/arch/architecture-diagram.feature, overview-diagram.feature and
+// explanation-diagrams.feature: each view of docs/diagrams/ is what features/support/architecture-image.ts produces
+// from docs/diagrams/architecture/ and the roadmap, a broken copy of those files is refused by its name, and two
+// changes to two bricks or two steps merge into what the merged files give.
+
+type Json = Record<string, unknown>;
+
+interface Copy {
+  frame: Json;
+  bricks: Map<string, unknown>;
+  overview: Json;
+  explanations: Map<string, unknown>;
+  roadmap: RoadmapRow[];
+  kindOf: Sources['kindOf'];
+  readText: Sources['readText'];
+  listFiles: Sources['listFiles'];
+  /** The committed views, by path, or the text a scenario put in place of one. */
+  svgs: Map<string, string>;
+}
+
+function copyOf(sources: Sources | Copy, svgs: Map<string, string>): Copy {
+  return {
+    frame: structuredClone(sources.frame) as Json,
+    bricks: new Map([...sources.bricks].map(([name, value]) => [name, structuredClone(value)])),
+    overview: structuredClone(sources.overview) as Json,
+    explanations: new Map([...sources.explanations].map(([name, value]) => [name, structuredClone(value)])),
+    roadmap: sources.roadmap.map((row) => ({ ...row })),
+    kindOf: sources.kindOf,
+    readText: sources.readText,
+    listFiles: sources.listFiles,
+    svgs: new Map(svgs),
+  };
+}
+
+const copy = (world: ArchitectWorld) => stored<Copy>(world, 'architectureCopy');
+
+function brick(c: Copy, id: string): Json {
+  const value = c.bricks.get(`${id}.json`);
+  assert.ok(value && typeof value === 'object', `no brick ${id}`);
+  return value as Json;
+}
+
+function explanation(c: Copy, id: string): Json {
+  const value = c.explanations.get(`${id}.json`);
+  assert.ok(value && typeof value === 'object', `no explanation ${id}`);
+  return value as Json;
+}
+
+function step(c: Copy, e: string, id: string): Json {
+  const found = (explanation(c, e)['steps'] as Json[]).find((s) => s['id'] === id);
+  assert.ok(found, `no step ${id} in ${e}`);
+  return found;
+}
+
+function station(c: Copy, i: number): Json {
+  return (c.overview['stations'] as Json[])[i]!;
+}
+
+/** The views the copy gives, or the reasons they are refused. */
+function generate(c: Copy): { svgs: Map<string, string> } | { reasons: string[] } {
+  try {
+    return { svgs: architectureImages(c) };
+  } catch (error) {
+    if (error instanceof ArchitectureRefused) return { reasons: error.reasons };
+    throw error;
+  }
+}
+
+function views(c: Copy): Map<string, string> {
+  const made = generate(c);
+  assert.ok('svgs' in made, `the views are refused:\n${'reasons' in made ? made.reasons.join('\n') : ''}`);
+  return made.svgs;
+}
+
+function committedViews(): Map<string, string> {
+  const svgs = new Map<string, string>();
+  for (const path of [
+    join('docs', 'diagrams', 'architecture.svg'),
+    OVERVIEW_IMAGE,
+    ...readdirSync(join(ROOT, EXPLAIN_DIR)).map((name) => join(EXPLAIN_DIR, name)),
+  ])
+    svgs.set(path, readFileSync(join(ROOT, path), 'utf8'));
+  return svgs;
+}
+
+const STALE = `the file is not what ${ARCHITECTURE_DIR}/ gives; regenerate with: ${REGENERATE}`;
+
+Given('the files of the views of the architecture, as committed', function () {
+  this.state['architectureCopy'] = copyOf(loadSources(ROOT), committedViews());
+});
+
+Then('the view {string} they give is the committed one', function (path: string) {
+  const c = copy(this);
+  assert.ok(c.svgs.has(path), `no committed view ${path}`);
+  assert.equal(views(c).get(path), c.svgs.get(path), STALE);
+});
+
+When(
+  'the committed view {string} has {string} replaced by {string}',
+  function (path: string, from: string, to: string) {
+    const c = copy(this);
+    const svg = c.svgs.get(path);
+    assert.ok(svg !== undefined && svg.includes(from), `the view ${path} does not say "${from}"`);
+    c.svgs.set(path, svg.replace(from, to));
+  },
+);
+
+When('the brick {string} says {string}', function (id: string, sentence: string) {
+  brick(copy(this), id)['text'] = sentence;
+});
+
+Then('the committed view {string} is refused, because {string}', function (path: string, reason: string) {
+  const c = copy(this);
+  assert.notEqual(views(c).get(path), c.svgs.get(path));
+  assert.equal(reason, STALE);
+});
+
+Then('the cards of the catalogue are, in order', function (table: { hashes(): Record<string, string>[] }) {
+  const cards = (copy(this).frame['anchors'] as Json[]).map((a) => ({
+    number: String(a['number']),
+    name: String(a['name']),
+    kind: String(a['kind']),
+  }));
+  assert.deepEqual(cards, table.hashes());
+});
+
+Then(
+  'no text of the committed view {string} names a commit or a count of scenarios, mutants, tests, commits or files',
+  function (path: string) {
+    const svg = copy(this).svgs.get(path);
+    assert.ok(svg, `no committed view ${path}`);
+    const texts = [...svg.matchAll(/>([^<>]+)</g)].map((m) => m[1]!);
+    assert.ok(texts.length > 0);
+    assert.deepEqual(
+      texts.filter((t) => COMMIT_HASH.test(t) || MOVING_COUNT.test(t)),
+      [],
+    );
+  },
+);
+
+// The script on a copy of what it reads: the files of the views, the roadmap, every path a brick or a step names,
+// and every file of the tree the literal checks read, recorded while the views are made from the tree.
+
+function snapshot(root: string, dir = root): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name);
+    const key = relative(root, path);
+    const stat = statSync(path, { bigint: true });
+    if (stat.isDirectory()) {
+      entries.set(`${key}/`, `directory ${stat.ino} ${stat.mtimeNs}`);
+      for (const [k, v] of snapshot(root, path)) entries.set(k, v);
+    } else
+      entries.set(
+        key,
+        `file ${stat.size} ${stat.ino} ${stat.mtimeNs} ${stat.ctimeNs} ${readFileSync(path, 'utf8')}`,
+      );
+  }
+  return entries;
+}
+
+Given('a temporary copy of the files of the views of the architecture', function () {
+  const root = mkdtempSync(join(tmpdir(), 'aos-architecture-diagram-'));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(join(ROOT, ARCHITECTURE_DIR), join(root, ARCHITECTURE_DIR), { recursive: true });
+  mkdirSync(join(root, dirname(ROADMAP_FILE)), { recursive: true });
+  copyFileSync(join(ROOT, ROADMAP_FILE), join(root, ROADMAP_FILE));
+  const sources = loadSources(ROOT);
+  const placeholder = (path: string) => {
+    const clean = path.replace(/\/$/, '');
+    if (lstatSync(join(ROOT, clean)).isDirectory()) mkdirSync(join(root, clean), { recursive: true });
+    else {
+      mkdirSync(join(root, dirname(clean)), { recursive: true });
+      writeFileSync(join(root, clean), '');
+    }
+  };
+  for (const value of sources.bricks.values()) {
+    const b = value as { paths?: string[]; evidence?: string[]; components?: string[] };
+    for (const path of [...(b.paths ?? []), ...(b.evidence ?? []), ...(b.components ?? [])])
+      placeholder(path);
+  }
+  for (const value of sources.explanations.values())
+    for (const s of (value as { steps: { paths: string[] }[] }).steps)
+      for (const path of s.paths) placeholder(path);
+  for (const a of (sources.frame as { anchors: { owners: string[] }[] }).anchors)
+    for (const path of a.owners) placeholder(path);
+  const read = new Set<string>();
+  architectureImages({
+    ...sources,
+    readText: (path) => {
+      read.add(path);
+      return sources.readText(path);
+    },
+  });
+  for (const path of read)
+    if (sources.kindOf(path) === 'file') {
+      mkdirSync(join(root, dirname(path)), { recursive: true });
+      copyFileSync(join(ROOT, path), join(root, path));
+    }
+  this.state['scriptRoot'] = root;
+  this.state['scriptSnapshots'] = [snapshot(root)];
+});
+
+When('the function of the architecture script is run on that copy, twice', function () {
+  const root = stored<string>(this, 'scriptRoot');
+  const snapshots = stored<Map<string, string>[]>(this, 'scriptSnapshots');
+  const wrote: string[][] = [];
+  for (let run = 0; run < 2; run += 1) {
+    wrote.push(writeArchitectureImages(root));
+    snapshots.push(snapshot(root));
+  }
+  this.state['scriptWrote'] = wrote;
+});
+
+Then(
+  'the first run wrote exactly these views, and created their folder',
+  function (table: { raw(): string[][] }) {
+    const expected = table.raw().map(([path]) => path!);
+    const [first] = stored<string[][]>(this, 'scriptWrote');
+    assert.deepEqual([...first!].sort(), [...expected].sort());
+    const [before, after] = stored<Map<string, string>[]>(this, 'scriptSnapshots');
+    const changed = [...new Set([...before!.keys(), ...after!.keys()])].filter(
+      (key) => before!.get(key) !== after!.get(key),
+    );
+    // The folder that receives a new file changes its own times; nothing else may change.
+    assert.deepEqual(changed.sort(), [...expected, 'docs/diagrams/', 'docs/diagrams/explain/'].sort());
+  },
+);
+
+Then('the second run wrote nothing and changed nothing', function () {
+  const [, second] = stored<string[][]>(this, 'scriptWrote');
+  assert.deepEqual(second, []);
+  const [, first, again] = stored<Map<string, string>[]>(this, 'scriptSnapshots');
+  assert.deepEqual([...again!], [...first!]);
+});
+
+// Marks of the overview.
+
+When('the brick {string} is marked gap {string} in the copy', function (id: string, gap: string) {
+  const b = brick(copy(this), id);
+  b['status'] = 'gap';
+  b['gap'] = [gap];
+  delete b['evidence'];
+  delete b['beyond'];
+});
+
+When('the brick {string} is marked ready in the copy', function (id: string) {
+  markReady(copy(this), id);
+});
+
+/** A brick turned ready, as a pull request that builds it does: the roadmap row it alone named goes too. */
+function markReady(c: Copy, id: string): void {
+  const b = brick(c, id);
+  const others = [...c.bricks].filter(([name]) => name !== `${id}.json`).map(([, v]) => v as Json);
+  const held = (key: 'gap' | 'roadmap', value: string) =>
+    others.some((o) => Array.isArray(o[key]) && (o[key] as string[]).includes(value));
+  c.roadmap = c.roadmap.filter((row) =>
+    row.mark === 'gap'
+      ? !((b['gap'] as string[] | undefined) ?? []).includes(row.id) || held('gap', row.id)
+      : !((b['roadmap'] as string[] | undefined) ?? []).includes(row.label) || held('roadmap', row.label),
+  );
+  b['status'] = 'ready';
+  b['evidence'] = ['features/arch/architecture-diagram.feature'];
+  delete b['gap'];
+  delete b['roadmap'];
+  delete b['reason'];
+}
+
+When('the brick {string} takes the slot {int} in the copy', function (id: string, slot: number) {
+  const c = copy(this);
+  const b = brick(c, id);
+  // The brick that held that slot, if any, takes the slot this one leaves.
+  for (const other of c.bricks.values()) {
+    const o = other as Json;
+    if (o !== b && o['anchor'] === b['anchor'] && o['slot'] === slot) o['slot'] = b['slot'];
+  }
+  b['slot'] = slot;
+});
+
+function overviewOf(world: ArchitectWorld): string {
+  return views(copy(world)).get(OVERVIEW_IMAGE)!;
+}
+
+Then('the overview the copy gives marks the brick {string} {string}', function (id: string, label: string) {
+  const group = new RegExp(`<g id="mark-${id}"[^>]*>[\\s\\S]*?</g>`).exec(overviewOf(this));
+  assert.ok(group, `no mark of ${id}`);
+  const word = /data-type-role="badge"[^>]*>([^<]+)</.exec(group[0]);
+  assert.equal(word?.[1], label);
+});
+
+Then('the copy of overview.json is as committed', function () {
+  assert.deepEqual(copy(this).overview, loadSources(ROOT).overview);
+});
+
+Then('the overview the copy gives draws no chip for the brick {string}', function (id: string) {
+  assert.doesNotMatch(overviewOf(this), new RegExp(`id="chip-${id}"`));
+});
+
+Then(
+  'the overview the copy gives draws the chip of {string} at {int}, {int}',
+  function (id: string, x: number, y: number) {
+    const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?<rect x="([\\d.]+)" y="([\\d.]+)"`).exec(
+      overviewOf(this),
+    );
+    assert.ok(group, `no chip of ${id}`);
+    assert.deepEqual([Number(group[1]), Number(group[2])], [x, y]);
+  },
+);
+
+// Broken copies.
+
+const LONG = 'A sentence long enough to pass the room of four lines of a slot, written again and again. ';
+const TOKEN = ['gh', 'p_', 'A'.repeat(24)].join('');
+
+const BREAKS: Record<string, (c: Copy) => void> = {
+  'a brick file that is not JSON': (c) => void c.bricks.set('gate.json', '{ not json'),
+  'a brick with an unknown key': (c) => void (brick(c, 'gate')['colour'] = 'red'),
+  'a brick with an unknown status': (c) => void (brick(c, 'gate')['status'] = 'done'),
+  'a ready brick that names no scenario': (c) => void delete brick(c, 'gate')['evidence'],
+  'a ready brick whose scenario the tree does not hold': (c) =>
+    void (brick(c, 'gate')['evidence'] = ['features/arch/absent.feature']),
+  'a ready brick whose only proof is a pull request': (c) =>
+    void (brick(c, 'gate')['evidence'] = ['https://github.com/cdeust/architect-os/pull/1']),
+  'a ready brick that also names a roadmap row': (c) =>
+    void (brick(c, 'gate')['roadmap'] = ['Disposable worktrees']),
+  'a next brick that names no roadmap row': (c) => void delete brick(c, 'disposable-worktrees')['roadmap'],
+  'a next brick naming a row the roadmap does not hold': (c) =>
+    void (brick(c, 'disposable-worktrees')['roadmap'] = ['Worktrees thrown away']),
+  'a next row of the roadmap that no brick draws': (c) => void c.bricks.delete('disposable-worktrees.json'),
+  'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('gate-signed.json'),
+  'a gap brick whose id is no gap row': (c) => void (brick(c, 'gate-signed')['gap'] = ['C-99']),
+  'an n/a brick without its reason': (c) => void delete brick(c, 'deploy-rollback')['reason'],
+  'a brick without its practice': (c) => void delete brick(c, 'gate')['practice'],
+  'a practice outside the closed list': (c) =>
+    void ((brick(c, 'gate')['practice'] as Json)['name'] = 'Shipping'),
+  'a practice whose pages are not a page': (c) =>
+    void ((brick(c, 'gate')['practice'] as Json)['pages'] = 'page 44'),
+  'a practice none without its reason': (c) =>
+    void delete (brick(c, 'gateway')['practice'] as Json)['reason'],
+  'a practice with a sentence of the playbook': (c) =>
+    void ((brick(c, 'gate')['practice'] as Json)['quote'] = 'a sentence copied from the playbook'),
+  'a text that cites a page': (c) =>
+    void (brick(c, 'gate')['text'] = 'Every changed line is mutated (p. 32).'),
+  'a beyond whose playbook is a sentence': (c) =>
+    void ((brick(c, 'gate')['beyond'] as Json)['playbook'] = 'p. 32: a hook, or check the diff in review'),
+  'a beyond on a brick that is not ready': (c) =>
+    void (brick(c, 'disposable-worktrees')['beyond'] = {
+      slot: 8,
+      playbook: { name: 'Subagents', pages: 'p. 28' },
+      ours: 'more',
+    }),
+  'two bricks in one slot': (c) => void (brick(c, 'hosted-ci')['slot'] = brick(c, 'deliver')['slot']),
+  'a slot past the capacity of its card': (c) => void (brick(c, 'gate')['slot'] = 99),
+  'two beyond entries in one slot of the ledger': (c) =>
+    void ((brick(c, 'gate')['beyond'] as Json)['slot'] = 0),
+  'a component held by two bricks': (c) => void (brick(c, 'hosted-ci')['components'] = ['tools/test-gate']),
+  'a component that is no component of the tree': (c) =>
+    void (brick(c, 'gate')['components'] = ['plugins/architect-os']),
+  'a text past its room': (c) => void (brick(c, 'gate')['text'] = LONG.repeat(3).trim()),
+  'a title past its two lines': (c) => void (brick(c, 'gate')['title'] = LONG.trim()),
+  'a count that changes with every pull request': (c) =>
+    void (brick(c, 'gate')['text'] = 'The gate counts 436 scenarios.'),
+  'a commit': (c) => void (brick(c, 'gate')['text'] = 'The gate as it was at 0297dcc7.'),
+  'a path the tree does not hold': (c) => void (brick(c, 'gate')['paths'] = ['tools/absent']),
+  'an anchor the frame does not hold': (c) => void (brick(c, 'gate')['anchor'] = 'nowhere'),
+  'a frame without its ledger': (c) =>
+    void (c.frame['anchors'] as Json[])
+      .filter((a) => a['kind'] === 'ledger')
+      .forEach((a) => (a['kind'] = 'band')),
+  'a card whose command is no script': (c) =>
+    void ((c.frame['anchors'] as Json[])[4]!['commands'] = ['ship']),
+  'a card whose owner the tree does not hold': (c) =>
+    void ((c.frame['anchors'] as Json[])[4]!['owners'] = ['tools/absent']),
+  'a card numbered out of its order': (c) => void ((c.frame['anchors'] as Json[])[1]!['number'] = 5),
+  'a card of more than four rows of slots': (c) => void ((c.frame['anchors'] as Json[])[0]!['rows'] = 5),
+  'the figure of the playbook typed back into the frame': (c) =>
+    void (c.frame['plays'] = [{ id: 'capture-intent', name: 'Capture intent' }]),
+  // overview.json
+  'a status typed into a station': (c) => void (station(c, 0)['status'] = 'gap'),
+  'a station whose core no brick file holds': (c) => void (station(c, 0)['core'] = 'absent'),
+  'a station whose core is a brick of another card': (c) => void (station(c, 0)['core'] = 'gate'),
+  'the stations out of the order of the frame': (c) => {
+    const stations = c.overview['stations'] as Json[];
+    [stations[0], stations[2]] = [stations[2]!, stations[0]!];
+  },
+  'a station of four lines of its own': (c) =>
+    void (station(c, 2)['lines'] as string[]).push('a fourth line'),
+  'a reader that does not read a receipt': (c) =>
+    void ((c.overview['readers'] as Json)['files'] as Json[]).push({
+      path: 'packages/sandbox/src/code-tool.ts',
+      station: 'build',
+      label: 'code',
+    }),
+  'a reader of a receipt left out': (c) => {
+    const readers = c.overview['readers'] as Json;
+    readers['files'] = (readers['files'] as Json[]).filter((f) => f['label'] !== 'deliver');
+  },
+  'a line that cites a page': (c) => void ((station(c, 1)['lines'] as string[])[0] = 'Plan mode, p. 19'),
+  'a line that holds the shape of a GitHub token': (c) =>
+    void ((station(c, 1)['lines'] as string[])[0] = TOKEN),
+  'a band label that holds the shape of a GitHub token': (c) =>
+    void (((c.overview['foundation'] as Json)['items'] as Json[])[0]!['label'] = TOKEN),
+  'a line past the room of a station': (c) =>
+    void ((station(c, 0)['lines'] as string[])[0] = 'a line far too long for the room of a station'),
+  'a band of every brick of its card': (c) => {
+    const items = [...c.bricks]
+      .filter(([, v]) => (v as Json)['anchor'] === 'foundation')
+      .map(([name]) => ({ brick: name.replace(/\.json$/, ''), label: 'item' }));
+    (c.overview['foundation'] as Json)['items'] = items;
+  },
+  // explain/
+  'an explanation that is not JSON': (c) => void c.explanations.set('e2e-feature.json', '{ not json'),
+  'a mark typed into a step': (c) => void (step(c, 'pr-to-main', 'gate')['status'] = 'gap'),
+  'a step in a lane the explanation does not hold': (c) =>
+    void (step(c, 'e2e-feature', 'build')['lane'] = 'cloud'),
+  'two steps in one row': (c) =>
+    void (step(c, 'e2e-feature', 'checks')['row'] = step(c, 'e2e-feature', 'build')['row']),
+  'a step that goes from its lane to itself': (c) => void (step(c, 'e2e-feature', 'build')['to'] = 'host'),
+  'a step past the rows of its frame': (c) => void (step(c, 'refused-pass', 'scheduled')['row'] = 12),
+  'a step whose path the tree does not hold': (c) =>
+    void (step(c, 'e2e-feature', 'build')['paths'] = ['packages/sandbox/src/absent.ts']),
+  'a step that names no path': (c) => void (step(c, 'e2e-feature', 'build')['paths'] = []),
+  'a step marking a brick no file holds': (c) => void (step(c, 'pr-to-main', 'gate')['bricks'] = ['absent']),
+  'a step text past its two lines': (c) =>
+    void (step(c, 'e2e-feature', 'build')['text'] = LONG.repeat(2).trim()),
+  'a step that holds the shape of a GitHub token': (c) =>
+    void (step(c, 'e2e-feature', 'build')['text'] = `The builder never sees ${TOKEN}.`),
+  'a command of E1 out of the order of deliver.mjs': (c) => {
+    step(c, 'e2e-feature', 'scouts')['command'] = 'deliver';
+    step(c, 'e2e-feature', 'deliver')['command'] = 'run-step';
+  },
+  'a command of E1 that deliver.mjs does not hold': (c) =>
+    void (step(c, 'e2e-feature', 'admit')['command'] = 'seal'),
+  'a job that its workflow does not hold': (c) =>
+    void ((step(c, 'pr-to-main', 'gate')['job'] as Json)['name'] = 'gate-windows'),
+  'required checks that the ruleset does not require': (c) =>
+    void ((explanation(c, 'pr-to-main')['requiredChecks'] as Json)['checks'] = ['gate-linux']),
+  'a profile drawn through another hop than its file': (c) =>
+    void ((step(c, 'credentials', 'checker')['profile'] as Json)['hop'] = 'auth proxy'),
+  'an explanation taller than its cap': (c) => void (explanation(c, 'refused-pass')['rows'] = 29),
+  'explanations numbered with a gap': (c) => void (explanation(c, 'refused-pass')['number'] = 6),
+};
+
+When('the explanation {string} has two free rows at its end', function (id: string) {
+  const e = explanation(copy(this), id);
+  e['rows'] = (e['rows'] as number) + 2;
+});
+
+When('the copy of the files is broken with {}', function (defect: string) {
+  const change = BREAKS[defect];
+  assert.ok(change, `no defect named "${defect}"`);
+  change(copy(this));
+});
+
+Then('the views are refused, including: {}', function (reason: string) {
+  const made = generate(copy(this));
+  assert.ok('reasons' in made, 'the broken copy was not refused');
+  assert.ok(made.reasons.includes(reason), `"${reason}" is not among:\n${made.reasons.join('\n')}`);
+});
+
+// Two branches, one base: each regenerates the views, git merges each view.
+
+const NEW_BRICK = {
+  anchor: 'reflect',
+  slot: 10,
+  title: 'A brick added by a pull request',
+  status: 'n/a',
+  text: 'A brick in a free slot.',
+  practice: { name: 'none', reason: 'a scenario adds it' },
+  reason: 'a scenario adds it.',
+};
+
+const CHANGES: Record<string, (c: Copy) => void> = {
+  'a new sentence for the brick gate': (c) => void (brick(c, 'gate')['text'] = 'The gate refuses a mutant.'),
+  'another sentence for the brick gate': (c) =>
+    void (brick(c, 'gate')['text'] = 'The gate replays verdicts.'),
+  'a new title for the brick hosted-ci, its neighbour': (c) =>
+    void (brick(c, 'hosted-ci')['title'] = 'Hosted CI, in lanes'),
+  'a new brick in a free slot of a card': (c) =>
+    void c.bricks.set('added-brick.json', structuredClone(NEW_BRICK)),
+  'a new brick in the next free slot of that card': (c) =>
+    void c.bricks.set('other-brick.json', {
+      ...structuredClone(NEW_BRICK),
+      slot: 11,
+      title: 'Another brick',
+    }),
+  'the brick step-next removed': (c) => void c.bricks.delete('step-next.json'),
+  'the brick error-base removed, its neighbour': (c) => {
+    c.bricks.delete('error-base.json');
+    (c.overview['reflect'] as Json)['core'] = 'watch';
+  },
+  'a new step in the first free row of E4': (c) => {
+    const e = explanation(c, 'refused-pass');
+    const row = (e['rows'] as number) - 2;
+    (e['steps'] as Json[]).push({
+      id: 'added-one',
+      row,
+      lane: 'host',
+      kind: 'note',
+      text: 'One more step.',
+      paths: ['packages/sandbox/src/step-tool.ts'],
+    });
+  },
+  'another new step in the free row after it in E4': (c) => {
+    const e = explanation(c, 'refused-pass');
+    const row = (e['rows'] as number) - 1;
+    (e['steps'] as Json[]).push({
+      id: 'added-two',
+      row,
+      lane: 'host',
+      kind: 'note',
+      text: 'Another step.',
+      paths: ['packages/sandbox/src/step-tool.ts'],
+    });
+  },
+  'a new sentence for the brick product-owner-review': (c) =>
+    void (brick(c, 'product-owner-review')['text'] = 'The operator approves the Plan.'),
+  'the brick auto-mode removed': (c) => void c.bricks.delete('auto-mode.json'),
+  'a new sentence for the brick claude-on-call': (c) =>
+    void (brick(c, 'claude-on-call')['text'] = 'No incident channel.'),
+  'the brick intent-committed marked ready': (c) => markReady(c, 'intent-committed'),
+  'the brick policy-skills marked ready': (c) => markReady(c, 'policy-skills'),
+  'the brick delivery-identity marked ready': (c) => markReady(c, 'delivery-identity'),
+  'the brick durable-intent marked ready': (c) => markReady(c, 'durable-intent'),
+  'the brick gate-signed marked ready': (c) => markReady(c, 'gate-signed'),
+  'the brick review-md marked ready': (c) => markReady(c, 'review-md'),
+  'the brick deliver marked gap C-11': (c) => {
+    const b = brick(c, 'deliver');
+    b['status'] = 'gap';
+    b['gap'] = ['C-11'];
+    delete b['evidence'];
+  },
+  'a new text for the step gate of E3': (c) =>
+    void (step(c, 'pr-to-main', 'gate')['text'] = 'The gate runs from the pull request.'),
+  'a new text for the step review of E3': (c) =>
+    void (step(c, 'pr-to-main', 'review')['text'] = 'The Claude review runs from the pull request.'),
+  'a new text for the step pull-request of E1': (c) =>
+    void (step(c, 'e2e-feature', 'pull-request')['text'] = 'The operator reads the pull request.'),
+  'a new step in a new last row of E1': (c) => {
+    const e = explanation(c, 'e2e-feature');
+    const row = e['rows'] as number;
+    e['rows'] = row + 1;
+    (e['steps'] as Json[]).push({
+      id: 'added-step',
+      row,
+      lane: 'operator',
+      kind: 'note',
+      text: 'A step added by a pull request.',
+      paths: ['plugins/architect-os/lib/deliver.mjs'],
+    });
+  },
+};
+
+interface Merge {
+  statuses: Map<string, number | null>;
+  merged: Map<string, string>;
+  both: Copy;
+}
+
+When(
+  'one branch makes {} and another makes {}, each regenerating the views',
+  function (first: string, second: string) {
+    const base = copy(this);
+    const [one, two] = [first, second].map((name) => {
+      const change = CHANGES[name];
+      assert.ok(change, `no change named "${name}"`);
+      return change;
+    });
+    const ours = copyOf(base, base.svgs);
+    one!(ours);
+    const theirs = copyOf(base, base.svgs);
+    two!(theirs);
+    const both = copyOf(base, base.svgs);
+    one!(both);
+    two!(both);
+    const dir = mkdtempSync(join(tmpdir(), 'aos-architecture-merge-'));
+    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const [b, o, t] = [views(base), views(ours), views(theirs)];
+    const statuses = new Map<string, number | null>();
+    const merged = new Map<string, string>();
+    for (const path of new Set([...b.keys(), ...o.keys(), ...t.keys()])) {
+      writeFileSync(join(dir, 'base.svg'), b.get(path) ?? '');
+      writeFileSync(join(dir, 'ours.svg'), o.get(path) ?? '');
+      writeFileSync(join(dir, 'theirs.svg'), t.get(path) ?? '');
+      const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+      assert.ifError(run.error);
+      statuses.set(path, run.status);
+      merged.set(path, run.stdout);
+    }
+    this.state['architectureMerge'] = { statuses, merged, both } satisfies Merge;
+  },
+);
+
+Then('git merges each view with no conflict', function () {
+  const { statuses } = stored<Merge>(this, 'architectureMerge');
+  assert.deepEqual(
+    [...statuses].filter(([, status]) => status !== 0),
+    [],
+  );
+});
+
+Then('each merged view is what the merged files give', function () {
+  const { merged, both } = stored<Merge>(this, 'architectureMerge');
+  const expected = views(both);
+  assert.deepEqual([...merged.keys()].sort(), [...expected.keys()].sort());
+  for (const [path, svg] of merged) assert.equal(svg, expected.get(path), path);
+});
+
+Then('git does not merge every view', function () {
+  const { statuses } = stored<Merge>(this, 'architectureMerge');
+  assert.ok(
+    [...statuses.values()].some((status) => status !== null && status > 0),
+    'git merged every view',
+  );
+});

@@ -1,0 +1,12 @@
+{
+  "anchor": "reflect",
+  "slot": 5,
+  "title": "Recurring codebase scans",
+  "status": "n/a",
+  "text": "No scheduled scan of the codebase runs.",
+  "practice": {
+    "name": "none",
+    "reason": "not in the PDF"
+  },
+  "reason": "not a play of the PDF; a scheduled scan is kept within gap C-3."
+}
