@@ -115,6 +115,7 @@ Feature: The Step admission receipt binds the approved work and its launcher
       | condition                                          |
       | copy inside worktree                               |
       | copy inside worktree, named by its second spelling |
+      | worktree that does not exist                       |
       | noncanonical file name                             |
       | storage failure                                    |
 

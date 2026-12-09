@@ -144,6 +144,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a blank scout question                                         | ADMIT_STEP_REFUSED             |
       | a correctness review on the Anthropic builder                  | ADMIT_STEP_REFUSED             |
       | a launcher inside the worktree                                 | ADMIT_LAUNCHER_INSIDE_WORKTREE |
+      | a launcher whose place cannot be read                          | ADMIT_LAUNCHER_INSIDE_WORKTREE |
       | the main checkout                                              | ADMIT_WORKTREE_INVALID         |
       | a directory inside the worktree                                | ADMIT_WORKTREE_INVALID         |
       | a relative worktree                                            | ADMIT_WORKTREE_INVALID         |
@@ -250,6 +251,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a blank scout question                                         | ADMIT_STEP_REFUSED             |
       | a correctness review on the Anthropic builder                  | ADMIT_STEP_REFUSED             |
       | a launcher inside the worktree                                 | ADMIT_LAUNCHER_INSIDE_WORKTREE |
+      | a launcher whose place cannot be read                          | ADMIT_LAUNCHER_INSIDE_WORKTREE |
       | the main checkout                                              | ADMIT_WORKTREE_INVALID         |
       | a directory inside the worktree                                | ADMIT_WORKTREE_INVALID         |
       | a relative worktree                                            | ADMIT_WORKTREE_INVALID         |

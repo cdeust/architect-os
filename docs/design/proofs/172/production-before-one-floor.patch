@@ -1,5 +1,5 @@
 diff --git a/modules/broker/src/infrastructure/account-home.ts b/modules/broker/src/infrastructure/account-home.ts
-index 44d4e309..8c7bd75c 100644
+index 44d4e30..8c7bd75 100644
 --- a/modules/broker/src/infrastructure/account-home.ts
 +++ b/modules/broker/src/infrastructure/account-home.ts
 @@ -2,13 +2,11 @@ import { realpathSync } from 'node:fs';
@@ -20,7 +20,7 @@ index 44d4e309..8c7bd75c 100644
 +  return realpathSync(userInfo().homedir);
  }
 diff --git a/packages/sandbox/src/account-home.ts b/packages/sandbox/src/account-home.ts
-index 334d742e..4e514a25 100644
+index 334d742..4e514a2 100644
 --- a/packages/sandbox/src/account-home.ts
 +++ b/packages/sandbox/src/account-home.ts
 @@ -6,16 +6,12 @@ import { userInfo } from 'node:os';
@@ -45,7 +45,7 @@ index 334d742e..4e514a25 100644
  
  /**
 diff --git a/packages/sandbox/src/specimen-tool.ts b/packages/sandbox/src/specimen-tool.ts
-index 46abe5db..335aa431 100644
+index 46abe5d..335aa43 100644
 --- a/packages/sandbox/src/specimen-tool.ts
 +++ b/packages/sandbox/src/specimen-tool.ts
 @@ -40,7 +40,6 @@ import type { CheckReport } from './step-checks.js';
@@ -74,7 +74,7 @@ index 46abe5db..335aa431 100644
        build: (request) =>
          onFrozen(launcher, cwd, (dir) =>
 diff --git a/packages/sandbox/src/step-admission-issuer.ts b/packages/sandbox/src/step-admission-issuer.ts
-index aa8d4218..5e8f4ed1 100644
+index aa8d421..5e8f4ed 100644
 --- a/packages/sandbox/src/step-admission-issuer.ts
 +++ b/packages/sandbox/src/step-admission-issuer.ts
 @@ -7,9 +7,7 @@
@@ -297,7 +297,7 @@ index aa8d4218..5e8f4ed1 100644
      // Absent, unreadable, or outside the private authority directory.
    }
 diff --git a/packages/sandbox/src/step-admission.ts b/packages/sandbox/src/step-admission.ts
-index 9b2ff50e..8dc08b29 100644
+index fd01b64..8dc08b2 100644
 --- a/packages/sandbox/src/step-admission.ts
 +++ b/packages/sandbox/src/step-admission.ts
 @@ -1,11 +1,9 @@
@@ -313,8 +313,19 @@ index 9b2ff50e..8dc08b29 100644
  import { hostAuthority } from './account-home.js';
  import { readPrivateText } from './private-text.js';
  import { parseTool } from './tool.js';
-@@ -408,41 +406,30 @@ function apartOrUnreadable(place: string, worktree: string): boolean {
+@@ -401,50 +399,37 @@ export function stepAdmissionAuthority(): string {
+ 
+ /** `place` à part de `worktree` par identité (`apartByIdentity`) ; un lieu que le système ne lit pas ne l'est pas. */
+ function apartOrUnreadable(place: string, worktree: string): boolean {
+-  let apart = false;
+   try {
+-    apart = apartByIdentity(place, [worktree]);
++    return apartByIdentity(place, [worktree]);
+   } catch {
+-    // Un des deux lieux ne se lit pas (un worktree absent, un dossier fermé) : rien ne dit qu'ils sont à part.
++    return false;
    }
+-  return apart;
  }
  
 -/**
@@ -373,7 +384,7 @@ index 9b2ff50e..8dc08b29 100644
  
  /** Copies exactly the admitted prompt, profile and tool bytes for use by all native ports. */
 diff --git a/packages/sandbox/src/step-tool.ts b/packages/sandbox/src/step-tool.ts
-index ad0a31ee..bdd909cd 100644
+index ad0a31e..bdd909c 100644
 --- a/packages/sandbox/src/step-tool.ts
 +++ b/packages/sandbox/src/step-tool.ts
 @@ -1488,7 +1488,6 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
@@ -385,7 +396,7 @@ index ad0a31ee..bdd909cd 100644
        const digest = requireStepAdmission(receipt, subject);
        snapshot = freezeStepLauncher(subject.launcher, root());
 diff --git a/tools/plan/src/application/admit.ts b/tools/plan/src/application/admit.ts
-index d9ed96d1..6fc422ff 100644
+index d9ed96d..6fc422f 100644
 --- a/tools/plan/src/application/admit.ts
 +++ b/tools/plan/src/application/admit.ts
 @@ -1,8 +1,8 @@
@@ -432,7 +443,7 @@ index d9ed96d1..6fc422ff 100644
    return {
      manifest: {
 diff --git a/tools/plan/src/infrastructure/admission.ts b/tools/plan/src/infrastructure/admission.ts
-index 081f9f91..8256c1c6 100644
+index 081f9f9..8256c1c 100644
 --- a/tools/plan/src/infrastructure/admission.ts
 +++ b/tools/plan/src/infrastructure/admission.ts
 @@ -1,7 +1,6 @@
@@ -471,7 +482,7 @@ index 081f9f91..8256c1c6 100644
  export interface AdmissionIssuers {
    readonly step: Issue;
 diff --git a/tools/plan/src/main.ts b/tools/plan/src/main.ts
-index ea50901e..7bce6f55 100644
+index ea7fc15..99390e4 100644
 --- a/tools/plan/src/main.ts
 +++ b/tools/plan/src/main.ts
 @@ -17,6 +17,7 @@ import {
@@ -481,9 +492,9 @@ index ea50901e..7bce6f55 100644
 +  type ReadApproval,
  } from './infrastructure/admission.js';
  import { readApprovalLine } from './infrastructure/decision.js';
- import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
-@@ -141,11 +142,10 @@ const ADMIT_USAGE =
-   'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next';
+ import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
+@@ -166,11 +167,10 @@ function keepSpecimensOutput(path: string, line: string): void {
+ }
  
  /**
 - * Le Plan revu, re-dérivé de ses trois sources, avec l'approbation que l'opérateur doit avoir tapée sur lui. Rien n'est
@@ -497,7 +508,7 @@ index ea50901e..7bce6f55 100644
    let draft: ReturnType<typeof preparePlan>;
    try {
      const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
-@@ -153,11 +153,15 @@ function approvedPlan(define: string, proposal: string, policy: string) {
+@@ -178,11 +178,15 @@ function approvedPlan(define: string, proposal: string, policy: string) {
    } catch {
      throw new Error('ADMIT_INPUT_INVALID');
    }
@@ -515,7 +526,7 @@ index ea50901e..7bce6f55 100644
    const [define, proposal, policy, specimens, folder, worktree, target] = args as [
      string,
      string,
-@@ -167,7 +171,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
+@@ -192,7 +196,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
      string,
      string,
    ];
@@ -524,7 +535,7 @@ index ea50901e..7bce6f55 100644
    let declared: unknown;
    try {
      declared = JSON.parse(readText(specimens));
-@@ -188,7 +192,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
+@@ -213,7 +217,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
   * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
   * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
   */
@@ -533,7 +544,7 @@ index ea50901e..7bce6f55 100644
    const [define, proposal, policy, folder, worktree, target] = args as [
      string,
      string,
-@@ -197,7 +201,7 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
+@@ -222,7 +226,7 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
      string,
      string,
    ];
@@ -542,7 +553,7 @@ index ea50901e..7bce6f55 100644
    return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
  }
  
-@@ -252,8 +256,8 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
+@@ -287,8 +291,8 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
        : next
          ? admitNext(args.slice(1), issuers.next)
          : args[0] === 'proof'
@@ -550,6 +561,6 @@ index ea50901e..7bce6f55 100644
 -          : admitStep(args, issuers.step);
 +          ? stepProof(args.slice(1), issuers.proof, issuers.approval)
 +          : admitStep(args, issuers.step, issuers.approval);
-     proc.stdout.write(`${JSON.stringify(printed)}\n`);
-     return 0;
-   } catch (error) {
+     const line = `${JSON.stringify(printed)}\n`;
+     if (output !== undefined) keepSpecimensOutput(output, line);
+     proc.stdout.write(line);

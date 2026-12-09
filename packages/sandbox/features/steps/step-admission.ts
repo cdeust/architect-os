@@ -408,7 +408,13 @@ Then('the frozen launcher cleans its temporary directory after {string}', functi
           ? secondSpelling(temporary)
           : undefined;
       restores.push(spelled?.restore ?? (() => {}));
-      const parent = condition === 'copy inside worktree' ? temporary : (spelled?.spelling ?? worktree);
+      // An absent worktree cannot be read: nothing says the copy is apart from it.
+      const parent =
+        condition === 'copy inside worktree'
+          ? temporary
+          : condition === 'worktree that does not exist'
+            ? join(worktree, 'absent')
+            : (spelled?.spelling ?? worktree);
       const name = condition === 'noncanonical file name' ? 'prompts//build.md' : 'prompts/build.md';
       const files = { 'code.json': '{}', [name]: 'Build.' };
       assert.throws(

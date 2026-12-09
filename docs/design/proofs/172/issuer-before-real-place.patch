@@ -1,5 +1,5 @@
 diff --git a/packages/sandbox/src/step-admission-issuer.ts b/packages/sandbox/src/step-admission-issuer.ts
-index aa8d4218..d66d2d03 100644
+index aa8d421..d66d2d0 100644
 --- a/packages/sandbox/src/step-admission-issuer.ts
 +++ b/packages/sandbox/src/step-admission-issuer.ts
 @@ -7,9 +7,7 @@
@@ -289,7 +289,7 @@ index aa8d4218..d66d2d03 100644
    if (request.published !== join(root, 'steps', previousName)) refuse('ADMIT_NEXT_RECORD_INVALID');
    const { text: recordText, record } = readPublishedRecord(request.published);
 diff --git a/packages/sandbox/src/step-admission.ts b/packages/sandbox/src/step-admission.ts
-index 9b2ff50e..c6840e9d 100644
+index fd01b64..c6840e9 100644
 --- a/packages/sandbox/src/step-admission.ts
 +++ b/packages/sandbox/src/step-admission.ts
 @@ -1,11 +1,8 @@
@@ -305,17 +305,19 @@ index 9b2ff50e..c6840e9d 100644
  import { hostAuthority } from './account-home.js';
  import { readPrivateText } from './private-text.js';
  import { parseTool } from './tool.js';
-@@ -399,50 +396,29 @@ export function stepAdmissionAuthority(): string {
+@@ -399,52 +396,29 @@ export function stepAdmissionAuthority(): string {
    return join(hostAuthority(), 'step-admission');
  }
  
 -/** `place` à part de `worktree` par identité (`apartByIdentity`) ; un lieu que le système ne lit pas ne l'est pas. */
 -function apartOrUnreadable(place: string, worktree: string): boolean {
+-  let apart = false;
 -  try {
--    return apartByIdentity(place, [worktree]);
+-    apart = apartByIdentity(place, [worktree]);
 -  } catch {
--    return false;
+-    // Un des deux lieux ne se lit pas (un worktree absent, un dossier fermé) : rien ne dit qu'ils sont à part.
 -  }
+-  return apart;
 -}
 -
 -/**
@@ -372,7 +374,7 @@ index 9b2ff50e..c6840e9d 100644
  }
  
  /** Copies exactly the admitted prompt, profile and tool bytes for use by all native ports. */
-@@ -450,7 +426,8 @@ export function freezeStepLauncher(files: Readonly<Record<string, string>>, work
+@@ -452,7 +426,8 @@ export function freezeStepLauncher(files: Readonly<Record<string, string>>, work
    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-')));
    const dispose = () => rmSync(dir, { recursive: true, force: true });
    try {

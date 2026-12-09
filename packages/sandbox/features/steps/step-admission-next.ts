@@ -37,7 +37,7 @@ import { launcherFiles, runStep, stepDependencies, type StepDependencies } from 
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof } from './specimen-fixture.js';
-import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -902,6 +902,9 @@ Given('the next-pass admission is altered by {string}', function (defect: string
     },
     'a launcher inside the worktree': () => {
       item.host = { ...item.host, launcherRoot: item.worktree };
+    },
+    'a launcher whose place cannot be read': () => {
+      item.host = { ...item.host, launcherRoot: launcherUnderFile(item.root) };
     },
     'a previous receipt whose target is inside the worktree': () => {
       const raw = JSON.parse(readFileSync(item.previousReceiptPath, 'utf8')) as StepAdmissionAuthority;

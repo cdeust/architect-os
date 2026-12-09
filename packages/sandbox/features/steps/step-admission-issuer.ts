@@ -50,7 +50,17 @@ import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
-import { Given, PKG, Then, When, caseVariant, foldsCase, stored, type SandboxWorld } from './helpers.js';
+import {
+  Given,
+  PKG,
+  Then,
+  When,
+  caseVariant,
+  foldsCase,
+  launcherUnderFile,
+  stored,
+  type SandboxWorld,
+} from './helpers.js';
 import { repoOf } from './runner.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -629,6 +639,9 @@ const changes: Record<string, (item: Issuance) => void> = {
     Object.assign(item.host, { launcherRoot: inside });
     mkdirSync(inside);
     // The worktree stays clean: the directory holds nothing git records.
+  },
+  'a launcher whose place cannot be read': (item) => {
+    Object.assign(item.host, { launcherRoot: launcherUnderFile(item.root) });
   },
   'a failed write and a failed cleanup': (item) => {
     item.temporaryMayRemain = true;

@@ -123,6 +123,7 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | a non-normalized next folder                                 | ADMIT_FOLDER_INVALID            |
       | a next folder with an invalid name                           | ADMIT_FOLDER_INVALID            |
       | a launcher inside the worktree                               | ADMIT_LAUNCHER_INSIDE_WORKTREE  |
+      | a launcher whose place cannot be read                        | ADMIT_LAUNCHER_INSIDE_WORKTREE  |
       | a previous receipt whose target is inside the worktree       | ADMIT_TARGET_INSIDE_WORKTREE    |
       | an unreadable launcher file                                  | ADMIT_LAUNCHER_UNREADABLE       |
       | a launcher prompt changed since the previous receipt         | ADMIT_SPECIMENS_NOT_HELD        |

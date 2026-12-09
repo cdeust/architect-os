@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +74,18 @@ export function foldsCase(folder: string): boolean {
   } finally {
     rmdirSync(probe);
   }
+}
+
+/**
+ * A launcher root (`<checkout>/packages/sandbox`) the system cannot read, made under `folder`: its checkout is a real
+ * directory, so the floor of the authority judges it, and `packages` is a regular file, so no call reads the place of
+ * the launcher itself (ENOTDIR, for any account, root included, on macOS as on Linux).
+ */
+export function launcherUnderFile(folder: string): string {
+  const checkout = join(folder, 'launcher-under-file');
+  mkdirSync(checkout);
+  writeFileSync(join(checkout, 'packages'), '');
+  return join(checkout, 'packages', 'sandbox');
 }
 
 /** The path with the letters of its last component in the other case; it must change. */

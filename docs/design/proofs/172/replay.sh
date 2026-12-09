@@ -28,8 +28,9 @@
 #   red-a814f875  the identity of a place, red on the floor that compared the strings of real paths: the same, with
 #                 issuer-before-identity.patch (the sources as a814f875 held them); exactly the six scenarios of a
 #                 second spelling, the five of what a refused writer leaves, and the name replaced by a link while it
-#                 is created (that floor created the next names through the link) must fail. Every earlier floor
-#                 fails the six and the five too: each list below is completed with them.
+#                 is created (that floor created the next names through the link) must fail, with the two of a
+#                 launcher whose place cannot be read (that issuer let the error of the system out, unnamed). Every
+#                 earlier floor fails the six, the five and the two too: each list below is completed with them.
 #   red-f702e5ec  the one floor, red on the production sources of f702e5ec (decisions 9 to 13): the same, with
 #                 production-before-one-floor.patch (the nine production sources of packages/sandbox, tools/plan and
 #                 modules/broker as f702e5ec held them: two floors for one directory, no look at the directories
@@ -62,6 +63,12 @@
 #                 (stryker-two-instances.mjs) must call it a survivor, because the entry of Plan loads, by its name,
 #                 the unmutated file of the checkout the copy links to. (c) The same run on the `paths` of the anchor:
 #                 it must be killed. About five minutes.
+#   mutation-unreadable-places
+#                 Stryker on the judges of a place the system may not read (end of proof 17): `apartByIdentity` of
+#                 place-identity.ts, `insideOrUnreadable` of the issuer and `apartOrUnreadable` of the reader of a
+#                 receipt (stryker-unreadable-places.mjs names them, by line, as the anchor holds them), with the
+#                 seven features that play them, in a detached worktree at the anchor, built first; it must report
+#                 0 survivor and 0 mutant without coverage. About five minutes.
 #
 # The anchor is the commit that last changed this directory: the commit of the branch, or the commit a merge of it
 # made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
@@ -88,7 +95,7 @@ case $PROOF_SCRATCH in /*) ;; *) printf 'PROOF_SCRATCH must be absolute\n' >&2; 
 [ -d "$PROOF_SCRATCH" ] && [ -w "$PROOF_SCRATCH" ] || { printf 'PROOF_SCRATCH is not a writable directory\n' >&2; exit 2; }
 
 usage() {
-  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | red-f702e5ec | firmlink | mutation | mutation-one-floor | two-instances\n' "$0" >&2
+  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | red-f702e5ec | firmlink | mutation | mutation-one-floor | two-instances | mutation-unreadable-places\n' "$0" >&2
   exit 2
 }
 [ "$#" -eq 1 ] || usage
@@ -151,13 +158,18 @@ A writer refused after it created names of the authority leaves none of them beh
 A writer refused after it created names of the authority leaves none of them behind: an authority created for another owner
 An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: a host with no user identity'
 
+# The launcher whose place the system cannot read (a file where a directory of its path should be): refused by name
+# since the anchor, while every issuer through a814f875 let the error of the system out, unnamed.
+unreadable_launcher='Every refusal is named and writes nothing: a launcher whose place cannot be read
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a launcher whose place cannot be read'
+
 # The sources a patch gives back ($1), at the anchor, played on the features $paths names (the two features of the
 # floor unless the caller names others): the failed scenarios must be exactly those standard input names, one per
-# line, with those of $always (the six of a second spelling and the five of what a refused writer leaves, unless the
-# caller names others), and every other one green. A line `case: <name>` names a scenario expected red only where the
+# line, with those of $always (the six of a second spelling, the five of what a refused writer leaves and the two of
+# a launcher that cannot be read, unless the caller names others), and every other one green. A line `case: <name>` names a scenario expected red only where the
 # file system of the worktree folds case.
 paths="'packages/sandbox/features/plan-approval-authority.feature', 'packages/sandbox/features/step-admission-issuer.feature'"
-always=$(printf '%s\n' "$second_spelling" "$left_behind")
+always=$(printf '%s\n' "$second_spelling" "$left_behind" "$unreadable_launcher")
 floor_red() {
   lines=$(cat; [ -z "$always" ] || printf '%s\n' "$always")
   detached "$anchor" "$2"
@@ -441,6 +453,12 @@ CONFIG
     verdict 'in the tree: 2 of the 2 rows red, left behind printed: yes; before: 0|1|0; at the anchor: 1|0|0' \
       "in the tree: $in_tree of the 2 rows red, left behind printed: $printed; before: $before; at the anchor: $after" \
       'the tool calls the mutant a survivor while a name loads the file of the checkout, and kills it once the name stays in the copy'
+    ;;
+  mutation-unreadable-places)
+    detached "$anchor" mutation-unreadable-places
+    (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
+    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-unreadable-places.mjs) >"$report" 2>&1 || true
+    mutation_verdict 'survivors and mutants without coverage on the judges of a place the system may not read'
     ;;
   *) usage ;;
 esac

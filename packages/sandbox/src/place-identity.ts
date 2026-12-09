@@ -62,9 +62,10 @@ export function within(place: string, container: string): boolean {
  * lieux ne se lit pas : l'appelant refuse.
  */
 export function apartByIdentity(place: string, others: readonly string[]): boolean {
+  if (others.some((other) => within(place, other))) return false;
   const { present, missing } = realPlace(place);
-  const own = missing.length === 0 ? identityOf(present) : undefined;
-  return others.every(
-    (other) => !within(place, other) && (own === undefined || !lineage(realpathSync.native(other)).has(own)),
-  );
+  // Absent, il n'a pas d'identité : celle de son ancêtre présent n'est pas la sienne, et n'est comparée à rien.
+  if (missing.length > 0) return true;
+  const own = identityOf(present);
+  return !others.some((other) => lineage(realpathSync.native(other)).has(own));
 }

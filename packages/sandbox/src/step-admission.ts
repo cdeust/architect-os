@@ -401,11 +401,13 @@ export function stepAdmissionAuthority(): string {
 
 /** `place` à part de `worktree` par identité (`apartByIdentity`) ; un lieu que le système ne lit pas ne l'est pas. */
 function apartOrUnreadable(place: string, worktree: string): boolean {
+  let apart = false;
   try {
-    return apartByIdentity(place, [worktree]);
+    apart = apartByIdentity(place, [worktree]);
   } catch {
-    return false;
+    // Un des deux lieux ne se lit pas (un worktree absent, un dossier fermé) : rien ne dit qu'ils sont à part.
   }
+  return apart;
 }
 
 /**
