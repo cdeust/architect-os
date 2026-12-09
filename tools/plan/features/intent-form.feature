@@ -46,10 +46,16 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | value in capitals      |
       | value with a space     |
       | value prompt opens a comment |
+      | value ending with a hyphen   |
+      | value with two hyphens in a row |
 
   Scenario: a form whose titles reach the edges of the title rule is accepted
     Given a copy of the intent form whose titles reach the edges of the title rule
     Then that intent form is accepted with those titles
+
+  Scenario: a form whose values join words with single hyphens is accepted
+    Given a copy of the intent form whose field "Status" closes to "draft, needs-review, ready-to-plan"
+    Then that intent form closes the field "Status" to "draft, needs-review, ready-to-plan"
 
   Scenario: an ill-formed byte in a form is refused by the decoder, never repaired
     Given a broken copy of the intent form "invalid utf8"
@@ -101,6 +107,9 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | shorter fence inside a longer one |
       | indented fence                    |
       | tilde inside a backtick fence     |
+      | a line ending in backticks inside a fence |
+      | a line of backticks with text inside a fence |
+      | a closing fence with trailing spaces |
 
   Scenario Outline: outside a fence the host reads code spans, escapes and comments by its closed grammar
     When the host reads the intent "<intent>"
@@ -131,6 +140,12 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | a code span left open, then a block comment   |
       | a third-level heading in a part               |
       | text indented by three spaces with a comment  |
+      | two tildes starting a line                    |
+      | a tab inside a line with a comment            |
+      | a backslash at the end of a line              |
+      | code spans of two lengths, then a comment     |
+      | a backslash before a space, then a comment    |
+      | a block comment closed on a line that starts with its closer |
 
   Scenario Outline: a heading of a part may be indented as CommonMark allows
     When the host reads the intent "<intent>"
@@ -141,6 +156,15 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | a heading indented by three spaces |
       | a heading after a tab             |
       | a heading with a comment          |
+
+  Scenario Outline: the header keeps its title and its fields, without its blank lines and comments
+    When the host reads the intent "<intent>"
+    Then the intent is accepted with the canonical text "complete"
+
+    Examples:
+      | intent                                              |
+      | a title line with a comment, first in the document |
+      | a header line of spaces                             |
 
   Scenario Outline: an intent that lacks what the form requires is refused by name
     When the host reads the intent "<intent>"
@@ -179,3 +203,5 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | a heading without a title | INTENT_SECTION_UNKNOWN                     |
       | a fence with backticks in its info string | INTENT_SECTION_UNKNOWN    |
       | a fence indented by four spaces | INTENT_SECTION_UNKNOWN              |
+      | a comment after a tab at the start of a line | INTENT_COMMENT_AMBIGUOUS |
+      | an empty document      | INTENT_TITLE_MISSING                         |

@@ -32,7 +32,6 @@ const BLOCK_COMMENT = /^ {0,3}<!--/;
 /** Four columns of indentation: indented code, or a continuation the host does not tell apart from it. */
 const INDENTED = /^(?: {0,3}\t| {4})/;
 const BLANK = /^[ \t]*$/;
-const PUNCTUATION = /^[!-/:-@[-`{-~]$/;
 
 /** Where the comment that opens at `at` ends, or -1: `<!-->` and `<!--->` are comments too, as in CommonMark. */
 function commentEnd(line: string, at: number): number {
@@ -40,7 +39,7 @@ function commentEnd(line: string, at: number): number {
   if (line.startsWith('>', after)) return after + 1;
   if (line.startsWith('->', after)) return after + 2;
   const close = line.indexOf(CLOSE, after);
-  return close < 0 ? -1 : close + CLOSE.length;
+  return close === -1 ? -1 : close + CLOSE.length;
 }
 
 /**
@@ -55,11 +54,15 @@ function inlineText(line: string, open: boolean): { readonly text: string; reado
   let at = 0;
   while (at < line.length) {
     const char = line[at]!;
-    if (char === '\\' && PUNCTUATION.test(line[at + 1] ?? '')) {
+    // A backslash is kept with the character after it. CommonMark escapes only ASCII punctuation, but the only
+    // characters this grammar reads, '`' and '<', are punctuation: after a backslash any other character is text
+    // either way, so taking it with the backslash reads the same text.
+    if (char === '\\') {
       text += line.slice(at, at + 2);
       at += 2;
     } else if (char === '`') {
-      const run = /^`+/.exec(line.slice(at))![0];
+      // The slice starts with a backtick, so the first run found is the one that starts at `at`.
+      const run = /`+/.exec(line.slice(at))![0];
       // The span closes on the first later run of exactly the same length.
       const later = new RegExp(`(?<!\`)${run}(?!\`)`, 'g');
       later.lastIndex = at + run.length;
@@ -71,7 +74,7 @@ function inlineText(line: string, open: boolean): { readonly text: string; reado
     } else if (line.startsWith(OPEN, at)) {
       if (open) throw new IntentRefusal('INTENT_COMMENT_AMBIGUOUS');
       const end = commentEnd(line, at);
-      if (end < 0) throw new IntentRefusal('INTENT_COMMENT_UNCLOSED');
+      if (end === -1) throw new IntentRefusal('INTENT_COMMENT_UNCLOSED');
       at = end;
     } else {
       text += char;
@@ -112,7 +115,7 @@ function readLines(source: string): { readonly text: string; readonly title?: st
     } else if (BLOCK_COMMENT.test(raw)) {
       const at = raw.indexOf(OPEN);
       const end = commentEnd(raw, at);
-      comment = end < 0;
+      comment = end === -1;
       if (comment) continue;
       rest = raw.slice(end);
     }
@@ -149,14 +152,13 @@ function readLines(source: string): { readonly text: string; readonly title?: st
   return lines;
 }
 
-/** A part's text: its lines as written, without the blank lines before and after them. */
+/**
+ * A part's text: its lines as written, from its first line that is not blank to its last. When every line is blank,
+ * both indexes are -1 and the slice from -1 to 0 is empty.
+ */
 function partText(lines: readonly string[]): string {
-  const blank = (line: string) => BLANK.test(line);
-  let start = 0;
-  let end = lines.length;
-  while (start < end && blank(lines[start]!)) start += 1;
-  while (end > start && blank(lines[end - 1]!)) end -= 1;
-  return lines.slice(start, end).join('\n');
+  const written = (line: string) => !BLANK.test(line);
+  return lines.slice(lines.findIndex(written), lines.findLastIndex(written) + 1).join('\n');
 }
 
 /** Comments are guidance of the template: removed by `readLines`, except inside a fenced code block. */

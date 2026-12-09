@@ -227,6 +227,12 @@ Given('a broken copy of the intent form {string}', function (defect: string) {
       case 'value prompt opens a comment':
         status.values[0].prompt = 'while <!-- open';
         return true;
+      case 'value ending with a hyphen':
+        status.values[0].value = 'draft-';
+        return true;
+      case 'value with two hyphens in a row':
+        status.values[0].value = 'needs--review';
+        return true;
     }
     return false;
   });
@@ -316,6 +322,10 @@ const FENCED: Record<string, string> = {
   'shorter fence inside a longer one': '````\n```\n## Risks\n```\n````',
   'indented fence': 'Quoted:\n   ```\n## Risks\n   ```',
   'tilde inside a backtick fence': '```\n~~~\n## Risks\n```',
+  // A run that does not start its line, or that text follows, closes no fence.
+  'a line ending in backticks inside a fence': '```\necho ```\n## Risks\n```',
+  'a line of backticks with text inside a fence': '```\n``` not a close\n## Risks\n```',
+  'a closing fence with trailing spaces': '```\n## Risks\n```  \nAfter the block.',
 };
 
 /** A Problem the host reads by its closed grammar: the source, then the text Spec receives. */
@@ -353,6 +363,21 @@ const READ: Record<string, readonly [string | undefined, string]> = {
   ],
   'a third-level heading in a part': ['First.\n### Detail\nSecond.', 'First.\n### Detail\nSecond.'],
   'text indented by three spaces with a comment': ['   Text <!-- x --> here.', '   Text  here.'],
+  // Two tildes open no fence: the parts after this line stay parts.
+  'two tildes starting a line': ['~~Old~~ wording.', '~~Old~~ wording.'],
+  // Only a tab in the indentation makes a line indented code.
+  'a tab inside a line with a comment': ['Text\twith a tab <!-- x --> here.', 'Text\twith a tab  here.'],
+  // A run is measured where it starts: the earlier, longer span does not leave the later one open.
+  'code spans of two lengths, then a comment': [
+    'Use ``a`` and `b`.\nThen <!-- x -->c.',
+    'Use ``a`` and `b`.\nThen c.',
+  ],
+  'a backslash before a space, then a comment': ['A \\ <!-- x -->b.', 'A \\ b.'],
+  'a backslash at the end of a line': ['A path C:\\\nSecond.', 'A path C:\\\nSecond.'],
+  'a block comment closed on a line that starts with its closer': [
+    'First.\n<!-- a\n-->\nSecond.',
+    'First.\n\nSecond.',
+  ],
 };
 
 /** A Problem the host refuses by name, with the code it names. */
@@ -363,6 +388,7 @@ const REFUSED: Record<string, string> = {
   'a code span that spans lines over a comment': 'Run `foo\nbar <!-- x --> baz` now.',
   'a comment on an indented line': '    code <!-- x -->',
   'a comment after a tab': ' \tcode <!-- x -->',
+  'a comment after a tab at the start of a line': '\tcode <!-- x -->',
   'a comment opening a line indented by four spaces': '    <!-- x -->',
   'text after a block comment': '<!-- note --> Customers phone.',
   "text after a block comment's closing line": '<!-- a\nb --> Customers phone.',
@@ -425,6 +451,18 @@ function intentText(variant: string): string {
         'Customers see the status <!-- g -->in the portal.',
         ...all.slice(2).flatMap((t) => part(t)),
       ].join('\n');
+    case 'a title line with a comment, first in the document':
+      // No block comment before it: the title line is the first line the host reads.
+      return [
+        '# Intent: Claim status self-service <!-- a note -->',
+        ...HEADER.slice(2),
+        ...all.flatMap((t) => part(t)),
+      ].join('\n');
+    case 'a header line of spaces':
+      header.splice(4, 0, '   ');
+      break;
+    case 'an empty document':
+      return '';
     case 'a block comment left open':
       // Last in the document: no later line closes it.
       extra.push('', '<!-- unfinished', 'Customers phone.');
@@ -544,6 +582,31 @@ Then('the intent is refused with {string}', function (refusal: string) {
   assert.ok(error instanceof IntentRefusal);
   assert.equal(error.message, refusal);
   assert.equal(error.code, refusal.split(':')[0]);
+});
+
+Given(
+  'a copy of the intent form whose field {string} closes to {string}',
+  function (label: string, values: string) {
+    const item = state(this);
+    const copy = JSON.parse(readFileSync(defaultIntentFormPath(), 'utf8'));
+    copy.fields.find((field: { label: string }) => field.label === label).values = list(values).map(
+      (value) => ({
+        value,
+        accepted: true,
+        prompt: 'when it applies.',
+      }),
+    );
+    item.path = join(item.root, 'values.json');
+    writeFileSync(item.path, JSON.stringify(copy));
+  },
+);
+
+Then('that intent form closes the field {string} to {string}', function (label: string, values: string) {
+  const field = loadIntentForm(state(this).path!).fields.find((candidate) => candidate.label === label)!;
+  assert.deepEqual(
+    field.values!.map(({ value }) => value),
+    list(values),
+  );
 });
 
 Given('a copy of the intent form whose titles reach the edges of the title rule', function () {
