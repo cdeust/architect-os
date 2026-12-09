@@ -63,6 +63,11 @@ Feature: The command that runs exactly the named features
       | features/multi.feature:13                                | outline-a                              |
       | features/multi.feature:8 features/multi.feature:14       | outline-a,outline-b                    |
       | features/@at.feature                                     | at                                     |
+      | features/x[1].feature:5 features/x1.feature              | bracket-second,other-x1                |
+
+  Scenario: the plugin keeps exactly the planned scenarios and refuses a plan Cucumber did not parse
+    Then the test:files plugin keeps only the planned pickles
+    And the test:files plugin refuses a planned pickle that Cucumber did not parse
 
   Scenario Outline: a selector that selects nothing, or that Cucumber cannot read literally, is refused before any run
     When test:files is started in a fixture repository with "<arguments>"

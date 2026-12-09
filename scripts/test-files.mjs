@@ -22,7 +22,7 @@ import { generateMessages } from '@cucumber/gherkin';
 import { IdGenerator, SourceMediaType } from '@cucumber/messages';
 import { loadConfiguration, loadSources, runCucumber } from '@cucumber/cucumber/api';
 import { escape } from 'glob';
-import { describe, difference, keyOf } from './test-files-plugin.mjs';
+import { PLAN_NOT_PARSED, describe, difference, keyOf } from './test-files-plugin.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -223,7 +223,9 @@ async function main(argv) {
       },
     ));
   } catch (error) {
-    process.stderr.write(`test:files: ${error.cause?.message ?? error.message}\n`);
+    // Only the plugin's own refusal is a refusal; any other failure (a step file that does not load) keeps its stack.
+    if (error.cause?.code !== PLAN_NOT_PARSED) throw error;
+    process.stderr.write(`${error.cause.message}\n`);
     return 2;
   }
   const ran = difference(plan.planned, executed);

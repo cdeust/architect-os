@@ -2,6 +2,9 @@
 // so it is a module of its own (the script cannot import itself while its top-level await is pending).
 
 /** The key of one pickle in the plan: its URI as Cucumber writes it, and the line of its scenario or example row. */
+/** The code of the plugin's refusal; Cucumber wraps it (lib/plugin/plugin_manager.js), so it is read on `cause`. */
+export const PLAN_NOT_PARSED = 'TEST_FILES_PLAN_NOT_PARSED';
+
 export const keyOf = (uri, line) => `${uri}:${line}`;
 
 /** What differs between two sets of keys, or null when they are equal. */
@@ -41,7 +44,11 @@ export default {
         options.planned,
         kept.map(({ pickle }) => keyOf(pickle.uri, pickle.location.line)),
       );
-      if (found !== null) throw new Error(`test:files: Cucumber did not parse the plan: ${describe(found)}`);
+      if (found !== null) {
+        throw Object.assign(new Error(`test:files: Cucumber did not parse the plan: ${describe(found)}`), {
+          code: PLAN_NOT_PARSED,
+        });
+      }
       return kept;
     });
   },

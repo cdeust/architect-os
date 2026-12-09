@@ -240,3 +240,54 @@ Then('it exits 2, ran nothing and says {}', function (refusal: string) {
   assert.deepEqual(run.ran, []);
   assert.equal(run.stdout, '', 'Cucumber did not start');
 });
+
+interface FilterablePickle {
+  pickle: { uri: string; location: { line: number } };
+}
+type Filter = (pickles: FilterablePickle[]) => FilterablePickle[];
+interface PluginModule {
+  default: {
+    type: string;
+    optionsKey: string;
+    coordinator: (context: {
+      transform: (key: string, filter: Filter) => void;
+      options: { planned: string[] };
+    }) => void;
+  };
+  PLAN_NOT_PARSED: string;
+}
+
+/** The `pickles:filter` the plugin registers for a plan, as Cucumber's PluginManager would call it. */
+async function pluginFilter(planned: string[]): Promise<{ filter: Filter; code: string }> {
+  const module = (await import(
+    pathToFileURL(join(ROOT, 'scripts', 'test-files-plugin.mjs')).href
+  )) as PluginModule;
+  assert.equal(module.default.type, 'plugin');
+  assert.equal(module.default.optionsKey, 'testFiles');
+  const filters = new Map<string, Filter>();
+  module.default.coordinator({ transform: (key, filter) => filters.set(key, filter), options: { planned } });
+  assert.deepEqual([...filters.keys()], ['pickles:filter']);
+  return { filter: filters.get('pickles:filter') as Filter, code: module.PLAN_NOT_PARSED };
+}
+
+const parsed = (uri: string, line: number): FilterablePickle => ({ pickle: { uri, location: { line } } });
+
+Then('the test:files plugin keeps only the planned pickles', async function () {
+  const { filter } = await pluginFilter(['features/a.feature:2', 'features/b.feature:5']);
+  const kept = filter([
+    parsed('features/a.feature', 2),
+    parsed('features/a.feature', 5),
+    parsed('features/b.feature', 2),
+    parsed('features/b.feature', 5),
+  ]);
+  assert.deepEqual(kept, [parsed('features/a.feature', 2), parsed('features/b.feature', 5)]);
+});
+
+Then('the test:files plugin refuses a planned pickle that Cucumber did not parse', async function () {
+  const { filter, code } = await pluginFilter(['features/a.feature:2', 'features/a.feature:9']);
+  assert.throws(
+    () => filter([parsed('features/a.feature', 2), parsed('features/a.feature', 5)]),
+    (error: Error & { code?: string }) =>
+      error.code === code && error.message.includes('missing features/a.feature:9'),
+  );
+});
