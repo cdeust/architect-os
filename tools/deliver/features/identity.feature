@@ -223,6 +223,7 @@ Feature: the identity a delivery acts under is a written requirement of its targ
       And the remote of the delivery command holds "deliver/step" at the commit "h1"
       And the scripted forge of the delivery command was asked for 1 new pull requests
       And every fetch and push of the git of the delivery command received 5 configuration entries from its environment
+      And every fetch and push of the git of the delivery command received the configuration of the token "secret-token-3" for the https address of its target, entry by entry
 
     Scenario: under the identity of the operator, a token of the host is left to the client of the forge: git receives no configuration from its environment
       Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"

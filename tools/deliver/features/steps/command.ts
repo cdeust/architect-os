@@ -23,6 +23,8 @@ import {
 } from '../../src/main.js';
 import { createHash } from 'node:crypto';
 import { pullRequestBody, type Delivered } from '../../src/domain/pull-request.js';
+import { httpsAddress } from '../../src/domain/requirements.js';
+import { tokenConfiguration } from '../../src/infrastructure/git-repository.js';
 import { runToEnd } from '../../src/infrastructure/host-process.js';
 import { stepRecord, stepRecordText } from './record-fixture.js';
 import { committedNames, hostOf, temporaryDirectory } from './fixtures.js';
@@ -563,7 +565,18 @@ Given('the git of the delivery command records the configuration its environment
   const recorder = join(temporaryDirectory(this), 'git-recording');
   writeFileSync(
     recorder,
-    `#!/bin/sh\nprintf '%s %s\\n' "\${GIT_CONFIG_COUNT:-none}" "$*" >> "$0.count"\nexec '${command.gitProgram}' "$@"\n`,
+    [
+      '#!/bin/sh',
+      `printf '%s %s\\n' "\${GIT_CONFIG_COUNT:-none}" "$*" >> "$0.count"`,
+      'i=0; entries=""',
+      'while [ "$i" -lt "${GIT_CONFIG_COUNT:-0}" ]; do',
+      '  eval "key=\\$GIT_CONFIG_KEY_$i; value=\\$GIT_CONFIG_VALUE_$i"',
+      '  entries="$entries$key=$value|"; i=$((i + 1))',
+      'done',
+      `printf '%s %s\\n' "$entries" "$*" >> "$0.entries"`,
+      `exec '${command.gitProgram}' "$@"`,
+      '',
+    ].join('\n'),
     { mode: 0o755 },
   );
   command.gitProgram = recorder;
@@ -583,6 +596,25 @@ Then(
   'every fetch and push of the git of the delivery command received {int} configuration entries from its environment',
   function (count: number) {
     for (const received of configurationCounts(this, 'remote')) assert.equal(received, String(count));
+  },
+);
+
+Then(
+  'every fetch and push of the git of the delivery command received the configuration of the token {string} for the https address of its target, entry by entry',
+  function (token: string) {
+    const expected = tokenConfiguration({ token, address: httpsAddress(REPO) });
+    const count = Number(expected['GIT_CONFIG_COUNT']);
+    assert.ok(count > 0);
+    let entries = '';
+    for (let index = 0; index < count; index += 1) {
+      entries += `${expected[`GIT_CONFIG_KEY_${index}`]}=${expected[`GIT_CONFIG_VALUE_${index}`]}|`;
+    }
+    const calls = readFileSync(`${commandOf(this).gitProgram}.entries`, 'utf8')
+      .trimEnd()
+      .split('\n')
+      .filter((call) => / (fetch|push) /.test(call));
+    assert.ok(calls.length > 0);
+    for (const call of calls) assert.equal(call.slice(0, entries.length + 1), `${entries} `);
   },
 );
 
