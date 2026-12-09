@@ -1,14 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import {
-  accessSync,
-  constants,
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { accessSync, constants, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
@@ -232,10 +223,13 @@ function handleAdmit(flags) {
   const explicitSpecimens = flags.get('specimens-out');
 
   let tempDir = null;
+  // The host writes the proof (`admit proof <inputs> <output>`) and refuses where a session or another account could
+  // replace it; the adapter holds no policy of its own. Without a name from the operator the file is kept in a
+  // directory made here, by its physical path, and removed with it.
   const specimensPath = explicitSpecimens
     ? requireAbsolutePath(explicitSpecimens, 'Specimens output path')
     : (() => {
-        tempDir = mkdtempSync(join(tmpdir(), 'aos-specimens-'));
+        tempDir = mkdtempSync(join(realpathSync(tmpdir()), 'aos-specimens-'));
         return join(tempDir, 'specimens.json');
       })();
 
@@ -249,12 +243,12 @@ function handleAdmit(flags) {
       stepFolder,
       worktree,
       targetFile,
+      specimensPath,
     ]);
     if (proof.status !== 0) {
       if (proof.stderr) process.stderr.write(proof.stderr);
       return proof.status;
     }
-    writeFileSync(specimensPath, proof.stdout, { mode: 0o600, flag: 'wx' });
 
     const issued = runAos(launcher, launcher.launcherDir, 'admit', [
       defineFile,

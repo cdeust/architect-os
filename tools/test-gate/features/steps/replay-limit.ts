@@ -14,9 +14,10 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import type { MutantRecord } from '../../src/domain/mutation.js';
 import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
-import { limitAlarm, projectedRunMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
+import { limitAlarm, projectedRunMs, runLimitMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
 import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
@@ -52,7 +53,7 @@ function setField(target: Record<string, unknown>, path: string, value: unknown)
 
 const committed = (world: { state: Record<string, unknown> }) =>
   world.state['replay limit file'] as Record<string, unknown>;
-const GATE_LIMIT_MS = 900_000;
+const GATE_LIMIT_MS = 1_920_000;
 
 Given('the committed replay limit file', function () {
   this.state['replay limit file'] = JSON.parse(readFileSync(COMMITTED('replay-limit.json'), 'utf8'));
@@ -96,14 +97,55 @@ Then('the replay limit file repeats the limit of gate.json: {int} ms', function 
   assert.equal(committed(this)['limitMs'], limitMs);
   const limit = parsed(this);
   assert.ok(!('failure' in limit), JSON.stringify(limit));
-  assert.deepEqual(limit, { limitMs, alarmRatio: 0.8, maxRunMs: 600_000, scenarios: 8032 });
+  assert.deepEqual(limit, { limitMs, alarmRatio: 0.8, maxRunMs: 895_492, scenarios: 9554 });
+});
+
+Then(
+  'the replay limit file states the hard bound: a lot of {int} minutes, {int} of reserve, {int} runs and {int} ms',
+  function (
+    lotTimeoutMinutes: number,
+    reserveMinutes: number,
+    worstCaseRuns: number,
+    worstCaseExtraMs: number,
+  ) {
+    assert.deepEqual(committed(this)['hardBound'], {
+      lotTimeoutMinutes,
+      reserveMinutes,
+      worstCaseRuns,
+      worstCaseExtraMs,
+    });
+    // The ceiling is the greatest whole minute under which that worst case holds in the lot less its reserve.
+    const room = (lotTimeoutMinutes - reserveMinutes) * 60_000 - worstCaseExtraMs;
+    assert.equal(committed(this)['limitMs'], Math.floor(room / worstCaseRuns / 60_000) * 60_000);
+  },
+);
+
+Then(
+  'the lot timeout of the replay limit file is the timeout of the replay job of the hosted lane workflow',
+  function () {
+    const workflow = parse(readFileSync(COMMITTED('../../.github/workflows/gate-lane.yml'), 'utf8')) as {
+      jobs: { replay: { 'timeout-minutes': number } };
+    };
+    const { lotTimeoutMinutes } = committed(this)['hardBound'] as { lotTimeoutMinutes: number };
+    assert.equal(workflow.jobs.replay['timeout-minutes'], lotTimeoutMinutes);
+  },
+);
+
+Then(/^the replay limit file is (accepted|refused) for its hard bound$/, function (verdict: string) {
+  const limit = parsed(this);
+  if (verdict === 'accepted') return assert.ok(!('failure' in limit), JSON.stringify(limit));
+  assert.ok('failure' in limit, 'accepted');
+  assert.equal(
+    limit.failure,
+    'hors schéma : ✖ the worst case of a mutant under limitMs is above the lot timeout less its reserve   → at hardBound',
+  );
 });
 
 Then('the replay limit file names the runs it was measured on', function () {
   const { provenance } = committed(this) as { provenance: { runs: string[] } };
   assert.deepEqual(
     provenance.runs.map((run) => run.replace('https://github.com/cdeust/architect-os/actions/runs/', '')),
-    ['46603466474', '46237703360', '46214667612', '46210325073', '46652668637'],
+    ['48219058428', '48240831062'],
   );
 });
 
@@ -141,8 +183,15 @@ Then(
     assert.equal(
       alarm,
       `${REPLAY_LIMIT} : ${scenarios} scénarios projettent un run de ${projected} ms, au-delà de ${0.8 * limitMs} ms ` +
-        `(0.8 de replay.limitMs, ${limitMs} ms) : relever la limite selon provenance.refresh`,
+        `(0.8 de replay.limitMs, ${limitMs} ms, le plafond d'un run) : suivre provenance.refresh`,
     );
+  },
+);
+
+Then(
+  'a run of a suite of {int} scenarios is bounded at {int} ms under the ceiling of {int} ms by a run of {int} ms measured on {int} scenarios',
+  function (scenarios: number, bound: number, limitMs: number, maxRunMs: number, measured: number) {
+    assert.equal(runLimitMs(limitOf(maxRunMs, measured, limitMs), scenarios), bound);
   },
 );
 
@@ -243,8 +292,17 @@ Then(
           assert.equal(typeof run['timedOut'], 'boolean');
           assert.equal(typeof run['file'], 'string');
           assert.equal(typeof run['id'], 'string');
-          if (run['kind'] !== 'mutant') assert.equal(run['limitMs'], 600_000);
+          // The bound derived from the scenarios of the lot's report (one minute for a fixture suite), not the
+          // ceiling of the gate configuration, 600 000 ms.
+          if (run['kind'] !== 'mutant') assert.equal(run['limitMs'], 60_000);
+          // A mutant with a control is bounded by three times a control of the fixture, never by the ceiling.
+          assert.notEqual(run['limitMs'], 600_000);
         }
+        // A mutant the tool says survives runs without a control: the derived bound is its own.
+        assert.ok(
+          timings.runs.some((run) => run['limitMs'] === 60_000),
+          JSON.stringify(timings.runs),
+        );
         // A run past its limit, written in the receipt, changes no verdict: it is read by nobody who judges.
         for (const run of timings.runs) Object.assign(run, { elapsedMs: 10 ** 9, timedOut: true });
         repo.write(receipt(lane), JSON.stringify(timings));
@@ -383,8 +441,10 @@ Then(
       assert.ok(['discovery', 'control', 'mutant', 'recheck'].includes(run['kind'] as string));
       assert.ok(Number.isSafeInteger(run['elapsedMs']) && (run['elapsedMs'] as number) >= 0);
       assert.ok(Number.isSafeInteger(run['scenarios']) && (run['scenarios'] as number) > 0);
-      // A control and a run without one are bounded by the limit of the gate; a mutant with a control, by its control.
-      if (run['kind'] !== 'mutant') assert.equal(run['limitMs'], 600_000);
+      // A control and a run without one are bounded by the bound derived from the scenarios of the report (one minute
+      // for a fixture suite), not by the ceiling of the gate configuration, 600 000 ms; a mutant with a control, by
+      // its control.
+      if (run['kind'] !== 'mutant') assert.equal(run['limitMs'], 60_000);
       assert.ok(Number.isSafeInteger(run['limitMs']));
       assert.equal(typeof run['timedOut'], 'boolean');
     }

@@ -75,8 +75,20 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
   Scenario: an existing file chosen for the specimens output is not replaced
     Given a stubbed Architect OS deliver workspace
     When the operator names an occupied specimens output
-    Then the deliver tool exits with code 2 and stderr containing "EEXIST"
+    Then the deliver tool exits with code 2 and stderr containing "ADMIT_SPECIMENS_OUTPUT_REFUSED"
     And the operator notes remain unchanged and no receipt is issued
+
+  Scenario: a specimens output the operator names in a private directory receives the proof the receipt is issued on
+    Given a stubbed Architect OS deliver workspace
+    When the operator names a new specimens output in the private staging directory
+    Then the deliver tool exits with code 0
+    And the named specimens output holds the proof, mode 0600, and the receipt was issued on it
+
+  Scenario: a specimens output the operator names must be absolute, and the adapter then calls nothing
+    Given a stubbed Architect OS deliver workspace
+    When the operator names a relative specimens output
+    Then the deliver tool exits with code 2 and stderr containing "Specimens output path must be absolute"
+    And no specimens file was created and the launcher was never called
 
   Scenario: architect-os-deliver admit propagates refusal when proof fails
     Given a stubbed Architect OS deliver workspace where "admit proof" refuses with "ADMIT_SPECIMENS_DISAGREE"

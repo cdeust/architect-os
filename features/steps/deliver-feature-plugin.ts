@@ -9,11 +9,12 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -144,7 +145,16 @@ if (scriptName === 'admit') {
       process.stderr.write('architect-os admit: ADMIT_SPECIMENS_DISAGREE\\n');
       process.exit(2);
     }
-    process.stdout.write(JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n');
+    const line = JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n';
+    // The host keeps the proof in the file it is given, new and private (the policy has its own scenarios in tools/plan).
+    try {
+      if (subArgs[8]) fs.writeFileSync(subArgs[8], line, { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_OUTPUT_REFUSED\\n');
+      process.exit(2);
+    }
+    process.stdout.write(line);
     process.exit(0);
   }
   if (subArgs[0] === 'next') {
@@ -271,7 +281,8 @@ process.exit(2);
 }
 
 function createWorkspace(mode = 'default'): DeliverWorkspace {
-  const root = mkdtempSync(join(tmpdir(), 'aos-deliver-test-'));
+  // The physical path: the staging directory is where the operator's private files live, reached through no link.
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-deliver-test-'));
   cleanupDirs.push(root);
   const launcher = join(root, 'launcher');
   const symlinkLauncher = join(root, 'symlink-launcher');
@@ -288,6 +299,7 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   mkdirSync(join(runtimeRoot, 'state', 'steps'), { recursive: true });
   mkdirSync(join(specRoot, 'mcp-server'), { recursive: true });
   mkdirSync(stepFolder, { recursive: true });
+  chmodSync(staging, 0o700);
 
   copyFileSync(join(ROOT, 'tools/plan/models.json'), join(launcher, 'tools/plan/models.json'));
   writeStubAos(launcher, logFile, mode);
@@ -860,6 +872,14 @@ Then('the admit command ran proof before issuing the receipt', function () {
   assert.equal(lines.length, 2);
   assert.ok(lines[0]!.args.includes('proof'), 'first call must be admit proof');
   assert.ok(!lines[1]!.args.includes('proof'), 'second call must be admit');
+  // No name from the operator: the proof is kept where the adapter made a directory of its own, by its physical
+  // path, and that directory is gone with the call. The same path is what the receipt is issued on.
+  const kept = lines[0]!.args.at(-1)!;
+  assert.equal(basename(kept), 'specimens.json');
+  assert.match(basename(dirname(kept)), /^aos-specimens-/);
+  assert.equal(realpathSync(dirname(dirname(kept))), dirname(dirname(kept)));
+  assert.equal(lines[1]!.args[12], kept);
+  assert.equal(existsSync(dirname(kept)), false);
 });
 
 Then(
@@ -1112,6 +1132,64 @@ When('the operator names an occupied specimens output', function () {
     ],
     ws.runtimeRoot,
   );
+});
+
+function admitWithSpecimens(ws: DeliverWorkspace, specimens: string): DeliverRunResult {
+  return runDeliverBin(
+    [
+      'admit',
+      ...['--launcher', ws.launcher, '--define', ws.defineFile, '--plan', ws.planFile],
+      ...['--policy', ws.policyFile, '--decision', ws.decisionFile, '--step-folder', ws.stepFolder],
+      ...['--worktree', ws.worktree, '--target', ws.target, '--specimens-out', specimens],
+    ],
+    ws.runtimeRoot,
+  );
+}
+
+When('the operator names a new specimens output in the private staging directory', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  this.state['specimensOut'] = join(ws.staging, 'specimens.json');
+  this.state['deliverResult'] = admitWithSpecimens(ws, join(ws.staging, 'specimens.json'));
+});
+
+Then('the named specimens output holds the proof, mode 0600, and the receipt was issued on it', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const specimens = stored<string>(this, 'specimensOut');
+  assert.equal(
+    readFileSync(specimens, 'utf8'),
+    `${JSON.stringify({ version: 1, specimens: { build: 'ok' } })}\n`,
+  );
+  assert.equal(statSync(specimens).mode & 0o7777, 0o600);
+  const calls = readFileSync(ws.logFile, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { args: string[] });
+  assert.equal(calls.length, 2);
+  // The host that derives the proof is given the path and writes it: the adapter writes nothing.
+  assert.equal(calls[0]!.args.at(-1), specimens);
+  assert.equal(calls[1]!.args[12], specimens);
+});
+
+When('the operator names a relative specimens output', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  // The name is read against the working directory: this case gives itself an empty one, so that it neither depends
+  // on what the caller holds nor leaves a file there.
+  const cwd = process.cwd();
+  const own = mkdtempSync(join(realpathSync(tmpdir()), 'relative-output-'));
+  this.state['specimensOut'] = join(own, 'specimens.json');
+  process.chdir(own);
+  try {
+    this.state['deliverResult'] = admitWithSpecimens(ws, './specimens.json');
+  } finally {
+    process.chdir(cwd);
+  }
+  rmSync(own, { recursive: true, force: true });
+});
+
+Then('no specimens file was created and the launcher was never called', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(stored<string>(this, 'specimensOut')), false);
+  assert.equal(existsSync(ws.logFile), false);
 });
 
 Then('the operator notes remain unchanged and no receipt is issued', function () {
