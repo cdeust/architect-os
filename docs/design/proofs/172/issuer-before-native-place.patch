@@ -1,5 +1,5 @@
 diff --git a/packages/sandbox/src/step-admission-issuer.ts b/packages/sandbox/src/step-admission-issuer.ts
-index 60582df6..61c666b1 100644
+index ef824a26..61c666b1 100644
 --- a/packages/sandbox/src/step-admission-issuer.ts
 +++ b/packages/sandbox/src/step-admission-issuer.ts
 @@ -7,9 +7,7 @@
@@ -130,7 +130,7 @@ index 60582df6..61c666b1 100644
 -      {
 -        authority: host.authority,
 -        launcherCheckout: () => launcherCheckout(host.launcherRoot),
--        ...(worktree === undefined ? {} : { worktree }),
+-        worktree,
 -        uid: host.uid,
 -      },
 -      create,
