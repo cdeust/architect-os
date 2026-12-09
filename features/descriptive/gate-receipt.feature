@@ -171,6 +171,7 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | exits 1                      | gh attestation verify refused the receipt      |
         | prints what is not JSON      | gh attestation verify returned unreadable JSON |
         | is not installed             | gh attestation verify did not complete         |
+        | is killed by a signal        | gh attestation verify did not complete         |
         | does not end before the cap  | gh attestation verify did not complete         |
 
   Rule: the resolver may read attestations, and gains no other right

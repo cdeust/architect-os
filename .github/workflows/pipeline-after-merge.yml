@@ -274,6 +274,9 @@ jobs:
               except (OSError, subprocess.TimeoutExpired) as exc:
                   # Never print what the program wrote.
                   raise PostMergeError("gh attestation verify did not complete") from exc
+              if out.returncode < 0:
+                  # Ended by a signal (subprocess gives the negated number): gh gave no verdict on the receipt.
+                  raise PostMergeError("gh attestation verify did not complete")
               if out.returncode != 0:
                   raise PostMergeError("gh attestation verify refused the receipt")
               try:
