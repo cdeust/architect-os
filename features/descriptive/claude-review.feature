@@ -272,10 +272,12 @@ Feature: The Claude review
 
     Examples:
       | file                       | changes | prompts |
-      | claude.yml                 | 121     | 0       |
+      | claude.yml                 | 145     | 0       |
       | claude-review.yml          | 151     | 2       |
       | claude-security-review.yml | 161     | 2       |
 
-  Scenario: the job of the @claude bot reads with its own token
-    Its token is in the environment of Claude Code; the bot writes with the token of the Claude app.
-    Then the job of the @claude bot reads with its own token and writes with the token of the Claude app
+  Scenario: the job of the @claude bot writes with its own token, and its identity token is for the model alone
+    The action is given the token of the job, so it asks for no token of the Claude app (journal §210): the scopes
+    of the job are the three that token had, and the bot commits through the API, without a shell.
+    Then the job of the @claude bot holds the three scopes it writes with, reads the runs and asks for an identity token
+    And the managed settings of the @claude bot deny the shell and the web and block writes outside the checkout
