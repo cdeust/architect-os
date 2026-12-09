@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { planApprovalReceiptSchema } from '@architect-os/contracts';
 import { tmpdir } from 'node:os';
 import { apartByIdentity } from './place-identity.js';
+import { authorityFloor } from './authority-floor.js';
 import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
@@ -406,30 +408,44 @@ function apartOrUnreadable(place: string, worktree: string): boolean {
   }
 }
 
-/** Only the designated host authority may supply a receipt. The CLI cannot override its root. */
+/**
+ * Le checkout dont ce module est lu : celui du lanceur de la commande qui lit un reçu (`npm run step`, `npm run deliver`
+ * et `npm run specimens` lisent ce paquet du checkout qui les lance).
+ */
+export const LAUNCHER_CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+/**
+ * Only the designated host authority may supply a receipt. The CLI cannot override its root. The authority is judged
+ * by the one floor of its writers (`authorityFloor` of `authority-floor.ts`; journal §172, decision 9): its own real
+ * place, apart from the checkout of the launcher and from `worktree`, every ancestor held by the account, a private
+ * directory of the effective owner. The receipt is read at the place the floor returns.
+ */
 export function readStepAdmission(
   path: string | undefined,
   worktree: string,
   authorityRoot = stepAdmissionAuthority(),
+  launcherCheckout = LAUNCHER_CHECKOUT,
 ): unknown {
-  if (
-    !path ||
-    !isAbsolute(path) ||
-    dirname(path) !== authorityRoot ||
-    realpathSync.native(authorityRoot) !== authorityRoot ||
-    realpathSync.native(path) !== path
-  )
+  if (!path || !isAbsolute(path) || dirname(path) !== authorityRoot)
     throw new Error('STEP_ADMISSION_REQUIRED');
-  // Le répertoire d'autorité, ni dans le worktree ni l'un de ses ancêtres, jugé par identité (`apartByIdentity`, le juge
-  // du plancher de l'émetteur, journal §172, décision 5) : une chaîne ne dit pas où est un lieu.
-  if (!apartOrUnreadable(authorityRoot, worktree)) throw new Error('STEP_ADMISSION_REQUIRED');
-  const uid = process.getuid?.();
-  if (uid === undefined) throw new Error('STEP_ADMISSION_REQUIRED');
-  const parent = statSync(dirname(path));
-  if (parent.uid !== uid || !parent.isDirectory() || (parent.mode & 0o077) !== 0) {
-    throw new Error('STEP_ADMISSION_REQUIRED');
+  let authority: ReturnType<typeof authorityFloor>;
+  try {
+    authority = authorityFloor(
+      {
+        authority: () => authorityRoot,
+        launcherCheckout: () => launcherCheckout,
+        worktree,
+        uid: () => process.getuid?.(),
+      },
+      false,
+    );
+  } catch {
+    // Refusé par le plancher : aucun reçu n'est lu d'un lieu qui n'est pas une autorité.
   }
-  return JSON.parse(readPrivateText(path, uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
+  // Absente, l'autorité ne tient aucun reçu. Présente, son lieu réel est le chemin même que l'appelant a nommé.
+  if (authority === undefined || realpathSync.native(path) !== path)
+    throw new Error('STEP_ADMISSION_REQUIRED');
+  return JSON.parse(readPrivateText(path, authority.uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
 }
 
 /** Copies exactly the admitted prompt, profile and tool bytes for use by all native ports. */

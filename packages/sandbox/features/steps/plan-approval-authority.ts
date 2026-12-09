@@ -315,9 +315,12 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     // What the link let through is judged by the Then: no approval under the directory of the other process.
     item.authority = join(elsewhere, '.config', 'architect-os', 'step-admission');
   },
+  // The directory the writer creates is given another owner by the file system (a volume that assigns its own): every
+  // ancestor is held by the account, so the names are created, and only the look at the created authority refuses it.
   'an authority created for another owner': (item) =>
-    Object.assign(item.host, { uid: () => (process.getuid!() + 1) % 65536 }),
-  'an authority created with no user identity': (item) => Object.assign(item.host, { uid: () => undefined }),
+    reportedAs(item, item.authority, (found) => Object.assign(found, { uid: found.uid + 1 })),
+  // No owner can be compared: refused before the first name is created.
+  'a host with no user identity': (item) => Object.assign(item.host, { uid: () => undefined }),
   // The third name cannot be made: the two the writer made before it are its own to remove.
   'a name of the authority that cannot be created midway': (item) => {
     const refused = dirname(item.authority);
@@ -334,12 +337,44 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
   },
   'a created name of the authority moved away before the refusal': (item) =>
     afterCreation(item, (authority, taken) => fs.renameSync(authority, taken)),
-  // Another directory at the name the writer created and recorded, which a host of another owner then refuses.
+  // Another directory at the name the writer created and recorded, which is not private: the floor then refuses it.
   'a created name of the authority replaced by another directory before the refusal': (item) => {
-    Object.assign(item.host, { uid: () => (process.getuid!() + 1) % 65536 });
     afterCreation(item, (authority, taken) => {
       fs.renameSync(authority, taken);
       mkdirSync(authority, { mode: 0o700 });
+      chmodSync(authority, 0o755);
+    });
+  },
+  // The authority named below `<root>/shared`, a directory of the scenario whose mode the change sets: every name of
+  // the authority is still to be created under it.
+  'an authority below a directory the others can write': (item) => belowShared(item, 0o777),
+  'an authority below a directory the group can write': (item) => belowShared(item, 0o770),
+  'an authority below a sticky directory the others can write': (item) => belowShared(item, 0o1777),
+  'an authority below a directory of another account': (item) =>
+    reportedAs(item, belowShared(item, 0o700), (found) => Object.assign(found, { uid: otherAccount() })),
+  'an authority below a directory of root': (item) =>
+    reportedAs(item, belowShared(item, 0o755), (found) => Object.assign(found, { uid: 0 })),
+  // Every name is created under ancestors the account holds; one of them is then opened to the others, before the
+  // floor judges the created place again.
+  'a created parent of the authority opened to the others before the refusal': (item) =>
+    afterCreation(item, (authority) => chmodSync(dirname(authority), 0o777)),
+  // The second name the writer creates is there, and its identity cannot be read right after: nothing says later
+  // that what holds the name is still what the writer made.
+  'a created name of the authority whose identity cannot be read': (item) => {
+    const unread = join(item.root, 'home', '.config');
+    const original = fs.lstatSync;
+    let done = false;
+    const replaced = mock.method(fs, 'lstatSync', (asked: fs.PathLike, options?: fs.StatOptions) => {
+      if (!done && asked === unread && options?.bigint === true) {
+        done = true;
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      }
+      return original(asked, options);
+    });
+    syncBuiltinESMExports();
+    item.restore.push(() => {
+      replaced.mock.restore();
+      syncBuiltinESMExports();
     });
   },
   'a failed link': (item) => {
@@ -353,6 +388,40 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     });
   },
 };
+
+/** An account that is neither the one of the scenario nor root. */
+const otherAccount = () => (process.getuid!() % 60000) + 1;
+
+/**
+ * `<root>/shared`, made with `mode` whatever the file mode mask, and the authority of the scenario named below it,
+ * `<root>/shared/home/.config/architect-os/step-admission`, none of whose names exists. Returns `<root>/shared`.
+ */
+function belowShared(item: Recording, mode: number): string {
+  const shared = join(item.root, 'shared');
+  mkdirSync(shared, { mode: 0o700 });
+  chmodSync(shared, mode);
+  item.restore.push(() => chmodSync(shared, 0o700));
+  nameAuthority(item, join(shared, 'home', '.config', 'architect-os', 'step-admission'));
+  return shared;
+}
+
+/**
+ * What the file system reports of `path` when the floor looks at it (`lstat`), changed by `change`; the identity of a
+ * place, read apart in `bigint`, stays what the system gives. Given back once the act has been judged.
+ */
+function reportedAs(item: Recording, path: string, change: (found: fs.Stats) => void): void {
+  const original = fs.lstatSync;
+  const replaced = mock.method(fs, 'lstatSync', (asked: fs.PathLike, options?: fs.StatOptions) => {
+    const found = original(asked, options);
+    if (asked === path && found !== undefined && options?.bigint !== true) change(found as fs.Stats);
+    return found;
+  });
+  syncBuiltinESMExports();
+  item.restore.push(() => {
+    replaced.mock.restore();
+    syncBuiltinESMExports();
+  });
+}
 
 /**
  * `change` done to the created authority once the writer has created every name and checked their identities, at its
@@ -594,6 +663,18 @@ const AUTHORITY_CHANGES: Record<string, (item: Recording) => void> = {
   'an authority of another owner': (item) =>
     Object.assign(item.host, { uid: () => (process.getuid!() + 1) % 65536 }),
   'no user identity': (item) => Object.assign(item.host, { uid: () => undefined }),
+  // The recorded authority is private and of the account; a directory above it is one another account could write
+  // or owns, and could put another directory in the place of the authority.
+  'a parent of the authority opened to the others': (item) => chmodSync(dirname(item.authority), 0o777),
+  'a parent of the authority opened to the group': (item) => chmodSync(dirname(item.authority), 0o770),
+  'a grandparent of the authority opened to the others': (item) =>
+    chmodSync(dirname(dirname(item.authority)), 0o777),
+  'a parent of the authority of another account': (item) =>
+    reportedAs(item, dirname(item.authority), (found) => Object.assign(found, { uid: otherAccount() })),
+  'an absent authority directory below a directory the others can write': (item) => {
+    rmSync(item.authority, { recursive: true });
+    chmodSync(dirname(item.authority), 0o777);
+  },
   'an authority under a linked parent': (item) => {
     const real = join(item.root, 'elsewhere');
     fs.renameSync(dirname(item.authority), real);
@@ -711,8 +792,27 @@ When('the host reads the approval of the Plan', function () {
     item.refusal = undefined;
   } catch (error) {
     item.refusal = (error as Error).message;
+  } finally {
+    while (item.restore.length > 0) item.restore.pop()!();
   }
 });
+
+Then('the approval read is the one recorded', function () {
+  const item = recording(this);
+  assert.deepEqual({ refusal: item.refusal, read: item.read }, { refusal: undefined, read: item.decision });
+});
+
+Then(
+  'recording the approval is refused with {string}, the name whose identity could not be read is left in place, and the refusal names it and the created name above it',
+  function (code: string) {
+    const item = recording(this);
+    assert.equal(item.refusal, code);
+    const home = join(item.root, 'home');
+    // From the deepest: the name without an identity, never removed, then the name above it, which holds it.
+    assert.deepEqual(item.left, [join(home, '.config'), home]);
+    assert.deepEqual(entries(item.root), { ...item.before, 'home/': '', 'home/.config/': '' });
+  },
+);
 
 Then(
   'reading the approval is refused with {string} and the authority is as the change left it',

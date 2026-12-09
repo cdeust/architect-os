@@ -131,7 +131,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
   const host = { names: config.environment, env };
   try {
     const progress = new StreamProgress(deps.stderr);
-    const admissions = new FileAdmissions(worktree, deps.authorityRoot);
+    const admissions = new FileAdmissions(worktree, deps.launcher.root, deps.authorityRoot);
     const stopEarly = (reason: Reason): number => {
       progress.phase('préalables');
       const result: Refusal = { outcome: 'stopped', phase: 'préalables', reason };

@@ -17,7 +17,6 @@ import {
   type Issue,
   type IssueNext,
   type Prove,
-  type ReadApproval,
 } from './infrastructure/admission.js';
 import { readApprovalLine } from './infrastructure/decision.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
@@ -142,10 +141,11 @@ const ADMIT_USAGE =
   'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next';
 
 /**
- * Le Plan revu et approuvé, re-dérivé de ses trois sources ; l'approbation de l'opérateur est lue dans le répertoire
- * d'autorité sous l'empreinte qu'elles donnent, jamais à un chemin de l'appelant (journal, §172).
+ * Le Plan revu, re-dérivé de ses trois sources, avec l'approbation que l'opérateur doit avoir tapée sur lui. Rien n'est
+ * lu de l'autorité ici : l'émetteur y lit l'approbation, une fois, hors du worktree que l'acte juge (journal, §172,
+ * décision 12).
  */
-function approvedPlan(define: string, proposal: string, policy: string, readApproval: ReadApproval) {
+function approvedPlan(define: string, proposal: string, policy: string) {
   let draft: ReturnType<typeof preparePlan>;
   try {
     const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
@@ -153,15 +153,11 @@ function approvedPlan(define: string, proposal: string, policy: string, readAppr
   } catch {
     throw new Error('ADMIT_INPUT_INVALID');
   }
-  return approvedReviewedPlan(draft, readApproval);
+  return approvedReviewedPlan(draft);
 }
 
 /** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
-function admitStep(
-  args: readonly string[],
-  issue: Issue,
-  readApproval: ReadApproval,
-): Record<string, unknown> {
+function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
   const [define, proposal, policy, specimens, folder, worktree, target] = args as [
     string,
     string,
@@ -171,7 +167,7 @@ function admitStep(
     string,
     string,
   ];
-  const plan = approvedPlan(define, proposal, policy, readApproval);
+  const plan = approvedPlan(define, proposal, policy);
   let declared: unknown;
   try {
     declared = JSON.parse(readText(specimens));
@@ -192,7 +188,7 @@ function admitStep(
  * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
  * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
  */
-function stepProof(args: readonly string[], prove: Prove, readApproval: ReadApproval): ReturnType<Prove> {
+function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
   const [define, proposal, policy, folder, worktree, target] = args as [
     string,
     string,
@@ -201,7 +197,7 @@ function stepProof(args: readonly string[], prove: Prove, readApproval: ReadAppr
     string,
     string,
   ];
-  const plan = approvedPlan(define, proposal, policy, readApproval);
+  const plan = approvedPlan(define, proposal, policy);
   return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
 }
 
@@ -256,8 +252,8 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
       : next
         ? admitNext(args.slice(1), issuers.next)
         : args[0] === 'proof'
-          ? stepProof(args.slice(1), issuers.proof, issuers.approval)
-          : admitStep(args, issuers.step, issuers.approval);
+          ? stepProof(args.slice(1), issuers.proof)
+          : admitStep(args, issuers.step);
     proc.stdout.write(`${JSON.stringify(printed)}\n`);
     return 0;
   } catch (error) {

@@ -6,7 +6,7 @@ Les scénarios Gherkin du paquet sont dans `features/` (étapes dans `features/s
 
 ## Accès au builder
 
-Depuis la racine du worktree cible, l’hôte fournit dans `ARCHITECT_OS_STEP_EVIDENCE` le chemin absolu d’un reçu privé sous `~/.config/architect-os/step-admission/`. Le lanceur vérifie le reçu avant d’ouvrir une session.
+Depuis la racine du worktree cible, l’hôte fournit dans `ARCHITECT_OS_STEP_EVIDENCE` le chemin absolu d’un reçu privé sous `~/.config/architect-os/step-admission/`. Le lanceur vérifie le reçu avant d’ouvrir une session. Il ne le lit que d’un répertoire d’autorité que le plancher de ses écrivains accepte (`src/authority-floor.ts`, une seule fonction pour l’émetteur, Step, Deliver et le rejeu d’un spécimen) : son propre lieu réel, à part du checkout du lanceur et du worktree, privé, et sous des répertoires que le compte tient (au compte ou à root, fermés au groupe et aux autres sauf bit collant).
 
 ```bash
 "$LAUNCHER/aos" -- npm --prefix "$LAUNCHER" run step -- "$INTAKE/delivery"

@@ -53,6 +53,8 @@ interface Admission {
   /** The Steps whose specimen proof the issuer was asked to derive. */
   proofs: ProofRequest[];
   failure?: () => never;
+  /** How many times the entry asked for the approval the authority holds. */
+  approvalReads: number;
   code?: number;
   out: string;
   err: string;
@@ -70,6 +72,7 @@ const admission = (world: World): Admission => {
     nextRequests: [],
     specimens: [],
     proofs: [],
+    approvalReads: 0,
     out: '',
     err: '',
   };
@@ -196,7 +199,11 @@ function run(world: World, args: readonly string[]): void {
         if (state.failure) state.failure();
         return PROOF;
       },
-      approval: production.approval,
+      // `admit` and its proof read no approval: the issuer alone does (journal, §172, decision 12).
+      approval: (approval_sha256) => {
+        state.approvalReads += 1;
+        return production.approval(approval_sha256);
+      },
       approve: production.approve,
     },
   );
@@ -219,6 +226,7 @@ function changedArguments(world: World, change: string): string[] {
   ];
   const approval = recordedApproval(world);
   const recorded = () => JSON.parse(readFileSync(approval, 'utf8'));
+  world.state['approvalAsRecorded'] = recorded();
   const set = (index: number, value: string) => (args[index] = value);
   const checkout = () => {
     const repo = join(item.root, 'checkout');
@@ -366,6 +374,25 @@ function changedArguments(world: World, change: string): string[] {
 When('the host runs admit with {string}', function (this: World, change: string) {
   run(this, changedArguments(this, change));
 });
+
+Then(
+  'the issuer was asked once, with the approval computed from the sources of the preview, and the entry read no approval',
+  function (this: World) {
+    const state = admission(this);
+    // What `plan approve` recorded for this preview, read before the change of the scenario: both its digests come
+    // from the sources, and the entry computes them again without the authority.
+    const expected = this.state['approvalAsRecorded'];
+    assert.ok(expected);
+    const asked = [...state.requests, ...state.proofs];
+    assert.equal(calls(state), 1);
+    assert.deepEqual(
+      asked.map(({ plan }) => plan.approval),
+      [expected],
+    );
+    assert.equal(state.approvalReads, 0);
+    assert.equal(state.code, 0);
+  },
+);
 
 When('the host runs admit proof with {string}', function (this: World, change: string) {
   // The inputs of the Step form without the operator's specimens file, after the word that chooses the form; the

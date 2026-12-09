@@ -25,6 +25,20 @@ Feature: The approval of a Plan is an act a session cannot write
     And the host runs npm run admit proof, then npm run admit, for the Plan sources
     Then both refuse with "ADMIT_NOT_APPROVED", print nothing, and the authority directory holds no receipt
 
+  Scenario Outline: An approval under the worktree the act judges is never opened: admit and its proof refuse the place of the authority, the approval <state>
+    Given the operator records an approval of the preview
+    And I materialize the Plan
+    And a launcher checkout whose specimens hold for the materialized Plan
+    And the approval the authority holds is <state>
+    When the host runs npm run admit proof, then npm run admit, for the Plan sources, the home of the host being the worktree the act judges
+    Then both refuse with "ADMIT_AUTHORITY_UNSAFE", print nothing, and the authority directory holds no receipt
+
+    Examples:
+      | state                               |
+      | left as recorded                    |
+      | removed                             |
+      | changed to approve another document |
+
   Scenario: Without the authority directory, npm run admit proof refuses ADMIT_NOT_APPROVED and creates nothing
     Given the operator records an approval of the preview
     And I materialize the Plan

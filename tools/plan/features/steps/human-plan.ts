@@ -698,6 +698,9 @@ Then(
     const rejected = await invokePlan(['materialize', item.define, item.proposal, item.policy, item.folder]);
     assert.deepEqual(rejected, { code: 2, out: '', err: `architect-os plan: PLAN_${code}\n` });
     assert.equal(existsSync(item.folder), false);
+    // The entry judges the place of the Step folder before it asks the issuer, which alone reads the approval: an
+    // empty folder of the name of the Step, where Plan would have materialized it, lets the request reach the issuer.
+    mkdirSync(item.folder, { mode: 0o700 });
     let stderr = '';
     const exit = runAdmit({
       argv: [

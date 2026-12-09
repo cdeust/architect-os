@@ -1,6 +1,7 @@
 // L'adaptateur d'émission du reçu d'admission : le seul fichier de production qui importe l'émetteur de
 // `@architect-os/sandbox` (règle `step-admission-issuer-only-from-the-issuing-host`). `plan approve` y enregistre
-// l'approbation tapée au terminal, `plan materialize`, `admit` et `admit -- proof` l'y lisent (journal, §172).
+// l'approbation tapée au terminal et `plan materialize` l'y lit ; pour `admit` et `admit -- proof`, l'émetteur la lit
+// lui-même, hors du worktree que l'acte juge (journal, §172).
 import { realpathSync } from 'node:fs';
 import { basename, isAbsolute, normalize } from 'node:path';
 import {
@@ -35,18 +36,21 @@ export type IssueNext = (request: NextAdmissionRequest) => IssuedAdmission;
 export type IssueSpecimen = (specimen: string) => IssuedAdmission;
 /**
  * La preuve de spécimens que l'émetteur dérive pour une étape, celle que le reçu portera : aucun reçu n'est émis ;
- * l'approbation est lue dans le répertoire d'autorité, où rien n'est créé (`npm run admit -- proof`, journal §151 et
- * §172).
+ * l'approbation est lue par l'émetteur dans le répertoire d'autorité, où rien n'est créé (`npm run admit -- proof`,
+ * journal §151 et §172).
  */
 export type Prove = (request: ProofRequest) => ReturnType<typeof proveStepSpecimens>;
-/** L'approbation d'un Plan, par l'empreinte re-dérivée de ses trois sources, lue dans le répertoire d'autorité. */
+/**
+ * L'approbation d'un Plan, par l'empreinte re-dérivée de ses trois sources, lue dans le répertoire d'autorité pour
+ * `plan materialize`, qui ne juge aucun worktree. `admit` et `admit -- proof` ne la demandent pas : l'émetteur la lit.
+ */
 export type ReadApproval = (approval_sha256: string) => PlanApprovalDecision;
 /** Enregistre dans le répertoire d'autorité l'approbation tapée au terminal, jamais par-dessus une autre. */
 export type WriteApproval = (decision: PlanApprovalDecision) => { readonly path: string };
 
 /**
  * Ce que `npm run plan` et `npm run admit` demandent à l'émetteur : le reçu d'une étape, d'une passe suivante, d'un
- * spécimen, la preuve, et l'écriture et la lecture de l'approbation d'un Plan.
+ * spécimen, la preuve, et, pour `npm run plan` seul, l'écriture et la lecture de l'approbation d'un Plan.
  */
 export interface AdmissionIssuers {
   readonly step: Issue;

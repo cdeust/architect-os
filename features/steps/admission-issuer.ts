@@ -214,10 +214,12 @@ function runEntry(
     worktree: string,
     target: string,
   ) => string[],
+  judged?: string,
 ): AdmitRun {
   const sources = world.state['planSources'] as PlanSources;
   const folder = world.state['planFolder'] as string;
-  const { worktree } = repoOf(world);
+  // The clean linked worktree of the scenario, unless the scenario names the place the act is to judge.
+  const worktree = judged ?? repoOf(world).worktree;
   const home = scenarioHome(world);
   const target = scenarioTarget(world);
   const plan = [sources.define, sources.proposal, sources.policy];
@@ -958,22 +960,63 @@ When(
 );
 
 /** `npm run admit -- proof`, then `npm run admit` with the proof the held replays give, on `plan` as the sources. */
-function proofThenAdmit(world: ArchitectWorld, plan: (sources: readonly string[]) => readonly string[]) {
+function proofThenAdmit(
+  world: ArchitectWorld,
+  plan: (sources: readonly string[]) => readonly string[],
+  judged?: string,
+) {
   const runs = [
-    runEntry(world, (sources, _specimens, folder, worktree, target) => [
-      'proof',
-      ...plan(sources),
-      folder,
-      worktree,
-      target,
-    ]),
-    runEntry(world, (sources, specimens, folder, worktree, target) => {
-      writeFileSync(specimens, JSON.stringify(heldProof(world)));
-      return [...plan(sources), specimens, folder, worktree, target];
-    }),
+    runEntry(
+      world,
+      (sources, _specimens, folder, worktree, target) => [
+        'proof',
+        ...plan(sources),
+        folder,
+        worktree,
+        target,
+      ],
+      judged,
+    ),
+    runEntry(
+      world,
+      (sources, specimens, folder, worktree, target) => {
+        writeFileSync(specimens, JSON.stringify(heldProof(world)));
+        return [...plan(sources), specimens, folder, worktree, target];
+      },
+      judged,
+    ),
   ];
   world.state['attackRuns'] = runs;
 }
+
+/** The approval the authority of the scenario home holds for the prepared Plan. */
+const heldApproval = (world: ArchitectWorld) => {
+  const authority = join(scenarioHome(world), '.config', 'architect-os', 'step-admission');
+  const [name, ...others] = readdirSync(authority).filter((entry) => entry.startsWith('approval.'));
+  assert.ok(name !== undefined && others.length === 0);
+  return join(authority, name);
+};
+
+Given(
+  /^the approval the authority holds is (left as recorded|removed|changed to approve another document)$/,
+  function (this: ArchitectWorld, state: string) {
+    const approval = heldApproval(this);
+    if (state === 'removed') rmSync(approval);
+    else if (state === 'changed to approve another document') {
+      // Changed in place, as a writer of the authority could: the same file, its mode and its single link.
+      const decision = JSON.parse(readFileSync(approval, 'utf8')) as Record<string, unknown>;
+      writeFileSync(approval, JSON.stringify({ ...decision, document_sha256: 'a'.repeat(64) }) + '\n');
+    }
+  },
+);
+
+When(
+  'the host runs npm run admit proof, then npm run admit, for the Plan sources, the home of the host being the worktree the act judges',
+  function (this: ArchitectWorld) {
+    // An ancestor of the authority directory as the worktree: what a session could write there is what would be read.
+    proofThenAdmit(this, (sources) => sources, scenarioHome(this));
+  },
+);
 
 When(
   'the host runs npm run admit proof, then npm run admit, with the decision the session wrote',

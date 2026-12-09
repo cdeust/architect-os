@@ -167,7 +167,7 @@ Then(
 Then("the Step authority is located in the operating-system user's configuration directory", function () {
   assert.equal(
     stepAdmissionAuthority(),
-    join(fs.realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission'),
+    join(fs.realpathSync.native(userInfo().homedir), '.config', 'architect-os', 'step-admission'),
   );
 });
 
@@ -361,11 +361,13 @@ Then(
   'Step authority refuses parent observation {string} before opening the receipt',
   function (observation: string) {
     withReceipt((file, directory, worktree) => {
-      const stat = fs.statSync;
-      const reported = mock.method(fs, 'statSync', (path: fs.PathLike) => {
-        const metadata = stat(path);
-        if (path === directory) {
-          if (observation === 'wrong owner') metadata.uid += 1;
+      // What the floor reads of the authority itself (`lstat`, never `stat`: no link is followed); the identity of a
+      // place is read apart, in `bigint`, and is left as the system gives it.
+      const stat = fs.lstatSync;
+      const reported = mock.method(fs, 'lstatSync', (path: fs.PathLike, options?: fs.StatOptions) => {
+        const metadata = stat(path, options);
+        if (path === directory && metadata !== undefined && options?.bigint !== true) {
+          if (observation === 'wrong owner') (metadata as fs.Stats).uid += 1;
           else if (observation === 'not directory') metadata.isDirectory = () => false;
           else assert.fail(observation);
         }

@@ -7,7 +7,9 @@
 // l'approbation d'un Plan tapée au terminal (`writePlanApproval`, journal §172) et sceller un reçu ; chaque fois un
 // fichier nouveau, jamais un autre. Il émet aussi le reçu étroit du spécimen de la construction (`kind: "specimen"`),
 // que seul le rejeu de ce spécimen accepte. Il ne scelle que sur une approbation version 2 lue dans l'autorité
-// (`readPlanApproval`, la seule lecture d'une approbation, celle de `plan materialize`, `admit` et `admit -- proof`).
+// (`readPlanApproval`, la seule lecture d'une approbation : celle de `plan materialize`, qui ne juge aucun worktree, et
+// celle de l'émetteur lui-même pour `admit` et `admit -- proof`, une fois, hors du worktree que l'acte juge). Le
+// répertoire d'autorité est jugé par un seul plancher, celui de `authority-floor.ts`, que le lecteur d'un reçu lit aussi.
 // Il donne enfin à lire, sans rien sceller ni rien créer, la preuve de spécimens qu'il dérive pour une étape
 // (`proveStepSpecimens`, journal §151) : celle à laquelle il compare le fichier de l'opérateur.
 import {
@@ -15,15 +17,11 @@ import {
   constants,
   fsyncSync,
   linkSync,
-  lstatSync,
-  mkdirSync,
   openSync,
   readFileSync,
   realpathSync,
-  rmdirSync,
   unlinkSync,
   writeSync,
-  type Stats,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import {
@@ -34,13 +32,14 @@ import {
 } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { accountHome } from './account-home.js';
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { authorityFloor as floorOfAuthority, judgeable, type AuthorityUnsafe } from './authority-floor.js';
+import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { PKG } from './code-tool.js';
 import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
-import { apartByIdentity, identityOf, realPlace, within } from './place-identity.js';
+import { within } from './place-identity.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
@@ -265,106 +264,29 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
 }
 
 /**
- * La forme qu'un lieu doit avoir pour être jugé : absolu, normalisé (ni composant vide, ni `.`, ni `..`), sans `/`
- * final, et autre que la racine. Une seule orthographe par lieu : un `/` final ne nomme pas un autre répertoire, mais le
- * nom d'un reçu est `join(racine, nom)` et Step compare `dirname` du reçu à la racine de l'autorité, octet pour octet
- * (`readStepAdmission`) ; un `.` ou un `..` se résolvent dans le noyau après les liens qui les précèdent, quand
- * `normalize` les efface avant (journal, §172, décision 5).
- */
-const judgeable = (path: string) => isAbsolute(path) && normalize(path) === path && !path.endsWith(sep);
-
-/**
- * Le plancher du répertoire d'autorité, un seul pour ses écrivains et pour son lecteur (journal, §172, décision 5). Le
- * candidat de l'hôte doit être `judgeable` et être son propre lieu réel (`realPlace`) : un lien, une variante de casse,
- * un `.`, un `..` ou un `//` sont refusés avant tout regard sur le répertoire. Ce lieu doit être à part du checkout du
- * lanceur et du worktree que l'acte juge, quand il y en a un, jugé par identité (`apartByIdentity`) : ni dedans, ni le
- * même, ni l'un de leurs ancêtres, sous quelque orthographe que le système rende l'un ou l'autre (un lien de firmware de
- * macOS en donne deux à un même répertoire). Rien n'est créé avant ce jugement. `create` (les écrivains) crée ensuite
- * les noms qui manquent, un par un, 0700, depuis l'ancêtre résolu, sans en adopter un qui existerait déjà ; chaque nom
- * créé doit être un répertoire, pas un lien, et garder jusqu'au bout l'identité lue juste après sa création ; le lieu
- * créé est alors jugé de nouveau, entier, par le même juge ; refusé après la création, l'écrivain retire ce qu'il a
- * créé et nomme ce qu'il laisse (`removeCreated`). Sans `create` (le lecteur, qui ne crée rien), un répertoire
- * absent rend `undefined`. Le lieu doit enfin être un répertoire du propriétaire effectif, privé. Tout autre écart :
- * `ADMIT_AUTHORITY_UNSAFE`. Rend le lieu réel, seul chemin que les écrivains et le lecteur passent ensuite au système,
- * et l'identité effective à laquelle il a été comparé, lue une fois.
- *
- * Limite acceptée : entre le jugement et le dernier `mkdir`, un ancêtre déjà jugé pourrait être remplacé. Seul
- * l'utilisateur de l'hôte peut écrire ces ancêtres (une session srt n'écrit pas hors de son worktree et de ses dossiers
- * temporaires, et ni l'un ni l'autre n'est un ancêtre de l'autorité) ; celui qui le ferait est celui que l'autorité
- * sert. Le second jugement, après la création, ferme la fenêtre pour tout ce qui est créé.
+ * Le plancher du répertoire d'autorité pour l'émetteur : celui de tous (`authorityFloor` de `authority-floor.ts`, que le
+ * lecteur d'un reçu de Step et de Deliver lit aussi), sur ce que l'hôte de l'émission dit de l'autorité, du checkout de
+ * son lanceur et de son identité, et sur le `worktree` que l'acte juge, quand il y en a un. Son refus est rendu sous le
+ * code de l'émetteur, avec ce qu'un écrivain refusé a laissé (`left`).
  */
 function authorityFloor(
   host: AdmissionHost,
   worktree: string | undefined,
   create: boolean,
-): { readonly root: string; readonly uid: number | undefined } | undefined {
-  let judged: ReturnType<typeof realPlace> | undefined;
-  let others: string[] = [];
+): { readonly root: string; readonly uid: number } | undefined {
   try {
-    const candidate = host.authority();
-    if (judgeable(candidate) && (worktree === undefined || judgeable(worktree))) {
-      const place = realPlace(candidate);
-      others = [launcherCheckout(host.launcherRoot), ...(worktree === undefined ? [] : [worktree])];
-      if (join(place.present, ...place.missing) === candidate && apartByIdentity(candidate, others))
-        judged = place;
-    }
-  } catch {
-    // Pas de lieu réel (autorité illisible, checkout ou worktree introuvable, lien qui ne mène nulle part) : il n'est pas une autorité.
+    return floorOfAuthority(
+      {
+        authority: host.authority,
+        launcherCheckout: () => launcherCheckout(host.launcherRoot),
+        ...(worktree === undefined ? {} : { worktree }),
+        uid: host.uid,
+      },
+      create,
+    );
+  } catch (error) {
+    throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', (error as AuthorityUnsafe).left);
   }
-  if (judged === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
-  const root = join(judged.present, ...judged.missing);
-  if (judged.missing.length > 0 && !create) return undefined;
-  const uid = host.uid();
-  let found: Stats | undefined;
-  // Chaque nom créé, avec l'identité de ce qui s'y trouve juste après sa création, répertoire ou non.
-  const created: (readonly [string, string])[] = [];
-  try {
-    let made = judged.present;
-    for (const name of judged.missing) {
-      made = join(made, name);
-      mkdirSync(made, { mode: 0o700 });
-      created.push([made, identityOf(made)]);
-      // Rien n'est créé au travers d'un nom qui n'est plus un répertoire ; un échange après la lecture de l'identité,
-      // le jugement qui suit la création le voit.
-      if (!lstatSync(made).isDirectory()) throw new Error();
-    }
-    if (
-      created.every(([path, identity]) => identityOf(path) === identity) &&
-      realpathSync.native(root) === root &&
-      apartByIdentity(root, others)
-    )
-      found = lstatSync(root);
-  } catch {
-    // Un nom qui ne peut pas être créé, ou qu'un autre a pris ou remplacé entre-temps : il n'est pas une autorité.
-  }
-  // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
-  if (found?.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0) return { root, uid };
-  throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', removeCreated(created));
-}
-
-/**
- * Ce qu'un écrivain refusé laisse du répertoire d'autorité : rien qu'il ait créé, sauf ce qui n'est plus à lui. Du plus
- * profond au moins profond, chaque nom créé est retiré (`rmdirSync`, jamais récursif : un répertoire qui n'est pas vide
- * reste) s'il garde l'identité (`dev`, `ino`) lue juste après sa création ; un nom absent n'est rien à retirer. Rend les
- * noms laissés : celui dont l'identité a changé, celui que `rmdir` n'a pas pu retirer (un lien, ou un fichier, qui
- * avait pris le nom dès sa création ; un répertoire qui n'est pas vide), et par là chacun de ses ancêtres créés. Ne lève jamais : le refus reste celui de
- * l'appelant. Limite acceptée : entre `lstat` et `rmdir`, le nom pourrait être remplacé par un répertoire vide ; seul
- * l'utilisateur de l'hôte écrit ces ancêtres (`authorityFloor`), et `rmdir` n'emporte rien qu'un répertoire vide.
- */
-function removeCreated(created: readonly (readonly [string, string])[]): string[] {
-  const left: string[] = [];
-  for (const [path, identity] of [...created].reverse()) {
-    try {
-      if (identityOf(path) === identity) {
-        rmdirSync(path);
-        continue;
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-    }
-    left.push(path);
-  }
-  return left;
 }
 
 /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */
@@ -461,12 +383,14 @@ export function writePlanApproval(
 
 /**
  * L'approbation du Plan dont `approval_sha256` est l'empreinte re-dérivée des trois sources, lue dans le répertoire
- * d'autorité : la seule lecture d'une approbation (`plan materialize`, `admit`, `admit -- proof` et les deux
- * scellements). Elle ne crée rien. L'autorité est jugée par le plancher même de ses écrivains (`authorityFloor`) : un
- * chemin relatif ou dans une autre orthographe que son lieu réel (lien, casse, `.`, `..`, `//`, `/` final), un lieu
- * dans le checkout du lanceur ou dans `worktree` (le worktree que l'émission juge, quand il y en a un) ou l'un de leurs
- * ancêtres, un répertoire qui n'est pas privé ou au propriétaire effectif : `ADMIT_AUTHORITY_UNSAFE`. Il lit au lieu
- * réel que le plancher rend, jamais au chemin de l'hôte.
+ * d'autorité : la seule lecture d'une approbation. `plan materialize` l'appelle sans worktree (il n'en juge aucun) ;
+ * pour `admit`, `admit -- proof` et les deux scellements, l'émetteur l'appelle lui-même, une fois, avec le worktree
+ * que l'acte juge (`requireRecordedApproval`) : l'entrée de Plan ne lit plus rien de l'autorité pour eux (journal,
+ * §172, décision 12). Elle ne crée rien. L'autorité est jugée par le plancher même de ses écrivains (`authorityFloor`) :
+ * un chemin relatif ou dans une autre orthographe que son lieu réel (lien, casse, `.`, `..`, `//`, `/` final), un lieu
+ * dans le checkout du lanceur ou dans `worktree` ou l'un de leurs ancêtres, un ancêtre que le compte ne tient pas, un
+ * répertoire qui n'est pas privé ou au propriétaire effectif : `ADMIT_AUTHORITY_UNSAFE`. Il lit au lieu réel que le
+ * plancher rend, jamais au chemin de l'hôte.
  * Répertoire bien placé mais absent, ou fichier absent : `ADMIT_NOT_APPROVED`. Un fichier qui n'est pas ordinaire,
  * privé, à un seul lien, en JSON d'une approbation : `ADMIT_APPROVAL_INVALID` ; en version 1 :
  * `ADMIT_APPROVAL_VERSION_REFUSED` ; dont le contenu ne dit pas son nom : `ADMIT_APPROVAL_MISMATCH`.
@@ -484,7 +408,7 @@ export function readPlanApproval(
   let text: string;
   try {
     // Stryker disable next-line StringLiteral: équivalent: le message de ce refus n'est jamais lu, le catch nomme le refus par le code de l'erreur
-    text = readPrivateText(approvalPath(root, approval_sha256), uid!, 'ADMIT_APPROVAL_INVALID');
+    text = readPrivateText(approvalPath(root, approval_sha256), uid, 'ADMIT_APPROVAL_INVALID');
   } catch (error) {
     return refuse(
       (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'ADMIT_NOT_APPROVED' : 'ADMIT_APPROVAL_INVALID',
@@ -504,8 +428,10 @@ export function readPlanApproval(
 
 /**
  * L'approbation qu'un reçu nouveau scellera : version 2, et celle que l'autorité tient pour ce Plan, octet pour octet.
- * Une approbation version 1, même portée par un reçu déjà scellé, n'entre dans aucun reçu nouveau. L'autorité est lue
- * hors du `worktree` que le reçu admettra, au plancher même où il sera écrit.
+ * `approval` est ce que l'appelant attend d'elle sans l'avoir lue : pour une étape, l'approbation que l'opérateur doit
+ * avoir tapée, calculée des sources par l'entrée de Plan ; pour une passe suivante, celle du reçu précédent. Une
+ * approbation version 1, même portée par un reçu déjà scellé, n'entre dans aucun reçu nouveau. L'autorité est lue ici,
+ * une seule fois par acte, hors du `worktree` que le reçu admettra, au plancher même où il sera écrit.
  */
 function requireRecordedApproval(approval: PlanApprovalReceipt, host: AdmissionHost, worktree: string): void {
   if (approval.version !== 2) refuse('ADMIT_APPROVAL_VERSION_REFUSED');
@@ -827,7 +753,7 @@ function readPreviousReceipt(
   const authority = authorityFloor(host, worktree, false);
   let raw: unknown;
   try {
-    raw = readStepAdmission(receiptPath, worktree, authority!.root);
+    raw = readStepAdmission(receiptPath, worktree, authority!.root, launcherCheckout(host.launcherRoot));
   } catch {
     // Absent, unreadable, or outside the private authority directory.
   }

@@ -1,9 +1,10 @@
 Feature: npm run admit issues the Step admission receipt only for an approved, independently reviewed Plan
   The issuing entry (journal, §125) re-derives the manifest from the three sources, requires a reviewed Plan, the
-  operator's decision on that exact preview, read in the host authority directory where plan approve recorded it and
-  never from a path of the caller (journal, §172), and a specimen proof, keeps the Step folder outside every checkout, then
-  hands the evidence to the issuer of the sandbox package, which verifies the folder, the tree, the launcher and the
-  specimens before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
+  approval the operator must have typed on that exact preview, computed from the sources and never read here nor taken
+  from a path of the caller (journal, §172), and a specimen proof, keeps the Step folder outside every checkout, then
+  hands the evidence to the issuer of the sandbox package, which alone reads the approval in the host authority
+  directory, once, apart from the worktree it judges, and verifies the folder, the tree, the launcher and the specimens
+  before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
   specimens file, goes through the same refusals, and prints the proof the issuer derives, which is that file: it asks
   the issuer for no receipt.
 
@@ -23,12 +24,6 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no approval in the authority    | ADMIT_NOT_APPROVED              |
-      | an approval that is not JSON    | ADMIT_APPROVAL_INVALID          |
-      | an approval for another preview | ADMIT_APPROVAL_MISMATCH         |
-      | an approval of another document | ADMIT_APPROVAL_MISMATCH         |
-      | a rejected decision             | ADMIT_APPROVAL_INVALID          |
-      | a version 1 approval            | ADMIT_APPROVAL_VERSION_REFUSED  |
       | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | no specimens                    | ADMIT_SPECIMENS_REQUIRED     |
       | specimens that are not JSON     | ADMIT_SPECIMENS_REQUIRED     |
@@ -38,6 +33,25 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an absent folder                | ADMIT_FOLDER_INVALID         |
       | a folder inside a checkout      | ADMIT_FOLDER_INVALID         |
       | a folder linked into a checkout | ADMIT_FOLDER_INVALID         |
+
+  Scenario Outline: The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: <form> with <change>
+    When the host runs <form> with "<change>"
+    Then the issuer was asked once, with the approval computed from the sources of the preview, and the entry read no approval
+
+    Examples:
+      | form        | change                          |
+      | admit       | no approval in the authority    |
+      | admit       | an approval that is not JSON    |
+      | admit       | an approval for another preview |
+      | admit       | an approval of another document |
+      | admit       | a rejected decision             |
+      | admit       | a version 1 approval            |
+      | admit proof | no approval in the authority    |
+      | admit proof | an approval that is not JSON    |
+      | admit proof | an approval for another preview |
+      | admit proof | an approval of another document |
+      | admit proof | a rejected decision             |
+      | admit proof | a version 1 approval            |
 
   Scenario: The issuer receives the approved Plan with both independent reviews, and admit prints its receipt
     When the host runs admit with "measured specimens"
@@ -53,12 +67,6 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no approval in the authority    | ADMIT_NOT_APPROVED              |
-      | an approval that is not JSON    | ADMIT_APPROVAL_INVALID          |
-      | an approval for another preview | ADMIT_APPROVAL_MISMATCH         |
-      | an approval of another document | ADMIT_APPROVAL_MISMATCH         |
-      | a rejected decision             | ADMIT_APPROVAL_INVALID          |
-      | a version 1 approval            | ADMIT_APPROVAL_VERSION_REFUSED  |
       | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | a relative folder               | ADMIT_FOLDER_INVALID         |
       | a folder of another name        | ADMIT_FOLDER_INVALID         |

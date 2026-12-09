@@ -56,7 +56,6 @@ Feature: The issuer records the approval of a Plan in the host authority directo
     Examples:
       | change                                                        |
       | an authority created for another owner                        |
-      | an authority created with no user identity                    |
       | a name of the authority that cannot be created midway         |
       | a created name of the authority moved away before the refusal |
 
@@ -89,6 +88,7 @@ Feature: The issuer records the approval of a Plan in the host authority directo
       | an authority that is the grandparent of the launcher checkout                                        |
       | an authority inside a launcher checkout of the scenario, named by its second spelling                |
       | an authority that is the parent of a launcher checkout of the scenario, named by its second spelling |
+      | a host with no user identity                                                                         |
 
   Scenario: An authority still to be created is recorded beside a launcher checkout, whatever ancestor they share
     Given a host authority directory for the approval of a Plan
