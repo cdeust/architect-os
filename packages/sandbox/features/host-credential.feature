@@ -57,6 +57,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | a doubled slash                 | {"argv":["/bin//echo","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
         | a trailing slash                | {"argv":["/bin/echo/","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}       |
         | a trailing slash and a dot      | {"argv":["/bin/echo/.","fake-key"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}      |
+        | a relative program, no sha256   | {"argv":["echo","fake-key"]}                                                                                         |
 
     Scenario: the root, canonical, passes the schema and is refused as what it is, not a regular file
       Given an operator file of the API key command holding '{"argv":["/"],"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}'
