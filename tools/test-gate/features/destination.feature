@@ -144,7 +144,7 @@ Feature: The gate judges the merge GitHub would build, first parent the destinat
       Given a forge repository whose main has two commits and a pull request of one commit, with GitHub's merge commit
       And main of the forge has moved on since, and a trial branch is two commits ahead of the second commit of main
       And a checkout of depth 2 of <checkout>, as actions/checkout leaves it
-      When the step of gate.yml that points the destination runs in that checkout
+      When the step of gate-run.yml that points the destination runs in that checkout
       Then the gate of that checkout takes <judged> as its first parent, the destination at it, 1 commit judged
 
       Examples:

@@ -258,3 +258,5 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
   Scenario: The admit entry only hands the process to runAdmit
     When the admit entry runs without arguments
     Then the admit entry printed its usage and set the exit code 2
+    When the admit entry runs without arguments
+    Then the admit entry printed its usage and set the exit code 2

@@ -16,7 +16,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { mock } from 'node:test';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type {
   AdmissionRequest,
@@ -24,6 +23,7 @@ import type {
   NextAdmissionRequest,
   ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
+import { runEntry } from '../../../../packages/sandbox/features/fresh-entry.js';
 import { runAdmit } from '../../src/main.js';
 import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { launcherIssuers } from '../../src/infrastructure/admission.js';
@@ -610,22 +610,7 @@ Then('admit prints the issued receipt', function (this: World) {
 });
 
 When('the admit entry runs without arguments', async function (this: World) {
-  const argv = process.argv;
-  const exitCode = process.exitCode;
-  let err = '';
-  const write = mock.method(process.stderr, 'write', (chunk: string) => {
-    err += chunk;
-    return true;
-  });
-  process.argv = [process.execPath, 'admit-cli.ts'];
-  try {
-    await import('../../src/admit-cli.js');
-    this.state['admitEntry'] = { code: process.exitCode, err };
-  } finally {
-    write.mock.restore();
-    process.argv = argv;
-    process.exitCode = exitCode;
-  }
+  this.state['admitEntry'] = await runEntry(new URL('../../src/admit-cli.ts', import.meta.url), []);
 });
 
 Then('the admit entry printed its usage and set the exit code 2', function (this: World) {
