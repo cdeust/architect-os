@@ -184,7 +184,7 @@ export async function fakeUpstream(): Promise<{
 
 /** The committed broker.json, over another upstream and key file (the schema wants https: the fake upstream is http). */
 export const testConfig = (upstream: string, file: string): BrokerConfig => ({
-  ...loadBrokerConfig(BROKER_JSON),
+  ...loadBrokerConfig(BROKER_JSON, '/fixture/home'),
   upstream,
   keyFile: file,
 });

@@ -59,6 +59,27 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | an absolute launcher prompt file           |
       | a launcher prompt file outside the package |
 
+  Scenario Outline: a credential command whose program is not its one canonical absolute path is refused by name: <defect>
+    The command runs without a shell and without PATH: its program is never looked up.
+
+    When I break a copy of the committed code.json with <defect>
+    Then parsing the broken code.json fails with the message "its program is not an absolute path in its canonical form (no \"..\", no \".\", no doubled nor trailing slash)"
+
+    Examples:
+      | defect                                     |
+      | a relative credential program              |
+      | a credential program with a trailing slash |
+      | a credential program with ..               |
+
+  Scenario Outline: rejects a credential command that is not a program then non-empty arguments: <defect>
+    When I break a copy of the committed code.json with <defect>
+    Then parsing the broken code.json fails
+
+    Examples:
+      | defect                       |
+      | an empty credential command  |
+      | an empty credential argument |
+
   Scenario: review.json loads against the strict schema: reviewer profile, launcher prompt file
     When I load the committed review.json
     Then the tool profile is "reviewer"

@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync }
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { planApprovalReceiptSchema } from '@architect-os/contracts';
-import { tmpdir, userInfo } from 'node:os';
+import { tmpdir } from 'node:os';
+import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
 import { rubricDimension, rubricFile } from './review-rubric.js';
@@ -392,7 +393,7 @@ function digestEntryOrder(hashes: Readonly<Record<string, string>>) {
 }
 
 export function stepAdmissionAuthority(): string {
-  return join(realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission');
+  return join(hostAuthority(), 'step-admission');
 }
 
 /** Only the designated host authority may supply a receipt. The CLI cannot override its root. */

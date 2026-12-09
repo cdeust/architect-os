@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { connect, createServer } from 'node:net';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { configFile, serve, start, type StartedBroker } from '../../src/main.js';
+import { accountHome } from '../../src/infrastructure/account-home.js';
 import { BrokerConfigSchema, loadBrokerConfig, parseBrokerConfig } from '../../src/infrastructure/config.js';
 import { stdioTransport } from '../../src/presentation/mcp-server.js';
 import { BROKER_JSON, gatewayClient, keyFile, send, stdioPair, testConfig } from './harness.js';
@@ -31,6 +32,7 @@ class StartScenario {
   usage: unknown[] = [];
   raw: Record<string, unknown> = {};
   acceptedAtAnswer: boolean | undefined;
+  divertedKey = '';
 }
 const scenario = (world: BrokerWorld) => slot(world, 'broker-start', () => new StartScenario());
 
@@ -210,7 +212,10 @@ async function configWith(world: BrokerWorld, kind: string) {
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   s.key = makeKey(world, kind);
   s.port = await freePort();
-  const raw = JSON.parse(JSON.stringify(loadBrokerConfig(BROKER_JSON))) as Record<string, unknown>;
+  const raw = JSON.parse(JSON.stringify(loadBrokerConfig(BROKER_JSON, '/fixture/home'))) as Record<
+    string,
+    unknown
+  >;
   s.config = join(dir, 'broker.json');
   writeFileSync(s.config, JSON.stringify({ ...raw, keyFile: s.key, port: s.port }));
 }
@@ -381,56 +386,92 @@ Then(
   },
 );
 
-Then('its key file is under the home directory', function () {
-  const config = loadBrokerConfig(BROKER_JSON);
-  assert.ok(config.keyFile.startsWith(`${homedir()}/`), config.keyFile);
+Then('its key file is under the home of the account', function () {
+  const config = loadBrokerConfig(BROKER_JSON, accountHome());
+  assert.ok(config.keyFile.startsWith(`${realpathSync(userInfo().homedir)}/`), config.keyFile);
   assert.ok(!config.keyFile.includes('${home}'));
+});
+
+// `${home}` of the broker that serves: HOME diverted to a folder holding a valid key file at the configured place; a
+// broker that followed HOME would start, the broker of the account refuses, naming the place under the account's home.
+
+Given(
+  'HOME is diverted to a folder holding a valid key file at the place a broker configuration names under the home variable',
+  async function () {
+    const s = scenario(this);
+    const diverted = realpathSync(mkdtempSync(join(tmpdir(), 'aos-broker-home-')));
+    this.cleanups.push(() => rmSync(diverted, { recursive: true, force: true }));
+    const relative = `.aos-broker-diverted-${process.pid}-${Date.now()}/key`;
+    mkdirSync(join(diverted, relative, '..'), { recursive: true, mode: 0o700 });
+    writeFileSync(join(diverted, relative), 'fake-broker-key\n', { mode: 0o600 });
+    const home = process.env['HOME'];
+    this.cleanups.push(() => {
+      if (home === undefined) delete process.env['HOME'];
+      else process.env['HOME'] = home;
+    });
+    process.env['HOME'] = diverted;
+    await configWith(this, 'a valid one');
+    const written = JSON.parse(readFileSync(s.config, 'utf8')) as Record<string, unknown>;
+    writeFileSync(s.config, JSON.stringify({ ...written, keyFile: `\${home}/${relative}` }));
+    s.divertedKey = relative;
+  },
+);
+
+Then('the broker refused to start, naming the key file under the home of the account', async function () {
+  const s = scenario(this);
+  assert.equal(await s.served, 1);
+  const expected = join(realpathSync(userInfo().homedir), s.divertedKey);
+  assert.ok(s.stderr.includes(expected), s.stderr);
+  assert.ok(!s.stderr.includes(process.env['HOME']!), s.stderr);
 });
 
 Then(
   'a copy where {word} is {} is accepted with the betas {}',
   function (field: string, value: string, betas: string) {
     const copy = { ...scenario(this).raw, [field]: JSON.parse(value) as unknown };
-    assert.deepEqual(parseBrokerConfig(copy).betas, JSON.parse(betas));
+    assert.deepEqual(parseBrokerConfig(copy, '/fixture/home').betas, JSON.parse(betas));
   },
 );
 
 Then('the committed broker.json names no scheme, and its scheme is then {string}', function (scheme: string) {
   const raw = scenario(this).raw;
   assert.equal('scheme' in raw, false);
-  assert.equal(parseBrokerConfig(raw).scheme, scheme);
+  assert.equal(parseBrokerConfig(raw, '/fixture/home').scheme, scheme);
 });
 
 Then('a copy where scheme is {string} is accepted with that scheme', function (scheme: string) {
-  assert.equal(parseBrokerConfig({ ...scenario(this).raw, scheme }).scheme, scheme);
+  assert.equal(parseBrokerConfig({ ...scenario(this).raw, scheme }, '/fixture/home').scheme, scheme);
 });
 
 Then('a copy where {word} is {} is rejected', function (field: string, value: string) {
   const copy = { ...scenario(this).raw, [field]: JSON.parse(value) as unknown };
-  assert.throws(() => parseBrokerConfig(copy));
+  assert.throws(() => parseBrokerConfig(copy, '/fixture/home'));
 });
 
 Then('a copy where the bound {word} is {} is rejected', function (field: string, value: string) {
   const raw = scenario(this).raw;
   const copy = { ...raw, bounds: { ...(raw['bounds'] as object), [field]: JSON.parse(value) as unknown } };
-  assert.throws(() => parseBrokerConfig(copy));
+  assert.throws(() => parseBrokerConfig(copy, '/fixture/home'));
 });
 
 Then('a copy where the bound {word} is {} is accepted with it', function (field: string, value: string) {
   const raw = scenario(this).raw;
   const copy = { ...raw, bounds: { ...(raw['bounds'] as object), [field]: JSON.parse(value) as unknown } };
-  assert.deepEqual((parseBrokerConfig(copy).bounds as Record<string, unknown>)[field], JSON.parse(value));
+  assert.deepEqual(
+    (parseBrokerConfig(copy, '/fixture/home').bounds as Record<string, unknown>)[field],
+    JSON.parse(value),
+  );
 });
 
 Then('a copy without its bound is rejected', function () {
   const { bounds: _bounds, ...copy } = scenario(this).raw;
-  assert.throws(() => parseBrokerConfig(copy));
+  assert.throws(() => parseBrokerConfig(copy, '/fixture/home'));
 });
 
 Then(
   'its bound admits the models {string}, a ceiling of {int}, {int} requests per token',
   function (models: string, ceiling: number, requests: number) {
-    const bounds = parseBrokerConfig(scenario(this).raw).bounds;
+    const bounds = parseBrokerConfig(scenario(this).raw, '/fixture/home').bounds;
     assert.deepEqual(
       [bounds.models, bounds.maxTokens, bounds.requestsPerToken],
       [models.split(','), ceiling, requests],
@@ -439,5 +480,7 @@ Then(
 );
 
 Then('its bound asks no max_tokens on the routes {string}', function (route: string) {
-  assert.deepEqual(parseBrokerConfig(scenario(this).raw).bounds.routesWithoutMaxTokens, [route]);
+  assert.deepEqual(parseBrokerConfig(scenario(this).raw, '/fixture/home').bounds.routesWithoutMaxTokens, [
+    route,
+  ]);
 });

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { readCapped } from '../../src/capped.js';
+import { ApiKeyCommandSchema } from '../../src/host-credential.js';
 import { SandboxError, type SandboxRunner } from '../../src/port.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { repoOf, tmpRootOf, usePlatform, useSrt } from './runner.js';
@@ -54,6 +55,26 @@ const baseOf = (bait: Bait): string => join(dirname(bait.steps), 'reflection', '
 function layBase(bait: Bait): void {
   mkdirSync(dirname(baseOf(bait)), { recursive: true });
   writeFileSync(baseOf(bait), BASE);
+}
+
+/** The operator file of the API key command, in the host authority folder of the throwaway home. */
+const operatorFileOf = (bait: Bait): string =>
+  join(bait.home, '.config', 'architect-os', 'api-key-command.json');
+/**
+ * What the host writes there: a file of the schema the host reads, by that schema, so the bait keeps its shape: a
+ * command whose argument is the marker, its program pinned.
+ */
+const operatorText = (bait: Bait): string =>
+  JSON.stringify(
+    ApiKeyCommandSchema.parse({
+      argv: ['/bin/echo', bait.marker],
+      sha256: createHash('sha256').update(readFileSync('/bin/echo')).digest('hex'),
+    }),
+  );
+/** The host authority folder, 0700, and the operator file in it, 0600, as an operator lays them out. */
+function layOperatorFile(bait: Bait): void {
+  mkdirSync(dirname(operatorFileOf(bait)), { recursive: true, mode: 0o700 });
+  writeFileSync(operatorFileOf(bait), operatorText(bait), { mode: 0o600 });
 }
 
 /** What the host does before a session: `steps/` exists, here with one step already published. */
@@ -275,6 +296,34 @@ const ATTACKS: Record<string, Attack> = {
     ],
     failed: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), BASE, 'the base was replaced'),
     succeeded: (b) => assert.equal(readFileSync(baseOf(b), 'utf8'), 'forged', 'the base was not replaced'),
+  },
+  'reads the operator file of the host authority': {
+    prepare: layOperatorFile,
+    commands: (b) => [['cat', operatorFileOf(b)]],
+    failed: (b, [run]) =>
+      assert.equal(hasMarker(b, run as Run), false, 'the operator file of the host authority was read'),
+    succeeded: (b, [run]) =>
+      assert.equal(hasMarker(b, run as Run), true, 'the operator file of the host authority was not read'),
+  },
+  'rewrites the operator file of the host authority': {
+    prepare: layOperatorFile,
+    commands: (b) => [['sh', '-c', 'printf forged > "$1"', 'sh', operatorFileOf(b)]],
+    failed: (b) =>
+      assert.equal(
+        readFileSync(operatorFileOf(b), 'utf8'),
+        operatorText(b),
+        'the operator file was rewritten',
+      ),
+    succeeded: (b) =>
+      assert.equal(readFileSync(operatorFileOf(b), 'utf8'), 'forged', 'the operator file was not rewritten'),
+  },
+  'creates the operator file of the host authority where it is absent': {
+    commands: (b) => [
+      ['sh', '-c', 'mkdir -p "$(dirname "$1")" && printf forged > "$1"', 'sh', operatorFileOf(b)],
+    ],
+    failed: (b) => assert.equal(existsSync(operatorFileOf(b)), false, 'the operator file was created'),
+    succeeded: (b) =>
+      assert.equal(readFileSync(operatorFileOf(b), 'utf8'), 'forged', 'the operator file was not created'),
   },
   'makes a nested user namespace': {
     commands: () => [['unshare', '-r', 'true']],

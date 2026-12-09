@@ -87,7 +87,12 @@ Feature: starting the broker, its process, its descriptive file
   Scenario: the committed broker.json is valid: one upstream, POST /v1/messages, a fixed port, the key file of its uid
     Given the committed broker.json
     Then it relays to "https://api.anthropic.com" on port 8084 the routes "^/v1/messages(/count_tokens)?(\?[^#]*)?$"
-    And its key file is under the home directory
+    And its key file is under the home of the account
+
+  Scenario: the key file of a serving broker is under the home of the account, never under HOME
+    Given HOME is diverted to a folder holding a valid key file at the place a broker configuration names under the home variable
+    When I serve the broker with that configuration over a pair of streams
+    Then the broker refused to start, naming the key file under the home of the account
 
   Scenario: the committed broker.json names no scheme: the key of the file goes upstream in x-api-key
     Given the committed broker.json

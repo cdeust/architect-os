@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, statSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { processRunnerOptions } from '../../src/process-options.js';
@@ -28,11 +28,11 @@ When('the options of a platform process are made for the root of this repository
 });
 
 Then(
-  'the options of the platform process are, with the home and the temporary folder of this host:',
+  'the options of the platform process are, with the home of the account, never HOME, and the temporary folder of this host:',
   function (expected: string) {
     const { srtCli: _srtCli, ...rest } = options(this);
     const wanted = expected
-      .replaceAll('<home>', homedir())
+      .replaceAll('<home>', realpathSync(userInfo().homedir))
       .replaceAll('<tmp>', tmpdir())
       .replaceAll('<runtime>', process.env.ARCHITECT_OS_RUNTIME_ROOT!)
       .replaceAll('<run>', process.env.ARCHITECT_OS_RUN_DIR!);
