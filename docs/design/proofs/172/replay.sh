@@ -46,6 +46,13 @@
 #   mutation      Stryker on the production lines the anchor adds since e0d96bef in the files of the change
 #                 (stryker-changed-lines.mjs), in a detached worktree at the anchor, built first; it must report
 #                 0 survivor and 0 mutant without coverage.
+#   mutation-one-floor
+#                 Stryker on the one floor and what reads it (decisions 9 to 13): the whole of
+#                 packages/sandbox/src/authority-floor.ts, tools/plan/src/application/admit.ts and
+#                 tools/deliver/src/infrastructure/file-admissions.ts, and the lines of the issuer, of the reader of a
+#                 receipt and of the entry of Plan that call them (stryker-one-floor.mjs names them, by line, as the
+#                 anchor holds them), with the nine features that play them; it must report 0 survivor and 0 mutant
+#                 without coverage. About fifteen minutes where the whole `mutation` takes far longer.
 #
 # The anchor is the commit that last changed this directory: the commit of the branch, or the commit a merge of it
 # made on main, squashed or not. No proof needs a commit of the branch, which a squash would leave out of main: the
@@ -72,7 +79,7 @@ case $PROOF_SCRATCH in /*) ;; *) printf 'PROOF_SCRATCH must be absolute\n' >&2; 
 [ -d "$PROOF_SCRATCH" ] && [ -w "$PROOF_SCRATCH" ] || { printf 'PROOF_SCRATCH is not a writable directory\n' >&2; exit 2; }
 
 usage() {
-  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | red-f702e5ec | firmlink | mutation\n' "$0" >&2
+  printf 'usage: %s red-e0d96bef | red-a9c2faef | red-788b8acb | red-0401b099 | red-a814f875 | red-f702e5ec | firmlink | mutation | mutation-one-floor\n' "$0" >&2
   exit 2
 }
 [ "$#" -eq 1 ] || usage
@@ -168,6 +175,20 @@ CONFIG
   (cd "$worktree" && ./aos -- npx cucumber-js -c cucumber-proof.mjs </dev/null) >"$report" 2>&1 || true
   tail -n 40 "$report"
   verdict "$expected" "$(failed "$report")" "$3"
+}
+
+# The verdict of a Stryker run whose output is in $report: each mutant that survived or that no test reached, with
+# its place and its change, then the table; it holds with 0 survivor and 0 mutant without coverage.
+mutation_verdict() {
+  awk '/^\[(Survived|NoCoverage)\]/ { show = 1 } /^Tests ran:|^$/ { show = 0 } show' "$report"
+  sed -n '/^-*|-*|/,$p' "$report"
+  # The row of all files: % score total, covered, killed, timeout, survived, no coverage, errors.
+  row=$(sed -n 's/^All files *|//p' "$report" | tr -d ' ')
+  # No table: Stryker did not finish; what it said last is the reason.
+  [ -n "$row" ] || tail -n 60 "$report"
+  survived=$(printf '%s' "$row" | cut -d'|' -f5)
+  uncovered=$(printf '%s' "$row" | cut -d'|' -f6)
+  verdict '0 0' "$survived $uncovered" "$1"
 }
 
 report=$(mktemp "$PROOF_SCRATCH/proof-172.XXXXXX")
@@ -367,16 +388,13 @@ EOF
     (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
     (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-changed-lines.mjs --mutate "$mutate") \
       >"$report" 2>&1 || true
-    # Each mutant that survived or that no test reached, with its place and its change, then the table.
-    awk '/^\[(Survived|NoCoverage)\]/ { show = 1 } /^Tests ran:|^$/ { show = 0 } show' "$report"
-    sed -n '/^-*|-*|/,$p' "$report"
-    # The row of all files: % score total, covered, killed, timeout, survived, no coverage, errors.
-    row=$(sed -n 's/^All files *|//p' "$report" | tr -d ' ')
-    # No table: Stryker did not finish; what it said last is the reason.
-    [ -n "$row" ] || tail -n 60 "$report"
-    survived=$(printf '%s' "$row" | cut -d'|' -f5)
-    uncovered=$(printf '%s' "$row" | cut -d'|' -f6)
-    verdict '0 0' "$survived $uncovered" 'survivors and mutants without coverage on the changed production lines'
+    mutation_verdict 'survivors and mutants without coverage on the changed production lines'
+    ;;
+  mutation-one-floor)
+    detached "$anchor" mutation-one-floor
+    (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
+    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-one-floor.mjs) >"$report" 2>&1 || true
+    mutation_verdict 'survivors and mutants without coverage on the one floor, its callers and the entry of Plan'
     ;;
   *) usage ;;
 esac
