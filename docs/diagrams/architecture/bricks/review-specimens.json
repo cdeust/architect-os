@@ -1,12 +1,15 @@
 {
   "anchor": "check-review",
   "slot": 5,
-  "title": "Specimens for the CI review and skills",
-  "status": "gap",
-  "text": "Two CI review specimens bind the agents, review-pr.md and REVIEW.md; replayed, the review ran none of its agents; the skills have none.",
+  "title": "Specimens of the CI review",
+  "status": "ready",
+  "text": "The CI review replayed on a clean change and a seeded leak; REVIEW.md bound; check red when it changes unreplayed.",
   "practice": {
     "name": "Evals",
     "pages": "p. 34-35"
   },
-  "gap": ["C-8"]
+  "evidence": [
+    "packages/sandbox/features/prompt-specimens.feature",
+    "features/descriptive/claude-review.feature"
+  ]
 }

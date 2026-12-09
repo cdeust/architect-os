@@ -304,12 +304,6 @@ legend = 17
 <!-- place check-review 3 -->
 <!-- place check-review 4 -->
 <!-- place check-review 5 -->
-<!-- chip review-specimens -->
-<g id="chip-review-specimens" role="group" aria-label="Specimens for the CI review and skills · gap C-8">
-<title>Specimens for the CI review and skills · gap C-8</title>
-<rect x="850" y="432" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="878" y="450" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">C-8</text>
-</g>
 <!-- place check-review 6 -->
 <!-- chip review-by-dimension -->
 <g id="chip-review-by-dimension" role="group" aria-label="Review by dimension, measured · next">
