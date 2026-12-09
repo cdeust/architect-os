@@ -520,6 +520,7 @@ Given(
         step: { outcome: 'passed', checks: 'none' },
         gate: gateMode === 'declared' ? { command: ['npm', 'run', 'gate'] } : 'none',
         ci: 'none',
+        identity: 'operator',
       },
       appendOnly: [],
     };
@@ -536,6 +537,49 @@ Given('the remote of the delivery command points to {string}', function (url: st
 
 Given('the scripted forge of the delivery command reports canonical name {string}', function (name: string) {
   commandOf(this).gh.answers('repo', '', { stdout: JSON.stringify({ full_name: name }) });
+});
+
+Given(
+  'the scripted forge of the delivery command answers for the account {string}',
+  function (account: string) {
+    commandOf(this).gh.setIdentity(account);
+  },
+);
+
+/**
+ * Puts before the git of the command a program that records, for each call, how many configuration entries its
+ * environment gives it (`none` without any), then its arguments.
+ */
+Given('the git of the delivery command records the configuration its environment gives it', function () {
+  const command = commandOf(this);
+  const recorder = join(temporaryDirectory(this), 'git-recording');
+  writeFileSync(
+    recorder,
+    `#!/bin/sh\nprintf '%s %s\\n' "\${GIT_CONFIG_COUNT:-none}" "$*" >> "$0.count"\nexec '${command.gitProgram}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  command.gitProgram = recorder;
+});
+
+/** The count each recorded call received, for the calls that reach the remote (`remote`) or for every call. */
+function configurationCounts(world: DeliverWorld, scope: 'remote' | 'every'): string[] {
+  const calls = readFileSync(`${commandOf(world).gitProgram}.count`, 'utf8')
+    .trimEnd()
+    .split('\n');
+  const kept = scope === 'every' ? calls : calls.filter((call) => / (fetch|push) /.test(call));
+  assert.ok(kept.length > 0);
+  return kept.map((call) => call.slice(0, call.indexOf(' ')));
+}
+
+Then(
+  'every fetch and push of the git of the delivery command received {int} configuration entries from its environment',
+  function (count: number) {
+    for (const received of configurationCounts(this, 'remote')) assert.equal(received, String(count));
+  },
+);
+
+Then('no call of the git of the delivery command received a configuration from its environment', function () {
+  for (const received of configurationCounts(this, 'every')) assert.equal(received, 'none');
 });
 
 Given('the launcher root of the delivery command does not exist', function () {

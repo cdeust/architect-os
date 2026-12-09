@@ -307,7 +307,12 @@ function admitFirstPass(
       workPrefix: 'deliver/',
       pullRequestTitle: 'Deliver the step ${name}',
       trialPrefix: 'sentinel/gate-1a-',
-      requires: { step: { outcome: 'passed', checks: ['unit'] }, gate: 'none', ci: 'none' },
+      requires: {
+        step: { outcome: 'passed', checks: ['unit'] },
+        gate: 'none',
+        ci: 'none',
+        identity: 'operator',
+      },
       appendOnly: [],
     }),
   );

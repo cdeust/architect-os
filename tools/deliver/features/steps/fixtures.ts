@@ -66,6 +66,8 @@ export interface ForgeFixture {
   answersMerged(): void;
   /** Sets the canonical repository name the forge answers, or undefined when unknown. */
   setCanonicalName(name: string | undefined): void;
+  /** Sets the account the forge answers for, or undefined when it does not say. */
+  setIdentity(account: string | undefined): void;
   /** The reruns asked, as `rerun <id>`, in order. */
   reruns(): string[];
 }

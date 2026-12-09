@@ -52,6 +52,7 @@ export const baseTarget = (): Record<string, unknown> => ({
     step: { outcome: 'passed', checks: 'none' },
     gate: { command: ['npm', 'run', 'gate'] },
     ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+    identity: 'operator',
   },
   appendOnly: ['docs/design/journal.md'],
 });
@@ -203,6 +204,10 @@ Then(
 
 Then('the accepted target description requires, written out, {string}', function (expected: string) {
   assert.equal(JSON.stringify(accepted(this).requires), expected);
+});
+
+Then('the accepted target description requires the identity {string}', function (expected: string) {
+  assert.deepEqual(accepted(this).requires.identity, JSON.parse(expected));
 });
 
 Then('the accepted target description keeps no append-only file', function () {

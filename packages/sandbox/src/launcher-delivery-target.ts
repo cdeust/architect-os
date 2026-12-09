@@ -114,11 +114,52 @@ function neither(issue: { readonly code?: string }): string | undefined {
 }
 
 /** What a description writes for each requirement; undefined where it writes none, or is no object down to there. */
-function writtenRequirements(raw: unknown): { checks: unknown; gate: unknown; ci: unknown } {
+function writtenRequirements(raw: unknown): {
+  checks: unknown;
+  gate: unknown;
+  ci: unknown;
+  identity: unknown;
+} {
   const { requires } = (raw ?? {}) as {
-    requires?: { step?: { checks?: unknown } | null; gate?: unknown; ci?: unknown } | null;
+    requires?: {
+      step?: { checks?: unknown } | null;
+      gate?: unknown;
+      ci?: unknown;
+      identity?: unknown;
+    } | null;
   };
-  return { checks: requires?.step?.checks, gate: requires?.gate, ci: requires?.ci };
+  return {
+    checks: requires?.step?.checks,
+    gate: requires?.gate,
+    ci: requires?.ci,
+    identity: requires?.identity,
+  };
+}
+
+/**
+ * The identity a delivery acts under on the forge (docs/design/journal/213.md): `"operator"`, the credential of the
+ * host, of which nothing is required, or the declaration of a GitHub App, by its name alone (no identifier, no key).
+ * The name is an operator's text: lower-case letters, digits and hyphens, so that it is inert wherever it is shown.
+ * Written like every requirement, never left out; judged as the declaration unless it is `"operator"`, so that a fault
+ * names its own key.
+ */
+function identityRequirement(written: unknown) {
+  if (written === 'operator') return z.literal('operator');
+  const name = z
+    .string()
+    .regex(
+      /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/,
+      'the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen',
+    );
+  return z.strictObject(
+    { app: name },
+    {
+      error: (issue) =>
+        issue.code === 'invalid_type'
+          ? 'the identity is "operator" or the declaration of an application'
+          : undefined,
+    },
+  );
 }
 
 function different(values: string[]): boolean {
@@ -193,6 +234,8 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       // The gate: a command of the host, run in the delivered tree, outside any sandbox.
       gate: gate(written.gate),
       ci: requirement(written.ci, ciSchema()),
+      // The identity the delivery acts under on the forge: the operator's, or a GitHub App the forge must answer for.
+      identity: identityRequirement(written.identity),
     }),
     appendOnly: z.array(path).max(8),
   });

@@ -32,8 +32,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
     Scenario: the mark of a station follows its core brick, with no edit to overview.json
       Given the files of the views of the architecture, as committed
-      When the brick "deliver" is marked gap "C-11" in the copy
-      Then the overview the copy gives marks the brick "deliver" "gap C-11"
+      When the brick "deliver" is marked gap "C-13" in the copy
+      Then the overview the copy gives marks the brick "deliver" "gap C-13"
       And the copy of overview.json is as committed
 
     Scenario: a brick turned ready draws no chip
@@ -74,4 +74,4 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
         | a line that holds the shape of a GitHub token       | overview.json: a text holds the shape of a credential, github-token                                       |
         | a band label that holds the shape of a GitHub token | docs/diagrams/overview.svg: a text holds the shape of a credential, github-token                          |
         | a line past the room of a station                   | overview.json: a line of stations[0] does not fit its room (315 units, 184 at most)                       |
-        | a band of every brick of its card                   | OVERVIEW_TOO_TALL: the overview is 940 units tall, 900 at most                                            |
+        | a band of every brick of its card                   | OVERVIEW_TOO_TALL: the overview is 980 units tall, 900 at most                                            |

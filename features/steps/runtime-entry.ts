@@ -1563,6 +1563,7 @@ Given(
         step: { outcome: 'passed', checks: 'none' },
         gate: { command: ['sh', '-c', 'echo ran > "$0"', witness] },
         ci: 'none',
+        identity: 'operator',
       },
       appendOnly: [],
     };

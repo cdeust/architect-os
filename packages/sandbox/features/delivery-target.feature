@@ -246,6 +246,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks     |
         | requires.gate            |
         | requires.ci              |
+        | requires.identity        |
 
     Scenario Outline: a value that breaks a rule
       Given a delivery target of the base form
@@ -418,9 +419,9 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
     Scenario: a description that requires nothing but an accepted pass says so three times
       Given a delivery target of the base form
       And the delivery target field "appendOnly" is set to '[]'
-      And the delivery target field "requires" is set to '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":"none"}'
+      And the delivery target field "requires" is set to '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":"none","identity":"operator"}'
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":"none"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":"none","identity":"operator"}'
 
     Scenario Outline: the checks of the step, declared at the edge: <value>
       Given a delivery target of the base form
@@ -482,7 +483,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       Given a delivery target of the base form
       And the delivery target field "requires.ci" is set to '"none"'
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":"none"}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":"none","identity":"operator"}'
 
     Scenario Outline: a description that is no object, or whose requirements are none, is refused by the schema: <value>
       Given a delivery target that is the JSON value '<value>'
@@ -510,14 +511,14 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
     Scenario: the same description, recorded by the commit of the launcher, is accepted with its gate
       Given a delivery target of the base form
       When the delivery target is parsed
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","gate"]},"ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
 
     Scenario: a description read on the host that writes none for its gate is accepted, and requires no gate
       Given a delivery target of the base form
       And the delivery target field "requires.gate" is set to '"none"'
       And the delivery target field "appendOnly" is set to '[]'
       When the delivery target is parsed as a description read on the host
-      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90}}'
+      Then the parsed delivery target requires '{"step":{"outcome":"passed","checks":"none"},"gate":"none","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90},"identity":"operator"}'
 
     Scenario Outline: on the host, whatever the gate holds but none is refused by the same code: <value>
       Given a delivery target of the base form
@@ -555,6 +556,71 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       And the delivery target field "requires.gate" is set to '"none"'
       When the delivery target is parsed as a description read on the host
       Then the delivery target is refused with the reason "$.appendOnly append-only paths need the base a gate names"
+
+  Rule: the identity a delivery acts under is written: "operator", or the declaration of an application by its name (docs/design/journal/213.md)
+
+    Scenario Outline: the launcher's reading accepts the identity <value>
+      Given a delivery target of the base form
+      And the delivery target field "requires.identity" is set to '<value>'
+      When the delivery target is parsed
+      Then the parsed delivery target requires the identity '<value>'
+
+      Examples:
+        | value                                             |
+        | "operator"                                        |
+        | {"app":"aos-livraison-cdeust"}                    |
+        | {"app":"a"}                                       |
+        | {"app":"a1"}                                      |
+        | {"app":"0-9"}                                     |
+        | {"app":"a12345678901234567890123456789012345678"} |
+
+    Scenario Outline: a description read on the host may require the identity <value>: no program of the host is run for it
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "requires.identity" is set to '<value>'
+      When the delivery target is parsed as a description read on the host
+      Then the parsed delivery target requires the identity '<value>'
+
+      Examples:
+        | value                          |
+        | "operator"                     |
+        | {"app":"aos-livraison-cdeust"} |
+
+    Scenario: on the host too, an identity left out is refused: a requirement is never silent
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "requires.identity" is removed
+      When the delivery target is parsed as a description read on the host
+      Then the delivery target is refused with the reason '$.requires.identity the identity is "operator" or the declaration of an application'
+
+    Scenario Outline: an identity that is neither is refused, and the reason names its key: <value>
+      Given a delivery target of the base form
+      And the delivery target field "requires.identity" is set to '<value>'
+      When the delivery target is parsed
+      Then the delivery target is refused with a reason holding '<reason>'
+
+      Examples:
+        | value                                              | reason                                                                                                                                            |
+        | "Operator"                                         | $.requires.identity the identity is "operator" or the declaration of an application                                                               |
+        | "none"                                             | $.requires.identity the identity is "operator" or the declaration of an application                                                               |
+        | null                                               | $.requires.identity the identity is "operator" or the declaration of an application                                                               |
+        | ["operator"]                                       | $.requires.identity the identity is "operator" or the declaration of an application                                                               |
+        | {}                                                 | $.requires.identity.app                                                                                                                           |
+        | {"app":7}                                          | $.requires.identity.app                                                                                                                           |
+        | {"app":"aos","installation":1}                     | $.requires.identity Unrecognized key                                                                                                              |
+        | {"app":""}                                         | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"Aos"}                                      | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"-aos"}                                     | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"aos-"}                                     | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"-"}                                        | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"a_b"}                                      | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"a b"}                                      | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"aos[bot]"}                                 | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"x aos"}                                    | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"aos x"}                                    | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
+        | {"app":"a123456789012345678901234567890123456789"} | $.requires.identity.app the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen |
 
   Rule: requires.step.outcome is mandatory and is either "passed" or "any"
 

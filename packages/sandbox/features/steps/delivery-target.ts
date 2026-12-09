@@ -27,6 +27,7 @@ const base = (): Record<string, unknown> => ({
     step: { outcome: 'passed', checks: 'none' },
     gate: { command: ['npm', 'run', 'gate'] },
     ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+    identity: 'operator',
   },
   appendOnly: ['docs/design/journal.md'],
 });
@@ -119,6 +120,12 @@ Then('the parsed delivery target requires {string}', function (expected: string)
   const result = parsed(this);
   assert.ok(result.ok, result.ok ? '' : result.reason);
   assert.equal(JSON.stringify(result.target.requires), expected);
+});
+
+Then('the parsed delivery target requires the identity {string}', function (expected: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.deepEqual(result.target.requires.identity, JSON.parse(expected));
 });
 
 Then('the delivery target is accepted', function () {

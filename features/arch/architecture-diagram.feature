@@ -152,7 +152,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a new brick in a free slot of a card         | a new sentence for the brick product-owner-review  |
         | the brick auto-mode removed                  | a new sentence for the brick claude-on-call        |
         | the brick intent-forms marked ready          | the brick intent-committed marked ready            |
-        | the brick deliver marked gap C-11            | the brick gate-signed marked ready                 |
+        | the brick deliver marked gap C-13            | the brick gate-signed marked ready                 |
         | the brick delivery-identity marked ready     | the brick durable-intent marked ready              |
         | a new text for the step gate of E3           | a new text for the step review of E3               |
         | a new text for the step pull-request of E1   | a new step in a new last row of E1                 |
