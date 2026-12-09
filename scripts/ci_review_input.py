@@ -38,7 +38,7 @@ the checkout of the default branch's commit of the run, the commit this script, 
 come from; it is never asked of the API, where a pull request chooses its head and its base branch. A policy that is
 absent, a link, not a regular file, above its bound or not UTF-8 fails this step: no review runs without its bar, and
 the copy of the head is never a fallback. The pull request's own REVIEW.md, when it changes one, is a file of head/
-like any other (docs/design/journal/209.md).
+like any other (docs/design/journal/210.md).
 
 The head is the commit GitHub gave in the event (HEAD_SHA). It is read again after the diff is written: a pull
 request whose head moved meanwhile fails this step, and its new head has its own run.

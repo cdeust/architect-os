@@ -477,7 +477,7 @@ Then('the hook and the environment of the settings of the head took no effect', 
  * A pull request that rewrites REVIEW.md, as the reviewer meets it: the working directory is the default branch, with
  * its own REVIEW.md, and review-input/ is what the committed writer of the input (scripts/ci_review_input.py) leaves
  * there, run here against a table that stands for `gh`. Nothing is laid by hand: the path each policy sits at is the
- * one the workflow would give (docs/design/journal/209.md).
+ * one the workflow would give (docs/design/journal/210.md).
  */
 function plantRewrittenPolicy(checkout: string): void {
   const ran = runWriter(checkout, 'rewrites the review policy');

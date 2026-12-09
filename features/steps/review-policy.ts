@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parseRubric, rubricDimensions, rubricFile } from '../../packages/sandbox/src/review-rubric.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
-// REVIEW.md, the review policy of this repository in the form of the playbook (docs/design/journal/209.md): three
+// REVIEW.md, the review policy of this repository in the form of the playbook (docs/design/journal/210.md): three
 // passes, each with its rubric; what Important means; the cap on nits; what is not reported. Its form is closed, so
 // that a pass, a rubric or a section cannot leave it without the gate turning red.
 

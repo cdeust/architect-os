@@ -149,7 +149,7 @@ const WHOLE_REVIEW =
   'Every review reads the whole pull request from scratch: review all of review-input/pr.diff, whatever this pull request was told before. You are given nothing of an earlier review; a defect that is in the diff is yours to find, and it is a Blocker now whether or not an earlier review saw it.';
 
 /**
- * The sentences that give the reviewer its policy (journal §209): the copy of the default branch the trusted step
+ * The sentences that give the reviewer its policy (journal §210): the copy of the default branch the trusted step
  * wrote, and never a REVIEW.md of the pull request, which the action does not restore from the base.
  */
 const POLICY =
@@ -440,7 +440,7 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       "          HEAD_FILES: '1'\n",
       "          REVIEWED_SHA: ${{ github.event.workflow_run.head_sha }}\n          HEAD_FILES: '1'\n",
     ),
-  // The ways a pull request could be reviewed under a policy its author wrote (journal §209).
+  // The ways a pull request could be reviewed under a policy its author wrote (journal §210).
   'that does not ask the writer of the input for the policy': (yaml) =>
     at(yaml, "          REVIEW_POLICY: '1'\n", ''),
   'that tells the reviewer to read the policy in its working directory': (yaml) =>

@@ -18,7 +18,7 @@ import { PassThrough } from 'node:stream';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit } from './pass-repository.js';
 
-// The review policy of a Step (docs/design/journal/209.md): REVIEW.md read at the destination commit of the admitted
+// The review policy of a Step (docs/design/journal/210.md): REVIEW.md read at the destination commit of the admitted
 // target. The port `DestinationTree` has two adapters, held here by one contract; the git one runs on a throwaway
 // repository set up by the git of the scenario, whose HEAD and disk hold another REVIEW.md than its destination.
 

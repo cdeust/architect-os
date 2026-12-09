@@ -177,7 +177,7 @@ Common bricks need no new TypeScript:
 
 ## What the review must refuse
 
-The policy of a review is `REVIEW.md`: its three passes, what blocks, the cap on nits and what is not reported. This list is what its compliance pass holds a change to. A reviewer reads the `REVIEW.md` its host gives it, the one of the destination of the change (`review-input/REVIEW.md` in CI, a block of its brief in a Step), never the copy of the tree it reviews, which is a changed file like any other (docs/design/journal/209.md).
+The policy of a review is `REVIEW.md`: its three passes, what blocks, the cap on nits and what is not reported. This list is what its compliance pass holds a change to. A reviewer reads the `REVIEW.md` its host gives it, the one of the destination of the change (`review-input/REVIEW.md` in CI, a block of its brief in a Step), never the copy of the tree it reviews, which is a changed file like any other (docs/design/journal/210.md).
 
 Request changes on a PR that has any of these:
 

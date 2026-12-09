@@ -1,5 +1,5 @@
 Feature: the review policy of the repository is a file in the form of the playbook
-  REVIEW.md, at the root, is the bar a review holds a change to (docs/design/journal/209.md): three passes, bugs,
+  REVIEW.md, at the root, is the bar a review holds a change to (docs/design/journal/210.md): three passes, bugs,
   security and compliance, each ending with the rubric of packages/sandbox/rubrics that asks its questions; what
   Important means, against a Nit that never blocks; the cap on nits, which is the number of notes the answer of the CI
   review takes (.github/claude-review/review.schema.json); and what is not reported, each path in the tree or ignored

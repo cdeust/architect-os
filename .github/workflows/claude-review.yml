@@ -130,7 +130,7 @@ jobs:
       # REVIEW_POLICY: the script also copies REVIEW.md of this checkout, the default branch's commit, to
       # review-input/REVIEW.md, the one file there that is not of the pull request. The action restores CLAUDE.md
       # from the base of a pull request, never REVIEW.md: read in a tree of the head, the policy would be the one
-      # its author wrote. Without a whole policy the step fails and no review runs (journal §209).
+      # its author wrote. Without a whole policy the step fails and no review runs (journal §210).
       - name: Write the diff of the pull request
         id: diff
         env:

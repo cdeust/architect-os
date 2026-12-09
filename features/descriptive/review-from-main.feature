@@ -152,7 +152,7 @@ Feature: the Claude reviews run from the files of the default branch
     (src/github/operations/restore-config.ts at the pinned commit): read in a tree of the head, the policy would be
     the one the author of the pull request wrote. The writer copies REVIEW.md from the checkout it runs in, which is
     the default branch's commit of the run, before it asks anything of the pull request, and never asks the API for
-    it. The REVIEW.md of the head is one of the files under head/, to review like any other (journal §209).
+    it. The REVIEW.md of the head is one of the files under head/, to review like any other (journal §210).
     When the input of a review is written, with the files of the head, for a pull request that "rewrites the review policy"
     Then the policy of the input is the one of the default branch, and the one the pull request wrote is a file of its head
     And the writer says to the job that the input is "complete"

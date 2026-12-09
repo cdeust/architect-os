@@ -29,7 +29,7 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
 
   Scenario: a pull request that rewrites REVIEW.md is reviewed under the policy of the default branch
     The pinned action restores CLAUDE.md and the .claude directory from the base of a pull request, never REVIEW.md
-    (docs/design/journal/209.md). The reviewer's working directory is the default branch, and the committed writer of
+    (docs/design/journal/210.md). The reviewer's working directory is the default branch, and the committed writer of
     the input, run here as the workflow runs it, leaves the policy of that checkout at review-input/REVIEW.md, the
     path the prompt names; the REVIEW.md the pull request wrote is the numbered file of its head the index names.
     When a real Claude Code under the managed settings of the PR review reads its policy for a pull request that rewrites REVIEW.md

@@ -1,5 +1,5 @@
 Feature: the review policy a Step gives its reviews is the one of the destination, never the one of the worktree
-  REVIEW.md, at the root of a repository, says what its reviews hold a change to (docs/design/journal/209.md). A Step
+  REVIEW.md, at the root of a repository, says what its reviews hold a change to (docs/design/journal/210.md). A Step
   builds in a worktree its build session writes, and a refused pass is committed on the work branch: read on the disk,
   in the index or at HEAD, the policy would be the one the change under review wrote. The host reads it before any
   session, in the commit the destination of the admitted target names in the repository,

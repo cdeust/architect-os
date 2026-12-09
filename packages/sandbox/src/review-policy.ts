@@ -1,4 +1,4 @@
-// La politique de revue d'un dépôt, `REVIEW.md` à sa racine (docs/design/journal/209.md) : ce qu'une étape en lit, où,
+// La politique de revue d'un dépôt, `REVIEW.md` à sa racine (docs/design/journal/210.md) : ce qu'une étape en lit, où,
 // et ce que ses revues en reçoivent. L'hôte la lit avant toute session dans le commit de la destination de la cible
 // admise, `refs/remotes/<distant>/<destination>`, par le magasin d'objets du dépôt ; jamais dans le worktree, que la
 // construction écrit, ni dans `HEAD`, où une passe refusée d'une série a déjà commité son travail. Une étape revue sous
