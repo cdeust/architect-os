@@ -27,7 +27,7 @@
       "lane": "pr",
       "to": "pr-files",
       "kind": "call",
-      "text": "The gate runs as the merge commit has it, in gate-run.yml: shards, plan, lanes, gate-linux, gate-macos, a receipt.",
+      "text": "The gate judges the merge commit with the jobs of gate-run.yml as main holds them: shards, plan, lanes, two verdicts, a receipt.",
       "paths": [".github/workflows/gate.yml", ".github/workflows/gate-run.yml"],
       "job": { "workflow": ".github/workflows/gate.yml", "name": "gate-linux" },
       "bricks": ["gate-signed"]

@@ -45,7 +45,9 @@ Feature: GitHub workflows
     Given the committed workflow "gate-push.yml"
     Then it satisfies the gate workflow rules
 
-  # An entry holds the call of gate-run.yml and one job per required check: a job of a called workflow reports as
+  # An entry holds the call of gate-run.yml, as the default branch holds it (docs/design/journal/218.md: a pull request
+  # cannot change what the gate runs by editing its copy; the call of the first time, of the copy of the judged commit,
+  # is refused, and so is every other reference, repository or file), and one job per required check: a job of a called workflow reports as
   # `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required job that is skipped
   # counts as passed, so each of the two always runs, and is green only for the word success.
   Scenario Outline: a copy of <file> <kind> is rejected: "<refusal>"
@@ -56,6 +58,13 @@ Feature: GitHub workflows
       | file          | kind                                                 | refusal                                                                              |
       | gate.yml      | that calls another file                              | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that calls the file of another repository            | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls another file of the default branch        | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the copy of the commit it judges          | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of another branch                | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of one commit                    | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of a tag                         | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that names the default branch by its full reference  | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that names the repository in other capitals          | the job gate of gate.yml does not call gate-run.yml                                  |
       | gate.yml      | that gives the called file an input                  | the job gate of gate.yml gives gate-run.yml an input or a secret                     |
       | gate.yml      | that gives the called file its secrets               | the job gate of gate.yml gives gate-run.yml an input or a secret                     |
       | gate.yml      | whose call is conditional                            | the job gate of gate.yml is conditional, waits for another job or is a matrix        |
@@ -74,6 +83,7 @@ Feature: GitHub workflows
       | gate.yml      | whose Linux verdict has a second step                | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
       | gate.yml      | whose Linux verdict may fail unseen                  | gate.yml must not let a job or a step fail unseen                                    |
       | gate-push.yml | that calls another file                              | the job gate of gate-push.yml does not call gate-run.yml                             |
+      | gate-push.yml | that calls the copy of the commit it judges          | the job gate of gate-push.yml does not call gate-run.yml                             |
       | gate-push.yml | whose Linux verdict is skipped with the call         | the job gate-linux of gate-push.yml does not always run                              |
 
   Scenario Outline: the <check> verdict of <file> is <outcome> when the called gate says "<result>"
@@ -132,9 +142,9 @@ Feature: GitHub workflows
       | whose report fails the job                                 | the job sign does not report an attestation that failed                                                     |
       | with a step after the report                               | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure |
 
-  # First time of two (docs/design/journal/206.md): the receipt is observed, so the verdict of the gate does not depend
-  # on the signing service. The step that attests may fail without failing the job, and the step after it says so on
-  # the run: every outcome but success is a warning, and the step itself never fails. The second time removes both
+  # While the receipt is observed (docs/design/journal/206.md; the second time of three, docs/design/journal/218.md),
+  # the verdict of the gate does not depend on the signing service. The step that attests may fail without failing the job, and the step after it says so on
+  # the run: every outcome but success is a warning, and the step itself never fails. The third time removes both
   # (features/descriptive/gate-receipt.feature holds that form against the resolver).
   Scenario Outline: the job sign, after an attestation whose outcome is "<outcome>", stays green and prints "<printed>"
     Given the committed workflow "gate-run.yml"
@@ -148,7 +158,7 @@ Feature: GitHub workflows
       | skipped   | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: skipped); observed, not required: the verdict of the gate does not depend on it   |
       |           | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: none); observed, not required: the verdict of the gate does not depend on it      |
 
-  Scenario: gate-run.yml in the form of the second time, where a failed attestation fails the job sign, keeps every other rule of the gate
+  Scenario: gate-run.yml in the form of the third time, where a failed attestation fails the job sign, keeps every other rule of the gate
     Given the committed workflow "gate-run.yml"
     Then the jobs of the gate still satisfy the gate rules once the attestation fails the job
 
@@ -236,16 +246,24 @@ Feature: GitHub workflows
     Then a workflow with a checkout that keeps its credentials is rejected
 
   Scenario Outline: a copy of <file> whose job calls <called> is rejected
-    A job calls a workflow of a closed list: the jobs of the gate from its two entries, the lane from those jobs.
+    A job calls a workflow of a list closed by file: the jobs of the gate, as the default branch holds them, from the
+    two entries and from them alone; the lane, of the same commit, from those jobs and from them alone.
     Given the committed workflow "<file>"
     Then a copy of the workflow whose job calls "<called>" is rejected
 
     Examples:
       | file          | called                                                     |
       | gate.yml      | ./.github/workflows/other.yml                              |
+      | gate.yml      | ./.github/workflows/gate-run.yml                           |
+      | gate.yml      | ./.github/workflows/gate-lane.yml                          |
       | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@feat/x  |
       | gate.yml      | someone/else/.github/workflows/gate-run.yml@main           |
+      | gate-push.yml | ./.github/workflows/gate-run.yml                           |
+      | gate-push.yml | ./.github/workflows/gate-lane.yml                          |
       | gate-run.yml  | ./.github/workflows/other.yml                              |
+      | gate-run.yml  | ./.github/workflows/gate-run.yml                           |
+      | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
+      | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-lane.yml@feat/x |
 
   Scenario Outline: the lanes of <workflow> are the plan its plan job derives, and its judge derives that plan again
     Given the committed workflow "<workflow>"

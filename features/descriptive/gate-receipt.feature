@@ -8,16 +8,16 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
   successes for the run it is about to merge on, and asks for an attestation of those bytes signed by gate-run.yml at
   refs/heads/main.
 
-  Two times, as for the receipt of the tests of Spec. In the first, which this tree holds, the entries call the file of
-  the commit the run judges and the resolver reports what it verified without requiring it: a receipt signed by a pull
-  request's copy is seen refused on every run that signed one (a run whose attestation failed is green, carries a
-  warning, and is refused for its absent receipt: see the rule of the two times below). The second names the file of
-  the default branch in the entries, then sets RECEIPT_ENFORCED. The scenarios play both values of that word on the
-  committed resolver.
+  Three times (docs/design/journal/218.md). In the first (journal 206), the entries called the file of the commit the
+  run judges: a receipt signed by a pull request's copy was seen refused on every run that signed one. In the second,
+  which this tree holds, the entries call the file of the default branch, so the receipt of a pull-request run is
+  signed in its name, and the resolver reports what it verified without requiring it (a run whose attestation failed
+  is green, carries a warning, and is refused for its absent receipt: see the rule of the times below). The third sets
+  RECEIPT_ENFORCED. The scenarios play both values of that word on the committed resolver.
 
   No scenario reaches GitHub or Sigstore: `gh attestation verify` is replaced by an answer of the scenario, or by a
-  program of the scenario named gh. That the real command refuses a receipt signed from a pull request is proven by
-  the first real run, not here.
+  program of the scenario named gh. What the real command does was read on real runs, on a workstation (journal 218:
+  it refuses the receipt a pull request's copy signed, and accepts the one the file of the default branch signed).
 
   Rule: the job sign writes what GitHub records of the run, and nothing a pull request writes but the results of the jobs
 
@@ -117,7 +117,7 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | that searches the receipt of one verdict job only           |
         | that takes an empty answer for a receipt                    |
         | that reports a refused receipt when it is required          |
-        | that requires the receipt before the second time            |
+        | that requires the receipt before the third time             |
 
   Rule: a failed attestation is kept from the verdict of the gate exactly while the resolver does not require the receipt
 
