@@ -113,7 +113,7 @@ Feature: the image of the architecture is generated from one file per brick, aga
         | a next row of the roadmap that no brick draws          | What comes next holds the next row "Disposable worktrees", which no brick names                              |
         | a gap row of the roadmap that no brick draws           | What comes next holds the gap row C-12, which no brick names                                                 |
         | a gap brick whose id is no gap row                     | bricks/gate-signed.json: gap names C-99, which What comes next does not hold as a gap row                    |
-        | an n/a brick without its reason                        | bricks/auto-mode.json: a brick marked n/a gives no reason                                                    |
+        | an n/a brick without its reason                        | bricks/deploy-rollback.json: a brick marked n/a gives no reason                                              |
         | a beyond that cites no page of the playbook            | bricks/gate.json: beyond.playbook cites no page of the playbook (p. N)                                       |
         | a beyond on a brick that is not ready                  | bricks/disposable-worktrees.json: beyond is said of a brick that is not ready                                |
         | two bricks in one slot                                 | bricks/hosted-ci.json: slot 0 of ci-cd is taken by bricks/gate.json                                          |

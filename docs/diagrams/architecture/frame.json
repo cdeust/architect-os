@@ -143,7 +143,7 @@
       "kind": "play",
       "stage": "5 · Build",
       "title": "CLAUDE.md · entry point",
-      "cite": "p. 22-24. Prerequisites: none (p. 23, l. 673). One page (p. 23-24, l. 679-716).",
+      "cite": "p. 23-24. Prerequisites: none (p. 23, l. 673). One page (p. 23-24, l. 679-716).",
       "rows": 1
     },
     {
@@ -151,7 +151,7 @@
       "kind": "play",
       "stage": "5 · Build",
       "title": "Skills",
-      "cite": "p. 24-26. A skill makes a deviation rare, a control makes it impossible; the playbook wants both (p. 26, l. 795-799).",
+      "cite": "p. 25-26. A skill makes a deviation rare, a control makes it impossible; the playbook wants both (p. 26, l. 795-799).",
       "rows": 1
     },
     {
@@ -175,7 +175,7 @@
       "kind": "play",
       "stage": "6 · Test",
       "title": "Evals",
-      "cite": "p. 33-35. An eval on every change of CLAUDE.md, skills or hooks (p. 34, l. 1075-1079).",
+      "cite": "p. 34-35. An eval on every change of CLAUDE.md, skills or hooks (p. 34, l. 1075-1079).",
       "rows": 2
     },
     {
@@ -191,7 +191,7 @@
       "kind": "play",
       "stage": "7 · Deploy",
       "title": "Hooks: build guardrails and approval gates · entry point",
-      "cite": "p. 26-27 and p. 40-43. Protected paths, credentials out of the diff (p. 27, l. 819-823); the gates (p. 41).",
+      "cite": "p. 27 and p. 40-43. Protected paths, credentials out of the diff (p. 27, l. 819-823); the gates (p. 41).",
       "rows": 1
     },
     {
@@ -215,7 +215,7 @@
       "kind": "band",
       "stage": "9 · Plays outside figure 3",
       "title": "In the contents (p. 2), with no node in the figure",
-      "cite": "Auto mode (p. 21), Claude on call with Claude Tag (p. 51-52), and a scan the HTML version of the playbook held.",
+      "cite": "Auto mode (p. 21) and Claude on call with Claude Tag (p. 52); and a scan only the HTML version of the playbook held.",
       "rows": 1
     },
     {

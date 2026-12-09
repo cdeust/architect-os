@@ -1,8 +1,11 @@
 {
   "anchor": "outside",
   "slot": 0,
-  "title": "Auto mode",
-  "status": "n/a",
-  "text": "The playbook lets the agent act without asking (p. 21, l. 607).",
-  "reason": "refused by decision: the operator approves the Plan, then the Step runs without prompts inside srt."
+  "title": "Auto mode, inside srt",
+  "status": "ready",
+  "text": "The operator approves the Plan; the Step then applies each change with no prompt, inside srt, as auto mode does (p. 21, l. 606-609).",
+  "evidence": [
+    "packages/sandbox/features/step-admission.feature",
+    "packages/sandbox/features/builder.feature"
+  ]
 }

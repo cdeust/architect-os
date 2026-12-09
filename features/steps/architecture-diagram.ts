@@ -237,7 +237,7 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a next row of the roadmap that no brick draws': (c) => void c.bricks.delete('disposable-worktrees.json'),
   'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('gate-signed.json'),
   'a gap brick whose id is no gap row': (c) => void (brick(c, 'gate-signed')['gap'] = ['C-99']),
-  'an n/a brick without its reason': (c) => void delete brick(c, 'auto-mode')['reason'],
+  'an n/a brick without its reason': (c) => void delete brick(c, 'deploy-rollback')['reason'],
   'a beyond that cites no page of the playbook': (c) =>
     void ((brick(c, 'gate')['beyond'] as Json)['playbook'] = 'a hook, somewhere'),
   'a beyond on a brick that is not ready': (c) =>

@@ -204,11 +204,11 @@ legend = 17
 <rect x="24" y="2776" width="1352" height="264" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
 <rect x="38" y="2790" width="14" height="22" rx="3" fill="#c15f3c" stroke="none"/>
 <text x="62" y="2808" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">CLAUDE.md · entry point</text>
-<text x="38" y="2834" data-type-role="legend" font-size="17" fill="#57606a">p. 22-24. Prerequisites: none (p. 23, l. 673). One page (p. 23-24, l. 679-716).</text>
+<text x="38" y="2834" data-type-role="legend" font-size="17" fill="#57606a">p. 23-24. Prerequisites: none (p. 23, l. 673). One page (p. 23-24, l. 679-716).</text>
 <rect x="24" y="3056" width="1352" height="264" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
 <rect x="38" y="3070" width="14" height="22" rx="3" fill="#1f2328" stroke="none"/>
 <text x="62" y="3088" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Skills</text>
-<text x="38" y="3114" data-type-role="legend" font-size="17" fill="#57606a">p. 24-26. A skill makes a deviation rare, a control makes it impossible; the playbook wants both (p. 26, l. 795-799).</text>
+<text x="38" y="3114" data-type-role="legend" font-size="17" fill="#57606a">p. 25-26. A skill makes a deviation rare, a control makes it impossible; the playbook wants both (p. 26, l. 795-799).</text>
 <rect x="24" y="3336" width="1352" height="640" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
 <rect x="38" y="3350" width="14" height="22" rx="3" fill="#1f2328" stroke="none"/>
 <text x="62" y="3368" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Subagents and parallel sessions</text>
@@ -222,7 +222,7 @@ legend = 17
 <rect x="24" y="4516" width="1352" height="452" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
 <rect x="38" y="4530" width="14" height="22" rx="3" fill="#1f2328" stroke="none"/>
 <text x="62" y="4548" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Evals</text>
-<text x="38" y="4574" data-type-role="legend" font-size="17" fill="#57606a">p. 33-35. An eval on every change of CLAUDE.md, skills or hooks (p. 34, l. 1075-1079).</text>
+<text x="38" y="4574" data-type-role="legend" font-size="17" fill="#57606a">p. 34-35. An eval on every change of CLAUDE.md, skills or hooks (p. 34, l. 1075-1079).</text>
 <line x1="24" y1="4984" x2="1376" y2="4984" stroke="#d0d7de"/>
 <text x="24" y="5022" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">7 · Deploy</text>
 <rect x="24" y="5040" width="1352" height="640" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
@@ -232,7 +232,7 @@ legend = 17
 <rect x="24" y="5696" width="1352" height="264" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
 <rect x="38" y="5710" width="14" height="22" rx="3" fill="#c15f3c" stroke="none"/>
 <text x="62" y="5728" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Hooks: build guardrails and approval gates · entry point</text>
-<text x="38" y="5754" data-type-role="legend" font-size="17" fill="#57606a">p. 26-27 and p. 40-43. Protected paths, credentials out of the diff (p. 27, l. 819-823); the gates (p. 41).</text>
+<text x="38" y="5754" data-type-role="legend" font-size="17" fill="#57606a">p. 27 and p. 40-43. Protected paths, credentials out of the diff (p. 27, l. 819-823); the gates (p. 41).</text>
 <rect x="24" y="5976" width="1352" height="828" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
 <rect x="38" y="5990" width="14" height="22" rx="3" fill="#1f2328" stroke="none"/>
 <text x="62" y="6008" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">CI/CD</text>
@@ -247,7 +247,7 @@ legend = 17
 <text x="24" y="7570" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">9 · Plays outside figure 3</text>
 <rect x="24" y="7588" width="1352" height="264" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
 <text x="38" y="7620" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">In the contents (p. 2), with no node in the figure</text>
-<text x="38" y="7646" data-type-role="legend" font-size="17" fill="#57606a">Auto mode (p. 21), Claude on call with Claude Tag (p. 51-52), and a scan the HTML version of the playbook held.</text>
+<text x="38" y="7646" data-type-role="legend" font-size="17" fill="#57606a">Auto mode (p. 21) and Claude on call with Claude Tag (p. 52); and a scan only the HTML version of the playbook held.</text>
 <line x1="24" y1="7868" x2="1376" y2="7868" stroke="#d0d7de"/>
 <text x="24" y="7906" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">10 · What every phase runs inside</text>
 <rect x="24" y="7924" width="1352" height="452" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
@@ -658,9 +658,10 @@ legend = 17
 <rect x="942" y="9810" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
 <text x="993.5" y="9829" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#8250df">▲ beyond</text>
 <text x="942" y="9860" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Checks with no model</text>
-<text x="942" y="9886" data-type-role="brick-text" font-size="17" fill="#57606a">Playbook, p. 45, l. 1479-1484: claude -p in the build</text>
-<text x="942" y="9908" data-type-role="brick-text" font-size="17" fill="#57606a">jobs, with a key. architect-os: no model and no secret</text>
-<text x="942" y="9930" data-type-role="brick-text" font-size="17" fill="#57606a">in the gate; the checks of a Step need no model.</text>
+<text x="942" y="9886" data-type-role="brick-text" font-size="17" fill="#57606a">Playbook, p. 45, l. 1478-1484: claude -p in a pipeline</text>
+<text x="942" y="9908" data-type-role="brick-text" font-size="17" fill="#57606a">step that triages a failed build. architect-os: no model</text>
+<text x="942" y="9930" data-type-role="brick-text" font-size="17" fill="#57606a">and no secret in the gate; the checks of a Step need</text>
+<text x="942" y="9952" data-type-role="brick-text" font-size="17" fill="#57606a">no model.</text>
 </g>
 <!-- brick fresh-inputs -->
 <g id="brick-fresh-inputs" role="group" aria-label="Fresh inputs · ready" data-status="ready">
@@ -1165,28 +1166,28 @@ legend = 17
 <text x="496" y="7436" data-type-role="brick-text" font-size="17" fill="#57606a">rounds and cost per accepted Step.</text>
 </g>
 <!-- brick auto-mode -->
-<g id="brick-auto-mode" role="group" aria-label="Auto mode · n/a" data-status="na">
-<title>Auto mode · n/a</title>
-<desc>The playbook lets the agent act without asking (p. 21, l. 607). Not applicable: refused by decision: the operator approves the Plan, then the Step runs without prompts inside srt.</desc>
-<rect x="36" y="7662" width="432" height="176" rx="8" fill="#ffffff" stroke="#6e7781" stroke-width="1"/>
-<rect x="50" y="7674" width="45" height="26" rx="13" fill="#eaeef2" stroke="#6e7781"/>
-<text x="72.5" y="7693" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#6e7781">n/a</text>
-<text x="50" y="7724" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Auto mode</text>
-<text x="50" y="7750" data-type-role="brick-text" font-size="17" fill="#57606a">The playbook lets the agent act without asking (p. 21,</text>
-<text x="50" y="7772" data-type-role="brick-text" font-size="17" fill="#57606a">l. 607). Not applicable: refused by decision: the</text>
-<text x="50" y="7794" data-type-role="brick-text" font-size="17" fill="#57606a">operator approves the Plan, then the Step runs</text>
-<text x="50" y="7816" data-type-role="brick-text" font-size="17" fill="#57606a">without prompts inside srt.</text>
+<g id="brick-auto-mode" role="group" aria-label="Auto mode, inside srt · ready" data-status="ready">
+<title>Auto mode, inside srt · ready</title>
+<desc>The operator approves the Plan; the Step then applies each change with no prompt, inside srt, as auto mode does (p. 21, l. 606-609).</desc>
+<rect x="36" y="7662" width="432" height="176" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="50" y="7674" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="83" y="7693" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
+<text x="50" y="7724" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Auto mode, inside srt</text>
+<text x="50" y="7750" data-type-role="brick-text" font-size="17" fill="#57606a">The operator approves the Plan; the Step then</text>
+<text x="50" y="7772" data-type-role="brick-text" font-size="17" fill="#57606a">applies each change with no prompt, inside srt, as</text>
+<text x="50" y="7794" data-type-role="brick-text" font-size="17" fill="#57606a">auto mode does (p. 21, l. 606-609).</text>
 </g>
 <!-- brick claude-on-call -->
 <g id="brick-claude-on-call" role="group" aria-label="Claude on call with Claude Tag · n/a" data-status="na">
 <title>Claude on call with Claude Tag · n/a</title>
-<desc>An incident channel the agent answers (p. 51-52). Not applicable: nothing is in service.</desc>
+<desc>An incident channel the agent answers under its own identity (p. 52, l. 1661-1668). Not applicable: nothing is in service.</desc>
 <rect x="482" y="7662" width="432" height="176" rx="8" fill="#ffffff" stroke="#6e7781" stroke-width="1"/>
 <rect x="496" y="7674" width="45" height="26" rx="13" fill="#eaeef2" stroke="#6e7781"/>
 <text x="518.5" y="7693" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#6e7781">n/a</text>
 <text x="496" y="7724" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Claude on call with Claude Tag</text>
-<text x="496" y="7750" data-type-role="brick-text" font-size="17" fill="#57606a">An incident channel the agent answers (p. 51-52).</text>
-<text x="496" y="7772" data-type-role="brick-text" font-size="17" fill="#57606a">Not applicable: nothing is in service.</text>
+<text x="496" y="7750" data-type-role="brick-text" font-size="17" fill="#57606a">An incident channel the agent answers under its own</text>
+<text x="496" y="7772" data-type-role="brick-text" font-size="17" fill="#57606a">identity (p. 52, l. 1661-1668). Not applicable: nothing</text>
+<text x="496" y="7794" data-type-role="brick-text" font-size="17" fill="#57606a">is in service.</text>
 </g>
 <!-- brick codebase-scans -->
 <g id="brick-codebase-scans" role="group" aria-label="Recurring codebase scans · n/a" data-status="na">
