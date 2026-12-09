@@ -33,6 +33,7 @@ Given('a watch register of one source of each kind over an in-memory repository'
   repository.write('m/package.json', JSON.stringify({ dependencies: { '@x/sdk': '1.0.0' } }));
   repository.write('src/a.ts', '');
   repository.write('idx.txt', 'https://code.claude.com/docs/en/a.md\n');
+  repository.write('docs.txt', 'https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\n');
   this.state['register'] = {
     register: {
       sources: [
@@ -56,6 +57,14 @@ Given('a watch register of one source of each kind over an in-memory repository'
           kind: 'index',
           url: 'https://code.claude.com/docs/llms.txt',
           pages: 'idx.txt',
+        },
+        {
+          id: 'pub',
+          kind: 'publication',
+          url: 'https://claude.com/resources/articles/a',
+          documents: 'docs.txt',
+          mechanisms: ['src/a.ts'],
+          relies: 'the playbook',
         },
       ],
     },

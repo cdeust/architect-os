@@ -572,7 +572,7 @@ Le propriétaire, le 17 novembre 2026 : la boucle doit devenir un processus proc
 | La série « SDLC piloté par l'IA » de SFEIR (`sfeir.com/articles/sdlc-ai/`) | Un cycle à onze phases, trois gates humains, deux capitalisations, pratiqué et mesuré par eux | Le même jour, la tête de série et l'amont en entier, le reste par extraits |
 | Le cadre ADLC (Chris Williams) | Tests gelés, revue en accusation | Non lu à la source : seulement ce que SFEIR en rapporte |
 
-L'hôte `claude.com` n'est pas dans la liste fermée de la veille (`docs/design/anthropic-watch.md`) : y faire entrer le playbook est une décision de cette veille, à prendre avec ses menaces.
+L'hôte `claude.com` est entré dans la liste fermée de la veille (`docs/design/anthropic-watch.md`, §5) avec le journal §215, qui en écrit les menaces : le playbook y est une source de sorte `publication`.
 
 ### Le cycle, phase par phase
 

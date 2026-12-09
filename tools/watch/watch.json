@@ -212,6 +212,24 @@
       }
     },
     {
+      "id": "managed-settings",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/managed-settings.md",
+      "mechanisms": [
+        ".github/claude/managed-settings.json",
+        ".github/claude-review/managed-settings.json",
+        ".github/claude-security-review/managed-settings.json",
+        ".github/workflows/claude.yml",
+        ".github/workflows/claude-review.yml",
+        ".github/workflows/claude-security-review.yml"
+      ],
+      "relies": "Where the CI puts the managed settings of its three Claude jobs, `/etc/claude-code/managed-settings.json` on Linux, and that Claude Code applies them above every other level, so that no user, project, local or `--settings` value, and so nothing a pull request writes in its tree, overrides them, apart from the few security-sensitive exceptions the page names.",
+      "read": {
+        "sha256": "26dac5f03f110e5043b43af63cd3753765abd79b2aa20743c34776a1e3f23de6",
+        "on": "2026-12-09"
+      }
+    },
+    {
       "id": "wif",
       "kind": "page",
       "url": "https://platform.claude.com/docs/en/manage-claude/workload-identity-federation.md",
@@ -240,6 +258,18 @@
         "sha256": "6fb352791af21d74f4a292c56b99a845032bf3daff90abcfd87e6b1474c5e051",
         "on": "2026-12-09"
       }
+    },
+    {
+      "id": "playbook",
+      "kind": "publication",
+      "url": "https://claude.com/resources/articles/the-ai-native-sdlc-playbook",
+      "documents": "tools/watch/documents/playbook.txt",
+      "mechanisms": [
+        "features/support/architecture-files.ts",
+        "docs/diagrams/architecture/frame.json",
+        "docs/design/orchestration-fable-5-2.md"
+      ],
+      "relies": "The playbook of Anthropic, `The AI-native SDLC playbook`: the practices a brick may cite (`PRACTICES`), the pages it cites (`p. N`) and the lines the corrections of the playbook quote are those of the PDF of the 8 December 2026 reading (54 pages, SHA-256 `af28dce8b85a299b8d99712e84992edbeaeef8efff709534d9c5a96aee88b4cf`, kept at `reference/anthropic-sdlc-playbook-pdf-2026-12-08/`). The page of the article is not compared by its text, which changes with every request; the register compares the addresses of the PDFs it links to with the list committed in `tools/watch/documents/playbook.txt`. An address on `assets.claude.com` is the SHA-1 of the file, so a new edition has a new address and the old one keeps its bytes. The watch never asks `assets.claude.com`, and never reads the text of the article: an edit of the article without a new PDF is not seen."
     },
     {
       "id": "security-review-action",

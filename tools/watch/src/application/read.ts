@@ -55,6 +55,9 @@ export async function readSources(
       case 'index':
         files.push({ path: seen.source.pages, text: `${seen.addresses.join('\n')}\n` });
         break;
+      case 'publication':
+        files.push({ path: seen.source.documents, text: `${seen.documents.join('\n')}\n` });
+        break;
     }
     kept.push({ name: `${source.id}.txt`, text: reading.text });
   }

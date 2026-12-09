@@ -40,7 +40,7 @@ Feature: the counts the README states are the counts of the tree
       | change                                                        | reason                                                                                   |
       | the README is rewritten without the phrase of the indexes       | the README no longer holds "the two documentation indexes bound that risk"               |
       | the tree holds a sixth profile file                             | "What each of the five profiles may write" says five, the tree gives six (profile-files) |
-      | the register holds one source more                              | "each of these 36 sources" says 36, the tree gives 37 (watch-sources)                     |
+      | the register holds one source more                              | "each of these 38 sources" says 38, the tree gives 39 (watch-sources)                     |
       | the register holds a third index                                | "the two documentation indexes bound that risk" says two, the tree gives three (watch-sources index) |
 
   Scenario Outline: a count is written in words up to twenty, and in digits above: <count>

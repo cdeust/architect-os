@@ -4,7 +4,7 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
 
     Scenario: the register committed in this repository is accepted by the tool
       When the register committed in this repository is loaded
-      Then the watch register is accepted with 36 sources
+      Then the watch register is accepted with 38 sources
 
     Scenario: the register committed in this repository is in the form the tool writes
       When the register committed in this repository is loaded
@@ -20,6 +20,12 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
     Scenario: an index with no list of addresses yet (never read) is accepted
       Given a watch register of one source of each kind over an in-memory repository
       And the watch repository file "idx.txt" is removed
+      When the watch register is loaded
+      Then the watch register is accepted
+
+    Scenario: a publication with no list of documents yet (never read) is accepted
+      Given a watch register of one source of each kind over an in-memory repository
+      And the watch repository file "docs.txt" is removed
       When the watch register is loaded
       Then the watch register is accepted
 
@@ -80,6 +86,18 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
         | sources.2.read.sha256    | "0000000000000000000000000000000000000000000000000000000000000000f" | $.sources.2.read.sha256 |
         | sources.3.pages          | "../idx.txt"                             | $.sources.3.pages a repository path is relative and has no .. segment |
         | sources.3.read           | {"on":"2026-11-16"}                      | Unrecognized key            |
+        | sources.4.extra          | 1                                        | Unrecognized key            |
+        | sources.4.read           | {"sha256":"0000000000000000000000000000000000000000000000000000000000000000","on":"2026-11-16"} | Unrecognized key |
+        | sources.4.id             | "Bad_Id"                                 | $.sources.4.id              |
+        | sources.4.url            | "https://assets.claude.com/a.pdf"        | $.sources.4.url an address is https: on a host of the closed list |
+        | sources.4.url            | "http://claude.com/resources/articles/a" | $.sources.4.url an address is https: on a host of the closed list |
+        | sources.4.url            | "https://www.claude.com/a"               | $.sources.4.url an address is https: on a host of the closed list |
+        | sources.4.documents      | "../docs.txt"                            | $.sources.4.documents a repository path is relative and has no .. segment |
+        | sources.4.documents      | "/etc/passwd"                            | $.sources.4.documents a repository path is relative and has no .. segment |
+        | sources.4.documents      | ""                                       | $.sources.4.documents       |
+        | sources.4.mechanisms     | []                                       | $.sources.4.mechanisms      |
+        | sources.4.mechanisms     | ["../outside"]                           | $.sources.4.mechanisms.0 a repository path is relative and has no .. segment |
+        | sources.4.relies         | ""                                       | $.sources.4.relies          |
 
     Scenario Outline: a package name that is accepted, scoped or not
       Given a watch register of one source of each kind over an in-memory repository
@@ -105,6 +123,12 @@ Feature: The register tools/watch/watch.json (a descriptive file: its schema, th
       And the watch repository file "src/a.ts" is removed
       When the watch register is loaded
       Then the watch register is refused with a reason holding "doc : src/a.ts est absent du dépôt"
+
+    Scenario: a mechanism of a publication that is not in the repository
+      Given a watch register of one source of each kind over an in-memory repository
+      And the watch register field "sources.4.mechanisms" is set to '["src/a.ts", "src/absent.ts"]'
+      When the watch register is loaded
+      Then the watch register is refused with a reason holding "pub : src/absent.ts est absent du dépôt"
 
     Scenario: a manifest that is not in the repository
       Given a watch register of one source of each kind over an in-memory repository

@@ -194,3 +194,115 @@ Feature: What check says of each kind of source (pure functions of the register 
       When the watch source is compared with the text "# Docs\nnothing here\nhttps://evil.example/x.md\n"
       Then the watch verdict is the line "- i : illisible, contenu refusé"
       And the watch verdict exits with 3
+
+  Rule: a publication
+
+    Scenario: the document the page links to is the committed one, whatever else its text says
+      Given a watch publication of the mechanisms "a.ts, b.ts" committing "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      When the watch source is compared with the text "<link rel=stylesheet nonce=\u0022Q0fxN2==\u0022><a href=\u0022https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\u0022>PDF</a>\n<script>{\u0022href\u0022:\u0022https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\u0022}</script>"
+      Then the watch verdict is the line "- p : à jour"
+      And the watch verdict does not let the text be kept
+
+    Scenario: a new edition has a new address: the old one is removed from the page, the new one added
+      Given a watch publication of the mechanisms "a.ts, b.ts" committing "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      When the watch source is compared with the text "<a href=\u0022https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\u0022>PDF</a>"
+      Then the watch verdict is:
+        """
+        - p : en retard, 1 document ajouté, 1 retiré ; à relire : a.ts, b.ts
+            + https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf
+            - https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf
+        """
+      And the watch verdict does not let the text be kept
+      And the watch verdict exits with 1
+
+    Scenario: documents added are sorted, none removed
+      Given a watch publication of the mechanisms "a.ts" committing "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      When the watch source is compared with the text "https://assets.claude.com/89abcdef0123456789abcdef0123456789abcdef.pdf https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf https://assets.claude.com/89abcdef0123456789abcdef0123456789abcdef.pdf"
+      Then the watch verdict is:
+        """
+        - p : en retard, 2 documents ajoutés, 0 retiré ; à relire : a.ts
+            + https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf
+            + https://assets.claude.com/89abcdef0123456789abcdef0123456789abcdef.pdf
+        """
+
+    Scenario: documents removed are sorted, none added
+      Given a watch publication of the mechanisms "a.ts" committing "https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf, https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf, https://assets.claude.com/89abcdef0123456789abcdef0123456789abcdef.pdf"
+      When the watch source is compared with the text "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      Then the watch verdict is:
+        """
+        - p : en retard, 0 document ajouté, 2 retirés ; à relire : a.ts
+            - https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf
+            - https://assets.claude.com/89abcdef0123456789abcdef0123456789abcdef.pdf
+        """
+
+    Scenario: a publication never read has no list of documents, and does not let the text be kept
+      Given a watch publication of the mechanisms "a.ts" never read
+      When the watch source is compared with the text "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      Then the watch verdict is the line "- p : en retard, jamais lu"
+      And the watch verdict does not let the text be kept
+      And the watch verdict exits with 1
+
+    Scenario: a publication whose list is empty has been read: every document is added
+      Given a watch publication of the mechanisms "a.ts" committing ""
+      When the watch source is compared with the text "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      Then the watch verdict is:
+        """
+        - p : en retard, 1 document ajouté, 0 retiré ; à relire : a.ts
+            + https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf
+        """
+
+    Scenario Outline: only the documents of assets.claude.com named by 40 lowercase hexadecimal digits and ending in .pdf count
+      Given a watch publication of the mechanisms "a.ts" committing "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      When the watch source is compared with the text "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf <noise>"
+      Then the watch verdict is the line "- p : à jour"
+
+      Examples:
+        | noise                                                                           |
+        | https://assets.claude.com/0123456789ABCDEF0123456789ABCDEF01234567.pdf         |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef0123456.pdf          |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef012345670.pdf        |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef0123456g.pdf         |
+        | https://assets.claude.com/dir/0123456789abcdef0123456789abcdef01234567.pdf                                        |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.png                                            |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.PDF                                            |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567xpdf                                            |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfx                                           |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdfX                                           |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf0                                           |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf.exe                                        |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf_x                                          |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf~x                                          |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf/x                                          |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf%0A                                         |
+        | https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf-x                                          |
+        | http://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                             |
+        | xhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                           |
+        | 7https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                           |
+        | Xhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                           |
+        | https://claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                                   |
+        | https://www.assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                                        |
+        | https://assets.claude.com.evil.example/0123456789abcdef0123456789abcdef01234567.pdf                               |
+        | https://evil.example/assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf                               |
+        | https://assetsxclaude.com/0123456789abcdef0123456789abcdef01234567.pdf                                            |
+        | https://assets.claudexcom/0123456789abcdef0123456789abcdef01234567.pdf                                            |
+        | https://assets.claude.com/                                                     |
+
+    Scenario Outline: the address of a document ends at a character a text puts after it
+      Given a watch publication of the mechanisms "a.ts" committing "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      When the watch source is compared with the text "<before>https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf<after>"
+      Then the watch verdict is the line "- p : à jour"
+
+      Examples:
+        | before         | after            |
+        | href=\u0022   | \u0022 target    |
+        | \\\\\u0022   | \\\\\u0022     |
+        | (              | )                |
+        | [PDF](         | ?download=1      |
+        | <              | >                |
+        |                | #page=3          |
+
+    Scenario: a page without any document is unreadable
+      Given a watch publication of the mechanisms "a.ts" committing "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf"
+      When the watch source is compared with the text "<html>https://evil.example/5f640b0ae71b855ddd9989d43952da707f62866f.pdf https://assets.claude.com/x.svg</html>"
+      Then the watch verdict is the line "- p : illisible, contenu refusé"
+      And the watch verdict exits with 3

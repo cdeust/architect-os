@@ -38,7 +38,17 @@ function registerSchema(): z.ZodType<Register> {
     read: z.strictObject({ sha256, on: day }).optional(),
   });
   const Index = z.strictObject({ id, kind: z.literal('index'), url, pages: path });
-  return z.strictObject({ sources: z.array(z.discriminatedUnion('kind', [Pin, Changelog, Page, Index])) });
+  const Publication = z.strictObject({
+    id,
+    kind: z.literal('publication'),
+    url,
+    documents: path,
+    mechanisms: paths,
+    relies: z.string().min(1),
+  });
+  return z.strictObject({
+    sources: z.array(z.discriminatedUnion('kind', [Pin, Changelog, Page, Index, Publication])),
+  });
 }
 
 export const parseRegister: ParseRegister = (raw) => {
