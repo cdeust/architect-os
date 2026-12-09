@@ -1,7 +1,9 @@
 Feature: Offline end-to-end delivery of a Step to a third-party repository
   Define, Plan, admit with a third-party target description, Step with scripted sessions, and Deliver to a local bare
   repository and a scripted forge client run together offline on a third-party fixture tree, and open a pull request
-  whose body is written for a stranger (D4 §2.8, §6 commit 6).
+  whose body is written for a stranger (D4 §2.8, §6 commit 6). The fixture repository holds a REVIEW.md at its
+  destination and the scripted build rewrites it: the production host reads the policy of the review in the destination
+  commit, through git, so the Step is reviewed under the policy it did not write (docs/design/journal/210.md).
 
   Scenario: Define, Plan, admit with a third-party target, Step and Deliver open an audited pull request offline
     Given an isolated Define plugin that returns delivery tickets
@@ -12,6 +14,8 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
     And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
     And the host delivers the step "delivery" to the bare remote and scripted forge client
     Then the third-party delivery succeeds without pushing main or a trial branch
+    And the review of the third-party Step received the REVIEW.md of the destination commit, not the one its build wrote
+    And the record of the third-party Step keeps the destination commit and the hash of that REVIEW.md
     And the scripted forge receives a pull request from "aos/delivery" to "main" titled "Step delivery"
     And the third-party pull request body presents the complete stranger dossier
 

@@ -87,6 +87,13 @@ export function stepRecordSchema() {
       })
       .optional(),
     admission_sha256: digest().optional(),
+    // La politique de revue du dépôt, `REVIEW.md`, telle que l'hôte l'a lue avant toute session dans le commit de la
+    // destination de la cible admise, jamais dans le worktree (`review-policy.ts`) : ce commit, et l'empreinte du texte
+    // que les revues ont reçu, `"none"` quand ce commit n'en tient pas. Jamais son texte. Absente d'une étape sans
+    // revue, et des enregistrements publiés avant elle.
+    reviewPolicy: z
+      .strictObject({ commit: commit(), sha256: z.union([digest(), z.literal('none')]) })
+      .optional(),
     launcher: keyed(/^(?!.*\.\.)[a-z0-9][a-z0-9./-]*$/, digest()),
     sessions: z.array(
       z
@@ -443,6 +450,8 @@ export interface RecordParts {
   inputs: Readonly<Record<string, string>>;
   tickets?: StepFile['tickets'];
   claims?: StepRecord['claims'];
+  /** Le commit de la destination et l'empreinte de sa politique de revue, `"none"` sans politique. */
+  reviewPolicy?: StepRecord['reviewPolicy'];
   /** Le texte de chaque fichier du lanceur, par chemin relatif à `packages/sandbox`. */
   launcher: Readonly<Record<string, string>>;
   sessions: readonly RecordedSession[];
@@ -469,6 +478,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
     inputs: digests(parts.inputs),
     ...(parts.tickets ? { tickets: parts.tickets } : {}),
     ...(parts.claims ? { claims: parts.claims } : {}),
+    ...(parts.reviewPolicy ? { reviewPolicy: parts.reviewPolicy } : {}),
     launcher: digests(parts.launcher),
     sessions: parts.sessions.map((session) => ({
       role: session.role,

@@ -12,6 +12,20 @@ export {
   type HostDeliveryTarget,
 } from './launcher-delivery-target.js';
 
+/**
+ * The remote and the destination a target description names, whichever of its two readings admitted it: what the Step
+ * needs to find the destination commit of an admitted target (git-destination-tree.ts). Nothing else of the description
+ * leaves this function, and never a gate command.
+ */
+export function parseTargetRefs(
+  raw: unknown,
+): { ok: true; remote: string; destination: string } | { ok: false; reason: string } {
+  const parsed = parseLauncherDeliveryTarget(raw);
+  if (!parsed.ok) return parsed;
+  const { remote, destination } = parsed.target;
+  return { ok: true, remote, destination };
+}
+
 /** What admission binds from the launcher's own committed target description: never its gate command. */
 export interface AdmittedTargetMetadata {
   readonly repository: string;

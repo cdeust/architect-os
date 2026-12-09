@@ -3,12 +3,13 @@
   "slot": 3,
   "title": "Step reviews: read-only, by dimension",
   "status": "ready",
-  "text": "Sessions under the reviewer profile, one rubric per dimension; the host replays each cited scenario, and a block stops the Step.",
+  "text": "Sessions under the reviewer profile, given the destination's REVIEW.md and one rubric per dimension; the host replays each cited scenario, and a block stops the Step.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
   },
   "evidence": [
+    "packages/sandbox/features/review-policy.feature",
     "packages/sandbox/features/review-rubrics.feature",
     "packages/sandbox/features/review-verdict.feature",
     "features/sandbox/reviewer.feature"

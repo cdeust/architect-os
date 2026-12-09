@@ -64,6 +64,10 @@ Feature: The Claude review
       | whose model job runs whatever the budget says               |
       | whose budget tells which commit an earlier review read      |
       | that gives the writer of the diff the commit of an earlier review |
+      | that does not ask the writer of the input for the policy    |
+      | that tells the reviewer to read the policy in its working directory |
+      | that tells the reviewer to read the policy among the files of the head |
+      | that does not give the reviewer the policy                  |
       | that tells a later review to read only the change since the earlier one |
       | that names to a later review a diff since the earlier one   |
       | that names to the reviewer the commit of an earlier review  |
