@@ -32,6 +32,7 @@ Feature: the step leaves its brief and its record in the worktree
           "startedAt": "2026-11-18T09:30:00.000Z",
           "tree": { "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "clean": true },
           "inputs": "the hashes",
+          "reviewPolicy": { "commit": "dddddddddddddddddddddddddddddddddddddddd", "sha256": "none" },
           "sessions": [
             { "role": "scout", "name": "files", "model": "claude-haiku-5-5", "effort": "low", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 4, "costUsd": 0.0625, "costByModel": { "claude-haiku-5-5": 0.0625 }, "tokensByModel": { "claude-haiku-5-5": null }, "cacheReadShare": null },
             { "role": "build", "provider": "anthropic", "model": "claude-sonnet-5-5", "effort": "medium", "completed": true, "exitCode": 0, "stopped": false, "durationSeconds": 12, "costUsd": 0.5625, "costByModel": { "claude-haiku-4-5": 0.0625, "claude-sonnet-5-5": 0.5 }, "tokensByModel": { "claude-haiku-4-5": null, "claude-sonnet-5-5": null }, "cacheReadShare": null },

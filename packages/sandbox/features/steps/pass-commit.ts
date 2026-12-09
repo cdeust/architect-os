@@ -34,6 +34,7 @@ import { stepsFolder } from '../../src/steps-folder.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { admittedFixture } from './admission-fixture.js';
+import { inMemoryDestinationTree, readReviewPolicy } from '../../src/review-policy.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit } from './pass-repository.js';
 
@@ -413,6 +414,8 @@ async function play(world: SandboxWorld, name: string, build: (worktree: string)
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
     admit: (subject) => requireStepAdmission(admittedFixture(subject), subject),
+    // A destination that holds no REVIEW.md: these passes are about the commit, not about the policy.
+    reviewPolicy: () => readReviewPolicy(inMemoryDestinationTree({ commit: 'd'.repeat(40) })),
     steps: stepsFolder(root),
     stage: () => assert.fail('no fresh inputs in these passes'),
     repository: gitPassRepository(root),
