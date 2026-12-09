@@ -117,6 +117,9 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
   Scenario: A directory above the private one that belongs to neither the account nor the superuser closes it
     Then the check of a private output refuses an ancestor of another account and accepts the same path for its own
 
+  Scenario: The ancestors that the access lists are read for are all the directories above the private one
+    Then the sealed ancestors of a private directory are every directory above it, the nearest first, up to the root
+
   Scenario: A refusal of the proof keeps its name and prints no proof
     Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
     When the host runs admit proof with "measured specimens"

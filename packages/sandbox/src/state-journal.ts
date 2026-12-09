@@ -29,6 +29,13 @@ export function isStateLogTemplate(template: string): boolean {
   return template.startsWith(statePrefix) && template.split('/').every(component);
 }
 
+/** An entry of `ls -e`: its index, then who it concerns, then whether it allows or denies. */
+const PRINTED_ENTRY = /^\s*\d+: .* (allow|deny) /;
+
+function printedEntries(listing: string): string[] {
+  return listing.split('\n').flatMap((line) => PRINTED_ENTRY.exec(line)?.[1] ?? []);
+}
+
 /**
  * Whether the listing of `ls -lde` (or `ls -ld`) of some directories shows an access list that lets another
  * account in. It is read from the listing, never from the name of the system. Where `ls` prints the entries (macOS
@@ -36,67 +43,74 @@ export function isStateLogTemplate(template: string): boolean {
  * of a home directory does not.
  */
 export function exposesAccessList(listing: string): boolean {
-  return listing.split('\n').some((line) => /^\s*\d+: .* allow /.test(line));
+  return printedEntries(listing).includes('allow');
 }
 
 /** Whether a listing that prints no entry still marks a directory with `+`: an access list `ls` does not show. */
 export function showsUnreadAccessList(listing: string): boolean {
-  const lines = listing.split('\n');
-  return (
-    !lines.some((line) => /^\s*\d+: .* (?:allow|deny) /.test(line)) &&
-    lines.some((line) => /^\S+\+\s/.test(line))
-  );
+  return printedEntries(listing).length === 0 && /^\S+\+\s/m.test(listing);
 }
+
+const EFFECTIVE = '#effective:';
+const INHERITED = 'default:';
+const ENTRY_KINDS = ['user', 'group', 'mask', 'other'];
 
 /**
  * Whether the POSIX access lists printed by `getfacl -n -p` (one block per directory, `# file:` first, the
  * directory the output is created in the first block) let an account other than `account` in: a named entry whose
  * effective permission writes, anywhere; any named entry on the first directory, which it lets list and enter; and
- * any default entry on the first directory, which the files created in it would inherit.
+ * any default entry on the first directory, which the files created in it would inherit. A default entry of a
+ * directory above says what its children get, never what it lets in. The reading is closed: a line of a kind it does
+ * not know is one it cannot vouch for, and opens the directory.
  */
 export function exposesPosixAccessList(text: string, account: number): boolean {
-  const blocks = text.split(/^# file: .*$/m).slice(1);
-  return blocks.some((block, index) =>
-    block.split('\n').some((line) => {
-      const entry = /^(default:)?(?:user|group):(\d*):([rwx-]{3})(?:\s+#effective:([rwx-]{3}))?\s*$/.exec(
-        line,
-      );
-      if (entry === null) return /^default:/.test(line) && index === 0;
-      if (entry[1] !== undefined) return index === 0;
-      if (entry[2] === '' || (/^user:/.test(line) && entry[2] === String(account))) return false;
-      const effective = entry[4] ?? entry[3]!;
-      return effective.includes('w') || (index === 0 && effective !== '---');
-    }),
-  );
+  let block = -1;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('#')) {
+      if (line.startsWith('# file: ')) block += 1;
+      continue;
+    }
+    if (line.trim() === '') continue;
+    const [entry, masked] = line.split(EFFECTIVE) as [string, string?];
+    if (entry.startsWith(INHERITED)) {
+      if (block === 0) return true;
+      continue;
+    }
+    const [kind, qualifier, permissions] = entry.split(':');
+    if (!ENTRY_KINDS.includes(kind!)) return true;
+    if (!qualifier) continue;
+    if (kind === 'user' && qualifier === String(account)) continue;
+    const effective = (masked ?? permissions!).trim();
+    if (effective.includes('w') || (block === 0 && effective !== '---')) return true;
+  }
+  return false;
 }
+
+/** The tools that read an access list, by their fixed places: nothing here is looked up in a `PATH`. */
+export const ACCESS_LIST_TOOLS = { ls: '/bin/ls', getfacl: '/usr/bin/getfacl' } as const;
 
 /**
  * The mode bits do not tell who else an access list lets in. `ls -e` shows the entries where it exists; where it is
  * not an option the same listing without it is read, and where that only marks a `+`, `getfacl` reads the entries.
- * A probe that cannot be run, or that fails, refuses (`probe` is `ls`, `acl` is `getfacl`).
+ * A tool that cannot be run, or that fails, refuses.
  */
 export function requireNoAccessList(
   directories: readonly string[],
-  probe = '/bin/ls',
-  acl = 'getfacl',
+  tools: { readonly ls: string; readonly getfacl: string } = ACCESS_LIST_TOOLS,
   account: number = process.getuid!(),
 ): void {
   const run = (program: string, args: readonly string[]) =>
     spawnSync(program, [...args, '--', ...directories], { encoding: 'utf8', env: { LC_ALL: 'C' } });
-  let listed = run(probe, ['-lde']);
-  if (listed.status !== 0) listed = run(probe, ['-ld']);
+  let listed = run(tools.ls, ['-lde']);
+  if (listed.status !== 0) listed = run(tools.ls, ['-ld']);
   if (listed.status !== 0) throw new Error('the access lists of a private output could not be read');
-  if (exposesAccessList(listed.stdout))
-    throw new Error(
-      `an access list lets another account into a private output:\n${listed.stdout.trim().slice(0, 600)}`,
-    );
+  const open = (printed: string) =>
+    new Error(`an access list lets another account into a private output:\n${printed}`);
+  if (exposesAccessList(listed.stdout)) throw open(listed.stdout);
   if (!showsUnreadAccessList(listed.stdout)) return;
-  const read = run(acl, ['-n', '-p']);
+  const read = run(tools.getfacl, ['-n', '-p']);
   if (read.status !== 0) throw new Error('the access lists of a private output could not be read');
-  if (exposesPosixAccessList(read.stdout, account))
-    throw new Error(
-      `an access list lets another account into a private output:\n${read.stdout.trim().slice(0, 900)}`,
-    );
+  if (exposesPosixAccessList(read.stdout, account)) throw open(read.stdout);
 }
 
 export function checkPrivateDirectory(path: string, device: bigint): void {

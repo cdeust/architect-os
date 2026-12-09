@@ -26,7 +26,7 @@ import type {
 } from '@architect-os/sandbox/step-admission-issuer';
 import { runAdmit } from '../../src/main.js';
 import { launcherIssuers } from '../../src/infrastructure/admission.js';
-import { requirePrivateOutputs } from '../../src/infrastructure/private-output.js';
+import { requirePrivateOutputs, requireSealedAncestors } from '../../src/infrastructure/private-output.js';
 
 const SANDBOX = join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'sandbox');
 
@@ -787,6 +787,24 @@ Then(
       () => requirePrivateOutputs('OUTPUT', [path], account + 1),
       new Error(`unsafe ancestor of a private output: ${base} (owner ${account}, mode 700)`),
     );
+  },
+);
+
+Then(
+  'the sealed ancestors of a private directory are every directory above it, the nearest first, up to the root',
+  function (this: World) {
+    const base = mkdtempSync(join(realpathSync(tmpdir()), 'proof-out-'));
+    this.cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+    const directory = join(base, 'private');
+    mkdirSync(directory, { mode: 0o700 });
+    const expected: string[] = [];
+    for (let above = dirname(directory); ; above = dirname(above)) {
+      expected.push(above);
+      if (dirname(above) === above) break;
+    }
+    assert.deepEqual(requireSealedAncestors(directory, process.getuid!()), expected);
+    assert.equal(expected[0], base);
+    assert.equal(expected.at(-1), '/');
   },
 );
 

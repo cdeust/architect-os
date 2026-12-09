@@ -12,7 +12,7 @@ export class OutputRefusal extends Error {}
  * account that could write to such a directory could swap the private directory for its own between the check
  * and the write, whatever the mode of the private directory.
  */
-function requireSealedAncestors(directory: string, account: number): string[] {
+export function requireSealedAncestors(directory: string, account: number): string[] {
   const chain: string[] = [];
   for (let ancestor = dirname(directory); ; ancestor = dirname(ancestor)) {
     const stat = lstatSync(ancestor);
