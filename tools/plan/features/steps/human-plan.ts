@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
   realpathSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -13,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit, runPlan } from '../../src/main.js';
@@ -36,6 +38,8 @@ interface HumanPlanFixture {
   policy: string;
   decision: string;
   folder: string;
+  /** Where a relative output name would land, when the path asked is not absolute. */
+  absent?: string;
   symlinkTarget?: string;
   linkedParentTarget?: string;
   visibleChange?: string;
@@ -237,6 +241,26 @@ Given('the decision output path is {string}', function (this: World, target: str
     item.linkedParentTarget = join(directory, 'decision.json');
   } else if (target === 'absent parent') {
     item.decision = join(item.root, 'missing-dir', 'decision.json');
+  } else if (target === 'public parent') {
+    chmodSync(item.root, 0o755);
+  } else if (target === 'file parent') {
+    writeFileSync(join(item.root, 'not-a-directory'), '');
+    item.decision = join(item.root, 'not-a-directory', 'decision.json');
+  } else if (target === 'relative path') {
+    // Relative to the working directory of the suite, where the name is refused before any file system read.
+    item.decision = './decision.json';
+    item.absent = resolve('decision.json');
+  } else if (target === 'dirty path') {
+    item.decision = `${item.root}/./decision.json`;
+  } else if (target === 'checkout directory') {
+    mkdirSync(join(item.root, '.git'));
+  } else if (target === 'checkout descendant') {
+    mkdirSync(join(item.root, '.git'));
+    mkdirSync(join(item.root, 'private'), { mode: 0o700 });
+    item.decision = join(item.root, 'private', 'decision.json');
+  } else if (target === 'linked worktree') {
+    // A linked worktree holds a file named `.git`, not a directory.
+    writeFileSync(join(item.root, '.git'), 'gitdir: elsewhere\n');
   } else {
     assert.fail(target);
   }
@@ -547,6 +571,23 @@ Then('plan approve refuses with {string} and writes no decision file', function 
   assert.equal(item.result!.out.startsWith('# Plan: delivery'), shown);
   assert.equal(existsSync(item.decision), false);
 });
+
+Then(
+  'plan approve asks, refuses with {string} and writes no decision file',
+  function (this: World, error: string) {
+    const item = getFixture(this);
+    assert.equal(item.result?.code, 2);
+    assert.equal(
+      item.result?.err,
+      `\nType approve to approve this displayed Plan: architect-os plan: ${error}\n`,
+    );
+    assert.equal(existsSync(item.absent ?? item.decision), false);
+    assert.deepEqual(
+      readdirSync(item.root).filter((name) => name.startsWith('decision')),
+      [],
+    );
+  },
+);
 
 Then(
   'plan approve refuses with {string} without replacing the target',

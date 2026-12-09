@@ -18,6 +18,7 @@ import {
   type Prove,
 } from './infrastructure/admission.js';
 import { readApprovalLine, writeDecisionFile } from './infrastructure/decision.js';
+import { OutputRefusal } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 
@@ -92,8 +93,8 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
     if (!isApprovalConfirmation(answer)) return refuse('PLAN_APPROVAL_DECLINED');
     try {
       writeDecisionFile(decisionOut, recordPlanApproval(draft, displayed));
-    } catch {
-      return refuse('PLAN_DECISION_WRITE_REFUSED');
+    } catch (error) {
+      return refuse(error instanceof OutputRefusal ? error.message : 'PLAN_DECISION_WRITE_REFUSED');
     }
     proc.stderr.write('Approved: decision saved.\n');
     return 0;
