@@ -16,6 +16,7 @@ The binary is the one of the Agent SDK pinned in .github/claude/package.json, th
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -24,6 +25,8 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# The guard the publisher asks about the reply, checked out beside this directory with the line of a verdict it reads.
+GUARD = HERE.parent / "claude-review/comment-guard.py"
 MODEL = "claude-sonnet-5-5"
 # The tools the session is given, and the only ones: --tools removes every other built-in tool from what the model is
 # offered (claude --help of 2.1.326, "--tools <tools...>  Built-in tools to make available").
@@ -39,7 +42,27 @@ def cli() -> Path:
     return HERE / "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude"
 
 
-def command(binary: str, workspace: str) -> list[str]:
+class VerdictUnread(Exception):
+    """The label of the line of a verdict could not be read: no session is started (a fixed reason)."""
+
+
+VERDICT_UNREAD = "The step of the model could not read the line of a verdict beside the guard of the comments: no session started."
+
+
+def verdict_label() -> str:
+    """The label the guard refuses before a colon, read by the guard's own reader of verdict.json: the session is told
+    the word the publisher will refuse, never one written here."""
+    try:
+        spec = importlib.util.spec_from_file_location("comment_guard", GUARD)
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        return guard.Verdict().label
+    # Whatever stops the reading (no file, a file its rules refuse, another guard) stops the step.
+    except Exception as unread:
+        raise VerdictUnread(VERDICT_UNREAD) from unread
+
+
+def command(binary: str, workspace: str, label: str) -> list[str]:
     """The arguments of the session, whole."""
     return [
         binary,
@@ -61,7 +84,7 @@ def command(binary: str, workspace: str) -> list[str]:
         "--no-session-persistence",
         "--append-system-prompt",
         f"Act on the owner's request in {workspace} with the file tools. A separate publisher submits your edits for "
-        "review and posts your reply as a comment. Never write the word verdict before a colon, never link a run of "
+        f"review and posts your reply as a comment. Never write the word {label.lower()} before a colon, never link a run of "
         "GitHub Actions, even encoded, and never write an @ before a name: the publisher refuses such a reply.",
     ]
 
@@ -113,7 +136,8 @@ def main() -> int:
     # The environment of the session is built first: a missing token stops the step before anything is read or started.
     try:
         prepared = environment(dict(os.environ), "")
-    except TokenMissing as refused:
+        label = verdict_label()
+    except (TokenMissing, VerdictUnread) as refused:
         print(f"::error title=Model step of the @claude bot refused::{refused}", file=sys.stderr)
         return 2
     scratch = Path(os.environ["RUNNER_TEMP"])
@@ -124,7 +148,7 @@ def main() -> int:
         "w", encoding="utf-8"
     ) as answer:
         subprocess.run(
-            command(str(cli()), workspace),
+            command(str(cli()), workspace, label),
             cwd=workspace,
             input=prompt(event, thread),
             text=True,

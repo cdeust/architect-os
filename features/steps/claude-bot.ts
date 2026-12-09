@@ -494,7 +494,10 @@ Then(
 );
 
 /** What prepare.py gives the session, read from its own functions with the standard library alone. */
-function prepared(source: Record<string, string>): {
+function prepared(
+  source: Record<string, string>,
+  script = join(ROOT, PREPARE),
+): {
   command: string[];
   environment: Record<string, string>;
 } {
@@ -503,10 +506,10 @@ function prepared(source: Record<string, string>): {
     'spec = importlib.util.spec_from_file_location("prepare", sys.argv[1])',
     'module = importlib.util.module_from_spec(spec)',
     'spec.loader.exec_module(module)',
-    'print(json.dumps({"command": module.command("claude", "/work/candidate"),',
+    'print(json.dumps({"command": module.command("claude", "/work/candidate", module.verdict_label()),',
     '  "environment": module.environment(dict(os.environ), "/home/session")}))',
   ].join('\n');
-  const result = spawnSync('python3', ['-I', '-c', driver, join(ROOT, PREPARE)], {
+  const result = spawnSync('python3', ['-I', '-c', driver, script], {
     encoding: 'utf8',
     env: source,
   });
@@ -561,7 +564,10 @@ Then('the session of the @claude bot is given the file tools and an environment 
 });
 
 /** prepare.py's refusal of a step given no usable token: the exit and the message, run as the job runs it. */
-function preparedWithout(token: string | undefined): { status: number | null; out: string } {
+function preparedWithout(
+  token: string | undefined,
+  script = join(ROOT, PREPARE),
+): { status: number | null; out: string } {
   const env: Record<string, string> = {
     PATH: process.env['PATH'] ?? '/usr/bin:/bin',
     ...RUNNER,
@@ -571,9 +577,75 @@ function preparedWithout(token: string | undefined): { status: number | null; ou
     GITHUB_EVENT_PATH: '/nonexistent-event.json',
   };
   if (token !== undefined) env['CLAUDE_CODE_OAUTH_TOKEN'] = token;
-  const result = spawnSync('python3', ['-I', join(ROOT, PREPARE)], { encoding: 'utf8', env });
+  const result = spawnSync('python3', ['-I', script], { encoding: 'utf8', env });
   return { status: result.status, out: `${result.stdout}${result.stderr}` };
 }
+
+/**
+ * The files of the bot as the workflow checks them out, in a throwaway tree, beside a line of a verdict given here
+ * (none when null): what prepare.py tells the session then.
+ */
+function botBeside(world: Parameters<typeof stored>[0], verdict: string | null): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-bot-tree-')));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, '.github/claude'), { recursive: true });
+  mkdirSync(join(dir, '.github/claude-review'));
+  writeFileSync(join(dir, PREPARE), readFileSync(join(ROOT, PREPARE)));
+  for (const file of ['comment-guard.py', 'credential-shapes.json']) {
+    writeFileSync(
+      join(dir, '.github/claude-review', file),
+      readFileSync(join(ROOT, '.github/claude-review', file)),
+    );
+  }
+  if (verdict !== null) writeFileSync(join(dir, '.github/claude-review/verdict.json'), verdict);
+  return join(dir, PREPARE);
+}
+
+const SESSION = { PATH: '/usr/bin:/bin', CLAUDE_CODE_OAUTH_TOKEN: 'oauth-of-the-trial' };
+const toldOf = (script?: string): string => {
+  const { command } = prepared(SESSION, script);
+  return command[command.indexOf('--append-system-prompt') + 1] ?? '';
+};
+
+Then(
+  'the session of the @claude bot is told the label of the committed line of a verdict, and the label of a second line beside a second file',
+  function () {
+    const { label } = JSON.parse(readFileSync(join(ROOT, '.github/claude-review/verdict.json'), 'utf8')) as {
+      label: string;
+    };
+    const never = (word: string) => `Never write the word ${word.toLowerCase()} before a colon,`;
+    assert.ok(toldOf().includes(never(label)), toldOf());
+    const second = toldOf(
+      botBeside(this, JSON.stringify({ label: 'Decision', approve: 'accept', block: 'hold' })),
+    );
+    assert.notEqual(label, 'Decision');
+    assert.ok(second.includes(never('Decision')), second);
+    assert.ok(!second.includes(never(label)), second);
+  },
+);
+
+const UNREAD_VERDICTS: Record<string, string | null> = {
+  'no line of a verdict': null,
+  'a line of a verdict that is not JSON': 'Verdict',
+  'a line of a verdict whose label holds a space': JSON.stringify({
+    label: 'The verdict',
+    approve: 'approve',
+    block: 'block',
+  }),
+};
+
+Then('the model step of the @claude bot beside {} starts no session and says why', function (kind: string) {
+  assert.ok(kind in UNREAD_VERDICTS, `no line of a verdict named "${kind}"`);
+  const { status, out } = preparedWithout(
+    'oauth-of-the-trial',
+    botBeside(this, UNREAD_VERDICTS[kind] as string | null),
+  );
+  assert.equal(status, 2, out);
+  assert.equal(
+    out,
+    '::error title=Model step of the @claude bot refused::The step of the model could not read the line of a verdict beside the guard of the comments: no session started.\n',
+  );
+});
 
 const TOKENS: Record<string, string | undefined> = {
   'no token': undefined,

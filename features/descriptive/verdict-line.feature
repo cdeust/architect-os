@@ -11,6 +11,7 @@ Feature: The line of a verdict is written once, for the resolver that reads it a
   Scenario: the committed line of a verdict is the one the guard, the resolver and the prompt of the review hold
     Then the committed line of a verdict is read alike by the comment guard and by the merge resolver
     And the prompt of the Claude review asks for the two lines the committed line of a verdict gives
+    And the prompt of the Claude review names the line the guard refuses by the label of the committed line of a verdict, and a prompt that names another is refused
 
   Scenario Outline: a line of a verdict <change> is refused by the guard and by the resolver
     Then a copy of the line of a verdict <change> makes the comment guard refuse every comment

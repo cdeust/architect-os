@@ -107,6 +107,31 @@ Then(
   },
 );
 
+/**
+ * The advice of the prompt of the review, which names the line the guard refuses elsewhere: held to the label of the
+ * file, like the two lines it asks for. An AssertionError for a prompt that names another word.
+ */
+function assertPromptNamesLabel(workflow: string, label: string): void {
+  assert.ok(
+    workflow.includes(`or a line "${label}:" anywhere but the end of the tracking comment, is refused`),
+    'the prompt of the review names another line than the one the guard refuses',
+  );
+}
+
+Then(
+  'the prompt of the Claude review names the line the guard refuses by the label of the committed line of a verdict, and a prompt that names another is refused',
+  function () {
+    const { label } = JSON.parse(committed()) as { label: string };
+    const workflow = readFileSync(join(ROOT, REVIEW), 'utf8');
+    assertPromptNamesLabel(workflow, label);
+    const other = workflow.replace(`a line "${label}:" anywhere`, 'a line "Decision:" anywhere');
+    assert.notEqual(other, workflow);
+    assert.throws(() => assertPromptNamesLabel(other, label), assert.AssertionError);
+    // The same prompt beside a second file is refused too: the advice follows the file, not the other way.
+    assert.throws(() => assertPromptNamesLabel(workflow, 'Decision'), assert.AssertionError);
+  },
+);
+
 const json =
   (change: (words: Record<string, unknown>) => unknown) =>
   (text: string): string => {
@@ -235,10 +260,15 @@ Then(
     const [answer, inline, tracking] = GUARDED as [string, string, string];
     const run = { GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '11' };
     const link = '[View job run](https://github.com/o/r/actions/runs/11)';
-    const refusedAnswer =
-      'The answer holds the word verdict before a colon: the @claude bot never gives a verdict.';
-    const misplaced =
-      'A line Verdict: may only end the tracking comment, after the link of this run. Put the verdict there, once.';
+    // The two reasons name the label of the file beside the guard, never a word of the guard's own.
+    const reasons = (label: string) => [
+      `The answer holds the word ${label.toLowerCase()} before a colon: the @claude bot never gives a verdict.`,
+      `A line ${label}: may only end the tracking comment, after the link of this run. Put the verdict there, once.`,
+    ];
+    const verdictOf = (label: string) => {
+      const [refusedAnswer, misplaced] = reasons(label) as [string, string];
+      return [refusedAnswer, misplaced, misplaced, ''];
+    };
     /** What a guard beside this line of a verdict says of a line, by tool and place. */
     const read = (guard: string, line: string) => [
       guardReason(guard, answer, `Done.\n${line}`),
@@ -246,12 +276,13 @@ Then(
       guardReason(guard, tracking, `${line}\nReview.`, run),
       guardReason(guard, tracking, `Review.\n${link}\n${line}`, run),
     ];
-    const asVerdict = [refusedAnswer, misplaced, misplaced, ''];
+    const { label } = JSON.parse(committed()) as { label: string };
+    const asVerdict = verdictOf(label);
     const asText = ['', '', '', ''];
     scratch((dir) => {
       const guard = guardWith(dir, SECOND);
-      assert.deepEqual(read(guard, 'Decision: accept'), asVerdict);
-      assert.deepEqual(read(guard, 'Decision: hold'), asVerdict);
+      assert.deepEqual(read(guard, 'Decision: accept'), verdictOf('Decision'));
+      assert.deepEqual(read(guard, 'Decision: hold'), verdictOf('Decision'));
       assert.deepEqual(read(guard, 'Verdict: approve'), asText);
       assert.deepEqual(read(guard, 'Verdict: block'), asText);
       guardWith(dir, committed());

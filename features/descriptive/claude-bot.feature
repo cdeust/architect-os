@@ -60,6 +60,20 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
       | an empty token                |
       | a token padded with a newline |
 
+  # What the session is told never to write is the label the guard refuses, read by the guard's own reader of
+  # verdict.json: a second file changes the word the session is told, and a file the guard refuses starts no session.
+  Scenario: the session of the @claude bot is told the word the guard refuses before a colon
+    Then the session of the @claude bot is told the label of the committed line of a verdict, and the label of a second line beside a second file
+
+  Scenario Outline: the model step of the @claude bot beside <verdict> starts no session
+    Then the model step of the @claude bot beside <verdict> starts no session and says why
+
+    Examples:
+      | verdict                                       |
+      | no line of a verdict                          |
+      | a line of a verdict that is not JSON          |
+      | a line of a verdict whose label holds a space |
+
   Scenario: the managed settings of the @claude bot deny the shell, the web and what a credential sits behind
     Then the committed managed settings of the @claude bot deny the shell, the web and what a credential sits behind
 

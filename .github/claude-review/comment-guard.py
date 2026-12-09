@@ -12,10 +12,11 @@ A comment is acted on when it is created: an app such as Codex obeys an @mention
 resolver of pipeline-after-merge.yml reads a line `Verdict:` of claude[bot] next to the link of the run. So the
 guard refuses a mention anywhere, a verdict anywhere but the last line of the tracking comment after the link of
 this run, and the shape of a credential. The line of a verdict is written once, in verdict.json beside this file:
-the resolver builds what it takes for a verdict from that file, this guard what it refuses, so every line the resolver
-reads as a verdict is one the guard knows (features/descriptive/verdict-line.feature). It reads the body as it reads (format characters removed, compatibility
-forms folded), so a zero-width character cuts neither a mention nor a key. Its reasons are fixed: none echoes the
-comment. What it cannot read, it refuses.
+the resolver builds what it takes for a verdict from that file, this guard what it refuses and the two reasons
+that name its label, so every line the resolver reads as a verdict is one the guard knows, under the word the guard
+says (features/descriptive/verdict-line.feature). It reads the body as it reads (format characters removed,
+compatibility forms folded), so a zero-width character cuts neither a mention nor a key. Its reasons are fixed, the
+label of that file apart: none echoes the comment. What it cannot read, it refuses.
 
 The @claude bot posts as the same account. Its answer is published by the job `publish` of claude.yml, which runs no
 model (.github/claude/request.py) and asks this guard before posting, with the same input on stdin and the tool name
@@ -53,11 +54,9 @@ import urllib.parse
 from typing import Any
 
 MENTION = "The comment holds an @ followed by a name: GitHub apps obey a mention whoever writes it. Name the account without @."
-VERDICT = "A line Verdict: may only end the tracking comment, after the link of this run. Put the verdict there, once."
 CREDENTIAL = "The comment holds the shape of a credential. Do not quote a key or a token."
 UNREADABLE = "The guard could not read this call."
 RUN = "The answer links a run of GitHub Actions: the merge resolver reads a verdict next to such a link. Name the run without its link."
-ANSWER_VERDICT = "The answer holds the word verdict before a colon: the @claude bot never gives a verdict."
 MIXED = "The answer holds a word that mixes Latin letters with letters of another script. Write each word in one script."
 CONTROL = "The answer holds a control character other than a tab or a line end. Write plain text."
 
@@ -171,6 +170,15 @@ class Verdict:
         # a letter, a digit nor a space does not cut it: a sign that prints nothing or prints a blank is such a
         # character, and no list names them.
         self.word = re.compile(r"[^\w\s]*".join(label) + r"[\W_]*:", re.IGNORECASE)
+        # The label, for whoever tells a model what is refused (.github/claude/prepare.py), and the two reasons that
+        # name it: written from the file like the patterns, so a reason never names another word than the one sought.
+        self.label = label
+        self.misplaced = (
+            f"A line {label}: may only end the tracking comment, after the link of this run. Put the verdict there, once."
+        )
+        self.answered = (
+            f"The answer holds the word {label.lower()} before a colon: the @claude bot never gives a verdict."
+        )
 
 
 def visible(text: str) -> str:
@@ -310,7 +318,7 @@ def answer_refused(verdict: Verdict, body: str) -> str | None:
         (CONTROL, controlled),
         *((CREDENTIAL, sought(shape)) for shape in credential_shapes()),
         (MENTION, sought(AT_NAME)),
-        (ANSWER_VERDICT, sought(verdict.word)),
+        (verdict.answered, sought(verdict.word)),
         (RUN, sought(RUN_PATH)),
         (MIXED, mixed),
     ]
@@ -342,7 +350,7 @@ def decide(call: Any) -> str | None:
     if AT_NAME.search(text):
         return MENTION
     if verdict_refused(verdict, tool, text.splitlines()):
-        return VERDICT
+        return verdict.misplaced
     return None
 
 
