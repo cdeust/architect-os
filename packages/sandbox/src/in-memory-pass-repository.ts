@@ -111,7 +111,8 @@ export class InMemoryPassRepository implements PassRepository {
     return this.changedPaths(commit, tree)
       .filter((path) => after.has(path))
       .map((path) => {
-        const bytes = Buffer.from(after.get(path) as string, 'utf8');
+        // Sans encodage nommé, `Buffer.from` écrit une chaîne en UTF-8.
+        const bytes = Buffer.from(after.get(path) as string);
         return { path, size: bytes.length, read: () => bytes };
       });
   }

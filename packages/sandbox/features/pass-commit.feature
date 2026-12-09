@@ -480,6 +480,8 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | a text before the hash  | xcccccccccccccccccccccccccccccccccccccccc blob 3\n   |
         | a text after the size   | cccccccccccccccccccccccccccccccccccccccc blob 3x\n   |
         | no line                 |                                                      |
+        | no line feed at the end | cccccccccccccccccccccccccccccccccccccccc blob 3      |
+        | a line more than asked  | cccccccccccccccccccccccccccccccccccccccc blob 3\ncccccccccccccccccccccccccccccccccccccccc blob 3\n |
 
     Scenario: a blob that cannot be read fails the pass commit with the fixed message
       Given a fake git for the pass commit that records its calls

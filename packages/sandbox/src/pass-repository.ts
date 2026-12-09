@@ -102,9 +102,12 @@ export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassR
       )
         .toString('utf8')
         .split('\n');
+      const unsized = (): Error => new Error(`${WHAT} a échoué : git ${sized.join(' ')}`);
+      // Une ligne par blob demandé, chacune finie par un saut de ligne : ni moins, ni plus.
+      if (sizes.length !== kept.length + 1) throw unsized();
       return kept.map(({ path, blob }, at) => {
-        const line = blobSize().exec(sizes[at] ?? '');
-        if (line?.[1] !== blob) throw new Error(`${WHAT} a échoué : git ${sized.join(' ')}`);
+        const line = blobSize().exec(sizes[at] as string);
+        if (line?.[1] !== blob) throw unsized();
         return {
           path,
           size: Number(line[2]),
