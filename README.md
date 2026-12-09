@@ -65,20 +65,38 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ## How it works
 
-![The host verifies paged Spec writes, turns approved requirements into an admitted Step, checks isolated work, and delivers a pull request or records a refusal.](docs/diagrams/workflow-overview.svg)
+![architect-os on one page: what the operator types, then six stations from a sentence to a merged commit (intent and Spec, approve and admit, build, check and review, gate and deliver, review and merge), the return of a refused pass through reflect, what every station runs inside, and the MCP platform; each station shows the mark of its core brick and a chip for each brick that is next or a gap.](docs/diagrams/overview.svg)
 
 The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key, and it bounds each task token to a closed list of models, a ceiling of `max_tokens` and a number of requests. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree. Delivery binds the target description in the admission receipt and opens a pull request (never a direct push to the destination) with a host-rendered body for an external reader.
 
+Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.
+
+### When an operator asks for a feature in plain words, what runs, in which order, on which side of which boundary, and where can it stop?
+
+![E1: the commands of one feature, from the request to the pull request, over the operator, the host, the sessions in srt or SBX, GitHub and the model provider.](docs/diagrams/explain/e2e-feature.svg)
+
+### Which process holds which credential, what crosses each boundary instead, and what can a session never see?
+
+![E2: the credentials, held by the host authority and the host processes; what each session profile reaches, a session token, a task token or nothing; and the secrets of the GitHub workflows.](docs/diagrams/explain/credentials.svg)
+
+### Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?
+
+![E3: the gate and the Claude review run from the pull request's files, the resolver from main's files; it merges with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+
+### When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?
+
+![E4: a refused pass committed by the host, a read-only reflection, the errors base the host alone writes, the next brief and its receipt, and the stop after two relaunches.](docs/diagrams/explain/refused-pass.svg)
+
 ## Full architecture
 
-[![Full Architect OS architecture: Define, Plan, Step, Gate and Delivery, runtime isolation, the native gateway, the evidence desk, and Anthropic Watch.](docs/diagrams/architecture.svg)](docs/diagrams/architecture.svg)
+Every brick of architect-os is in [the catalogue](docs/diagrams/architecture.svg): one card per station of the loop, then what every station runs inside, the MCP platform, and where architect-os holds more than the playbook. Each brick says what is on `main` (`ready`, with its scenarios), decided (`next`), lacking (`gap`, with the correction that closes it) or not applicable, and the practice of the playbook it realises. The catalogue is generated from one file per brick, so a pull request changes its own brick and never another's.
 
-[Open the full-size diagram](docs/diagrams/architecture.svg) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
+[Open the catalogue](docs/diagrams/architecture.svg) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
 
 ## Evidence and limits
 
 - [What is proven and how to replay it](docs/technical-reference.md#what-is-proven-and-how-to-replay-it), with links to the tests for the gate, sandbox and native builders.
-- [What comes next](docs/technical-reference.md#what-comes-next) and [what is not proven](docs/technical-reference.md#what-is-not-proven). On 6 December 2026 the first live real-model end-to-end paired loop (`plan:spec` → `plan` → `admit` → `step` → `deliver`) ran against a third-party demo repository ([`cdeust/clsx-aos-demo#1`](https://github.com/cdeust/clsx-aos-demo/pull/1), [journal §162](docs/design/journal/162-premiere-boucle-reelle-clsx.md)), using host API-key auth and a Spec bundle pinned from Spec's `main` (`013204a3`). Still open: pinning a published Spec release, a live end-to-end delivery on `architect-os` itself with host gate and hosted CI (the demo target declared `gate: "none"` and `ci: "none"`), live `fresh inputs`, a Codex SBX production Step on the subscription, and the CI review run from `main` with no stored credential: the identities and tokens of the CI are inventoried and that move decided in [journal §185](docs/design/journal/185.md), where its federation rule is recorded as created on 8 December 2026 as reported by the owner, its text not yet read from the console (NP-19), and its first run has not happened.
+- [What comes next](docs/technical-reference.md#what-comes-next) and [what is not proven](docs/technical-reference.md#what-is-not-proven). On 6 December 2026 the first live real-model end-to-end paired loop (`plan:spec` → `plan` → `admit` → `step` → `deliver`) ran against a third-party demo repository ([`cdeust/clsx-aos-demo#1`](https://github.com/cdeust/clsx-aos-demo/pull/1), [journal §162](docs/design/journal/162-premiere-boucle-reelle-clsx.md)), using host API-key auth and a Spec bundle pinned from Spec's `main` (`013204a3`). Still open: pinning a published Spec release, a live end-to-end delivery on `architect-os` itself with host gate and hosted CI (the demo target declared `gate: "none"` and `ci: "none"`), live `fresh inputs`, a Codex SBX production Step on the subscription, and the first real run of the CI reviews from `main`: since [journal §201](docs/design/journal/201.md) the Claude review and the security review run on `workflow_run`, from the files of `main`, reach their model by workload identity federation with no stored credential ([journal §185](docs/design/journal/185.md), whose rule is recorded as created on 8 December 2026 as reported by the owner, its text not yet read from the console, NP-19), and the resolver reads the verdict from the review run itself, never from a comment. That first run has not happened, and the subscription token of the `@claude` bot is still a repository secret.
 - [Operating and delivery](docs/technical-reference.md#operating-and-delivery-reference) and [CI setup](docs/infrastructure.md), including prerequisites and repository commands.
 - The cost of an accepted Step, every pass of its series included, and the share of each prompt read from the cache: `./aos -- npm run step:cost` computes them from the records the commit at HEAD holds in `steps/`, never the working directory (journal §148).
 - [Experiment journal](docs/design/journal.md), closed at its section 143, then [one file per section](docs/design/journal/), and [cost baseline](docs/technical-reference.md#cost-baseline-the-fixed-cost-of-a-sessions-context-on-short-fix-tasks).

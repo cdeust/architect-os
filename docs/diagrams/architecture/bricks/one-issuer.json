@@ -1,0 +1,24 @@
+{
+  "anchor": "approve-admit",
+  "slot": 1,
+  "title": "One issuer of admission receipts",
+  "status": "ready",
+  "text": "npm run admit alone seals a receipt, never replaces one and reads the approval in the host authority; its proof of specimens comes from committed replays, and admit proof keeps it private.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
+  "paths": ["packages/sandbox/src/step-admission-issuer.ts"],
+  "evidence": [
+    "packages/sandbox/features/step-admission-issuer.feature",
+    "tools/plan/features/admit.feature"
+  ],
+  "beyond": {
+    "slot": 1,
+    "playbook": {
+      "name": "Closing the loop",
+      "pages": "p. 48"
+    },
+    "ours": "one entry seals a receipt, and no consumer of a receipt may import it"
+  }
+}

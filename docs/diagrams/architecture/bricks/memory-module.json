@@ -1,0 +1,13 @@
+{
+  "anchor": "platform",
+  "slot": 1,
+  "title": "Memory module",
+  "status": "ready",
+  "text": "MCP on its stdio under the module profile; its manifest bounds the tables it reads and writes.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
+  "components": ["modules/memory", "modules/memory-agent"],
+  "evidence": ["modules/memory/features/memory-module.feature"]
+}

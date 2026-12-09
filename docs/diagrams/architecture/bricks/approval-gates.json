@@ -1,0 +1,16 @@
+{
+  "anchor": "foundation",
+  "slot": 6,
+  "title": "Gates: receipt, ruleset, resolver",
+  "status": "ready",
+  "text": "No builder session without a sealed receipt; main by pull request only, no bypass; the resolver merges on a green gate.",
+  "practice": {
+    "name": "Hooks",
+    "pages": "p. 40-43"
+  },
+  "paths": ["docs/design/ruleset-main.json", ".github/workflows/pipeline-after-merge.yml"],
+  "evidence": [
+    "packages/sandbox/features/step-admission.feature",
+    "features/descriptive/ruleset-main.feature"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "anchor": "foundation",
+  "slot": 5,
+  "title": "Guardrails the kernel enforces",
+  "status": "ready",
+  "text": "srt denyWrite keeps .git, steps/ and reflection/ from the builder, and a canary runs before each command.",
+  "practice": {
+    "name": "Hooks",
+    "pages": "p. 40-43"
+  },
+  "evidence": ["features/sandbox/escape.feature", "features/sandbox/canary.feature"]
+}
