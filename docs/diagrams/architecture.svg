@@ -956,14 +956,15 @@ legend = 17
 <!-- brick bot-token -->
 <g id="brick-bot-token" role="group" aria-label="The bot&apos;s token out of the secrets · next" data-status="next">
 <title>The bot&apos;s token out of the secrets · next</title>
-<desc>claude.yml still names CLAUDE_CODE_OAUTH_TOKEN, a repository secret; a second federation rule would remove it.</desc>
+<desc>No workflow names CLAUDE_CODE_OAUTH_TOKEN any more; the owner creates the bot&apos;s federation rule, then deletes the secret.</desc>
 <rect x="482" y="5058" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="496" y="5070" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="523.5" y="5089" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="496" y="5120" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The bot&apos;s token out of the secrets</text>
-<text x="496" y="5146" data-type-role="brick-text" font-size="17" fill="#57606a">claude.yml still names</text>
-<text x="496" y="5168" data-type-role="brick-text" font-size="17" fill="#57606a">CLAUDE_CODE_OAUTH_TOKEN, a repository</text>
-<text x="496" y="5190" data-type-role="brick-text" font-size="17" fill="#57606a">secret; a second federation rule would remove it.</text>
+<text x="496" y="5146" data-type-role="brick-text" font-size="17" fill="#57606a">No workflow names</text>
+<text x="496" y="5168" data-type-role="brick-text" font-size="17" fill="#57606a">CLAUDE_CODE_OAUTH_TOKEN any more; the</text>
+<text x="496" y="5190" data-type-role="brick-text" font-size="17" fill="#57606a">owner creates the bot&apos;s federation rule, then deletes</text>
+<text x="496" y="5212" data-type-role="brick-text" font-size="17" fill="#57606a">the secret.</text>
 <text x="496" y="5240" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 8 -->

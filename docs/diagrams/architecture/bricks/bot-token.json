@@ -3,7 +3,7 @@
   "slot": 7,
   "title": "The bot's token out of the secrets",
   "status": "next",
-  "text": "claude.yml still names CLAUDE_CODE_OAUTH_TOKEN, a repository secret; a second federation rule would remove it.",
+  "text": "No workflow names CLAUDE_CODE_OAUTH_TOKEN any more; the owner creates the bot's federation rule, then deletes the secret.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
