@@ -62,7 +62,7 @@ MAX_HEAD_FILE_BYTES = 512 * 1024
 MAX_HEAD_BYTES = 8 * 1024 * 1024
 # source: GitHub REST per_page maximum.
 PER_PAGE = 100
-# source: "List pull requests files" answers at most 3000 files
+# source: "Responses include a maximum of 3000 files", read 9 December 2026
 # (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files): a list that long may not be the whole one.
 MAX_LISTED_FILES = 3000
 REMOVED = "removed by the pull request: no version at the head"
