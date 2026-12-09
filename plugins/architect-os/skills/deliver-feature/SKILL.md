@@ -16,7 +16,7 @@ If the operator has not already provided them, ask for:
 - The absolute path to the Spec plugin root (`prd-gen`) and its operator-pinned Spec bundle SHA-256. Use the operator's pin or trusted workstation configuration; never hash the installed bundle yourself to synthesize a pin.
 - Optional: the chosen model preset or `--fast` mode. If `request` refuses a route because its witnesses are not held, explain the refusal before attempting to plan. For the shipped fast preset, the Haiku build does not have held evidence. A custom preset's refusal describes the proof as a whole; do not identify a failed role unless the host did. Offer **Normal** or **Stop** and wait; never change the selected route silently.
 
-Keep the request, policy, decision, answers and staging folders in an existing, canonical, private directory (mode 0700) outside both checkouts. Use new paths for request and policy in that same directory. The tool refuses to replace an existing file, and refuses a decision or a `--specimens-out` path anywhere else (`PLAN_DECISION_*`, `SPECIMENS_OUTPUT_*`).
+Keep the request, policy, decision, answers and staging folders in an existing, canonical, private directory (mode 0700) outside both checkouts. Use new paths for request and policy in that same directory. The tool refuses to replace an existing file, and refuses to write a decision outside an existing private host directory (`PLAN_DECISION_*`). Do not request a specimen export in the normal flow. If the operator asks for one, `--specimens-out` takes a new absolute filename directly in the existing private `state/plan-evidence` directory of the admitted runtime, and the launcher alone writes it (`SPECIMENS_OUTPUT_*`).
 
 ## Strict human-first contract
 

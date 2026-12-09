@@ -826,12 +826,17 @@ When(
         appendOnly: [],
       }),
     );
+    const runtime = join(root, 'admitted-fixture');
+    const evidence = join(runtime, 'state', 'plan-evidence');
+    for (const dir of [runtime, join(runtime, 'state'), evidence]) mkdirSync(dir, { mode: 0o700 });
+    const output = join(evidence, 'specimens.json');
     let proof = '';
     let refusal = '';
     assert.equal(
       runAdmit(
         {
-          argv: ['node', 'admit', 'proof', ...plan, decisionPath, folder, worktree, target],
+          argv: ['node', 'admit', 'proof', ...plan, decisionPath, folder, worktree, target, '--out', output],
+          env: { ARCHITECT_OS_RUNTIME_ROOT: runtime },
           stdout: { write: (s: string) => (proof += s) },
           stderr: { write: (s: string) => (refusal += s) },
         },
@@ -840,6 +845,7 @@ When(
       0,
       refusal,
     );
+    assert.equal(readFileSync(output, 'utf8'), proof);
     assert.deepEqual(
       JSON.parse(proof).map((w: { role: string; model: { model: string }; rubric_sha256?: string }) => [
         w.role,

@@ -12,6 +12,7 @@ import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
   productionIssuers,
+  specimenOutput,
   type AdmissionIssuers,
   type Issue,
   type IssueNext,
@@ -24,6 +25,7 @@ import { publishStepInputs } from './infrastructure/publish.js';
 
 interface PlanProcess {
   readonly argv: readonly string[];
+  readonly env?: Readonly<NodeJS.ProcessEnv>;
   readonly stdin?: Readable & { readonly isTTY?: boolean };
   readonly stdout: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly stderr: { write(text: string): unknown };
@@ -120,7 +122,7 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
+  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> [--out <specimens-out>] | admit auto <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or auto is written ./proof or ./auto';
 
 /** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
 function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
@@ -134,8 +136,30 @@ function approvedPlan(define: string, proposal: string, policy: string, decision
   return approvedReviewedPlan(draft, () => readText(decision));
 }
 
-/** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
-function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
+function proofInputs(
+  args: readonly string[],
+  approved?: ReturnType<typeof approvedPlan>,
+): Parameters<Prove>[0] {
+  const [define, proposal, policy, decision, folder, worktree, target] = args as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const plan = approved ?? approvedPlan(define, proposal, policy, decision);
+  return { plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target };
+}
+
+function issueReviewedStep(inputs: Parameters<Prove>[0], specimens: unknown, issue: Issue) {
+  const issued = issue({ ...inputs, specimens });
+  return { status: 'issued', step: inputs.plan.manifest.step, ...issued };
+}
+
+/** The saved proof stays data: the same issuer still re-derives and compares it before creating a receipt. */
+function admitStep(args: readonly string[], issue: Issue) {
   const [define, proposal, policy, decision, specimens, folder, worktree, target] = args as [
     string,
     string,
@@ -153,32 +177,8 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
   } catch {
     throw new Error('ADMIT_SPECIMENS_REQUIRED');
   }
-  const issued = issue({
-    plan,
-    specimens: declared,
-    folder: admissionFolder(folder, plan.manifest.step),
-    worktree,
-    target,
-  });
-  return { status: 'issued', step: plan.manifest.step, ...issued };
-}
-
-/**
- * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
- * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
- */
-function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
-  const [define, proposal, policy, decision, folder, worktree, target] = args as [
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
-  const plan = approvedPlan(define, proposal, policy, decision);
-  return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
+  const inputs = proofInputs([define, proposal, policy, decision, folder, worktree, target], plan);
+  return issueReviewedStep(inputs, declared, issue);
 }
 
 /** Le reçu d'une passe suivante écrite par `npm run step:next` après un refus. */
@@ -207,7 +207,8 @@ function admitNext(args: readonly string[], issueNext: IssueNext): Record<string
  * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140), ou, par `admit proof`,
  * imprime, sans émettre de reçu, la preuve de spécimens à laquelle l'émission compare le fichier de l'opérateur (journal,
  * §151) : sa sortie standard, gardée dans un fichier, est ce fichier. Le premier mot choisit la forme : un Define nommé
- * `proof` s'écrit `./proof`, et l'usage le dit. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis,
+ * `proof` s'écrit `./proof`, et `auto` s'écrit `./auto`. `auto` garde la preuve en mémoire, puis l'émetteur la
+ * compare de la même façon ; `proof --out` exporte sans émettre. Une entrée distincte de `npm run step`. Code : 0 (émis,
  * ou preuve imprimée), 2 (refus nommé, rien sur la sortie standard), 3 (erreur inattendue, rien n'est attesté).
  */
 export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers): number {
@@ -218,19 +219,29 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
   };
   const specimen = args.length === 2 && args[0] === 'specimen';
   const next = args.length === 6 && args[0] === 'next';
-  if (!(specimen || next || args.length === 8) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  const exportProof = args[0] === 'proof' && args.length === 10 && args[8] === '--out';
+  if (!(specimen || next || exportProof || args.length === 8) || args.some((arg) => arg === ''))
+    return fail(ADMIT_USAGE);
   try {
+    if (args[0] === 'proof' || args[0] === 'auto') {
+      const save = exportProof ? specimenOutput(proc.env?.ARCHITECT_OS_RUNTIME_ROOT, args[9]!) : undefined;
+      const inputs = proofInputs(args.slice(1, 8));
+      const proof = issuers.proof(inputs);
+      save?.(proof);
+      const printed = args[0] === 'auto' ? issueReviewedStep(inputs, proof, issuers.step) : proof;
+      proc.stdout.write(`${JSON.stringify(printed)}\n`);
+      return 0;
+    }
     const printed = specimen
       ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
       : next
         ? admitNext(args.slice(1), issuers.next)
-        : args[0] === 'proof'
-          ? stepProof(args.slice(1), issuers.proof)
-          : admitStep(args, issuers.step);
+        : admitStep(args, issuers.step);
     proc.stdout.write(`${JSON.stringify(printed)}\n`);
     return 0;
   } catch (error) {
     // Only a named refusal keeps its name; anything else attests nothing.
+    if (error instanceof OutputRefusal) return fail(error.message);
     if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message)) return fail(error.message);
     return fail('ADMIT_UNEXPECTED_ERROR', 3);
   }

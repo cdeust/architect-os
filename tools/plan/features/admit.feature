@@ -69,6 +69,42 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit proof with "no specimens"
     Then admit prints the proof alone, in one line that reads back as the specimens file
 
+  Scenario: Automatic admission passes the proof directly to the verifier
+    When the host runs automatic admission
+    Then the issuer receives the derived proof without reading an exported file
+    And admit prints the issued receipt
+
+  Scenario: A named proof in the authorized evidence directory is saved by the host
+    When the host exports a proof to "evidence"
+    Then the proof is saved as a new private file without issuing
+
+  Scenario Outline: The host refuses an unauthorized proof destination before requesting the proof
+    When the host exports a proof to "<destination>"
+    Then admit refuses with "<reason>" before the issuer
+    And the rejected export produced no file
+
+    Examples:
+      | destination      | reason                                 |
+      | outside evidence | SPECIMENS_OUTPUT_OUTSIDE_EVIDENCE_ROOT |
+      | relative         | SPECIMENS_OUTPUT_ABSOLUTE_REQUIRED     |
+      | no runtime                 | SPECIMENS_OUTPUT_RUNTIME_REQUIRED      |
+      | missing evidence directory | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+
+  Scenario Outline: An export option belongs to the proof form and must be exact
+    When the host runs an export with "<shape>"
+    Then admit prints its usage before the issuer
+
+    Examples:
+      | shape            |
+      | auto             |
+      | unknown option   |
+      | extra positional |
+
+  Scenario: An occupied proof destination is never replaced
+    When the host exports a proof to "occupied"
+    Then admit exits with 2 and the diagnostic "SPECIMENS_OUTPUT_EXISTS"
+    And the occupied export still holds the operator notes and no receipt was requested
+
   Scenario: A refusal of the proof keeps its name and prints no proof
     Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
     When the host runs admit proof with "measured specimens"

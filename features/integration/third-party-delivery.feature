@@ -15,5 +15,5 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
     And the scripted forge receives a pull request from "aos/delivery" to "main" titled "Step delivery"
     And the third-party pull request body presents the complete stranger dossier
 
-  Scenario: packaged normal reaches actual Plan and Admit proof; unsupported fast stops before planning
+  Scenario: packaged normal reaches actual Plan and exports actual Admit proof; unsupported fast stops before planning
     When the operator preflights packaged delivery routes on a committed launcher fixture with real held evidence

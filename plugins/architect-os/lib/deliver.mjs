@@ -1,15 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import {
-  accessSync,
-  constants,
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { accessSync, constants, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -48,36 +38,6 @@ function requireAbsolutePath(value, label) {
     throw new Error(`${label} must be absolute.`);
   }
   return value;
-}
-
-function insideCheckout(directory) {
-  // A primary checkout has a directory here and a linked worktree has a file.
-  if (lstatSync(join(directory, '.git'), { throwIfNoEntry: false })) return true;
-  const ancestor = dirname(directory);
-  return ancestor !== directory && insideCheckout(ancestor);
-}
-
-/**
- * Where this adapter itself creates a file the operator names: a new file in an existing private host directory,
- * never in a checkout a session can write. The path is absolute and written as it resolves; its directory belongs
- * to the effective user, has mode 0700, is reached through no link, and has no `.git` in it nor above it. These are
- * the conditions the host puts on the request, the policy and the decision (tools/plan, `requirePrivateOutputs`);
- * the adapter repeats them because it runs installed, outside the launcher's packages.
- */
-function requirePrivateOutput(value, label, code) {
-  const path = requireAbsolutePath(value, label);
-  if (resolve(path) !== path) throw new Error(`${code}_CANONICAL_REQUIRED`);
-  const parent = dirname(path);
-  const stat = lstatSync(parent, { throwIfNoEntry: false });
-  if (
-    !stat?.isDirectory() ||
-    stat.uid !== process.getuid() ||
-    (stat.mode & 0o7777) !== 0o700 ||
-    realpathSync(parent) !== parent
-  )
-    throw new Error(`${code}_DIRECTORY_UNSAFE`);
-  if (insideCheckout(parent)) throw new Error(`${code}_INSIDE_CHECKOUT`);
-  return path;
 }
 
 function requirePositiveInt(raw, label, fallback) {
@@ -261,50 +221,28 @@ function handleAdmit(flags) {
   const targetFile = requireAbsolutePath(flags.get('target'), 'Delivery target path');
   const explicitSpecimens = flags.get('specimens-out');
 
-  let tempDir = null;
-  // The proof the issuer compares is refused where a session or another account could replace it, before any host call.
-  const specimensPath = explicitSpecimens
-    ? requirePrivateOutput(explicitSpecimens, 'Specimens output path', 'SPECIMENS_OUTPUT')
-    : (() => {
-        tempDir = mkdtempSync(join(tmpdir(), 'aos-specimens-'));
-        return join(tempDir, 'specimens.json');
-      })();
-
-  try {
+  const inputs = [defineFile, planFile, policyFile, decisionFile, stepFolder, worktree, targetFile];
+  if (explicitSpecimens !== undefined) {
     const proof = runAos(launcher, launcher.launcherDir, 'admit', [
       'proof',
-      defineFile,
-      planFile,
-      policyFile,
-      decisionFile,
-      stepFolder,
-      worktree,
-      targetFile,
+      ...inputs,
+      '--out',
+      explicitSpecimens,
     ]);
     if (proof.status !== 0) {
-      if (proof.stderr) process.stderr.write(proof.stderr);
+      process.stderr.write(proof.stderr);
       return proof.status;
     }
-    writeFileSync(specimensPath, proof.stdout, { mode: 0o600, flag: 'wx' });
-
-    const issued = runAos(launcher, launcher.launcherDir, 'admit', [
-      defineFile,
-      planFile,
-      policyFile,
-      decisionFile,
-      specimensPath,
-      stepFolder,
-      worktree,
-      targetFile,
-    ]);
-    if (issued.stdout) process.stdout.write(issued.stdout);
-    if (issued.stderr) process.stderr.write(issued.stderr);
-    return issued.status;
-  } finally {
-    if (tempDir !== null) {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
   }
+
+  const args =
+    explicitSpecimens === undefined
+      ? ['auto', ...inputs]
+      : [...inputs.slice(0, 4), explicitSpecimens, ...inputs.slice(4)];
+  const issued = runAos(launcher, launcher.launcherDir, 'admit', args);
+  if (issued.stdout) process.stdout.write(issued.stdout);
+  if (issued.stderr) process.stderr.write(issued.stderr);
+  return issued.status;
 }
 
 function nextStepName(baseStep, passNumber) {
