@@ -1,8 +1,16 @@
 diff --git b/packages/sandbox/src/step-admission-issuer.ts a/packages/sandbox/src/step-admission-issuer.ts
-index a0d6576e..5febfa15 100644
+index dfdf7772..5febfa15 100644
 --- b/packages/sandbox/src/step-admission-issuer.ts
 +++ a/packages/sandbox/src/step-admission-issuer.ts
-@@ -33,13 +33,12 @@ import {
+@@ -20,7 +20,6 @@ import {
+   openSync,
+   readFileSync,
+   realpathSync,
+-  rmdirSync,
+   unlinkSync,
+   writeSync,
+   type Stats,
+@@ -34,13 +33,12 @@ import {
  } from '@architect-os/contracts';
  import { createHash, randomUUID } from 'node:crypto';
  import { userInfo } from 'node:os';
@@ -13,11 +21,32 @@ index a0d6576e..5febfa15 100644
  import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
  import { readPrivateText } from './private-text.js';
  import { nextPass, NextPassRefusal } from './refusal-brief.js';
--import { apartByIdentity, identityOf, realPlace, within } from './place-identity.js';
+-import { apartByIdentity, identityIn, identityOf, realPlace, within } from './place-identity.js';
  import { provenSpecimens } from './specimen-provenance.js';
  import {
    launcherFilesOf,
-@@ -262,24 +261,50 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
+@@ -196,18 +194,8 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
+   };
+ }
+ 
+-/**
+- * Un refus nommé de l'émetteur : son message est le code. `left` nomme ce qu'un écrivain refusé a créé du répertoire
+- * d'autorité et n'a pas retiré (`removeCreated`), du plus profond au moins profond ; vide pour tout autre refus.
+- */
+-export class AdmissionRefusal extends Error {
+-  constructor(
+-    code: string,
+-    readonly left: readonly string[] = [],
+-  ) {
+-    super(code);
+-  }
+-}
++/** Un refus nommé de l'émetteur : son message est le code. */
++export class AdmissionRefusal extends Error {}
+ 
+ const refuse = (code: string): never => {
+   throw new AdmissionRefusal(code);
+@@ -273,25 +261,50 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
   */
  const judgeable = (path: string) => isAbsolute(path) && normalize(path) === path && !path.endsWith(sep);
  
@@ -64,7 +93,8 @@ index a0d6576e..5febfa15 100644
 - * macOS en donne deux à un même répertoire). Rien n'est créé avant ce jugement. `create` (les écrivains) crée ensuite
 - * les noms qui manquent, un par un, 0700, depuis l'ancêtre résolu, sans en adopter un qui existerait déjà ; chaque nom
 - * créé doit être un répertoire, pas un lien, et garder jusqu'au bout l'identité lue juste après sa création ; le lieu
-- * créé est alors jugé de nouveau, entier, par le même juge. Sans `create` (le lecteur, qui ne crée rien), un répertoire
+- * créé est alors jugé de nouveau, entier, par le même juge ; refusé après la création, l'écrivain retire ce qu'il a
+- * créé et nomme ce qu'il laisse (`removeCreated`). Sans `create` (le lecteur, qui ne crée rien), un répertoire
 - * absent rend `undefined`. Le lieu doit enfin être un répertoire du propriétaire effectif, privé. Tout autre écart :
 - * `ADMIT_AUTHORITY_UNSAFE`. Rend le lieu réel, seul chemin que les écrivains et le lecteur passent ensuite au système,
 - * et l'identité effective à laquelle il a été comparé, lue une fois.
@@ -83,7 +113,7 @@ index a0d6576e..5febfa15 100644
   */
  function authorityFloor(
    host: AdmissionHost,
-@@ -287,17 +312,20 @@ function authorityFloor(
+@@ -299,73 +312,46 @@ function authorityFloor(
    create: boolean,
  ): { readonly root: string; readonly uid: number | undefined } | undefined {
    let judged: ReturnType<typeof realPlace> | undefined;
@@ -109,16 +139,20 @@ index a0d6576e..5febfa15 100644
    }
    if (judged === undefined) return refuse('ADMIT_AUTHORITY_UNSAFE');
    const root = join(judged.present, ...judged.missing);
-@@ -306,27 +334,25 @@ function authorityFloor(
+   if (judged.missing.length > 0 && !create) return undefined;
+   const uid = host.uid();
    let found: Stats | undefined;
+-  // Chaque nom créé, avec l'identité de ce qui s'y trouve juste après sa création, répertoire ou non.
+-  const created: (readonly [string, string])[] = [];
    try {
      let made = judged.present;
--    const created: [string, string][] = [];
      for (const name of judged.missing) {
        made = join(made, name);
        mkdirSync(made, { mode: 0o700 });
--      if (!lstatSync(made).isDirectory()) throw new Error('ADMIT_AUTHORITY_UNSAFE');
--      created.push([made, identityOf(made)]);
+-      const seen = lstatSync(made, { bigint: true });
+-      created.push([made, identityIn(seen)]);
+-      // Rien n'est créé au travers d'un nom qui n'est plus un répertoire.
+-      if (!seen.isDirectory()) throw new Error('ADMIT_AUTHORITY_UNSAFE');
      }
 -    if (
 -      created.every(([path, identity]) => identityOf(path) === identity) &&
@@ -133,19 +167,43 @@ index a0d6576e..5febfa15 100644
    }
    // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
    if (found?.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0) return { root, uid };
-   return refuse('ADMIT_AUTHORITY_UNSAFE');
+-  throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', removeCreated(created));
++  return refuse('ADMIT_AUTHORITY_UNSAFE');
  }
  
+-/**
+- * Ce qu'un écrivain refusé laisse du répertoire d'autorité : rien qu'il ait créé, sauf ce qui n'est plus à lui. Du plus
+- * profond au moins profond, chaque nom créé est retiré (`rmdirSync`, jamais récursif : un répertoire qui n'est pas vide
+- * reste) s'il garde l'identité (`dev`, `ino`) lue juste après sa création ; un nom absent n'est rien à retirer. Rend les
+- * noms laissés : celui dont l'identité a changé, celui que `rmdir` n'a pas pu retirer (un lien, ou un fichier, qui
+- * avait pris le nom dès sa création ; un répertoire qui n'est pas vide), et par là chacun de ses ancêtres créés. Ne lève jamais : le refus reste celui de
+- * l'appelant. Limite acceptée : entre `lstat` et `rmdir`, le nom pourrait être remplacé par un répertoire vide ; seul
+- * l'utilisateur de l'hôte écrit ces ancêtres (`authorityFloor`), et `rmdir` n'emporte rien qu'un répertoire vide.
+- */
+-function removeCreated(created: readonly (readonly [string, string])[]): string[] {
+-  const left: string[] = [];
+-  for (const [path, identity] of [...created].reverse()) {
+-    try {
+-      if (identityIn(lstatSync(path, { bigint: true })) === identity) {
+-        rmdirSync(path);
+-        continue;
+-      }
+-    } catch (error) {
+-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+-    }
+-    left.push(path);
+-  }
+-  return left;
+-}
 +/** Le lieu réel d'un chemin `judgeable` qui peut ne pas exister (`realPlace`), en un chemin. */
 +const placeOf = (path: string) => {
 +  const { present, missing } = realPlace(path);
 +  return join(present, ...missing);
 +};
-+
+ 
  /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */
  const privateAuthority = (host: AdmissionHost, worktree?: string): string =>
-   authorityFloor(host, worktree, true)!.root;
-@@ -543,19 +569,6 @@ function seal(value: unknown): StepAdmissionAuthority {
+@@ -583,19 +569,6 @@ function seal(value: unknown): StepAdmissionAuthority {
    return { version: 1, approved_sha256: sha256(JSON.stringify(sealed)), payload: sealed };
  }
  
@@ -165,7 +223,7 @@ index a0d6576e..5febfa15 100644
  /**
   * Valide la description de cible de livraison : chemin absolu, fichier ordinaire hors du worktree, UTF-8 et JSON
   * valides, accepté par le schéma (seul le fichier commité du lanceur peut déclarer une porte), et chaque contrôle
-@@ -574,7 +587,7 @@ function verifiedTarget(
+@@ -614,7 +587,7 @@ function verifiedTarget(
    } catch {
      return refuse('ADMIT_TARGET_INVALID');
    }
@@ -174,7 +232,7 @@ index a0d6576e..5febfa15 100644
      return refuse('ADMIT_TARGET_INSIDE_WORKTREE');
    }
    let read: { bytes: Buffer; raw: unknown } | undefined;
-@@ -641,7 +654,8 @@ function verifiedStep(
+@@ -681,7 +654,8 @@ function verifiedStep(
    if (!sameFileDigests(plan.manifest.files_sha256, digests(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
    const { root, tree } = cleanWorktree(request.worktree, host);
    // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
@@ -184,7 +242,7 @@ index a0d6576e..5febfa15 100644
    const target = verifiedTarget(request.target, root, step, host);
    let launcher: Record<string, string> | undefined;
    try {
-@@ -873,12 +887,16 @@ export function issueNextStepAdmission(
+@@ -913,12 +887,16 @@ export function issueNextStepAdmission(
    if (nextName === previousName) refuse('ADMIT_FOLDER_INVALID');
  
    const { root, tree } = cleanWorktree(request.worktree, host);

@@ -27,7 +27,9 @@
 #                 script says which it found.
 #   red-a814f875  the identity of a place, red on the floor that compared the strings of real paths: the same, with
 #                 issuer-before-identity.patch (the sources as a814f875 held them); exactly the six scenarios of a
-#                 second spelling must fail. Every earlier floor fails them too: each list below is completed with them.
+#                 second spelling, the five of what a refused writer leaves, and the name replaced by a link while it
+#                 is created (that floor created the next names through the link) must fail. Every earlier floor
+#                 fails the six and the five too: each list below is completed with them.
 #   firmlink      the same floor against the real firmlink of macOS, without a scenario's resolver: firmlink.ts at the
 #                 anchor (every attack refused, exit 0), then with issuer-before-identity.patch (an attack accepted,
 #                 exit 1), each judged by the verdict line it prints. FIRMLINK_BASE must name an existing directory of the caller's on the data volume (on this
@@ -113,12 +115,19 @@ Reading an approval is refused by name and creates nothing: an authority inside 
 Reading an approval is refused by name and creates nothing: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
 Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree, named by its second spelling'
 
+# The five scenarios of what a refused writer leaves of what it created, red on every floor that removed nothing.
+left_behind='A created name replaced before the refusal is left where it is, and named with the created names above it
+A writer refused after it created names of the authority leaves none of them behind: a created name of the authority moved away before the refusal
+A writer refused after it created names of the authority leaves none of them behind: a name of the authority that cannot be created midway
+A writer refused after it created names of the authority leaves none of them behind: an authority created for another owner
+A writer refused after it created names of the authority leaves none of them behind: an authority created with no user identity'
+
 # The issuer source a patch gives back ($1), at the anchor, played on the two features of the floor: the failed
-# scenarios must be exactly those standard input names, one per line, with the six of a second spelling, and every
-# other one green. A line `case: <name>` names a scenario expected red only where the file system of the worktree
+# scenarios must be exactly those standard input names, one per line, with the six of a second spelling and the five
+# of what a refused writer leaves, and every other one green. A line `case: <name>` names a scenario expected red only where the file system of the worktree
 # folds case.
 floor_red() {
-  lines=$(cat; printf '%s\n' "$second_spelling")
+  lines=$(cat; printf '%s\n' "$second_spelling" "$left_behind")
   detached "$anchor" "$2"
   probe=$worktree/.CaseProbe-$$
   : >"$probe"
@@ -247,7 +256,9 @@ EOF
     ;;
   red-a814f875)
     floor_red issuer-before-identity.patch red-a814f875 \
-      'the floor of a814f875 compares the strings of real paths, which a firmlink gives one directory two of' </dev/null
+      'the floor of a814f875 compares the strings of real paths, which a firmlink gives one directory two of' <<'EOF'
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created
+EOF
     ;;
   firmlink)
     : "${FIRMLINK_BASE:?export a directory of your own on the data volume for the firmlink proof}"
