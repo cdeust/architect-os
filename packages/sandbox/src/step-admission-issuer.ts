@@ -283,8 +283,8 @@ function authorityFloor(
     },
     create,
   );
-  if (judged.status === 'unsafe') throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', judged.left);
-  return judged.status === 'held' ? judged : undefined;
+  if (judged?.status === 'unsafe') throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', judged.left);
+  return judged;
 }
 
 /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */

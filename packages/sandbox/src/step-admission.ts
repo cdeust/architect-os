@@ -433,13 +433,14 @@ export function readStepAdmission(
       authority: () => authorityRoot,
       launcherCheckout: () => launcherCheckout,
       worktree,
+      // Stryker disable next-line OptionalChaining: équivalent: l'hôte est POSIX (macOS, Linux), où process.getuid existe toujours ; là où il manquerait, le plancher refuse faute d'identité
       uid: () => process.getuid?.(),
     },
     false,
   );
   // Refusée par le plancher, ou absente : aucun reçu n'est lu d'un lieu qui n'est pas une autorité. Tenue, son lieu
   // réel est le chemin même que l'appelant a nommé.
-  if (authority.status !== 'held' || realpathSync.native(path) !== path)
+  if (authority?.status !== 'held' || realpathSync.native(path) !== path)
     throw new Error('STEP_ADMISSION_REQUIRED');
   return JSON.parse(readPrivateText(path, authority.uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
 }
