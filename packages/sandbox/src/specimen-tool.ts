@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { homedir } from 'node:os';
+import { accountHome } from './account-home.js';
 import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
@@ -1322,7 +1322,7 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
       if (!hasAdmittedRun(proc.env)) throw new Error('RUNTIME_ENTRY_REQUIRED');
       return basename(proc.env.ARCHITECT_OS_RUN_DIR!);
     },
-    hostPaths: () => ({ root: proc.env.ARCHITECT_OS_RUNTIME_ROOT!, home: homedir() }),
+    hostPaths: () => ({ root: proc.env.ARCHITECT_OS_RUNTIME_ROOT!, home: accountHome() }),
     writeEvidence: (file, text) => {
       mkdirSync(evidence, { recursive: true });
       writeFileSync(join(evidence, file), text, { flag: 'wx' });

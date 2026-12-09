@@ -403,5 +403,5 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     Then the proxy response status is 503
     And the proxy response body is exactly:
       """
-      {"type":"error","error":{"type":"api_error","message":"host credential unavailable: set ANTHROPIC_API_KEY on the host"}}
+      {"type":"error","error":{"type":"api_error","message":"host credential unavailable: check the API key command of the host"}}
       """

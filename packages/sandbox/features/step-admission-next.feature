@@ -26,6 +26,15 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
     And the next-pass receipt carries forward define, plan, approval, manifest, specimens and target with relaunch pass 2 after "relaunch"
     And the production Step admits the pass folder "relaunch-p2" by the next-pass receipt and its pass passes
 
+  Scenario: Under a diverted HOME, step:next and the issuer both write the home of the account as <home>, and leave HOME as any other path
+    A next brief that step:next wrote with one home and the issuer derived with another would differ byte for byte:
+    the issuer would refuse it (ADMIT_INPUTS_MISMATCH). Both take the home of the account database (journal, §197).
+    Given HOME is set to the scenario's folder
+    And a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2", whose review cites a file under the home of the account and one under HOME
+    When the host issues the next-pass admission receipt
+    Then the brief of the next folder cites the first as "<home>/cited.ts", and the second, under HOME, by another name
+    And the Step authority reads the next-pass receipt and admits "delivery-p2"
+
   Scenario: The previous private receipt is also readable with a UTF-8 byte order mark
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
     And the previous private receipt has a UTF-8 byte order mark

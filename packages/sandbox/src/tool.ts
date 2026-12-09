@@ -3,6 +3,7 @@ import { isStateLogTemplate, StateJournal } from './state-journal.js';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import type { AuthProxyOptions, CredentialSource, RelayOptions } from './auth-proxy.js';
+import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
 
 /** Description d'un outil lancé sous srt : `code.json` pour l'outil de code de 1a.0. */
 export const ToolSchema = z.strictObject({
@@ -32,7 +33,14 @@ export const ToolSchema = z.strictObject({
       bodyFields: z.array(z.string().min(1)).min(1),
       maxBodyBytes: z.number().int().positive(),
     }),
-    credentialCommand: z.array(z.string().min(1)).min(1),
+    /**
+     * La commande OAuth du trousseau, lancée sans shell ni `PATH` dans l'environnement fermé de
+     * `credentialCommandOutput` : son programme est un chemin absolu en forme canonique.
+     */
+    credentialCommand: z.tuple(
+      [z.string().refine(isCanonicalProgram, { message: PROGRAM_NOT_CANONICAL })],
+      z.string().min(1),
+    ),
     /** `${state}` seul est résolu. */
     usageLog: z.string().refine(isStateLogTemplate, 'invalid runtime state log path'),
   }),
