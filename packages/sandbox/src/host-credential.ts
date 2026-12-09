@@ -2,7 +2,7 @@
 // choisit : l'OAuth du trousseau de Claude Code, ou une clé d'API Anthropic que rend une commande de l'hôte. La commande
 // de la clé n'est pas dans le dépôt : elle est dans un fichier de l'opérateur, dans le dossier d'autorité de l'hôte, que
 // tout profil srt refuse aux sessions (journal, §197).
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { z } from 'zod';
 import {
@@ -53,8 +53,9 @@ const refused = (file: string, reason: string) => new Error(`API_KEY_COMMAND_REF
  * raison : un dossier qui n'est pas un dossier privé du compte (lien, autre propriétaire, droit au groupe ou aux
  * autres), un fichier qui n'est pas un fichier privé du compte (lien, autre propriétaire, droit au groupe ou aux
  * autres, plusieurs liens, plus de 1 Mio), un contenu qui n'est pas du JSON de son schéma, un programme que
- * `programRefusal` refuse (pas un fichier ordinaire, ouvert en écriture, d'un autre compte que root ou `uid`, ou sous un
- * dossier qui l'est).
+ * `programRefusal` refuse (un lien sur son chemin, un dossier au-dessus de lui ouvert ou d'un autre compte, pas un
+ * fichier ordinaire, ouvert en écriture, d'un autre compte que root ou `uid`, illisible ; un script, sous son propre
+ * code `API_KEY_COMMAND_SCRIPT_REFUSED`).
  */
 export function readApiKeyCommand(file: string, uid: number = process.getuid!()): ApiKeyCommand {
   const directory = dirname(file);
@@ -87,13 +88,17 @@ export function readApiKeyCommand(file: string, uid: number = process.getuid!())
   }
   const parsed = ApiKeyCommandSchema.safeParse(raw);
   if (!parsed.success) throw refused(file, 'does not match its schema {"argv":["/absolute/program", ...]}');
-  const reason = programRefusal(parsed.data.argv[0], uid);
-  if (reason !== undefined) throw refused(file, reason);
+  const refusal = programRefusal(parsed.data.argv[0], uid);
+  if (refusal !== undefined) throw new Error(`${refusal.code}: ${file}: ${refusal.reason}`);
   return parsed.data;
 }
 
-/** Un propriétaire de confiance pour le programme et ses dossiers : root, ou le compte qui lit. */
-const trusted = (owner: number, uid: number): boolean => owner === 0 || owner === uid;
+/**
+ * Le programme et chacun de ses dossiers sont fermés : de root ou du compte `uid` qui lit, et sans droit d'écriture
+ * pour le groupe ni pour les autres. Un seul prédicat pour les deux, que chaque scénario sur l'un éprouve pour l'autre.
+ */
+const closed = (entry: { uid: number; mode: number }, uid: number): boolean =>
+  (entry.uid === 0 || entry.uid === uid) && (entry.mode & 0o022) === 0;
 
 /** Les dossiers au-dessus de `path`, de son parent jusqu'à `/`. */
 function foldersAbove(path: string): string[] {
@@ -104,37 +109,79 @@ function foldersAbove(path: string): string[] {
   }
 }
 
-/**
- * Pourquoi le programme de la commande est refusé, ou `undefined` : il doit être un fichier ordinaire, de root ou du
- * compte `uid`, que ni le groupe ni les autres ne peuvent écrire ; et chaque dossier au-dessus de lui, sur le chemin
- * donné comme sur son chemin réel (un lien est suivi), doit être de root ou du compte et fermé en écriture au groupe et
- * aux autres, bit collant compris : sinon un autre compte remplacerait le programme, ou le lien qui y mène, entre deux
- * lectures. Le programme est vérifié à la lecture du fichier, avant son lancement (journal, §197).
- */
-export function programRefusal(program: string, uid: number): string | undefined {
-  const target = statSync(program, { throwIfNoEntry: false });
-  if (target === undefined || !target.isFile() || (target.mode & 0o022) !== 0)
-    return 'its program is not a file that only its owner can write';
-  if (!trusted(target.uid, uid)) return 'its program is not owned by root or this account';
-  for (const folder of new Set([...foldersAbove(program), ...foldersAbove(realpathSync(program))])) {
-    const above = statSync(folder);
-    if (!trusted(above.uid, uid) || (above.mode & 0o022) !== 0)
-      return 'a folder above its program is not owned by root or this account, or is writable by the group or the others';
+/** Un refus du programme : son code et sa raison, sans le contenu du fichier ni la sortie de la commande. */
+export interface ProgramRefusal {
+  readonly code: 'API_KEY_COMMAND_REFUSED' | 'API_KEY_COMMAND_SCRIPT_REFUSED';
+  readonly reason: string;
+}
+
+const NOT_OWNER_WRITTEN = 'its program is not a file that only its owner can write';
+
+/** Les deux premiers octets du programme, ouvert sans suivre de lien ; `undefined` s'il ne peut être lu. */
+function firstBytes(program: string): string | undefined {
+  let fd: number;
+  try {
+    fd = openSync(program, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch {
+    return undefined;
   }
+  try {
+    const head = Buffer.alloc(2);
+    return head.toString('latin1', 0, readSync(fd, head, 0, 2, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Pourquoi le programme de la commande est refusé, ou `undefined`. Aucun lien sur son chemin : le chemin donné doit
+ * être son propre chemin réel (`realpathSync.native`), sans quoi un lien, où qu'il soit et vers où qu'il mène,
+ * ferait dépendre le programme lancé d'un dossier que ce contrôle ne voit pas. Puis le programme doit être un fichier
+ * ordinaire de root ou du compte `uid`, que ni le groupe ni les autres ne peuvent écrire ; chaque dossier au-dessus de
+ * lui, jusqu'à `/`, de root ou du compte, fermé en écriture au groupe et aux autres, bit collant compris : un dossier
+ * collant ouvert à tous, même de root, est refusé, car un autre compte y crée une entrée qu'il possède. Enfin le
+ * programme doit être lisible : s'il commence par `#!`, c'est un script, refusé (`API_KEY_COMMAND_SCRIPT_REFUSED`), car son
+ * interprète, désigné dans le fichier, échapperait à ces contrôles ; l'opérateur nomme un binaire (journal, §197).
+ */
+export function programRefusal(program: string, uid: number): ProgramRefusal | undefined {
+  const refuse = (reason: string): ProgramRefusal => ({ code: 'API_KEY_COMMAND_REFUSED', reason });
+  let real: string;
+  try {
+    real = realpathSync.native(program);
+  } catch {
+    return refuse(NOT_OWNER_WRITTEN);
+  }
+  if (real !== program)
+    return refuse('its program is not named by its real path (a symbolic link on it, or another spelling)');
+  const target = lstatSync(program);
+  if (!target.isFile() || (target.mode & 0o022) !== 0) return refuse(NOT_OWNER_WRITTEN);
+  if (!closed(target, uid)) return refuse('its program is not owned by root or this account');
+  for (const folder of foldersAbove(program))
+    // Le chemin est son chemin réel : chaque nom au-dessus est un dossier, jamais un lien.
+    if (!closed(lstatSync(folder), uid))
+      return refuse(
+        'a folder above its program is not owned by root or this account, or is writable by the group or the others',
+      );
+  const head = firstBytes(program);
+  if (head === undefined) return refuse('its program cannot be read');
+  if (head === '#!')
+    return { code: 'API_KEY_COMMAND_SCRIPT_REFUSED', reason: 'its program is a script (#!): name a binary' };
   return undefined;
 }
 
-/** Ce que la sortie de la commande peut porter : des caractères ASCII imprimables, et des fins de ligne. */
-const PRINTABLE_OUTPUT = /^[\x20-\x7e\n]*$/;
+/** Ce que la sortie de la commande peut porter : des caractères ASCII imprimables, puis au plus une fin de ligne. */
+const PRINTABLE_OUTPUT = /^[\x20-\x7e]*\n?$/;
 
 /**
- * La clé que la commande rend. D'abord, avant tout retrait : un caractère de contrôle (fin de ligne `\n` exceptée, `\r`
- * et la tabulation compris) ou un caractère hors ASCII est refusé par son nom, sans être cité ; puis une seule ligne,
- * sans espace autour ni dedans.
+ * La clé que la commande rend. D'abord, avant tout retrait : un caractère de contrôle (`\r` et la tabulation compris),
+ * un caractère hors ASCII ou une fin de ligne ailleurs qu'à la fin est refusé par son nom, sans être cité ; puis la
+ * ligne, sans espace autour, doit être non vide et sans espace dedans.
  */
 function keyLine(stdout: string): string {
   if (!PRINTABLE_OUTPUT.test(stdout))
-    throw new Error('API_KEY_COMMAND_OUTPUT_REFUSED: a control or non-ASCII character');
+    throw new Error(
+      'API_KEY_COMMAND_OUTPUT_REFUSED: a control or non-ASCII character, or a line ending before the end',
+    );
   const key = stdout.trim();
   if (key === '' || /\s/.test(key)) throw new Error('API key command output is not one key on one line');
   return key;

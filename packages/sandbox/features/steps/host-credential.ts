@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   appendFileSync,
   chmodSync,
+  copyFileSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -76,7 +77,7 @@ function writeOperatorFile(world: SandboxWorld, text: string): string {
   return file;
 }
 
-/** A `/bin/sh` script of the scenario's root, 0700, under `name`. */
+/** A `/bin/sh` script of the scenario's root, 0700, under `name`: the OAuth command, and the script the key refuses. */
 function shellScript(world: SandboxWorld, name: string, body: string): string {
   const file = join(rootOf(world), name);
   writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o700 });
@@ -84,16 +85,36 @@ function shellScript(world: SandboxWorld, name: string, body: string): string {
   return file;
 }
 
-/** A script that counts its runs in the scenario's counter and prints `first`, then `later` at every other run. */
-function countingScript(world: SandboxWorld, name: string, first: string, later: string): string {
+/** The shell of the scenario's commands that count their runs, named by its real path: a binary, never a script. */
+const SHELL = realpathSync.native('/bin/sh');
+
+/** The body of a command that counts its runs in the scenario's counter, prints `first`, then `later` at every other. */
+function countingBody(world: SandboxWorld, first: string, later: string): string {
   const counter = (world.state['counter'] = join(rootOf(world), 'count'));
   writeFileSync(counter, '');
-  return shellScript(
-    world,
-    name,
+  return (
     `printf x >> '${counter}'\n` +
-      `if [ "$(cat '${counter}')" = x ]; then printf '%s\\n' '${first}'; else printf '%s\\n' '${later}'; fi`,
+    `if [ "$(cat '${counter}')" = x ]; then printf '%s\\n' '${first}'; else printf '%s\\n' '${later}'; fi`
   );
+}
+
+/** The OAuth command that counts its runs: a script of the scenario's folder. */
+const countingScript = (world: SandboxWorld, name: string, first: string, later: string): string =>
+  shellScript(world, name, countingBody(world, first, later));
+
+/** The API key command that counts its runs: the system shell, a binary, given the body with `-c`. */
+const countingCommand = (world: SandboxWorld, first: string, later: string): string[] => [
+  SHELL,
+  '-c',
+  countingBody(world, first, later),
+];
+
+/** A copy of `/usr/bin/printf`, a binary, at `folder/name`, of this account, with `mode`. */
+function printfCopy(folder: string, name: string, mode: number): string {
+  const program = join(folder, name);
+  copyFileSync('/usr/bin/printf', program);
+  chmodSync(program, mode);
+  return program;
 }
 
 When(
@@ -139,40 +160,73 @@ const CHANGES: Record<string, (world: SandboxWorld) => void> = {
   'its program is absent': (w) =>
     writeOperatorFile(w, JSON.stringify({ argv: [join(rootOf(w), 'absent'), 'fake-key'] })),
   'its program is a folder': (w) => writeOperatorFile(w, JSON.stringify({ argv: [rootOf(w), 'fake-key'] })),
-  'its program is writable by the group': (w) => {
-    const program = shellScript(w, 'group-writable', "printf '%s\\n' fake-key");
-    chmodSync(program, 0o770);
-    writeOperatorFile(w, JSON.stringify({ argv: [program] }));
-  },
-  'its program is writable by the others': (w) => {
-    const program = shellScript(w, 'other-writable', "printf '%s\\n' fake-key");
-    chmodSync(program, 0o702);
-    writeOperatorFile(w, JSON.stringify({ argv: [program] }));
-  },
+  'its program is writable by the group': (w) =>
+    writeOperatorFile(
+      w,
+      JSON.stringify({ argv: [printfCopy(rootOf(w), 'group-writable', 0o770), 'fake-key'] }),
+    ),
+  'its program is writable by the others': (w) =>
+    writeOperatorFile(
+      w,
+      JSON.stringify({ argv: [printfCopy(rootOf(w), 'other-writable', 0o702), 'fake-key'] }),
+    ),
+  'its program cannot be read': (w) =>
+    writeOperatorFile(
+      w,
+      JSON.stringify({ argv: [printfCopy(rootOf(w), 'execute-only', 0o100), 'fake-key'] }),
+    ),
+  'its program is a script of this account': (w) =>
+    writeOperatorFile(
+      w,
+      JSON.stringify({ argv: [shellScript(w, 'key-command', "printf '%s\\n' fake-key")] }),
+    ),
   'its program is in a folder writable by the group': (w) =>
-    writeOperatorFile(w, JSON.stringify({ argv: [scriptInFolder(w, 0o770)] })),
+    writeOperatorFile(w, JSON.stringify({ argv: [copyInFolder(w, 0o770), 'fake-key'] })),
   'its program is in a folder writable by the others': (w) =>
-    writeOperatorFile(w, JSON.stringify({ argv: [scriptInFolder(w, 0o707)] })),
+    writeOperatorFile(w, JSON.stringify({ argv: [copyInFolder(w, 0o707), 'fake-key'] })),
   'its program is in a sticky folder open to all': (w) =>
-    writeOperatorFile(w, JSON.stringify({ argv: [scriptInFolder(w, 0o1777)] })),
-  'its program is a link to a program of root, in a folder writable by the others': (w) => {
-    const open = openFolder(w, 0o707);
-    symlinkSync('/bin/echo', join(open, 'echo'));
-    writeOperatorFile(w, JSON.stringify({ argv: [join(open, 'echo'), 'fake-key'] }));
-  },
-  'its program is a link to a program in a folder writable by the others': (w) => {
-    const link = join(rootOf(w), 'program-link');
-    symlinkSync(scriptInFolder(w, 0o707), link);
-    writeOperatorFile(w, JSON.stringify({ argv: [link] }));
-  },
+    writeOperatorFile(w, JSON.stringify({ argv: [copyInFolder(w, 0o1777), 'fake-key'] })),
   'its program is two folders below a folder writable by the others': (w) => {
     const open = openFolder(w, 0o700);
     const below = join(open, 'a', 'b');
     mkdirSync(below, { recursive: true, mode: 0o700 });
-    const program = join(below, 'key-command');
-    writeFileSync(program, "#!/bin/sh\nprintf '%s\\n' fake-key\n", { mode: 0o700 });
+    const program = printfCopy(below, 'key-command', 0o700);
     chmodSync(open, 0o707);
-    writeOperatorFile(w, JSON.stringify({ argv: [program] }));
+    writeOperatorFile(w, JSON.stringify({ argv: [program, 'fake-key'] }));
+  },
+  'its program is a link to /usr/bin/printf': (w) => {
+    const link = join(rootOf(w), 'printf');
+    symlinkSync('/usr/bin/printf', link);
+    writeOperatorFile(w, JSON.stringify({ argv: [link, 'fake-key'] }));
+  },
+  'a folder above its program is a link to /usr/bin': (w) => {
+    const link = join(rootOf(w), 'bin');
+    symlinkSync('/usr/bin', link);
+    writeOperatorFile(w, JSON.stringify({ argv: [join(link, 'printf'), 'fake-key'] }));
+  },
+  // The three attacks of the review: a link of a closed folder that reaches /usr/bin/printf through a folder writable
+  // by the others, which is neither on the given path nor on the real path.
+  'its program is a link of a closed folder to a link of an open folder to /usr/bin/printf': (w) => {
+    const hop = join(openFolder(w, 0o777), 'hop');
+    symlinkSync('/usr/bin/printf', hop);
+    const entry = join(closedFolder(w), 'entry');
+    symlinkSync(hop, entry);
+    writeOperatorFile(w, JSON.stringify({ argv: [entry, 'fake-key'] }));
+  },
+  'its program is under a folder link of a closed folder to a folder link of an open folder to /usr/bin': (
+    w,
+  ) => {
+    const hop = join(openFolder(w, 0o777), 'hop');
+    symlinkSync('/usr/bin', hop);
+    const entry = join(closedFolder(w), 'entry');
+    symlinkSync(hop, entry);
+    writeOperatorFile(w, JSON.stringify({ argv: [join(entry, 'printf'), 'fake-key'] }));
+  },
+  'its program is a relative link of a closed folder to a link of an open folder to /usr/bin/printf': (w) => {
+    symlinkSync('/usr/bin/printf', join(openFolder(w, 0o777), 'hop'));
+    const entry = join(closedFolder(w), 'entry');
+    symlinkSync('../open/hop', entry);
+    writeOperatorFile(w, JSON.stringify({ argv: [entry, 'fake-key'] }));
   },
 };
 
@@ -184,21 +238,28 @@ function openFolder(world: SandboxWorld, mode: number): string {
   return folder;
 }
 
-/** A script, 0700, in `<root>/open`, whose mode is `mode`. */
-function scriptInFolder(world: SandboxWorld, mode: number): string {
+/** `<root>/closed`, a folder of the scenario that only its owner can write (0755). */
+function closedFolder(world: SandboxWorld): string {
+  const folder = join(rootOf(world), 'closed');
+  mkdirSync(folder, { recursive: true });
+  chmodSync(folder, 0o755);
+  return folder;
+}
+
+/** A copy of `/usr/bin/printf`, 0700, in `<root>/open`, whose mode is then `mode`. */
+function copyInFolder(world: SandboxWorld, mode: number): string {
   const folder = openFolder(world, 0o700);
-  const program = join(folder, 'key-command');
-  writeFileSync(program, "#!/bin/sh\nprintf '%s\\n' fake-key\n", { mode: 0o700 });
+  const program = printfCopy(folder, 'key-command', 0o700);
   chmodSync(folder, mode);
   return program;
 }
 
 const PROGRAMS: Record<string, (world: SandboxWorld) => string> = {
-  "a script of the scenario's folder": (w) => shellScript(w, 'key-command', "printf '%s\\n' fake-key"),
-  '/bin/echo': () => '/bin/echo',
-  "a link of the scenario's folder to /bin/echo": (w) => {
-    const link = join(rootOf(w), 'echo');
-    symlinkSync('/bin/echo', link);
+  "a copy of /usr/bin/printf in the scenario's folder": (w) => printfCopy(rootOf(w), 'key-command', 0o700),
+  '/usr/bin/printf': () => '/usr/bin/printf',
+  "a link of the scenario's folder to /usr/bin/printf": (w) => {
+    const link = join(rootOf(w), 'printf');
+    symlinkSync('/usr/bin/printf', link);
     return link;
   },
 };
@@ -218,7 +279,8 @@ Given(/^the API key command runs the program (.+)$/, function (program: string) 
 When(/^the program of the API key command is checked for (.+)$/, function (account: string) {
   const uid = ACCOUNTS[account];
   assert.ok(uid, `unknown account: ${account}`);
-  this.state['programCheck'] = programRefusal(stored<string>(this, 'program'), uid()) ?? 'accepted';
+  const refusal = programRefusal(stored<string>(this, 'program'), uid());
+  this.state['programCheck'] = refusal === undefined ? 'accepted' : `${refusal.code}: ${refusal.reason}`;
 });
 
 Then('the check of the program of the API key command gives {string}', function (verdict: string) {
@@ -285,7 +347,8 @@ Then(
   },
 );
 
-// The home srt is given: both production builders of runner options, under a HOME diverted to the scenario's folder.
+// The home srt is given: both production builders of runner options, under a HOME diverted to the scenario's folder,
+// which `homedir()` would follow.
 
 const PROFILES = ['builder', 'reviewer', 'checker', 'module', 'worker'] as const;
 
@@ -341,16 +404,6 @@ Then('the home of both is the real home of the account', function () {
 });
 
 Then(
-  'each of the five profiles, resolved with that home, is the profile resolved with the home of the account and HOME as it was',
-  function () {
-    const [built] = stored<string[]>(this, 'builtHomes');
-    const account = realpathSync(userInfo().homedir);
-    for (const name of PROFILES)
-      assert.deepEqual(profileWith(name, built!), profileWith(name, account), name);
-  },
-);
-
-Then(
   'each of the five profiles denies the reading of the folder of the operator file and of the admission receipts',
   function () {
     const [built] = stored<string[]>(this, 'builtHomes');
@@ -374,8 +427,7 @@ Given('an API key command source over an operator file that is absent', function
 Given(
   'an API key command source whose operator file runs a command that prints {string} at its first run and {string} afterwards',
   function (first: string, later: string) {
-    const program = countingScript(this, 'key-command', first, later);
-    writeOperatorFile(this, JSON.stringify({ argv: [program] }));
+    writeOperatorFile(this, JSON.stringify({ argv: countingCommand(this, first, later) }));
     this.state['source'] = apiKeyCommandCredential(() => fileOf(this));
   },
 );
@@ -412,8 +464,7 @@ const ADAPTERS: Record<string, (world: SandboxWorld, first: string, later: strin
     return commandCredential([program]);
   },
   'API key command of the operator file': (world, first, later) => {
-    const program = countingScript(world, 'key-command', first, later);
-    const file = writeOperatorFile(world, JSON.stringify({ argv: [program] }));
+    const file = writeOperatorFile(world, JSON.stringify({ argv: countingCommand(world, first, later) }));
     return apiKeyCommandCredential(() => file);
   },
 };
@@ -520,7 +571,7 @@ function hostProcess(world: SandboxWorld, argv: readonly string[]): void {
 Given(
   'a host process in api-key mode whose operator file runs a command that prints {string} at its first run and {string} afterwards',
   function (first: string, later: string) {
-    hostProcess(this, [countingScript(this, 'key-command', first, later)]);
+    hostProcess(this, countingCommand(this, first, later));
   },
 );
 

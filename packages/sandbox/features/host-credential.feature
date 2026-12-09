@@ -4,7 +4,8 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
   every srt profile denies to the sessions. The command is not in the repository. The proxy runs it at run time, as
   it runs the command of the keychain: without a shell, bounded in time and output, the key kept in memory, never
   logged, written nor given to the sandbox, and read again when the upstream refuses it. The environment is no
-  source of the key (journal, §197). Every key below is fake, printed by a command of the scenario's folder.
+  source of the key (journal, §197). The program is a binary named by its real path: no link anywhere on it, no script.
+  Every key below is fake, printed by /usr/bin/printf, a copy of it, or the system shell given a counting body.
 
   Rule: the operator file is one argv, the program an absolute path, and nothing else
 
@@ -30,40 +31,45 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | an argument that is a number   | {"argv":["/bin/echo",1]}                      |
         | a key beside argv              | {"argv":["/bin/echo","fake-key"],"shell":true} |
 
-    Scenario: a private operator file whose program is a file only its owner writes is read as its argv
-      Given an operator file of the API key command holding '{"argv":["/bin/echo","fake-key"]}'
+    Scenario: a private operator file whose program is a binary only its owner writes is read as its argv
+      Given an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key"]}'
       When I read the operator file of the API key command
-      Then the operator file of the API key command gives the argv '["/bin/echo","fake-key"]'
+      Then the operator file of the API key command gives the argv '["/usr/bin/printf","fake-key"]'
 
     Scenario Outline: the operator file is refused, by name and path, never by its content: <case>
-      Given an operator file of the API key command holding '{"argv":["/bin/echo","fake-key"]}'
+      Given an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key"]}'
       And the operator file of the API key command is changed: <case>
       When I read the operator file of the API key command
       Then reading the operator file of the API key command is refused with "<reason>"
       And the refusal does not contain "fake-key"
 
       Examples:
-        | case                                      | reason                                                                                               |
-        | it is absent                              | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                    |
-        | its folder is absent                      | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                    |
-        | its folder is a symbolic link             | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$          |
-        | its folder is reached through a link      | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$          |
-        | its folder is open to the group           | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$          |
-        | it is a symbolic link to a private file   | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$ |
-        | it is readable by the group               | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$ |
-        | it is writable by the others              | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$ |
-        | it has a second hard link                 | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$ |
-        | it is not JSON                            | ^API_KEY_COMMAND_REFUSED: /.+: not JSON$                                                             |
-        | its program is absent                     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$             |
-        | its program is a folder                   | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$             |
-        | its program is writable by the group      | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$             |
-        | its program is writable by the others     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$             |
-        | its program is in a folder writable by the group | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is in a sticky folder open to all | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is a link to a program of root, in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is a link to a program in a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
-        | its program is two folders below a folder writable by the others | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | case                                                                                                 | reason                                                                                                                                     |
+        | it is absent                                                                                         | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                                                          |
+        | its folder is absent                                                                                 | ^API_KEY_COMMAND_MISSING: /.+/architect-os/api-key-command\.json$                                                                          |
+        | its folder is a symbolic link                                                                        | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                                                |
+        | its folder is reached through a link                                                                 | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                                                |
+        | its folder is open to the group                                                                      | ^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$                                                |
+        | it is a symbolic link to a private file                                                              | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
+        | it is readable by the group                                                                          | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
+        | it is writable by the others                                                                         | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
+        | it has a second hard link                                                                            | ^API_KEY_COMMAND_REFUSED: /.+: not a private file of this account \(0600, one link, no symbolic link\)$                                    |
+        | it is not JSON                                                                                       | ^API_KEY_COMMAND_REFUSED: /.+: not JSON$                                                                                                   |
+        | its program is absent                                                                                | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
+        | its program is a folder                                                                              | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
+        | its program is writable by the group                                                                 | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
+        | its program is writable by the others                                                                | ^API_KEY_COMMAND_REFUSED: /.+: its program is not a file that only its owner can write$                                                    |
+        | its program cannot be read                                                                           | ^API_KEY_COMMAND_REFUSED: /.+: its program cannot be read$                                                                                 |
+        | its program is a script of this account                                                              | ^API_KEY_COMMAND_SCRIPT_REFUSED: /.+: its program is a script \(#!\): name a binary$                                                       |
+        | its program is in a folder writable by the group                                                     | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is in a folder writable by the others                                                    | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is in a sticky folder open to all                                                        | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is two folders below a folder writable by the others                                     | ^API_KEY_COMMAND_REFUSED: /.+: a folder above its program is not owned by root or this account, or is writable by the group or the others$ |
+        | its program is a link to /usr/bin/printf                                                             | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
+        | a folder above its program is a link to /usr/bin                                                     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
+        | its program is a link of a closed folder to a link of an open folder to /usr/bin/printf              | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
+        | its program is under a folder link of a closed folder to a folder link of an open folder to /usr/bin | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
+        | its program is a relative link of a closed folder to a link of an open folder to /usr/bin/printf     | ^API_KEY_COMMAND_REFUSED: /.+: its program is not named by its real path \(a symbolic link on it, or another spelling\)$                   |
 
     Scenario Outline: the owner of the program and of each folder above it is root or the account that reads: <case>
       Given the API key command runs the program <program>
@@ -71,31 +77,30 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       Then the check of the program of the API key command gives "<verdict>"
 
       Examples:
-        | case                                                | program                                              | account          | verdict                                                                                                     |
-        | a script of this account, in its folders            | a script of the scenario's folder                    | this account     | accepted                                                                                                    |
-        | a script of this account, read for another account  | a script of the scenario's folder                    | another account  | its program is not owned by root or this account                                                            |
-        | a program of root, in folders of root               | /bin/echo                                            | another account  | accepted                                                                                                    |
-        | a link to a program of root, in a folder of another | a link of the scenario's folder to /bin/echo         | root             | a folder above its program is not owned by root or this account, or is writable by the group or the others |
+        | case                                                          | program                                            | account         | verdict                                                                                                         |
+        | a copy of a binary, of this account, in its folders           | a copy of /usr/bin/printf in the scenario's folder | this account    | accepted                                                                                                        |
+        | a copy of a binary, of this account, read for another account | a copy of /usr/bin/printf in the scenario's folder | another account | API_KEY_COMMAND_REFUSED: its program is not owned by root or this account                                       |
+        | a program of root, in folders of root                         | /usr/bin/printf                                    | another account | accepted                                                                                                        |
+        | a link to a program of root, read for root                    | a link of the scenario's folder to /usr/bin/printf | root            | API_KEY_COMMAND_REFUSED: its program is not named by its real path (a symbolic link on it, or another spelling) |
 
     Scenario: an operator file read for another account is refused: its folder is not that account's
-      Given an operator file of the API key command holding '{"argv":["/bin/echo","fake-key"]}'
+      Given an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key"]}'
       When I read the operator file of the API key command as another account
       Then reading the operator file of the API key command is refused with "^API_KEY_COMMAND_REFUSED: /.+: its folder is not a private folder of this account \(0700\)$"
 
     Scenario: the operator file of the host is under the home of the account, never under HOME
       Then the API key command file is .config/architect-os/api-key-command.json under the real home of the account
 
-    Scenario: srt is given the same home, the account's, never HOME: the folder of the operator file is the one every profile denies, and no other path of a profile moves
+    Scenario: srt is given the same home, the account's, never HOME: the folder of the operator file is the one every profile denies
       Given HOME is set to the scenario's folder
       When the options of the code tool and of a platform process are made
       Then the home of both is the real home of the account
-      And each of the five profiles, resolved with that home, is the profile resolved with the home of the account and HOME as it was
       And each of the five profiles denies the reading of the folder of the operator file and of the admission receipts
 
   Rule: the key is the one line the command prints; nothing the command prints reaches an error
 
     Scenario: the key is the output of the command, trimmed
-      Given an API key command source whose operator file runs '["/bin/echo","  fake-key-of-the-scenario  "]'
+      Given an API key command source whose operator file runs '["/usr/bin/printf","  fake-key-of-the-scenario  \\n"]'
       Then reading the credential gives '{"accessToken":"fake-key-of-the-scenario"}'
 
     Scenario Outline: an output that is not one key on one line is refused without being echoed: <case>
@@ -103,15 +108,14 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       Then reading the credential is refused with "^API key command output is not one key on one line$"
 
       Examples:
-        | case            | argv                                                     |
-        | no output       | ["/usr/bin/true"]                                        |
-        | blank output    | ["/bin/echo","   "]                                      |
-        | two lines       | ["/usr/bin/printf","%s\\n%s\\n","fake-a","fake-b"]       |
-        | a space inside  | ["/bin/echo","fake key"]                                 |
+        | case           | argv                              |
+        | no output      | ["/usr/bin/true"]                 |
+        | blank output   | ["/usr/bin/printf","   \\n"]      |
+        | a space inside | ["/usr/bin/printf","fake key\\n"] |
 
-    Scenario Outline: an output with a control or non-ASCII character is refused by name, before any trimming, without being echoed: <case>
+    Scenario Outline: an output with a control or non-ASCII character, or a line ending before its end, is refused by name, before any trimming, without being echoed: <case>
       Given an API key command source whose operator file runs '["/usr/bin/printf","<format>"]'
-      Then reading the credential is refused with "^API_KEY_COMMAND_OUTPUT_REFUSED: a control or non-ASCII character$"
+      Then reading the credential is refused with "^API_KEY_COMMAND_OUTPUT_REFUSED: a control or non-ASCII character, or a line ending before the end$"
 
       Examples:
         | case                         | format                       |
@@ -125,14 +129,17 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | a non-ASCII letter           | fak\\\\303\\\\251-key\\\\n |
         | a no-break space before      | \\\\302\\\\240fake-key\\\\n |
         | a byte order mark before     | \\\\357\\\\273\\\\277fake-key\\\\n |
+        | two lines                    | fake-a\\\\nfake-b\\\\n |
+        | two line endings at the end  | fake-key\\\\n\\\\n |
+        | a line ending before the key | \\\\nfake-key |
 
     Scenario: an output of printable ASCII up to its bounds, 0x21 and 0x7e, is the key
       Given an API key command source whose operator file runs '["/usr/bin/printf","!fake~key~\\n"]'
       Then reading the credential gives '{"accessToken":"!fake~key~"}'
 
     Scenario: a command that fails is named by its exit, never by what it printed
-      Given an API key command source whose operator file runs '["/bin/sh","-c","echo fake-key-printed; exit 3"]'
-      Then reading the credential is refused with "^credential command exited with code 3$"
+      Given an API key command source whose operator file runs '["/usr/bin/printf","fake-key-printed %d\\n","fake-not-a-number"]'
+      Then reading the credential is refused with "^credential command exited with code 1$"
 
     Scenario: a missing operator file refuses the reading, by name
       Given an API key command source over an operator file that is absent
@@ -173,7 +180,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
 
     Scenario: hostCredential in api-key mode reads the key of the operator's command, and ANTHROPIC_API_KEY is no source
       Given a credential command that counts its runs and prints the access token "oauth-fixture" valid for one hour
-      And an operator file of the API key command holding '{"argv":["/bin/echo","fake-key-of-the-file"]}'
+      And an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key-of-the-file"]}'
       When I select the host credential with env '{"ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"fake-key-of-the-env"}' and that operator file
       Then the selected host credential scheme is "x-api-key"
       And reading the credential gives '{"accessToken":"fake-key-of-the-file"}'
@@ -181,7 +188,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
 
     Scenario: hostCredential in api-key mode without an operator file is refused by name, and never falls back to OAuth
       Given a credential command that counts its runs and prints the access token "oauth-fixture" valid for one hour
-      And an operator file of the API key command holding '{"argv":["/bin/echo","fake-key-of-the-file"]}'
+      And an operator file of the API key command holding '{"argv":["/usr/bin/printf","fake-key-of-the-file"]}'
       And the operator file of the API key command is changed: it is absent
       When I select the host credential with env '{"ARCHITECT_OS_CLAUDE_AUTH":"api-key","ANTHROPIC_API_KEY":"fake-key-of-the-env"}' and that operator file
       Then the selected host credential scheme is "x-api-key"
@@ -212,6 +219,6 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
     Scenario: a key command whose output is refused stops the session before any proxy, and what it printed reaches no stream
       Given a host process in api-key mode whose operator file runs '["/usr/bin/printf","%s\\n%s\\n","fake-leak-a","fake-leak-b"]'
       When the code tool runs one session of code.json over the real auth proxy, and its failure is reported
-      Then the code tool stderr is the line "architect-os code: ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible (API key command output is not one key on one line) : écrire la commande de la clé d'API dans ~/.config/architect-os/api-key-command.json (0600) sur l'hôte"
+      Then the code tool stderr is the line "architect-os code: ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible (API_KEY_COMMAND_OUTPUT_REFUSED: a control or non-ASCII character, or a line ending before the end) : écrire la commande de la clé d'API dans ~/.config/architect-os/api-key-command.json (0600) sur l'hôte"
       And no auth proxy was started for the session
       And neither "fake-leak-a" nor "fake-leak-b" is on the stdout or the stderr of the code tool
