@@ -109,11 +109,12 @@ legend = 17
 </g>
 <!-- row 4 -->
 <!-- step review-bar -->
-<g id="step-review-bar" role="group" aria-label="5. No REVIEW.md read at the base holds the bar of the review yet.">
+<g id="step-review-bar" role="group" aria-label="5. Its bar is the REVIEW.md of main, copied to review-input/ by the trusted step; the one of the head is a file under review.">
 <text x="24" y="548" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">5</text>
-<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">No REVIEW.md read at the base holds the bar of the review yet.</text>
-<desc>.github/claude-review</desc>
-<text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">claude-review</text>
+<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">Its bar is the REVIEW.md of main, copied to review-input/ by the</text>
+<text x="64" y="568" data-type-role="brick-text" font-size="17" fill="#1f2328">trusted step; the one of the head is a file under review.</text>
+<desc>REVIEW.md scripts/ci_review_input.py</desc>
+<text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">REVIEW.md · ci_review_input.py</text>
 <rect x="1012" y="546" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
 <!-- row 5 -->
@@ -207,10 +208,10 @@ legend = 17
 </g>
 <!-- marks 4 0 -->
 <!-- marker review-bar review-md -->
-<g id="marker-review-bar-review-md" role="group" aria-label="REVIEW.md, read at the base · gap C-9" data-status="gap">
-<title>REVIEW.md, read at the base · gap C-9</title>
-<rect x="596" y="530" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="549" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-9</text>
+<g id="marker-review-bar-review-md" role="group" aria-label="REVIEW.md, read at the destination · ready" data-status="ready">
+<title>REVIEW.md, read at the destination · ready</title>
+<rect x="596" y="530" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="549" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 4 1 -->
 <!-- marks 5 0 -->

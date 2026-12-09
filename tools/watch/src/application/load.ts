@@ -33,7 +33,7 @@ export function loadRegister(repository: Files, parse: ParseRegister): Loaded {
         }
       }
     }
-    if (source.kind === 'page') {
+    if (source.kind === 'page' || source.kind === 'publication') {
       for (const path of source.mechanisms) {
         if (!repository.exists(path)) return unusable(`${source.id} : ${path} est absent du dépôt`);
       }

@@ -561,16 +561,17 @@ legend = 17
 <!-- brick step-reviews -->
 <g id="brick-step-reviews" role="group" aria-label="Step reviews: read-only, by dimension · ready" data-status="ready">
 <title>Step reviews: read-only, by dimension · ready</title>
-<desc>Sessions under the reviewer profile, one rubric per dimension; the host replays each cited scenario, and a block stops the Step.</desc>
+<desc>Sessions under the reviewer profile, given the destination&apos;s REVIEW.md and one rubric per dimension; the host replays each cited scenario, and a block stops the Step.</desc>
 <rect x="36" y="2942" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="2954" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="2973" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <rect x="124" y="2954" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
 <text x="175.5" y="2973" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#8250df">▲ beyond</text>
 <text x="50" y="3004" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Step reviews: read-only, by dimension</text>
-<text x="50" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">Sessions under the reviewer profile, one rubric per</text>
-<text x="50" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">dimension; the host replays each cited scenario, and</text>
-<text x="50" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">a block stops the Step.</text>
+<text x="50" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">Sessions under the reviewer profile, given the</text>
+<text x="50" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">destination&apos;s REVIEW.md and one rubric per</text>
+<text x="50" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">dimension; the host replays each cited scenario, and</text>
+<text x="50" y="3096" data-type-role="brick-text" font-size="17" fill="#57606a">a block stops the Step.</text>
 <text x="50" y="3124" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 <rect x="482" y="8666" width="432" height="196" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.5"/>
 <rect x="496" y="8678" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
@@ -915,15 +916,16 @@ legend = 17
 </g>
 <!-- place review-merge 4 -->
 <!-- brick review-md -->
-<g id="brick-review-md" role="group" aria-label="REVIEW.md, read at the base · gap C-9" data-status="gap">
-<title>REVIEW.md, read at the base · gap C-9</title>
-<desc>Three passes, the bar and the cap; a pull request that edits it is reviewed under the old one.</desc>
-<rect x="482" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="496" y="4862" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="537.5" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-9</text>
-<text x="496" y="4912" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">REVIEW.md, read at the base</text>
-<text x="496" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">Three passes, the bar and the cap; a pull request that</text>
-<text x="496" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">edits it is reviewed under the old one.</text>
+<g id="brick-review-md" role="group" aria-label="REVIEW.md, read at the destination · ready" data-status="ready">
+<title>REVIEW.md, read at the destination · ready</title>
+<desc>Three passes, what blocks and the cap on nits; the CI review gets the copy of main, a Step the one of its destination commit, never the tree under review.</desc>
+<rect x="482" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="496" y="4862" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="529" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
+<text x="496" y="4912" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">REVIEW.md, read at the destination</text>
+<text x="496" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">Three passes, what blocks and the cap on nits; the</text>
+<text x="496" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">CI review gets the copy of main, a Step the one of its</text>
+<text x="496" y="4982" data-type-role="brick-text" font-size="17" fill="#57606a">destination commit, never the tree under review.</text>
 <text x="496" y="5032" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 5 -->
@@ -1077,15 +1079,16 @@ legend = 17
 </g>
 <!-- place reflect 7 -->
 <!-- brick playbook-watched -->
-<g id="brick-playbook-watched" role="group" aria-label="The playbook in the watch register · gap C-10" data-status="gap">
-<title>The playbook in the watch register · gap C-10</title>
-<desc>The PDF and its fingerprint, the federation pages and the restore list of the pinned review action.</desc>
-<rect x="482" y="5804" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="496" y="5816" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="542" y="5835" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-10</text>
+<g id="brick-playbook-watched" role="group" aria-label="The playbook in the watch register · ready" data-status="ready">
+<title>The playbook in the watch register · ready</title>
+<desc>The playbook&apos;s PDF address and the restore list of the pinned review action are sources; a new edition turns the watch red.</desc>
+<rect x="482" y="5804" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="496" y="5816" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="529" y="5835" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="496" y="5866" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The playbook in the watch register</text>
-<text x="496" y="5892" data-type-role="brick-text" font-size="17" fill="#57606a">The PDF and its fingerprint, the federation pages and</text>
-<text x="496" y="5914" data-type-role="brick-text" font-size="17" fill="#57606a">the restore list of the pinned review action.</text>
+<text x="496" y="5892" data-type-role="brick-text" font-size="17" fill="#57606a">The playbook&apos;s PDF address and the restore list of</text>
+<text x="496" y="5914" data-type-role="brick-text" font-size="17" fill="#57606a">the pinned review action are sources; a new edition</text>
+<text x="496" y="5936" data-type-role="brick-text" font-size="17" fill="#57606a">turns the watch red.</text>
 <text x="496" y="5986" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 8 -->

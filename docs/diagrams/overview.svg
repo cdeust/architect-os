@@ -435,12 +435,6 @@ legend = 17
 </g>
 <!-- place review-merge 3 -->
 <!-- place review-merge 4 -->
-<!-- chip review-md -->
-<g id="chip-review-md" role="group" aria-label="REVIEW.md, read at the base · gap C-9">
-<title>REVIEW.md, read at the base · gap C-9</title>
-<rect x="1242" y="432" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="1270" y="450" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">C-9</text>
-</g>
 <!-- place review-merge 5 -->
 <!-- chip bot-guard -->
 <g id="chip-bot-guard" role="group" aria-label="The @claude bot cannot weigh on it · gap C-6">
@@ -486,12 +480,6 @@ legend = 17
 <text x="964" y="604" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">C-3</text>
 </g>
 <!-- place reflect 7 -->
-<!-- chip playbook-watched -->
-<g id="chip-playbook-watched" role="group" aria-label="The playbook in the watch register · gap C-10">
-<title>The playbook in the watch register · gap C-10</title>
-<rect x="1000" y="586" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="1028" y="604" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">C-10</text>
-</g>
 <!-- place reflect 8 -->
 <!-- chip watch-reading -->
 <g id="chip-watch-reading" role="group" aria-label="The reading of the watch, the inventory · next">
