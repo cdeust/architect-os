@@ -11,7 +11,8 @@ Feature: the Claude reviews run from the files of the default branch
     No workflow names a stored credential: every secret named is an identifier of a federation rule, which gives no
     access (journal §211). A workflow that exchanges under the rule of the reviews is started by workflow_run alone;
     one that exchanges under the rule of the @claude bot, by issue_comment and issues alone: the events GitHub serves
-    from the default branch. broker-live.yml names the four identifiers of its own rule and nothing else: its own
+    from the default branch, and its action follows a step that refuses a pull request whose base is not the default
+    branch, since the action takes the configuration of a trusted author's pull request from that base. broker-live.yml names the four identifiers of its own rule and nothing else: its own
     scenario holds it to main (features/descriptive/workflows.feature).
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
       | broker-live.yml            | push schedule workflow_dispatch |
@@ -77,6 +78,11 @@ Feature: the Claude reviews run from the files of the default branch
       | gate.yml                   | whose called workflow inherits every secret             |
       | claude.yml                 | that gives the action a credential of the model from a variable |
       | claude.yml                 | that sets a credential of the model in its environment  |
+      | claude.yml                 | without the guard of the base of the pull request       |
+      | claude.yml                 | whose guard of the base runs for no pull request        |
+      | claude.yml                 | whose guard of the base may fail                        |
+      | claude.yml                 | whose guard of the base does not compare it             |
+      | claude.yml                 | whose guard of the base is followed by a step no rule reads |
       | watch.yml                  | that exchanges under the rule of the reviews            |
       | watch.yml                  | that exchanges under the rule of the bot                |
       | claude-review.yml          | that exchanges under the rule of the bot                |

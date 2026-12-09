@@ -80,6 +80,40 @@ function strings(value: unknown): string[] {
   return [];
 }
 
+/**
+ * The step before the proof of bubblewrap and the action of the bot, to the letter: for an author it trusts the action restores .claude
+ * and .mcp.json from the base branch of the pull request, so a pull request whose base is not the default branch is
+ * refused before it, with the token of the job (docs/design/journal/211.md).
+ */
+const BASE_GUARD = {
+  name: 'Refuse a pull request whose base is not the default branch',
+  id: 'base',
+  if: 'github.event.issue.pull_request',
+  env: {
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    PR: '${{ github.event.issue.number }}',
+    DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
+  },
+  run: [
+    'set -euo pipefail',
+    'base=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .base.ref)',
+    'test -n "$DEFAULT_BRANCH"',
+    'test "$base" = "$DEFAULT_BRANCH"',
+    '',
+  ].join('\n'),
+};
+function assertBaseGuard(file: string, id: string, steps: Step[]): void {
+  steps.forEach((step, index) => {
+    if (step.uses === undefined || !ACTION.test(step.uses)) return;
+    assert.deepEqual(
+      steps[index - 2],
+      BASE_GUARD,
+      `${file}: the action of job ${id} does not follow the guard of the base of the pull request`,
+    );
+  });
+}
+
 /** Every key of every mapping of a parsed document. */
 function keys(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(keys);
@@ -154,6 +188,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     }
     if (secrets.some((name) => BOT_RULE.test(name))) {
       assert.deepEqual(events, BOT_EVENTS, `${file} exchanges under the rule of the bot`);
+      for (const [id, job] of Object.entries(doc.jobs)) assertBaseGuard(file, id, job.steps ?? []);
     }
     const privileged = secrets.length > 0 || asksIdentity(doc);
     if (privileged || fromDefault) {
@@ -226,6 +261,8 @@ const BOT_RULE_STEP = TOKEN_STEP.replace('CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_BOT_
 /** The step that reads the subscription token, with its expression written another way. */
 const tokenStep = (expression: string): string =>
   TOKEN_STEP.replace('${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}', expression);
+const GUARD_HEAD =
+  '      - name: Refuse a pull request whose base is not the default branch\n        id: base\n';
 const THE_JOB = '    runs-on: ubuntu-24.04\n';
 /** The first `steps:` of a workflow, with one step more at its head. */
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
@@ -295,6 +332,24 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
     ),
   'that sets a credential of the model in its environment': (yaml) =>
     at(yaml, THE_JOB, `${THE_JOB}    env:\n      CLAUDE_CODE_OAUTH_TOKEN: \${{ vars.TOKEN }}\n`),
+  'without the guard of the base of the pull request': (yaml) =>
+    at(yaml, GUARD_HEAD, '      - name: Another step\n        id: base\n'),
+  'whose guard of the base runs for no pull request': (yaml) =>
+    at(
+      yaml,
+      `${GUARD_HEAD}        if: github.event.issue.pull_request\n`,
+      `${GUARD_HEAD}        if: false\n`,
+    ),
+  'whose guard of the base may fail': (yaml) =>
+    at(yaml, GUARD_HEAD, `${GUARD_HEAD}        continue-on-error: true\n`),
+  'whose guard of the base does not compare it': (yaml) =>
+    at(yaml, '          test "$base" = "$DEFAULT_BRANCH"\n', ''),
+  'whose guard of the base is followed by a step no rule reads': (yaml) =>
+    at(
+      yaml,
+      '      - name: Prove bubblewrap before the scrub of subprocesses\n',
+      "      - run: 'true'\n      - name: Prove bubblewrap before the scrub of subprocesses\n",
+    ),
   'that exchanges under the rule of the reviews': (yaml) => withStep(yaml, RULE_STEP),
   'that exchanges under the rule of the bot': (yaml) => withStep(yaml, BOT_RULE_STEP),
 };
