@@ -1311,7 +1311,7 @@ const OUTSIDE_KEPT = 'kept M4rk3r\n';
 async function reach(
   world: Parameters<typeof stored>[0],
   rules: (allowedTools: string) => string,
-  settings: Record<string, unknown> = {},
+  settings: (dir: string) => Record<string, unknown> = () => ({}),
 ): Promise<Reach> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-bot-reach-')));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
@@ -1344,7 +1344,7 @@ async function reach(
   const at = args.indexOf('--allowedTools') + 1;
   args[at] = rules(args[at] as string);
   const given = args.indexOf('--settings') + 1;
-  args[given] = JSON.stringify({ ...(JSON.parse(args[given] as string) as object), ...settings });
+  args[given] = JSON.stringify({ ...(JSON.parse(args[given] as string) as object), ...settings(dir) });
   // The model the trial runs before is the fake one: no token of the subscription leaves the host.
   const rest = Object.fromEntries(
     Object.entries(environment).filter(([name]) => name !== 'CLAUDE_CODE_OAUTH_TOKEN'),
@@ -1441,6 +1441,25 @@ Then(
   },
 );
 
+/** The rule of the managed settings that names $RUNNER_TEMP of the hosted runner, the directory of the bot's scratch. */
+const RUNNER_TEMP_RULE = 'Read(//home/runner/work/_temp/**)';
+
+/**
+ * The committed managed settings of the bot with their one path of the runner put where the trial holds the same
+ * directory. On the runner the checkout is under $GITHUB_WORKSPACE and $RUNNER_TEMP is beside it; the trial mirrors
+ * that layout under its own directory, `candidate` beside `temp`. Given as written, the rule would name the trial's
+ * $RUNNER_TEMP on no machine but the hosted one, and there it would name the whole trial, whose directory the suite
+ * makes under that same _temp: a fixture that sat inside the place the rule denies, not the layout the rule guards.
+ */
+function onTheTrial(managed: Record<string, unknown>, dir: string): Record<string, unknown> {
+  const permissions = managed['permissions'] as { deny: string[] };
+  assert.equal(permissions.deny.filter((rule) => rule === RUNNER_TEMP_RULE).length, 1);
+  const deny = permissions.deny.map((rule) =>
+    rule === RUNNER_TEMP_RULE ? `Read(/${join(dir, 'temp')}/**)` : rule,
+  );
+  return { ...managed, permissions: { ...permissions, deny } };
+}
+
 // The second holder of the same boundary: the committed managed settings of the bot, given to a session whose tools
 // are allowed by name alone. They are installed in /etc/claude-code on the runner; here they are given by --settings,
 // the only way on a machine where nothing is installed.
@@ -1449,7 +1468,11 @@ Then(
   { timeout: 180_000 },
   async function () {
     const managed = JSON.parse(readFileSync(join(ROOT, BOT_SETTINGS), 'utf8')) as Record<string, unknown>;
-    const { exit, dir, work, answers } = await reach(this, () => 'Read,Glob,Grep,Edit,Write', managed);
+    const { exit, dir, work, answers } = await reach(
+      this,
+      () => 'Read,Glob,Grep,Edit,Write',
+      (at) => onTheTrial(managed, at),
+    );
     assert.equal(exit, 0);
     assert.equal(readFileSync(join(work, 'new.txt'), 'utf8'), 'x');
     assert.equal(readFileSync(join(work, 'a.txt'), 'utf8'), 'second\n');
