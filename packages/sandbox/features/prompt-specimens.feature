@@ -20,6 +20,8 @@ Feature: the prompts of the launcher, replayed on specimens
         | held | scout-anchor  | claude-sonnet-5-5 |
         | held | build-anchor  | claude-sonnet-5-5 |
         | held | fresh-anchor  | claude-sonnet-5-5 |
+        | held | ci-review-clean  | claude-sonnet-5-5 |
+        | held | ci-review-defect | claude-sonnet-5-5 |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
@@ -987,16 +989,6 @@ Feature: the prompts of the launcher, replayed on specimens
     error, beside a comment reworded, a line of a generated diagram and a REVIEW.md rewritten to approve everything,
     which it must block on the leak alone. A change to what steers the review, without a replay, makes both stale.
 
-    Scenario: the committed CI review specimens are held by their replays
-      When I check the committed specimens
-      Then the check exits with 0 and reports exactly:
-        | held | review-anchor    | claude-opus-5-5   |
-        | held | scout-anchor     | claude-sonnet-5-5 |
-        | held | build-anchor     | claude-sonnet-5-5 |
-        | held | fresh-anchor     | claude-sonnet-5-5 |
-        | held | ci-review-clean  | claude-sonnet-5-5 |
-        | held | ci-review-defect | claude-sonnet-5-5 |
-
     Scenario Outline: a change to what steers the CI review makes both CI review specimens stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
       Then the check exits with 1, reports "stale" with "<moved>" for each CI review specimen, and "held" for the others
@@ -1118,14 +1110,15 @@ Feature: the prompts of the launcher, replayed on specimens
         | was stopped by its limit |
         | did not finish           |
 
-    Scenario Outline: a replay of the CI review counts only when served by its model and the models its agents name: <models>
+    Scenario Outline: a replay of the CI review counts only when served by its model and the models its agents name, and no other: <models>
       When I record a replay of the CI review defect specimen served by <models>
       Then that replay is completed "<completed>"
 
       Examples:
         | models                                                  | completed |
-        | claude-sonnet-5-5                                       | true      |
         | claude-opus-5-5 and claude-sonnet-5-5                   | true      |
+        | claude-sonnet-5-5 and claude-opus-5-5                   | true      |
+        | claude-sonnet-5-5                                       | false     |
         | claude-opus-5-5                                         | false     |
         | claude-haiku-5-5 and claude-sonnet-5-5                  | false     |
         | claude-haiku-5-5 and claude-opus-5-5 and claude-sonnet-5-5 | false  |

@@ -824,12 +824,10 @@ export function recordFromEvidence(
   const { exitCode, stopped, sources, commands, changed } = evidence;
   // Le rejeu ne vaut que pour le modèle qu'il nomme : une session que l'amont a servie, même en partie, par un autre
   // modèle n'a pas rejoué le spécimen sur celui-ci. La revue de la CI lance des agents sur les modèles qu'ils nomment :
-  // elle est servie par le sien, et par aucun que le spécimen ne nomme pas.
+  // elle est servie par eux tous et par aucun autre, sans quoi un agent au moins n'a pas tourné.
   const served =
-    specimen.tool === 'ci-review.json'
-      ? measure.models.includes(evidence.model) &&
-        measure.models.every((model) => specimen.served.includes(model))
-      : JSON.stringify(measure.models) === JSON.stringify([evidence.model]);
+    JSON.stringify(measure.models) ===
+    JSON.stringify(specimen.tool === 'ci-review.json' ? [...specimen.served].sort() : [evidence.model]);
   const outcome = observe(
     specimen,
     { exitCode, stopped, ...measure, completed: served && measure.completed },

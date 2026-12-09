@@ -78,6 +78,17 @@ export function stream(
   return events.map((line) => JSON.stringify(line)).join('\n') + '\n';
 }
 
+/** The same stream, its result naming these models in its usage, the cost shared between them. */
+export function servedBy(text: string, models: readonly string[]): string {
+  const [assistant, result] = text
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const share = result.total_cost_usd / models.length;
+  result.modelUsage = Object.fromEntries(models.map((model) => [model, { costUSD: share }]));
+  return [assistant, result].map((line) => JSON.stringify(line)).join('\n') + '\n';
+}
+
 export const finding = (file: string, line: number) => ({
   level: 'correctness',
   file,
@@ -180,8 +191,11 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
     replayedAt,
     exitCode: 0,
     stopped: false,
-    // Served by the model the replay names, and by it alone.
-    stream: stream(structured, 0.5, 99_000, model),
+    // Served by the model the replay names, and by it alone; a CI review, by the models it names as served.
+    stream:
+      specimen.tool === 'ci-review.json'
+        ? servedBy(stream(structured, 0.5, 99_000, model), specimen.served)
+        : stream(structured, 0.5, 99_000, model),
     sources,
     checks: [],
     commands: build ? { C1: { exitCode: 0, stopped: false } } : {},

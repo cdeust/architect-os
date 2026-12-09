@@ -67,6 +67,7 @@ import {
   freshOutput,
   guardLine,
   lines,
+  servedBy as servedByModels,
   stream,
   verdict,
 } from './specimen-fixture.js';
@@ -2547,15 +2548,8 @@ When(
 );
 
 /** A stream whose result names these models in its usage, each for a part of the cost. */
-function servedStream(structured: unknown, models: readonly string[]): string {
-  const text = stream(structured, 0.5, 99_000, models[0] ?? 'claude-sonnet-5-5');
-  const [assistant, result] = text
-    .trimEnd()
-    .split('\n')
-    .map((line) => JSON.parse(line));
-  result.modelUsage = Object.fromEntries(models.map((model) => [model, { costUSD: 0.5 / models.length }]));
-  return [assistant, result].map((line) => JSON.stringify(line)).join('\n') + '\n';
-}
+const servedStream = (structured: unknown, models: readonly string[]): string =>
+  servedByModels(stream(structured, 0.5, 99_000, 'claude-sonnet-5-5'), models);
 
 When(
   /^I record a replay of the CI review defect specimen served by (.+)$/,
