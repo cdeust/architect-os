@@ -244,7 +244,7 @@ Feature: The Claude review
       | claude-security-review.yml | on a floating runner label                                                                             |
       | claude-review.yml          | on an image the proof of bubblewrap is not written for                                                 |
       | watch.yml                  | with an action inside a group of parallel steps of its first job                                       |
-      | gate.yml                   | with an action inside a group of parallel steps of its first job                                       |
+      | gate-run.yml               | with an action inside a group of parallel steps of its first job                                       |
       | watch.yml                  | with a scrubbed action added to its first job                                                          |
       | watch.yml                  | with a command that sets the scrub without the action                                                  |
       | pipeline-after-merge.yml   | with a command that sets the scrub without the action                                                  |

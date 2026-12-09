@@ -14,11 +14,20 @@ Feature: the Claude reviews run from the files of the default branch
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
     branch, since the action takes the configuration of a trusted author's pull request from that base. broker-live.yml names the four identifiers of its own rule and nothing else: its own
     scenario holds it to main (features/descriptive/workflows.feature).
+    The three files of the gate name no secret: they ask for the
+    identity token of the run to sign its receipt (journal §206), on a pull request too, where GitHub runs the copy of
+    the pull request. That token exchanges nothing: the certificate it obtains names the file that ran and the
+    reference it was called at, the resolver accepts gate-run.yml at refs/heads/main alone, and each rule at Anthropic
+    is pinned by its owner to its own workflow of the default branch. A pull request could already ask for it in a
+    file of its own.
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
       | broker-live.yml            | push schedule workflow_dispatch |
       | claude-review.yml          | workflow_run                    |
       | claude-security-review.yml | workflow_run                    |
       | claude.yml                 | issue_comment issues            |
+      | gate-push.yml              | push workflow_dispatch          |
+      | gate-run.yml               | workflow_call                   |
+      | gate.yml                   | pull_request                    |
 
   Scenario: one job per rule asks for an identity token, by its name
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each

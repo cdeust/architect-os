@@ -78,12 +78,12 @@ legend = 17
 </g>
 <!-- row 1 -->
 <!-- step gate -->
-<g id="step-gate" role="group" aria-label="2. The gate runs as the pull request&apos;s merge commit has it: suite in shards, plan, lanes, gate-linux and gate-macos.">
+<g id="step-gate" role="group" aria-label="2. The gate runs as the merge commit has it, in gate-run.yml: shards, plan, lanes, gate-linux, gate-macos, a receipt.">
 <text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
-<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The gate runs as the pull request&apos;s merge commit has it: suite in</text>
-<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">shards, plan, lanes, gate-linux and gate-macos.</text>
-<desc>.github/workflows/gate.yml</desc>
-<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">gate.yml</text>
+<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The gate runs as the merge commit has it, in gate-run.yml: shards,</text>
+<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">plan, lanes, gate-linux, gate-macos, a receipt.</text>
+<desc>.github/workflows/gate.yml .github/workflows/gate-run.yml</desc>
+<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">gate.yml · gate-run.yml</text>
 <rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M920 342 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
@@ -183,10 +183,10 @@ legend = 17
 <!-- marks 0 1 -->
 <!-- marks 1 0 -->
 <!-- marker gate gate-signed -->
-<g id="marker-gate-gate-signed" role="group" aria-label="The gate signs its result from main · gap C-12" data-status="gap">
-<title>The gate signs its result from main · gap C-12</title>
-<rect x="596" y="314" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="642" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-12</text>
+<g id="marker-gate-gate-signed" role="group" aria-label="The gate signs its result from main · next" data-status="next">
+<title>The gate signs its result from main · next</title>
+<rect x="596" y="314" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="623.5" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
 <!-- marks 1 1 -->
 <!-- marks 2 0 -->
