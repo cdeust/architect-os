@@ -30,6 +30,13 @@ Feature: The line of a verdict is written once, for the resolver that reads it a
       | that approves and blocks with one word     |
       | that is missing                            |
 
+  # One source, by behaviour and not by the equality of two patterns: a second valid file (Decision, accept, hold) is
+  # given to the resolver of the workflow and to the committed guard, with no other change. Each then reads the second
+  # line and no longer the committed one; with the committed file, in the same harness, each does the opposite.
+  Scenario: a second line of a verdict changes what the resolver reads and what the guard refuses
+    Then with a second line of a verdict the merge resolver merges on its approval, holds on its block and reads no verdict in the committed line
+    And with a second line of a verdict the comment guard refuses its approval and its block in an answer and in an inline comment, accepts each at the end of a tracking comment and lets the committed line through
+
   # The guard holds more than the resolver reads: each outcome of the file, followed by nothing and by each character
   # the resolver takes for a space, alone, after a line, before one, between CRLF lines and after the link of a run.
   # The resolver of the workflow reads every one of these bodies as a verdict; the guard lets none through.

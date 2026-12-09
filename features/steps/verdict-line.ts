@@ -90,7 +90,7 @@ Then(
     assert.deepEqual(read.resolver, [label, approve, block]);
     assert.equal(read.line, `^${label}: (${approve}|${block})\\s*$`);
     assert.equal(read.exact, `${label}: (${approve}|${block})`);
-    assert.equal(read.word, `${label.toLowerCase()}[\\W_]*:`);
+    assert.equal(read.word, `${label}[\\W_]*:`);
   },
 );
 
@@ -137,12 +137,17 @@ function changed(change: string): string | null {
   return copy;
 }
 
-/** The reason a guard gives for a body with nothing to refuse: '' when it lets it through. */
-function guardReason(guard: string, tool: string): string {
+/** The reason a guard gives for a body (one with nothing to refuse when none is given): '' when it lets it through. */
+function guardReason(
+  guard: string,
+  tool: string,
+  body = 'A plain comment.',
+  env: Record<string, string> = {},
+): string {
   const result = spawnSync('python3', ['-I', guard], {
-    input: JSON.stringify({ tool_name: tool, tool_input: { body: 'A plain comment.' } }),
+    input: JSON.stringify({ tool_name: tool, tool_input: { body } }),
     encoding: 'utf8',
-    env: ENV,
+    env: { ...ENV, ...env },
   });
   assert.equal(result.status, 0, result.stderr);
   if (result.stdout.trim() === '') return '';
@@ -183,6 +188,78 @@ Then(
     const committedCalls: string[] = [];
     assert.equal(meet(resolver(), 'Claude approves this head', committedCalls).code, 0);
     assert.ok(merged(committedCalls), 'the resolver did not merge with the committed line of a verdict');
+  },
+);
+
+/**
+ * One source, by behaviour: a second valid line of a verdict, with no word of the committed one, given to the
+ * resolver of the workflow and to the committed guard. Each reader then reads the second line and no longer the
+ * committed one; with the committed file, in the same harness, each does the opposite.
+ */
+const SECOND = `${JSON.stringify({ label: 'Decision', approve: 'accept', block: 'hold' }, null, 2)}\n`;
+const merged = (calls: string[]): boolean => calls.some((call) => call.startsWith('["PUT"'));
+
+/** What the resolver of the workflow does of a situation under a line of a verdict: merged, or the reason it holds. */
+function resolved(situation: string, verdictFile?: string): string {
+  const calls: string[] = [];
+  const ended = meet(resolver(), situation, calls, verdictFile);
+  assert.equal(ended.code, 0, ended.err);
+  if (merged(calls)) return 'merged';
+  const held = /merge held: [^\n]*/.exec(`${ended.out}\n${ended.err}`);
+  assert.ok(held !== null, `the resolver neither merged nor held: ${ended.out} ${ended.err}`);
+  return held[0];
+}
+
+Then(
+  'with a second line of a verdict the merge resolver merges on its approval, holds on its block and reads no verdict in the committed line',
+  function () {
+    const second = JSON.parse(SECOND) as Record<string, string>;
+    const first = JSON.parse(committed()) as Record<string, string>;
+    for (const key of ['label', 'approve', 'block']) assert.notEqual(second[key], first[key], key);
+    const none = 'merge held: Claude has not posted a verdict on this head';
+    const block = 'merge held: Claude review verdict is block';
+    const read = (verdictFile?: string) => [
+      resolved('Claude writes "Decision: accept" on this head', verdictFile),
+      resolved('Claude writes "Decision: hold" on this head', verdictFile),
+      resolved('Claude approves this head', verdictFile),
+      resolved('Claude blocks this head', verdictFile),
+    ];
+    assert.deepEqual(read(SECOND), ['merged', block, none, none]);
+    assert.deepEqual(read(), [none, none, 'merged', block]);
+  },
+);
+
+Then(
+  'with a second line of a verdict the comment guard refuses its approval and its block in an answer and in an inline comment, accepts each at the end of a tracking comment and lets the committed line through',
+  function () {
+    const [answer, inline, tracking] = GUARDED as [string, string, string];
+    const run = { GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '11' };
+    const link = '[View job run](https://github.com/o/r/actions/runs/11)';
+    const refusedAnswer =
+      'The answer holds the word verdict before a colon: the @claude bot never gives a verdict.';
+    const misplaced =
+      'A line Verdict: may only end the tracking comment, after the link of this run. Put the verdict there, once.';
+    /** What a guard beside this line of a verdict says of a line, by tool and place. */
+    const read = (guard: string, line: string) => [
+      guardReason(guard, answer, `Done.\n${line}`),
+      guardReason(guard, inline, `Fine.\n${line}`),
+      guardReason(guard, tracking, `${line}\nReview.`, run),
+      guardReason(guard, tracking, `Review.\n${link}\n${line}`, run),
+    ];
+    const asVerdict = [refusedAnswer, misplaced, misplaced, ''];
+    const asText = ['', '', '', ''];
+    scratch((dir) => {
+      const guard = guardWith(dir, SECOND);
+      assert.deepEqual(read(guard, 'Decision: accept'), asVerdict);
+      assert.deepEqual(read(guard, 'Decision: hold'), asVerdict);
+      assert.deepEqual(read(guard, 'Verdict: approve'), asText);
+      assert.deepEqual(read(guard, 'Verdict: block'), asText);
+      guardWith(dir, committed());
+      assert.deepEqual(read(guard, 'Decision: accept'), asText);
+      assert.deepEqual(read(guard, 'Decision: hold'), asText);
+      assert.deepEqual(read(guard, 'Verdict: approve'), asVerdict);
+      assert.deepEqual(read(guard, 'Verdict: block'), asVerdict);
+    });
   },
 );
 

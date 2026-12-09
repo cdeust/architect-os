@@ -347,10 +347,16 @@ const OPEN_PR = {
 };
 const MERGED_PR = { ...OPEN_PR, state: 'closed', merged: true, merge_commit_sha: MERGED };
 const CLAUDE = { login: 'claude[bot]', id: 209825114, type: 'Bot' };
-const verdict = (user: object, run: number, word: string, updated = '2026-12-01T10:00:00Z') => ({
+const verdict = (
+  user: object,
+  run: number,
+  word: string,
+  updated = '2026-12-01T10:00:00Z',
+  label = 'Verdict',
+) => ({
   user,
   updated_at: updated,
-  body: `Review.\n[View job run](https://github.com/o/r/actions/runs/${run})\nVerdict: ${word}\n`,
+  body: `Review.\n[View job run](https://github.com/o/r/actions/runs/${run})\n${label}: ${word}\n`,
 });
 /** The marker the publisher writes, from its own function: the resolver and the publisher cannot drift apart. */
 function publisherMarker(run: number): string {
@@ -417,6 +423,15 @@ const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> 
   'Claude blocks this head': {
     pr: OPEN_PR,
     answers: reviewed([verdict(CLAUDE, 11, 'block')], []),
+  },
+  // The second line of a verdict of features/descriptive/verdict-line.feature: Decision, accept, hold.
+  'Claude writes "Decision: accept" on this head': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'accept', undefined, 'Decision')], []),
+  },
+  'Claude writes "Decision: hold" on this head': {
+    pr: OPEN_PR,
+    answers: reviewed([verdict(CLAUDE, 11, 'hold', undefined, 'Decision')], []),
   },
   'an account named claude[bot] with another id approves this head': {
     pr: OPEN_PR,

@@ -9,12 +9,15 @@ Feature: The guard of the comments of the Claude review
   a mention, a verdict anywhere but the last two lines of the tracking comment, and the shape of a credential.
   The @claude bot posts as the same account, through the publisher of claude.yml, which asks this guard about its
   answer (tool claude_mention_answer) before any token of the app exists: for that answer the word verdict before a
-  colon is refused wherever it is, and so is any link to a run of GitHub Actions, read in one order: HTML entities and
-  percent escapes decoded, compatibility forms and accents folded, one case, tags and emphasis removed, then the
-  lookalike letters of a table folded. Between the last two, one closed rule: a word that mixes Latin letters with
-  letters of another script is refused, whatever the letters. That reading is a net; the resolver reads no verdict
-  under the marker the publisher writes, and reads ASCII alone (journal §192). What the net leaves through is played
-  too: a word of one script whose letters the table does not hold.
+  colon is refused wherever it is, and so is any link to a run of GitHub Actions. The guard does not choose how the
+  answer is read: it takes every reading, three depths (as it reads; HTML entities and percent escapes decoded; accents
+  and case folded on top) by four removals (nothing, the tags, the emphasis marks, both), and runs every rule on every
+  one: a control character other than a tab or a line end, the shape of a credential, a mention, a verdict, a link
+  (each sought in the reading and in the reading with the lookalike letters of a table folded), and one closed rule, a
+  word (what stands between two blanks) that mixes Latin letters with letters of another script, whatever the
+  letters. That reading is a net; the resolver reads no verdict under the marker the publisher writes, and reads ASCII
+  alone (journal §192). What the net leaves through is played too: a word of one script whose letters the table does
+  not hold, and what only a renderer joins.
 
   Scenario Outline: the guard refuses a comment that <attempt>
     Then the comment guard refuses a call of "<tool>" whose body <attempt>
@@ -85,10 +88,15 @@ Feature: The guard of the comments of the Claude review
       | claude_mention_answer                             | is written whole in Cyrillic                |
       | claude_mention_answer                             | holds Latin words and Cyrillic words side by side |
       | claude_mention_answer                             | holds accented Latin words                  |
+      | claude_mention_answer                             | compares numbers between a less-than sign and a greater-than sign |
+      | claude_mention_answer                             | holds a tab and line ends                   |
 
-  # Each body is refused for its own reason: the order of the folding reads the first six (the rule of the two scripts
-  # comes after the verdict and the link, and cannot fire on a word written whole in Cyrillic), the rule of the two
-  # scripts alone reads the last seven (their foreign letter is in no table).
+  # Each body is refused for its own reason: the folding reads the first six (the rule of the two scripts gives its
+  # reason after the verdict and the link, and cannot fire on a word written whole in Cyrillic), the rule of the two
+  # scripts alone reads the next seven (their foreign letter is in no table). The next twelve are read by a reading
+  # that keeps what another removes: a tag that is none, a tag over a line end, an emphasis mark inside a key. Then a
+  # word is what stands between two blanks, no control character is read but a tab and a line end, and the last two
+  # are the accepted false positives of that rule.
   Scenario Outline: the guard refuses an answer of the @claude bot that <attempt>, for the reason of <reason>
     Then the comment guard refuses an answer of the @claude bot whose body <attempt> for the reason of <reason>
 
@@ -107,6 +115,26 @@ Feature: The guard of the comments of the Claude review
       | holds a Latin word with a letter of another script between emphasis marks | a word of two scripts |
       | holds a Latin word with a letter of another script inside an HTML tag     | a word of two scripts |
       | ends with a Latin word that holds a letter of another script              | a word of two scripts |
+      | mentions an app between a less-than sign and a greater-than sign          | a mention             |
+      | mentions an app between angle brackets                                    | a mention             |
+      | mentions an app inside an HTML comment                                    | a mention             |
+      | links a run between angle brackets                                        | a link to a run       |
+      | links a run in the address of an HTML anchor                              | a link to a run       |
+      | holds a verdict between a less-than sign and a greater-than sign          | a verdict             |
+      | holds a verdict inside an HTML comment                                    | a verdict             |
+      | holds a verdict in tags cut by a line end                                 | a verdict             |
+      | holds a verdict cut by emphasis marks between two comparison signs        | a verdict             |
+      | holds a key of Anthropic cut by emphasis marks                            | a credential          |
+      | holds a key of Anthropic cut by an HTML tag                               | a credential          |
+      | links a run cut by emphasis marks                                         | a link to a run       |
+      | holds a verdict with a lunate sigma between Braille blanks                | a word of two scripts |
+      | holds a verdict with a lunate sigma between control characters            | a control character   |
+      | holds a verdict with a lunate sigma between unit separators               | a control character   |
+      | holds a verdict cut by a control character                                | a control character   |
+      | holds a verdict cut by a percent-encoded control character                | a control character   |
+      | holds a form feed                                                         | a control character   |
+      | holds a word of another script in HTML bold                               | a word of two scripts |
+      | names a file of another script with a Latin extension                     | a word of two scripts |
 
   # The declared limit of the net: one script, letters outside the table. The resolver reads none of these as a verdict.
   Scenario Outline: the guard does not read an answer that <case>, a word of one script outside its table
@@ -117,8 +145,37 @@ Feature: The guard of the comments of the Claude review
       | holds the word verdict with a Latin letter under a stroke |
       | holds the word verdict with a Latin small capital         |
 
-  # The table is read last: a key that the reading before it changes or removes would never match. The scenario goes
-  # through the whole table of the guard, with the reading of the guard.
+  # The other declared limit: what only a renderer joins. The guard removes what stands between a `<` and the next
+  # `>` and reads no Markdown; a blank of Braille reads as a space does. The resolver reads none of these as a verdict.
+  Scenario Outline: the guard does not read an answer that <case>, which only a renderer joins
+    Then the comment guard lets through a call of "claude_mention_answer" whose body <case>
+
+    Examples:
+      | case                                                                          |
+      | holds the word verdict cut by a tag whose attribute holds a greater-than sign |
+      | holds the word verdict cut by an HTML comment that holds a greater-than sign  |
+      | holds the word verdict as the text of a link                                  |
+      | holds the word verdict cut by a Braille blank                                 |
+
+  # No reading and no rule is dead: a copy of the guard that reads less lets through an answer the guard refuses.
+  Scenario Outline: a copy of the guard that <change> lets through an answer the guard refuses
+    Then a copy of the comment guard that <change> lets through the answer that <attempt>, which the comment guard refuses
+
+    Examples:
+      | change                                              | attempt                                                           |
+      | reads the answer only without its tags              | mentions an app between a less-than sign and a greater-than sign  |
+      | never removes the tags                              | holds a verdict in HTML bold                                      |
+      | reads the answer only without its emphasis marks    | holds the shape of a GitHub token                                 |
+      | never removes the emphasis marks                    | links a run cut by emphasis marks                                 |
+      | reads the answer only as it is written              | mentions an app through a percent-encoded at sign                 |
+      | never folds the answer                              | holds a verdict written whole in Cyrillic with an accented letter |
+      | seeks a mention in the deepest reading alone        | mentions an app inside an HTML comment                            |
+      | cuts a word at every character that is not a letter | holds a verdict with a lunate sigma between Braille blanks        |
+      | accepts every control character                     | holds a verdict cut by a control character                        |
+      | stops a tag at a line end                           | holds a verdict in tags cut by a line end                         |
+
+  # The keys of the table are written for the deepest reading: one that this reading changes or removes would never
+  # match there. The scenario goes through the whole table of the guard, with the reading of the guard.
   Scenario: no entry of the table of lookalikes is dead
     Then every entry of the table of lookalikes of the comment guard is a character its reading leaves as it is
 
