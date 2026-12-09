@@ -41,6 +41,10 @@ Feature: The @claude bot cannot weigh on a verdict and never runs the file of a 
       | with the secret handed to the publisher by an output of the model job |
       | with the secret given to the upload of the proposal by an index       |
       | with a model job that runs on another condition                       |
+      | with a record that starts a git of its own                            |
+      | with a git before the record                                          |
+      | without the closed git among the files of the model job               |
+      | without the reader of the closed git among the files of the publisher |
 
   # The rules compare every value of the workflow with one they write, and search for no text: a secret or the token of
   # the job has no place to be named, in any form of expression, that no assertion reads. Played on every value and

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Resolve a request to the @claude bot, then publish what the model proposed, without running any of it.
+"""Resolve a request to the @claude bot, record what the model changed, then publish it, without running any of it.
 
-Two modes, two jobs of .github/workflows/claude.yml (journal §192, after Spec's scripts/ci-mention/request.py):
+Three modes, two jobs of .github/workflows/claude.yml (journal §192, after Spec's scripts/ci-mention/request.py):
 
 - `resolve`, in the job `prepare`, with the job's read-only token: the branch and the commit the request targets
   (the head of a pull request of this repository, or a new branch for an issue), and the earlier comments of the
   owner, for the model step (.github/claude/prepare.py).
+- `record`, in the job `prepare`, after the session and with no token: the patch of what the session changed in its
+  checkout, against the commit of the request, written for the publisher. Its git is given a store and an index made
+  here after the session ended; of the git directory of the request (moved away before the session) only the objects
+  are read, as an alternate, so no configuration, hook, attributes file or link of that directory is followed.
 - `publish`, in the job `publish`, which runs no model and checks out no code of the request: it first asks the guard
   of the comments of claude[bot] (.github/claude-review/comment-guard.py, tool `claude_mention_answer`) about the
   reply; refused, the job fails with the fixed reason of the guard, before any token of the app exists, and nothing
@@ -15,12 +19,20 @@ Two modes, two jobs of .github/workflows/claude.yml (journal §192, after Spec's
 
 The marker `<!-- claude-mention-run <run id> -->` ends every comment this publisher posts. The merge resolver of
 pipeline-after-merge.yml never reads a verdict in a comment that holds it: the bot posts as claude[bot], the account
-whose verdict decides a merge. Only the standard library, and git.
+whose verdict decides a merge.
+
+Every git of this script is the closed git of the host: what precedes its subcommand and its environment come from
+packages/sandbox/git-closed.json, read by the one Python reader of that file, the guard of the checkout
+(tools/test-gate/with-tree-lock.py, `closed_git`), which the workflow checks out with the files of the bot. No git here
+reads a configuration of the machine nor runs a hook, a filter or a file monitor; what a call adds for itself (its
+store, the header of the token, the identity of the commit) is added by its caller and may not be named by the file.
+Only the standard library, and git.
 """
 
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
 import os
 import re
@@ -34,6 +46,10 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 GUARD = "claude_mention_answer"
+# The root of the checkout of the files of the bot (`control`), which holds this directory, the guard of the comments,
+# the descriptive file of the closed git and its Python reader.
+CONTROL = Path(__file__).resolve().parents[2]
+CLOSED_GIT_READER = CONTROL / "tools/test-gate/with-tree-lock.py"
 THREAD_COMMENTS = 50
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -81,6 +97,32 @@ def installation_token():
         request("https://api.github.com/installation/token", token, "DELETE")
 
 
+class ClosedGitRefused(Exception):
+    """The closed git could not be read, or names a variable a call of this script sets: no git is started."""
+
+
+CLOSED_GIT_REFUSED = "The closed git of the host (packages/sandbox/git-closed.json) could not be read: no git started."
+
+
+def closed_git(own: dict[str, str] | None = None) -> tuple[list[str], dict[str, str]]:
+    """The argv that precedes a subcommand and the whole environment of a git of this script: those of the file, as
+    its reader gives them (the options, the variables that close the configuration of the machine, a fixed PATH and
+    locale), and what the caller sets for itself. A variable of the caller that the file names too is refused, as the
+    reader refuses its own: one place decides each."""
+    own = own or {}
+    try:
+        spec = importlib.util.spec_from_file_location("with_tree_lock", CLOSED_GIT_READER)
+        reader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reader)
+        argv, environment = reader.closed_git()
+    # Whatever stops the reading (no reader, no file, a file its rules refuse) starts no git.
+    except Exception as unread:
+        raise ClosedGitRefused(CLOSED_GIT_REFUSED) from unread
+    if any(name in environment for name in own):
+        raise ClosedGitRefused(CLOSED_GIT_REFUSED)
+    return list(argv), {**environment, **own}
+
+
 @dataclass(frozen=True)
 class Target:
     branch: str
@@ -119,7 +161,10 @@ def target(event: dict, repository: str, sha: str, run: str, get) -> Target:
         raise ValueError("publication requires a branch other than the default one")
     if not SHA.fullmatch(sha):
         raise ValueError("invalid target revision")
-    subprocess.run(["git", "check-ref-format", "--branch", branch], check=True, stdout=subprocess.DEVNULL)
+    argv, environment = closed_git()
+    subprocess.run(
+        [*argv, "check-ref-format", "--branch", branch], env=environment, check=True, stdout=subprocess.DEVNULL
+    )
     return Target(branch, sha, base, bool(issue.get("pull_request")))
 
 
@@ -179,38 +224,85 @@ def guard_refusal(guard: Path, answer: str) -> str | None:
     return GUARD_UNEXPECTED
 
 
-def git_environment(token: str, scratch: str) -> dict[str, str]:
-    """git with no configuration of the machine, the token as a header read from the environment, a fixed identity."""
-    header = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-    return {
-        "PATH": "/usr/bin:/bin",
-        "HOME": scratch,
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_TERMINAL_PROMPT": "0",
-        "GIT_CONFIG_COUNT": "2",
-        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-        "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {header}",
-        "GIT_CONFIG_KEY_1": "core.hooksPath",
-        "GIT_CONFIG_VALUE_1": os.devnull,
-        "GIT_AUTHOR_NAME": "Claude",
-        "GIT_COMMITTER_NAME": "Claude",
-        "GIT_AUTHOR_EMAIL": "claude[bot]@users.noreply.github.com",
-        "GIT_COMMITTER_EMAIL": "claude[bot]@users.noreply.github.com",
-    }
+ATTRIBUTES = b".gitattributes"
+GITLINK = b"160000"
 
 
-def push(repository: str, token: str, candidate: Target, revision: str, patch: bytes, stamp: str, scratch: Path) -> None:
-    """One commit of the patch on the revision, pushed to the target branch, from a bare object store only."""
+def nested_repository(workspace: Path) -> bool:
+    """Whether the checkout holds a `.git` below its root, of any kind, links not followed: a repository git would
+    enter. The one at the root is not read: the git of the record is told its store and its work tree."""
+    return any(
+        ".git" in (*directories, *files)
+        for at, directories, files in os.walk(workspace, followlinks=False)
+        if Path(at) != workspace
+    )
+
+
+def record(revision: str, workspace: Path, objects: Path, scratch: Path) -> bytes:
+    """The patch of what the session changed in its checkout, against the revision of the request.
+
+    The store and the index are made here, in a directory that did not exist while the session ran; the objects of the
+    request are read as an alternate, and nothing else of its git directory is. The closed git reads the attributes of
+    the empty tree: the bytes of the checkout are recorded as they are. A revision that holds an attributes file is
+    therefore refused (the checkout may have converted its files, and every one of them would come out changed). So is
+    a nested repository, recorded in the revision or left in the checkout, before any call that would enter it: it
+    would be recorded as a link to a commit nobody has."""
+    if nested_repository(workspace):
+        raise ValueError("the checkout holds a nested repository")
     with tempfile.TemporaryDirectory(dir=scratch) as store:
-        env = {**git_environment(token, store), "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp}
+        argv, environment = closed_git({"GIT_ALTERNATE_OBJECT_DIRECTORIES": str(objects)})
+
+        def git(*args: str) -> bytes:
+            return subprocess.run(
+                [*argv, "--git-dir", store, "--work-tree", str(workspace), *args],
+                env=environment,
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            ).stdout
+
+        git("init", "--quiet")
+        # `<mode> <type> <object>`, a tab, the path, NUL.
+        for entry in filter(None, git("ls-tree", "-r", "-z", revision).split(b"\0")):
+            described, name = entry.split(b"\t", 1)
+            if described.startswith(GITLINK):
+                raise ValueError("the revision holds a nested repository")
+            if name.rsplit(b"/", 1)[-1] == ATTRIBUTES:
+                raise ValueError("the revision holds an attributes file: its edits cannot be recorded as they are")
+        git("read-tree", revision)
+        git("add", "--all")
+        return git(
+            "diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", revision
+        )
+
+
+def push(url: str, token: str, candidate: Target, revision: str, patch: bytes, stamp: str, scratch: Path) -> None:
+    """One commit of the patch on the revision, pushed to the target branch, from a bare object store only."""
+    header = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    with tempfile.TemporaryDirectory(dir=scratch) as store:
+        # What this call sets for itself, beside the closed git: a home that holds nothing (curl would read a .netrc
+        # of the runner's), no prompt, the token as a header read from the environment, a fixed identity and date.
+        argv, environment = closed_git(
+            {
+                "HOME": store,
+                "GIT_TERMINAL_PROMPT": "0",
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+                "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {header}",
+                "GIT_AUTHOR_NAME": "Claude",
+                "GIT_COMMITTER_NAME": "Claude",
+                "GIT_AUTHOR_EMAIL": "claude[bot]@users.noreply.github.com",
+                "GIT_COMMITTER_EMAIL": "claude[bot]@users.noreply.github.com",
+                "GIT_AUTHOR_DATE": stamp,
+                "GIT_COMMITTER_DATE": stamp,
+            }
+        )
 
         def git(*args: str, data: bytes | None = None) -> str:
             return subprocess.run(
-                ["git", "--git-dir", store, *args], env=env, check=True, capture_output=True, input=data
+                [*argv, "--git-dir", store, *args], env=environment, check=True, capture_output=True, input=data
             ).stdout.decode().strip()
 
-        url = f"https://github.com/{repository}.git"
         git("init", "--bare", "--quiet")
         git("fetch", "--no-tags", "--depth=1", "--recurse-submodules=no", url, revision)
         git("read-tree", revision)
@@ -255,7 +347,7 @@ def publish(event: dict, repository: str, token: str, candidate: Target, api, sc
     answer = reply(scratch)
     if patch:
         stamp = (event.get("comment") or event["issue"])["created_at"]
-        push(repository, token, candidate, revision, patch, stamp, scratch)
+        push(f"https://github.com/{repository}.git", token, candidate, revision, patch, stamp, scratch)
         if not candidate.pull_request:
             query = urlencode(
                 {"state": "all", "head": f"{repository.split('/')[0]}:{candidate.branch}", "base": candidate.base}
@@ -284,9 +376,17 @@ def publish(event: dict, repository: str, token: str, candidate: Target, api, sc
 
 
 def main(mode: str) -> int:
+    scratch = Path(os.environ["RUNNER_TEMP"])
+    if mode == "record":
+        revision = os.environ["BASE_SHA"]
+        if not SHA.fullmatch(revision):
+            raise ValueError("invalid target revision")
+        workspace = Path(os.environ["GITHUB_WORKSPACE"]) / "candidate"
+        patch = record(revision, workspace, scratch / "request-index/objects", scratch)
+        (scratch / "proposal/change.patch").write_bytes(patch)
+        return 0
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     repository = os.environ["GITHUB_REPOSITORY"]
-    scratch = Path(os.environ["RUNNER_TEMP"])
 
     def run(token: str) -> int:
         def api(path: str, method: str = "GET", body: object = None):
@@ -316,4 +416,8 @@ def main(mode: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    try:
+        sys.exit(main(sys.argv[1]))
+    except ClosedGitRefused as refused:
+        print(f"::error title=Git of the @claude bot refused::{refused}", flush=True)
+        sys.exit(2)

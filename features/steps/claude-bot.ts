@@ -62,7 +62,8 @@ const CONTROL: Listed = {
       path: 'control',
       'fetch-depth': 1,
       'persist-credentials': false,
-      'sparse-checkout': '.github/claude\n.github/claude-review\n',
+      'sparse-checkout':
+        '.github/claude\n.github/claude-review\npackages/sandbox/git-closed.json\ntools/test-gate/with-tree-lock.py\n',
       'sparse-checkout-cone-mode': false,
     },
   },
@@ -131,16 +132,11 @@ const MODEL_STEPS: Listed[] = [
     },
   },
   {
-    what: 'record the proposed edits with no secret',
+    what: 'record the proposed edits with no secret, by the closed git of request.py and no git of its own',
     step: {
       name: 'Record the proposed edits',
-      'working-directory': 'candidate',
       env: { BASE_SHA: '${{ steps.target.outputs.revision }}' },
-      run: script(
-        'export GIT_DIR="$RUNNER_TEMP/request-index" GIT_WORK_TREE="$PWD"',
-        'git -c core.hooksPath=/dev/null add -A',
-        'git diff --cached --binary --no-ext-diff --no-textconv "$BASE_SHA" > "$RUNNER_TEMP/proposal/change.patch"',
-      ),
+      run: 'python3 -I control/.github/claude/request.py record',
     },
   },
   {
@@ -397,6 +393,28 @@ const BREAKS: Record<string, (text: string) => string> = {
     ),
   'with a model job that runs on another condition': (text) =>
     swap(text, "       && github.event.comment.user.type != 'Bot')\n", '       )\n'),
+  // The record as it was: a git started by the workflow, on the git directory of the request, with the environment
+  // of the runner.
+  'with a record that starts a git of its own': (text) =>
+    swap(
+      text,
+      '        run: python3 -I control/.github/claude/request.py record\n',
+      '        working-directory: candidate\n        run: |\n          set -euo pipefail\n          export GIT_DIR="$RUNNER_TEMP/request-index" GIT_WORK_TREE="$PWD"\n          git -c core.hooksPath=/dev/null add -A\n          git diff --cached --binary --no-ext-diff --no-textconv "$BASE_SHA" > "$RUNNER_TEMP/proposal/change.patch"\n',
+    ),
+  'with a git before the record': (text) =>
+    swap(
+      text,
+      '        run: python3 -I control/.github/claude/request.py record\n',
+      '        run: git -C candidate status && python3 -I control/.github/claude/request.py record\n',
+    ),
+  'without the closed git among the files of the model job': (text) =>
+    swap(text, '            packages/sandbox/git-closed.json\n', ''),
+  'without the reader of the closed git among the files of the publisher': (text) => {
+    const line = '            tools/test-gate/with-tree-lock.py\n';
+    const last = text.lastIndexOf(line);
+    assert.notEqual(last, text.indexOf(line), 'the workflow names the reader once');
+    return text.slice(0, last) + text.slice(last + line.length);
+  },
 };
 
 /** The message each broken copy is refused with: a copy refused for another reason proves nothing of its rule. */
@@ -435,6 +453,12 @@ const BROKEN_BECAUSE: Record<string, RegExp> = {
   'with the secret given to the upload of the proposal by an index':
     /job prepare, step 8: it does not keep the proposal for the publisher/,
   'with a model job that runs on another condition': /the model job runs on another condition/,
+  'with a record that starts a git of its own': /job prepare, step 7: it does not record the proposed edits/,
+  'with a git before the record': /job prepare, step 7: it does not record the proposed edits/,
+  'without the closed git among the files of the model job':
+    /job prepare, step 1: it does not take the files of the bot/,
+  'without the reader of the closed git among the files of the publisher':
+    /job publish, step 1: it does not take the files of the bot/,
 };
 
 Then('a workflow of the @claude bot {} is refused', function (kind: string) {

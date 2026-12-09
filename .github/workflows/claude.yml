@@ -37,7 +37,8 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       # The scripts, the pinned Claude Code and the managed settings of the bot, from the commit of the run, which for
-      # these two events is the head of the default branch. Only those two directories, no cone.
+      # these two events is the head of the default branch. Only those two directories and the closed git of the host
+      # (its descriptive file and the one Python reader of it, which request.py gives every git it starts), no cone.
       - name: Checkout the files of the bot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,6 +49,8 @@ jobs:
           sparse-checkout: |
             .github/claude
             .github/claude-review
+            packages/sandbox/git-closed.json
+            tools/test-gate/with-tree-lock.py
           sparse-checkout-cone-mode: false
       - name: Resolve the request
         id: target
@@ -85,15 +88,12 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: python3 -I control/.github/claude/prepare.py
+      # No git is started by this file: request.py gives the record the closed git of the host, a store and an index
+      # of its own, and of the git directory moved away above only the objects.
       - name: Record the proposed edits
-        working-directory: candidate
         env:
           BASE_SHA: ${{ steps.target.outputs.revision }}
-        run: |
-          set -euo pipefail
-          export GIT_DIR="$RUNNER_TEMP/request-index" GIT_WORK_TREE="$PWD"
-          git -c core.hooksPath=/dev/null add -A
-          git diff --cached --binary --no-ext-diff --no-textconv "$BASE_SHA" > "$RUNNER_TEMP/proposal/change.patch"
+        run: python3 -I control/.github/claude/request.py record
       - name: Keep the proposal for the publisher
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -122,6 +122,8 @@ jobs:
           sparse-checkout: |
             .github/claude
             .github/claude-review
+            packages/sandbox/git-closed.json
+            tools/test-gate/with-tree-lock.py
           sparse-checkout-cone-mode: false
       - name: Take the proposal
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
