@@ -37,7 +37,7 @@ From the repository root:
 ./aos -- npm run gate -- --job macos      # sandbox scenarios
 ```
 
-Stryker's first run (the whole `mutation` profile, before any mutant) has an explicit bound of 20 minutes (`dryRunTimeoutMinutes`), a fuse against a run that never ends: the default of 5 minutes was reached silently on 18 November 2026, when that run took up to 4 min 49 s and the suite kept growing.
+Stryker's first run (the whole `mutation` profile, before any mutant) has an explicit bound (`dryRunTimeoutMinutes`), a fuse against a run that never ends: the default of 5 minutes was reached silently on 18 November 2026, when that run took up to 4 min 49 s and the suite kept growing, and the constant of 20 minutes that replaced it was reached on 9 December 2026 by a hosted runner slower than the others, at 10,061 scenarios. The bound is now the ceiling of a whole-suite run, `replay.limitMs` of `tools/test-gate/gate.json` (32 minutes), which `stryker.config.mjs` reads: the first run is a run of the whole suite on the original code, as a witness of the replay is, and the alarm of `tools/test-gate/replay-limit.json` turns the gate red before the suite outgrows that ceiling (journal, §208).
 
 One set of scenarios is outside the gate, with its own profile in `cucumber.mjs`: `modules/broker/live/` spends on the real API with a real key, and is a command of the owner. It is not counted by the gate, and mutation does not apply to it: it adds no production line of its own.
 
