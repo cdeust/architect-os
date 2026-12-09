@@ -407,9 +407,13 @@ Then('it satisfies the native lane workflow rules', function () {
 /** A workflow that may ask GitHub for the identity token of a run. */
 const ASKS_IDENTITY = /\bid-token\b/;
 
-/** What exchanges an identity token at Anthropic, or names the owner's federation rule. */
-const EXCHANGES =
-  /ACTIONS_ID_TOKEN_REQUEST|ANTHROPIC_(FEDERATION_RULE|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID|\/v1\/oauth\/token/;
+/** An identifier of a federation rule of the owner, whatever its prefix: the broker's (ANTHROPIC_) or the reviews'. */
+const RULE_IDENTIFIER = /\b[A-Z][A-Z_]*(?:FEDERATION_RULE|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID\b/g;
+
+/** What exchanges an identity token at Anthropic, or names an identifier of a federation rule. */
+const EXCHANGES = new RegExp(
+  `ACTIONS_ID_TOKEN_REQUEST|${RULE_IDENTIFIER.source}|/v1/oauth/token|anthropic_federation_rule_id`,
+);
 
 /**
  * The four identifiers of the owner's rule. They give no access by themselves, but the log of a run is public and
@@ -746,12 +750,21 @@ Then('the workflows that ask for the identity token of a run are exactly:', func
   assert.deepEqual(asking.sort(), table.raw().flat().sort());
 });
 
-Then('no other workflow exchanges an identity token at Anthropic or names the federation rule', function () {
-  const others = workflowFiles()
-    .filter(({ file, text }) => file !== 'broker-live.yml' && EXCHANGES.test(text))
-    .map(({ file }) => file);
-  assert.deepEqual(others, []);
-});
+/**
+ * Every workflow file that exchanges an identity token at Anthropic, with the identifiers of a rule it names, read in
+ * the directory: a file outside the table, or one that names another identifier, fails the comparison.
+ */
+Then(
+  'the workflows that exchange an identity token at Anthropic name exactly these identifiers:',
+  function (table: DataTable) {
+    const exchanging = Object.fromEntries(
+      workflowFiles()
+        .filter(({ text }) => EXCHANGES.test(text))
+        .map(({ file, text }) => [file, [...new Set(text.match(RULE_IDENTIFIER) ?? [])].sort().join(' ')]),
+    );
+    assert.deepEqual(exchanging, Object.fromEntries(table.raw().map(([file, names]) => [file, names])));
+  },
+);
 
 Then('a line that exchanges an identity token or names the rule is seen: {}', function (line: string) {
   assert.equal(EXCHANGES.test(line), true);

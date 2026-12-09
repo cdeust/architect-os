@@ -1,25 +1,21 @@
 name: Claude Code
 
+# Two events only, both of which GitHub serves from the default branch whatever a pull request holds: a comment on
+# an issue or a pull request, and an issue opened or assigned. A review and a review comment are not among them:
+# for those GitHub runs the file of the pull request's merge commit, with the secret (docs/design/journal/201.md;
+# docs/infrastructure.md, "Which commit a run takes its files from").
 on:
   issue_comment:
     types: [created]
-  pull_request_review_comment:
-    types: [created]
   issues:
     types: [opened, assigned]
-  pull_request_review:
-    types: [submitted]
 
 jobs:
   claude:
     # Only the owner, members and collaborators can trigger Claude (docs/design/platform-v3-srt.md §9.1 C.4).
-    # For a comment or an issue GitHub runs this file from the default branch. For a review or a review comment it
-    # runs the file of the pull request's merge commit, this condition included: an open defect of main
-    # (docs/infrastructure.md, "Which commit a run takes its files from").
+    # For both events GitHub runs this file from the default branch, this condition included.
     if: |
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association)) ||
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
     runs-on: ubuntu-24.04
     # The job's own token is in the environment of Claude Code, as DEFAULT_WORKFLOW_TOKEN for the action's CI tools
@@ -56,6 +52,11 @@ jobs:
           sudo install -D -m 0644 -o root -g root claude-config/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json
           rm -rf claude-config
 
+      # The model of this session, from the descriptive file of the commit of the run.
+      - name: Read the model of the bot
+        id: model
+        run: echo "name=$(python3 -I .github/claude/model.py bot)" >> "$GITHUB_OUTPUT"
+
       # Claude Code refuses to start under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 on Linux without bubblewrap (run
       # 45771449067), and the action installs it only when allowed_non_write_users is set, in a step that may fail
       # (action.yml at 4411a9e9, "Install subprocess isolation dependencies"). This step installs what that one
@@ -90,4 +91,4 @@ jobs:
           claude_args: |
             --permission-mode acceptEdits
             --allowedTools "Read,Glob,Grep,Edit,Write"
-            --model "claude-sonnet-5-5"
+            --model "${{ steps.model.outputs.name }}"
