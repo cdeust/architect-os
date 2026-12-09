@@ -2,7 +2,7 @@ name: Claude Code
 
 # Two events only, both of which GitHub serves from the default branch whatever a pull request holds: a comment on
 # an issue or a pull request, and an issue opened or assigned. A review and a review comment are not among them:
-# for those GitHub runs the file of the pull request's merge commit, with the secret (docs/design/journal/198.md;
+# for those GitHub runs the file of the pull request's merge commit, with the secret (docs/design/journal/201.md;
 # docs/infrastructure.md, "Which commit a run takes its files from").
 on:
   issue_comment:

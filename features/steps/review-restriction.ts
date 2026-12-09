@@ -37,7 +37,7 @@ const SETTINGS: Record<string, string> = {
 /** The mode and the tools each workflow gives the action (its claude_args), and what the action adds for its tools. */
 const SESSION: Record<string, { mode: string; tools: string }> = {
   'the security review': { mode: 'default', tools: 'Read,Grep,Glob' },
-  // Since journal §198 the reviewer publishes nothing: the tools of the security review, and no comment tool.
+  // Since journal §201 the reviewer publishes nothing: the tools of the security review, and no comment tool.
   'the PR review': { mode: 'default', tools: 'Read,Grep,Glob' },
   'the @claude bot': { mode: 'acceptEdits', tools: 'Read,Glob,Grep,Edit,Write' },
 };

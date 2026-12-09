@@ -4,7 +4,7 @@
 Runs from the checkout of the default branch's commit, in the model job of claude-review.yml and of
 claude-security-review.yml, before the model, with the job's read token and no other secret. The reviewer has no
 shell and works in the default branch's checkout: the pull request reaches it only through the files this script
-writes under `review-input/` (docs/design/journal/198.md).
+writes under `review-input/` (docs/design/journal/201.md).
 
   pr.diff      the diff of the pull request as GitHub presents it (CLAUDE.md, Conventions), bounded
   files.txt    the paths it changes, one per line

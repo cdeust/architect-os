@@ -18,7 +18,7 @@ import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 /**
- * The Claude reviews run from the files of the default branch (docs/design/journal/198.md). The rules here are closed
+ * The Claude reviews run from the files of the default branch (docs/design/journal/201.md). The rules here are closed
  * lists: which events may start a workflow that holds a credential, which commit it may check out, which names a file
  * of the head may take on disk. They are a net for an honest edit of a workflow; the boundary is that GitHub serves a
  * `workflow_run` workflow from the default branch, and that Anthropic's rule accepts those two files there alone.

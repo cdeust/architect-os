@@ -1,5 +1,5 @@
 Feature: the budget of the Claude reviews finds the pull request by the API and counts the runs of the default branch's file
-  The reviews run on `workflow_run`, from the files of the default branch (journal §198). The request that starts
+  The reviews run on `workflow_run`, from the files of the default branch (journal §201). The request that starts
   them is a file of the pull request, so scripts/ci_review_budget.py believes one thing of it, the head commit GitHub
   gives in the event. It reads the pull request of that commit by the API (one open pull request of this repository
   into main, no fork, no draft, not Dependabot's), then counts the reviews it received: runs of the default branch's

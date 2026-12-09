@@ -2,7 +2,7 @@
 """Print the model of one Claude session of the CI, from models.json beside this file.
 
 The model of each session was written in the workflow that runs it; it is one descriptive file now, read from the
-commit of the default branch a run takes its files from (docs/design/journal/198.md):
+commit of the default branch a run takes its files from (docs/design/journal/201.md):
 
   model.py review | security-review | bot    prints the model on one line; exit 0, or 2 with the reason on stderr
 

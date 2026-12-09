@@ -1,6 +1,6 @@
 Feature: The Claude security review
   claude-security-review.yml (docs/infrastructure.md, "The Claude security review") reviews a trusted pull request
-  for security, once, from the files of the default branch (`workflow_run`, journal §198), and blocks nothing. Its
+  for security, once, from the files of the default branch (`workflow_run`, journal §201), and blocks nothing. Its
   guards hold whatever engine runs in its step `engine`: the trust rule of claude-review.yml and a budget counted by
   the default branch, the default branch's commit as Claude's working directory, the review files taken from the
   commit of the run alone, the credential looked for before anything uses it, Claude Code restricted to reading by

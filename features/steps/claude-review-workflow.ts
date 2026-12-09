@@ -71,7 +71,7 @@ const ReviewJob = z.strictObject({
   // `skip` is `false` only for a pull request the budget of the default branch found and admitted.
   if: z.literal("needs.budget.outputs.skip == 'false'"),
   'runs-on': z.string(),
-  // The model job reads: the job `publish`, without a model, is the one that writes (journal §198).
+  // The model job reads: the job `publish`, without a model, is the one that writes (journal §201).
   permissions: z.strictObject({
     contents: z.literal('read'),
     'pull-requests': z.literal('read'),
@@ -318,7 +318,7 @@ Then('a review workflow {} is rejected by the guards of the Claude review', func
 
 /**
  * .github/claude-review/managed-settings.json: what the security review's settings deny, and every hook off. The
- * reviewer has no tool that publishes since journal §198, so the hook that guarded its comments has nothing to guard:
+ * reviewer has no tool that publishes since journal §201, so the hook that guarded its comments has nothing to guard:
  * the guard (comment-guard.py) judges the whole comment in the job that publishes, where no model runs.
  */
 const DENIED = ['Bash', 'WebFetch', 'WebSearch', 'Write', 'Edit', 'NotebookEdit', 'Read(.git/**)'];

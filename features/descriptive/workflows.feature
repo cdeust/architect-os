@@ -316,7 +316,7 @@ Feature: GitHub workflows
 
   # The merge rule of main: the gate green and the Claude verdict of the exact head. The verdict is read from the review
   # run of the default branch's file (its path, the event workflow_run, the branch main, a title that names the head),
-  # in the step its publisher ended in success: no comment, whoever writes it, is a verdict (journal §198). No Codex
+  # in the step its publisher ended in success: no comment, whoever writes it, is a verdict (journal §201). No Codex
   # verdict is read: Codex binds no approval to a commit (docs/infrastructure.md, "The Codex verdict").
   Scenario Outline: the resolver of pipeline-after-merge.yml holds the merge when <situation>
     Given the committed workflow "pipeline-after-merge.yml"

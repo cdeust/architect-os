@@ -7,7 +7,7 @@ name: Pipeline after merge
 # head approves (Cortex ADR-1121); then the job test dispatches the gate on the merge commit. The verdict is read
 # from the review run itself, never from a comment: a run of the default branch's claude-review.yml (its path, the
 # event workflow_run, the branch main), bound to the head by its title, whose job `Claude review verdict` ended the
-# step of the verdict in success (docs/design/journal/198.md). No Codex verdict is read (docs/infrastructure.md).
+# step of the verdict in success (docs/design/journal/201.md). No Codex verdict is read (docs/infrastructure.md).
 # The review and the gate finish in either order: each completion wakes it (ADR-1127). GitHub runs a workflow_run
 # workflow from the default branch only. No branch filter: a review run carries the branch main, since it runs
 # from the default branch's files; the job condition says which runs wake the resolver.

@@ -1,6 +1,6 @@
 Feature: The Claude review
   claude-review.yml runs anthropics/claude-code-action from the files of the default branch (`workflow_run`, journal
-  §198), with the identity token of its run for the model and no stored credential, and keeps this repository's
+  §201), with the identity token of its run for the model and no stored credential, and keeps this repository's
   stricter rules (docs/infrastructure.md, "The Claude review"): managed settings that deny the shell, the web, writes,
   reads of .git and outside the checkout, installed by a trusted step from the commit of the run; a diff and the
   files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job

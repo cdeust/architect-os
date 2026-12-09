@@ -45,7 +45,7 @@ const EVENT_HEAD = '${{ github.event.workflow_run.head_sha }}';
 const ADMITTED = "needs.budget.outputs.skip == 'false'";
 /**
  * The first job, to the letter: from the default branch's commit, it finds the pull request of the head commit of the
- * event by the API and counts its reviews under this file's cap (scripts/ci_review_budget.py, journal §198).
+ * event by the API and counts its reviews under this file's cap (scripts/ci_review_budget.py, journal §201).
  */
 const BUDGET = {
   name: 'Claude security review budget',

@@ -1,7 +1,7 @@
 Feature: The managed settings of the Claude reviews hold before a real Claude Code
   An injected prompt can make the reviewer ask for anything. The managed settings that the review workflows install
   (docs/infrastructure.md) must refuse a shell, the token the action writes in .git/config, a file outside the
-  checkout, a write and the web. Since journal §198 the reviewer of the PR review publishes nothing, as the security
+  checkout, a write and the web. Since journal §201 the reviewer of the PR review publishes nothing, as the security
   reviewer: a comment tool, even served, is refused, and no comment reaches GitHub. The pull request reaches it as
   files under names the host makes: a CLAUDE.md or settings of the head is data it may read, never configuration it
   loads. A real Claude Code, the binary of the pinned Agent SDK, runs before a scripted model that asks for each, and

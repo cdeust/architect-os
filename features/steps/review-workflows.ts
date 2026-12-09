@@ -9,7 +9,7 @@ import { ROOT, Then, When, stored } from './helpers.js';
 /**
  * The two workflows copied from cdeust/Cortex, as far as this repository proves them: the resolver of
  * pipeline-after-merge.yml (a merge that waits is not a failure of the default branch, Cortex ADR-1128) and the
- * prompt of claude-review.yml. Since journal §198 the verdict is read from the review run of the default branch's file,
+ * prompt of claude-review.yml. Since journal §201 the verdict is read from the review run of the default branch's file,
  * never from a comment (Cortex ADR-1130 bound it to the run; the run itself now carries it).
  */
 interface Loaded {
@@ -274,7 +274,7 @@ const VERDICT_STEPS = [
 /**
  * The reviewer returns its verdict and posts nothing; the job that publishes ends with the two steps of the verdict,
  * each on the value the publisher wrote, and with nothing after them: the step GitHub marks in success is what the
- * resolver reads (docs/design/journal/198.md).
+ * resolver reads (docs/design/journal/201.md).
  */
 function assertVerdictIsOfTheRun(workflow: string): void {
   const verdict = workflow.indexOf(VERDICT);

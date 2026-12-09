@@ -3,7 +3,7 @@
 
 Runs from the checkout of the default branch's commit, in the first job of claude-review.yml and of
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
-branch (docs/design/journal/198.md): the request that started them is a file of the pull request, so nothing of it
+branch (docs/design/journal/201.md): the request that started them is a file of the pull request, so nothing of it
 is believed but the head commit GitHub gives in the event. From that commit this script reads, by the API, the one
 open pull request of this repository whose head it is (ci_review_runs.py, `pull_of`: no fork, no draft, not
 Dependabot's). Without one, no review runs.

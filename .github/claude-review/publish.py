@@ -3,7 +3,7 @@
 
 Runs in the job `Claude review verdict` of .github/workflows/claude-review.yml, after the review, with no model, no
 identity token and no secret but the job's token, from the files of the default branch's commit
-(docs/design/journal/198.md). The reviewer posts nothing itself: it returns JSON (`--json-schema`), which is
+(docs/design/journal/201.md). The reviewer posts nothing itself: it returns JSON (`--json-schema`), which is
 untrusted, since a prompt injected by the diff can shape it. This script
 
   - checks it against review.schema.json (beside this file), with the checker of the security review's publisher;

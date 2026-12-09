@@ -9,7 +9,7 @@ import { ROOT, Then, When, stored } from './helpers.js';
  * scripts/ci_review_budget.py run as the two reviews run it, with `gh` replaced by a table: each call is answered by
  * its endpoint (the first argument) with the body GitHub returns, through the script's own `--jq` filter run by jq, as
  * gh does; an endpoint the table does not hold fails the run. The run that counts is 99; the head it was asked for is
- * HEAD (journal §198: nothing but that commit is taken from the request).
+ * HEAD (journal §201: nothing but that commit is taken from the request).
  */
 const DRIVER = [
   'import json, os, subprocess, sys',

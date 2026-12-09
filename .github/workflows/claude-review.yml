@@ -1,6 +1,6 @@
 name: PR Review
 
-# The Claude review of a pull request, run from the files of the default branch (docs/design/journal/198.md).
+# The Claude review of a pull request, run from the files of the default branch (docs/design/journal/201.md).
 # GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
 # `github.sha`: this file, the managed settings, the scripts and the publisher all come from that one commit, on a
 # re-run too. The request that starts it (claude-review-request.yml) is a file of the pull request, so nothing of it

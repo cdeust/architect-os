@@ -1,5 +1,5 @@
 Feature: the Claude reviews run from the files of the default branch
-  Journal §198. On `pull_request` GitHub runs the workflow file of the pull request's merge commit, so everything a
+  Journal §201. On `pull_request` GitHub runs the workflow file of the pull request's merge commit, so everything a
   review held for sure was written by what it reviewed. The reviews now run on `workflow_run`, which GitHub serves
   from the default branch with the default branch's commit: the rule below is a closed list of what a workflow that
   holds a credential may be started by and may check out, not a list of what it may not. One reader says what a run

@@ -247,7 +247,7 @@ function assertRetryWorkflow(text: string): void {
   );
   assert.ok(!text.includes('secrets.'), 'the retry uses a secret');
   const steps = doc.jobs['retry']?.steps ?? [];
-  // A schedule runs from the default branch, whose last commit is the commit of the run (journal §198).
+  // A schedule runs from the default branch, whose last commit is the commit of the run (journal §201).
   assert.equal(
     steps[0]?.with?.['ref'],
     '${{ github.sha }}',

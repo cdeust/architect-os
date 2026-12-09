@@ -1,7 +1,7 @@
 name: Claude security review
 
 # Advisory security review of a pull request by Claude, run from the files of the default branch
-# (docs/infrastructure.md, "The Claude security review"; docs/design/journal/198.md). It blocks nothing: neither the resolver of pipeline-after-merge.yml nor the
+# (docs/infrastructure.md, "The Claude security review"; docs/design/journal/201.md). It blocks nothing: neither the resolver of pipeline-after-merge.yml nor the
 # ruleset of main names it. The reviewer publishes nothing: it returns JSON, and the job `publish`, without a
 # model or a secret, validates it, neutralises @mentions and `Verdict:` lines, and posts one comment as
 # github-actions[bot], whose comments the resolver never reads (features/descriptive/security-review.feature).
