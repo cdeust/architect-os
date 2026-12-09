@@ -158,17 +158,19 @@ Feature: GitHub workflows
 
   Scenario: the workflows that exchange an identity token at Anthropic, and the identifiers each names, are a closed table
     The broker has its rule; the two reviews share another, which accepts their two files on the default branch alone
-    (journal §185, §5). The organization is the same. No other workflow names an identifier of a rule, asks the
+    (journal §185, §5); the @claude bot has a third, which accepts claude.yml there for a comment or an issue
+    (journal §211). The organization is the same. No other workflow names an identifier of a rule, asks the
     runner for the token itself or calls the exchange.
     Then the workflows that exchange an identity token at Anthropic name exactly these identifiers:
       | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID                   |
       | claude-review.yml          | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
       | claude-security-review.yml | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
+      | claude.yml                 | ANTHROPIC_ORGANIZATION_ID CLAUDE_BOT_FEDERATION_RULE_ID CLAUDE_BOT_SERVICE_ACCOUNT_ID CLAUDE_BOT_WORKSPACE_ID |
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
-    The two reviews need the token for the model, under their rule. The @claude bot needs it for the action's own
-    GitHub access: it runs in the context of main, and what keeps its token from both rules is the workflow_ref
-    claim the owner pinned on each.
+    The two reviews need the token for the model, under their rule, and the @claude bot under its own (journal §211):
+    each action is given the token of its job, so none exchanges the identity token for a token of the Claude app.
+    What keeps the token of one file from the rule of another is the workflow_ref claim the owner pinned on each.
     The three of the gate name it for the receipt of a run: each entry gives it to the one job that calls gate-run.yml,
     and gate-run.yml gives it to its job sign alone, which runs no file of the judged tree. The certificate it obtains
     names gate-run.yml and the reference it was called at; it exchanges nothing at Anthropic.
