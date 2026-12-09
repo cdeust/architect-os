@@ -270,7 +270,7 @@ legend = 17
 <!-- brick one-issuer -->
 <g id="brick-one-issuer" role="group" aria-label="One issuer of admission receipts · ready" data-status="ready">
 <title>One issuer of admission receipts · ready</title>
-<desc>npm run admit alone seals a receipt and never replaces one; its specimen proof comes from committed replays.</desc>
+<desc>npm run admit alone seals a receipt and never replaces one; its specimen proof comes from committed replays, and admit proof keeps it in a private directory the host writes.</desc>
 <rect x="482" y="1242" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="496" y="1254" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="529" y="1273" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
@@ -279,7 +279,8 @@ legend = 17
 <text x="496" y="1304" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">One issuer of admission receipts</text>
 <text x="496" y="1330" data-type-role="brick-text" font-size="17" fill="#57606a">npm run admit alone seals a receipt and never</text>
 <text x="496" y="1352" data-type-role="brick-text" font-size="17" fill="#57606a">replaces one; its specimen proof comes from</text>
-<text x="496" y="1374" data-type-role="brick-text" font-size="17" fill="#57606a">committed replays.</text>
+<text x="496" y="1374" data-type-role="brick-text" font-size="17" fill="#57606a">committed replays, and admit proof keeps it in a</text>
+<text x="496" y="1396" data-type-role="brick-text" font-size="17" fill="#57606a">private directory the host writes.</text>
 <text x="496" y="1424" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Plan mode, p. 19-20</text>
 <rect x="482" y="8250" width="432" height="196" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.5"/>
 <rect x="496" y="8262" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>

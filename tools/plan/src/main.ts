@@ -18,7 +18,7 @@ import {
   type Prove,
 } from './infrastructure/admission.js';
 import { readApprovalLine, writeDecisionFile } from './infrastructure/decision.js';
-import { OutputRefusal } from './infrastructure/private-output.js';
+import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 
@@ -120,7 +120,31 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
+  'usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> [<new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof is written ./proof';
+
+const SPECIMENS_OUTPUT = 'ADMIT_SPECIMENS_OUTPUT';
+
+/** Un refus nommé du lieu où garder la preuve ; toute autre erreur de la vérification devient `_REFUSED`. */
+function namedOutputRefusal(error: unknown): Error {
+  return error instanceof OutputRefusal ? error : new Error(`${SPECIMENS_OUTPUT}_REFUSED`);
+}
+
+function checkSpecimensOutput(path: string): void {
+  try {
+    requirePrivateOutputs(SPECIMENS_OUTPUT, [path]);
+  } catch (error) {
+    throw namedOutputRefusal(error);
+  }
+}
+
+/** La ligne imprimée, gardée dans un fichier neuf (0600) ; la politique est rejouée à l'écriture, après la dérivation. */
+function keepSpecimensOutput(path: string, line: string): void {
+  try {
+    writePrivateOutput(SPECIMENS_OUTPUT, path, line);
+  } catch (error) {
+    throw namedOutputRefusal(error);
+  }
+}
 
 /** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
 function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
@@ -218,8 +242,15 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
   };
   const specimen = args.length === 2 && args[0] === 'specimen';
   const next = args.length === 6 && args[0] === 'next';
-  if (!(specimen || next || args.length === 8) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
+  // The proof form takes the seven inputs of the issuance without the specimens file, and may take a new file to keep
+  // the proof in, written here by the host where no session writes (`requirePrivateOutputs`).
+  const proofOut = args.length === 9 && args[0] === 'proof';
+  if (!(specimen || next || proofOut || args.length === 8) || args.some((arg) => arg === ''))
+    return fail(ADMIT_USAGE);
+  const output = proofOut ? args[8]! : undefined;
   try {
+    // A refusal of where the proof would be kept comes before the derivation, and nothing is printed.
+    if (output !== undefined) checkSpecimensOutput(output);
     const printed = specimen
       ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
       : next
@@ -227,7 +258,9 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
         : args[0] === 'proof'
           ? stepProof(args.slice(1), issuers.proof)
           : admitStep(args, issuers.step);
-    proc.stdout.write(`${JSON.stringify(printed)}\n`);
+    const line = `${JSON.stringify(printed)}\n`;
+    if (output !== undefined) keepSpecimensOutput(output, line);
+    proc.stdout.write(line);
     return 0;
   } catch (error) {
     // Only a named refusal keeps its name; anything else attests nothing.
