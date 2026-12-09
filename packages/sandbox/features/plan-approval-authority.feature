@@ -66,6 +66,11 @@ Feature: The issuer records the approval of a Plan in the host authority directo
     When the host records the approval of the Plan
     Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE", the replacing directory is left in place, and the refusal names it and each created name above it
 
+  Scenario: The identity of a place keeps an inode number above 2^53 whole
+    Given a host authority directory for the approval of a Plan
+    And the file system gives the authority an inode number above 2^53
+    Then the identity of the authority names that inode number whole
+
   Scenario Outline: An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: <change>
     Given a host authority directory for the approval of a Plan
     And the recording of the approval is changed by "<change>"

@@ -29,6 +29,7 @@ import {
   writePlanApproval,
   type AdmissionHost,
 } from '../../src/step-admission-issuer.js';
+import { identityOf } from '../../src/place-identity.js';
 import { secondSpelling } from '../second-spelling.js';
 import { Given, PKG, Then, When, caseVariant, foldsCase, stored, type SandboxWorld } from './helpers.js';
 
@@ -422,6 +423,8 @@ Then(
   function (code: string) {
     const item = recording(this);
     assert.equal(item.refusal, code);
+    // Refused before any name was created: the refusal names nothing left behind.
+    assert.deepEqual(item.left, []);
     // Not a directory, not a name: the tree of the scenario is as the change left it, byte for byte.
     assert.deepEqual(entries(item.root), item.before);
     assert.equal(existsSync('step-admission'), false);
@@ -481,6 +484,35 @@ Then(
     assert.deepEqual(entries(item.root), item.before);
   },
 );
+
+/** An inode number a JavaScript number cannot hold: 2^60 + 1 reads as 2^60 without `bigint`. */
+const LARGE_INODE = 2n ** 60n + 1n;
+
+Given('the file system gives the authority an inode number above 2^53', function () {
+  const item = recording(this);
+  mkdirSync(item.authority, { recursive: true, mode: 0o700 });
+  const original = fs.lstatSync;
+  const replaced = mock.method(fs, 'lstatSync', (path: fs.PathLike, options?: fs.StatOptions) => {
+    const found = original(path, options);
+    if (path !== item.authority || found === undefined) return found;
+    return Object.assign(found, { ino: options?.bigint ? LARGE_INODE : Number(LARGE_INODE) });
+  });
+  syncBuiltinESMExports();
+  item.restore.push(() => {
+    replaced.mock.restore();
+    syncBuiltinESMExports();
+  });
+});
+
+Then('the identity of the authority names that inode number whole', function () {
+  const item = recording(this);
+  const { dev } = fs.lstatSync(item.authority, { bigint: true });
+  try {
+    assert.equal(identityOf(item.authority), `${dev}:${LARGE_INODE}`);
+  } finally {
+    while (item.restore.length > 0) item.restore.pop()!();
+  }
+});
 
 Then('the refusal names nothing left behind', function () {
   assert.deepEqual(recording(this).left, []);

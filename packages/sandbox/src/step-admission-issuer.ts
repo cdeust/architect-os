@@ -40,7 +40,7 @@ import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
-import { apartByIdentity, identityIn, identityOf, realPlace, within } from './place-identity.js';
+import { apartByIdentity, identityOf, realPlace, within } from './place-identity.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
@@ -323,10 +323,10 @@ function authorityFloor(
     for (const name of judged.missing) {
       made = join(made, name);
       mkdirSync(made, { mode: 0o700 });
-      const seen = lstatSync(made, { bigint: true });
-      created.push([made, identityIn(seen)]);
-      // Rien n'est créé au travers d'un nom qui n'est plus un répertoire.
-      if (!seen.isDirectory()) throw new Error('ADMIT_AUTHORITY_UNSAFE');
+      created.push([made, identityOf(made)]);
+      // Rien n'est créé au travers d'un nom qui n'est plus un répertoire ; un échange après la lecture de l'identité,
+      // le jugement qui suit la création le voit.
+      if (!lstatSync(made).isDirectory()) throw new Error();
     }
     if (
       created.every(([path, identity]) => identityOf(path) === identity) &&
@@ -355,7 +355,7 @@ function removeCreated(created: readonly (readonly [string, string])[]): string[
   const left: string[] = [];
   for (const [path, identity] of [...created].reverse()) {
     try {
-      if (identityIn(lstatSync(path, { bigint: true })) === identity) {
+      if (identityOf(path) === identity) {
         rmdirSync(path);
         continue;
       }
