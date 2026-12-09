@@ -568,6 +568,17 @@ When('I build the process dependencies with stdout not a terminal', function () 
   this.state['deps'] = processDependencies(stored(this, 'process'), (fd) => fd !== 1);
 });
 
+When('I build the process dependencies over that operator file', function () {
+  const file = stored<string>(this, 'apiKeyFile');
+  this.state['deps'] = processDependencies(
+    stored(this, 'process'),
+    () => false,
+    'code.json',
+    PKG,
+    () => file,
+  );
+});
+
 const deps = (world: SandboxWorld) => stored<CodeToolDependencies>(world, 'deps');
 
 Then(

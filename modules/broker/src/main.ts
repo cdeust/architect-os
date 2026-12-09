@@ -4,6 +4,7 @@ import type { Relay } from '@architect-os/sandbox';
 import { BrokerService } from './application/broker-service.js';
 import { RequestCounts, SpendBound } from './domain/bounds.js';
 import { TokenTable } from './domain/tokens.js';
+import { accountHome } from './infrastructure/account-home.js';
 import { loadBrokerConfig, type BrokerConfig } from './infrastructure/config.js';
 import { readKeyFile } from './infrastructure/key-file.js';
 import { startBrokerRelay } from './infrastructure/relay.js';
@@ -79,7 +80,7 @@ export async function serve(
 ): Promise<number> {
   let broker: StartedBroker;
   try {
-    broker = await start(loadBrokerConfig(configFile(env)), stdioTransport(stdin, stdout));
+    broker = await start(loadBrokerConfig(configFile(env), accountHome()), stdioTransport(stdin, stdout));
   } catch (error) {
     stderr.write(`broker: ${(error as Error).message}\n`);
     return 1;

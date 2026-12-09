@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync }
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { planApprovalReceiptSchema } from '@architect-os/contracts';
-import { tmpdir, userInfo } from 'node:os';
+import { tmpdir } from 'node:os';
 import { apartByIdentity } from './place-identity.js';
+import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
 import { rubricDimension, rubricFile } from './review-rubric.js';
@@ -393,7 +394,7 @@ function digestEntryOrder(hashes: Readonly<Record<string, string>>) {
 }
 
 export function stepAdmissionAuthority(): string {
-  return join(realpathSync.native(userInfo().homedir), '.config', 'architect-os', 'step-admission');
+  return join(hostAuthority(), 'step-admission');
 }
 
 /** `place` à part de `worktree` par identité (`apartByIdentity`) ; un lieu que le système ne lit pas ne l'est pas. */

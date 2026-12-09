@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { z } from 'zod';
 
 /** `broker.json`: what the broker relays, where, and where its key is. */
@@ -24,7 +23,7 @@ export const BrokerConfigSchema = z.strictObject({
   }),
   /** The one listener, on 127.0.0.1; the worker profile allows this port only. */
   port: z.number().int().min(1024).max(65535),
-  /** `${home}` alone is resolved. */
+  /** `${home}` alone is resolved, to the home its loader is given: the account's in production (`accountHome`). */
   keyFile: z.string().min(1),
   /**
    * Where the credential of the file goes upstream: an API key in `x-api-key`, the default, or a bearer. A short-lived
@@ -34,11 +33,11 @@ export const BrokerConfigSchema = z.strictObject({
 });
 export type BrokerConfig = z.infer<typeof BrokerConfigSchema>;
 
-export const parseBrokerConfig = (raw: unknown): BrokerConfig => {
+export const parseBrokerConfig = (raw: unknown, home: string): BrokerConfig => {
   const config = BrokerConfigSchema.parse(raw);
-  return { ...config, keyFile: config.keyFile.replaceAll('${home}', homedir()) };
+  return { ...config, keyFile: config.keyFile.replaceAll('${home}', home) };
 };
 
-export const loadBrokerConfig = (file: string): BrokerConfig =>
+export const loadBrokerConfig = (file: string, home: string): BrokerConfig =>
   // Stryker disable next-line StringLiteral: équivalent: sans encodage, readFileSync rend un Buffer, que JSON.parse lit en UTF-8.
-  parseBrokerConfig(JSON.parse(readFileSync(file, 'utf8')));
+  parseBrokerConfig(JSON.parse(readFileSync(file, 'utf8')), home);

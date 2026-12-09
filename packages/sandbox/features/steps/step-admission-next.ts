@@ -383,7 +383,7 @@ function refusedFirstPass(
   } satisfies NextIssuance;
 }
 
-const prepareRefusedStep = (version: 1 | 2) =>
+const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string) =>
   function (this: SandboxWorld, nextName: string) {
     const first = admitFirstPass(this, version, 'delivery', {
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
@@ -402,11 +402,34 @@ const prepareRefusedStep = (version: 1 | 2) =>
       'delivery',
       first.files,
       first.receipt.approved_sha256,
+      verdictReason?.(),
     );
     const nextFolder = join(first.root, 'intake', nextName);
     runStepNextFixture(first.env, published, retained, nextFolder);
     refusedFirstPass(this, first, published, retained, nextFolder);
   };
+
+/** The home of the account as the account database gives it, real path: what the host writes as `<home>`. */
+const homeOfAccount = (): string => realpathSync(os.userInfo().homedir);
+
+Given(
+  'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}, whose review cites a file under the home of the account and one under HOME',
+  prepareRefusedStep(
+    1,
+    () => `Reads ${homeOfAccount()}/cited.ts and ${process.env['HOME']!}/cited.ts without a check.`,
+  ),
+);
+
+Then(
+  'the brief of the next folder cites the first as {string}, and the second, under HOME, by another name',
+  function (cited: string) {
+    assert.notEqual(process.env['HOME'], homeOfAccount());
+    const brief = readFileSync(join(nextIssuance(this).nextFolder, 'brief.md'), 'utf8');
+    assert.ok(brief.includes(`Reads ${cited} and `), brief);
+    assert.ok(!brief.includes(`and ${cited} without a check.`), brief);
+    assert.ok(!brief.includes(homeOfAccount()), 'the brief holds the home of the account');
+  },
+);
 
 Given(
   'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}',
