@@ -1,4 +1,4 @@
-Preparing worktree (detached HEAD b67e6ed9)
+Preparing worktree (detached HEAD be296984)
 at the anchor (exit 0):
 writer: refused ADMIT_AUTHORITY_UNSAFE; created where it aimed: no
 reader: refused ADMIT_AUTHORITY_UNSAFE; created where it aimed: no
