@@ -183,10 +183,18 @@ export function parseIntent(form: IntentForm, source: string): Intent {
     values.set(field.label, line.slice(field.label.length + 1).trim());
   }
   const fields = [];
-  for (const { label, required } of form.fields) {
+  for (const { label, required, values: closed } of form.fields) {
     const value = values.get(label) ?? '';
-    if (value !== '') fields.push({ label, value });
-    else if (required) throw new IntentRefusal('INTENT_FIELD_MISSING', label);
+    if (value === '') {
+      if (required) throw new IntentRefusal('INTENT_FIELD_MISSING', label);
+      continue;
+    }
+    if (closed !== undefined) {
+      const option = closed.find((candidate) => candidate.value === value);
+      if (option === undefined) throw new IntentRefusal('INTENT_FIELD_VALUE_UNKNOWN', label);
+      if (!option.accepted) throw new IntentRefusal('INTENT_FIELD_VALUE_NOT_ACCEPTED', label);
+    }
+    fields.push({ label, value });
   }
 
   const texts = new Map<string, string>();
@@ -230,7 +238,10 @@ export function renderIntentTemplate(form: IntentForm): string {
     '',
     `# ${form.heading}: <!-- ${form.title_prompt} -->`,
     '',
-    ...form.fields.map(({ label, prompt }) => `${label}: <!-- ${prompt} -->`),
+    ...form.fields.map(({ label, prompt, values }) => {
+      const choice = values?.map(({ value, prompt: when }) => `${value}, ${when}`).join('; ');
+      return `${label}: <!-- ${prompt}${choice === undefined ? '' : ` One of: ${choice}.`} -->`;
+    }),
   ];
   for (const { title, prompt, spec } of form.sections) {
     const source = spec === undefined ? '' : ` Spec: ${spec}.`;

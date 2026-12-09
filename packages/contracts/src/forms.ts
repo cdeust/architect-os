@@ -20,7 +20,30 @@ const intentFormSchema = () =>
       heading: title(),
       title_prompt: prompt(),
       /** The lines `<label>: <value>` under the heading, in this order (the playbook's author and status). */
-      fields: z.array(z.strictObject({ label: title(), required: z.boolean(), prompt: prompt() })),
+      fields: z.array(
+        z.strictObject({
+          label: title(),
+          required: z.boolean(),
+          prompt: prompt(),
+          /**
+           * The closed list of a field's values, when it has one: any other value is refused. `accepted` says which
+           * the host plans; an intent whose field holds another one is refused by its label. `prompt` says when a
+           * value is given; the template writes each value with it after the field's prompt.
+           */
+          values: z
+            .array(
+              z.strictObject({
+                value: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/),
+                accepted: z.boolean(),
+                prompt: prompt(),
+              }),
+            )
+            .min(1)
+            .refine((values) => unique(values.map(({ value }) => value)))
+            .refine((values) => values.some(({ accepted }) => accepted))
+            .optional(),
+        }),
+      ),
       /** The `## <title>` parts, in this order. `spec` names the field of Spec's feature form the part answers. */
       sections: z.array(
         z.strictObject({

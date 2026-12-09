@@ -3,7 +3,7 @@
 # Intent: <!-- Required. A short name for the change. -->
 
 Author: <!-- Required. Who asks for the change, and their team. -->
-Status: <!-- Required. draft while the originator corrects it, then ready. -->
+Status: <!-- Required. Where the intent stands. One of: draft, while the originator corrects it; ready, once the originator agrees it is right. -->
 
 ## Problem
 

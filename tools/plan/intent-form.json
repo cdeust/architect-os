@@ -11,7 +11,19 @@
     {
       "label": "Status",
       "required": true,
-      "prompt": "Required. draft while the originator corrects it, then ready."
+      "prompt": "Required. Where the intent stands.",
+      "values": [
+        {
+          "value": "draft",
+          "accepted": false,
+          "prompt": "while the originator corrects it"
+        },
+        {
+          "value": "ready",
+          "accepted": true,
+          "prompt": "once the originator agrees it is right"
+        }
+      ]
     }
   ],
   "sections": [

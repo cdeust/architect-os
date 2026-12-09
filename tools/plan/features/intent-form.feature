@@ -8,6 +8,7 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
     And the intent form requires every part but "Alternatives considered, Open questions"
     And the intent form answers Spec's feature form "Problem, Proposed solution, Scope assessment, Alternatives considered"
     And the intent form asks for the fields "Author, Status"
+    And the intent form closes the field "Status" to "draft, ready", of which the host plans "ready"
 
   Scenario: the committed Plan form reproduces the parts of the displayed Plan
     When I load the committed Plan form
@@ -38,6 +39,13 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | prompt opens a comment |
       | prompt with a carriage return |
       | empty prompt           |
+      | value extra field      |
+      | duplicate value        |
+      | no accepted value      |
+      | empty values           |
+      | value in capitals      |
+      | value with a space     |
+      | value prompt opens a comment |
 
   Scenario: a form whose titles reach the edges of the title rule is accepted
     Given a copy of the intent form whose titles reach the edges of the title rule
@@ -71,6 +79,11 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
   Scenario: a complete intent is accepted and given to Spec in its canonical form
     When the host reads the intent "complete"
     Then the intent is accepted with the canonical text "complete"
+
+  Scenario: an optional field left empty is left out of the text Spec receives
+    Given a copy of the intent form whose field "Author" is optional
+    When the host reads, in that form, the complete intent without its line "Author"
+    Then the canonical text has no line "Author"
 
   Scenario: an intent without its optional parts is accepted
     When the host reads the intent "required parts only"
@@ -136,6 +149,9 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | without heading        | INTENT_TITLE_MISSING                         |
       | without Author         | INTENT_FIELD_MISSING: Author                 |
       | Status twice           | INTENT_FIELD_DUPLICATE: Status               |
+      | Status draft           | INTENT_FIELD_VALUE_NOT_ACCEPTED: Status      |
+      | Status outside its values | INTENT_FIELD_VALUE_UNKNOWN: Status        |
+      | Status in capitals     | INTENT_FIELD_VALUE_UNKNOWN: Status           |
       | stray header line      | INTENT_LINE_UNEXPECTED                       |
       | unknown part           | INTENT_SECTION_UNKNOWN                       |
       | Problem twice          | INTENT_SECTION_DUPLICATE: Problem            |

@@ -76,6 +76,45 @@ Then("the intent form answers Spec's feature form {string}", function (labels: s
   );
 });
 
+Then(
+  'the intent form closes the field {string} to {string}, of which the host plans {string}',
+  function (label: string, values: string, accepted: string) {
+    const field = state(this).intentForm!.fields.find((candidate) => candidate.label === label)!;
+    assert.deepEqual(
+      field.values!.map(({ value }) => value),
+      list(values),
+    );
+    assert.deepEqual(
+      field.values!.filter((value) => value.accepted).map(({ value }) => value),
+      list(accepted),
+    );
+  },
+);
+
+Given('a copy of the intent form whose field {string} is optional', function (label: string) {
+  const item = state(this);
+  const copy = JSON.parse(readFileSync(defaultIntentFormPath(), 'utf8'));
+  copy.fields.find((field: { label: string }) => field.label === label).required = false;
+  item.path = join(item.root, 'optional.json');
+  writeFileSync(item.path, JSON.stringify(copy));
+});
+
+When('the host reads, in that form, the complete intent without its line {string}', function (label: string) {
+  const item = state(this);
+  const form = loadIntentForm(item.path!);
+  const text = intentText('complete')
+    .split('\r\n')
+    .filter((line) => !line.startsWith(`${label}:`))
+    .join('\n');
+  item.canonical = canonicalIntent(form, parseIntent(form, text));
+});
+
+Then('the canonical text has no line {string}', function (label: string) {
+  const { canonical } = state(this);
+  assert.ok(canonical!.startsWith('# Intent: Claim status self-service\n\nStatus: ready\n\n## Problem'));
+  assert.equal(canonical!.includes(`${label}:`), false);
+});
+
 Then('the intent form asks for the fields {string}', function (labels: string) {
   const { fields } = state(this).intentForm!;
   assert.deepEqual(
@@ -129,6 +168,7 @@ function brokenCopy(item: FormEvidence, name: string, defect: string, edit: (cop
 Given('a broken copy of the intent form {string}', function (defect: string) {
   brokenCopy(state(this), 'intent-form.json', defect, (copy) => {
     const [first, second] = copy.sections;
+    const status = copy.fields.find(({ label }: { label: string }) => label === 'Status');
     switch (defect) {
       case 'no section':
         copy.sections = [];
@@ -165,6 +205,27 @@ Given('a broken copy of the intent form {string}', function (defect: string) {
         return true;
       case 'empty prompt':
         first.prompt = '';
+        return true;
+      case 'value extra field':
+        status.values[0].note = 'informational';
+        return true;
+      case 'duplicate value':
+        status.values[1].value = status.values[0].value;
+        return true;
+      case 'no accepted value':
+        for (const value of status.values) value.accepted = false;
+        return true;
+      case 'empty values':
+        status.values = [];
+        return true;
+      case 'value in capitals':
+        status.values[0].value = 'Draft';
+        return true;
+      case 'value with a space':
+        status.values[0].value = 'not ready';
+        return true;
+      case 'value prompt opens a comment':
+        status.values[0].prompt = 'while <!-- open';
         return true;
     }
     return false;
@@ -232,7 +293,7 @@ const HEADER = [
   '# Intent: Claim status self-service',
   '',
   'Author: J. Ortiz',
-  'Status: draft',
+  'Status: ready',
 ];
 const PARTS: Record<string, string> = {
   Problem: 'Customers phone to ask where their claim is.\n\nHandlers spend a third of calls on it.',
@@ -375,6 +436,17 @@ function intentText(variant: string): string {
     case 'without Author':
       header.splice(3, 1);
       break;
+    case 'Status draft':
+    case 'Status outside its values':
+    case 'Status in capitals': {
+      const status: Record<string, string> = {
+        'Status draft': 'Status: draft',
+        'Status outside its values': 'Status: banana',
+        'Status in capitals': 'Status: Ready',
+      };
+      header[4] = status[variant]!;
+      break;
+    }
     case 'Status twice':
       header.push('Status: ready');
       break;
@@ -418,7 +490,7 @@ Then('the intent is accepted with the canonical text {string}', function (varian
       '# Intent: Claim status self-service',
       '',
       'Author: J. Ortiz',
-      'Status: draft',
+      'Status: ready',
       ...titles.flatMap((title) => ['', `## ${title}`, '', PARTS[title]!]),
     ].join('\n'),
   );
@@ -441,7 +513,7 @@ function assertProblem(world: object, problem: string) {
       '# Intent: Claim status self-service',
       '',
       'Author: J. Ortiz',
-      'Status: draft',
+      'Status: ready',
       ...all.flatMap((title) => ['', `## ${title}`, '', title === 'Problem' ? problem : PARTS[title]!]),
     ].join('\n'),
   );
