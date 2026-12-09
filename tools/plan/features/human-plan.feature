@@ -92,6 +92,11 @@ Feature: Human-readable Plan summary and interactive approval
       | materialize | a thrown string    | PLAN_NOT_APPROVED          |
       | materialize | a named refusal    | PLAN_AUTHORITY_UNSAFE      |
 
+  Scenario: plan approve names, after the refusal, each name the writer of the authority created and left behind
+    Given a minimal delivery Plan fixture
+    When the issuer fails with "a named refusal that left two created names" when plan runs "approve"
+    Then the human Plan command refuses with "PLAN_AUTHORITY_UNSAFE" after its prompt, then names the two left behind
+
   Scenario: plan approve refuses the path of a decision file by name, before it prompts, and records nothing
     Given a minimal delivery Plan fixture
     When I run plan approve with the path of a decision file to write

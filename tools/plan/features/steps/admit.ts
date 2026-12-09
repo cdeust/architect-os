@@ -22,6 +22,7 @@ import type {
   ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
 import { runAdmit } from '../../src/main.js';
+import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { launcherIssuers } from '../../src/infrastructure/admission.js';
 import { scenarioAuthority } from './authority-home.js';
 
@@ -118,6 +119,30 @@ Given('the issuer refuses with {string}', function (this: World, code: string) {
     throw new Error(code);
   };
 });
+
+/** What a refused writer of the authority left of what it created, from the deepest. */
+const LEFT_BEHIND = ['/host/.config/architect-os/step-admission', '/host/.config/architect-os'];
+
+Given(
+  'the writer of the authority refuses with {string}, leaving two created names',
+  function (this: World, code: string) {
+    admission(this).failure = () => {
+      throw new AdmissionRefusal(code, LEFT_BEHIND);
+    };
+  },
+);
+
+Then(
+  'admit exits with {int}, the diagnostic {string}, then the two names left behind',
+  function (this: World, code: number, diagnostic: string) {
+    const state = admission(this);
+    const left = LEFT_BEHIND.map((path) => `architect-os admit: left behind: ${path}\n`).join('');
+    assert.deepEqual(
+      { code: state.code, out: state.out, err: state.err, calls: calls(state) },
+      { code, out: '', err: `architect-os admit: ${diagnostic}\n${left}`, calls: 1 },
+    );
+  },
+);
 
 Given('the issuer fails with {string}', function (this: World, failure: string) {
   const thrown: Record<string, unknown> = {

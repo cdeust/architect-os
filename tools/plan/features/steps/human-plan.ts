@@ -20,6 +20,7 @@ import { basename, dirname, join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit, runPlan } from '../../src/main.js';
+import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { productionIssuers } from '../../src/infrastructure/admission.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
@@ -791,12 +792,16 @@ When('the terminal stays open after Enter', async function (this: World) {
 });
 
 /** What an issuer of the scenario throws: a refusal it names, or something that names none. */
+/** What a refused writer of the authority left of what it created, from the deepest. */
+const LEFT_BEHIND = ['/host/.config/architect-os/step-admission', '/host/.config/architect-os'];
+
 const ISSUER_FAILURES: Record<string, unknown> = {
   'an unnamed error': new Error('boom'),
   'a code with a tail': new Error('ADMIT_AUTHORITY_UNSAFE at the host'),
   'a code with a head': new Error('not ADMIT_AUTHORITY_UNSAFE'),
   'a thrown string': 'ADMIT_AUTHORITY_UNSAFE',
   'a named refusal': new Error('ADMIT_AUTHORITY_UNSAFE'),
+  'a named refusal that left two created names': new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', LEFT_BEHIND),
 };
 
 When(
@@ -840,5 +845,19 @@ Then(
     assert.equal(item.result?.err, `${prompt}architect-os plan: ${error}\n`);
     assert.equal(existsSync(item.folder), false);
     assert.equal(existsSync(item.decision), false);
+  },
+);
+
+Then(
+  'the human Plan command refuses with {string} after its prompt, then names the two left behind',
+  function (this: World, error: string) {
+    const item = getFixture(this);
+    assert.equal(item.result?.code, 2);
+    assert.equal(
+      item.result?.err,
+      '\nType approve to approve this displayed Plan: ' +
+        `architect-os plan: ${error}\n` +
+        LEFT_BEHIND.map((path) => `architect-os plan: left behind: ${path}\n`).join(''),
+    );
   },
 );

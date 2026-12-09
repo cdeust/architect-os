@@ -97,6 +97,11 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit with "measured specimens"
     Then admit exits with 2 and the diagnostic "ADMIT_TREE_DIRTY"
 
+  Scenario: A refusal of the writer of the authority keeps its name, then names each name it created and left behind
+    Given the writer of the authority refuses with "ADMIT_AUTHORITY_UNSAFE", leaving two created names
+    When the host runs admit with "measured specimens"
+    Then admit exits with 2, the diagnostic "ADMIT_AUTHORITY_UNSAFE", then the two names left behind
+
   Scenario Outline: An unexpected failure attests nothing: <failure>
     Given the issuer fails with "<failure>"
     When the host runs admit with "measured specimens"

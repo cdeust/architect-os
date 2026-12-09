@@ -4,6 +4,7 @@
 import { realpathSync } from 'node:fs';
 import { basename, isAbsolute, normalize } from 'node:path';
 import {
+  AdmissionRefusal,
   issueNextStepAdmission,
   issueSpecimenAdmission,
   issueStepAdmission,
@@ -19,6 +20,13 @@ import {
 } from '@architect-os/sandbox/step-admission-issuer';
 import type { PlanApprovalDecision } from '@architect-os/contracts';
 import { insideCheckout } from './publish.js';
+
+/**
+ * Ce qu'un écrivain refusé du répertoire d'autorité a créé et laissé (`AdmissionRefusal.left`), du plus profond au moins
+ * profond, que `plan` et `admit` nomment après le code du refus ; rien pour toute autre erreur.
+ */
+export const leftBehind = (error: unknown): readonly string[] =>
+  error instanceof AdmissionRefusal ? error.left : [];
 
 export type Issue = (request: AdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu d'une passe suivante écrite par `npm run step:next`. */

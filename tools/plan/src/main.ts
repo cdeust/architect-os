@@ -11,6 +11,7 @@ import {
 import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
+  leftBehind,
   productionIssuers,
   type AdmissionIssuers,
   type Issue,
@@ -50,8 +51,10 @@ export async function runPlan(
   issuers: AdmissionIssuers = productionIssuers,
 ): Promise<number> {
   const [action, define, proposal, policy, ...extra] = proc.argv.slice(2);
-  const refuse = (error: string): number => {
+  // A refusal of the writer of the authority names, after its code, each name it created and could not remove.
+  const refuse = (error: string, left: readonly string[] = []): number => {
     proc.stderr.write(`architect-os plan: ${error}\n`);
+    for (const path of left) proc.stderr.write(`architect-os plan: left behind: ${path}\n`);
     return 2;
   };
   // The command line of before §172, where the caller named the file of the decision: refused by name, never read.
@@ -109,7 +112,7 @@ export async function runPlan(
       // The issuer alone writes the host authority directory (journal, §172).
       issuers.approve(planApprovalOf(draft, displayed));
     } catch (error) {
-      return refuse(planRefusal(error, 'PLAN_APPROVAL_WRITE_FAILED'));
+      return refuse(planRefusal(error, 'PLAN_APPROVAL_WRITE_FAILED'), leftBehind(error));
     }
     proc.stderr.write('Approved: decision recorded in the host authority directory.\n');
     return 0;
@@ -235,8 +238,9 @@ function admitNext(args: readonly string[], issueNext: IssueNext): Record<string
  */
 export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers): number {
   const args = proc.argv.slice(2);
-  const fail = (message: string, code = 2): number => {
+  const fail = (message: string, code = 2, left: readonly string[] = []): number => {
     proc.stderr.write(`architect-os admit: ${message}\n`);
+    for (const path of left) proc.stderr.write(`architect-os admit: left behind: ${path}\n`);
     return code;
   };
   // The two forms of before §172 that named the file of the decision, eight arguments: refused by name, never read.
@@ -258,7 +262,8 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
     return 0;
   } catch (error) {
     // Only a named refusal keeps its name; anything else attests nothing.
-    if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message)) return fail(error.message);
+    if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message))
+      return fail(error.message, 2, leftBehind(error));
     return fail('ADMIT_UNEXPECTED_ERROR', 3);
   }
 }

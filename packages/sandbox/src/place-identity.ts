@@ -4,13 +4,15 @@
 // numéro d'inode (`dev`, `ino`, lus en `bigint` : un numéro d'inode d'APFS dépasse 2^53) disent qu'un lieu est un autre.
 // Un seul juge pour l'émetteur (le plancher du répertoire d'autorité), le lecteur d'un reçu de Step et de Deliver
 // (`readStepAdmission`) et la copie gelée du lanceur (`freezeStepLauncher`).
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync, type BigIntStats } from 'node:fs';
 import { basename, dirname } from 'node:path';
+
+/** L'identité, `dev:ino`, d'un lieu déjà lu (`lstatSync(…, { bigint: true })`). */
+export const identityIn = (found: BigIntStats): string => `${found.dev}:${found.ino}`;
 
 /** L'identité d'un lieu présent, `dev:ino`, lue sans suivre son dernier lien. */
 export function identityOf(path: string): string {
-  const found = lstatSync(path, { bigint: true });
-  return `${found.dev}:${found.ino}`;
+  return identityIn(lstatSync(path, { bigint: true }));
 }
 
 /** Les identités d'un lieu présent et de chacun de ses ancêtres jusqu'à la racine, lues une à une par `lstat`. */

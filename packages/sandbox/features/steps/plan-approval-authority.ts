@@ -23,6 +23,7 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import { mock } from 'node:test';
 import type { PlanApprovalDecision } from '@architect-os/contracts';
 import {
+  AdmissionRefusal,
   productionAdmissionHost,
   readPlanApproval,
   writePlanApproval,
@@ -44,6 +45,12 @@ interface Recording {
   first?: string;
   read?: PlanApprovalDecision;
   refusal?: string;
+  /** What the refusal of the writer names as left behind of what it created. */
+  left?: readonly string[];
+  /** Where a change put the created authority it took away, outside the root of the scenario. */
+  taken?: string;
+  /** Whether the writer created a name through the link a change put in place of one it created. */
+  throughLink?: boolean;
   /** What the root of the scenario held right before the recording or the reading. */
   before?: Record<string, string>;
   /** The worktree the reader judges, when a change gives one. */
@@ -51,6 +58,8 @@ interface Recording {
   /** A launcher checkout of the scenario, when a change makes one. */
   checkout?: string;
   restore: (() => void)[];
+  /** Directories a change made outside the root of the scenario, removed with it. */
+  outside: string[];
 }
 const recording = (world: SandboxWorld) => stored<Recording>(world, 'approvalRecording');
 
@@ -97,9 +106,11 @@ Given('a host authority directory for the approval of a Plan', function () {
     decision,
     asked: decision.approval_sha256,
     restore: [],
+    outside: [],
   };
   this.state['approvalRecording'] = item;
   this.cleanups.push(() => item.restore.forEach((restore) => restore()));
+  this.cleanups.push(() => item.outside.forEach((path) => rmSync(path, { recursive: true, force: true })));
   // What a floor that let a link through would make in the checkout, removed once the Then has judged it.
   this.cleanups.push(() => rmSync(NEVER_CREATED, { recursive: true, force: true }));
 });
@@ -111,6 +122,7 @@ function recordApproval(item: Recording): void {
     item.refusal = undefined;
   } catch (error) {
     item.refusal = (error as Error).message;
+    item.left = error instanceof AdmissionRefusal ? error.left : undefined;
   } finally {
     while (item.restore.length > 0) item.restore.pop()!();
   }
@@ -285,6 +297,8 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     mkdirSync(elsewhere, { mode: 0o700 });
     const original = fs.mkdirSync;
     const replaced = mock.method(fs, 'mkdirSync', (path: fs.PathLike, options?: fs.MakeDirectoryOptions) => {
+      // A name under the link would be created in the directory of the other process: the writer must stop first.
+      if (String(path).startsWith(first + sep)) item.throughLink = true;
       const made = original(path, options);
       if (path === first) {
         fs.rmdirSync(first);
@@ -300,6 +314,33 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     // What the link let through is judged by the Then: no approval under the directory of the other process.
     item.authority = join(elsewhere, '.config', 'architect-os', 'step-admission');
   },
+  'an authority created for another owner': (item) =>
+    Object.assign(item.host, { uid: () => (process.getuid!() + 1) % 65536 }),
+  'an authority created with no user identity': (item) => Object.assign(item.host, { uid: () => undefined }),
+  // The third name cannot be made: the two the writer made before it are its own to remove.
+  'a name of the authority that cannot be created midway': (item) => {
+    const refused = dirname(item.authority);
+    const original = fs.mkdirSync;
+    const replaced = mock.method(fs, 'mkdirSync', (path: fs.PathLike, options?: fs.MakeDirectoryOptions) => {
+      if (path === refused) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return original(path, options);
+    });
+    syncBuiltinESMExports();
+    item.restore.push(() => {
+      replaced.mock.restore();
+      syncBuiltinESMExports();
+    });
+  },
+  'a created name of the authority moved away before the refusal': (item) =>
+    afterCreation(item, (authority, taken) => fs.renameSync(authority, taken)),
+  // Another directory at the name the writer created and recorded, which a host of another owner then refuses.
+  'a created name of the authority replaced by another directory before the refusal': (item) => {
+    Object.assign(item.host, { uid: () => (process.getuid!() + 1) % 65536 });
+    afterCreation(item, (authority, taken) => {
+      fs.renameSync(authority, taken);
+      mkdirSync(authority, { mode: 0o700 });
+    });
+  },
   'a failed link': (item) => {
     const replaced = mock.method(fs, 'linkSync', () => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
@@ -311,6 +352,31 @@ const RECORDING_CHANGES: Record<string, (item: Recording) => void> = {
     });
   },
 };
+
+/**
+ * `change` done to the created authority once the writer has created every name and checked their identities, at its
+ * first look at the real place of the whole (`realpathSync.native` of the authority itself). The directory it takes
+ * away goes to `taken`, outside the root of the scenario, so that the root shows only what the writer left.
+ */
+function afterCreation(item: Recording, change: (authority: string, taken: string) => void): void {
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), 'aos-taken-')));
+  item.taken = join(outside, 'taken');
+  item.outside.push(outside);
+  const original = fs.realpathSync.native;
+  let done = false;
+  const replaced = mock.method(fs.realpathSync, 'native', (path: fs.PathLike) => {
+    if (!done && path === item.authority) {
+      done = true;
+      change(item.authority, item.taken!);
+    }
+    return original(path);
+  });
+  syncBuiltinESMExports();
+  item.restore.push(() => {
+    replaced.mock.restore();
+    syncBuiltinESMExports();
+  });
+}
 
 Given('the recording of the approval is changed by {string}', function (change: string) {
   RECORDING_CHANGES[change]!(recording(this));
@@ -416,11 +482,33 @@ Then(
   },
 );
 
+Then('the refusal names nothing left behind', function () {
+  assert.deepEqual(recording(this).left, []);
+});
+
+Then(
+  'recording the approval is refused with {string}, the replacing directory is left in place, and the refusal names it and each created name above it',
+  function (code: string) {
+    const item = recording(this);
+    assert.equal(item.refusal, code);
+    // The authority and the three names above it that the writer created, from the deepest, none removed.
+    const config = dirname(dirname(item.authority));
+    assert.deepEqual(item.left, [item.authority, dirname(item.authority), config, dirname(config)]);
+    assert.equal(dirname(config), join(item.root, 'home'));
+    assert.deepEqual(readdirSync(item.authority), []);
+    assert.equal(lstatSync(item.authority).isDirectory(), true);
+    // The directory the writer created is the one the change took away, still where the change put it.
+    assert.equal(lstatSync(item.taken!).isDirectory(), true);
+  },
+);
+
 Then(
   'recording the approval is refused with {string} and the authority holds no approval',
   function (code: string) {
     const item = recording(this);
     assert.equal(item.refusal, code);
+    // Nothing is created through a name the writer made that is no longer a directory.
+    assert.equal(item.throughLink ?? false, false);
     const held = existsSync(item.authority) ? readdirSync(item.authority) : [];
     assert.deepEqual(held, []);
     // Nothing is made in the checkout of the launcher, under whatever name the authority reached it.

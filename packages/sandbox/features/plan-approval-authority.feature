@@ -46,6 +46,26 @@ Feature: The issuer records the approval of a Plan in the host authority directo
       | a failed link                                                  | ADMIT_APPROVAL_WRITE_FAILED |
       | a name of the authority replaced by a link while it is created | ADMIT_AUTHORITY_UNSAFE      |
 
+  Scenario Outline: A writer refused after it created names of the authority leaves none of them behind: <change>
+    Given a host authority directory for the approval of a Plan
+    And the recording of the approval is changed by "<change>"
+    When the host records the approval of the Plan
+    Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE" and nothing is created anywhere
+    And the refusal names nothing left behind
+
+    Examples:
+      | change                                                        |
+      | an authority created for another owner                        |
+      | an authority created with no user identity                    |
+      | a name of the authority that cannot be created midway         |
+      | a created name of the authority moved away before the refusal |
+
+  Scenario: A created name replaced before the refusal is left where it is, and named with the created names above it
+    Given a host authority directory for the approval of a Plan
+    And the recording of the approval is changed by "a created name of the authority replaced by another directory before the refusal"
+    When the host records the approval of the Plan
+    Then recording the approval is refused with "ADMIT_AUTHORITY_UNSAFE", the replacing directory is left in place, and the refusal names it and each created name above it
+
   Scenario Outline: An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: <change>
     Given a host authority directory for the approval of a Plan
     And the recording of the approval is changed by "<change>"

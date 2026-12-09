@@ -20,6 +20,7 @@ import {
   openSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   unlinkSync,
   writeSync,
   type Stats,
@@ -39,7 +40,7 @@ import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
-import { apartByIdentity, identityOf, realPlace, within } from './place-identity.js';
+import { apartByIdentity, identityIn, identityOf, realPlace, within } from './place-identity.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
@@ -195,8 +196,18 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
   };
 }
 
-/** Un refus nommé de l'émetteur : son message est le code. */
-export class AdmissionRefusal extends Error {}
+/**
+ * Un refus nommé de l'émetteur : son message est le code. `left` nomme ce qu'un écrivain refusé a créé du répertoire
+ * d'autorité et n'a pas retiré (`removeCreated`), du plus profond au moins profond ; vide pour tout autre refus.
+ */
+export class AdmissionRefusal extends Error {
+  constructor(
+    code: string,
+    readonly left: readonly string[] = [],
+  ) {
+    super(code);
+  }
+}
 
 const refuse = (code: string): never => {
   throw new AdmissionRefusal(code);
@@ -271,7 +282,8 @@ const judgeable = (path: string) => isAbsolute(path) && normalize(path) === path
  * macOS en donne deux à un même répertoire). Rien n'est créé avant ce jugement. `create` (les écrivains) crée ensuite
  * les noms qui manquent, un par un, 0700, depuis l'ancêtre résolu, sans en adopter un qui existerait déjà ; chaque nom
  * créé doit être un répertoire, pas un lien, et garder jusqu'au bout l'identité lue juste après sa création ; le lieu
- * créé est alors jugé de nouveau, entier, par le même juge. Sans `create` (le lecteur, qui ne crée rien), un répertoire
+ * créé est alors jugé de nouveau, entier, par le même juge ; refusé après la création, l'écrivain retire ce qu'il a
+ * créé et nomme ce qu'il laisse (`removeCreated`). Sans `create` (le lecteur, qui ne crée rien), un répertoire
  * absent rend `undefined`. Le lieu doit enfin être un répertoire du propriétaire effectif, privé. Tout autre écart :
  * `ADMIT_AUTHORITY_UNSAFE`. Rend le lieu réel, seul chemin que les écrivains et le lecteur passent ensuite au système,
  * et l'identité effective à laquelle il a été comparé, lue une fois.
@@ -304,14 +316,17 @@ function authorityFloor(
   if (judged.missing.length > 0 && !create) return undefined;
   const uid = host.uid();
   let found: Stats | undefined;
+  // Chaque nom créé, avec l'identité de ce qui s'y trouve juste après sa création, répertoire ou non.
+  const created: (readonly [string, string])[] = [];
   try {
     let made = judged.present;
-    const created: [string, string][] = [];
     for (const name of judged.missing) {
       made = join(made, name);
       mkdirSync(made, { mode: 0o700 });
-      if (!lstatSync(made).isDirectory()) throw new Error('ADMIT_AUTHORITY_UNSAFE');
-      created.push([made, identityOf(made)]);
+      const seen = lstatSync(made, { bigint: true });
+      created.push([made, identityIn(seen)]);
+      // Rien n'est créé au travers d'un nom qui n'est plus un répertoire.
+      if (!seen.isDirectory()) throw new Error('ADMIT_AUTHORITY_UNSAFE');
     }
     if (
       created.every(([path, identity]) => identityOf(path) === identity) &&
@@ -324,7 +339,32 @@ function authorityFloor(
   }
   // Sans identité effective, aucun propriétaire ne peut être comparé : `found.uid === uid` refuse.
   if (found?.isDirectory() && found.uid === uid && (found.mode & 0o077) === 0) return { root, uid };
-  return refuse('ADMIT_AUTHORITY_UNSAFE');
+  throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', removeCreated(created));
+}
+
+/**
+ * Ce qu'un écrivain refusé laisse du répertoire d'autorité : rien qu'il ait créé, sauf ce qui n'est plus à lui. Du plus
+ * profond au moins profond, chaque nom créé est retiré (`rmdirSync`, jamais récursif : un répertoire qui n'est pas vide
+ * reste) s'il garde l'identité (`dev`, `ino`) lue juste après sa création ; un nom absent n'est rien à retirer. Rend les
+ * noms laissés : celui dont l'identité a changé, celui que `rmdir` n'a pas pu retirer (un lien, ou un fichier, qui
+ * avait pris le nom dès sa création ; un répertoire qui n'est pas vide), et par là chacun de ses ancêtres créés. Ne lève jamais : le refus reste celui de
+ * l'appelant. Limite acceptée : entre `lstat` et `rmdir`, le nom pourrait être remplacé par un répertoire vide ; seul
+ * l'utilisateur de l'hôte écrit ces ancêtres (`authorityFloor`), et `rmdir` n'emporte rien qu'un répertoire vide.
+ */
+function removeCreated(created: readonly (readonly [string, string])[]): string[] {
+  const left: string[] = [];
+  for (const [path, identity] of [...created].reverse()) {
+    try {
+      if (identityIn(lstatSync(path, { bigint: true })) === identity) {
+        rmdirSync(path);
+        continue;
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+    }
+    left.push(path);
+  }
+  return left;
 }
 
 /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */
