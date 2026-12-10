@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { Then, When } from '@cucumber/cucumber';
@@ -31,6 +31,7 @@ import { runDeliver } from '../../tools/deliver/src/main.js';
 import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
 import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
 import type { ArchitectWorld } from '../support/world.js';
+import { repositoryFilesOfSpecimens } from '../../packages/sandbox/features/steps/specimen-fixture.js';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
 const FAKE_GH = join(REPO_ROOT, 'tools', 'deliver', 'fixtures', 'fake-gh.mjs');
@@ -341,6 +342,11 @@ function commitLauncherFixture(root: string): string {
   for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx', 'specimens'])
     cpSync(join(sourceSandbox, folder), join(launcherSandbox, folder), { recursive: true });
   copyFileSync(join(REPO_ROOT, 'package-lock.json'), join(launcher, 'package-lock.json'));
+  // The files of the repository the specimens bind, which a launcher checkout holds (journal §223).
+  for (const path of repositoryFilesOfSpecimens()) {
+    mkdirSync(dirname(join(launcher, path)), { recursive: true });
+    copyFileSync(join(REPO_ROOT, path), join(launcher, path));
+  }
   gitClean(launcher, ['init', '--quiet']);
   gitClean(launcher, ['add', '-A']);
   gitClean(launcher, ['commit', '--quiet', '-m', 'launcher']);
