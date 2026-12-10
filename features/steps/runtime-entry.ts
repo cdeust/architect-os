@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
 
@@ -1590,6 +1590,14 @@ Given(
     // Stub `gh` on PATH so Phase 1's canonicalName() check succeeds offline without reaching the network.
     const fakeBin = scratch(this, 'launcher form bin');
     writeFileSync(join(fakeBin, 'gh'), `#!/bin/sh\nprintf '{"full_name":"${REPO}"}\\n'\n`, { mode: 0o755 });
+    // And `git`, so that a fetch or a push of the delivery reaches the bare remote of the scenario, never the forge, whose
+    // branches move (journal, §230): the git of the PATH of the launcher, its fetch and push rewritten as the throwaway
+    // delivery above does, its remote address left as the target names it.
+    writeFileSync(
+      join(fakeBin, 'git'),
+      `#!/bin/sh\nPATH=${JSON.stringify(launcher(this).path)}; export PATH\nfor arg in "$@"; do\n  case "$arg" in\n    fetch|push)\n      exec git -c ${JSON.stringify(`url.${bare}.insteadOf=https://github.com/${REPO}.git`)} "$@"\n      ;;\n  esac\ndone\nexec git "$@"\n`,
+      { mode: 0o755 },
+    );
     launcher(this).path = `${fakeBin}:${launcher(this).path}`;
     const home = scratch(this, 'launcher form home');
     launcher(this).inherited = { HOME: home };
@@ -1647,6 +1655,26 @@ Then('the gate that the delivered commit chose {}', function (ran: string) {
   assert.ok(ran === 'has run on the host' || ran === 'has not run', ran);
   assert.equal(existsSync(launcherForm(this).witness), ran === 'has run on the host');
 });
+
+Then(
+  'that delivery fetched the destination of the remote of the scenario, and nothing of the forge',
+  function () {
+    const { worktree } = launcherForm(this);
+    const fetched = readFileSync(
+      resolve(worktree, fixtureGit(worktree, 'rev-parse', '--git-path', 'FETCH_HEAD').trim()),
+      'utf8',
+    );
+    const main = fixtureGit(launcherForm(this).bare, 'rev-parse', 'refs/heads/main').trim();
+    assert.deepEqual(
+      fetched
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => line.split('\t')[0]),
+      [main],
+      fetched,
+    );
+  },
+);
 
 Then('the remote of that delivery holds no branch but its destination', function () {
   const branches = fixtureGit(launcherForm(this).bare, 'for-each-ref', '--format=%(refname)', 'refs/heads');
