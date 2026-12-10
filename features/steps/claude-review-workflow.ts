@@ -259,7 +259,12 @@ export function assertClaudeReview(text: string): void {
     'the prompt names a REVIEW.md outside review-input/, beyond the two the policy sentence holds',
   );
   assert.deepEqual(
-    [...new Set(prompt.match(/review-input\/[A-Za-z0-9_.\/-]*/g) ?? [])].sort(),
+    // A path that ends a sentence keeps its full stop out: a name never ends with one.
+    [
+      ...new Set(
+        (prompt.match(/review-input\/[A-Za-z0-9_.\/-]*/g) ?? []).map((path) => path.replace(/\.$/, '')),
+      ),
+    ].sort(),
     [
       'review-input/',
       'review-input/REVIEW.md',
