@@ -126,6 +126,7 @@ Feature: The Claude review
       | claude.yml                 | without its managed settings                  |
       | claude.yml                 | with managed settings from the default branch |
       | claude.yml                 | with its settings checked out in cone mode    |
+      | claude.yml                 | without the guard of what the bot writes      |
       | claude-review.yml          | in auto mode                                  |
       | claude-review.yml          | without a mode                                |
       | claude-review.yml          | without its managed settings                  |
