@@ -182,6 +182,7 @@ Given(
           identity: 'operator',
         },
         appendOnly: ['docs/design/journal.md'],
+        skills: 'none',
       },
       targetSha256: DEFAULT_TARGET_SHA,
       config: { pollSeconds: 30, pullRequestPolls: 3 },

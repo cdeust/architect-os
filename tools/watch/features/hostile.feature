@@ -56,6 +56,48 @@ Feature: What a source says is never printed nor written (threat T of docs/desig
         | example.org  |
         | \u001b       |
 
+    Scenario: a hostile page of a publication
+      Given a watch repository on disk holding the register:
+        """
+      {
+        "sources": [
+          {
+            "id": "playbook",
+            "kind": "publication",
+            "url": "https://claude.com/resources/articles/p",
+            "documents": "tools/watch/documents/playbook.txt",
+            "mechanisms": [
+              "a.ts"
+            ],
+            "relies": "The pages the bricks cite."
+          }
+        ]
+      }
+        """
+      And the watch repository on disk holds the file "a.ts" with "x"
+      And the watch repository on disk holds the file "tools/watch/documents/playbook.txt" with "https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf\n"
+      And the watch source "https://claude.com/resources/articles/p" answers "::error::x\n::add-mask::y\n\u001b]0;title\u0007\nhttps://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf%0A::error::x\nhttps://evil.example/0123456789abcdef0123456789abcdef01234567.pdf\nhttps://assets.claude.com/5F640B0AE71B855DDD9989D43952DA707F62866F.pdf\nhttps://assets.claude.com/a b.pdf name=a::b\nhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\n"
+      When I run watch with the arguments "check --keep keep"
+      Then the watch exit code is 1
+      And the watch stdout is:
+        """
+        veille : 1 sources
+        - playbook : en retard, 1 document ajouté, 1 retiré ; à relire : a.ts
+            + https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf
+            - https://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf
+        """
+      And the watch output and the files written in the repository hold none of:
+        | ::error::           |
+        | ::add-mask::        |
+        | \u001b              |
+        | \u0007              |
+        | %0A                 |
+        | evil.example        |
+        | 5F640B0A            |
+        | a b.pdf             |
+        | name=a              |
+        | title               |
+
   Rule: read writes nothing a source says
 
     Scenario: hostile changelog, page and index read
@@ -98,3 +140,40 @@ Feature: What a source says is never printed nor written (threat T of docs/desig
         - docs : illisible, contenu refusé
         """
       And the watch repository on disk is unchanged
+
+    Scenario: a hostile page of a publication read
+      Given a watch repository on disk holding the register:
+        """
+      {
+        "sources": [
+          {
+            "id": "playbook",
+            "kind": "publication",
+            "url": "https://claude.com/resources/articles/p",
+            "documents": "tools/watch/documents/playbook.txt",
+            "mechanisms": [
+              "a.ts"
+            ],
+            "relies": "The pages the bricks cite."
+          }
+        ]
+      }
+        """
+      And the watch repository on disk holds the file "a.ts" with "x"
+      And the watch source "https://claude.com/resources/articles/p" answers "::error::x\n::add-mask::y\n\u001b]0;title\u0007\nhttps://assets.claude.com/5f640b0ae71b855ddd9989d43952da707f62866f.pdf%0A::error::x\nhttps://evil.example/0123456789abcdef0123456789abcdef01234567.pdf\nhttps://assets.claude.com/5F640B0AE71B855DDD9989D43952DA707F62866F.pdf\nhttps://assets.claude.com/a b.pdf name=a::b\nhttps://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\n"
+      When I run watch with the arguments "read playbook"
+      Then the watch exit code is 0
+      And the watch stdout is:
+        """
+        lu : playbook
+        """
+      And the watch file "tools/watch/documents/playbook.txt" of the repository on disk reads "https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf\n"
+      And the watch output and the files written in the repository hold none of:
+        | ::error::           |
+        | ::add-mask::        |
+        | \u001b              |
+        | %0A                 |
+        | evil.example        |
+        | 5F640B0A            |
+        | a b.pdf             |
+        | name=a              |

@@ -37,6 +37,11 @@ export interface Target {
   };
   /** Files that may only grow between the destination the gate judged and the commit; none without a gate. */
   appendOnly: string[];
+  /**
+   * The skills of the target, `.claude/skills/<name>/SKILL.md` read by the Step at the destination commit and given to
+   * its build as data (docs/design/journal/222.md); the delivery reads nothing of them.
+   */
+  skills: string[] | None;
 }
 
 /** `'operator'`, or a GitHub App by its name: the forge then answers for the account `<app>[bot]`. */

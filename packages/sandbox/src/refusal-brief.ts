@@ -4,6 +4,7 @@
 // avec le numéro de passe. Ni fichier ni processus : `read`, `verdict` et `check` donnent les textes et les valeurs.
 import { z } from 'zod';
 import { findCredential } from './credential-shapes.js';
+import { quoted } from './quoted.js';
 import { blocks, parseReviewVerdict, type ReviewVerdict } from './review-verdict.js';
 import { passed } from './step-checks.js';
 import { parseStepFile, type StepFile } from './step-file.js';
@@ -56,21 +57,6 @@ export const SECTION_MAX_BYTES = 131_072;
 
 function refuse(code: NextPassError): never {
   throw new NextPassRefusal(code);
-}
-
-/**
- * Une valeur écrite par un modèle ou imprimée par une commande, en une ligne de JSON. `JSON.stringify` échappe les
- * sauts de ligne et les caractères de contrôle C0 ; restent l'accent grave (qui fermerait une clôture), les séparateurs
- * de ligne et de paragraphe, les contrôles C1 et les caractères de format (bidirectionnels, de largeur nulle), chacun
- * réécrit en `\uXXXX`, ce qui garde un JSON valide : ils ne peuvent être que dans une chaîne.
- */
-export function quoted(value: unknown): string {
-  return JSON.stringify(value).replace(/[`\u007f-\u009f\u2028\u2029]|\p{Cf}/gu, (character) =>
-    character
-      .split('')
-      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
-      .join(''),
-  );
 }
 
 /** Ce qui écrit une valeur citée dans la section : `quoted`, après les chemins de l'hôte et la recherche d'un secret. */

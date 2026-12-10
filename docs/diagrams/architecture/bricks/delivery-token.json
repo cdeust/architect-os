@@ -1,6 +1,6 @@
 {
   "anchor": "foundation",
-  "slot": 10,
+  "slot": 11,
   "title": "The host issues the delivery token",
   "status": "next",
   "text": "The host signs for a one-hour installation token, bound to the target repository, from a key no session reads.",

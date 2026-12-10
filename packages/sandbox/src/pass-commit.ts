@@ -9,6 +9,13 @@
 // Ce module tient les règles et les deux cas d'emploi ; le port `PassRepository` est ce qu'ils demandent à git. Ses deux
 // adaptateurs : `gitPassRepository` (pass-repository.ts), par les aides de git fermé de ce paquet, et
 // `InMemoryPassRepository` (in-memory-pass-repository.ts). Un même contrat les joue (pass-repository.feature).
+//
+// Aucune forme de secret n'entre dans un commit de passe (journal, §216) : avant d'écrire le commit, l'hôte lit de son
+// magasin d'objets chaque blob que l'arbre de la passe ajoute ou change, et refuse la passe, par le nom du fichier et
+// de la forme, jamais par la valeur. Les formes sont celles de `.github/claude-review/credential-shapes.json`, lues par
+// `credential-shapes.ts` : la liste n'a pas de seconde copie.
+import { findCredential, findCredentialInBytes } from './credential-shapes.js';
+import { quoted } from './quoted.js';
 import { sha256 } from './step-record.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 
@@ -27,12 +34,24 @@ export interface PassCommitRequest {
   readonly seconds: number;
 }
 
+/**
+ * Un chemin qu'un arbre ajoute ou change : la taille de son blob, et ses octets quand on les demande. Un lien est le
+ * texte de sa cible, jamais ce qu'elle désigne : rien n'est lu du disque.
+ */
+export interface PassBlob {
+  readonly path: string;
+  readonly size: number;
+  read(): Uint8Array;
+}
+
 /** Ce que le commit d'une passe demande au dépôt du worktree. */
 export interface PassRepository {
   /** La branche que `HEAD` nomme et le commit où elle est. */
   head(): PassHead;
   /** Les chemins qui diffèrent entre l'arbre du commit `commit` et l'arbre `tree`, dans l'ordre de git. */
   changedPaths(commit: string, tree: string): string[];
+  /** Les blobs des chemins que l'arbre `tree` ajoute ou change depuis le commit `commit` ; aucun chemin retiré. */
+  blobs(commit: string, tree: string): PassBlob[];
   /** Écrit le commit, sous l'identité fixe de l'hôte (`PASS_IDENTITY`), sans signature ; rend son empreinte. */
   writeCommit(request: PassCommitRequest): string;
   /** Avance `branch` de `expected` à `commit` d'un seul geste ; faux, et la branche laissée, si elle n'est pas à `expected`. */
@@ -56,11 +75,45 @@ export type PassRefusalCode =
   | 'PASS_BRANCH_MOVED'
   | 'PASS_PROOF_WRITE_REFUSED'
   | 'PASS_OUTSIDE_CHANGE'
-  | 'PASS_UNRECORDED_IGNORE';
+  | 'PASS_UNRECORDED_IGNORE'
+  | 'PASS_CREDENTIAL'
+  | 'PASS_UNSCANNED_FILE';
 
 export class PassRefusal extends Error {
-  constructor(readonly code: PassRefusalCode) {
-    super(code);
+  /** Le message est le code, suivi de `detail` quand le refus nomme un fichier : `<code>: <detail>`. */
+  constructor(
+    readonly code: PassRefusalCode,
+    detail?: string,
+  ) {
+    super(detail === undefined ? code : `${code}: ${detail}`);
+  }
+}
+
+/**
+ * La borne d'un blob que l'hôte lit à la recherche d'une forme de secret : 4 Mio, celle d'une preuve de spécimen
+ * (`EVIDENCE_MAX_BYTES`). Le plus gros fichier suivi du dépôt en fait moins du quart le 9 décembre 2026
+ * (`docs/design/journal.md`, 918 192 octets). Au-delà, le blob n'est pas lu et la passe est refusée : un fichier non lu
+ * n'est jamais commité.
+ */
+export function passScanMaxBytes(): number {
+  return 4_194_304;
+}
+
+/**
+ * Refuse la passe dont un chemin ajouté ou changé porte une forme de secret, dans son nom ou dans ses octets. Le refus
+ * nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
+ * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
+ */
+function refuseCredentials(blobs: readonly PassBlob[]): void {
+  for (const blob of blobs) {
+    const named = findCredential(blob.path);
+    if (named !== undefined)
+      throw new PassRefusal('PASS_CREDENTIAL', `un chemin de la passe porte la forme ${named}`);
+    const file = quoted(blob.path);
+    if (blob.size > passScanMaxBytes())
+      throw new PassRefusal('PASS_UNSCANNED_FILE', `${file} dépasse ${passScanMaxBytes()} octets`);
+    const shape = findCredentialInBytes(blob.read());
+    if (shape !== undefined) throw new PassRefusal('PASS_CREDENTIAL', `${file} contient la forme ${shape}`);
   }
 }
 
@@ -131,8 +184,8 @@ export interface PassToCommit {
 
 /**
  * Le commit d'une passe : l'arbre de son empreinte de fin, le commit de départ pour seul parent, sur la branche de
- * travail. Refusé si la branche a bougé, ou si ce qui change sous `steps/` n'est pas exactement le dossier publié de la
- * passe. Rend l'empreinte du commit, que l'index du worktree a désormais pour arbre.
+ * travail. Refusé si la branche a bougé, si ce qui change sous `steps/` n'est pas exactement le dossier publié de la
+ * passe, ou si un blob que l'arbre ajoute ou change porte une forme de secret ou dépasse la borne de sa lecture. Rend l'empreinte du commit, que l'index du worktree a désormais pour arbre.
  */
 export function commitPass(repository: PassRepository, pass: PassToCommit): string {
   const { name, branch, start, end } = pass;
@@ -149,6 +202,8 @@ export function commitPass(repository: PassRepository, pass: PassToCommit): stri
   if (changed.length !== expected.length || !expected.every((path) => changed.includes(path)))
     throw new PassRefusal('PASS_OUTSIDE_CHANGE');
   if (unrecordedIgnore(repository, start.commit, all)) throw new PassRefusal('PASS_UNRECORDED_IGNORE');
+  // Le travail de la session et le dossier de la passe : tout ce que le commit apporterait à l'histoire.
+  refuseCredentials(repository.blobs(start.commit, end.tree));
   const commit = repository.writeCommit({
     tree: end.tree,
     parent: start.commit,

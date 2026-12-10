@@ -5,7 +5,8 @@
 # The pull-request entry, and the source of the push entry: gate-push.yml is written whole from this file by
 # `npm run workflow:gate-push` (its own name and trigger, no concurrency key, then the jobs below unchanged), and
 # features/descriptive/gate-concurrency.feature requires it equal.
-# The jobs of the gate are in gate-run.yml, which the job `gate` calls. A job of a called workflow reports as
+# The jobs of the gate are in gate-run.yml, which the job `gate` calls as the default branch holds it: a pull request
+# cannot change what the gate runs by editing its copy of that file. A job of a called workflow reports as
 # `<caller job> / <job>`, and the ruleset of main requires the checks gate-linux and gate-macos: each entry keeps one job
 # of each name, which runs whatever the called jobs did and is green only when the called file says its verdict job
 # succeeded. They judge nothing and sign nothing: the receipt of the run is what the resolver believes.
@@ -26,12 +27,14 @@ permissions:
   actions: read
 
 jobs:
-  # First time of two (docs/design/journal/206.md): the file called is the one of the commit this run judges, so the
-  # receipt of a pull-request run is signed in the name of that pull request's copy, which the resolver observes and
-  # refuses. The second time names the file of the default branch here, and nothing else changes.
+  # Second time of three (docs/design/journal/218.md): the file called is the one of the default branch, whatever the
+  # commit this run judges holds under that name, and the receipt of the run is signed in the name of that file at
+  # refs/heads/main, which the resolver verifies and reports. The one workflow named by a branch: a commit SHA would
+  # name a file no later merge could change, and GitHub admits no refs/heads/ prefix here ("Reuse workflows",
+  # docs.github.com, read on 9 December 2026). The third time has the resolver require the receipt.
   gate:
     name: gate
-    uses: ./.github/workflows/gate-run.yml
+    uses: cdeust/architect-os/.github/workflows/gate-run.yml@main
     permissions:
       contents: read
       actions: read
