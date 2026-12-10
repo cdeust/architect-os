@@ -43,7 +43,9 @@ jobs:
       # The managed settings of this bot (.github/claude/managed-settings.json), from the commit of the run, where
       # Claude Code reads them above every other source (docs/infrastructure.md, "The Claude review"): no auto mode
       # and no bypass mode whatever a new pin of the action makes the default, no hook but managed ones, and no read
-      # of .git. Only that directory, no cone; removed once installed.
+      # of .git. Only that directory, no cone; removed once installed. The one managed hook, the guard of what the bot
+      # writes (.github/claude/bot-guard.py), is installed beside them, owned by root, out of the checkout the session
+      # edits: it refuses a line `Verdict:` in a comment or a commit of the bot (docs/design/journal/220.md).
       - name: Checkout the settings of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,6 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo install -D -m 0644 -o root -g root claude-config/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json
+          sudo install -D -m 0644 -o root -g root claude-config/.github/claude/bot-guard.py /etc/claude-code/bot-guard.py
           rm -rf claude-config
 
       # The model of this session, from the descriptive file of the commit of the run.

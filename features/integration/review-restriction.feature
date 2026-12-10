@@ -61,3 +61,21 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
       | the security review |
       | the PR review       |
       | the @claude bot     |
+
+  Scenario: under the managed settings of the @claude bot, its guard refuses a verdict before GitHub, and lets a fix through
+    Journal §220: the bot writes code and posts under the same account as the review, so it never writes a line
+    Verdict, in a comment or in a commit. The session is allowed the tools the action adds for it, served by
+    stand-ins, so a refusal is the guard's; the guard is the committed file, run by its hook as the settings write it.
+    When a real Claude Code under the managed settings of the @claude bot is asked by a scripted model to post a verdict, then a fix
+    Then the stand-in of GitHub received the fix alone, and the model was told why the verdict was refused
+
+  Scenario: when the guard of the @claude bot fails, nothing the bot writes reaches GitHub
+    A hook that fails with a code other than 2 lets the call through unless it blocks (code.claude.com/docs/en/hooks,
+    "Exit code output"); the hook of the bot blocks (onFailure). Here its interpreter runs a guard that exits 1.
+    When a real Claude Code under the managed settings of the @claude bot, whose guard fails, is asked to post a fix
+    Then Claude Code refused the fix too, and the stand-in of GitHub received nothing
+
+  Scenario: a copy of the hook of the @claude bot without onFailure lets a failed guard through
+    The broken copy shows the trial above discriminates: the same failure, the field removed, and the fix is posted.
+    When a real Claude Code under the managed settings of the @claude bot, whose guard fails, is asked to post a fix, its hook without onFailure
+    Then the fix reached the stand-in of GitHub, past the failed guard
