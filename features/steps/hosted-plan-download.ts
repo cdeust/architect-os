@@ -299,6 +299,15 @@ Then(
         assert.equal(result.status, 0, result.stderr);
         assert.ok(existsSync(join(reports, 'mutation-shards/1/mutation-inventory.json')));
         assert.equal(existsSync(join(reports, 'replay-shards/1/replay.json')), !mutationReader);
+        if (mutationReader) {
+          const selected = artifacts.filter((row) => row.name === 'gate-mutation-linux-2-1');
+          assert.equal(selected.length, 1, 'the fixture must name one artifact for lane 1, attempt 2');
+          const downloaded = readFileSync(provider.CALLS, 'utf8')
+            .trimEnd()
+            .split('\n')
+            .flatMap((line) => (JSON.parse(line) as string[]).filter((arg) => arg.endsWith('/zip')));
+          assert.deepEqual(downloaded, [`repos/fixture/repo/actions/artifacts/${selected[0]!.id}/zip`]);
+        }
       } else {
         assert.notEqual(result.status, 0, source + ': ' + situation);
         if (situation === 'a producer still in progress on every read') {
