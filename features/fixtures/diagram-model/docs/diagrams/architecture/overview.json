@@ -1,0 +1,92 @@
+{
+  "title": "A synthetic model on one page",
+  "subtitle": "Six stations, the return, two bands; every mark comes from a brick file of the fixture.",
+  "desc": "The overview of the synthetic model the scenarios of the views break and change; it describes no part of architect-os.",
+  "stations": [
+    {
+      "anchor": "ask",
+      "core": "fx-ask-core",
+      "operator": "asks",
+      "lines": ["one line of ask"]
+    },
+    {
+      "anchor": "approve",
+      "core": "fx-approve-core",
+      "operator": "approves",
+      "lines": ["one line of approve"]
+    },
+    {
+      "anchor": "build",
+      "core": "fx-build-core",
+      "operator": "builds",
+      "lines": ["the first line", "the second line", "the third line"]
+    },
+    {
+      "anchor": "check",
+      "core": "fx-check-core",
+      "operator": "checks",
+      "lines": ["one line of check"]
+    },
+    {
+      "anchor": "ship",
+      "core": "fx-ship-core",
+      "operator": "ships",
+      "lines": ["one line of ship"]
+    },
+    {
+      "anchor": "merge",
+      "core": "fx-merge-core",
+      "operator": "merges",
+      "lines": ["one line of merge"]
+    }
+  ],
+  "readers": {
+    "station": "approve",
+    "call": "readFixtureReceipt(",
+    "files": [
+      {
+        "path": "tools/fx-ask/src/build-reader.ts",
+        "station": "build",
+        "label": "run"
+      },
+      {
+        "path": "tools/fx-ship/src/ship.ts",
+        "station": "ship",
+        "label": "deliver"
+      }
+    ]
+  },
+  "reflect": {
+    "anchor": "learn",
+    "core": "fx-learn-core",
+    "from": "check",
+    "to": "approve",
+    "merged": "merge",
+    "lines": ["A refused pass of the model comes back to approve."]
+  },
+  "foundation": {
+    "anchor": "ground",
+    "items": [
+      {
+        "brick": "fx-ground-one",
+        "label": "one"
+      },
+      {
+        "brick": "fx-ground-two",
+        "label": "two"
+      }
+    ]
+  },
+  "platform": {
+    "anchor": "serve",
+    "items": [
+      {
+        "brick": "fx-serve-one",
+        "label": "one"
+      }
+    ],
+    "note": "A note of the platform band of the model."
+  },
+  "legend": "chip: one per brick of the card but n/a; a gap names its id",
+  "footer": "Generated in memory from features/fixtures/diagram-model/."
+}

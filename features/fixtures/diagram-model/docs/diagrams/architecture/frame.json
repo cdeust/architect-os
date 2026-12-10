@@ -1,0 +1,172 @@
+{
+  "title": "A synthetic model, every brick on the stations of its loop",
+  "subtitle": "A fixture of the scenarios: each brick is one file of features/fixtures/diagram-model/.",
+  "desc": "The catalogue of the synthetic model the scenarios of the views break and change; it describes no part of architect-os.",
+  "anchors": [
+    {
+      "id": "ask",
+      "kind": "station",
+      "number": 1,
+      "name": "Ask",
+      "commands": ["fx-ask"],
+      "owners": ["tools/fx-ask"],
+      "practices": [
+        {
+          "name": "Capture intent",
+          "pages": "p. 11-13"
+        },
+        {
+          "name": "Requirements & design",
+          "pages": "p. 15-17"
+        }
+      ],
+      "rows": 2
+    },
+    {
+      "id": "approve",
+      "kind": "station",
+      "number": 2,
+      "name": "Approve",
+      "commands": ["fx-approve"],
+      "owners": ["tools/fx-ask/src/approve.ts"],
+      "practices": [
+        {
+          "name": "Plan mode",
+          "pages": "p. 19-21"
+        }
+      ],
+      "rows": 2
+    },
+    {
+      "id": "build",
+      "kind": "station",
+      "number": 3,
+      "name": "Build",
+      "commands": ["fx-build"],
+      "owners": ["packages/fx-kit"],
+      "practices": [
+        {
+          "name": "Subagents",
+          "pages": "p. 27-29"
+        },
+        {
+          "name": "Skills",
+          "pages": "p. 25-26"
+        }
+      ],
+      "rows": 2
+    },
+    {
+      "id": "check",
+      "kind": "station",
+      "number": 4,
+      "name": "Check",
+      "commands": [],
+      "owners": ["packages/fx-kit"],
+      "practices": [
+        {
+          "name": "Evals",
+          "pages": "p. 34-35"
+        },
+        {
+          "name": "Feedback loop",
+          "pages": "p. 31-33"
+        }
+      ],
+      "rows": 2
+    },
+    {
+      "id": "ship",
+      "kind": "station",
+      "number": 5,
+      "name": "Ship",
+      "commands": ["fx-gate", "fx-deliver"],
+      "owners": ["tools/fx-ship"],
+      "practices": [
+        {
+          "name": "CI/CD",
+          "pages": "p. 44-46"
+        }
+      ],
+      "rows": 4
+    },
+    {
+      "id": "merge",
+      "kind": "station",
+      "number": 6,
+      "name": "Merge",
+      "commands": [],
+      "owners": ["ci"],
+      "practices": [
+        {
+          "name": "PR review",
+          "pages": "p. 37-39"
+        }
+      ],
+      "rows": 2
+    },
+    {
+      "id": "learn",
+      "kind": "station",
+      "number": 7,
+      "name": "Learn",
+      "commands": ["fx-learn"],
+      "owners": ["tools/fx-learn"],
+      "practices": [
+        {
+          "name": "Closing the loop",
+          "pages": "p. 48-51"
+        }
+      ],
+      "rows": 4
+    },
+    {
+      "id": "ground",
+      "kind": "band",
+      "number": 8,
+      "name": "What every station of the model runs inside",
+      "commands": [],
+      "owners": ["packages/fx-kit"],
+      "practices": [
+        {
+          "name": "Hooks",
+          "pages": "p. 40-43"
+        }
+      ],
+      "rows": 3
+    },
+    {
+      "id": "serve",
+      "kind": "band",
+      "number": 9,
+      "name": "What the model serves",
+      "commands": [],
+      "owners": ["tools/fx-serve"],
+      "practices": [
+        {
+          "name": "none",
+          "reason": "not a practice of the model"
+        }
+      ],
+      "rows": 2
+    },
+    {
+      "id": "more",
+      "kind": "ledger",
+      "number": 10,
+      "name": "Where the model holds more than the playbook",
+      "commands": [],
+      "owners": [],
+      "practices": [],
+      "rows": 2
+    }
+  ],
+  "legend": {
+    "ready": "on main, with its scenarios",
+    "next": "a next row of the roadmap",
+    "gap": "a gap row of the roadmap",
+    "n/a": "not applicable, with its reason",
+    "beyond": "where the model holds more than the practice it cites"
+  },
+  "footer": "Generated in memory by the generators of the views from features/fixtures/diagram-model/; never committed as an image."
+}
