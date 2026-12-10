@@ -6,7 +6,7 @@ name: PR Review
 # re-run too. The request that starts it (claude-review-request.yml) is a file of the pull request, so nothing of it
 # is believed but the head commit of the event; the job `budget` reads the pull request again by the API, and calls
 # the model once per head commit of a pull request whose author the repository trusts
-# (docs/design/journal/231-une-revue-par-tete.md).
+# (docs/design/journal/231.md).
 # The model is reached with the identity token of this run, exchanged at Anthropic under a rule that accepts this
 # file on the default branch alone (journal §185, §5): no credential of the model is stored. The job names no
 # environment, which would change the subject of the token. The four identifiers give no access and sit in the

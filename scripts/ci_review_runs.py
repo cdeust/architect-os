@@ -35,7 +35,7 @@ EVENT = "workflow_run"
 # that run the model, and what one model call is spent on (`once`). The scenario pins each against the workflow.
 # `once` of claude-review.yml, `head`: one review of each head commit, so the head the resolver merges is always one
 # that was reviewed, whatever the number of pushes before it. The owner's decision that lifts the cap of three reviews
-# per pull request of ADR-1119: docs/design/journal/231-une-revue-par-tete.md.
+# per pull request of ADR-1119: docs/design/journal/231.md.
 # `once` of claude-security-review.yml, `pull`: one review per pull request, as the upstream action does; advisory,
 # it gives no verdict, so no head waits for it.
 REVIEWS: dict[str, Record] = {
