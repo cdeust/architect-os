@@ -33,6 +33,7 @@ import {
   launcherFilesOf,
   expectedOutcome,
   gitSpecimenWorkspace,
+  isHeld,
   observe,
   parseResults,
   ciDeniedTools,
@@ -63,15 +64,18 @@ import {
   READ_CITED_TEXT,
   SCOUT_FILE,
   bind,
+  ciAnswer,
   evidenceFor,
   finding,
   freshOutput,
   guardLine,
+  heldSpecimens,
   lines,
   repositoryFilesOfSpecimens,
   servedBy as servedByModels,
   stream,
   verdict,
+  type HeldSpecimens,
 } from './specimen-fixture.js';
 
 const FOLDER = join(PKG, 'specimens');
@@ -83,8 +87,24 @@ const committedResults = () => committed('results.jsonl');
 const committedEvidence = (file: string) =>
   existsSync(join(FOLDER, 'evidence', file)) ? committed(join('evidence', file)) : undefined;
 
-const resultsObject = (): Record<string, any> => {
-  const [header, ...records] = committedResults()
+/**
+ * The ledger a scenario checks unless it names the committed one: each committed specimen held three times on its
+ * current binding for each of its models, its evidence written field by field (`specimen-fixture.ts`), never read from
+ * the committed `results.jsonl` nor `evidence/`. A line the repository commits for any binding (a failed experiment, a
+ * withdrawn binding) changes the outcome of no scenario but the two that read the committed ledger (journal, §228).
+ */
+let fixtureLedger: HeldSpecimens | undefined;
+const ledger = () => (fixtureLedger ??= heldSpecimens());
+const ledgerResults = () => ledger().files.get('results.jsonl')!;
+const ledgerEvidence = (file: string) => ledger().files.get(`evidence/${file}`);
+
+/**
+ * A results text as an object a scenario edits: by default the ledger of the fixture; the committed file for the
+ * broken copies of the descriptive file, whose edits touch its first record or append one, so that a line the
+ * repository appends changes none of them.
+ */
+const resultsObject = (text: string = ledgerResults()): Record<string, any> => {
+  const [header, ...records] = text
     .trimEnd()
     .split('\n')
     .map((line) => JSON.parse(line));
@@ -148,6 +168,10 @@ interface Scripted {
   session?: string | 'fails';
   workspaceFails?: boolean;
   workspaceFiles: Record<string, string>;
+  /** The scenario checks the committed results.jsonl and evidence/, not the ledger of the fixture. */
+  committedLedger?: boolean;
+  /** The scenario's results are the ledger of the fixture with lines appended: its evidence stays readable. */
+  extendsLedger?: boolean;
   stdout: string;
   stderr: string;
   code?: number;
@@ -235,7 +259,7 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
   return {
     arguments: args,
     readSpecimens: () => fileOf(s, 'specimens.json', specimensText),
-    readResults: () => fileOf(s, 'results.jsonl', committedResults),
+    readResults: () => fileOf(s, 'results.jsonl', s.committedLedger ? committedResults : ledgerResults),
     writeResults: (text) => void s.written.push(text),
     run: () => {
       if (s.noRun) throw new Error('RUNTIME_ENTRY_REQUIRED');
@@ -246,8 +270,15 @@ function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
       if (s.evidenceFails) throw new Error('EEXIST');
       s.evidence.set(file, text);
     },
-    // The evidence the scenario wrote, else the committed one, read as CI reads it from the tree.
-    readEvidence: (file) => s.evidence.get(file) ?? committedEvidence(file),
+    // The evidence the scenario wrote, else the one of its ledger: the committed one, read as CI reads it from the tree,
+    // where the scenario checks the committed ledger; the fixture's, where its results are the fixture's, extended or
+    // not; none where the scenario wrote results of its own.
+    readEvidence: (file) => {
+      const written = s.evidence.get(file);
+      if (written !== undefined) return written;
+      if (s.committedLedger) return committedEvidence(file);
+      return !s.files.has('results.jsonl') || s.extendsLedger ? ledgerEvidence(file) : undefined;
+    },
     readInput: (file) => fileOf(s, file, () => committed(file)),
     readLauncher: (file) => {
       if (!s.launcherOverride.has(file)) return launcher(file);
@@ -290,13 +321,23 @@ async function runCommand(world: SandboxWorld, line: string): Promise<void> {
   s.code = await runSpecimens(dependencies(world, s, args));
 }
 
-/** The lines `state id model` of a check, without their detail. */
-const reported = (s: Scripted) =>
+/** The lines `<word> id model (detail)` of a check, parsed. */
+const printed = (s: Scripted) =>
   s.stdout
     .trim()
     .split('\n')
     .map((text) => /^(\S+) (\S+) (\S+) \((.*)\)$/.exec(text)!)
     .map((m) => ({ state: m[1]!, specimen: m[2]!, model: m[3]!, detail: m[4]! }));
+
+/** The lines `state id model (detail)` of a check: its lines `other-bindings` and `evidence-absent` left out. */
+const reported = (s: Scripted) =>
+  printed(s).filter(({ state }) => state !== 'other-bindings' && state !== 'evidence-absent');
+
+/** The lines `other-bindings id model (count: runs)` of a check, as `id model detail`. */
+const otherBindings = (s: Scripted) =>
+  printed(s)
+    .filter(({ state }) => state === 'other-bindings')
+    .map(({ specimen, model, detail }) => [specimen, model, detail]);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The committed files.
@@ -331,8 +372,17 @@ Then('every tool file of the launcher has a specimen', function () {
     );
 });
 
-When('I check the committed specimens', async function () {
+When('I check the committed specimens against the committed ledger', async function () {
+  scripted(this).committedLedger = true;
   await runCommand(this, 'check');
+});
+
+Then('the check lists the lines of other bindings exactly:', function (table: { raw(): string[][] }) {
+  assert.deepEqual(otherBindings(scripted(this)), table.raw());
+});
+
+Then('the check lists no line of another binding', function () {
+  assert.deepEqual(otherBindings(scripted(this)), []);
 });
 
 Then(
@@ -660,7 +710,7 @@ const accepts = (text: string): boolean => {
 };
 
 When(/^I make a copy of the committed results with (.+)$/, function (this: SandboxWorld, edit: string) {
-  const file = resultsObject();
+  const file = resultsObject(committedResults());
   // A valid replay first: the refusal is the defect's, not the template's.
   assert.equal(accepts(lines({ ...file, records: [...file['records'], replayed()] })), true);
   if (edit in RESULT_TEXTS) {
@@ -676,7 +726,7 @@ Then('that copy of the results is refused', function () {
 });
 
 Given(
-  'the committed specimens and results with a record for {string} on {string}',
+  'the committed specimens and the ledger of the scenario with a record for {string} on {string}',
   function (specimen: string, model: string) {
     const file = resultsObject();
     file['records'].push(replayed({ specimen, model }));
@@ -726,11 +776,16 @@ const KINDS: Record<string, () => Record<string, any>> = {
   'no-criteria': () => replayed({ observed: { verdict: 'refuse', findings: ['D1', 'D2'] } }),
 };
 
-/** A record of a token `kind@changes`, `~absent` at its end when its evidence is not on this host. */
+/**
+ * A record of a token `kind@changes#run`, `~absent` at its end when its evidence is not on this host; `#run` names the
+ * run of a replay (`rScene1` without it).
+ */
 const absent = new WeakSet<object>();
 function record(token: string): SpecimenRecord {
-  const [kind, changes] = token.replace('~absent', '').split('@') as [string, string | undefined];
+  const [body, run] = token.replace('~absent', '').split('#') as [string, string | undefined];
+  const [kind, changes] = body.split('@') as [string, string | undefined];
   const value = KINDS[kind]!();
+  if (run !== undefined) value['run'] = run;
   for (const change of changes?.split('+') ?? []) {
     if (change === 'other-model') value['model'] = 'claude-sonnet-5-5';
     else if (change === 'other-specimen') value['specimen'] = 'scout-anchor';
@@ -751,7 +806,15 @@ When(
 
 Then('the state is {string} with {string}', function (state: string, detail: string) {
   const status = stored<{ state: string; detail: string; specimen: string; model: string }>(this, 'status');
-  assert.deepEqual(status, { specimen: 'review-anchor', model: 'claude-opus-5-5', state, detail });
+  const { specimen, model } = status;
+  assert.deepEqual(
+    { specimen, model, state: status.state, detail: status.detail },
+    { specimen: 'review-anchor', model: 'claude-opus-5-5', state, detail },
+  );
+});
+
+Then('the records of other bindings are {string}', function (others: string) {
+  assert.deepEqual(stored<{ others: string[] }>(this, 'status').others, list(others));
 });
 
 When('I take the expected outcome of the committed specimen {string}', function (id: string) {
@@ -1042,16 +1105,61 @@ Given(
   },
 );
 
-Given('the committed specimens and results', function () {
+Given('the committed specimens, held on the ledger of the scenario', function () {
   scripted(this);
 });
 
-// The results before any replay: the description and the owed record of each specimen, so that a scenario sees what one
-// replay does from the start (incomplete at 1 of 3), whatever replays the repository has committed since.
-Given('the committed specimens, with only the owed results they started from', function () {
-  const lines = committedResults().trimEnd().split('\n');
-  const owed = lines.filter((line, index) => index === 0 || JSON.parse(line).state === 'owed');
-  scripted(this).files.set('results.jsonl', `${owed.join('\n')}\n`);
+/**
+ * One more replay of a CI review specimen on a binding the tree does not hold (another prompt, as a withdrawn line of
+ * REVIEW.md gives), appended to the ledger of the scenario: a review that approved, which its specimen does not expect.
+ * Its evidence is written field by field here and its line is the one the host derives from it (`recordFromEvidence`).
+ */
+Given(
+  /^the ledger of the scenario also holds a replay of "([^"]+)" on another prompt, not held, (with its evidence|without its evidence|its cost forged)$/,
+  function (this: SandboxWorld, id: string, form: string) {
+    const s = scripted(this);
+    const specimen = committedSpecimen(id);
+    const model = specimen.models[0]!;
+    const evidence = {
+      specimen: id,
+      model,
+      binding: { ...bind(specimen), prompt_sha256: 'e'.repeat(64) },
+      replayedAt: '2026-11-26T12:00:00.000Z',
+      exitCode: 0,
+      stopped: false,
+      stream: servedByModels(
+        stream(ciAnswer({ verdict: 'approve', blockers: [] }), 0.25, 30_000, model),
+        'served' in specimen ? specimen.served : [],
+      ),
+      sources: {},
+      checks: [],
+      commands: {},
+      changed: null,
+    };
+    const text = JSON.stringify(evidence);
+    const record: Record<string, any> = recordFromEvidence(specimen, evidence, 'rOther1', hash(text));
+    // Not held: the claim of the scenario's name, checked on the line itself.
+    assert.equal(isHeld(record as never, expectedOutcome(specimen)), false);
+    if (form === 'its cost forged') record['costUsd'] = 0.01;
+    if (form !== 'without its evidence') s.evidence.set(`rOther1.${id}.${model}.json`, text);
+    s.files.set('results.jsonl', fileOf(s, 'results.jsonl', ledgerResults) + JSON.stringify(record) + '\n');
+    s.extendsLedger = true;
+  },
+);
+
+// The results before any replay: the description and one owed record of each specimen for each of its models, bound to
+// its current hashes, so that a scenario sees what one replay does from the start (incomplete at 1 of 3), whatever
+// replays the repository has committed since.
+Given('the committed specimens, owed on the ledger of the scenario', function () {
+  const records = parsedSpecimens().specimens.flatMap((specimen) =>
+    specimen.models.map((model) => ({
+      specimen: specimen.id,
+      model,
+      binding: bind(specimen),
+      state: 'owed',
+    })),
+  );
+  scripted(this).files.set('results.jsonl', lines({ description: 'owed', records }));
 });
 
 const FILE_DEFECTS: Record<string, (s: Scripted) => void> = {
@@ -1066,7 +1174,7 @@ const FILE_DEFECTS: Record<string, (s: Scripted) => void> = {
 };
 
 Given(
-  /^the committed specimens and results with (no .+|a .+ that is no JSON)$/,
+  /^the committed specimens and the ledger of the scenario with (no .+|a .+ that is no JSON)$/,
   function (this: SandboxWorld, defect: string) {
     FILE_DEFECTS[defect]!(scripted(this));
   },
@@ -1244,7 +1352,7 @@ Then(
     assert.equal(s.written.length, 1);
     // Appended: the results the scenario started from, unchanged, then one line.
     const written = s.written[0]!;
-    const before = fileOf(s, 'results.jsonl', committedResults);
+    const before = fileOf(s, 'results.jsonl', ledgerResults);
     assert.ok(written.startsWith(before));
     const added = written.slice(before.length);
     assert.equal(added.indexOf('\n'), added.length - 1);
@@ -1907,7 +2015,7 @@ Given('the evidence of a replay cannot be kept', function () {
 // ---------------------------------------------------------------------------------------------------------------
 // The records refused by their name, and what the host plays around a session.
 
-Given('the committed specimens and results with {string}', function (records: string) {
+Given('the committed specimens and the ledger of the scenario with {string}', function (records: string) {
   const s = scripted(this);
   const specimen = committedSpecimen('review-anchor');
   const { text, record } = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld02');
