@@ -628,7 +628,8 @@ export interface SpecimenStatus {
   readonly detail: string;
   /**
    * Les enregistrements de ce spécimen et de ce modèle liés à d'autres empreintes que celles de l'arbre, dans l'ordre du
-   * registre : le run de chaque rejeu, `owed` pour un enregistrement dû. Ils sont l'histoire du registre, jamais effacée
+   * registre : le run de chaque rejeu suivi de `:held` ou `:missed`, jugé par `isHeld` contre l'attendu actuel du
+   * spécimen, `owed` pour un enregistrement dû. Ils sont l'histoire du registre, jamais effacée
    * (une expérience dont la liaison n'a pas atterri, un rejeu d'avant un changement) : ils ne comptent pas dans l'état,
    * et `check` les liste sans échouer (journal, §228).
    */
@@ -656,9 +657,15 @@ export function stateOf(
   const replays = mine.filter(replayedRecord);
   const wanted = specimen.threshold.replays;
   const now = replays.filter(current);
+  const expected = expectedOutcome(specimen);
+  // Chaque rejeu d'une autre liaison, tenu ou manqué par la même règle que ceux de l'arbre (`isHeld`).
   const others = mine
     .filter((record) => !current(record))
-    .map((record) => (record.state === 'replayed' ? record.run : record.state));
+    .map((record) =>
+      record.state === 'replayed'
+        ? `${record.run}:${isHeld(record, expected) ? 'held' : 'missed'}`
+        : record.state,
+    );
   const status = (state: SpecimenState, detail: string): SpecimenStatus => ({
     specimen: specimen.id,
     model,
@@ -667,7 +674,6 @@ export function stateOf(
     others,
   });
   if (specimen.retired !== undefined) return status('retired', specimen.retired);
-  const expected = expectedOutcome(specimen);
   const failures = now.filter((record) => !isHeld(record, expected)).length;
   if (failures > 0)
     return status('below-threshold', `${now.length - failures}/${now.length}, ${failures} échec(s)`);
@@ -1079,13 +1085,14 @@ function loaded(deps: SpecimenSources) {
 
 /**
  * La ligne d'un état, suivie, quand le registre en tient, de la ligne `other-bindings` : le nombre des enregistrements
- * liés à d'autres empreintes et leurs runs, qui ne changent ni l'état ni l'issue.
+ * liés à d'autres empreintes, puis chacun (`<run>:held`, `<run>:missed` ou `owed`), séparés par une espace ; ils ne
+ * changent ni l'état ni l'issue.
  */
 const line = (status: SpecimenStatus) =>
   `${status.state} ${status.specimen} ${status.model} (${status.detail})\n` +
   (status.others.length === 0
     ? ''
-    : `other-bindings ${status.specimen} ${status.model} (${status.others.length}: ${status.others.join(',')})\n`);
+    : `other-bindings ${status.specimen} ${status.model} (${status.others.length}: ${status.others.join(' ')})\n`);
 
 /** Ce que la vérification établit : l'état de chaque spécimen pour chaque modèle, et ce dont il se calcule. */
 export interface VerifiedSpecimens {

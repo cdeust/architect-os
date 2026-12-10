@@ -28,10 +28,10 @@ Feature: the prompts of the launcher, replayed on specimens
         | held    | ci-review-clean-2  | claude-sonnet-5-5 |
         | held    | ci-review-defect-2 | claude-sonnet-5-5 |
       And the check lists the lines of other bindings exactly:
-        | ci-review-clean    | claude-sonnet-5-5 | 2: owed,r2yp3Hk |
-        | ci-review-defect   | claude-sonnet-5-5 | 2: owed,rePvDS0 |
-        | ci-review-clean-2  | claude-sonnet-5-5 | 1: rhlBE1T      |
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rgS8u8P      |
+        | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
+        | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
+        | ci-review-clean-2  | claude-sonnet-5-5 | 1: rhlBE1T:held        |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rgS8u8P:missed      |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
@@ -283,13 +283,17 @@ Feature: the prompts of the launcher, replayed on specimens
       And the records of other bindings are "<others>"
 
       Examples:
-        | records                                                   | state           | detail               | others       |
-        |                                                           | missing         | aucun enregistrement |              |
-        | held,held,held                                            | held            | 3/3                  |              |
-        | held@prompt#rOther1                                       | stale           | prompt_sha256        | rOther1      |
-        | owed@prompt,held,held,held,missed@prompt#rOther2          | held            | 3/3                  | owed,rOther2 |
-        | held,held,missed,held@cases#rOther3                       | below-threshold | 2/3, 1 échec(s)      | rOther3      |
-        | held@other-model#rOther4,held@other-specimen#rOther5,held | incomplete      | 1/3 rejeux           |              |
+        | records                                                   | state           | detail               | others                        |
+        |                                                           | missing         | aucun enregistrement |                               |
+        | held,held,held                                            | held            | 3/3                  |                               |
+        | held@prompt#rOther1                                       | stale           | prompt_sha256        | rOther1:held                  |
+        | missed@prompt#rOther1                                     | stale           | prompt_sha256        | rOther1:missed                |
+        | owed@prompt,held,held,held,missed@prompt#rOther2          | held            | 3/3                  | owed,rOther2:missed           |
+        | held,held,missed,held@cases#rOther3                       | below-threshold | 2/3, 1 échec(s)      | rOther3:held                  |
+        | missed@tool#rOther4,held@tool#rOther5,held,held,held      | held            | 3/3                  | rOther4:missed,rOther5:held   |
+        | held@tool#rOther5,missed@tool#rOther4,held,held,held      | held            | 3/3                  | rOther5:held,rOther4:missed   |
+        | unfinished@prompt#rOther6,accepted@schema#rOther7         | stale           | schema_sha256        | rOther6:missed,rOther7:missed |
+        | held@other-model#rOther4,held@other-specimen#rOther5,held | incomplete      | 1/3 rejeux           |                               |
 
     Scenario Outline: the expected outcome of a specimen, in the form of the admission receipt: <specimen>
       When I take the expected outcome of the committed specimen "<specimen>"
@@ -441,7 +445,7 @@ Feature: the prompts of the launcher, replayed on specimens
       When I run the specimens command "check"
       Then the check exits with 0 and reports every specimen held
       And the check lists the lines of other bindings exactly:
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rOther1 |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rOther1:missed |
 
     Scenario: a launcher change after a replay on another binding names what moved from the nearest replay, not from the last
       Given the committed specimens, held on the ledger of the scenario
@@ -462,7 +466,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the check exits with 0 and reports every specimen held
       And the specimens command printed "evidence-absent ci-review-defect-2 claude-sonnet-5-5 (evidence/rOther1.ci-review-defect-2.claude-sonnet-5-5.json)"
       And the check lists the lines of other bindings exactly:
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rOther1 |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rOther1:missed |
 
     Scenario: a ledger whose every line is on the binding of the tree lists no line of another binding
       Given the committed specimens, held on the ledger of the scenario
