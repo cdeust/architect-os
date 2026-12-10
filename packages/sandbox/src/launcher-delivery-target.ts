@@ -144,10 +144,11 @@ function writtenRequirements(raw: unknown): {
  * The identity a delivery acts under on the forge (docs/design/journal/213.md): `"operator"`, the credential of the
  * host, of which nothing is required, or the declaration of a GitHub App, by its name alone (no identifier, no key).
  * The name is an operator's text: lower-case letters, digits and hyphens, so that it is inert wherever it is shown.
- * The one requirement a description may leave out: a key left out is `"operator"`, what a delivery did before the key
- * existed, so that a description written before it keeps its bytes, its SHA-256 and the receipts bound to it; the
- * parse writes `"operator"` there, and every reader of a target finds the key. An application is never inferred: it
- * is declared. A value of any other kind is judged as the declaration, so that a fault names its own key.
+ * One of the two keys a description may leave out, the skills of the target being the other, each on its own: a key
+ * left out is `"operator"`, what a delivery did before the key existed, so that a description written before it
+ * keeps its bytes, its SHA-256 and the receipts bound to it; the parse writes `"operator"` there, and every reader of
+ * a target finds the key. An application is never inferred: it is declared. A value of any other kind is judged as
+ * the declaration, so that a fault names its own key.
  */
 function identityRequirement(written: unknown) {
   if (written === undefined || written === 'operator') return z.literal('operator').default('operator');
@@ -244,8 +245,8 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       identity: identityRequirement(written.identity),
     }),
     appendOnly: z.array(path).max(8),
-    // The skills of the target, given to the build as data (docs/design/journal/222.md). Unlike the requirements
-    // above, the key may be left out: absent, it reads as `"none"`, so that no description written before it, and no
+    // The skills of the target, given to the build as data (docs/design/journal/222.md). Like the identity above,
+    // and unlike the other requirements, the key may be left out: absent, it reads as `"none"`, so that no description written before it, and no
     // receipt bound to one, is refused. A declaration is always written; a malformed value is refused by its path.
     skills: requirement(
       written.skills,
