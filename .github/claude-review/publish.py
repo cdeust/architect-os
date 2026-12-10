@@ -24,7 +24,7 @@ a large one obtains no approval, and the rule asks nothing of the model (docs/de
 
   publish.py render    reads the JSON on stdin and HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the comment;
                        exit 0, or 2 when refused
-  publish.py post      reads REVIEW, PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, GITHUB_REPOSITORY; posts the
+  publish.py post      reads REVIEW, PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, GITHUB_REPOSITORY; posts the
                        comment with gh and writes
                        `verdict`; a refused answer posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and
                        no verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
@@ -140,6 +140,25 @@ def render(review: dict[str, Any], env) -> str:
     return body
 
 
+# The comment of a pull request the writer of the input refused (terminal control characters, journal §232): no model
+# ran, nothing of the pull request is quoted, and the verdict is `block`.
+REFUSED_INPUT = (
+    "### Claude review\n\nreview input refused: the pull request carries terminal control bytes; strip them; "
+    "no review was made.\n"
+)
+
+
+def refused_input(env) -> str:
+    """The comment for a refused input, with the link of the run and the verdict; the guard judges it too."""
+    link = guard.run_link()
+    if link is None:
+        raise Refused("no run to link the verdict to")
+    body = f"{REFUSED_INPUT}\n{link}\nVerdict: block\n"
+    if guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": body}}) is not None:
+        raise Refused("the guard of the comments refused the comment")
+    return body
+
+
 def write_verdict(verdict: str) -> None:
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write(f"verdict={verdict}\n")
@@ -158,6 +177,18 @@ def main(argv: list[str]) -> int:
         if not env.get("PR", "").isdigit():
             shared.summary("The review was not posted: PR is not a number.")
             return 2
+        # Only the writer's own word, `true`, says that no model ran: the verdict is then `block`, whatever else.
+        if env.get("INPUT_REFUSED") == "true":
+            try:
+                body = refused_input(env)
+            except Refused as error:
+                shared.summary(f"The comment of a refused input was refused: `{error}`.")
+                return shared.post(REFUSED)
+            shared.summary("review input refused: the pull request carries terminal control bytes")
+            code = shared.post(body)
+            if code == 0:
+                write_verdict("block")
+            return code
         try:
             review = parse(env.get("REVIEW", ""))
             body = render(review, env)

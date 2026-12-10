@@ -676,6 +676,9 @@ const INPUT_DRIVER = [
   '        return m.answer(subprocess.CompletedProcess(args, 1, b"", b"HTTP 502"))',
   '    if body == "refuses escapes":',
   '        return m.answer(subprocess.CompletedProcess(args, 1, b"", b"the response contains terminal escape sequences; pass --allow-escape-sequences"))',
+  '    if body.startswith("base64:"):',
+  '        import base64',
+  '        return m.answer(subprocess.CompletedProcess(args, 0, base64.b64decode(body[7:]), b""))',
   '    if "--jq" in args:',
   '        jq = args[args.index("--jq") + 1]',
   '        body = subprocess.run(["jq", "-r" if jq == ".head.sha" else "-c", jq], input=body, capture_output=True, text=True, check=True).stdout',
@@ -731,6 +734,23 @@ const changesPolicy = (checkout: (dir: string) => void): InputCase => ({
 /** A diff whose added line holds the bytes that make a terminal clear its screen and colour what follows. */
 const ESCAPED = 'diff --git a/a.ts b/a.ts\n+export const a = "\u001b[2J\u001b[31m";\n';
 const INPUT_CASES: Record<string, InputCase> = {
+  'writes Czech, a symbol and CJK in its diff': {
+    // Each of ř, ě, ⚛ and 本 holds the byte 0x9B in UTF-8, or a byte of the C1 range: none of them is a control.
+    diff: 'diff --git a/a.ts b/a.ts\n+export const a = "Dvořák, něco ⚛ 日本語 ś ț Û ћ ╛ ‛";\n',
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
+    },
+  },
+  'adds a binary file whose bytes hold 0x1B and 0x9B': {
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.bin', 'added']),
+      // The bytes 00 1B 5B 32 4A 9B FF: no UTF-8 text, so binary data, given as its bytes and never searched.
+      [`repos/o/r/contents/a.bin?ref=${HEAD}`]: 'base64:ABtbMkqb/w==',
+    },
+    env: { HEAD_FILES: '1' },
+  },
   'carries terminal control bytes in its diff': {
     diff: ESCAPED,
     answers: {
@@ -738,7 +758,7 @@ const INPUT_CASES: Record<string, InputCase> = {
       'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
     },
   },
-  'carries the one-byte CSI in its diff': {
+  'carries the C1 control CSI, U+009B, in its diff': {
     diff: 'diff --git a/a.ts b/a.ts\n+export const a = "\u009b2J";\n',
     answers: {
       'repos/o/r/pulls/7': [
@@ -1021,7 +1041,9 @@ function assertInputSaid(input: Written, said: string): void {
   assert.equal(input.code, 0, input.err);
   assert.equal(
     input.output,
-    said === 'complete' ? 'complete=true\ncut=\n' : `complete=false\ncut=${said}\n`,
+    said === 'complete'
+      ? 'complete=true\ncut=\nrefused=false\n'
+      : `complete=false\ncut=${said}\nrefused=${said === ESCAPES ? 'true' : 'false'}\n`,
     'what the writer says to the job of its input',
   );
 }
@@ -1065,7 +1087,7 @@ Then(
     // The committed writer first: the copy is refused by this check, not by a case that never held.
     writeInput(this, situation);
     const committedInput = stored<Written>(this, 'input');
-    const said = /^complete=false\ncut=(.+)\n$/.exec(committedInput.output)?.[1];
+    const said = /^complete=false\ncut=(.+)\nrefused=(?:true|false)\n$/.exec(committedInput.output)?.[1];
     assert.ok(said !== undefined, `the committed writer finds no cut for: ${situation}`);
     assertInputSaid(committedInput, said);
     writeInput(this, situation, scriptsWith(this, breakIt));
@@ -1564,6 +1586,14 @@ const POSTS: Record<string, { review: string; gh?: number; env?: Record<string, 
     env: {
       INPUT_COMPLETE: 'false',
       INPUT_CUT: 'the pull request carries terminal control bytes; strip them; no review was made',
+    },
+  },
+  'the input was refused for its terminal control bytes': {
+    review: '',
+    env: {
+      INPUT_COMPLETE: 'false',
+      INPUT_CUT: 'the pull request carries terminal control bytes; strip them; no review was made',
+      INPUT_REFUSED: 'true',
     },
   },
   'the answer approves an input whose diff was cut': {

@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
-import { ACTIONS, WAITS, WAITS_AFTER_CREDENTIAL, runsTheAction } from './claude-review-workflow.js';
+import {
+  ACTIONS,
+  SECURITY_WAITS,
+  WAITS,
+  WAITS_AFTER_CREDENTIAL,
+  runsTheAction,
+} from './claude-review-workflow.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { committedMainRuleset, requiredChecks } from './ruleset-main.js';
 
@@ -88,7 +94,9 @@ const ReviewSchema = z.strictObject({
   }),
   permissions: z.strictObject({}),
   concurrency: z.strictObject({
-    group: z.literal('claude-security-review-${{ github.event.workflow_run.head_branch }}'),
+    group: z.literal(
+      'claude-security-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
+    ),
     'cancel-in-progress': z.literal(false),
   }),
   jobs: z.strictObject({
@@ -108,6 +116,7 @@ const ReviewSchema = z.strictObject({
       outputs: z.strictObject({
         present: z.literal('${{ steps.credential.outputs.present }}'),
         findings: z.literal('${{ steps.engine.outputs.structured_output }}'),
+        refused: z.literal('${{ steps.diff.outputs.refused }}'),
       }),
       steps: z.array(StepSchema),
     }),
@@ -223,8 +232,8 @@ export function assertSecurityReview(text: string): void {
     assert.equal(steps[at]?.if, PRESENT, `${steps[at]?.name} waits for the credential`);
   assert.equal(
     steps[engine]?.if,
-    WAITS_AFTER_CREDENTIAL,
-    'the engine waits for the credential, its settings and its proof',
+    SECURITY_WAITS,
+    'the engine waits for the credential, its settings, its proof and an input its writer did not refuse',
   );
 
   // Written by the script of the default branch, from the head commit of the event and the pull request the budget
@@ -291,6 +300,7 @@ function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): vo
     FINDINGS: '${{ needs.security-review.outputs.findings }}',
     GH_TOKEN: '${{ github.token }}',
     PR: '${{ needs.budget.outputs.pr }}',
+    INPUT_REFUSED: '${{ needs.security-review.outputs.refused }}',
     RUN_URL: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}',
   });
 }
@@ -399,12 +409,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'without the credential guard on the engine': (yaml) => {
     const doc = parse(yaml) as { jobs: Record<string, { steps: Step[] }> };
     const engine = doc.jobs['security-review']?.steps.find((step) => step.id === 'engine');
-    assert.equal(
-      engine?.if,
-      WAITS_AFTER_CREDENTIAL,
-      'the committed engine no longer waits for the credential',
-    );
-    engine.if = WAITS;
+    assert.equal(engine?.if, SECURITY_WAITS, 'the committed engine no longer waits for the credential');
+    engine.if = `${WAITS} && steps.diff.outputs.refused == 'false'`;
     return stringify(doc);
   },
   'without its skip notice': (yaml) => without(yaml, stepBlock(yaml, 'Say the review was skipped')),
@@ -971,6 +977,24 @@ Then(
     );
     assert.ok(!posted.body.includes('"file"'), 'the refused answer is posted');
     assert.match(posted.summary, /^The output of the review was refused: /);
+  },
+);
+
+Then(
+  'the publisher posts the fixed refusal of an input that carries terminal control bytes, and no finding',
+  function () {
+    const posted = publishPost({
+      PR: '141',
+      INPUT_REFUSED: 'true',
+      FINDINGS: JSON.stringify({ findings: [FINDING] }),
+    });
+    assert.equal(posted.status, 0);
+    assert.equal(posted.calls.length, 1);
+    assert.equal(
+      posted.body,
+      '### Claude security review\n\nreview input refused: the pull request carries terminal control bytes; strip them; no review was made.\n',
+    );
+    assert.match(posted.summary, /^review input refused: /);
   },
 );
 

@@ -43,13 +43,13 @@ like any other (docs/design/journal/210.md).
 The head is the commit GitHub gave in the event (HEAD_SHA). It is read again after the diff is written: a pull
 request whose head moved meanwhile fails this step, and its new head has its own run.
 
-A pull request that carries terminal control bytes (ESC, or the one-byte CSI) in its diff or in a file of its head
-is refused, by name and closed: no byte of it is given to the reviewer, pr.diff holds one fixed line in its place,
-and the cut says `the pull request carries terminal control bytes; strip them; no review was made`, which the
-publisher renders as `block`. GitHub's client refuses such an answer by itself (gh 2.101: "the response contains
-terminal escape sequences"), and this script never passes the option that lets them through: a diff that holds them
-is something a reader of the log or of a terminal must not receive silently. The bytes are looked for too, whatever
-the client did (docs/design/journal/232.md).
+A pull request that carries a terminal control character (ESC, or a C1 control such as CSI U+009B) in its diff, in
+a file name or in a text file of its head is refused, by name and closed: nothing of it is given, `refused=true`
+tells the job to run no model, and the cut says `the pull request carries terminal control bytes; strip them; no
+review was made`, which the publisher renders as `block`. GitHub's client refuses such an answer by itself (gh 2.101:
+"the response contains terminal escape sequences"), and this script never passes the option that lets them through:
+a diff that holds them is something a reader of a terminal must not receive silently. The characters are looked for
+too, whatever the client did; a binary file of the head is data and is not searched (docs/design/journal/232.md).
 
 Any other failure of `gh` exits non-zero with one named line, `CI_REVIEW_GH_FAILED`, its exit code and no byte of its
 output: no traceback. Only the standard library.
@@ -94,8 +94,12 @@ REMOVED = "removed by the pull request: no version at the head"
 # the reviewer is given in place of its diff.
 ESCAPES = "the pull request carries terminal control bytes; strip them; no review was made"
 REFUSED_DIFF = b"# REFUSED: the pull request carries terminal control bytes; nothing of it is given.\n"
-# ESC, and CSI as one byte: what starts a terminal control sequence.
-CONTROL = (b"\x1b", b"\x9b")
+# The characters that start a terminal control: ESC, and the C1 controls U+0080 to U+009F, the one-character forms
+# of ESC Fe (CSI U+009B, OSC U+009D, DCS U+0090, ...), which a terminal may act on too.
+# source: ECMA-48 (5th edition, 1991), 5.3 "Control functions" and 8.3, the C1 set; Unicode, General Category Cc.
+# They are looked for as characters of the text, never as bytes: the byte 0x9B occurs inside ordinary UTF-8
+# characters (ě, ś, ⚛, much CJK), which are no control. gh's own rule was not read (its message alone is).
+CONTROL = frozenset(["\x1b", *(chr(code) for code in range(0x80, 0xA0))])
 # What gh 2.101 writes when it refuses an answer that holds them.
 GH_ESCAPES = b"terminal escape sequences"
 
@@ -116,13 +120,29 @@ DIFF = "Accept: application/vnd.github.diff"
 RAW = "Accept: application/vnd.github.raw"
 
 
+def controls(text: str) -> bool:
+    """True when a text holds a character that starts a terminal control."""
+    return not CONTROL.isdisjoint(text)
+
+
 def answer(done: subprocess.CompletedProcess) -> bytes:
-    """The body gh gave, `Refused` when it refused terminal control bytes or the body holds them, `GhFailed` else."""
+    """The body gh gave, `Refused` when it refused terminal control bytes or the body holds them, `GhFailed` else.
+
+    The body is read as UTF-8, and a byte that is not UTF-8 is no character (`surrogateescape`): it is never taken for
+    a control. A file of the head asked raw (RAW) that is not UTF-8 is binary data, given as its bytes like any other
+    and never shown as text, so it is not searched: one byte 0x1B in a compiled file is no control sequence.
+    """
     if done.returncode != 0:
         if GH_ESCAPES in done.stderr:
             raise Refused()
         raise GhFailed(done.returncode)
-    if any(byte in done.stdout for byte in CONTROL):
+    try:
+        text = done.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        if RAW in done.args:
+            return done.stdout
+        text = done.stdout.decode("utf-8", errors="surrogateescape")
+    if controls(text):
         raise Refused()
     return done.stdout
 
@@ -250,7 +270,7 @@ def write_input(gh: Gh, env, out: Path) -> list[str]:
     try:
         files = changed_files(gh, repo, pr)
         # A name is given through JSON, where a control byte is escaped: it is looked for in the decoded name.
-        if any(char in file["filename"] for file in files for char in ("\x1b", "\x9b")):
+        if any(controls(file["filename"]) for file in files):
             raise Refused()
         (out / "files.txt").write_text("".join(file["filename"] + "\n" for file in files), encoding="utf-8")
         if len(files) >= MAX_LISTED_FILES:
@@ -284,8 +304,11 @@ def main() -> int:
         print(f"::error title=Claude review input::CI_REVIEW_GH_FAILED: gh api exited {failed.code}")
         return 1
     said = "; ".join(cuts)
+    # `refused`: nothing of the pull request was given, so the job runs no model on this input and its run is no
+    # review the budget counts (journal §232).
+    refused = "true" if cuts == [ESCAPES] else "false"
     with open(output, "a", encoding="utf-8") as handle:
-        handle.write(f"complete={'false' if cuts else 'true'}\ncut={said}\n")
+        handle.write(f"complete={'false' if cuts else 'true'}\ncut={said}\nrefused={refused}\n")
     if cuts:
         note = f"review input incomplete: {said}"
         print(f"::notice title=Claude review input::{note}")

@@ -116,6 +116,10 @@ const OLDER = (count: number): string[] =>
 const failed = ({ job, step }: { job: string; step: string }): Job[] => [
   { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'failure' }] },
 ];
+/** The job of a run whose writer refused the input: the step of the model did not run (journal §232). */
+const skipped = ({ job, step }: { job: string; step: string }): Job[] => [
+  { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'skipped' }] },
+];
 const SITUATIONS: Record<string, [string, Record<string, string>]> = {
   // claude-review.yml: one model call per head commit, without a count of heads.
   'no run': [REVIEW, answers(REVIEW, [pull()])],
@@ -130,6 +134,10 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
   'one review of this head and the label claude-rereview': [
     REVIEW,
     answers(REVIEW, [pull({}, ['claude-rereview'])], [HEAD]),
+  ],
+  'a run of this head whose input was refused, so no model ran': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => run, skipped),
   ],
   'a run of this head whose model step failed': [
     REVIEW,
@@ -192,6 +200,10 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
   'one security review of an earlier head and the label claude-rereview': [
     SECURITY,
     answers(SECURITY, [pull({}, ['claude-rereview'])], [EARLIER]),
+  ],
+  'a security review whose input was refused, so no model ran': [
+    SECURITY,
+    answers(SECURITY, [pull()], [EARLIER], (run) => run, skipped),
   ],
   'a security review whose model step failed': [
     SECURITY,
@@ -392,13 +404,21 @@ Then('no workflow, script or review file names the label claude-rereview', funct
 });
 
 /**
- * One review admission at a time per head branch, never cancelled: two requests of one head whose runs would overlap
- * are run one after the other, so the second finds the review of the first and calls no model.
+ * One review admission at a time per head branch of a repository, never cancelled: two requests of one head whose runs
+ * would overlap are run one after the other, so the second finds the review of the first and calls no model. The key
+ * holds the repository of the head, which a fork cannot choose: a fork's branch of the same name waits in its own group
+ * and cannot push a waiting review of this repository out of the queue (journal §232).
  */
 Then('the reviews of one head branch wait for each other, and none is cancelled', function () {
   for (const [file, group] of [
-    [REVIEW, 'claude-review-${{ github.event.workflow_run.head_branch }}'],
-    [SECURITY, 'claude-security-review-${{ github.event.workflow_run.head_branch }}'],
+    [
+      REVIEW,
+      'claude-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
+    ],
+    [
+      SECURITY,
+      'claude-security-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
+    ],
   ] as const) {
     const doc = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
       concurrency: unknown;

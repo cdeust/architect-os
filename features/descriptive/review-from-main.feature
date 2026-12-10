@@ -181,6 +181,8 @@ Feature: the Claude reviews run from the files of the default branch
       | changes a file GitHub does not give                                | 1 of 1 files of the head not given                               |
       | changes files Claude Code would load by their name                 | 2 of 8 files of the head not given                               |
       | changes as many files as GitHub lists                              | the list of the files stops at 2                                 |
+      | writes Czech, a symbol and CJK in its diff                         | complete                                                         |
+      | adds a binary file whose bytes hold 0x1B and 0x9B                  | complete                                                         |
 
   Scenario Outline: a copy of the writer <kind> does not pass
     Then a copy of the writer <kind> does not pass for the pull request that "<situation>"
@@ -257,7 +259,7 @@ Feature: the Claude reviews run from the files of the default branch
     Examples:
       | situation                                               |
       | carries terminal control bytes in its diff              |
-      | carries the one-byte CSI in its diff                    |
+      | carries the C1 control CSI, U+009B, in its diff         |
       | has a diff gh refuses for its terminal escape sequences |
       | carries terminal control bytes in a file of its head    |
       | names a file with a terminal control byte               |
@@ -388,6 +390,7 @@ Feature: the Claude reviews run from the files of the default branch
       | the head is not a commit                    |         | 0    |
       | the answer approves an input whose diff was cut    | block | 0 |
       | the answer approves an input that carries terminal control bytes | block | 0 |
+      | the input was refused for its terminal control bytes | block | 0 |
       | the answer approves an input the writer left empty | block | 0 |
 
   Scenario: a refused answer of the review is replaced by a fixed notice, and nothing of it is published

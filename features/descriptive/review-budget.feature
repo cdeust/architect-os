@@ -25,6 +25,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | four earlier heads reviewed, then this head reviewed                    | true  |
       | one review of this head and the label claude-rereview                   | true  |
       | a run of this head whose model step failed                              | false |
+      | a run of this head whose input was refused, so no model ran             | false |
       | a run of this head that failed after its model step succeeded           | true  |
       | a run of this head whose model step succeeded in its first attempt only | true  |
       | its own run, which reviewed this head in an earlier attempt             | false |
@@ -45,6 +46,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | no security review yet                                               | false |
       | one security review of an earlier head                               | true  |
       | one security review of an earlier head and the label claude-rereview | true  |
+      | a security review whose input was refused, so no model ran           | false |
       | a security review whose model step failed                            | false |
       | a security review of another head branch                             | false |
       | three reviews of claude-review.yml and no security review            | false |
@@ -102,7 +104,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
     Then the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members and collaborators alone
     And no workflow, script or review file names the label claude-rereview
 
-  Scenario: two requests of one head are admitted one after the other
+  Scenario: two requests of one head are admitted one after the other, in a group a fork cannot join
     Then the reviews of one head branch wait for each other, and none is cancelled
 
   Scenario Outline: the budget meets a gh that <how>, and says so by name
