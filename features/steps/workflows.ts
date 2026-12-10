@@ -1532,7 +1532,12 @@ function assertHostedAdmission(source: string, file: string): void {
         assert.match(payload, /^(?:npm|npx|node) [^\n;&|\x60<>]+$/, cmd);
       }
     }
-    if (id === 'advisories') assert.deepEqual(packages, [entry + 'npm audit --audit-level=moderate']);
+    if (id === 'advisories') {
+      assert.equal(packages.length, 1, id);
+      assert.ok(packages[0]?.startsWith(entry + "bash -e -o pipefail <<'ADMITTED'\n"));
+      assert.equal(packages[0]?.match(/^ {2}npm audit --audit-level=moderate --json$/gm)?.length, 1);
+      assert.ok(packages[0]?.endsWith('} | node tools/watch/advisory-output.mjs\nADMITTED'));
+    }
   }
 }
 
@@ -1562,6 +1567,12 @@ Then('a copy with {string} is refused by hosted admission policy', function (fau
       break;
     case 'a raised severity':
       audit.run = audit.run.replace('moderate', 'high');
+      break;
+    case 'a bare audit interpreter':
+      audit.run = audit.run.replace(
+        '} | node tools/watch/advisory-output.mjs\nADMITTED',
+        '}\nADMITTED\nnode tools/watch/advisory-output.mjs',
+      );
       break;
     case 'a cached setup':
       setup.with['package-manager-cache'] = true;

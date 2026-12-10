@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { publishObservation } from './advisory-output.mjs';
@@ -157,18 +157,27 @@ test('existing workflow step shape executes precisely one synthetic advisory pro
     .split('\n')
     .map((l) => l.replace(/^          /, ''))
     .join('\n');
-  assert.equal(run.match(/\.\/aos -- npm audit /g).length, 1);
   const tmp = mkdtempSync(join(tmpdir(), 'maintain-advisory-witness-'));
   try {
-    const fake = join(tmp, 'aos'),
+    const admission = join(tmp, 'aos'),
+      audit = join(tmp, 'npm'),
       count = join(tmp, 'count'),
       output = join(tmp, 'out');
     writeFileSync(
-      fake,
-      '#!/bin/sh\nprintf \'once\\n\' >> "$FAKE_COUNT"\n[ "$*" = \'-- npm audit --audit-level=moderate --json\' ] || exit 99\nprintf \'%s\' "$FAKE_REPORT"\nexit "$FAKE_EXIT"\n',
+      admission,
+      '#!/bin/sh\n[ "$*" = \'-- bash -e -o pipefail\' ] || exit 99\nprintf \'admitted\\n\' >> "$FAKE_COUNT"\nshift\nexport ADMITTED_TEST=1\nexec "$@"\n',
     );
-    chmodSync(fake, 0o700);
-    const launcher = join(tmp, 'linked-advisory-output.mjs');
+    chmodSync(admission, 0o700);
+    writeFileSync(
+      audit,
+      '#!/bin/sh\n[ "$ADMITTED_TEST" = 1 ] && [ "$*" = \'audit --audit-level=moderate --json\' ] || exit 99\nprintf \'audit\\n\' >> "$FAKE_COUNT"\nprintf \'%s\' "$FAKE_REPORT"\nexit "$FAKE_EXIT"\n',
+    );
+    chmodSync(audit, 0o700);
+    const node = join(tmp, 'node');
+    writeFileSync(node, '#!/bin/sh\n[ "$ADMITTED_TEST" = 1 ] || exit 99\nexec "$REAL_NODE" "$@"\n');
+    chmodSync(node, 0o700);
+    const launcher = join(tmp, 'tools', 'watch', 'advisory-output.mjs');
+    mkdirSync(join(tmp, 'tools', 'watch'), { recursive: true });
     symlinkSync(fileURLToPath(new URL('./advisory-output.mjs', import.meta.url)), launcher);
     for (const [code, level, find] of [
       [1, 'high', 'confirmed'],
@@ -177,9 +186,8 @@ test('existing workflow step shape executes precisely one synthetic advisory pro
     ]) {
       writeFileSync(count, '');
       writeFileSync(output, '');
-      const runner = run.replace('node tools/watch/advisory-output.mjs', 'node "$FAKE_LAUNCHER"');
       const env = {
-        PATH: process.env.PATH,
+        PATH: [tmp, process.env.PATH].join(delimiter),
         GITHUB_REPOSITORY: defaults.repository,
         GITHUB_WORKFLOW_REF: defaults.workflowRef,
         GITHUB_EVENT_NAME: defaults.trigger,
@@ -189,17 +197,17 @@ test('existing workflow step shape executes precisely one synthetic advisory pro
         GITHUB_OUTPUT: output,
         FAKE_REPORT: report(level),
         FAKE_EXIT: String(code),
-        FAKE_LAUNCHER: launcher,
         FAKE_COUNT: count,
+        REAL_NODE: process.execPath,
       };
-      const p = spawnSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', runner], {
+      const p = spawnSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', run], {
         cwd: tmp,
         env,
         encoding: 'utf8',
       });
       assert.equal(p.status, code, p.stderr);
       assert.equal(p.stdout, '');
-      assert.equal(readFileSync(count, 'utf8'), 'once\n');
+      assert.equal(readFileSync(count, 'utf8'), 'admitted\naudit\n');
       const data = readFileSync(output, 'utf8');
       assert.equal(data.split('\n').length, 2);
       assert.doesNotMatch(data, /sample|never logged/);

@@ -655,6 +655,7 @@ Feature: GitHub workflows
       | a late marker           |
       | a bare audit            |
       | a raised severity       |
+      | a bare audit interpreter |
       | a cached setup          |
       | a bare operational Node |
       | an unguarded npx        |
