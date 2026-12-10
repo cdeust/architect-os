@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { findCredential } from '../../packages/sandbox/src/credential-shapes.js';
+import { findCredentialInBytes } from '../../packages/sandbox/src/credential-shapes.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 /** A file that must hold a credential shape, and why. None does: a fixture composes its shape at run time. */
@@ -23,8 +23,9 @@ function shapesOf(root: string): Map<string, string> {
   for (const name of names) {
     const stat = lstatSync(join(root, name), { throwIfNoEntry: false });
     if (!stat?.isFile()) continue;
-    // Latin-1 maps every byte to one character: a shape is ASCII, found in any file whatever its encoding.
-    const shape = findCredential(readFileSync(join(root, name)).toString('latin1'));
+    // The reading of a file the host is about to commit (packages/sandbox/src/pass-commit.ts): as UTF-8, then byte for
+    // byte without the NUL bytes. A shape is ASCII, found in any file whatever its encoding.
+    const shape = findCredentialInBytes(readFileSync(join(root, name)));
     if (shape !== undefined) found.set(name, shape);
   }
   return found;
