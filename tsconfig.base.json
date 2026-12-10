@@ -18,6 +18,7 @@
     "declarationMap": false,
     "sourceMap": false,
     "paths": {
+      "@architect-os/contracts/forms": ["./packages/contracts/src/forms.ts"],
       "@architect-os/contracts": ["./packages/contracts/src/index.ts"],
       "@architect-os/sandbox": ["./packages/sandbox/src/index.ts"],
       "@architect-os/sandbox/runtime-context": ["./packages/sandbox/src/runtime-context.ts"],
