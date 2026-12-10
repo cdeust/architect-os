@@ -622,8 +622,8 @@ const CHANGES: Record<string, (c: Copy) => void> = {
   'the brick auto-mode removed': (c) => void c.bricks.delete('auto-mode.json'),
   'a new sentence for the brick claude-on-call': (c) =>
     void (brick(c, 'claude-on-call')['text'] = 'No incident channel.'),
-  'the brick intent-forms marked ready': (c) => markReady(c, 'intent-forms'),
   'the brick intent-committed marked ready': (c) => markReady(c, 'intent-committed'),
+  'the brick policy-skills marked ready': (c) => markReady(c, 'policy-skills'),
   'the brick delivery-identity marked ready': (c) => markReady(c, 'delivery-identity'),
   'the brick durable-intent marked ready': (c) => markReady(c, 'durable-intent'),
   'the brick gate-signed marked ready': (c) => markReady(c, 'gate-signed'),

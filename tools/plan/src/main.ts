@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
+import type { PlanForm } from '@architect-os/contracts';
 import {
   isApprovalConfirmation,
+  missingPlanSection,
   verifiedPlanApproval,
   recordPlanApproval,
   renderPlanSummary,
+  type PlanRefusal,
 } from './application/summary.js';
 import { approvedReviewedPlan } from './application/admit.js';
 import {
@@ -18,6 +21,7 @@ import {
   type Prove,
 } from './infrastructure/admission.js';
 import { readApprovalLine, writeDecisionFile } from './infrastructure/decision.js';
+import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
@@ -30,12 +34,17 @@ interface PlanProcess {
   readonly readLine?: () => string | null | Promise<string | null>;
 }
 
+const PLAN_REFUSAL: Record<PlanRefusal, string> = {
+  not_approved: 'PLAN_NOT_APPROVED',
+  document_changed: 'PLAN_DOCUMENT_CHANGED',
+};
+
 function readText(path: string): string {
   // Preserve BOMs and refuse ill-formed UTF-8 so the SHA-256 covers the actual source bytes.
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
 }
 
-export async function runPlan(proc: PlanProcess): Promise<number> {
+export async function runPlan(proc: PlanProcess, readForm: () => PlanForm = loadPlanForm): Promise<number> {
   const [action, define, proposal, policy, ...extra] = proc.argv.slice(2);
   const refuse = (error: string): number => {
     proc.stderr.write(`architect-os plan: ${error}\n`);
@@ -68,20 +77,29 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
     return refuse('PLAN_INPUT_INVALID');
   }
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
+  // The form of the displayed Plan (journal, §191): a broken form shows nothing, a required part left empty is named.
+  let form: PlanForm;
+  try {
+    form = readForm();
+  } catch {
+    return refuse('PLAN_FORM_INVALID');
+  }
+  const missing = missingPlanSection(draft, form);
+  if (missing !== undefined) return refuse(`PLAN_SECTION_REQUIRED: ${missing}`);
   if (action === 'prepare') {
     const { approvalView: _internal, ...preview } = draft;
     proc.stdout.write(`${JSON.stringify({ status: 'pending', ...preview })}\n`);
     return 0;
   }
   if (action === 'summary') {
-    proc.stdout.write(renderPlanSummary(draft));
+    proc.stdout.write(renderPlanSummary(draft, form));
     return 0;
   }
   if (action === 'approve') {
     const decisionOut = extra[0]!;
     if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY))
       return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
-    const displayed = renderPlanSummary(draft);
+    const displayed = renderPlanSummary(draft, form);
     proc.stdout.write(displayed);
     proc.stderr.write('\nType approve to approve this displayed Plan: ');
     let answer: string | null;
@@ -101,11 +119,13 @@ export async function runPlan(proc: PlanProcess): Promise<number> {
   }
 
   const [decisionPath, folder] = extra;
+  let verdict: ReturnType<typeof verifiedPlanApproval>;
   try {
-    if (!verifiedPlanApproval(draft, JSON.parse(readText(decisionPath!)))) return refuse('PLAN_NOT_APPROVED');
+    verdict = verifiedPlanApproval(draft, JSON.parse(readText(decisionPath!)), form);
   } catch {
     return refuse('PLAN_NOT_APPROVED');
   }
+  if ('refused' in verdict) return refuse(PLAN_REFUSAL[verdict.refused]);
   // A reviewed Plan is materialized like any other: the folder starts nothing until `npm run admit` has verified its
   // specimens and issued the receipt Step requires (journal, §125).
   try {
@@ -147,7 +167,13 @@ function keepSpecimensOutput(path: string, line: string): void {
 }
 
 /** Le Plan revu et approuvé, re-dérivé de ses trois sources et de la décision de l'opérateur. */
-function approvedPlan(define: string, proposal: string, policy: string, decision: string) {
+function approvedPlan(
+  define: string,
+  proposal: string,
+  policy: string,
+  decision: string,
+  readForm: () => PlanForm,
+) {
   let draft: ReturnType<typeof preparePlan>;
   try {
     const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
@@ -155,11 +181,17 @@ function approvedPlan(define: string, proposal: string, policy: string, decision
   } catch {
     throw new Error('ADMIT_INPUT_INVALID');
   }
-  return approvedReviewedPlan(draft, () => readText(decision));
+  let form: PlanForm;
+  try {
+    form = readForm();
+  } catch {
+    throw new Error('ADMIT_PLAN_FORM_INVALID');
+  }
+  return approvedReviewedPlan(draft, () => readText(decision), form);
 }
 
 /** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
-function admitStep(args: readonly string[], issue: Issue): Record<string, unknown> {
+function admitStep(args: readonly string[], issue: Issue, readForm: () => PlanForm): Record<string, unknown> {
   const [define, proposal, policy, decision, specimens, folder, worktree, target] = args as [
     string,
     string,
@@ -170,7 +202,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
     string,
     string,
   ];
-  const plan = approvedPlan(define, proposal, policy, decision);
+  const plan = approvedPlan(define, proposal, policy, decision, readForm);
   let declared: unknown;
   try {
     declared = JSON.parse(readText(specimens));
@@ -191,7 +223,7 @@ function admitStep(args: readonly string[], issue: Issue): Record<string, unknow
  * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
  * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
  */
-function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
+function stepProof(args: readonly string[], prove: Prove, readForm: () => PlanForm): ReturnType<Prove> {
   const [define, proposal, policy, decision, folder, worktree, target] = args as [
     string,
     string,
@@ -201,7 +233,7 @@ function stepProof(args: readonly string[], prove: Prove): ReturnType<Prove> {
     string,
     string,
   ];
-  const plan = approvedPlan(define, proposal, policy, decision);
+  const plan = approvedPlan(define, proposal, policy, decision, readForm);
   return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
 }
 
@@ -234,7 +266,11 @@ function admitNext(args: readonly string[], issueNext: IssueNext): Record<string
  * `proof` s'écrit `./proof`, et l'usage le dit. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie : 0 (émis,
  * ou preuve imprimée), 2 (refus nommé, rien sur la sortie standard), 3 (erreur inattendue, rien n'est attesté).
  */
-export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers): number {
+export function runAdmit(
+  proc: PlanProcess,
+  issuers: AdmissionIssuers = productionIssuers,
+  readForm: () => PlanForm = loadPlanForm,
+): number {
   const args = proc.argv.slice(2);
   const fail = (message: string, code = 2): number => {
     proc.stderr.write(`architect-os admit: ${message}\n`);
@@ -256,8 +292,8 @@ export function runAdmit(proc: PlanProcess, issuers: AdmissionIssuers = producti
       : next
         ? admitNext(args.slice(1), issuers.next)
         : args[0] === 'proof'
-          ? stepProof(args.slice(1), issuers.proof)
-          : admitStep(args, issuers.step);
+          ? stepProof(args.slice(1), issuers.proof, readForm)
+          : admitStep(args, issuers.step, readForm);
     const line = `${JSON.stringify(printed)}\n`;
     if (output !== undefined) keepSpecimensOutput(output, line);
     proc.stdout.write(line);

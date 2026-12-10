@@ -36,6 +36,7 @@
     "diagram:architecture": "node scripts/require-run.mjs && node --import tsx features/scripts/architecture-diagram.ts",
     "diagram:isolation": "node scripts/require-run.mjs && node --import tsx features/scripts/isolation-diagram.ts",
     "workflow:gate-push": "node scripts/require-run.mjs && node --import tsx features/scripts/gate-push-entry.ts",
+    "intent:template": "node scripts/require-run.mjs && node --import tsx features/scripts/intent-template.ts",
     "watch": "node scripts/require-run.mjs && node --import tsx tools/watch/src/cli.ts",
     "define": "node scripts/require-run.mjs && node --import tsx tools/define/src/cli.ts",
     "plan": "node scripts/require-run.mjs && node --import tsx tools/plan/src/cli.ts",

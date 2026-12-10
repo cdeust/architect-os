@@ -11,6 +11,29 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
   Scenario: a broken copy of deliver-feature skill frontmatter is rejected
     Then a plugin skill copy with missing manual invocation or unknown frontmatter field is rejected
 
+  Scenario: capture-intent skill exists with valid frontmatter and leaves the decision to the host
+    Given the committed plugin skill "plugins/architect-os/skills/capture-intent/SKILL.md"
+    Then the plugin skill has valid frontmatter named "capture-intent" with manual invocation
+    And the plugin skill helps capture an intent without deciding it
+
+  Scenario: architect-os-deliver request hands an intent file to the host instead of a description
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with intent flags "intent only"
+    Then the deliver tool exits with code 0
+    And the launcher receives the intent path and no feature description
+
+  Scenario Outline: architect-os-deliver request takes a description or an intent file, never both nor neither
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with intent flags "<shape>"
+    Then the deliver tool exits with code 2 and stderr containing "<reason>"
+    And the delivery adapter called no launcher
+
+    Examples:
+      | shape              | reason                                           |
+      | intent and feature | FEATURE_OR_INTENT                                |
+      | relative intent    | Intent file path must be absolute.               |
+      | neither            | Feature description or intent file is required.  |
+
   Scenario: architect-os-deliver refuses a relative launcher path
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" with a relative launcher path

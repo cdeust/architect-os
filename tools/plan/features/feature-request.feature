@@ -3,6 +3,22 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     When Plan feature intake is invoked with "normal"
     Then Plan feature intake produces the normal binding in new private files
 
+  Scenario: an intent file in the intent form becomes the description Spec receives
+    When Plan feature intake is invoked with "intent"
+    Then Plan feature intake produces the normal binding in new private files
+
+  Scenario: an intent file of exactly the size bound is read
+    When Plan feature intake is invoked with "intent at the size limit"
+    Then Plan feature intake accepts the intent at its size limit
+
+  Scenario: an intent far over the size bound is refused without a byte read past the bound
+    When Plan feature intake is invoked with "intent of a mebibyte"
+    Then Plan feature intake refuses with "INTENT_FILE_REFUSED" and no files of its own
+    And Plan feature intake read at most 65537 bytes of the intent, through one descriptor opened without following a link or waiting, then closed
+
+  Scenario: the intent reader names its own refusal of a file over the bound
+    Then the intent reader itself refuses an intent one byte over the bound with "INTENT_FILE_REFUSED"
+
   Scenario: a compatible explicit model preset is respected without a fallback
     When Plan feature intake is invoked with "custom normal"
     Then Plan feature intake produces the normal binding in new private files
@@ -42,6 +58,23 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | occupied request    | FEATURE_OUTPUT_REFUSED   |
       | occupied policy     | FEATURE_OUTPUT_REFUSED   |
       | identical paths     | FEATURE_OUTPUT_REFUSED   |
+      | intent without Problem        | INTENT_SECTION_MISSING: Problem |
+      | intent and description        | FEATURE_REQUEST_INVALID         |
+      | relative intent               | FEATURE_REQUEST_INVALID         |
+      | intent without input          | FEATURE_REQUEST_INVALID         |
+      | numeric intent                | FEATURE_REQUEST_INVALID         |
+      | null descriptor               | FEATURE_REQUEST_INVALID         |
+      | linked intent                 | INTENT_FILE_REFUSED             |
+      | intent directory              | INTENT_FILE_REFUSED             |
+      | intent in a public directory  | INTENT_DIRECTORY_NOT_PRIVATE    |
+      | intent in a group-readable directory | INTENT_DIRECTORY_NOT_PRIVATE |
+      | intent in a directory others can enter | INTENT_DIRECTORY_NOT_PRIVATE |
+      | intent in a linked directory  | INTENT_DIRECTORY_NOT_PRIVATE    |
+      | intent inside a checkout      | INTENT_INSIDE_CHECKOUT          |
+      | intent in a missing directory | INTENT_FILE_REFUSED             |
+      | intent over the size limit    | INTENT_FILE_REFUSED             |
+      | intent in ill-formed UTF-8    | INTENT_FILE_REFUSED             |
+      | intent with an unreadable form | INTENT_FORM_INVALID            |
 
   Scenario: the Plan entry delegates its feature-request subcommand
     When the Plan command receives feature-request without arguments
