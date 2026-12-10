@@ -607,7 +607,7 @@ Feature: GitHub workflows
 
   Scenario: the reviewer of claude-review.yml returns its verdict, and the job that publishes ends with the steps of the verdict
     Given the committed workflow "claude-review.yml"
-    Then its reviewer returns the verdict, and its last job ends with the two steps of the verdict
+    Then its reviewer returns the verdict, and the job that publishes ends with the two steps of the verdict
 
   Scenario Outline: a claude-review.yml <kind> is rejected
     Given the committed workflow "claude-review.yml"
