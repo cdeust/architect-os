@@ -627,13 +627,23 @@ export interface SpecimenStatus {
   readonly model: string;
   readonly state: SpecimenState;
   readonly detail: string;
+  /**
+   * Les enregistrements de ce spécimen et de ce modèle liés à d'autres empreintes que celles de l'arbre, dans l'ordre du
+   * registre : le run de chaque rejeu suivi de `:held` ou `:missed`, jugé par `isHeld` contre l'attendu actuel du
+   * spécimen, `owed` pour un enregistrement dû. Ils sont l'histoire du registre, jamais effacée
+   * (une expérience dont la liaison n'a pas atterri, un rejeu d'avant un changement) : ils ne comptent pas dans l'état,
+   * et `check` les liste sans échouer (journal, §228).
+   */
+  readonly others: readonly string[];
 }
 
 /**
  * L'état d'un spécimen pour un modèle. Aux empreintes actuelles : un échec garde le spécimen sous le seuil, quoi que
  * donnent les rejeux suivants ; sinon il tient dès `replays` rejeux, s'ils ont tous leur preuve sur cet hôte. `owed`
  * n'est l'état que d'un spécimen jamais rejoué pour ce modèle, son enregistrement dû étant le premier et lié aux
- * empreintes actuelles.
+ * empreintes actuelles. `stale` nomme ce qui sépare l'arbre de l'enregistrement le plus proche (le moins d'empreintes
+ * bougées ; à égalité, le dernier), parmi les rejeux, à défaut parmi tous : une ligne d'une autre liaison ajoutée au
+ * registre ne change ce qu'il nomme que si elle est plus proche de l'arbre (journal, §228).
  */
 export function stateOf(
   specimen: Specimen,
@@ -648,14 +658,23 @@ export function stateOf(
   const replays = mine.filter(replayedRecord);
   const wanted = specimen.threshold.replays;
   const now = replays.filter(current);
+  const expected = expectedOutcome(specimen);
+  // Chaque rejeu d'une autre liaison, tenu ou manqué par la même règle que ceux de l'arbre (`isHeld`).
+  const others = mine
+    .filter((record) => !current(record))
+    .map((record) =>
+      record.state === 'replayed'
+        ? `${record.run}:${isHeld(record, expected) ? 'held' : 'missed'}`
+        : record.state,
+    );
   const status = (state: SpecimenState, detail: string): SpecimenStatus => ({
     specimen: specimen.id,
     model,
     state,
     detail,
+    others,
   });
   if (specimen.retired !== undefined) return status('retired', specimen.retired);
-  const expected = expectedOutcome(specimen);
   const failures = now.filter((record) => !isHeld(record, expected)).length;
   if (failures > 0)
     return status('below-threshold', `${now.length - failures}/${now.length}, ${failures} échec(s)`);
@@ -668,10 +687,13 @@ export function stateOf(
   }
   if (now.length > 0) return status('incomplete', `${now.length}/${wanted} rejeux`);
   if (replays.length === 0 && mine.some(current)) return status('owed', 'aucun rejeu encore');
-  // Ce qui a bougé depuis le dernier rejeu ; à défaut, depuis le dernier enregistrement.
-  const last = replays.at(-1) ?? mine.at(-1);
-  if (last === undefined) return status('missing', 'aucun enregistrement');
-  return status('stale', moved(last.binding, binding).join(','));
+  // Ce qui a bougé depuis le rejeu le plus proche ; à défaut, depuis l'enregistrement le plus proche.
+  const recorded: readonly SpecimenRecord[] = replays.length > 0 ? replays : mine;
+  if (recorded.length === 0) return status('missing', 'aucun enregistrement');
+  const nearest = recorded.reduce((best, record) =>
+    moved(record.binding, binding).length <= moved(best.binding, binding).length ? record : best,
+  );
+  return status('stale', moved(nearest.binding, binding).join(','));
 }
 
 /** Un refus, avec son code : le fichier est refusé, ou la commande mal appelée. */
@@ -1062,8 +1084,16 @@ function loaded(deps: SpecimenSources) {
   return { specimens, results, resultsSource, inputs, launcher, binding };
 }
 
+/**
+ * La ligne d'un état, suivie, quand le registre en tient, de la ligne `other-bindings` : le nombre des enregistrements
+ * liés à d'autres empreintes, puis chacun (`<run>:held`, `<run>:missed` ou `owed`), séparés par une espace ; ils ne
+ * changent ni l'état ni l'issue.
+ */
 const line = (status: SpecimenStatus) =>
-  `${status.state} ${status.specimen} ${status.model} (${status.detail})\n`;
+  `${status.state} ${status.specimen} ${status.model} (${status.detail})\n` +
+  (status.others.length === 0
+    ? ''
+    : `other-bindings ${status.specimen} ${status.model} (${status.others.length}: ${status.others.join(' ')})\n`);
 
 /** Ce que la vérification établit : l'état de chaque spécimen pour chaque modèle, et ce dont il se calcule. */
 export interface VerifiedSpecimens {
