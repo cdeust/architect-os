@@ -2,11 +2,12 @@
 // et que la description de sa cible déclare par leur nom (`skills`, `"none"` quand elle n'en déclare pas). L'hôte les lit
 // avant toute session dans le commit de la destination de la cible admise, par le port `DestinationTree` de la politique
 // de revue (review-policy.ts) : jamais dans le worktree, que la construction écrit, ni dans `HEAD`. Il les borne, les
-// hache dans `record.json` et les donne à la construction comme données, une chaîne JSON par ligne.
+// hache dans `record.json` et les donne à la construction comme données, une chaîne JSON par ligne (`quoted`).
 //
 // Une skill conseille, l'hôte vérifie : aucun code de l'hôte n'interprète son texte, aucune ne gagne un outil, un droit
 // ni une autorité. Les contrôles de l'étape, ses revues et `REVIEW.md` restent ce qui refuse.
 import { z } from 'zod';
+import { quoted } from './quoted.js';
 import { destinationCommit, destinationText, type DestinationTree } from './review-policy.js';
 
 /**
@@ -73,8 +74,12 @@ export function recordedTargetSkills(
 
 /**
  * Le bloc que la construction reçoit, `undefined` sans skill : comme les autres blocs du brief, il n'existe que par sa
- * donnée. Chaque ligne d'une skill est une chaîne JSON : aucune ne peut ouvrir un titre du brief, fermer le bloc ni
- * passer pour une ligne de l'hôte ; le sous-titre de chacune ne porte que son nom, de forme fermée, et son chemin.
+ * donnée. Chaque ligne d'une skill (coupée à chaque LF) est une chaîne JSON écrite par `quoted` : les sauts de ligne et
+ * les contrôles C0 y sont échappés par JSON, et l'accent grave, U+2028, U+2029, les contrôles C1 (dont NEL) et les
+ * caractères de format (bidirectionnels, de largeur nulle) en `\uXXXX`. Aucun de ces caractères n'arrive brut dans le
+ * brief : une ligne de la skill reste une ligne, entre guillemets, et ne peut ni ouvrir un titre ni fermer le bloc. Le
+ * sous-titre de chacune ne porte que son nom, de forme fermée, et son chemin. Les autres caractères (lettres, espaces,
+ * symboles visibles) passent tels quels, dans la chaîne.
  */
 export function renderTargetSkills(skills: TargetSkills): string | undefined {
   if (skills === 'none') return undefined;
@@ -86,7 +91,7 @@ export function renderTargetSkills(skills: TargetSkills): string | undefined {
       '',
       `### ${name} (${targetSkillPath(name)})`,
       '',
-      ...text.split('\n').map((line) => `  ${JSON.stringify(line)}`),
+      ...text.split('\n').map((line) => `  ${quoted(line)}`),
     ]),
     '',
   ].join('\n');

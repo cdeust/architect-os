@@ -174,6 +174,28 @@ Feature: the skills a target declares reach the build as data, read at the desti
           ""
         """
 
+    Scenario Outline: a skill line holding U+<code> stays one quoted line, the character never raw in the brief
+      JSON.stringify escapes LF and the C0 controls; the host's `quoted` (src/quoted.ts) also escapes the line and
+      paragraph separators, the C1 controls (NEL among them) and the format characters (bidirectional, zero width),
+      which could otherwise show as a new line opening "## " inside the quoted string, or reorder it.
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And the step targets a skill secure-api whose one line is "a", U+<code>, "## b"
+      And the build session writes the fixture "build-exact.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the brief of the session 1 holds no raw U+ character of the skill, and the skill line is the one line <line>
+
+      Examples:
+        | code | line             |
+        | 2028 | "a\\u2028## b" |
+        | 2029 | "a\\u2029## b" |
+        | 0085 | "a\\u0085## b" |
+        | 202e | "a\\u202e## b" |
+        | 200b | "a\\u200b## b" |
+        | 0000 | "a\\u0000## b" |
+        | 0022 | "a\\"## b"     |
+
     Scenario: a Step without a review reads the skills for its build
       Given a step folder
       And the step folder holds a step.json with a build and "no review"

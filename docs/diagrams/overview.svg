@@ -533,6 +533,12 @@ legend = 17
 <text x="1156" y="734" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
 <!-- place foundation 10 -->
+<!-- chip native-skill-load -->
+<g id="chip-native-skill-load" role="group" aria-label="No native skill load in a build session · next">
+<title>No native skill load in a build session · next</title>
+<rect x="1192" y="716" width="56" height="24" rx="12" fill="#ddf4ff" stroke="#0969da" stroke-dasharray="5 4"/>
+<text x="1220" y="734" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+</g>
 <!-- place foundation 11 -->
 <!-- mark gateway -->
 <g id="mark-gateway" role="group" aria-label="Gateway · ready">

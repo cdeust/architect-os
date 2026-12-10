@@ -321,6 +321,35 @@ Given(
   },
 );
 
+Given(
+  'the step targets a skill secure-api whose one line is {string}, U+{word}, {string}',
+  function (this: SandboxWorld, before: string, code: string, after: string) {
+    const line = `${before}${String.fromCodePoint(parseInt(code, 16))}${after}`;
+    this.state['skillLine'] = { line, code };
+    stepOf(this).skills = {
+      declared: ['secure-api'],
+      destination: {
+        commit: DESTINATION_COMMIT,
+        files: { [targetSkillPath('secure-api')]: { regular: true, bytes: Buffer.from(line) } },
+      },
+    };
+  },
+);
+
+Then(
+  'the brief of the session {int} holds no raw U+ character of the skill, and the skill line is the one line {}',
+  function (this: SandboxWorld, n: number, expected: string) {
+    const { code } = stored<{ line: string; code: string }>(this, 'skillLine');
+    const brief = stepOf(this).calls[n - 1]!.brief;
+    const block = brief.slice(brief.indexOf('\n### secure-api '));
+    // The character itself never reaches the block; the double quote only as the escape of a JSON string.
+    if (code !== '0022') assert.ok(!block.includes(String.fromCodePoint(parseInt(code, 16))), block);
+    // One line under the subtitle: the quoted line, then the end of the block.
+    assert.ok(block.endsWith(`\n\n  ${expected}\n`), block);
+    assert.equal(block.split(/\r\n|[\n\r\u0085\u2028\u2029]/u).length, 5, block);
+  },
+);
+
 Then('the skills of the target were read {int} times', function (this: SandboxWorld, count: number) {
   assert.equal(stepOf(this).skillReads ?? 0, count);
 });
