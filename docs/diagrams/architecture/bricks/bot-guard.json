@@ -3,7 +3,7 @@
   "slot": 5,
   "title": "The @claude bot cannot weigh on it",
   "status": "ready",
-  "text": "Its guard refuses any line Verdict it would post or commit, under an empty environment; its review triggers removed; the resolver reads no comment.",
+  "text": "Its guard refuses Verdict and a colon, as GitHub renders them, in what it posts and its commit messages, not in files; no review trigger; the resolver reads no comment.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

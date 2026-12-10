@@ -9,16 +9,21 @@ it never sees the token of the job. It reads the call on stdin (code.claude.com/
 "PreToolUse decision control"); Claude receives the fixed reason and writes again.
 
 The verdict of the Claude review is the step its run of main ended in, never a comment (journal §201, §219): the
-merge resolver reads no comment. This guard is a net for a human reader: the bot, which writes code, never writes a
-line `Verdict:`, in a comment or in the message of a commit. It reads every string of the input as it reads (format
-characters removed, compatibility forms folded: `：` is `:`), and refuses the word `verdict` followed, past spaces and
-Markdown marks, by a colon, anywhere. A tool it does not know, an input it cannot read, any error: refused.
+merge resolver reads no comment. This guard is a net for a human reader: in the arguments of the tools of the
+action's GitHub servers (the text the bot posts as a comment, a review, a title or a body, and its commit messages),
+the bot never writes the word `verdict` followed by a colon. The content of a file it edits is not among them:
+the commit tool takes paths, and a line of a file is not a comment of the bot. Each string is first read as GitHub
+renders it, in a fixed order (`rendered`): HTML references unescaped until stable, format characters removed,
+compatibility forms folded, HTML comments and tags removed, Markdown links reduced to their text, backslashes
+removed, the lookalikes of a colon and of the letters of `verdict` folded, lower case. A tool it does not know, an
+input it cannot read or render within its bounds, any error: refused.
 
 Only the standard library: it runs with nothing installed and no environment.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import sys
@@ -48,13 +53,92 @@ KNOWN = frozenset(
 )
 
 # The word, then spaces or the marks of Markdown emphasis, code and quotation, then a colon: `Verdict: approve`,
-# `**Verdict:** block`, `verdict : approve`, `> Verdict:`.
-VERDICT_WORD = re.compile(r"verdict[\s*_~`>|]*:", re.IGNORECASE)
+# `**Verdict:** block`, `verdict : approve`, `> Verdict:`. Matched on the rendered text (`rendered`), in lower case.
+VERDICT_WORD = re.compile(r"verdict[\s*_~`>|]*:")
+
+# The bounds of the rendering: a string longer than GitHub keeps in a comment body (65,536) by a margin, and the
+# rounds of unescaping (`&amp;#58;` is one round deeper than `&#58;`). Past either, the call is refused.
+MAX_CHARS = 262_144
+UNESCAPE_ROUNDS = 5
+
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
+HTML_TAG = re.compile(r"<[^<>]*>")
+MARKDOWN_LINK = re.compile(r"!?\[([^\[\]]*)\]\([^()]*\)")
+
+# The characters that render as a colon and that NFKC does not fold to one: every character whose Unicode name holds
+# COLON and reads as one colon (not a semicolon, a tricolon or an operator of two signs), RATIO and ARMENIAN FULL
+# STOP. Written once, as data.
+COLON_LOOKALIKES = {
+    "\u02d0": "MODIFIER LETTER TRIANGULAR COLON",
+    "\u02f8": "MODIFIER LETTER RAISED COLON",
+    "\u0589": "ARMENIAN FULL STOP",
+    "\u05c3": "HEBREW PUNCTUATION SOF PASUQ",
+    "\u0703": "SYRIAC SUPRALINEAR COLON",
+    "\u0704": "SYRIAC SUBLINEAR COLON",
+    "\u0705": "SYRIAC HORIZONTAL COLON",
+    "\u0706": "SYRIAC COLON SKEWED LEFT",
+    "\u0707": "SYRIAC COLON SKEWED RIGHT",
+    "\u0708": "SYRIAC SUPRALINEAR COLON SKEWED LEFT",
+    "\u0709": "SYRIAC SUBLINEAR COLON SKEWED RIGHT",
+    "\u1365": "ETHIOPIC COLON",
+    "\u1804": "MONGOLIAN COLON",
+    "\u2236": "RATIO",
+    "\u2982": "Z NOTATION TYPE COLON",
+    "\ua6f4": "BAMUM COLON",
+    "\ua789": "MODIFIER LETTER COLON",
+}
+# The Cyrillic and Greek letters drawn as a letter of `verdict` (v, e, r, d, i, c, t), in both cases, folded to it
+# before lower case. A closed table, written once, as data.
+LETTER_LOOKALIKES = {
+    "\u0475": "v",  # CYRILLIC SMALL LETTER IZHITSA
+    "\u0474": "v",  # CYRILLIC CAPITAL LETTER IZHITSA
+    "\u03bd": "v",  # GREEK SMALL LETTER NU
+    "\u0435": "e",  # CYRILLIC SMALL LETTER IE
+    "\u0415": "e",  # CYRILLIC CAPITAL LETTER IE
+    "\u0395": "e",  # GREEK CAPITAL LETTER EPSILON
+    "\u0433": "r",  # CYRILLIC SMALL LETTER GHE
+    "\u0501": "d",  # CYRILLIC SMALL LETTER KOMI DE
+    "\u0456": "i",  # CYRILLIC SMALL LETTER BYELORUSSIAN-UKRAINIAN I
+    "\u0406": "i",  # CYRILLIC CAPITAL LETTER BYELORUSSIAN-UKRAINIAN I
+    "\u04c0": "i",  # CYRILLIC LETTER PALOCHKA
+    "\u03b9": "i",  # GREEK SMALL LETTER IOTA
+    "\u0399": "i",  # GREEK CAPITAL LETTER IOTA
+    "\u0131": "i",  # LATIN SMALL LETTER DOTLESS I
+    "\u0441": "c",  # CYRILLIC SMALL LETTER ES
+    "\u0421": "c",  # CYRILLIC CAPITAL LETTER ES
+    "\u03f2": "c",  # GREEK LUNATE SIGMA SYMBOL
+    "\u03f9": "c",  # GREEK CAPITAL LUNATE SIGMA SYMBOL
+    "\u0442": "t",  # CYRILLIC SMALL LETTER TE
+    "\u0422": "t",  # CYRILLIC CAPITAL LETTER TE
+    "\u03c4": "t",  # GREEK SMALL LETTER TAU
+    "\u03a4": "t",  # GREEK CAPITAL LETTER TAU
+}
+FOLD = str.maketrans({**{char: ":" for char in COLON_LOOKALIKES}, **LETTER_LOOKALIKES})
 
 
 def visible(text: str) -> str:
     """The text as it reads: no format character (category Cf), compatibility forms folded (NFKC)."""
     return unicodedata.normalize("NFKC", "".join(c for c in text if unicodedata.category(c) != "Cf"))
+
+
+def rendered(text: str) -> str:
+    """The text as GitHub shows it, in a fixed order; ValueError past the bounds."""
+    if len(text) > MAX_CHARS:
+        raise ValueError("too long to read")
+    for _ in range(UNESCAPE_ROUNDS):
+        unescaped = html.unescape(text)
+        if unescaped == text:
+            break
+        text = unescaped
+    else:
+        if html.unescape(text) != text:
+            raise ValueError("references nested past the bound")
+    text = visible(text)
+    text = HTML_COMMENT.sub("", text)
+    text = HTML_TAG.sub("", text)
+    text = MARKDOWN_LINK.sub(r"\1", text)
+    text = text.replace("\\", "")
+    return text.translate(FOLD).casefold()
 
 
 def strings(value: Any) -> list[str]:
@@ -82,7 +166,7 @@ def decide(call: Any) -> str | None:
     payload = call.get("tool_input")
     if not isinstance(payload, dict):
         return UNREADABLE
-    if any(VERDICT_WORD.search(visible(text)) for text in strings(payload)):
+    if any(VERDICT_WORD.search(rendered(text)) for text in strings(payload)):
         return VERDICT
     return None
 

@@ -37,6 +37,21 @@ Feature: the @claude bot cannot weigh on the verdict of the review
       | a call that is a list                                 | an unreadable call   |
       | a call without a tool name                            | an unreadable call   |
       | an input that is not an object                        | an unreadable call   |
+      | a verdict escaped by a backslash | the verdict |
+      | a verdict cut by an HTML comment | the verdict |
+      | a verdict cut by an HTML tag | the verdict |
+      | a verdict in the text of a link | the verdict |
+      | a verdict whose colon is a numeric reference | the verdict |
+      | a verdict whose colon is a named reference | the verdict |
+      | a verdict whose colon is escaped twice | the verdict |
+      | a verdict with a modifier letter colon | the verdict |
+      | a verdict with a ratio sign | the verdict |
+      | a verdict with a Cyrillic e | the verdict |
+      | a verdict with a Greek capital tau | the verdict |
+      | a pull request body that speaks of the verdict step | nothing |
+      | a code block with Verdict in a sentence | nothing |
+      | a string longer than the guard reads | an unreadable call |
+      | references nested past the bound | an unreadable call |
       | a nesting deeper than Python recurses                 | an unreadable call   |
       | bytes that are not UTF-8                              | an unreadable call   |
 
@@ -52,7 +67,16 @@ Feature: the @claude bot cannot weigh on the verdict of the review
       | that reads the body alone                             |
       | that does not remove the format characters            |
       | that does not fold the compatibility forms            |
-      | that is told the case of the word                     |
+      | that does not lower the case |
+      | that does not unescape HTML references |
+      | that unescapes HTML references once |
+      | that does not remove HTML comments |
+      | that does not remove HTML tags |
+      | that does not reduce a link to its text |
+      | that does not remove backslashes |
+      | that does not fold the lookalikes of a colon |
+      | that does not fold the lookalikes of the letters |
+      | that reads a string of any length |
       | that does not see Markdown marks                      |
       | that lets an unknown tool through                     |
       | that lets an error through                            |
