@@ -617,7 +617,9 @@ Then('the body of the delivery pull request does not hold {string}', function (u
 });
 
 Then('the delivery forge holds only the draft pull request', function () {
-  assert.deepEqual(scene(this).forge.pulls, [{ number: 1, head: WORK, base: 'main', draft: true }]);
+  assert.deepEqual(scene(this).forge.pulls, [
+    { number: 1, head: WORK, base: 'main', draft: true, author: 'cdeust' },
+  ]);
 });
 
 Then('the delivery forge holds {int} pull request(s), none a draft', function (count: number) {
