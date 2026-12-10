@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   chmodSync,
   existsSync,
+  fstatSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -18,6 +19,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { observeJournalLock } from '../journal-race.js';
 import {
   StateJournal,
   privateStateDirectory,
@@ -307,3 +310,129 @@ Then('a journal refuses the same inode number on a replacement device', function
   }
   assert.equal(readFileSync(journal.path, 'utf8'), 'first\n');
 });
+
+// A durable journal that is read again (docs/design/journal/214.md)
+
+Then('each append synchronizes the open journal once, after its bytes are written', function () {
+  const { root } = get(this);
+  const seen: string[] = [];
+  const journal: StateJournal = new StateJournal(root, '${state}/synchronized.jsonl', (descriptor) => {
+    // The descriptor is the open journal, and the bytes of this append are already in it.
+    assert.ok(fstatSync(descriptor).isFile());
+    seen.push(readFileSync(journal.path, 'utf8'));
+  });
+  journal.append('first\n');
+  journal.append('second\n');
+  assert.deepEqual(seen, ['first\n', 'first\nsecond\n']);
+  // Without a function of its own a journal synchronizes with fsync(2), and appends all the same.
+  const plain = new StateJournal(root, '${state}/plain.jsonl');
+  plain.append('line\n');
+  assert.equal(readFileSync(plain.path, 'utf8'), 'line\n');
+});
+
+Then(
+  'a journal reads what was appended, reads nothing before any append, and refuses to read a public log',
+  function () {
+    const { root } = get(this);
+    const template = '${state}/read/again.jsonl';
+    const journal = new StateJournal(root, template);
+    assert.deepEqual(journal.read(), Buffer.alloc(0));
+    assert.equal(existsSync(journal.path), false);
+    journal.append('first\n');
+    journal.append('second');
+    assert.equal(journal.read().toString(), 'first\nsecond');
+    // Another process reads the same bytes.
+    assert.equal(new StateJournal(root, template).read().toString(), 'first\nsecond');
+    chmodSync(journal.path, 0o644);
+    assert.throws(() => new StateJournal(root, template).read(), {
+      message: 'unsafe private state log: ' + journal.path,
+    });
+    // An error that is not the absence of the file is not read as an empty journal.
+    chmodSync(journal.path, 0o600);
+    rmSync(journal.path);
+    mkdirSync(journal.path);
+    assert.throws(() => new StateJournal(root, template).read(), {
+      message: 'unsafe private state log: ' + journal.path,
+    });
+  },
+);
+
+Then(
+  'a line appended cuts first an incomplete last line, leaves a journal of whole lines as it is, and holds no line break',
+  function () {
+    const { root } = get(this);
+    const journal = new StateJournal(root, '${state}/torn.jsonl');
+    // Nothing was ever appended: the line makes the journal.
+    journal.appendLine('next');
+    assert.equal(readFileSync(journal.path, 'utf8'), 'next\n');
+    const cases: [before: string, after: string][] = [
+      ['first\nsecond\npart', 'first\nsecond\nnext\n'],
+      ['first\nsecond\n', 'first\nsecond\nnext\n'],
+      ['part', 'next\n'],
+      ['', 'next\n'],
+      ['\n', '\nnext\n'],
+      ['first\n\npart', 'first\n\nnext\n'],
+    ];
+    for (const [before, after] of cases) {
+      writeFileSync(journal.path, before, { mode: 0o600 });
+      journal.appendLine('next');
+      assert.equal(readFileSync(journal.path, 'utf8'), after, JSON.stringify(before));
+      assert.equal(journal.read().toString(), after);
+    }
+    assert.throws(() => journal.appendLine('two\nlines'), {
+      message: 'a line of the runtime state log holds no line break',
+    });
+    assert.equal(readFileSync(journal.path, 'utf8'), 'first\n\nnext\n');
+    // The append goes through the checks of a write.
+    writeFileSync(journal.path, 'first\npart');
+    chmodSync(journal.path, 0o644);
+    assert.throws(() => journal.appendLine('next'), {
+      message: 'unsafe private state log: ' + journal.path,
+    });
+    assert.equal(readFileSync(journal.path, 'utf8'), 'first\npart');
+  },
+);
+
+Then('a journal whose lock helper cannot run neither reads nor appends, and says which', function () {
+  const { root } = get(this);
+  const template = '${state}/unlocked.jsonl';
+  new StateJournal(root, template).appendLine('first');
+  const broken = new StateJournal(root, template, undefined, join(root, 'no-python'));
+  assert.throws(() => broken.read(), { message: 'runtime state log not read under its lock' });
+  assert.throws(() => broken.appendLine('second'), {
+    message: 'runtime state log not written under its lock',
+  });
+  assert.equal(new StateJournal(root, template).read().toString(), 'first\n');
+});
+
+Then(
+  'the lock program holds the lock at each read, cut and write, flushes the journal to the disk, and fails on a descriptor it cannot write',
+  function () {
+    const { root } = get(this);
+    const helper = fileURLToPath(new URL('../../journal-lock.py', import.meta.url));
+    const path = join(root, 'observed.jsonl');
+    writeFileSync(path, 'first\npart', { mode: 0o600 });
+    const appended = observeJournalLock(helper, path, 'append', 'next\n');
+    assert.equal(appended.status, 0);
+    assert.equal(readFileSync(path, 'utf8'), 'first\nnext\n');
+    assert.deepEqual(appended.held, [
+      ['read', true],
+      ['cut', true],
+      ['write', true],
+    ]);
+    // fsync(2) leaves the bytes in the drive's cache on macOS; F_FULLFSYNC asks the drive to write them.
+    assert.deepEqual(appended.flush, [process.platform === 'darwin' ? 'F_FULLFSYNC' : 'fsync']);
+    const read = observeJournalLock(helper, path, 'read', '');
+    assert.equal(read.status, 0);
+    assert.equal(read.out, 'first\nnext\n');
+    assert.deepEqual(read.held, [['read', true]]);
+    assert.deepEqual(read.flush, []);
+    // A descriptor it cannot write fails the cut of a torn end, and, on a journal of whole lines, the append itself.
+    for (const before of ['first\npart', 'first\n']) {
+      writeFileSync(path, before, { mode: 0o600 });
+      const refused = observeJournalLock(helper, path, 'append', 'next\n', true);
+      assert.equal(refused.status, 1, JSON.stringify(before));
+      assert.equal(readFileSync(path, 'utf8'), before);
+    }
+  },
+);

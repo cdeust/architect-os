@@ -20,6 +20,8 @@ interface Pull {
   head: string;
   base: string;
   draft: boolean;
+  /** The account that opened it: the one the forge answered for then, empty when it did not say. */
+  author: string;
 }
 
 /**
@@ -40,6 +42,11 @@ export class InMemoryForge implements Forge {
   refusing: 'refused' | 'merged' | undefined;
   /** Fault injection: the forge shows the head at another commit for that many more reads, as GitHub does after a push. */
   staleReads = 0;
+  /**
+   * Fault injection: the next request for a pull request throws, before the forge opens it or after, as a process
+   * killed or a port that fails there. It fires once.
+   */
+  interrupting: 'before' | 'after' | undefined;
   /** The canonical `owner/name` the forge reports for this repository; undefined when unknown or inaccessible. */
   canonical: string | undefined;
   /** The account the forge answers for the credential; undefined when it does not say. */
@@ -82,7 +89,12 @@ export class InMemoryForge implements Forge {
 
   /** A pull request someone opened as a draft, from `head` to `base`. */
   openDraft(head: string, base: string): void {
-    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: true });
+    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: true, author: this.acting ?? '' });
+  }
+
+  /** A pull request another account opened, not as a draft, from `head` to `base`. */
+  openAs(author: string, head: string, base: string): void {
+    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: false, author });
   }
 
   run(
@@ -127,6 +139,10 @@ export class InMemoryForge implements Forge {
     const { head, base, hash } = request;
     this.journal.record('pullRequest', head, base, hash);
     this.requests.push(request);
+    if (this.interrupting === 'before') {
+      this.interrupting = undefined;
+      throw new Error('interrupted');
+    }
     const at = this.remote.get(head);
     if (at === undefined) return { ok: false, reason: 'la forge ne voit pas la branche de travail' };
     if (at !== hash || this.staleReads > 0) {
@@ -137,13 +153,19 @@ export class InMemoryForge implements Forge {
     if (open?.draft === true) {
       return { ok: false, reason: 'une pull request en brouillon est ouverte pour cette tête' };
     }
-    if (open !== undefined) return { ok: true, number: open.number, url: this.address(open), created: false };
+    if (open !== undefined) {
+      return { ok: true, number: open.number, url: this.address(open), created: false, author: open.author };
+    }
     if (this.refusing === 'refused') return { ok: false, reason: 'la forge a refusé la pull request' };
     if (this.refusing === 'merged')
       return { ok: false, reason: 'la destination contient déjà le commit livré' };
-    const pull: Pull = { number: this.pulls.length + 1, head, base, draft: false };
+    const pull: Pull = { number: this.pulls.length + 1, head, base, draft: false, author: this.acting ?? '' };
     this.pulls.push(pull);
-    return { ok: true, number: pull.number, url: this.address(pull), created: true };
+    if (this.interrupting === 'after') {
+      this.interrupting = undefined;
+      throw new Error('interrupted');
+    }
+    return { ok: true, number: pull.number, url: this.address(pull), created: true, author: pull.author };
   }
 
   private address(pull: Pull): string {

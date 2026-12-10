@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { ProcessGate } from '../../src/infrastructure/process-gate.js';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { commitDistinctIgnorePaths } from '../../../../packages/sandbox/features/git-fixture.js';
+import {
+  OTHER_WRITER_LINE,
+  whileAnotherWriterHoldsTheJournal,
+} from '../../../../packages/sandbox/features/journal-race.js';
 import type { DeliveryEntry, Repository } from '../../src/domain/ports.js';
 import { GitRepository } from '../../src/infrastructure/git-repository.js';
 import { hostOf, temporaryDirectory } from './fixtures.js';
@@ -304,6 +308,39 @@ When('I append to the delivery log an entry with the pull request {string}', fun
   logOf(this).log.append(entry);
 });
 
+Given('the delivery log file already holds the text {string}', function (text: string) {
+  // `\n` in the scenario is a line break: a text that ends without one ends with a line that is not complete.
+  logOf(this).prepare(text.replaceAll('\\n', '\n'));
+});
+
+Then('the delivery log file is exactly {string}', function (text: string) {
+  assert.equal(logOf(this).text(), text.replaceAll('\\n', '\n'));
+});
+
+Then('reading the open intents of the delivery log file throws {string}', function (message: string) {
+  assert.throws(() => logOf(this).reopened().interrupted('step'), { message });
+});
+
+Given('the delivery log file is made public', function () {
+  chmodSync(logOf(this).path, 0o644);
+});
+
+Then(
+  'recording an intent in the delivery log file throws the refusal of an unsafe private state log',
+  function () {
+    const intent = {
+      step: 'step',
+      hash: '7'.repeat(40),
+      admission: 'b'.repeat(64),
+      target: 'c'.repeat(64),
+      effect: { kind: 'push', branch: 'x' },
+    } as const;
+    assert.throws(() => logOf(this).reopened().intend(intent), {
+      message: `unsafe private state log: ${realpathSync(logOf(this).path)}`,
+    });
+  },
+);
+
 Then('the delivery log file holds {int} lines, each ended by a line break', function (count: number) {
   const text = logOf(this).text();
   assert.ok(text.endsWith('\n'));
@@ -405,3 +442,42 @@ When('a marker that no ignore file ignores is left in the delivery worktree', fu
 Given('the delivery repository commits the two distinct pathname ignore files', function () {
   commitDistinctIgnorePaths(gitOf(this).work);
 });
+
+When(
+  'a delivery of the step {string} records an intent while another writer of the log is between its read and its cut',
+  async function (step: string) {
+    const { path } = logOf(this);
+    const intent = {
+      step,
+      hash: '7'.repeat(40),
+      admission: 'b'.repeat(64),
+      target: 'c'.repeat(64),
+      effect: { kind: 'push', branch: `sentinel/gate-1a-${step}` },
+    };
+    // Writer A: a delivery of another step, in a process of its own.
+    const script = [
+      `const { FileLog } = await import(${JSON.stringify(new URL('../../src/infrastructure/file-log.ts', import.meta.url).href)});`,
+      'console.log("start");',
+      `new FileLog('\${state}/deliveries.jsonl', ${JSON.stringify(dirname(dirname(path)))}).intend(${JSON.stringify(intent)});`,
+    ].join('\n');
+    this.state['logWriterWaited'] = await whileAnotherWriterHoldsTheJournal(path, process.execPath, [
+      '--import',
+      import.meta.resolve('tsx'),
+      '--input-type=module',
+      '-e',
+      script,
+    ]);
+  },
+);
+
+Then(
+  'the delivery of the step {string} waited for the other writer, and the log holds its line after the other one',
+  function (step: string) {
+    assert.equal(this.state['logWriterWaited'], true);
+    const lines = logOf(this).text().split('\n');
+    assert.equal(lines.at(-1), '');
+    assert.equal(lines.at(-3), OTHER_WRITER_LINE);
+    assert.equal(JSON.parse(lines.at(-2) as string).step, step);
+    assert.equal(logOf(this).reopened().interrupted(step).length, 1);
+  },
+);

@@ -60,6 +60,8 @@ export interface ForgeFixture {
   lacksBranch(branch: string): void;
   /** The forge sees the head at the commit, and a pull request opened as a draft from it to `DESTINATION`. */
   hasDraft(head: string, hash: string): void;
+  /** The forge sees the head at the commit, and a pull request `author` opened from it to `DESTINATION`. */
+  hasPullBy(author: string, head: string, hash: string): void;
   /** The forge refuses every new pull request. */
   refusesPullRequests(): void;
   /** The forge answers every new pull request that the destination already holds every commit of the head. */
@@ -101,6 +103,8 @@ export interface LogFixture {
   log: DeliveryLog;
   /** What the log holds, in order. */
   entries(): DeliveryEntry[];
+  /** The same log, as a process started later opens it: the file again for the real adapter, the double itself. */
+  reopened(): DeliveryLog;
 }
 
 /** A directory that the scenario removes when it ends. */

@@ -802,15 +802,16 @@ legend = 17
 </g>
 <!-- place gate-deliver 6 -->
 <!-- brick durable-intent -->
-<g id="brick-durable-intent" role="group" aria-label="A durable intent before the effect · gap R-6" data-status="gap">
-<title>A durable intent before the effect · gap R-6</title>
-<desc>The delivery records what it will do before it pushes or opens anything.</desc>
-<rect x="36" y="4104" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="50" y="4116" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="91.5" y="4135" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-6</text>
+<g id="brick-durable-intent" role="group" aria-label="A durable intent before the effect · ready" data-status="ready">
+<title>A durable intent before the effect · ready</title>
+<desc>The delivery records each remote write before it makes it; the next run resumes or refuses what an interrupted one left.</desc>
+<rect x="36" y="4104" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="50" y="4116" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="83" y="4135" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="4166" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">A durable intent before the effect</text>
-<text x="50" y="4192" data-type-role="brick-text" font-size="17" fill="#57606a">The delivery records what it will do before it pushes</text>
-<text x="50" y="4214" data-type-role="brick-text" font-size="17" fill="#57606a">or opens anything.</text>
+<text x="50" y="4192" data-type-role="brick-text" font-size="17" fill="#57606a">The delivery records each remote write before it</text>
+<text x="50" y="4214" data-type-role="brick-text" font-size="17" fill="#57606a">makes it; the next run resumes or refuses what an</text>
+<text x="50" y="4236" data-type-role="brick-text" font-size="17" fill="#57606a">interrupted one left.</text>
 <text x="50" y="4286" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 7 -->
@@ -831,13 +832,15 @@ legend = 17
 <!-- brick target-delivery -->
 <g id="brick-target-delivery" role="group" aria-label="Delivery to any target, from a fork · next" data-status="next">
 <title>Delivery to any target, from a fork · next</title>
-<desc>A pull request on the target repository, and a fork as its head when the operator cannot push there.</desc>
+<desc>A pull request on the target repository, a fork as its head when the operator cannot push there, a time bound on git and the forge client, and one delivery of a step at a time.</desc>
 <rect x="928" y="4104" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="942" y="4116" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="969.5" y="4135" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="942" y="4166" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Delivery to any target, from a fork</text>
-<text x="942" y="4192" data-type-role="brick-text" font-size="17" fill="#57606a">A pull request on the target repository, and a fork as</text>
-<text x="942" y="4214" data-type-role="brick-text" font-size="17" fill="#57606a">its head when the operator cannot push there.</text>
+<text x="942" y="4192" data-type-role="brick-text" font-size="17" fill="#57606a">A pull request on the target repository, a fork as its</text>
+<text x="942" y="4214" data-type-role="brick-text" font-size="17" fill="#57606a">head when the operator cannot push there, a time</text>
+<text x="942" y="4236" data-type-role="brick-text" font-size="17" fill="#57606a">bound on git and the forge client, and one delivery of</text>
+<text x="942" y="4258" data-type-role="brick-text" font-size="17" fill="#57606a">a step at a time.</text>
 <text x="942" y="4286" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 9 -->

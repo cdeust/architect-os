@@ -490,12 +490,25 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"
       When I ask the delivery forge for a pull request from "deliver/step" at the commit "0000000000000000000000000000000000000021"
       And I ask the delivery forge for a pull request from "deliver/step" at the commit "0000000000000000000000000000000000000021"
-      Then the delivery forge answered the pull requests '[{"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true},{"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false}]'
+      Then the delivery forge answered the pull requests '[{"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"author":"cdeust"},{"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"author":"cdeust"}]'
 
       Examples:
         | adapter   |
         | in-memory |
         | gh        |
+
+    Scenario Outline: an open pull request is given back with the account that opened it, whoever it is (<adapter>, <author>)
+      Given a delivery forge of the <adapter> adapter
+      And a pull request from "deliver/step" at the commit "0000000000000000000000000000000000000021" was opened by "<author>" on the delivery forge
+      When I ask the delivery forge for a pull request from "deliver/step" at the commit "0000000000000000000000000000000000000021"
+      Then the delivery forge answered the pull requests '[{"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"author":"<author>"}]'
+
+      Examples:
+        | adapter   | author                    |
+        | in-memory | someone                   |
+        | gh        | someone                   |
+        | in-memory | aos-livraison-cdeust[bot] |
+        | gh        | aos-livraison-cdeust[bot] |
 
     Scenario Outline: no pull request is opened when <case>
       Given a delivery forge of the <adapter> adapter
@@ -516,6 +529,15 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | in-memory | the destination holds the commit         | the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021", and answers that the destination holds the commit | la destination contient déjà le commit livré                         |
         | gh        | the destination holds the commit         | the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021", and answers that the destination holds the commit | la destination contient déjà le commit livré                         |
 
+    Scenario: the in-memory forge that answers for no account opens its pull requests, a draft among them, under no author
+      Given a delivery forge of the in-memory adapter
+      And the delivery forge answers for the account "none"
+      And a pull request from "deliver/other" at the commit "0000000000000000000000000000000000000021" is open as a draft on the delivery forge
+      And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"
+      When I ask the delivery forge for a pull request from "deliver/step" at the commit "0000000000000000000000000000000000000021"
+      Then the delivery forge answered the pull requests '[{"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":true,"author":""}]'
+      And the in-memory delivery forge holds pull requests by the authors "" and ""
+
     Scenario: the in-memory forge keeps one pull request per head and base
       Given a delivery forge of the in-memory adapter
       And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"
@@ -524,7 +546,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And I ask the delivery forge for a pull request from "deliver/step" to "release" at the commit "0000000000000000000000000000000000000021"
       And I ask the delivery forge for a pull request from "deliver/other" to "main" at the commit "0000000000000000000000000000000000000021"
       And I ask the delivery forge for a pull request from "deliver/step" to "release" at the commit "0000000000000000000000000000000000000021"
-      Then the delivery forge answered the pull requests '[{"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true},{"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":true},{"ok":true,"number":3,"url":"https://github.com/cdeust/architect-os/pull/3","created":true},{"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":false}]'
+      Then the delivery forge answered the pull requests '[{"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"author":"cdeust"},{"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":true,"author":"cdeust"},{"ok":true,"number":3,"url":"https://github.com/cdeust/architect-os/pull/3","created":true,"author":"cdeust"},{"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":false,"author":"cdeust"}]'
 
     Scenario: a run started by a pull request, and a run of the push to another branch, are not the run of the push
       Given a delivery forge of the gh adapter
@@ -703,7 +725,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | runs   | 0000000000000000000000000000000000000021  | for the run          | runs        | {"workflow_runs":[{"id":1.5,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"MARKER-9c2e"}]}      |
         | jobs   | 7       | for the run          | jobs        | {"marker":"MARKER-9c2e"}                                                                     |
         | refs   | deliver/step | for a pull request from "deliver/step" | refs | {"marker":"MARKER-9c2e"} |
-        | pulls  | deliver/step | for a pull request from "deliver/step" | pulls | [{"number":"MARKER-9c2e","html_url":"https://github.com/cdeust/architect-os/pull/1","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}}] |
+        | pulls  | deliver/step | for a pull request from "deliver/step" | pulls | [{"number":"MARKER-9c2e","html_url":"https://github.com/cdeust/architect-os/pull/1","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}}] |
 
     Scenario Outline: the open pull request the forge lists is the one of the head and the base: <case>
       Given a delivery forge of the gh adapter
@@ -715,17 +737,17 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
 
       Examples:
         | case                                   | listed | answer | created |
-        | the smaller number of two              | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}},{"number":2,"html_url":"https://github.com/cdeust/architect-os/pull/2","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}}] | {"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":false} | no |
-        | another head is not it                 | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/other","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true} | one |
-        | another base is not it                 | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"feat/x"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true} | one |
-        | a closed one is not it                 | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"closed","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true} | one |
-        | one of a fork is not it                | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"someone/architect-os"}},"base":{"ref":"main"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true} | one |
-        | one whose repository is gone is not it | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":null},"base":{"ref":"main"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true} | one |
+        | the smaller number of two              | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}},{"number":2,"html_url":"https://github.com/cdeust/architect-os/pull/2","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}}] | {"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":false,"author":"cdeust"} | no |
+        | another head is not it                 | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/other","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"author":"cdeust"} | one |
+        | another base is not it                 | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"feat/x"},"user":{"login":"cdeust"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"author":"cdeust"} | one |
+        | a closed one is not it                 | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"closed","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"author":"cdeust"} | one |
+        | one of a fork is not it                | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"someone/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"author":"cdeust"} | one |
+        | one whose repository is gone is not it | [{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":null},"base":{"ref":"main"},"user":{"login":"cdeust"}}] | {"ok":true,"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"author":"cdeust"} | one |
 
     Scenario: an open pull request whose head the forge still shows at another commit is not taken, and nothing is opened
       Given a delivery forge of the gh adapter
       And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"
-      And the gh forge answers the pulls of "deliver/step" with '[{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000022","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}}]'
+      And the gh forge answers the pulls of "deliver/step" with '[{"number":5,"html_url":"https://github.com/cdeust/architect-os/pull/5","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000022","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}}]'
       When I ask the gh forge for a pull request from "deliver/step"
       Then the gh forge refused the pull request because "la tête de la branche de travail n'est pas le commit livré"
       And the gh client was asked for no new pull request
@@ -739,16 +761,16 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
 
       Examples:
         | case                     | created | outcome |
-        | a draft                  | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":true,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}} | the gh forge refused the pull request because "une pull request en brouillon est ouverte pour cette tête" |
-        | another commit           | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000022","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}} | the gh forge refused the pull request because "la tête de la branche de travail n'est pas le commit livré" |
-        | another head             | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/other","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}} | the gh forge failed with "the forge did not answer: pull request" |
-        | another base             | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"feat/x"}} | the gh forge failed with "the forge did not answer: pull request" |
-        | another repository of the head | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"someone/architect-os"}},"base":{"ref":"main"}} | the gh forge failed with "the forge did not answer: pull request" |
-        | a deleted repository of the head | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":null},"base":{"ref":"main"}} | the gh forge failed with "the forge did not answer: pull request" |
-        | one that is not open     | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"closed","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}} | the gh forge failed with "the forge did not answer: pull request" |
+        | a draft                  | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":true,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge refused the pull request because "une pull request en brouillon est ouverte pour cette tête" |
+        | another commit           | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000022","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge refused the pull request because "la tête de la branche de travail n'est pas le commit livré" |
+        | another head             | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/other","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge failed with "the forge did not answer: pull request" |
+        | another base             | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"feat/x"},"user":{"login":"cdeust"}} | the gh forge failed with "the forge did not answer: pull request" |
+        | another repository of the head | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"someone/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge failed with "the forge did not answer: pull request" |
+        | a deleted repository of the head | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":null},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge failed with "the forge did not answer: pull request" |
+        | one that is not open     | {"number":4,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"closed","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge failed with "the forge did not answer: pull request" |
         | nothing a schema accepts | {} | the gh forge failed with "the forge did not answer: pull request" |
-        | an address that is not one | {"number":4,"html_url":"https://github.com/cdeust/architect-os/issues/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}} | the gh forge failed with "the forge did not answer: pull request" |
-        | a number that is not one | {"number":0,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"}} | the gh forge failed with "the forge did not answer: pull request" |
+        | an address that is not one | {"number":4,"html_url":"https://github.com/cdeust/architect-os/issues/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge failed with "the forge did not answer: pull request" |
+        | a number that is not one | {"number":0,"html_url":"https://github.com/cdeust/architect-os/pull/4","state":"open","draft":false,"head":{"ref":"deliver/step","sha":"0000000000000000000000000000000000000021","repo":{"full_name":"cdeust/architect-os"}},"base":{"ref":"main"},"user":{"login":"cdeust"}} | the gh forge failed with "the forge did not answer: pull request" |
 
     Scenario: a head the forge shows at another commit: no new pull request is asked
       Given a delivery forge of the gh adapter
@@ -1150,6 +1172,114 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | pull                                                                                   | text                                                                                                                   |
         | none                                                                                   | "published":[]}                                                                                                        |
         | {"number":3,"url":"https://github.com/owner/name/pull/3","created":false,"body":"b"} | "published":[],"pullRequest":{"number":3,"url":"https://github.com/owner/name/pull/3","created":false,"body":"b"}} |
+
+    Scenario Outline: an intent is open until an entry of its step is appended, and the log opened again says so (<adapter>)
+      Given a delivery log of the <adapter> adapter
+      Then the delivery log, opened again, holds for the step "step" the open intents "", each whole
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      And I record in the delivery log the intent to push "deliver/other" for the step "other"
+      And I record in the delivery log the intent to open a pull request from "deliver/step" to "main" for the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "push, pull request", each whole
+      And the delivery log, opened again, holds for the step "other" the open intents "push", each whole
+      When I append to the delivery log an entry "delivered" that names the step "other"
+      Then the delivery log, opened again, holds for the step "step" the open intents "push, pull request", each whole
+      And the delivery log, opened again, holds for the step "other" the open intents "", each whole
+      When I append to the delivery log an entry "stopped" that names the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "", each whole
+      When I record in the delivery log the intent to delete "sentinel/gate-1a-step" for the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "delete", each whole
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | file      |
+
+    Scenario Outline: an entry that names no step, as the entries written before they named theirs, closes nothing (<adapter>)
+      Given a delivery log of the <adapter> adapter
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      And I append to the delivery log an entry "delivered" that names the step "none"
+      Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | file      |
+
+    Scenario: an intent is one line: the effect, then what binds it, ended by a line break
+      Given a delivery log of the file adapter
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      Then the delivery log file is exactly '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+
+    Scenario: an entry written before the entries named their step is read, and closes nothing
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"outcome":"delivered","hash":"0000000000000000000000000000000000000006","trial":"sentinel/gate-1a-x","ci":{"run":7,"attempts":1,"polls":2},"gate":"ran","published":["deliver/x"]}\n'
+      Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
+
+    Scenario Outline: a complete line that is not JSON, or neither an intent nor an entry, is never skipped: <line>
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n<line>\n'
+      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is <what>: line 2"
+
+      Examples:
+        | line                                                                                                              | what                              |
+        | not json                                                                                                          | not JSON                          |
+        |                                                                                                                   | not JSON                          |
+        | null                                                                                                              | neither an intent nor an entry   |
+        | 7                                                                                                                 | neither an intent nor an entry   |
+        | "intent"                                                                                                          | neither an intent nor an entry   |
+        | true                                                                                                              | neither an intent nor an entry   |
+        | []                                                                                                                | neither an intent nor an entry   |
+        | {"other":"line"}                                                                                                  | neither an intent nor an entry   |
+        | {"outcome":"merged","hash":"h"}                                                                                   | neither an intent nor an entry   |
+        | {"outcome":"delivered","step":7}                                                                                  | neither an intent nor an entry   |
+        | {"outcome":"delivered","step":""}                                                                                 | neither an intent nor an entry   |
+        | {"intent":{"kind":"merge","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t"}                     | neither an intent nor an entry   |
+        | {"intent":{"kind":"push"},"step":"step","hash":"h","admission":"a","target":"t"}                                   | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":""},"step":"step","hash":"h","admission":"a","target":"t"}                       | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x","force":true},"step":"step","hash":"h","admission":"a","target":"t"}         | neither an intent nor an entry   |
+        | {"intent":{"kind":"delete"},"step":"step","hash":"h","admission":"a","target":"t"}                                 | neither an intent nor an entry   |
+        | {"intent":{"kind":"pull request","head":"x","base":"main"},"step":"step","hash":"h","admission":"a","target":"t"}  | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"hash":"h","admission":"a","target":"t"}                                    | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","admission":"a","target":"t"}                                 | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","target":"t"}                                      | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a"}                                   | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t","outcome":"delivered"} | neither an intent nor an entry   |
+
+    Scenario: the first line that is no record is the one named
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text 'not json\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is not JSON: line 1"
+
+    Scenario: what follows the last line break is no line: an intent whose write did not complete is not read, and its effect was not attempted
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'
+      Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
+
+    Scenario: the one log of the host, two deliveries of two steps: one that has read the log and not yet cut its torn end holds the other back, which keeps its intent
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"outcome":"stopped","hash":"h0","step":"z"}\n{"intent":{"kind":"pu'
+      When a delivery of the step "x" records an intent while another writer of the log is between its read and its cut
+      Then the delivery of the step "x" waited for the other writer, and the log holds its line after the other one
+
+    Scenario: the next record never joins what a write that did not complete left: it is cut first
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"pu'
+      When I record in the delivery log the intent to push "sentinel/gate-1a-step" for the step "step"
+      Then the delivery log file is exactly '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+
+    Scenario: an entry too is appended after what a write that did not complete left is cut
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"outco'
+      When I append to the delivery log an entry "stopped" that names the step "step"
+      Then the delivery log, opened again, holds for the step "step" the open intents "", each whole
+      And the delivery log file holds 2 lines, each ended by a line break
+
+    Scenario: a log that cannot be written refuses the intent: nothing is recorded
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
+      And the delivery log file is made public
+      Then recording an intent in the delivery log file throws the refusal of an unsafe private state log
+      And the delivery log file is exactly '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
 
   Rule: Repository.parents and Repository.pushAddresses
 

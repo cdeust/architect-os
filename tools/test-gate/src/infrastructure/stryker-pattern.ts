@@ -8,6 +8,5 @@ export function literalStrykerPattern(root: string, file: string): string {
   requireLiteralMutationPath(absolute);
   const options = { windowsPathsNoEscape: true };
   if (escape(root, options) !== root) return escape(absolute, options);
-  const relative = escape(file, options);
-  return relative.startsWith('!') ? './' + relative : relative;
+  return escape(file, options);
 }
