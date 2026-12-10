@@ -310,6 +310,7 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       And the launcher copy is a checkout that holds the delivery tool and commits a target description requiring the check "launcher-check" of the step
       When the delivery of "step" is started in that worktree by its own entry, the worktree its own launcher
       Then that delivery stopped at "porte" because "le verdict de la porte ne nomme pas ce commit"
+      And that delivery fetched the destination of the remote of the scenario, and nothing of the forge
       And the gate that the delivered commit chose has run on the host
       And the remote of that delivery holds no branch but its destination
 
