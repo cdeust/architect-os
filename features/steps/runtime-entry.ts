@@ -1565,7 +1565,6 @@ Given(
         ci: 'none',
       },
       appendOnly: [],
-      skills: 'none',
     };
     const rewrittenText = JSON.stringify(rewritten);
     writeFileSync(join(worktree, DELIVERY_TARGET), rewrittenText);

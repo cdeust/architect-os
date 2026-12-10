@@ -113,6 +113,7 @@ Feature: the skills a target declares reach the build as data, read at the desti
         | names                    | since                                | read                      |
         | secure-api, audit-events |                                      | secure-api, audit-events  |
         | none                     |                                      | none                      |
+        | left out                 |                                      | none                      |
         | secure-api               | , and another since the admission    | STEP_REVIEW_POLICY_TARGET |
 
   Rule: the build of a Step receives the skills as data, and the record keeps their commit and their hashes

@@ -904,7 +904,6 @@ When(
         pullRequestTitle: 'Step ${name}',
         requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
         appendOnly: [],
-        skills: 'none',
       }),
     );
     let proof = '';

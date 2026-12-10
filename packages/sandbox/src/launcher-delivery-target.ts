@@ -197,7 +197,9 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       ci: requirement(written.ci, ciSchema()),
     }),
     appendOnly: z.array(path).max(8),
-    // The skills of the target, given to the build as data (docs/design/journal/222.md): written like a requirement.
+    // The skills of the target, given to the build as data (docs/design/journal/222.md). Unlike the requirements
+    // above, the key may be left out: absent, it reads as `"none"`, so that no description written before it, and no
+    // receipt bound to one, is refused. A declaration is always written; a malformed value is refused by its path.
     skills: requirement(
       written.skills,
       z
@@ -205,7 +207,9 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
         .min(1)
         .max(8)
         .refine(different, 'the skills are all different'),
-    ),
+    )
+      .optional()
+      .transform((skills) => skills ?? 'none'),
   });
   // The relationships between keys, judged only on a description whose keys each hold.
   const relationships = z

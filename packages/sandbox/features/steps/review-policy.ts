@@ -176,7 +176,6 @@ const TARGET = {
   trialPrefix: 'aos-trial/',
   requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
   appendOnly: [],
-  skills: 'none',
 };
 const sha256 = (bytes: string): string => createHash('sha256').update(bytes).digest('hex');
 

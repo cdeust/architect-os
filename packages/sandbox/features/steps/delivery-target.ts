@@ -9,6 +9,8 @@ interface Scene {
   raw: Record<string, unknown>;
   parsed?: Parsed;
   admitted?: ReturnType<typeof parseLauncherTargetForAdmission>;
+  /** Parsed as a description read on the host. */
+  host?: boolean;
 }
 
 const scene = (world: SandboxWorld): Scene => world.state['deliveryTarget'] as Scene;
@@ -104,6 +106,7 @@ When('the delivery target is parsed', function () {
 });
 
 When('the delivery target is parsed as a description read on the host', function () {
+  scene(this).host = true;
   scene(this).parsed = parseDeliveryTarget(scene(this).raw);
 });
 
@@ -121,6 +124,21 @@ Then('the parsed delivery target requires {string}', function (expected: string)
   assert.ok(result.ok, result.ok ? '' : result.reason);
   assert.equal(JSON.stringify(result.target.requires), expected);
 });
+
+Then(
+  'the parsed delivery target is the one of the same copy whose skills are written {string}',
+  function (this: SandboxWorld, written: string) {
+    const result = parsed(this);
+    assert.ok(result.ok, result.ok ? '' : result.reason);
+    const reading = scene(this).host ? parseDeliveryTarget : parseLauncherDeliveryTarget;
+    // The same copy, the key written.
+    const raw = { ...structuredClone(scene(this).raw), skills: JSON.parse(written) as unknown };
+    const twin = reading(raw);
+    assert.ok(twin.ok, twin.ok ? '' : twin.reason);
+    assert.deepStrictEqual(result.target, twin.target);
+    assert.equal(result.target.skills, 'none');
+  },
+);
 
 Then('the delivery target is accepted', function () {
   const result = parsed(this);

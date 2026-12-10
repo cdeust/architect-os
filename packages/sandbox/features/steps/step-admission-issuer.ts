@@ -141,7 +141,6 @@ Given('an approved Step folder for a clean linked worktree with measured specime
         ci: 'none',
       },
       appendOnly: [],
-      skills: 'none',
     }),
   );
   const held = heldSpecimens();

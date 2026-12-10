@@ -254,7 +254,9 @@ Given(
     this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     const path = join(dir, 'target.json');
     const declared = names === 'none' ? 'none' : names.split(', ');
-    const admitted = JSON.stringify({ ...TARGET, skills: declared });
+    // "left out": a description written before the skills, without the key.
+    const { skills: _skills, ...without } = TARGET;
+    const admitted = JSON.stringify(names === 'left out' ? without : { ...TARGET, skills: declared });
     const receipt = { path, sha256: sha256(admitted), repository: TARGET.repository, destination: 'trunk' };
     // Changed after the admission: another list of skills, under the hash the receipt still binds.
     writeFileSync(

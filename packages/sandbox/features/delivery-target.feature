@@ -204,6 +204,21 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | field    |
         | requires.ci.workflow |
 
+    Scenario Outline: a copy that leaves out the skills reads as one that writes "none", <parsed>
+      The skills are the one key a description may leave out (docs/design/journal/222.md): a description written
+      before them, and the receipt bound to its bytes, stay valid. A declaration of skills is always written.
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "skills" is removed
+      When the delivery target is <parsed>
+      Then the parsed delivery target is the one of the same copy whose skills are written '"none"'
+
+      Examples:
+        | parsed                                   |
+        | parsed                                   |
+        | parsed as a description read on the host |
+
   Rule: a broken copy is refused, and the reason names the field
 
     Scenario Outline: a key that is unknown, the keys of tools/deliver/deliver.json among them
@@ -251,7 +266,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks     |
         | requires.gate            |
         | requires.ci              |
-        | skills                   |
 
     Scenario Outline: a value that breaks a rule
       Given a delivery target of the base form
