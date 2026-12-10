@@ -218,9 +218,7 @@ Then(
           break;
         case 'a producer still in progress on the first three reads': {
           const lagging = rows.map((row) =>
-            row.name === targetName
-              ? { ...row, status: 'in_progress', conclusion: null }
-              : row,
+            row.name === targetName ? { ...row, status: 'in_progress', conclusion: null } : row,
           );
           unsettled = {
             reads: 3,
