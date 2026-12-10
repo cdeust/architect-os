@@ -6,6 +6,8 @@
     { "key": "requirements", "title": "Requirements", "required": true },
     { "key": "tickets", "title": "Tickets", "required": false },
     { "key": "acceptance", "title": "Acceptance criteria", "required": true },
+    { "key": "files", "title": "Files", "required": false },
+    { "key": "risks", "title": "Risks", "required": false },
     { "key": "policy", "title": "Execution policy", "required": true },
     { "key": "scout_questions", "title": "Scout questions", "required": false },
     { "key": "independent_review", "title": "Independent planning review", "required": false }

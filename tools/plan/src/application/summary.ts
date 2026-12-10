@@ -26,6 +26,20 @@ function literalBlock(text: string): string {
     .join('\n');
 }
 
+/**
+ * A string shown as data on one line: a JSON string in a code span. `displayText` rewrites every control and format
+ * character, `JSON.stringify` escapes the quote and the line break, and the backtick is written `\u0060`, so the text
+ * can leave neither its quotes nor its span, whatever a model wrote in it (journal, §230).
+ */
+function quotedText(text: string): string {
+  return '`' + JSON.stringify(displayText(text)).replace(/\x60/g, '\\u0060') + '`';
+}
+
+/** Each entry a model wrote, one quoted item per line; `undefined` when it wrote none. */
+function quotedItems(entries: readonly string[] | undefined): string[] | undefined {
+  return entries?.length ? entries.map((entry) => '- ' + quotedText(entry)) : undefined;
+}
+
 /** Preserve every policy field including argv boundaries, not only the names chosen for displays. */
 function policyLines(value: object, indent: string): string[] {
   return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {
@@ -34,10 +48,7 @@ function policyLines(value: object, indent: string): string[] {
       const nested = policyLines(child, indent + '  ');
       return nested.length ? [label, ...nested] : [label + ' none'];
     }
-    const shown =
-      typeof child === 'string'
-        ? '`' + JSON.stringify(displayText(child)).replace(/\x60/g, '\\u0060') + '`'
-        : String(child);
+    const shown = typeof child === 'string' ? quotedText(child) : String(child);
     return [label + ' ' + shown];
   });
 }
@@ -82,6 +93,8 @@ function planContent(prepared: PreparedPlan): PlanContent {
         return ['### ' + id + ' (' + requirement_ids.join(', ') + ')', '', literalBlock(text)];
       }),
     ),
+    files: quotedItems(data.files),
+    risks: quotedItems(data.risks),
     policy: policyLines(policy, ''),
     scout_questions:
       Object.keys(questions).length > 0

@@ -12,8 +12,8 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
 
   Scenario: the committed Plan form reproduces the parts of the displayed Plan
     When I load the committed Plan form
-    Then the Plan form has the parts "Objective, Verification, Requirements, Tickets, Acceptance criteria, Execution policy, Scout questions, Independent planning review" in that order
-    And the Plan form requires every part but "Tickets, Scout questions, Independent planning review"
+    Then the Plan form has the parts "Objective, Verification, Requirements, Tickets, Acceptance criteria, Files, Risks, Execution policy, Scout questions, Independent planning review" in that order
+    And the Plan form requires every part but "Tickets, Files, Risks, Scout questions, Independent planning review"
 
   Scenario Outline: a broken copy of the intent form is rejected
     Given a broken copy of the intent form "<defect>"
