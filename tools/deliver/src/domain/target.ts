@@ -27,6 +27,13 @@ export interface Target {
     step: { outcome: 'passed' | 'any'; checks: string[] | None };
     gate: GateRequirement | None;
     ci: CiRequirement | None;
+    /**
+     * The identity the delivery acts under on the forge (docs/design/journal/213.md). Always here: a description
+     * that leaves the key out is parsed as `'operator'`. `'operator'` requires nothing:
+     * the push and the pull request are those of the credential of the host, and the body says so. An application is
+     * checked with the forge before any push, and git then pushes with the token the client of the forge holds.
+     */
+    identity: IdentityRequirement;
   };
   /** Files that may only grow between the destination the gate judged and the commit; none without a gate. */
   appendOnly: string[];
@@ -36,6 +43,9 @@ export interface Target {
    */
   skills: string[] | None;
 }
+
+/** `'operator'`, or a GitHub App by its name: the forge then answers for the account `<app>[bot]`. */
+export type IdentityRequirement = 'operator' | { app: string };
 
 /** A requirement the description does not make. */
 export type None = 'none';

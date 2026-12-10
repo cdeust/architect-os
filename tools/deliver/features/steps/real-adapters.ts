@@ -292,6 +292,7 @@ When('I append to the delivery log an entry with the pull request {string}', fun
       admittedSha256: 'a'.repeat(64),
       appliedSha256: 'a'.repeat(64),
       requirementsChanged: false,
+      identity: 'operator',
     },
     checks: 'none declared',
     trial: 'sentinel/gate-1a-x',

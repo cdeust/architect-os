@@ -119,6 +119,20 @@ export class GhForge implements Forge {
     return this.parse('repository', answer.out, z.object({ full_name: z.string() })).full_name;
   }
 
+  /**
+   * `viewer.login` of the GraphQL API: the account of the credential the client holds. Undefined when the forge
+   * refuses the question; an answer of another shape throws, like every other.
+   */
+  identity(): string | undefined {
+    const answer = this.start('identity', ['graphql', '-f', 'query=query { viewer { login } }'], true);
+    if (answer.status !== 0) return undefined;
+    return this.parse(
+      'identity',
+      answer.out,
+      z.object({ data: z.object({ viewer: z.object({ login: z.string() }) }) }),
+    ).data.viewer.login;
+  }
+
   run(
     hash: string,
     workflow: string,

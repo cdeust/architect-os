@@ -6,12 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { deliver, type Refusal } from './application/deliver.js';
 import type { DeliverConfig } from './domain/config.js';
 import type { Reason } from './domain/ports.js';
+import { httpsAddress } from './domain/requirements.js';
 import type { GateRequirement } from './domain/target.js';
 import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
 import { FileAdmissions } from './infrastructure/file-admissions.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
-import { closedGit, GitRepository } from './infrastructure/git-repository.js';
+import { closedGit, forgeToken, GitRepository } from './infrastructure/git-repository.js';
 import { hostTarget } from './infrastructure/host-target.js';
 import { launcherTarget, type Launcher } from './infrastructure/launcher-target.js';
 import { ProcessGate } from './infrastructure/process-gate.js';
@@ -166,9 +167,19 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       : hostTarget(receipt.target.path);
     if (!described.ok) return refuse(described.reason);
     const { target, sha256 } = described;
+    // A target that requires an application is delivered with the token the host gives the client of the forge, by
+    // git too (docs/design/journal/213.md): without one, nothing can act under that identity.
+    const { identity } = target.requires;
+    const token = identity === 'operator' ? undefined : forgeToken(host);
+    if (identity !== 'operator' && token === undefined) {
+      return refuse(
+        `the target requires the GitHub App ${identity.app} and the host gives no GH_TOKEN nor GITHUB_TOKEN`,
+      );
+    }
+    const credential = token === undefined ? undefined : { token, address: httpsAddress(target.repository) };
     // Built inside the `try`: an adapter that refuses what it is given says so like a port that throws.
     const ports = {
-      repository: new GitRepository(worktree, target.remote, deps.git, host),
+      repository: new GitRepository(worktree, target.remote, deps.git, host, credential),
       forge: new GhForge(target.repository, deps.gh.program, deps.gh.prefix, worktree, host),
       gate: ({ command }: GateRequirement) => new ProcessGate(worktree, command, config.gateLog, deps.env),
       clock: new TimerClock(deps.setTimer),
