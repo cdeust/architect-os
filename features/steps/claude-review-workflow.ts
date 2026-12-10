@@ -729,6 +729,8 @@ export const ACTIONS: Record<
     path: 'claude-config',
     run: script(
       install('claude-config/.github/claude', 'managed-settings.json', '0644'),
+      // The guard of what the bot writes, the one managed hook, out of the checkout (journal §220).
+      install('claude-config/.github/claude', 'bot-guard.py', '0644'),
       'rm -rf claude-config',
     ),
     prompt: false,
@@ -1027,6 +1029,15 @@ const MODE_BREAKS: Record<string, [(yaml: string) => string, RegExp]> = {
   'with its settings checked out in cone mode': [
     (yaml) => yaml.replace('sparse-checkout-cone-mode: false', 'sparse-checkout-cone-mode: true'),
     /^the checkout of the managed settings is not the sparse checkout of the commit of the run$/,
+  ],
+  // The guard of what the bot writes left in the checkout, or not installed (journal §220).
+  'without the guard of what the bot writes': [
+    (yaml) =>
+      yaml.replace(
+        /\n *sudo install -D -m 0644 -o root -g root \S+\/bot-guard\.py \/etc\/claude-code\/bot-guard\.py/,
+        '',
+      ),
+    /^the step settings is not the installer written for this file$/,
   ],
   'with managed settings from the default branch': [
     (yaml) => yaml.replace(/ (review-config|claude-config)\/(\.github\/\S+\/managed-settings\.json)/, ' $2'),

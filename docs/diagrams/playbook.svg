@@ -208,17 +208,15 @@ legend = 17
 <text x="502" y="709" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 6 ready</text>
 </g>
 <!-- practice pr-review -->
-<g id="practice-pr-review" role="group" aria-label="PR review, p. 37-39: partial, 4 of 8 ready, gap C-6" data-coverage="partial">
-<title>PR review, p. 37-39: partial, 4 of 8 ready, gap C-6</title>
-<rect x="390" y="780" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<g id="practice-pr-review" role="group" aria-label="PR review, p. 37-39: covered, 5 of 8 ready" data-coverage="covered">
+<title>PR review, p. 37-39: covered, 5 of 8 ready</title>
+<rect x="390" y="780" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
 <text x="406" y="808" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">PR review</text>
 <text x="406" y="830" data-type-role="legend" font-size="17" fill="#57606a">p. 37-39</text>
 <text x="632" y="830" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">3 next</text>
-<rect x="406" y="836" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
-<text x="442" y="855" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="488" y="855" data-type-role="brick-text" font-size="17" fill="#1f2328">4 of 8 ready</text>
-<rect x="406" y="868" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="447.5" y="887" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-6</text>
+<rect x="406" y="836" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="449" y="855" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="502" y="855" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 8 ready</text>
 </g>
 <!-- practice requirements-design -->
 <g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 3 of 8 ready" data-coverage="covered">
