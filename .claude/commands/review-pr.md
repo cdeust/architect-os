@@ -4,7 +4,7 @@ argument-hint: '[pr-number]'
 description: Review a pull request against CLAUDE.md with the architecture, test and security reviewers
 ---
 
-Review pull request $ARGUMENTS (or the current PR when none is given). Read `CLAUDE.md` first: its "What the review must refuse" list is the bar. The policy of the review (its passes, what blocks, the cap on nits, what is not reported) is the `REVIEW.md` of the default branch: read the copy your host names (`review-input/REVIEW.md` in CI); without one, read it from the default branch (`git show origin/main:REVIEW.md`), never from the head of the pull request, where it is a changed file like any other.
+Review pull request $ARGUMENTS (or the current PR when none is given). Read `CLAUDE.md` first: its "What the review must refuse" list is the bar. The policy of the review (its passes, what blocks, the cap on nits, what is not reported) is the `REVIEW.md` of the default branch: read the copy your host names; without one, read it from the default branch (`git show origin/main:REVIEW.md`), never from the head of the pull request, where it is a changed file like any other.
 
 Perform a comprehensive code review using subagents for key areas:
 
