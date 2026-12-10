@@ -19,6 +19,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { observeJournalLock } from '../journal-race.js';
 import {
   StateJournal,
   privateStateDirectory,
@@ -402,3 +404,35 @@ Then('a journal whose lock helper cannot run neither reads nor appends, and says
   });
   assert.equal(new StateJournal(root, template).read().toString(), 'first\n');
 });
+
+Then(
+  'the lock program holds the lock at each read, cut and write, flushes the journal to the disk, and fails on a descriptor it cannot write',
+  function () {
+    const { root } = get(this);
+    const helper = fileURLToPath(new URL('../../journal-lock.py', import.meta.url));
+    const path = join(root, 'observed.jsonl');
+    writeFileSync(path, 'first\npart', { mode: 0o600 });
+    const appended = observeJournalLock(helper, path, 'append', 'next\n');
+    assert.equal(appended.status, 0);
+    assert.equal(readFileSync(path, 'utf8'), 'first\nnext\n');
+    assert.deepEqual(appended.held, [
+      ['read', true],
+      ['cut', true],
+      ['write', true],
+    ]);
+    // fsync(2) leaves the bytes in the drive's cache on macOS; F_FULLFSYNC asks the drive to write them.
+    assert.deepEqual(appended.flush, [process.platform === 'darwin' ? 'F_FULLFSYNC' : 'fsync']);
+    const read = observeJournalLock(helper, path, 'read', '');
+    assert.equal(read.status, 0);
+    assert.equal(read.out, 'first\nnext\n');
+    assert.deepEqual(read.held, [['read', true]]);
+    assert.deepEqual(read.flush, []);
+    // A descriptor it cannot write fails the cut of a torn end, and, on a journal of whole lines, the append itself.
+    for (const before of ['first\npart', 'first\n']) {
+      writeFileSync(path, before, { mode: 0o600 });
+      const refused = observeJournalLock(helper, path, 'append', 'next\n', true);
+      assert.equal(refused.status, 1, JSON.stringify(before));
+      assert.equal(readFileSync(path, 'utf8'), before);
+    }
+  },
+);

@@ -4,7 +4,7 @@
 // appends its line and flushes. Writer A is the caller's program, started meanwhile. A writer that took no lock would
 // append at once, and B's cut would erase A's line, already flushed.
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 
 /** The line writer B appends. */
 export const OTHER_WRITER_LINE = '{"outcome":"stopped","hash":"h","step":"y"}';
@@ -66,4 +66,72 @@ export async function whileAnotherWriterHoldsTheJournal(
   assert.equal(await exitsWithin(a, 30_000), true);
   assert.equal(a.exitCode, 0);
   return waited;
+}
+
+// The lock program observed (packages/sandbox/journal-lock.py): run under a Python that records, at each read, cut and
+// write of the journal, whether another descriptor could take the exclusive lock (it must not: the lock is held), and
+// which flush it calls. The journal is fd 3, opened read-only when `readOnly`.
+const OBSERVER = [
+  'import fcntl, importlib.util, json, os, sys',
+  'helper, path, mode, access = sys.argv[1:5]',
+  'seen = {"held": [], "flush": []}',
+  'def held():',
+  '    probe = os.open(path, os.O_RDONLY)',
+  '    try:',
+  '        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)',
+  '        fcntl.flock(probe, fcntl.LOCK_UN)',
+  '        return False',
+  '    except BlockingIOError:',
+  '        return True',
+  '    finally:',
+  '        os.close(probe)',
+  'real = {"ftruncate": os.ftruncate, "write": os.write, "pread": os.pread, "fsync": os.fsync, "fcntl": fcntl.fcntl}',
+  'def cut(fd, n):',
+  '    seen["held"].append(["cut", held()])',
+  '    return real["ftruncate"](fd, n)',
+  'def write(fd, data):',
+  '    if fd == 3:',
+  '        seen["held"].append(["write", held()])',
+  '    return real["write"](fd, data)',
+  'def pread(fd, n, offset):',
+  '    seen["held"].append(["read", held()])',
+  '    return real["pread"](fd, n, offset)',
+  'def fsync(fd):',
+  '    seen["flush"].append("fsync")',
+  '    return real["fsync"](fd)',
+  'def control(fd, op, *rest):',
+  '    if op == getattr(fcntl, "F_FULLFSYNC", None):',
+  '        seen["flush"].append("F_FULLFSYNC")',
+  '    return real["fcntl"](fd, op, *rest)',
+  'os.ftruncate, os.write, os.pread, os.fsync, fcntl.fcntl = cut, write, pread, fsync, control',
+  'os.dup2(os.open(path, os.O_RDONLY if access == "ro" else os.O_RDWR | os.O_APPEND), 3)',
+  'spec = importlib.util.spec_from_file_location("journal_lock", helper)',
+  'module = importlib.util.module_from_spec(spec)',
+  'spec.loader.exec_module(module)',
+  'try:',
+  '    code = module.main(mode)',
+  'except OSError:',
+  '    code = 1',
+  'sys.stderr.write(json.dumps(seen))',
+  'sys.exit(code)',
+].join('\n');
+
+/** What the lock program did on `path` in `mode`: its exit status, what it printed, and what was observed. */
+export function observeJournalLock(
+  helper: string,
+  path: string,
+  mode: 'read' | 'append',
+  input: string,
+  readOnly = false,
+): { status: number | null; out: string; held: [string, boolean][]; flush: string[] } {
+  const run = spawnSync(
+    '/usr/bin/python3',
+    ['-I', '-c', OBSERVER, helper, path, mode, readOnly ? 'ro' : 'rw'],
+    {
+      input,
+      env: {},
+    },
+  );
+  const seen = JSON.parse(run.stderr.toString()) as { held: [string, boolean][]; flush: string[] };
+  return { status: run.status, out: run.stdout.toString(), ...seen };
 }
