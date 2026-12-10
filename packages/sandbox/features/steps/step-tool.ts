@@ -213,6 +213,7 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
       'review.json': {},
       'scout.json': {},
       'fresh.json': {},
+      'ci-review.json': {},
       'reflect.json': {},
       'spec.json': {},
     },
