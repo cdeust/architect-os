@@ -16,6 +16,17 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed target description is loaded
       Then the accepted target description requires no check of the step, and declares a gate and a CI
 
+    Scenario: the committed file writes the identity it is delivered under: the operator's, until the host issues the token of an application
+      When the committed target description is loaded
+      Then the accepted target description requires the identity '"operator"'
+
+    Scenario: a copy of the committed file that leaves its identity out is accepted as the operator's: the same target as the committed file
+      When the committed target description is loaded
+      And the target description field "requires.identity" is removed
+      And the target description is parsed
+      Then the target description is accepted
+      And the accepted target description requires the identity '"operator"'
+
     Scenario: a broken copy of the committed file is refused with the reason of the schema
       When the committed target description is loaded
       And the target description field "requires.ci.jobs" is set to '[]'
@@ -85,7 +96,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed example of a third-party target description is loaded, as read on the host
       Then the target description is accepted
       And the accepted target description asks for a pull request on "example-owner/example-repository" to "main" from a branch under "aos/", titled "Step ${name}", by the remote "origin"
-      And the accepted target description requires, written out, '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none"}'
+      And the accepted target description requires, written out, '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none","identity":"operator"}'
       And the accepted target description keeps no append-only file
       And the committed example names the section of its design
 

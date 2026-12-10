@@ -313,6 +313,7 @@ When(
         workPrefix: 'aos/',
         trialPrefix: 'aos-trial/',
         pullRequestTitle: 'Step ${name}',
+        // No `identity`: a description written before the key existed is delivered as the operator's (journal §213).
         requires: { step: { outcome: 'passed', checks: ['test'] }, gate: 'none', ci: 'none' },
         appendOnly: [],
         skills: ['secure-api'],
@@ -762,6 +763,13 @@ Then(
       body,
     );
     assert.ok(body.includes('| Append-only paths | none declared |'), body);
+    assert.ok(body.includes('| Identity of the delivery | `operator` |'), body);
+    assert.ok(
+      body.includes(
+        '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
+      ),
+      body,
+    );
     assert.ok(!body.includes('Requirements changed after admission'), body);
     assert.ok(body.includes('### What this does not establish'), body);
     assert.ok(

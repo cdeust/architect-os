@@ -1,5 +1,5 @@
 {
-  "description": "Un exemple de la description de la cible d'un dépôt tiers (docs/design/journal/152-la-cible-d-une-livraison.md), telle qu'un opérateur l'écrit sur l'hôte, hors de tout checkout : le dépôt et le nom que son checkout donne à son distant, la destination, que seule une pull request change, les préfixes de la branche de travail et de la branche d'essai, le titre de la pull request, et ce que la livraison exige. Ici : le contrôle `test` de l'étape doit avoir passé ; aucune porte (une description lue sur l'hôte ne peut pas en déclarer : sa commande tournerait hors sandbox sur un arbre qu'une session a écrit) ; aucune CI (`\"none\"` : aucune branche d'essai n'est poussée, et le corps de la pull request le dit). Sans porte, aucun fichier en ajout seul. Les skills de la cible (`skills`) : des noms de `.claude/skills/<nom>/SKILL.md`, que l'étape lit au commit de la destination et donne à la construction comme données (docs/design/journal/222.md) ; aucune ici, `\"none\"`.",
+  "description": "Un exemple de la description de la cible d'un dépôt tiers (docs/design/journal/152-la-cible-d-une-livraison.md), telle qu'un opérateur l'écrit sur l'hôte, hors de tout checkout : le dépôt et le nom que son checkout donne à son distant, la destination, que seule une pull request change, les préfixes de la branche de travail et de la branche d'essai, le titre de la pull request, et ce que la livraison exige. Ici : le contrôle `test` de l'étape doit avoir passé ; aucune porte (une description lue sur l'hôte ne peut pas en déclarer : sa commande tournerait hors sandbox sur un arbre qu'une session a écrit) ; aucune CI (`\"none\"` : aucune branche d'essai n'est poussée, et le corps de la pull request le dit) ; l'identité de l'opérateur (`\"operator\"` : rien n'est exigé, et le corps de la pull request le dit ; `{\"app\": \"<nom>\"}` exigerait que la forge réponde pour l'application GitHub de ce nom avant toute poussée, docs/design/journal/213.md). Sans porte, aucun fichier en ajout seul. Les skills de la cible (`skills`) : des noms de `.claude/skills/<nom>/SKILL.md`, que l'étape lit au commit de la destination et donne à la construction comme données (docs/design/journal/222.md) ; aucune ici, `\"none\"`.",
   "repository": "example-owner/example-repository",
   "remote": "origin",
   "destination": "main",
@@ -12,7 +12,8 @@
       "checks": ["test"]
     },
     "gate": "none",
-    "ci": "none"
+    "ci": "none",
+    "identity": "operator"
   },
   "appendOnly": [],
   "skills": "none"

@@ -116,8 +116,8 @@ Feature: the view of the playbook draws the standard's practices and dependencie
 
     Scenario: a block whose gaps were edited is refused
       Given the files of the playbook view, as committed
-      When the gaps of "ci-cd" in the committed playbook view say "gap C-11"
-      Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: CI/CD names "gap C-11", and its bricks hold "gap C-5b C-11 R-6"'
+      When the gaps of the first block that draws gaps in the committed playbook view say "gap Z-9"
+      Then the reading of the playbook view against the bricks refuses the gaps "gap Z-9" drawn for that block, whatever gaps its bricks hold
 
   Rule: a broken copy is refused, by its name
 
