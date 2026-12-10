@@ -43,7 +43,16 @@ like any other (docs/design/journal/210.md).
 The head is the commit GitHub gave in the event (HEAD_SHA). It is read again after the diff is written: a pull
 request whose head moved meanwhile fails this step, and its new head has its own run.
 
-Any API error exits non-zero. Only the standard library.
+A pull request that carries terminal control bytes (ESC, or the one-byte CSI) in its diff or in a file of its head
+is refused, by name and closed: no byte of it is given to the reviewer, pr.diff holds one fixed line in its place,
+and the cut says `the pull request carries terminal control bytes; strip them; no review was made`, which the
+publisher renders as `block`. GitHub's client refuses such an answer by itself (gh 2.101: "the response contains
+terminal escape sequences"), and this script never passes the option that lets them through: a diff that holds them
+is something a reader of the log or of a terminal must not receive silently. The bytes are looked for too, whatever
+the client did (docs/design/journal/232.md).
+
+Any other failure of `gh` exits non-zero with one named line, `CI_REVIEW_GH_FAILED`, its exit code and no byte of its
+output: no traceback. Only the standard library.
 
 Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
 https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
@@ -81,15 +90,49 @@ MAX_LISTED_FILES = 3000
 MAX_POLICY_BYTES = 64 * 1024
 POLICY = "REVIEW.md"
 REMOVED = "removed by the pull request: no version at the head"
+# The cut said for a pull request that carries terminal control bytes, in the publisher's alphabet; and the one line
+# the reviewer is given in place of its diff.
+ESCAPES = "the pull request carries terminal control bytes; strip them; no review was made"
+REFUSED_DIFF = b"# REFUSED: the pull request carries terminal control bytes; nothing of it is given.\n"
+# ESC, and CSI as one byte: what starts a terminal control sequence.
+CONTROL = (b"\x1b", b"\x9b")
+# What gh 2.101 writes when it refuses an answer that holds them.
+GH_ESCAPES = b"terminal escape sequences"
+
+
+class Refused(Exception):
+    """The pull request carries terminal control bytes: nothing of it is given."""
+
+
+class GhFailed(Exception):
+    """gh failed for another reason; only its exit code is kept."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(code)
+        self.code = code
 # source: operational bound on one `gh api` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 120
 DIFF = "Accept: application/vnd.github.diff"
 RAW = "Accept: application/vnd.github.raw"
 
 
-def gh_api(args: list[str]) -> bytes:
-    done = subprocess.run(["gh", "api", *args], capture_output=True, check=True, timeout=GH_TIMEOUT_SECONDS)
+def answer(done: subprocess.CompletedProcess) -> bytes:
+    """The body gh gave, `Refused` when it refused terminal control bytes or the body holds them, `GhFailed` else."""
+    if done.returncode != 0:
+        if GH_ESCAPES in done.stderr:
+            raise Refused()
+        raise GhFailed(done.returncode)
+    if any(byte in done.stdout for byte in CONTROL):
+        raise Refused()
     return done.stdout
+
+
+def gh_api(args: list[str]) -> bytes:
+    try:
+        done = subprocess.run(["gh", "api", *args], capture_output=True, timeout=GH_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        raise GhFailed(-1) from None
+    return answer(done)
 
 
 def bounded(diff: bytes) -> tuple[bytes, bool]:
@@ -135,7 +178,7 @@ def write_head(gh: Gh, repo: str, head: str, files: list[dict], out: Path) -> li
             continue
         try:
             content = gh(["-H", RAW, f"repos/{repo}/contents/{quote(file['filename'])}?ref={head}"])
-        except subprocess.CalledProcessError:
+        except GhFailed:
             # A submodule, a file above the size the API serves, a path GitHub refuses: said, not guessed.
             index.append({**entry, "file": None, "why": "GitHub did not give its content"})
             continue
@@ -175,6 +218,21 @@ def write_policy(checkout: Path, out: Path) -> None:
     (out / POLICY).write_bytes(content)
 
 
+def refuse(out: Path) -> list[str]:
+    """Nothing of the pull request stays in the input: the fixed line, no file of the head; the cut that says why."""
+    for name in ("pr.diff", "files.txt"):
+        (out / name).unlink(missing_ok=True)
+    head = out / "head"
+    if head.is_dir():
+        for file in head.iterdir():
+            file.unlink()
+        head.rmdir()
+    (out / "pr.diff").write_bytes(REFUSED_DIFF)
+    (out / "files.txt").write_text("", encoding="utf-8")
+    print(f"::error title=Claude review input::CI_REVIEW_DIFF_HAS_TERMINAL_ESCAPES: {ESCAPES}")
+    return [ESCAPES]
+
+
 def write_input(gh: Gh, env, out: Path) -> list[str]:
     """Writes the input; returns what was cut of the pull request, in fixed words and numbers, nothing when whole."""
     repo = env["GH_REPO"]
@@ -189,17 +247,23 @@ def write_input(gh: Gh, env, out: Path) -> list[str]:
         write_policy(Path.cwd(), out)
     if head_of(gh, repo, pr) != head:
         raise SystemExit("the head of the pull request is no longer the commit this review was asked for")
-    files = changed_files(gh, repo, pr)
-    (out / "files.txt").write_text("".join(file["filename"] + "\n" for file in files), encoding="utf-8")
-    if len(files) >= MAX_LISTED_FILES:
-        cuts.append(f"the list of the files stops at {len(files)}")
-    whole = gh(["-H", DIFF, f"repos/{repo}/pulls/{pr}"])
+    try:
+        files = changed_files(gh, repo, pr)
+        # A name is given through JSON, where a control byte is escaped: it is looked for in the decoded name.
+        if any(char in file["filename"] for file in files for char in ("\x1b", "\x9b")):
+            raise Refused()
+        (out / "files.txt").write_text("".join(file["filename"] + "\n" for file in files), encoding="utf-8")
+        if len(files) >= MAX_LISTED_FILES:
+            cuts.append(f"the list of the files stops at {len(files)}")
+        whole = gh(["-H", DIFF, f"repos/{repo}/pulls/{pr}"])
+        index = write_head(gh, repo, head, files, out / "head") if env.get("HEAD_FILES") == "1" else None
+    except Refused:
+        return refuse(out)
     diff, cut = bounded(whole)
     (out / "pr.diff").write_bytes(diff)
     if cut:
         cuts.append(f"pr.diff cut at {MAX_DIFF_BYTES} of {len(whole)} bytes")
-    if env.get("HEAD_FILES") == "1":
-        index = write_head(gh, repo, head, files, out / "head")
+    if index is not None:
         kept = [entry for entry in index if entry["why"] != REMOVED]
         missing = sum(1 for entry in kept if entry["file"] is None)
         if missing:
@@ -214,7 +278,11 @@ def main() -> int:
     output = os.environ.get("GITHUB_OUTPUT")
     if not output:
         raise SystemExit("GITHUB_OUTPUT is not set: the job could not be told whether the input is complete")
-    cuts = write_input(gh_api, os.environ, Path("review-input"))
+    try:
+        cuts = write_input(gh_api, os.environ, Path("review-input"))
+    except GhFailed as failed:
+        print(f"::error title=Claude review input::CI_REVIEW_GH_FAILED: gh api exited {failed.code}")
+        return 1
     said = "; ".join(cuts)
     with open(output, "a", encoding="utf-8") as handle:
         handle.write(f"complete={'false' if cuts else 'true'}\ncut={said}\n")

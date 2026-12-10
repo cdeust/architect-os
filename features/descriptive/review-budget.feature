@@ -105,6 +105,16 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
   Scenario: two requests of one head are admitted one after the other
     Then the reviews of one head branch wait for each other, and none is cancelled
 
+  Scenario Outline: the budget meets a gh that <how>, and says so by name
+    When the budget meets a gh that "<how>"
+    Then the budget stops with the one line "<line>", and no traceback
+
+    Examples:
+      | how                               | line                                                                    |
+      | fails                             | CI_REVIEW_BUDGET_GH_FAILED: gh api exited 4                             |
+      | times out                         | CI_REVIEW_BUDGET_GH_FAILED: gh api timed out                            |
+      | gives an answer of another shape  | CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape        |
+
   Scenario Outline: the budget job of <file> takes nothing of the request but its head commit
     Then the budget job of "<file>" takes the head commit of the event alone, with read permissions
 

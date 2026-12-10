@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
@@ -404,6 +405,62 @@ Then('the reviews of one head branch wait for each other, and none is cancelled'
     };
     assert.deepEqual(doc.concurrency, { group, 'cancel-in-progress': false }, file);
   }
+});
+
+/**
+ * main() of the budget, as the job runs it, with `gh` replaced: it fails with an exit code, or gives an answer of
+ * another shape. Either way one named line, exit 1, nothing told to the job and no traceback.
+ */
+const FAILING_DRIVER = [
+  'import os, subprocess, sys',
+  'sys.path.insert(0, os.environ["SCRIPTS"])',
+  'import ci_review_budget as module',
+  'def gh(args):',
+  '    if os.environ["HOW"] == "fails":',
+  '        raise subprocess.CalledProcessError(4, ["gh", "api"] + args)',
+  '    if os.environ["HOW"] == "times out":',
+  '        raise subprocess.TimeoutExpired(["gh", "api"] + args, 60)',
+  '    return "not json\\n"',
+  'module.runs_module.gh_api = gh',
+  'sys.exit(module.main())',
+].join('\n');
+
+When('the budget meets a gh that {string}', function (how: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'aos-review-budget-'));
+  this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'output'), '');
+  const run = spawnSync('python3', ['-c', FAILING_DRIVER], {
+    encoding: 'utf8',
+    env: {
+      PATH: process.env['PATH'] ?? '',
+      SCRIPTS: join(ROOT, 'scripts'),
+      HOW: how,
+      REVIEW_FILE: REVIEW,
+      GH_REPO: 'o/r',
+      HEAD_SHA: HEAD,
+      RUN_ID: '99',
+      RUNNER_TEMP: dir,
+      GITHUB_OUTPUT: join(dir, 'output'),
+      PYTHONDONTWRITEBYTECODE: '1',
+    },
+  });
+  this.state['failed-budget'] = {
+    code: run.status,
+    out: run.stdout,
+    err: run.stderr,
+    output: readFileSync(join(dir, 'output'), 'utf8'),
+  };
+});
+
+Then('the budget stops with the one line {string}, and no traceback', function (line: string) {
+  const ran = stored<{ code: number | null; out: string; err: string; output: string }>(
+    this,
+    'failed-budget',
+  );
+  assert.equal(ran.code, 1, ran.err);
+  assert.equal(ran.out, `::error title=Claude review budget::${line}\n`);
+  assert.doesNotMatch(ran.err, /Traceback/, ran.err);
+  assert.equal(ran.output, '', 'the job was told something');
 });
 
 /**

@@ -23,7 +23,8 @@ spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
 Writes `pr` and `skip` to $GITHUB_OUTPUT, and nothing else: no round, no cap, and nothing of an earlier review, since
 every review reads the whole pull request (docs/design/journal/201.md, § 4). `skip` is `false` only for a trusted
 pull request whose head (or, for the security review, whose pull request) has no review yet. Any API or protocol
-error exits non-zero: no silent fallback to "review".
+error exits non-zero with one named line (CI_REVIEW_BUDGET_GH_FAILED, CI_REVIEW_BUDGET_PROTOCOL), no traceback and no
+silent fallback to "review".
 
 Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
@@ -33,6 +34,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -94,7 +96,18 @@ def main() -> int:
     file = env["REVIEW_FILE"]
     if file not in REVIEWS:
         raise SystemExit("REVIEW_FILE names no review")
-    result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+    # A failure of gh or an answer of another shape is one named line, never a traceback: no review runs.
+    try:
+        result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+    except subprocess.CalledProcessError as failed:
+        print(f"::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api exited {failed.returncode}")
+        return 1
+    except subprocess.TimeoutExpired:
+        print("::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api timed out")
+        return 1
+    except ValueError:
+        print("::error title=Claude review budget::CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape")
+        return 1
     with open(output_file(env), "a", encoding="utf-8") as out:
         for key, value in result.items():
             out.write(f"{key}={value}\n")

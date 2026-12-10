@@ -247,6 +247,25 @@ Feature: the Claude reviews run from the files of the default branch
       | that takes a policy above its bound                              | rewrites the policy of a default branch where it is above its bound |
       | that takes a policy that is not UTF-8                            | rewrites the policy of a default branch where it is not UTF-8       |
 
+  Scenario Outline: the writer refuses a pull request that <situation>, by name, and gives nothing of it
+    Terminal control bytes in a pull request are refused, never let through (gh 2.101 refuses them by itself, and the
+    writer never passes --allow-escape-sequences): the reviewer is given one fixed line, the job the cut that says
+    why, and the publisher renders block with it (journal §232).
+    When the input of a review is written for a pull request that "<situation>"
+    Then the writer gives nothing of that pull request, says why, and the job is told it is refused
+
+    Examples:
+      | situation                                               |
+      | carries terminal control bytes in its diff              |
+      | carries the one-byte CSI in its diff                    |
+      | has a diff gh refuses for its terminal escape sequences |
+      | carries terminal control bytes in a file of its head    |
+      | names a file with a terminal control byte               |
+
+  Scenario: the writer stops with a named line when GitHub fails to give the diff
+    When the input of a review is written for a pull request that "has a diff GitHub fails to give"
+    Then the writer stops with one named line and no traceback
+
   Scenario Outline: the input of a review is not written for a pull request that <situation>
     When the input of a review is written for a pull request that "<situation>"
     Then the writer of the input fails with "<refusal>"
@@ -368,6 +387,7 @@ Feature: the Claude reviews run from the files of the default branch
       | the head is not what the workflow writes    |         | 0    |
       | the head is not a commit                    |         | 0    |
       | the answer approves an input whose diff was cut    | block | 0 |
+      | the answer approves an input that carries terminal control bytes | block | 0 |
       | the answer approves an input the writer left empty | block | 0 |
 
   Scenario: a refused answer of the review is replaced by a fixed notice, and nothing of it is published
