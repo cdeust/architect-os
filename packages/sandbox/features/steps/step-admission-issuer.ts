@@ -312,6 +312,17 @@ const changes: Record<string, (item: Issuance) => void> = {
     item.held.files.set(name, item.held.files.get(name)!.replace('"exitCode":0', '"exitCode":1'));
   },
   'an unreadable results file': (item) => item.held.files.delete('results.jsonl'),
+  // A launcher checkout that lacks a file of the repository a specimen binds (the CI review's REVIEW.md): the proof
+  // cannot be derived, and is refused by name rather than read from fewer specimens (journal §223).
+  'a launcher without the policy a CI review specimen binds': (item) => {
+    const read = item.host.readLauncher;
+    Object.assign(item.host, {
+      readLauncher: (file: string) => {
+        if (file === '../../REVIEW.md') throw new Error('ENOENT');
+        return read(file);
+      },
+    });
+  },
   'a stale prompt hash': (item) => {
     const read = item.host.readLauncher;
     Object.assign(item.host, {
@@ -336,6 +347,26 @@ const changes: Record<string, (item: Issuance) => void> = {
       file.specimens.push({ ...build, id: 'build-other' });
     }),
   // The proof the operator declares stays the one of the held model: the derivation refuses first.
+  // Beside the held one, a retired build specimen: it neither proves nor blocks the role (journal §223).
+  'a retired build specimen beside the held one': (item) =>
+    Object.assign(item, {
+      held: heldSpecimens({}, (file) => {
+        const build = file.specimens.find((specimen) => specimen['id'] === 'build-anchor')!;
+        file.specimens.push({
+          ...build,
+          id: 'build-retired',
+          retired: 'journal §223: retired in this scenario',
+        });
+      }),
+    }),
+  // Held, then retired: a specimen that measured a dropped claim proves the role no more (journal §223).
+  'a held build specimen retired': (item) =>
+    Object.assign(item, {
+      held: heldSpecimens({}, (file) => {
+        file.specimens.find((specimen) => specimen['id'] === 'build-anchor')!['retired'] =
+          'journal §223: retired in this scenario';
+      }),
+    }),
   'a build model no specimen names': (item) =>
     void restep(item, (step) => (step['build']['model'] = 'claude-haiku-5')),
   'a review by dimension': (item) => {

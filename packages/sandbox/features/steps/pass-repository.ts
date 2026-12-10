@@ -287,3 +287,24 @@ Then('the files ignoring untracked paths in the pass repository are {string}', f
   const c = contract(this);
   assert.deepEqual(c.driver.repository.ignoringFiles(), files === '' ? [] : files.split(' '));
 });
+
+const broughtBlobs = (c: Contract) =>
+  c.driver.repository.blobs(c.first, (c.snapshot as TreeFingerprint).tree).map(({ path, size, read }) => ({
+    path,
+    bytes: String(size),
+    text: Buffer.from(read()).toString('utf8'),
+  }));
+
+Then(
+  'the blobs the snapshot brings to the first commit are, in the order of their paths:',
+  function (table: { hashes: () => { path: string; bytes: string; text: string }[] }) {
+    assert.deepEqual(
+      broughtBlobs(contract(this)),
+      table.hashes().map((row) => ({ ...row, text: row.text.replaceAll('\\n', '\n') })),
+    );
+  },
+);
+
+Then('the blobs the snapshot brings to the first commit are none', function () {
+  assert.deepEqual(broughtBlobs(contract(this)), []);
+});

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ticketsSchema } from '@architect-os/contracts';
 import { reviewDimensionSchema } from './review-rubric.js';
 import { codexModelSchema, type StepFile } from './step-file.js';
+import { skillNameSchema } from './target-skills.js';
 import { freshInputsMax, freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 import { cacheReadShare, type ModelTokens } from './measure.js';
@@ -87,6 +88,29 @@ export function stepRecordSchema() {
       })
       .optional(),
     admission_sha256: digest().optional(),
+    // La politique de revue du dépôt, `REVIEW.md`, telle que l'hôte l'a lue avant toute session dans le commit de la
+    // destination de la cible admise, jamais dans le worktree (`review-policy.ts`) : ce commit, et l'empreinte du texte
+    // que les revues ont reçu, `"none"` quand ce commit n'en tient pas. Jamais son texte. Absente d'une étape sans
+    // revue, et des enregistrements publiés avant elle.
+    reviewPolicy: z
+      .strictObject({ commit: commit(), sha256: z.union([digest(), z.literal('none')]) })
+      .optional(),
+    // Les skills que la cible déclare, telles que l'hôte les a lues avant toute session dans le commit de la
+    // destination (`target-skills.ts`, journal 222) : `"none"` quand elle n'en déclare pas, sinon ce commit et, par
+    // skill, son nom et l'empreinte du texte que la construction a reçu. Jamais leur texte. Absente des
+    // enregistrements publiés avant elle.
+    targetSkills: z
+      .union([
+        z.literal('none'),
+        z.strictObject({
+          commit: commit(),
+          skills: z
+            .array(z.strictObject({ name: skillNameSchema(), sha256: digest() }))
+            .min(1)
+            .max(8),
+        }),
+      ])
+      .optional(),
     launcher: keyed(/^(?!.*\.\.)[a-z0-9][a-z0-9./-]*$/, digest()),
     sessions: z.array(
       z
@@ -443,6 +467,10 @@ export interface RecordParts {
   inputs: Readonly<Record<string, string>>;
   tickets?: StepFile['tickets'];
   claims?: StepRecord['claims'];
+  /** Le commit de la destination et l'empreinte de sa politique de revue, `"none"` sans politique. */
+  reviewPolicy?: StepRecord['reviewPolicy'];
+  /** Les skills de la cible : `"none"`, ou le commit de la destination et l'empreinte de chacune. */
+  targetSkills?: StepRecord['targetSkills'];
   /** Le texte de chaque fichier du lanceur, par chemin relatif à `packages/sandbox`. */
   launcher: Readonly<Record<string, string>>;
   sessions: readonly RecordedSession[];
@@ -469,6 +497,8 @@ export function buildRecord(parts: RecordParts): StepRecord {
     inputs: digests(parts.inputs),
     ...(parts.tickets ? { tickets: parts.tickets } : {}),
     ...(parts.claims ? { claims: parts.claims } : {}),
+    ...(parts.reviewPolicy ? { reviewPolicy: parts.reviewPolicy } : {}),
+    ...(parts.targetSkills ? { targetSkills: parts.targetSkills } : {}),
     launcher: digests(parts.launcher),
     sessions: parts.sessions.map((session) => ({
       role: session.role,

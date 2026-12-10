@@ -29,6 +29,7 @@ import {
   type RoadmapRow,
   type Sources,
 } from '../support/architecture-image.js';
+import { LOOK, type Status } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -282,9 +283,30 @@ When('the brick {string} is marked ready in the copy', function (id: string) {
   markReady(copy(this), id);
 });
 
+When('the brick {string} is marked n\\/a in the copy', function (id: string) {
+  const c = copy(this);
+  const b = brick(c, id);
+  dropRows(c, b, id);
+  b['status'] = 'n/a';
+  b['reason'] = 'out of scope';
+  delete b['evidence'];
+  delete b['gap'];
+  delete b['roadmap'];
+});
+
 /** A brick turned ready, as a pull request that builds it does: the roadmap row it alone named goes too. */
 function markReady(c: Copy, id: string): void {
   const b = brick(c, id);
+  dropRows(c, b, id);
+  b['status'] = 'ready';
+  b['evidence'] = ['features/arch/architecture-diagram.feature'];
+  delete b['gap'];
+  delete b['roadmap'];
+  delete b['reason'];
+}
+
+/** The roadmap rows that the brick alone named leave with its mark. */
+function dropRows(c: Copy, b: Json, id: string): void {
   const others = [...c.bricks].filter(([name]) => name !== `${id}.json`).map(([, v]) => v as Json);
   const held = (key: 'gap' | 'roadmap', value: string) =>
     others.some((o) => Array.isArray(o[key]) && (o[key] as string[]).includes(value));
@@ -293,11 +315,6 @@ function markReady(c: Copy, id: string): void {
       ? !((b['gap'] as string[] | undefined) ?? []).includes(row.id) || held('gap', row.id)
       : !((b['roadmap'] as string[] | undefined) ?? []).includes(row.label) || held('roadmap', row.label),
   );
-  b['status'] = 'ready';
-  b['evidence'] = ['features/arch/architecture-diagram.feature'];
-  delete b['gap'];
-  delete b['roadmap'];
-  delete b['reason'];
 }
 
 When('the brick {string} takes the slot {int} in the copy', function (id: string, slot: number) {
@@ -329,6 +346,59 @@ Then('the copy of overview.json is as committed', function () {
 Then('the overview the copy gives draws no chip for the brick {string}', function (id: string) {
   assert.doesNotMatch(overviewOf(this), new RegExp(`id="chip-${id}"`));
 });
+
+/** The chip of a brick in an overview: its word, the wash and stroke of its rectangle, its dash; undefined when absent. */
+function chipOf(
+  svg: string,
+  id: string,
+): { word: string; fill: string; stroke: string; dash: string } | undefined {
+  const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?</g>`).exec(svg);
+  if (!group) return undefined;
+  const box = /<rect [^>]*fill="([^"]+)" stroke="([^"]+)"(?: stroke-dasharray="([^"]+)")?\/>/.exec(group[0]);
+  const word = /data-type-role="badge"[^>]*>([^<]+)</.exec(group[0]);
+  return { word: word?.[1] ?? '', fill: box?.[1] ?? '', stroke: box?.[2] ?? '', dash: box?.[3] ?? '' };
+}
+
+Then(
+  'the overview the copy gives draws the chip of {string} saying {string} in the look of {string}',
+  function (id: string, word: string, status: string) {
+    const look = LOOK[status as Status];
+    assert.ok(look, `no look ${status}`);
+    assert.deepEqual(chipOf(overviewOf(this), id), {
+      word,
+      fill: look.wash,
+      stroke: look.stroke,
+      dash: look.dash ?? '',
+    });
+  },
+);
+
+Then(
+  'the overview the copy gives draws one chip for every brick but an n\\/a one, in the look of its status',
+  function () {
+    const svg = overviewOf(this);
+    const all = [...copy(this).bricks].map(
+      ([name, value]) => [name.replace(/\.json$/, ''), value as Json] as const,
+    );
+    assert.ok(all.some(([, b]) => b['status'] === 'ready'));
+    for (const [id, b] of all) {
+      const status = b['status'] as Status;
+      const drawn = svg.split(`id="chip-${id}"`).length - 1;
+      if (status === 'n/a') {
+        assert.equal(drawn, 0, `the n/a brick ${id} draws a chip`);
+        continue;
+      }
+      assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} chips`);
+      const look = LOOK[status];
+      const word = status === 'gap' ? (b['gap'] as string[]).join(' ') : status;
+      assert.deepEqual(
+        chipOf(svg, id),
+        { word, fill: look.wash, stroke: look.stroke, dash: look.dash ?? '' },
+        id,
+      );
+    }
+  },
+);
 
 Then(
   'the overview the copy gives draws the chip of {string} at {int}, {int}',

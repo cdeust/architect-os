@@ -3,6 +3,10 @@
   "allowManagedHooksOnly": true,
   "permissions": {
     "deny": [
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit",
       "Read(.git/**)",
       "Read(//proc/**)",
       "Read(~/.claude/**)",
@@ -13,6 +17,7 @@
     ],
     "disableBypassPermissionsMode": "disable",
     "disableAutoMode": "disable",
-    "blockReadsOutsideWorkingDirectories": true
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true
   }
 }

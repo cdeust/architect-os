@@ -103,7 +103,7 @@ const assistantEventSchema = () =>
   });
 
 /** Les valeurs JSON du flux, et le nombre de lignes non vides qui n'en sont pas : elles sont ignorées. */
-function events(stream: string): { values: unknown[]; ignoredLines: number } {
+export function streamEvents(stream: string): { values: unknown[]; ignoredLines: number } {
   const lines = stream.split('\n').filter((line) => line !== '');
   const values: unknown[] = [];
   for (const line of lines) {
@@ -119,7 +119,7 @@ function events(stream: string): { values: unknown[]; ignoredLines: number } {
 
 /** Les mesures d'une session `claude -p --verbose --output-format stream-json`. */
 export function measureSession(stream: string): SessionMeasure {
-  const { values: all, ignoredLines } = events(stream);
+  const { values: all, ignoredLines } = streamEvents(stream);
   const ids = new Set<string>();
   const assistantEvent = assistantEventSchema();
   for (const event of all) {

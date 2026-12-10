@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,6 +35,7 @@ import { stepsFolder } from '../../src/steps-folder.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { admittedFixture } from './admission-fixture.js';
+import { inMemoryDestinationTree, readReviewPolicy } from '../../src/review-policy.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit } from './pass-repository.js';
 
@@ -413,6 +415,10 @@ async function play(world: SandboxWorld, name: string, build: (worktree: string)
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
     admit: (subject) => requireStepAdmission(admittedFixture(subject), subject),
+    // A destination that holds no REVIEW.md: these passes are about the commit, not about the policy.
+    reviewPolicy: () => readReviewPolicy(inMemoryDestinationTree({ commit: 'd'.repeat(40) })),
+    // A target that declares no skill: these passes are about the commit, not about the skills.
+    targetSkills: () => 'none',
     steps: stepsFolder(root),
     stage: () => assert.fail('no fresh inputs in these passes'),
     repository: gitPassRepository(root),
@@ -774,7 +780,7 @@ const answers = JSON.parse(fs.readFileSync(path.join(__dirname, 'answers.json'),
 const args = process.argv.slice(2);
 const names = Object.keys(process.env).filter((name) => name !== '__CF_USER_TEXT_ENCODING').sort();
 const own = Object.fromEntries(names.filter((name) => /^GIT_(AUTHOR|COMMITTER)_/.test(name)).map((name) => [name, process.env[name]]));
-const input = args.includes('--stdin') ? fs.readFileSync(0).toString('base64') : '';
+const input = args.includes('--stdin') || args.includes('--batch-check') ? fs.readFileSync(0).toString('base64') : '';
 fs.appendFileSync(path.join(__dirname, 'calls.log'), JSON.stringify([args, names, own, input]) + '\\n');
 const call = args.slice(11).join(' ');
 const answer = answers[call];
@@ -784,7 +790,10 @@ if (answer && answer.fail) {
   process.exitCode = 3;
 } else if (answer) process.stdout.write(answer.text);
 else if (call.startsWith('rev-parse --symbolic-full-name')) process.stdout.write('refs/heads/step/demo\\n');
+else if (call.startsWith('diff-tree -r -z --raw')) process.stdout.write(':000000 100644 ' + '0'.repeat(40) + ' ' + 'c'.repeat(40) + ' A\\0steps/demo/record.json\\0');
 else if (call.startsWith('diff-tree')) process.stdout.write('steps/demo/record.json\\0');
+else if (call === 'cat-file --batch-check') process.stdout.write('c'.repeat(40) + ' blob 3\\n');
+else if (call.startsWith('cat-file blob')) process.stdout.write('{}\\n');
 else if (call.startsWith('ls-files')) process.stdout.write('');
 else process.stdout.write('cccccccccccccccccccccccccccccccccccccccc\\n');
 `;
@@ -817,7 +826,7 @@ Given('the fake git of the pass commit fails the call {string} with a marker', f
 Given(
   'the fake git of the pass commit answers the call {string} with the bytes {string}',
   function (call: string, bytes: string) {
-    answers(this, call, { text: bytes.replaceAll('\\0', '\0') });
+    answers(this, call, { text: bytes.replaceAll('\\0', '\0').replaceAll('\\n', '\n') });
   },
 );
 
@@ -997,4 +1006,206 @@ Then('the pass commit of {string} does not hold {string}', function (name: strin
 Given('the info\\/exclude of the repository of the passes ignores {string}', function (pattern: string) {
   const exclude = join(passes(this).repo, '.git', 'info', 'exclude');
   writeFileSync(exclude, `${readFileSync(exclude, 'utf8')}${pattern}\n`);
+});
+
+// --- no shape of a credential enters the commit of a pass ------------------------------------------------------
+
+/** A key of the Console and a token of GitHub, composed at run time: no file of the repository holds either. */
+const consoleKey = (): string => `${['sk', 'ant', 'api03'].join('-')}-${'K'.repeat(24)}`;
+const githubToken = (): string => ['ghp', 'a1'.repeat(12)].join('_');
+/** The bound above which the host does not read a blob (journal, section 216). */
+const BOUND = 4_194_304;
+
+/** What a build leaves in its worktree, by the name the scenarios give it. */
+const LEAVES: Readonly<Record<string, (worktree: string, parent: string) => void>> = {
+  'a key in a new source file': (w) => write(w, 'src/config.ts', `export const key = '${consoleKey()}';\n`),
+  'a key in a file named as an image': (w) => write(w, 'docs/logo.png', `${consoleKey()}\n`),
+  'a key appended to a tracked file': (w) => write(w, 'README.md', `fixture\n${consoleKey()}\n`),
+  'a key as the target of a link': (w) => {
+    mkdirSync(join(w, 'src'));
+    symlinkSync(consoleKey(), join(w, 'src', 'link'));
+  },
+  'a key among bytes that are no text': (w) => {
+    mkdirSync(join(w, 'data'));
+    writeFileSync(
+      join(w, 'data', 'blob.bin'),
+      Buffer.concat([Buffer.from([0, 0xff, 0xfe, 0x80]), Buffer.from(consoleKey()), Buffer.from([0, 0xc3])]),
+    );
+  },
+  'a key in UTF-16': (w) =>
+    writeFileSync(join(w, 'notes.txt'), Buffer.from(`key: ${consoleKey()}\n`, 'utf16le')),
+  'a key cut by a zero width space': (w) =>
+    write(w, 'notes.txt', `${consoleKey().slice(0, 12)}\u200b${consoleKey().slice(12)}\n`),
+  'a key in the name of a file': (w) => write(w, `keys/${githubToken()}.txt`, 'named\n'),
+  'a key at the end of a file of exactly the bound': (w) =>
+    write(w, 'big.txt', `${'x'.repeat(BOUND - consoleKey().length - 1)} ${consoleKey()}`),
+  'a file one byte over the bound': (w) => write(w, 'big.txt', 'x'.repeat(BOUND + 1)),
+  'a file whose name breaks a line, with a key': (w) => write(w, 'a\nb.txt', `${consoleKey()}\n`),
+  'a file of exactly the bound without a key': (w) => write(w, 'big.txt', 'x'.repeat(BOUND)),
+  'a link to a file outside the worktree that holds a key': (w, parent) => {
+    writeFileSync(join(parent, 'outside.txt'), `${consoleKey()}\n`);
+    symlinkSync(join(parent, 'outside.txt'), join(w, 'out'));
+  },
+  'a key in a file a recorded rule ignores': (w) => {
+    write(w, 'debug.log', `${consoleKey()}\n`);
+    write(w, 'src/a.ts');
+  },
+  'a key cut by a line break': (w) =>
+    write(w, 'notes.txt', `${consoleKey().slice(0, 12)}\n${consoleKey().slice(12)}\n`),
+  'a tracked file removed': (w) => {
+    rmSync(join(w, 'README.md'));
+    write(w, 'src/a.ts');
+  },
+};
+
+When('the pass {string} is played, its build leaving {string}', async function (name: string, what: string) {
+  const leave = LEAVES[what];
+  assert.ok(leave, `unknown: ${what}`);
+  const { parent } = passes(this);
+  await play(this, name, (worktree) => leave(worktree, parent));
+});
+
+Then(
+  /^the pass "([^"]*)" exits with 2 and its only line on stderr is: (.*)$/,
+  function (name: string, line: string) {
+    const { code, stderr, stdout } = played(this, name);
+    assert.deepEqual([code, stderr, stdout], [2, `${line}\n`, '']);
+    assert.equal(stderr.includes(consoleKey()) || stderr.includes(githubToken()), false);
+  },
+);
+
+Then('the index of the worktree of the passes is still the tree of its first commit', function () {
+  const p = passes(this);
+  assert.equal(fixtureGit(p.worktree, 'write-tree'), fixtureGit(p.repo, 'rev-parse', `${p.first}^{tree}`));
+});
+
+Then('no file of the pass commit of {string} holds the key of the build', function (name: string) {
+  const p = passes(this);
+  const commit = passCommits(p).find((c) => nameOf(p, c) === name) as string;
+  // A blob of the bound is one letter repeated, by construction: it is not printed through the buffer of the fixture.
+  const blobs = fixtureGit(p.repo, 'ls-tree', '-r', '--format=%(objectsize) %(objectname)', commit)
+    .split('\n')
+    .map((line) => line.split(' ') as [string, string])
+    .filter(([size]) => Number(size) < BOUND)
+    .map(([, blob]) => blob);
+  assert.ok(blobs.length >= 3);
+  for (const blob of blobs)
+    assert.equal(
+      gitInFixture(p.repo, ['cat-file', 'blob', blob]).includes(consoleKey()),
+      false,
+      'a blob of the commit holds the key',
+    );
+});
+
+Then('the tree of the pass commit of {string} has no {string}', function (name: string, path: string) {
+  const p = passes(this);
+  const commit = passCommits(p).find((c) => nameOf(p, c) === name) as string;
+  assert.equal(fixtureGit(p.repo, 'ls-tree', '--name-only', commit, '--', path), '');
+  assert.equal(fixtureGit(p.repo, 'ls-tree', '--name-only', commit, '--', 'src/a.ts'), 'src/a.ts');
+});
+
+// --- the rule of the shapes, on the in-memory adapter, and its calls through the fake git --------------------------
+
+const KEY_PLACES: Readonly<Record<string, (key: string) => [path: string, text: string]>> = {
+  'the work of the pass': (key) => ['src/key.ts', `export const key = '${key}';\n`],
+  'the brief of the published folder': (key) => ['steps/p1/brief.md', `Build with ${key}.\n`],
+  'the name of a file': (key) => [`keys/${key}.txt`, 'named\n'],
+  'a file whose name holds a format character and a backtick': (key) => ['a\u200b`.txt', `${key}\n`],
+};
+
+Given(/^the in-memory pass repository has a key of the Console in (.*)$/, function (where: string) {
+  const place = KEY_PLACES[where];
+  assert.ok(place, `unknown: ${where}`);
+  rules(this).repository.files.set(...place(consoleKey()));
+});
+
+Then(
+  /^the pass is refused with the code "([A-Z_]+)" and the line: (.*)$/,
+  function (code: string, line: string) {
+    const { error } = rules(this);
+    assert.ok(error instanceof PassRefusal, `expected a refusal, got ${String(error)}`);
+    assert.deepEqual([error.code, error.message], [code, line]);
+    assert.equal(error.message.includes(consoleKey()), false);
+  },
+);
+
+Then('the in-memory pass repository holds its first commit alone', function () {
+  assert.equal(rules(this).repository.commits.size, 1);
+});
+
+Then('the index of the in-memory pass repository is the tree of its first commit', function () {
+  const { repository, start } = rules(this);
+  assert.equal(repository.index, repository.commits.get(start?.commit as string)?.tree);
+});
+
+Given('the in-memory pass repository has {string} of {int} bytes', function (path: string, bytes: number) {
+  rules(this).repository.files.set(path, 'x'.repeat(bytes));
+});
+
+Given('the in-memory pass repository counts the blobs it is asked to read', function () {
+  const { repository } = rules(this);
+  const read: string[] = [];
+  const blobs = repository.blobs.bind(repository);
+  repository.blobs = (commit, tree) =>
+    blobs(commit, tree).map((blob) => ({
+      ...blob,
+      read: () => {
+        read.push(blob.path);
+        return blob.read();
+      },
+    }));
+  this.state['passBlobsRead'] = read;
+});
+
+Then('the in-memory pass repository was asked to read no blob of {string}', function (path: string) {
+  const read = stored<string[]>(this, 'passBlobsRead');
+  // The folder of the pass comes after `big.txt` in the order of the paths: the refusal stopped the reading there.
+  assert.deepEqual(read, ['a.txt']);
+  assert.equal(read.includes(path), false);
+});
+
+Given(
+  'a pass repository in memory whose first commit holds a key of the Console in {string}',
+  function (path: string) {
+    const repository = new InMemoryPassRepository({
+      branch: 'step/demo',
+      files: { 'a.txt': 'first\n', [path]: `${consoleKey()}\n` },
+    });
+    this.state['passRules'] = { repository, published: [], record: '' } satisfies Rules;
+  },
+);
+
+Given('the fake git of the pass commit lists the entries {string}', function (entries: string) {
+  const raw = (status: string, path: string, digit: string): string =>
+    `:100644 100644 ${'0'.repeat(40)} ${digit.repeat(40)} ${status}\0${path}\0`;
+  const listed = entries.split(' ').map((entry) => entry.split(':') as [string, string, string]);
+  answers(this, `diff-tree -r -z --raw --no-abbrev --no-renames --ignore-submodules=all ${C} ${C}`, {
+    text: listed.map(([status, path, digit]) => raw(status, path, digit)).join(''),
+  });
+});
+
+Then(
+  'the fake git of the pass commit gave cat-file the bytes {string} on its input',
+  function (bytes: string) {
+    const sized = fakeCalls(this).filter(([args]) => args.slice(11).join(' ') === 'cat-file --batch-check');
+    assert.equal(sized.length, 1);
+    assert.equal(Buffer.from(sized[0]?.[3] ?? '', 'base64').toString('utf8'), bytes.replaceAll('\\n', '\n'));
+  },
+);
+
+const blobsAsked = (world: SandboxWorld): string[] =>
+  fakeCalls(world)
+    .map(([args]) => args.slice(11))
+    .filter(([program, kind]) => program === 'cat-file' && kind === 'blob')
+    .map((args) => args.slice(2).join(' '));
+
+Then('the fake git of the pass commit was asked for the blobs {string}', function (blobs: string) {
+  assert.deepEqual(blobsAsked(this), blobs === '' ? [] : blobs.split(' '));
+});
+
+Then('the fake git of the pass commit was asked for no size and for no blob', function () {
+  assert.deepEqual(
+    fakeCalls(this).filter(([args]) => args[11] === 'cat-file'),
+    [],
+  );
 });
