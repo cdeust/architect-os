@@ -112,6 +112,7 @@ function inMemoryForge(): ForgeFixture {
     refusesPullRequests: () => void (forge.refusing = 'refused'),
     answersMerged: () => void (forge.refusing = 'merged'),
     setCanonicalName: (name) => void (forge.canonical = name),
+    setIdentity: (account) => void (forge.acting = account),
     reruns: () => journal.calls.filter((call) => call.startsWith('rerun ')),
   };
 }
@@ -551,6 +552,7 @@ const entry = (outcome: DeliveryEntry['outcome'], hash: string): DeliveryEntry =
     admittedSha256: 'a'.repeat(64),
     appliedSha256: 'a'.repeat(64),
     requirementsChanged: false,
+    identity: 'operator',
   },
   checks: ['test'],
   trial: 'sentinel/gate-1a-x',
@@ -624,6 +626,16 @@ Given('the delivery forge reports canonical repository name {string}', function 
 
 Then('the delivery forge canonical name is {string}', function (expected: string) {
   assert.equal(forgeOf(this).forge.canonicalName(), expected === 'none' ? undefined : expected);
+});
+
+// Forge.identity
+
+Given('the delivery forge answers for the account {string}', function (account: string) {
+  forgeOf(this).setIdentity(account === 'none' ? undefined : account);
+});
+
+Then('the delivery forge identity is {string}', function (expected: string) {
+  assert.equal(forgeOf(this).forge.identity(), expected === 'none' ? undefined : expected);
 });
 
 // Admissions

@@ -39,6 +39,7 @@ export interface GhForgeFixture extends ForgeFixture {
 
 const keys: Record<string, (subject: string) => string> = {
   repo: () => `repos/${REPO}`,
+  identity: () => 'graphql -f query=query { viewer { login } }',
   runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=100`,
   jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`,
   run: (id) => `repos/${REPO}/actions/runs/${id}`,
@@ -226,6 +227,15 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         'repo',
         '',
         name === undefined ? { exit: 1, stdout: '{}' } : { stdout: JSON.stringify({ full_name: name }) },
+      );
+    },
+    setIdentity(account) {
+      answers(
+        'identity',
+        '',
+        account === undefined
+          ? { exit: 1, stdout: '{}' }
+          : { stdout: JSON.stringify({ data: { viewer: { login: account } } }) },
       );
     },
     created: () => asked().filter((line) => line.startsWith(`api ${keyOf('open', '')}`)),

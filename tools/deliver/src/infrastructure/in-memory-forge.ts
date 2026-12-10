@@ -42,6 +42,8 @@ export class InMemoryForge implements Forge {
   staleReads = 0;
   /** The canonical `owner/name` the forge reports for this repository; undefined when unknown or inaccessible. */
   canonical: string | undefined;
+  /** The account the forge answers for the credential; undefined when it does not say. */
+  acting: string | undefined;
 
   /**
    * `repository` (`owner/name`) is in the address of each pull request. `remote` is where the forge sees each branch:
@@ -58,6 +60,11 @@ export class InMemoryForge implements Forge {
   canonicalName(): string | undefined {
     this.journal.record('canonicalName');
     return this.canonical;
+  }
+
+  identity(): string | undefined {
+    this.journal.record('identity');
+    return this.acting;
   }
 
   /** What `run` answers for the push of a commit to a branch, in turn. */

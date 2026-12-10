@@ -35,8 +35,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
     Scenario: the mark of a station follows its core brick, with no edit to overview.json
       Given the files of the views of the architecture, as committed
-      When the brick "deliver" is marked gap "C-11" in the copy
-      Then the overview the copy gives marks the brick "deliver" "gap C-11"
+      When the brick "deliver" is marked gap "R-6" in the copy
+      Then the overview the copy gives marks the brick "deliver" "gap R-6"
       And the copy of overview.json is as committed
 
     Scenario: every brick of a card but an n/a one draws its chip, in the look of its status
@@ -51,8 +51,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
     Scenario: a ready brick turned into a gap draws its id in the look of a gap
       Given the files of the views of the architecture, as committed
-      When the brick "deliver" is marked gap "C-11" in the copy
-      Then the overview the copy gives draws the chip of "deliver" saying "C-11" in the look of "gap"
+      When the brick "deliver" is marked gap "R-6" in the copy
+      Then the overview the copy gives draws the chip of "deliver" saying "R-6" in the look of "gap"
 
     Scenario: a next brick draws the word next in the look of next
       Given the files of the views of the architecture, as committed
