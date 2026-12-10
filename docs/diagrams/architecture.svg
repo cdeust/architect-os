@@ -428,15 +428,16 @@ legend = 17
 </g>
 <!-- place build 6 -->
 <!-- brick pass-credential-shapes -->
-<g id="brick-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · gap R-2" data-status="gap">
-<title>Credential shapes before the pass commit · gap R-2</title>
-<desc>Refused today in artifacts and briefs, not yet in the work the host commits for a pass.</desc>
-<rect x="36" y="2196" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="50" y="2208" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="91.5" y="2227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-2</text>
+<g id="brick-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · ready" data-status="ready">
+<title>Credential shapes before the pass commit · ready</title>
+<desc>The host reads every blob a pass adds or changes and refuses a credential shape by name, never the value.</desc>
+<rect x="36" y="2196" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="50" y="2208" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="83" y="2227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="2258" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Credential shapes before the pass commit</text>
-<text x="50" y="2284" data-type-role="brick-text" font-size="17" fill="#57606a">Refused today in artifacts and briefs, not yet in the</text>
-<text x="50" y="2306" data-type-role="brick-text" font-size="17" fill="#57606a">work the host commits for a pass.</text>
+<text x="50" y="2284" data-type-role="brick-text" font-size="17" fill="#57606a">The host reads every blob a pass adds or changes</text>
+<text x="50" y="2306" data-type-role="brick-text" font-size="17" fill="#57606a">and refuses a credential shape by name, never the</text>
+<text x="50" y="2328" data-type-role="brick-text" font-size="17" fill="#57606a">value.</text>
 <text x="50" y="2378" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Subagents, p. 27</text>
 </g>
 <!-- place build 7 -->

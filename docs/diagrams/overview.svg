@@ -251,12 +251,6 @@ legend = 17
 <!-- place build 4 -->
 <!-- place build 5 -->
 <!-- place build 6 -->
-<!-- chip pass-credential-shapes -->
-<g id="chip-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · gap R-2">
-<title>Credential shapes before the pass commit · gap R-2</title>
-<rect x="494" y="460" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="522" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">R-2</text>
-</g>
 <!-- place build 7 -->
 <!-- chip target-skills -->
 <g id="chip-target-skills" role="group" aria-label="Skills of a third-party target · gap C-13">
