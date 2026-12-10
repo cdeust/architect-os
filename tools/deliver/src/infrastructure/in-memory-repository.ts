@@ -14,6 +14,11 @@ export class InMemoryRepository implements Repository {
   readonly remotes = new Map<string, string>();
   /** Fault injection: the branches whose push is refused whatever the history says. */
   readonly refusing = new Set<string>();
+  /**
+   * Fault injection: the next push, or the next deletion, of a branch throws, before it changes the remote or after,
+   * as a process killed or a port that fails there. It fires once.
+   */
+  interrupting: { act: 'push' | 'delete'; branch: string; when: 'before' | 'after' } | undefined;
   /** Branches the remote moves, from the second fetch on. */
   readonly moved = new Map<string, string>();
   /** Branches the remote loses, from the second fetch on. */
@@ -93,11 +98,21 @@ export class InMemoryRepository implements Repository {
 
   push(hash: string, branch: string): 'pushed' | 'refused' {
     this.journal.record('push', hash, branch);
+    this.interrupt('push', branch, 'before');
     const current = this.remotes.get(branch);
     if (this.refusing.has(branch) || (current !== undefined && !this.reaches(current, hash)))
       return 'refused';
     this.remotes.set(branch, hash);
+    this.interrupt('push', branch, 'after');
     return 'pushed';
+  }
+
+  /** Throws, once, when the scenario interrupts this act on this branch at this moment. */
+  private interrupt(act: 'push' | 'delete', branch: string, when: 'before' | 'after'): void {
+    const planned = this.interrupting;
+    if (planned?.act !== act || planned.branch !== branch || planned.when !== when) return;
+    this.interrupting = undefined;
+    throw new Error('interrupted');
   }
 
   committedFile(hash: string, path: string): Uint8Array | undefined {
@@ -122,7 +137,9 @@ export class InMemoryRepository implements Repository {
 
   deleteRemoteBranch(branch: string): void {
     this.journal.record('delete', branch);
+    this.interrupt('delete', branch, 'before');
     this.remotes.delete(branch);
+    this.interrupt('delete', branch, 'after');
   }
 
   /** Whether `ancestor` is `descendant` or one of its ancestors. */

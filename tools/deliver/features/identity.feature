@@ -105,6 +105,7 @@ Feature: the identity a delivery acts under is a requirement of its target (docs
     Scenario: the forge does not say whom it answers for: stopped before any push
       Given a delivery over the in-memory ports, the commit "h1" ahead of the destination at "p0"
       And the delivery target requires the identity of the application "aos-livraison-cdeust"
+      And the forge of the delivery does not say whom it answers for
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "préalables" because "la forge n'agit pas sous l'identité que la cible exige"
       And the delivery acts are:

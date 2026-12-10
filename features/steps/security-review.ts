@@ -29,8 +29,8 @@ const SCHEMA = `${REVIEW_DIR}/findings.schema.json`;
 const PUBLISHER = `${REVIEW_DIR}/publish.py`;
 const INSTRUCTIONS = [`${REVIEW_DIR}/scan-instructions.txt`, `${REVIEW_DIR}/false-positive-filtering.txt`];
 const PRESENT = "steps.credential.outputs.present == 'true'";
-/** The bound of the diff the reviewer reads (operational: 1 MiB). */
-const MAX_DIFF_BYTES = 1048576;
+/** The bound of the diff the reviewer reads (operational: 4 MiB). */
+const MAX_DIFF_BYTES = 4 * 1024 * 1024;
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
 const EXPRESSION = /\$\{\{(.*?)\}\}/g;
 const SECRET = /\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g;

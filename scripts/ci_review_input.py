@@ -74,8 +74,9 @@ from urllib.parse import quote
 Gh = Callable[[list[str]], bytes]
 
 SHA = re.compile(r"[0-9a-f]{40}")
-# source: operational bound, 1 MiB, far above a reviewable pull request of this repository.
-MAX_DIFF_BYTES = 1024 * 1024
+# source: operational bound, 4 MiB (half of MAX_HEAD_BYTES): holds pull requests that commit specimen/proof evidence
+# JSON files while remaining strictly bounded; any cut above it still forces `Verdict: block`.
+MAX_DIFF_BYTES = 4 * 1024 * 1024
 # source: operational bounds. A pull request of this repository changes tens of files; one source file is far
 # below 512 KiB, and the whole of the head files stays below what a review can read.
 MAX_HEAD_FILES = 200

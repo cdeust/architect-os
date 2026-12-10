@@ -69,7 +69,7 @@
     "@stryker-mutator/cucumber-runner": "10.1.1",
     "@types/node": "26.6.6",
     "dependency-cruiser": "18.7.0",
-    "glob": "14.0.3",
+    "glob": "14.0.7",
     "prettier": "3.9.10",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
@@ -79,7 +79,7 @@
     "@anthropic-ai/sandbox-runtime": {
       "zod": "4.6.7"
     },
-    "glob": "14.0.3",
-    "minimatch": "11.0.4"
+    "glob": "14.0.7",
+    "minimatch": "11.0.10"
   }
 }

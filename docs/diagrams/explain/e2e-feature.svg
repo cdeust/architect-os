@@ -295,10 +295,10 @@ legend = 17
 </g>
 <!-- marks 13 1 -->
 <!-- marker deliver durable-intent -->
-<g id="marker-deliver-durable-intent" role="group" aria-label="A durable intent before the effect · gap R-6" data-status="gap">
-<title>A durable intent before the effect · gap R-6</title>
-<rect x="596" y="1208" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="1227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-6</text>
+<g id="marker-deliver-durable-intent" role="group" aria-label="A durable intent before the effect · ready" data-status="ready">
+<title>A durable intent before the effect · ready</title>
+<rect x="596" y="1208" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="1227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 14 0 -->
 <!-- marks 14 1 -->
