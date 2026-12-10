@@ -54,14 +54,16 @@ const namedEntry = (notText: string, refusal: (text: string) => string | undefin
     if (name !== undefined) context.addIssue(name);
   });
 
+/** Whether no two paths name one file: two paths that differ by case alone are one file on a case-insensitive disk. */
+function distinctIgnoringCase(files: readonly string[]): boolean {
+  // Stryker disable next-line MethodExpression: équivalent: un chemin hors de l'ASCII imprimable est refusé et nommé par planFileRefusal avant cette règle ; sur l'ASCII imprimable, toLowerCase et toUpperCase rangent deux chemins dans la même classe.
+  return new Set(files.map((path) => path.toLowerCase())).size === files.length;
+}
+
 const planFiles = z
   .array(namedEntry('PLAN_FILE_NOT_TEXT', planFileRefusal), { error: 'PLAN_FILES_NOT_LIST' })
   .max(PLAN_FILES_MAX, { error: 'PLAN_FILES_TOO_MANY' })
-  // Two paths that differ by case alone are one file on a case-insensitive file system.
-  // Stryker disable next-line MethodExpression: équivalent: sur l'ASCII imprimable, toLowerCase et toUpperCase rangent deux chemins dans la même classe.
-  .refine((files) => new Set(files.map((path) => path.toLowerCase())).size === files.length, {
-    error: 'PLAN_FILE_DUPLICATE',
-  });
+  .refine(distinctIgnoringCase, { error: 'PLAN_FILE_DUPLICATE' });
 
 const planRisks = z
   .array(namedEntry('PLAN_RISK_NOT_TEXT', planRiskRefusal), { error: 'PLAN_RISKS_NOT_LIST' })
