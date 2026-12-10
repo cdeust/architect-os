@@ -274,11 +274,21 @@ When('the block of {string} in the committed playbook view is drawn covered', fu
   c.svg = c.svg.replace(block, covered);
 });
 
-When('the gaps of {string} in the committed playbook view say {string}', function (id: string, gaps: string) {
-  const c = copyOf(this);
-  const block = blocks(c.svg).get(id)!;
-  c.svg = c.svg.replace(block, block.replace(/(data-type-role="badge"[^>]*>)gap [^<]*</, `$1${gaps}<`));
-});
+// The first block of the committed view that draws gaps, whichever practice it is today: a scenario that names one
+// real gap id turns red each time that gap is closed (the brittle fixture journal 225 already records).
+let editedBlock = '';
+
+When(
+  'the gaps of the first block that draws gaps in the committed playbook view say {string}',
+  function (gaps: string) {
+    const c = copyOf(this);
+    const gapBadge = /(data-type-role="badge"[^>]*>)gap [^<]*</;
+    const found = [...blocks(c.svg).entries()].find(([id, block]) => id !== '' && gapBadge.test(block));
+    assert.ok(found, 'no block of the committed view draws a gap: this scenario needs one');
+    editedBlock = found[0];
+    c.svg = c.svg.replace(found[1], found[1].replace(gapBadge, `$1${gaps}<`));
+  },
+);
 
 function honesty(c: PlaybookCopy): string[] {
   return playbookHonesty(c.svg, readPlaybook(c.playbook, []), readModel(c.sources).bricks);
@@ -293,6 +303,23 @@ Then('every block of the committed playbook view is framed in the colour of its 
   assert.equal([...svg.matchAll(/<g id="practice-/g)].length, 14);
   assert.deepEqual(framed(svg), []);
 });
+
+Then(
+  'the reading of the playbook view against the bricks refuses the gaps {string} drawn for that block, whatever gaps its bricks hold',
+  function (drawn: string) {
+    const c = copyOf(this);
+    const name = readPlaybook(c.playbook, []).practices.find((p) => p.id === editedBlock)!.name;
+    const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+    const pattern = new RegExp(
+      `^docs/diagrams/playbook\\.svg: ${escape(name)} names "${escape(drawn)}", and its bricks hold "[^"]*"$`,
+    );
+    const reasons = honesty(c);
+    assert.ok(
+      reasons.some((reason) => pattern.test(reason)),
+      reasons.join('\n'),
+    );
+  },
+);
 
 Then(
   'the reading of the playbook view against the bricks refuses it, because {string}',

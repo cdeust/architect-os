@@ -1,5 +1,5 @@
 {
-  "description": "La cible de livraison de ce dépôt (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : le dépôt et sa destination, que seule une pull request change, le nom que le checkout donne à son distant, le préfixe de la branche de travail, tête de cette pull request, et son titre, le préfixe de la branche d'essai, ce que la livraison exige, chaque exigence écrite, `\"none\"` quand elle n'est pas faite (`requires` : les contrôles de l'étape qui doivent avoir passé, aucun ici, la porte les rejouant ; la porte, sa commande jouée sur l'hôte dans l'arbre livré, que seule une description commitée dans le lanceur peut déclarer ; la CI, son workflow, ses jobs exigés et leurs dépendances, le nombre de relances d'un job resté sans runner et le nombre de questions posées), et les fichiers en ajout seul (un chemin de fichier, ou de dossier dont chaque fichier compte : présent à la base, il garde ses octets en tête ; nouveau, il est accepté ; un lien à sa place est refusé). Ce que la commande fait sur ce poste, quelle que soit la cible, est dans tools/deliver/deliver.json. Les skills de la cible (`skills`), que l'étape lit au commit de la destination et donne à la construction comme données (docs/design/journal/222.md) : aucune ici, les règles de ce dépôt étant tenues par du déterministe et par `REVIEW.md`.",
+  "description": "La cible de livraison de ce dépôt (docs/design/orchestration-fable-5-2.md §14, « Étape 1, la commande de livraison » ; docs/design/journal/152-la-cible-d-une-livraison.md) : le dépôt et sa destination, que seule une pull request change, le nom que le checkout donne à son distant, le préfixe de la branche de travail, tête de cette pull request, et son titre, le préfixe de la branche d'essai, ce que la livraison exige, chaque exigence écrite, `\"none\"` quand elle n'est pas faite (`requires` : les contrôles de l'étape qui doivent avoir passé, aucun ici, la porte les rejouant ; la porte, sa commande jouée sur l'hôte dans l'arbre livré, que seule une description commitée dans le lanceur peut déclarer ; la CI, son workflow, ses jobs exigés et leurs dépendances, le nombre de relances d'un job resté sans runner et le nombre de questions posées ; l'identité sous laquelle la livraison agit sur la forge, `\"operator\"` ici, l'identifiant du poste, tant que l'hôte n'émet pas le jeton d'une application, docs/design/journal/213.md), et les fichiers en ajout seul (un chemin de fichier, ou de dossier dont chaque fichier compte : présent à la base, il garde ses octets en tête ; nouveau, il est accepté ; un lien à sa place est refusé). Ce que la commande fait sur ce poste, quelle que soit la cible, est dans tools/deliver/deliver.json. Les skills de la cible (`skills`), que l'étape lit au commit de la destination et donne à la construction comme données (docs/design/journal/222.md) : aucune ici, les règles de ce dépôt étant tenues par du déterministe et par `REVIEW.md`.",
   "repository": "cdeust/architect-os",
   "remote": "origin",
   "destination": "main",
@@ -33,7 +33,8 @@
       },
       "attempts": 6,
       "polls": 90
-    }
+    },
+    "identity": "operator"
   },
   "appendOnly": [
     "docs/design/journal.md",

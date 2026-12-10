@@ -109,7 +109,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a next brick that names no roadmap row                 | bricks/disposable-worktrees.json: a brick marked next gives no roadmap                                       |
         | a next brick naming a row the roadmap does not hold    | bricks/disposable-worktrees.json: roadmap names "Worktrees thrown away", which What comes next does not hold as a next row |
         | a next row of the roadmap that no brick draws          | What comes next holds the next row "Disposable worktrees", which no brick names                              |
-        | a gap row of the roadmap that no brick draws           | What comes next holds the gap row C-11, which no brick names                                                 |
+        | a gap row of the roadmap that no brick draws           | What comes next holds the gap row R-6, which no brick names                                                  |
         | a gap brick whose id is no gap row                     | bricks/delivery-identity.json: gap names C-99, which What comes next does not hold as a gap row              |
         | an n/a brick without its reason                        | bricks/deploy-rollback.json: a brick marked n/a gives no reason                                              |
         | a brick without its practice                           | bricks/gate.json: the brick has no key "practice"                                                            |
@@ -152,7 +152,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a new brick in a free slot of a card         | a new sentence for the brick product-owner-review  |
         | the brick auto-mode removed                  | a new sentence for the brick claude-on-call        |
         | the brick intent-committed marked ready      | the brick policy-skills marked ready               |
-        | the brick deliver marked gap C-11            | the brick gate-signed marked ready                 |
+        | the brick deliver marked gap R-6             | the brick gate-signed marked ready                 |
         | the brick delivery-identity marked ready     | the brick durable-intent marked ready              |
         | a new text for the step gate of E3           | a new text for the step review of E3               |
         | a new text for the step pull-request of E1   | a new step in a new last row of E1                 |
