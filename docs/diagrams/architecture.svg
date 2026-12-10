@@ -1050,15 +1050,15 @@ legend = 17
 <!-- brick watch -->
 <g id="brick-watch" role="group" aria-label="The watch of Anthropic · ready" data-status="ready" data-components="tools/watch">
 <title>The watch of Anthropic · ready</title>
-<desc>A committed register of sources, compared every week with what is published; npm audit is red from a moderate advisory.</desc>
+<desc>The committed register records source readings. A weekly check reports changed or overdue sources; a reading is recorded separately.</desc>
 <rect x="36" y="5596" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="5608" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="5627" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="454" y="5627" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">tools/watch</text>
 <text x="50" y="5658" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The watch of Anthropic</text>
-<text x="50" y="5684" data-type-role="brick-text" font-size="17" fill="#57606a">A committed register of sources, compared every</text>
-<text x="50" y="5706" data-type-role="brick-text" font-size="17" fill="#57606a">week with what is published; npm audit is red from a</text>
-<text x="50" y="5728" data-type-role="brick-text" font-size="17" fill="#57606a">moderate advisory.</text>
+<text x="50" y="5684" data-type-role="brick-text" font-size="17" fill="#57606a">The committed register records source readings. A</text>
+<text x="50" y="5706" data-type-role="brick-text" font-size="17" fill="#57606a">weekly check reports changed or overdue sources; a</text>
+<text x="50" y="5728" data-type-role="brick-text" font-size="17" fill="#57606a">reading is recorded separately.</text>
 <text x="50" y="5778" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 4 -->
