@@ -1,0 +1,285 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1314" width="1400" height="1314" role="img" aria-labelledby="t d" font-family="Arial">
+<!--
+Typography (SVG units)
+family = Arial
+diagram-title = 32
+section-title = 25
+brick-name = 20
+brick-text = 17
+badge = 17
+legend = 17
+-->
+<title id="t">The practices of the playbook, and what architect-os builds of each</title>
+<desc id="d">Each practice of Anthropic&apos;s AI-native SDLC playbook is one block, at the depth its required predecessors give it, entry points at the left; an arrow goes from a practice to the one it comes before, solid when the playbook requires it, dashed when it only helps. Each block says how many of the bricks that cite the practice are ready and names the gap of each brick that is one: covered when no brick is a gap, partial when one is, not applicable when every brick is n/a. Every word of coverage is computed from the brick files.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f2328"/></marker>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c15f3c"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="1399" height="1313" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<text x="24" y="40" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">The practices of the playbook, and what architect-os builds of each</text>
+<text x="24" y="66" data-type-role="legend" font-size="17" fill="#57606a">The dependency graph of the playbook&apos;s practices (its figure 3, p. 9), each block coloured by the bricks of ours that cite it; an n/a brick is left out of the ready count</text>
+<g id="legend" role="group" aria-label="Legend">
+<rect x="24" y="86" width="86" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="67" y="105" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="116" y="105" data-type-role="legend" font-size="17" fill="#57606a">no brick is a gap</text>
+<rect x="258" y="86" width="72" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="294" y="105" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="336" y="105" data-type-role="legend" font-size="17" fill="#57606a">a brick is a gap</text>
+<rect x="469" y="86" width="135" height="26" rx="13" fill="#eaeef2" stroke="#6e7781"/>
+<text x="536.5" y="105" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#6e7781">not applicable</text>
+<text x="610" y="105" data-type-role="legend" font-size="17" fill="#57606a">every brick is n/a</text>
+<rect x="756" y="92" width="6" height="18" rx="3" fill="#c15f3c" stroke="none"/>
+<text x="768" y="105" data-type-role="legend" font-size="17" fill="#57606a">entry point</text>
+<path d="M866 99 H900" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="906" y="105" data-type-role="legend" font-size="17" fill="#57606a">required before</text>
+<path d="M1040 99 H1074" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<text x="1080" y="105" data-type-role="legend" font-size="17" fill="#57606a">helps, not required</text>
+</g>
+<text x="24" y="146" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">Figure 3 of the playbook, p. 9: The play dependency graph</text>
+<text x="24" y="180" data-type-role="legend" font-size="17" fill="#57606a">Entry points: nothing required</text>
+<text x="390" y="180" data-type-role="legend" font-size="17" fill="#57606a">After 1 required practice</text>
+<text x="756" y="180" data-type-role="legend" font-size="17" fill="#57606a">After 2 required practices</text>
+<text x="1122" y="180" data-type-role="legend" font-size="17" fill="#57606a">After 3 required practices</text>
+<!-- edge capture-intent requirements-design -->
+<g id="edge-capture-intent-requirements-design" role="group" aria-label="Capture intent, then Requirements &amp; design: required before" data-from="capture-intent" data-to="requirements-design">
+<path d="M278 237 L700 237 L700 404 L756 404" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge capture-intent closing-the-loop -->
+<g id="edge-capture-intent-closing-the-loop" role="group" aria-label="Capture intent, then Closing the loop: required before" data-from="capture-intent" data-to="closing-the-loop">
+<path d="M278 279 L1066 279 L1066 659 L1122 659" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge skills requirements-design -->
+<g id="edge-skills-requirements-design" role="group" aria-label="Skills, then Requirements &amp; design: required before" data-from="skills" data-to="requirements-design">
+<path d="M644 383 L688 383 L688 435 L756 435" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge claude-md skills -->
+<g id="edge-claude-md-skills" role="group" aria-label="CLAUDE.md, then Skills: required before" data-from="claude-md" data-to="skills">
+<path d="M278 363 L334 363 L334 404 L390 404" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge claude-md subagents -->
+<g id="edge-claude-md-subagents" role="group" aria-label="CLAUDE.md, then Subagents: required before" data-from="claude-md" data-to="subagents">
+<path d="M278 383 L322 383 L322 529 L390 529" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge claude-md evals -->
+<g id="edge-claude-md-evals" role="group" aria-label="CLAUDE.md, then Evals: required before" data-from="claude-md" data-to="evals">
+<path d="M278 425 L334 425 L334 675 L390 675" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge claude-md pr-review -->
+<g id="edge-claude-md-pr-review" role="group" aria-label="CLAUDE.md, then PR review: required before" data-from="claude-md" data-to="pr-review">
+<path d="M278 445 L346 445 L346 842 L390 842" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge feedback-loop evals -->
+<g id="edge-feedback-loop-evals" role="group" aria-label="Feedback loop, then Evals: required before" data-from="feedback-loop" data-to="evals">
+<path d="M278 717 L390 717" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge pr-review ci-cd -->
+<g id="edge-pr-review-ci-cd" role="group" aria-label="PR review, then CI/CD: required before" data-from="pr-review" data-to="ci-cd">
+<path d="M644 873 L700 873 L700 821 L756 821" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge pr-review closing-the-loop -->
+<g id="edge-pr-review-closing-the-loop" role="group" aria-label="PR review, then Closing the loop: required before" data-from="pr-review" data-to="closing-the-loop">
+<path d="M644 842 L688 842 L688 684 L1122 684" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge hooks ci-cd -->
+<g id="edge-hooks-ci-cd" role="group" aria-label="Hooks, then CI/CD: required before" data-from="hooks" data-to="ci-cd">
+<path d="M278 967 L688 967 L688 863 L756 863" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge hooks closing-the-loop -->
+<g id="edge-hooks-closing-the-loop" role="group" aria-label="Hooks, then Closing the loop: required before" data-from="hooks" data-to="closing-the-loop">
+<path d="M278 1009 L1066 1009 L1066 733 L1122 733" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge ci-cd closing-the-loop -->
+<g id="edge-ci-cd-closing-the-loop" role="group" aria-label="CI/CD, then Closing the loop: required before" data-from="ci-cd" data-to="closing-the-loop">
+<path d="M1010 842 L1054 842 L1054 708 L1122 708" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+<!-- edge skills pr-review -->
+<g id="edge-skills-pr-review" role="group" aria-label="Skills, then PR review: helps, not required" data-from="skills" data-to="pr-review">
+<path d="M644 425 L700 425 L700 811 L644 811" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+</g>
+<!-- edge feedback-loop subagents -->
+<g id="edge-feedback-loop-subagents" role="group" aria-label="Feedback loop, then Subagents: helps, not required" data-from="feedback-loop" data-to="subagents">
+<path d="M278 675 L322 675 L322 571 L390 571" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+</g>
+<!-- edge requirements-design plan-mode -->
+<g id="edge-requirements-design-plan-mode" role="group" aria-label="Requirements &amp; design, then Plan mode: helps, not required" data-from="requirements-design" data-to="plan-mode">
+<path d="M756 373 L688 373 L688 258 L310 258 L310 529 L278 529" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+</g>
+<!-- edge claude-md plan-mode -->
+<g id="edge-claude-md-plan-mode" role="group" aria-label="CLAUDE.md, then Plan mode: helps, not required" data-from="claude-md" data-to="plan-mode">
+<path d="M278 404 L298 404 L298 571 L278 571" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+</g>
+<!-- practice capture-intent -->
+<g id="practice-capture-intent" role="group" aria-label="Capture intent, p. 11-13: partial, 2 of 4 ready, gap C-1 C-2" data-coverage="partial">
+<title>Capture intent, p. 11-13: partial, 2 of 4 ready, gap C-1 C-2</title>
+<rect x="24" y="196" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<rect x="25" y="197" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
+<text x="40" y="224" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Capture intent</text>
+<text x="40" y="246" data-type-role="legend" font-size="17" fill="#57606a">p. 11-13</text>
+<rect x="40" y="252" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
+<text x="76" y="271" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="122" y="271" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 4 ready</text>
+<rect x="40" y="284" width="115" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="97.5" y="303" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-1 C-2</text>
+</g>
+<!-- practice claude-md -->
+<g id="practice-claude-md" role="group" aria-label="CLAUDE.md, p. 23-24: partial, 1 of 2 ready, gap R-11" data-coverage="partial">
+<title>CLAUDE.md, p. 23-24: partial, 1 of 2 ready, gap R-11</title>
+<rect x="24" y="342" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<rect x="25" y="343" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
+<text x="40" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">CLAUDE.md</text>
+<text x="40" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 23-24</text>
+<rect x="40" y="398" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
+<text x="76" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="122" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">1 of 2 ready</text>
+<rect x="40" y="430" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="86" y="449" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-11</text>
+</g>
+<!-- practice plan-mode -->
+<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: partial, 2 of 5 ready, gap C-2 R6-a" data-coverage="partial">
+<title>Plan mode, p. 19-21: partial, 2 of 5 ready, gap C-2 R6-a</title>
+<rect x="24" y="488" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<rect x="25" y="489" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
+<text x="40" y="516" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Plan mode</text>
+<text x="40" y="538" data-type-role="legend" font-size="17" fill="#57606a">p. 19-21</text>
+<text x="266" y="538" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 next</text>
+<rect x="40" y="544" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
+<text x="76" y="563" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="122" y="563" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 5 ready</text>
+<rect x="40" y="576" width="124" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="102" y="595" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-2 R6-a</text>
+</g>
+<!-- practice feedback-loop -->
+<g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready" data-coverage="covered">
+<title>Feedback loop, p. 31-33: covered, 3 of 7 ready</title>
+<rect x="24" y="634" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<rect x="25" y="635" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
+<text x="40" y="662" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Feedback loop</text>
+<text x="40" y="684" data-type-role="legend" font-size="17" fill="#57606a">p. 31-33</text>
+<text x="266" y="684" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">4 next</text>
+<rect x="40" y="690" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="83" y="709" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="136" y="709" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 7 ready</text>
+</g>
+<!-- practice hooks -->
+<g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6" data-coverage="partial">
+<title>Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6</title>
+<rect x="24" y="926" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<rect x="25" y="927" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
+<text x="40" y="954" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Hooks</text>
+<text x="40" y="976" data-type-role="legend" font-size="17" fill="#57606a">p. 40-43</text>
+<rect x="40" y="982" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
+<text x="76" y="1001" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="122" y="1001" data-type-role="brick-text" font-size="17" fill="#1f2328">4 of 5 ready</text>
+<rect x="40" y="1014" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="81.5" y="1033" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-6</text>
+</g>
+<!-- practice skills -->
+<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready" data-coverage="covered">
+<title>Skills, p. 25-26: covered, 2 of 3 ready</title>
+<rect x="390" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="406" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Skills</text>
+<text x="406" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 25-26</text>
+<text x="632" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 next</text>
+<rect x="406" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="449" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="502" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 3 ready</text>
+</g>
+<!-- practice subagents -->
+<g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 5 of 7 ready" data-coverage="covered">
+<title>Subagents, p. 27-29: covered, 5 of 7 ready</title>
+<rect x="390" y="488" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="406" y="516" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Subagents</text>
+<text x="406" y="538" data-type-role="legend" font-size="17" fill="#57606a">p. 27-29</text>
+<text x="632" y="538" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">2 next</text>
+<rect x="406" y="544" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="449" y="563" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="502" y="563" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 7 ready</text>
+</g>
+<!-- practice evals -->
+<g id="practice-evals" role="group" aria-label="Evals, p. 34-35: covered, 2 of 6 ready" data-coverage="covered">
+<title>Evals, p. 34-35: covered, 2 of 6 ready</title>
+<rect x="390" y="634" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="406" y="662" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Evals</text>
+<text x="406" y="684" data-type-role="legend" font-size="17" fill="#57606a">p. 34-35</text>
+<text x="632" y="684" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">4 next</text>
+<rect x="406" y="690" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="449" y="709" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="502" y="709" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 6 ready</text>
+</g>
+<!-- practice pr-review -->
+<g id="practice-pr-review" role="group" aria-label="PR review, p. 37-39: partial, 4 of 8 ready, gap C-6" data-coverage="partial">
+<title>PR review, p. 37-39: partial, 4 of 8 ready, gap C-6</title>
+<rect x="390" y="780" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<text x="406" y="808" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">PR review</text>
+<text x="406" y="830" data-type-role="legend" font-size="17" fill="#57606a">p. 37-39</text>
+<text x="632" y="830" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">3 next</text>
+<rect x="406" y="836" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
+<text x="442" y="855" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="488" y="855" data-type-role="brick-text" font-size="17" fill="#1f2328">4 of 8 ready</text>
+<rect x="406" y="868" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="447.5" y="887" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-6</text>
+</g>
+<!-- practice requirements-design -->
+<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 3 of 8 ready" data-coverage="covered">
+<title>Requirements &amp; design, p. 15-17: covered, 3 of 8 ready</title>
+<rect x="756" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="772" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Requirements &amp; design</text>
+<text x="772" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 15-17</text>
+<text x="998" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">5 next · 1 n/a</text>
+<rect x="772" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="815" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="868" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 8 ready</text>
+</g>
+<!-- practice ci-cd -->
+<g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 3 of 11 ready, gap C-5b C-11 R-6" data-coverage="partial">
+<title>CI/CD, p. 44-46: partial, 3 of 11 ready, gap C-5b C-11 R-6</title>
+<rect x="756" y="780" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<text x="772" y="808" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">CI/CD</text>
+<text x="772" y="830" data-type-role="legend" font-size="17" fill="#57606a">p. 44-46</text>
+<text x="998" y="830" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">5 next · 1 n/a</text>
+<rect x="772" y="836" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
+<text x="808" y="855" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="854" y="855" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 11 ready</text>
+<rect x="772" y="868" width="167" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="855.5" y="887" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5b C-11 R-6</text>
+</g>
+<!-- practice closing-the-loop -->
+<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3" data-coverage="partial">
+<title>Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3</title>
+<rect x="1122" y="634" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<text x="1138" y="662" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Closing the loop</text>
+<text x="1138" y="684" data-type-role="legend" font-size="17" fill="#57606a">p. 48-51</text>
+<text x="1364" y="684" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">2 next</text>
+<rect x="1138" y="690" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
+<text x="1174" y="709" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
+<text x="1220" y="709" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 8 ready</text>
+<rect x="1138" y="722" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="1179.5" y="741" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-3</text>
+</g>
+<g id="outside" role="group" aria-label="In the playbook, drawn in no dependency graph">
+<rect x="24" y="1076" width="1352" height="184" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="36" y="1110" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">In the playbook, drawn in no dependency graph</text>
+</g>
+<!-- practice auto-mode -->
+<g id="practice-auto-mode" role="group" aria-label="Auto mode, p. 21: covered, 1 of 1 ready" data-coverage="covered">
+<title>Auto mode, p. 21: covered, 1 of 1 ready</title>
+<rect x="24" y="1122" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="40" y="1150" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Auto mode</text>
+<text x="40" y="1172" data-type-role="legend" font-size="17" fill="#57606a">p. 21</text>
+<rect x="40" y="1178" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="83" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="136" y="1197" data-type-role="brick-text" font-size="17" fill="#1f2328">1 of 1 ready</text>
+</g>
+<!-- practice claude-on-call -->
+<g id="practice-claude-on-call" role="group" aria-label="Claude on call, p. 51-52: not applicable" data-coverage="not applicable">
+<title>Claude on call, p. 51-52: not applicable</title>
+<rect x="390" y="1122" width="254" height="124" rx="8" fill="#eaeef2" stroke="#6e7781" stroke-width="2"/>
+<text x="406" y="1150" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Claude on call</text>
+<text x="406" y="1172" data-type-role="legend" font-size="17" fill="#57606a">p. 51-52</text>
+<text x="632" y="1172" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 n/a</text>
+<rect x="406" y="1178" width="135" height="26" rx="13" fill="#ffffff" stroke="#6e7781"/>
+<text x="473.5" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#6e7781">not applicable</text>
+</g>
+<text x="24" y="1294" data-type-role="legend" font-size="17" fill="#57606a">Beyond the playbook: 15 bricks cite no practice of the playbook: they are beyond it, and the catalogue, architecture.svg, draws them.</text>
+</svg>

@@ -55,6 +55,8 @@ const EXPLANATIONS = [
   'docs/diagrams/explain/refused-pass.svg',
 ];
 const SETUP = 'docs/diagrams/setup-overview.svg';
+// The view of the playbook, embedded after the explanations; its static reading is features/arch/playbook-diagram.feature.
+const PLAYBOOK = 'docs/diagrams/playbook.svg';
 const GENERATED = [OVERVIEW, ...EXPLANATIONS, CATALOGUE];
 
 function loopArguments(replace: Record<string, string> = {}): string[] {
@@ -71,11 +73,11 @@ function loopArguments(replace: Record<string, string> = {}): string[] {
 }
 
 Then(
-  'the README embeds the setup, the overview and the four explanations, and links to the catalogue',
+  'the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
-    assert.deepEqual(images, [SETUP, OVERVIEW, ...EXPLANATIONS]);
+    assert.deepEqual(images, [SETUP, OVERVIEW, ...EXPLANATIONS, PLAYBOOK]);
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\)/);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)/);
@@ -87,7 +89,7 @@ Then(
       assert.ok(heading >= 0, `the README holds no heading "${question}"`);
       assert.ok(readme.indexOf(`](${path})`, heading) > heading, `${path} is not under its question`);
     }
-    for (const diagram of [SETUP, ...GENERATED]) assert(statSync(join(ROOT, diagram)).isFile());
+    for (const diagram of [SETUP, ...GENERATED, PLAYBOOK]) assert(statSync(join(ROOT, diagram)).isFile());
     assert(statSync(join(ROOT, IMAGE_FILE)).isFile());
     execFileSync('python3', loopArguments(), { cwd: ROOT });
   },
