@@ -42,27 +42,26 @@ function entrySchema() {
   );
 }
 
-/** What a line holds, read as JSON; undefined when it is not JSON, which no schema accepts. */
-function parsed(line: string): unknown {
+/** What a line holds, read as JSON; a line that is not JSON throws, with its number and nothing of what it holds. */
+function parsed(line: string, number: number): unknown {
   try {
     return JSON.parse(line);
-    // Stryker disable next-line BlockStatement: équivalent: un bloc vide rend aussi undefined, la valeur qu'aucun schéma n'accepte
   } catch {
-    return undefined;
+    throw new Error(`the delivery log holds a line that is not JSON: line ${number}`);
   }
 }
 
 /**
  * The records of the bytes of a log, line by line. What follows the last line break is no line: a write that did not
  * complete, whose effect was therefore not attempted. A line that holds the key `intent` is an intent and nothing
- * else; any other is an entry. A complete line that is neither throws, with its number and nothing of what it holds:
- * it is never skipped.
+ * else; any other is an entry. A complete line that is not JSON, or is JSON but neither, throws, with its number and
+ * nothing of what it holds: it is never skipped.
  */
 export function logRecords(bytes: Uint8Array): LogRecord[] {
   const lines = new TextDecoder('utf-8').decode(bytes).split('\n').slice(0, -1);
   const [intent, entry] = [intentSchema(), entrySchema()];
   return lines.map((line, index) => {
-    const json = parsed(line);
+    const json = parsed(line, index + 1);
     const isIntent = typeof json === 'object' && json !== null && Object.hasOwn(json, 'intent');
     const read = (isIntent ? intent : entry).safeParse(json);
     if (!read.success) {

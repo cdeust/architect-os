@@ -1215,37 +1215,37 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"outcome":"delivered","hash":"0000000000000000000000000000000000000006","trial":"sentinel/gate-1a-x","ci":{"run":7,"attempts":1,"polls":2},"gate":"ran","published":["deliver/x"]}\n'
       Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
 
-    Scenario Outline: a complete line that is neither an intent nor an entry is never skipped: <line>
+    Scenario Outline: a complete line that is not JSON, or neither an intent nor an entry, is never skipped: <line>
       Given a delivery log of the file adapter
       And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n<line>\n'
-      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is neither an intent nor an entry: line 2"
+      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is <what>: line 2"
 
       Examples:
-        | line                                                                                                              |
-        | not json                                                                                                          |
-        |                                                                                                                   |
-        | null                                                                                                              |
-        | []                                                                                                                |
-        | {"other":"line"}                                                                                                  |
-        | {"outcome":"merged","hash":"h"}                                                                                   |
-        | {"outcome":"delivered","step":7}                                                                                  |
-        | {"outcome":"delivered","step":""}                                                                                 |
-        | {"intent":{"kind":"merge","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t"}                     |
-        | {"intent":{"kind":"push"},"step":"step","hash":"h","admission":"a","target":"t"}                                   |
-        | {"intent":{"kind":"push","branch":""},"step":"step","hash":"h","admission":"a","target":"t"}                       |
-        | {"intent":{"kind":"push","branch":"x","force":true},"step":"step","hash":"h","admission":"a","target":"t"}         |
-        | {"intent":{"kind":"delete"},"step":"step","hash":"h","admission":"a","target":"t"}                                 |
-        | {"intent":{"kind":"pull request","head":"x","base":"main"},"step":"step","hash":"h","admission":"a","target":"t"}  |
-        | {"intent":{"kind":"push","branch":"x"},"hash":"h","admission":"a","target":"t"}                                    |
-        | {"intent":{"kind":"push","branch":"x"},"step":"step","admission":"a","target":"t"}                                 |
-        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","target":"t"}                                      |
-        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a"}                                   |
-        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t","outcome":"delivered"} |
+        | line                                                                                                              | what                              |
+        | not json                                                                                                          | not JSON                          |
+        |                                                                                                                   | not JSON                          |
+        | null                                                                                                              | neither an intent nor an entry   |
+        | []                                                                                                                | neither an intent nor an entry   |
+        | {"other":"line"}                                                                                                  | neither an intent nor an entry   |
+        | {"outcome":"merged","hash":"h"}                                                                                   | neither an intent nor an entry   |
+        | {"outcome":"delivered","step":7}                                                                                  | neither an intent nor an entry   |
+        | {"outcome":"delivered","step":""}                                                                                 | neither an intent nor an entry   |
+        | {"intent":{"kind":"merge","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t"}                     | neither an intent nor an entry   |
+        | {"intent":{"kind":"push"},"step":"step","hash":"h","admission":"a","target":"t"}                                   | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":""},"step":"step","hash":"h","admission":"a","target":"t"}                       | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x","force":true},"step":"step","hash":"h","admission":"a","target":"t"}         | neither an intent nor an entry   |
+        | {"intent":{"kind":"delete"},"step":"step","hash":"h","admission":"a","target":"t"}                                 | neither an intent nor an entry   |
+        | {"intent":{"kind":"pull request","head":"x","base":"main"},"step":"step","hash":"h","admission":"a","target":"t"}  | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"hash":"h","admission":"a","target":"t"}                                    | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","admission":"a","target":"t"}                                 | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","target":"t"}                                      | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a"}                                   | neither an intent nor an entry   |
+        | {"intent":{"kind":"push","branch":"x"},"step":"step","hash":"h","admission":"a","target":"t","outcome":"delivered"} | neither an intent nor an entry   |
 
     Scenario: the first line that is no record is the one named
       Given a delivery log of the file adapter
       And the delivery log file already holds the text 'not json\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n'
-      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is neither an intent nor an entry: line 1"
+      Then reading the open intents of the delivery log file throws "the delivery log holds a line that is not JSON: line 1"
 
     Scenario: what follows the last line break is no line: an intent whose write did not complete is not read, and its effect was not attempted
       Given a delivery log of the file adapter
