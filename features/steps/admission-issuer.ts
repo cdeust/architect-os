@@ -211,6 +211,7 @@ function scenarioTarget(world: ArchitectWorld): string {
           ci: 'none',
         },
         appendOnly: [],
+        skills: 'none',
       }),
     );
   }

@@ -530,6 +530,7 @@ Given(
         ci: 'none',
       },
       appendOnly: [],
+      skills: 'none',
     };
     const bytes = Buffer.from(JSON.stringify(raw));
     writeFileSync(external, bytes);

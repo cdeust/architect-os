@@ -177,16 +177,17 @@ legend = 17
 </g>
 <!-- place intent-spec 7 -->
 <!-- brick policy-skills -->
-<g id="brick-policy-skills" role="group" aria-label="A target&apos;s policy skills · gap C-13" data-status="gap">
-<title>A target&apos;s policy skills · gap C-13</title>
-<desc>A third-party target cannot declare them yet. Read at the destination commit and hashed, they would reach spec and build as data.</desc>
-<rect x="482" y="704" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="496" y="716" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="542" y="735" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-13</text>
+<g id="brick-policy-skills" role="group" aria-label="A target&apos;s policy skills · next" data-status="next">
+<title>A target&apos;s policy skills · next</title>
+<desc>A target declares them and the build gets them, read at the destination commit and hashed; the spec does not yet, plan:spec knowing no target before the admission.</desc>
+<rect x="482" y="704" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="496" y="716" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="523.5" y="735" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="496" y="766" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">A target&apos;s policy skills</text>
-<text x="496" y="792" data-type-role="brick-text" font-size="17" fill="#57606a">A third-party target cannot declare them yet. Read at</text>
-<text x="496" y="814" data-type-role="brick-text" font-size="17" fill="#57606a">the destination commit and hashed, they would reach</text>
-<text x="496" y="836" data-type-role="brick-text" font-size="17" fill="#57606a">spec and build as data.</text>
+<text x="496" y="792" data-type-role="brick-text" font-size="17" fill="#57606a">A target declares them and the build gets them, read</text>
+<text x="496" y="814" data-type-role="brick-text" font-size="17" fill="#57606a">at the destination commit and hashed; the spec does</text>
+<text x="496" y="836" data-type-role="brick-text" font-size="17" fill="#57606a">not yet, plan:spec knowing no target before the</text>
+<text x="496" y="858" data-type-role="brick-text" font-size="17" fill="#57606a">admission.</text>
 <text x="496" y="886" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 8 -->
@@ -442,16 +443,17 @@ legend = 17
 </g>
 <!-- place build 7 -->
 <!-- brick target-skills -->
-<g id="brick-target-skills" role="group" aria-label="Skills of a third-party target · gap C-13" data-status="gap">
-<title>Skills of a third-party target · gap C-13</title>
-<desc>Nothing loads them today, so figure 3&apos;s edge from Skills to Requirements &amp; design stays open for a target.</desc>
-<rect x="482" y="2196" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="496" y="2208" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="542" y="2227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-13</text>
+<g id="brick-target-skills" role="group" aria-label="Skills of a third-party target · ready" data-status="ready">
+<title>Skills of a third-party target · ready</title>
+<desc>The target names its skills; the host reads each SKILL.md at the destination commit, never in the worktree, bounds it, hashes it in record.json and gives it to the build as data, granting no tool.</desc>
+<rect x="482" y="2196" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="496" y="2208" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="529" y="2227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="496" y="2258" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Skills of a third-party target</text>
-<text x="496" y="2284" data-type-role="brick-text" font-size="17" fill="#57606a">Nothing loads them today, so figure 3&apos;s edge from</text>
-<text x="496" y="2306" data-type-role="brick-text" font-size="17" fill="#57606a">Skills to Requirements &amp; design stays open for a</text>
-<text x="496" y="2328" data-type-role="brick-text" font-size="17" fill="#57606a">target.</text>
+<text x="496" y="2284" data-type-role="brick-text" font-size="17" fill="#57606a">The target names its skills; the host reads each</text>
+<text x="496" y="2306" data-type-role="brick-text" font-size="17" fill="#57606a">SKILL.md at the destination commit, never in the</text>
+<text x="496" y="2328" data-type-role="brick-text" font-size="17" fill="#57606a">worktree, bounds it, hashes it in record.json and</text>
+<text x="496" y="2350" data-type-role="brick-text" font-size="17" fill="#57606a">gives it to the build as data, granting no tool.</text>
 <text x="496" y="2378" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Skills, p. 25-26</text>
 </g>
 <!-- place build 8 -->

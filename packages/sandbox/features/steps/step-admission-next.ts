@@ -318,6 +318,7 @@ function admitFirstPass(
       trialPrefix: 'sentinel/gate-1a-',
       requires: { step: { outcome: 'passed', checks: ['unit'] }, gate: 'none', ci: 'none' },
       appendOnly: [],
+      skills: 'none',
     }),
   );
 

@@ -29,6 +29,7 @@ const base = (): Record<string, unknown> => ({
     ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
   },
   appendOnly: ['docs/design/journal.md'],
+  skills: 'none',
 });
 
 /** The object that holds the last key of a dotted path, and that key. */

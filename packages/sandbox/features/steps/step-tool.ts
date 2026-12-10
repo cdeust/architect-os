@@ -30,6 +30,7 @@ import {
 import { SandboxError } from '../../src/port.js';
 import { parseRubric, renderRubric, type RubricDimension } from '../../src/review-rubric.js';
 import { inMemoryDestinationTree, readReviewPolicy } from '../../src/review-policy.js';
+import { readTargetSkills } from '../../src/target-skills.js';
 import {
   freezeStepLauncher,
   requireStepAdmission,
@@ -115,6 +116,10 @@ interface Step {
   destination?: Parameters<typeof inMemoryDestinationTree>[0] | 'absent';
   /** How many times the Step read the review policy. */
   policyReads?: number;
+  /** The skills the admitted target declares, and what its destination holds; without it, "none". */
+  skills?: { declared: string[]; destination?: Parameters<typeof inMemoryDestinationTree>[0] | 'absent' };
+  /** How many times the Step read the skills of the target. */
+  skillReads?: number;
   acceptedAdmission?: string;
   folder: string;
   outputs: { retained: string; streams: string };
@@ -687,6 +692,19 @@ const start = (s: Step, args: string): Promise<void> => {
         inMemoryDestinationTree(
           s.destination === 'absent' ? undefined : (s.destination ?? { commit: DESTINATION_COMMIT }),
         ),
+      );
+    },
+    targetSkills: () => {
+      s.skillReads = (s.skillReads ?? 0) + 1;
+      assert.ok(s.acceptedAdmission !== undefined, 'the skills were read before the admission');
+      assert.equal(s.calls.length, 0, 'the skills were read after a session started');
+      if (s.skills === undefined) return 'none';
+      const { declared, destination } = s.skills;
+      return readTargetSkills(
+        inMemoryDestinationTree(
+          destination === 'absent' ? undefined : (destination ?? { commit: DESTINATION_COMMIT }),
+        ),
+        declared,
       );
     },
     stage: () => ({
