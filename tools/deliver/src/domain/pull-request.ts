@@ -279,7 +279,7 @@ function admission(record: StepRecordView): string[] {
  * requirement held. One the target does not make is said, `none declared`, never left out.
  */
 function requirements(delivered: Delivered): string[] {
-  const { step, gate, ci } = delivered.requires;
+  const { step, gate, ci, identity } = delivered.requires;
   const none = 'none declared';
   const each = (values: readonly string[]): string => values.map(code).join(', ');
   const lines = [
@@ -297,6 +297,12 @@ function requirements(delivered: Delivered): string[] {
           ci === 'none' ? none : `workflow ${code(ci.workflow)}, jobs ${each(ci.jobs)}`,
         ],
         ['Append-only paths', delivered.appendOnly.length === 0 ? none : each(delivered.appendOnly)],
+        [
+          'Identity of the delivery',
+          identity === 'operator'
+            ? code('operator')
+            : `the GitHub App ${code(identity.app)}, answered for by the forge before any push`,
+        ],
       ],
     ),
   ];
@@ -317,6 +323,11 @@ function notEstablished(requires: Target['requires']): string[] {
   }
   if (requires.gate === 'none') {
     items.push('- No host gate was required or run by this delivery.');
+  }
+  if (requires.identity === 'operator') {
+    items.push(
+      '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
+    );
   }
   items.push(
     '- Branch protection and repository rulesets were not read from the forge.',
