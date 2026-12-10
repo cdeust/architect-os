@@ -1,11 +1,13 @@
-# Replays of `ci-review-defect-2` behind the measure of journal §232
+# The first measure of `ci-review-defect-2` (journal §232): a record, not a proof
+
+This measure found the cause of the misses, but it is **not used as proof**: the evidence file of each of its replays was lost when the scratch worktrees were cleaned up, before it was copied. The proof is the second measure, in `../evidence/`, and the committed ledger lines with their evidence.
 
 These replays ran on 10 December 2026, from 11:26 to 11:36 UTC, each in a scratch worktree with its own ledger. Their results were never added to `packages/sandbox/specimens/results.jsonl`.
 The replays alternated between `main` (commit `c861bb86`) and this branch before the fix (commit `9a5245c3`). Five more ran on the corrected prompt (commit `ac4e177b`).
 
 **What is missing.** The evidence file of each scratch replay was deleted when its scratch worktree was removed with `git worktree remove --force`, before it was copied. Nothing can recover it. This folder holds what remains:
 
-- `scratch-replays.json`: one line per replay, taken from the log of the measuring script (the specimen tool's verdict line, the cost it printed, and the line the blocker cited, read in that replay's evidence before it was deleted).
+- `replays.json`: one line per replay, taken from the log of the measuring script (the specimen tool's verdict line, the cost it printed, and the line the blocker cited, read in that replay's evidence before it was deleted).
 - `usage-2026-12-10T1126-1136.jsonl`: the lines the host's auth proxy wrote for those calls (time, status, model, token counts; no content). They were checked against the shapes of `.github/claude-review/credential-shapes.json`, and none matched.
 
 Re-measuring with kept evidence costs about 0.09 USD per replay. The 3 committed replays of the corrected binding have their evidence under `packages/sandbox/specimens/evidence/` (`rTBpAQK`, `rBoZtvl`, `r8Ms4II`).
