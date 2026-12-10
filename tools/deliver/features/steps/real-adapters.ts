@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { ProcessGate } from '../../src/infrastructure/process-gate.js';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { commitDistinctIgnorePaths } from '../../../../packages/sandbox/features/git-fixture.js';
 import type { DeliveryEntry, Repository } from '../../src/domain/ports.js';
 import { GitRepository } from '../../src/infrastructure/git-repository.js';
@@ -438,3 +439,92 @@ When('a marker that no ignore file ignores is left in the delivery worktree', fu
 Given('the delivery repository commits the two distinct pathname ignore files', function () {
   commitDistinctIgnorePaths(gitOf(this).work);
 });
+
+// Two writers of the one log of the host (docs/design/journal/214.md). Writer B is played by a process that does what a
+// repair does: it takes the exclusive lock of the log, reads it, and waits, between its read and its cut, for the go of
+// the scenario; then it cuts back to the last line break it read, appends its line and flushes. Writer A is a delivery
+// of another step, in a process of its own, that records an intent meanwhile. A writer that took no lock would append
+// at once, and B's cut would erase A's flushed line.
+const WRITER_B = [
+  'import fcntl, os, sys',
+  'fd = os.open(sys.argv[1], os.O_RDWR | os.O_APPEND)',
+  'fcntl.flock(fd, fcntl.LOCK_EX)',
+  'data = os.pread(fd, os.fstat(fd).st_size, 0)',
+  'print("read", flush=True)',
+  'sys.stdin.readline()',
+  'os.ftruncate(fd, data.rfind(b"\\n") + 1)',
+  'os.write(fd, b\'{"outcome":"stopped","hash":"h","step":"y"}\\n\')',
+  'os.fsync(fd)',
+].join('\n');
+
+/** The first line `child` prints, or its exit. */
+function firstLine(child: ChildProcess): Promise<string> {
+  return new Promise((resolve) => {
+    let out = '';
+    child.stdout?.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes('\n')) resolve(out.split('\n')[0] as string);
+    });
+    child.on('exit', () => resolve(out));
+  });
+}
+
+/** Whether `child` exits within `ms`. */
+function exitsWithin(child: ChildProcess, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null) return resolve(true);
+    const timer = setTimeout(() => resolve(false), ms);
+    child.on('exit', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+}
+
+When(
+  'a delivery of the step {string} records an intent while another writer of the log is between its read and its cut',
+  async function (step: string) {
+    const { path } = logOf(this);
+    const home = dirname(dirname(path));
+    const b = spawn('/usr/bin/python3', ['-I', '-c', WRITER_B, path], { stdio: ['pipe', 'pipe', 'inherit'] });
+    assert.equal(await firstLine(b), 'read');
+    const intent = {
+      step,
+      hash: '7'.repeat(40),
+      admission: 'b'.repeat(64),
+      target: 'c'.repeat(64),
+      effect: { kind: 'push', branch: `sentinel/gate-1a-${step}` },
+    };
+    const script = [
+      `const { FileLog } = await import(${JSON.stringify(new URL('../../src/infrastructure/file-log.ts', import.meta.url).href)});`,
+      'console.log("start");',
+      `new FileLog('\${state}/deliveries.jsonl', ${JSON.stringify(home)}).intend(${JSON.stringify(intent)});`,
+    ].join('\n');
+    const a = spawn(
+      process.execPath,
+      ['--import', import.meta.resolve('tsx'), '--input-type=module', '-e', script],
+      {
+        stdio: ['ignore', 'pipe', 'inherit'],
+      },
+    );
+    assert.equal(await firstLine(a), 'start');
+    // Given time to append, a writer that takes no lock has appended, and ended, before B cuts.
+    this.state['logWriterWaited'] = !(await exitsWithin(a, 2000));
+    b.stdin?.end('go\n');
+    assert.equal(await exitsWithin(b, 30_000), true);
+    assert.equal(await exitsWithin(a, 30_000), true);
+    assert.equal(a.exitCode, 0);
+  },
+);
+
+Then(
+  'the delivery of the step {string} waited for the other writer, and the log holds its line after the other one',
+  function (step: string) {
+    assert.equal(this.state['logWriterWaited'], true);
+    const lines = logOf(this).text().split('\n');
+    assert.equal(lines.at(-1), '');
+    assert.equal(lines.at(-3), '{"outcome":"stopped","hash":"h","step":"y"}');
+    assert.equal(JSON.parse(lines.at(-2) as string).step, step);
+    assert.equal(logOf(this).reopened().interrupted(step).length, 1);
+  },
+);

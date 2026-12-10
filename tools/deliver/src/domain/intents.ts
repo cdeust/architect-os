@@ -29,7 +29,11 @@ export type Resumption =
       /** The distinct effects open intents of another commit named that hold nothing back: closed by the entry. */
       superseded: number;
     }
-  | { refused: true };
+  /**
+   * `branch`: a branch left at a commit this one does not extend. `target`: an intent of this commit and receipt made
+   * under another target description, whose destination or repository may not be this one's.
+   */
+  | { refused: 'branch' | 'target' };
 
 /** The branch an effect is about: the one pushed or deleted, or the head of the pull request. */
 function branchOf(effect: Effect): string {
@@ -40,7 +44,9 @@ function branchOf(effect: Effect): string {
  * `open`: the intents of the step that no entry closed. `remoteHead`: where the remote has a branch, as last fetched.
  * `extends`: whether the commit of this delivery descends from another, or is it.
  *
- * An intent of this commit and of this receipt is resumed. An intent of another commit is superseded when its branch
+ * An intent of this commit, of this receipt and of this target applied is resumed; of this commit and receipt under
+ * another target, it refuses the delivery: what was pushed or opened under that target is not this one's to take up,
+ * whatever the receipt admitted (the target applied may change after admission). An intent of another commit is superseded when its branch
  * is not at the commit it named (absent, or moved by someone else: it is not this step's any more), or is at a commit
  * this one extends (the push of this delivery advances it). It refuses the delivery when its branch is still at the
  * commit it named and this commit does not extend it, whatever the effect was to be (a deletion that did not happen
@@ -49,7 +55,7 @@ function branchOf(effect: Effect): string {
  */
 export function resumption(
   open: readonly DeliveryIntent[],
-  current: { readonly hash: string; readonly admission: string },
+  current: { readonly hash: string; readonly admission: string; readonly target: string },
   remoteHead: (branch: string) => string | undefined,
   extendsCommit: (ancestor: string) => boolean,
 ): Resumption {
@@ -60,12 +66,13 @@ export function resumption(
   for (const intent of open) {
     const effect = effectKey(intent);
     if (intent.hash === current.hash && intent.admission === current.admission) {
+      if (intent.target !== current.target) return { refused: 'target' };
       resumed.add(effect);
       continue;
     }
     // Still where the interrupted delivery put it, or had it before deleting it, and not a commit this one extends.
     const left = remoteHead(branchOf(intent.effect)) === intent.hash;
-    if (left && !extendsCommit(intent.hash)) return { refused: true };
+    if (left && !extendsCommit(intent.hash)) return { refused: 'branch' };
     superseded.add(effect);
   }
   return { refused: false, resumed: resumed.size, superseded: superseded.size };

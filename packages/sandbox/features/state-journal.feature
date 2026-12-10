@@ -75,6 +75,10 @@ Feature: Host journals append to the private state of the admitted root
     Given an admitted state folder and a historical home log named "deliveries.jsonl"
     Then a journal reads what was appended, reads nothing before any append, and refuses to read a public log
 
-  Scenario: Bytes after the last line break are no line and are cut before the next append
+  Scenario: Bytes after the last line break are no line and are cut, under the lock, before the next line
     Given an admitted state folder and a historical home log named "deliveries.jsonl"
-    Then an incomplete last line is cut and synchronized, and a journal of whole lines is left as it is
+    Then a line appended cuts first an incomplete last line, leaves a journal of whole lines as it is, and holds no line break
+
+  Scenario: The lock of a journal is taken by a helper; one that cannot run fails the read and the append by name
+    Given an admitted state folder and a historical home log named "deliveries.jsonl"
+    Then a journal whose lock helper cannot run neither reads nor appends, and says which

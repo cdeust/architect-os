@@ -51,6 +51,19 @@ Feature: a delivery records a durable intent before each effect, and the next on
       And the remote of the intents has the branch "x" at "c2"
       Then a delivery of the commit "c2" under the receipt "r2" is resumed 2, superseded 2
 
+    Scenario Outline: an intent of this commit and receipt under the target <intents>, the delivery under <applied>: <decision>
+      Given the open intents were made under the target "<intents>", and the delivery applies the target "<applied>"
+      And an open intent to <effect> of the commit "c2" under the receipt "r2"
+      And an open intent to push of y of the commit "c1" under the receipt "r1"
+      Then a delivery of the commit "c2" under the receipt "r2" is <decision>
+
+      Examples:
+        | intents | applied | effect                   | decision                |
+        | t1      | t1      | push of x                | resumed 1, superseded 1 |
+        | t1      | t2      | push of x                | refused for its target  |
+        | t1      | t2      | open a pull request of x | refused for its target  |
+        | t1      | t2      | delete of x              | refused for its target  |
+
     Scenario Outline: an effect left open by several interrupted runs is counted once: <case>
       Given an open intent to push of x of the commit "<a>" under the receipt "<ra>"
       And an open intent to push of x of the commit "<b>" under the receipt "<rb>"
@@ -246,6 +259,17 @@ Feature: a delivery records a durable intent before each effect, and the next on
         """
       And the delivery log holds 1 open intent for the step "step"
       And the delivery remote holds the branch "sentinel/gate-1a-step" at "h7"
+
+    Scenario: the same commit delivered again under another target applied than the interrupted run's: refused by name before any effect
+      Given a delivery over the in-memory ports, the commit "h1" ahead of the destination at "p0"
+      And the request for the delivery pull request is interrupted after the forge opens it
+      When I deliver "step" until "end", and the run ends on the error "interrupted"
+      And the applied target description has a different digest
+      And I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "une livraison interrompue de ce commit visait une autre cible"
+      And the delivery log holds 3 open intents for the step "step"
+      And the delivery log holds 0 entries
+      And the delivery forge holds 1 pull request, none a draft
 
     Scenario: the way out by the remote: once the branch left is removed there, the delivery is made, and its entry closes the old intent
       Given a delivery over the in-memory ports, the commit "h1" ahead of the destination at "p0"

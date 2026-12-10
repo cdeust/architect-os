@@ -94,9 +94,11 @@ export class FileLog implements DeliveryLog {
     return openIntents(logRecords(this.journal.read()), step);
   }
 
-  /** One line, after what a write that did not complete may have left: the line never joins it. */
+  /**
+   * One line, after what a write that did not complete may have left: the line never joins it. The log is one file
+   * for every delivery of the host: the cut and the append are one act under its lock (`StateJournal.appendLine`).
+   */
   private write(line: string): void {
-    this.journal.dropIncompleteLine();
-    this.journal.append(`${line}\n`);
+    this.journal.appendLine(line);
   }
 }

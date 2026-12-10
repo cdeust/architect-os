@@ -4,15 +4,14 @@ import {
   constants,
   fstatSync,
   fsyncSync,
-  ftruncateSync,
   lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   realpathSync,
   writeFileSync,
 } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { findPackageJSON } from 'node:module';
+import { dirname, isAbsolute, join } from 'node:path';
 
 const statePrefix = '${state}/';
 
@@ -147,8 +146,6 @@ export function privateStateDirectory(root: string, components: readonly string[
   return dir;
 }
 
-const LINE_BREAK = 0x0a;
-
 /**
  * An append-only host journal. Check the opened object before writing, and before reading, even when the path was
  * previously valid. What is appended is synchronized to the disk before the file is closed: a record that says what
@@ -160,9 +157,19 @@ export class StateJournal {
   private readonly root: string;
   private opened: { device: bigint; inode: bigint } | undefined;
   private readonly sync: (descriptor: number) => void;
-  /** `sync` is fsync(2) on the descriptor of the journal; a scenario gives its own to see it called. */
-  constructor(root: string | undefined, template: string, sync: (descriptor: number) => void = fsyncSync) {
+  private readonly python: string;
+  /**
+   * `sync` is fsync(2) on the descriptor of the journal, for `append`; a scenario gives its own to see it called.
+   * `python` runs journal-lock.py, for `read` and `appendLine`; a scenario gives one that cannot run.
+   */
+  constructor(
+    root: string | undefined,
+    template: string,
+    sync: (descriptor: number) => void = fsyncSync,
+    python = '/usr/bin/python3',
+  ) {
     this.sync = sync;
+    this.python = python;
     if (!root || !isAbsolute(root)) throw new Error('the runtime root for the log is not an absolute path');
     if (!isStateLogTemplate(template)) throw new Error('invalid runtime state log path');
     this.root = root;
@@ -179,33 +186,43 @@ export class StateJournal {
       },
     );
   }
-  /** The bytes of the journal, read through the same checks as a write; empty when nothing was ever appended. */
+  /**
+   * The bytes of the journal, read through the same checks as a write and under a shared lock, so that no repair is
+   * halfway through; empty when nothing was ever appended.
+   */
   read(): Buffer {
     try {
-      return this.withChecked(constants.O_RDONLY, (descriptor) => readFileSync(descriptor));
+      return this.withChecked(constants.O_RDONLY, (descriptor) => this.underLock('read', descriptor));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return Buffer.alloc(0);
       throw error;
     }
   }
   /**
-   * Cuts what follows the last line break: bytes that are no line, left by a write that did not complete. A journal
-   * of lines is then appended to without the next line joining them. True when something was cut.
+   * Appends `line` and its line break to a journal that several hosts' processes write (docs/design/journal/214.md).
+   * Under one exclusive lock held from the read to the flush: the bytes after the last line break, left by a write that
+   * did not complete, are cut, then the line is appended and flushed to the disk. Without that lock, a writer that read
+   * the journal before another appended would cut back to what it read, and erase a line already flushed.
    */
-  dropIncompleteLine(): boolean {
-    try {
-      return this.withChecked(constants.O_RDWR, (descriptor) => {
-        const bytes = readFileSync(descriptor);
-        const complete = bytes.lastIndexOf(LINE_BREAK) + 1;
-        if (complete === bytes.length) return false;
-        ftruncateSync(descriptor, complete);
-        this.sync(descriptor);
-        return true;
-      });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-      throw error;
-    }
+  appendLine(line: string): void {
+    if (line.includes('\n')) throw new Error('a line of the runtime state log holds no line break');
+    this.withChecked(
+      constants.O_RDWR | constants.O_APPEND | (this.opened ? 0 : constants.O_CREAT),
+      (descriptor) => void this.underLock('append', descriptor, `${line}\n`),
+    );
+  }
+  /** Runs journal-lock.py `mode` on the checked descriptor, given as its fd 3; its standard output. */
+  private underLock(mode: 'read' | 'append', descriptor: number, input?: string): Buffer {
+    const helper = join(dirname(findPackageJSON(import.meta.url) as string), 'journal-lock.py');
+    const run = spawnSync(this.python, ['-I', helper, mode], {
+      input: input ?? '',
+      stdio: ['pipe', 'pipe', 'pipe', descriptor],
+      env: {},
+      maxBuffer: Number.MAX_SAFE_INTEGER,
+    });
+    if (run.status !== 0)
+      throw new Error('runtime state log not ' + (mode === 'read' ? 'read' : 'written') + ' under its lock');
+    return run.stdout;
   }
   /** Opens the journal with `access`, checks the opened object and its parent, and gives the descriptor to `use`. */
   private withChecked<Result>(access: number, use: (descriptor: number) => Result): Result {

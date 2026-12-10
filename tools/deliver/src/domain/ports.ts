@@ -31,6 +31,7 @@ export type Reason =
   | "un contrôle exigé manque ou n'a pas passé"
   | 'le corps de la pull request dépasse la limite de la forge'
   | 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
+  | 'une livraison interrompue de ce commit visait une autre cible'
   | "push de la branche d'essai refusé"
   | 'porte rouge'
   | 'le verdict de la porte ne nomme pas ce commit'

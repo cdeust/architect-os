@@ -1255,6 +1255,12 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'
       Then the delivery log, opened again, holds for the step "step" the open intents "push", each whole
 
+    Scenario: the one log of the host, two deliveries of two steps: one that has read the log and not yet cut its torn end holds the other back, which keeps its intent
+      Given a delivery log of the file adapter
+      And the delivery log file already holds the text '{"outcome":"stopped","hash":"h0","step":"z"}\n{"intent":{"kind":"pu'
+      When a delivery of the step "x" records an intent while another writer of the log is between its read and its cut
+      Then the delivery of the step "x" waited for the other writer, and the log holds its line after the other one
+
     Scenario: the next record never joins what a write that did not complete left: it is cut first
       Given a delivery log of the file adapter
       And the delivery log file already holds the text '{"intent":{"kind":"push","branch":"sentinel/gate-1a-step"},"step":"step","hash":"0000000000000000000000000000000000000007","admission":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}\n{"intent":{"kind":"pu'

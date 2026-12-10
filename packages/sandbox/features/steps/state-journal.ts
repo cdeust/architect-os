@@ -356,39 +356,49 @@ Then(
 );
 
 Then(
-  'an incomplete last line is cut and synchronized, and a journal of whole lines is left as it is',
+  'a line appended cuts first an incomplete last line, leaves a journal of whole lines as it is, and holds no line break',
   function () {
     const { root } = get(this);
-    let synchronized = 0;
-    const journal = new StateJournal(root, '${state}/torn.jsonl', () => void synchronized++);
-    // Nothing was ever appended: nothing to cut, and no file is made.
-    assert.equal(journal.dropIncompleteLine(), false);
-    assert.equal(existsSync(journal.path), false);
-    const cases: [before: string, after: string, cut: boolean][] = [
-      ['first\nsecond\npart', 'first\nsecond\n', true],
-      ['first\nsecond\n', 'first\nsecond\n', false],
-      ['part', '', true],
-      ['', '', false],
-      ['\n', '\n', false],
-      ['first\n\npart', 'first\n\n', true],
+    const journal = new StateJournal(root, '${state}/torn.jsonl');
+    // Nothing was ever appended: the line makes the journal.
+    journal.appendLine('next');
+    assert.equal(readFileSync(journal.path, 'utf8'), 'next\n');
+    const cases: [before: string, after: string][] = [
+      ['first\nsecond\npart', 'first\nsecond\nnext\n'],
+      ['first\nsecond\n', 'first\nsecond\nnext\n'],
+      ['part', 'next\n'],
+      ['', 'next\n'],
+      ['\n', '\nnext\n'],
+      ['first\n\npart', 'first\n\nnext\n'],
     ];
-    for (const [before, after, cut] of cases) {
+    for (const [before, after] of cases) {
       writeFileSync(journal.path, before, { mode: 0o600 });
-      synchronized = 0;
-      assert.equal(journal.dropIncompleteLine(), cut, JSON.stringify(before));
-      assert.equal(readFileSync(journal.path, 'utf8'), after);
-      assert.equal(synchronized, cut ? 1 : 0);
+      journal.appendLine('next');
+      assert.equal(readFileSync(journal.path, 'utf8'), after, JSON.stringify(before));
+      assert.equal(journal.read().toString(), after);
     }
-    // The cut goes through the checks of a write.
+    assert.throws(() => journal.appendLine('two\nlines'), {
+      message: 'a line of the runtime state log holds no line break',
+    });
+    assert.equal(readFileSync(journal.path, 'utf8'), 'first\n\nnext\n');
+    // The append goes through the checks of a write.
     writeFileSync(journal.path, 'first\npart');
     chmodSync(journal.path, 0o644);
-    assert.throws(() => journal.dropIncompleteLine(), {
+    assert.throws(() => journal.appendLine('next'), {
       message: 'unsafe private state log: ' + journal.path,
     });
     assert.equal(readFileSync(journal.path, 'utf8'), 'first\npart');
-    // An error that is not the absence of the file is not read as nothing to cut.
-    rmSync(journal.path);
-    mkdirSync(journal.path);
-    assert.throws(() => journal.dropIncompleteLine());
   },
 );
+
+Then('a journal whose lock helper cannot run neither reads nor appends, and says which', function () {
+  const { root } = get(this);
+  const template = '${state}/unlocked.jsonl';
+  new StateJournal(root, template).appendLine('first');
+  const broken = new StateJournal(root, template, undefined, join(root, 'no-python'));
+  assert.throws(() => broken.read(), { message: 'runtime state log not read under its lock' });
+  assert.throws(() => broken.appendLine('second'), {
+    message: 'runtime state log not written under its lock',
+  });
+  assert.equal(new StateJournal(root, template).read().toString(), 'first\n');
+});

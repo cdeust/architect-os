@@ -230,13 +230,15 @@ function prerequisites(
   const admission = record.admission_sha256;
   const left = resumption(
     log.interrupted(options.name),
-    { hash, admission },
+    { hash, admission, target: options.targetSha256 },
     (branch) => repository.remoteHead(branch),
     (ancestor) => repository.isAncestor(ancestor, hash),
   );
-  if (left.refused) {
+  if (left.refused !== false) {
     return refuse(
-      'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas',
+      left.refused === 'branch'
+        ? 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
+        : 'une livraison interrompue de ce commit visait une autre cible',
     );
   }
   const entry: DeliveryEntry = {

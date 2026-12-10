@@ -918,10 +918,24 @@ interface Table {
   open: DeliveryIntent[];
   remote: Map<string, string>;
   extended: Set<string>;
+  /** The target the intents were made under, and the one the delivery applies. */
+  target: { intents: string; applied: string };
 }
 
 const table = (world: DeliverWorld): Table =>
-  (world.state['intentTable'] ??= { open: [], remote: new Map(), extended: new Set() }) as Table;
+  (world.state['intentTable'] ??= {
+    open: [],
+    remote: new Map(),
+    extended: new Set(),
+    target: { intents: 't', applied: 't' },
+  }) as Table;
+
+Given(
+  'the open intents were made under the target {string}, and the delivery applies the target {string}',
+  function (intents: string, applied: string) {
+    table(this).target = { intents, applied };
+  },
+);
 
 Given(
   'an open intent to {} of the commit {string} under the receipt {string}',
@@ -934,7 +948,13 @@ Given(
     };
     const found = effects[kind];
     assert.ok(found, `no effect named "${kind}"`);
-    table(this).open.push({ step: 'step', hash, admission, target: 't', effect: found });
+    table(this).open.push({
+      step: 'step',
+      hash,
+      admission,
+      target: table(this).target.intents,
+      effect: found,
+    });
   },
 );
 
@@ -952,14 +972,18 @@ Given('the commit delivered extends the commit {string}', function (hash: string
 Then(
   'a delivery of the commit {string} under the receipt {string} is {}',
   function (hash: string, admission: string, expected: string) {
-    const { open, remote, extended } = table(this);
+    const { open, remote, extended, target } = table(this);
     const found = resumption(
       open,
-      { hash, admission },
+      { hash, admission, target: target.applied },
       (branch) => remote.get(branch),
       (ancestor) => ancestor === hash || extended.has(ancestor),
     );
-    const said = found.refused ? 'refused' : `resumed ${found.resumed}, superseded ${found.superseded}`;
+    const refusals = { branch: 'refused', target: 'refused for its target' };
+    const said =
+      found.refused === false
+        ? `resumed ${found.resumed}, superseded ${found.superseded}`
+        : refusals[found.refused];
     assert.equal(said, expected);
   },
 );
