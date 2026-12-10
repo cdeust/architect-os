@@ -19,7 +19,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { accountHome } from './account-home.js';
 import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
@@ -28,7 +28,7 @@ import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './
 import { committedTree } from './committed-tree.js';
 import { PKG, processDependencies, srtOptions } from './code-tool.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
-import { measureSession } from './measure.js';
+import { measureSession, streamEvents } from './measure.js';
 import { criteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
@@ -92,6 +92,15 @@ const sessionFields = () => ({
    * empreintes actuelles garde le spécimen sous le seuil jusqu'à ce que le prompt ou le spécimen change.
    */
   threshold: z.strictObject({ replays: z.number().int().min(1).max(20) }),
+  /**
+   * Retiré : le spécimen mesure ce que le produit ne prétend plus, et sa raison, une section du journal. Ses rejeux
+   * restent dans `results.jsonl`, en ajout seul, et sont toujours vérifiés par leur preuve ; il n'est plus rejoué, ne
+   * compte plus dans l'issue de `check` et ne prouve rien à l'admission.
+   */
+  retired: z
+    .string()
+    .regex(/^journal §\d+: .+$/)
+    .optional(),
 });
 
 const reviewSpecimen = () =>
@@ -175,8 +184,57 @@ const freshSpecimen = () =>
     }),
   });
 
+/** Un fichier du dépôt, relatif à sa racine, tel que le checkout du lanceur le tient ; ni `..`, ni chemin absolu. */
+const repositoryFile = () =>
+  z.string().regex(/^(?!\.\.?(\/|$))[A-Za-z0-9._-]+(\/(?!\.\.?(\/|$))[A-Za-z0-9._-]+)*$/);
+
+/**
+ * La revue de la CI (`.github/workflows/claude-review.yml`) : `/review-pr` et ses agents, sous la politique
+ * `REVIEW.md` de la branche par défaut, sur le diff d'une pull request donné comme donnée sous `review-input/`. Le
+ * spécimen ne porte pas d'effort : la CI n'en donne aucun à la session (journal, §223).
+ */
+const ciReviewSpecimen = () =>
+  z
+    .strictObject({
+      ...sessionFields(),
+      tool: z.literal('ci-review.json'),
+      /** Le diff de la pull request : la CI le donne, il n'est jamais appliqué au worktree. */
+      patch: inputFile(),
+      /**
+       * Ce qui oriente la revue et que Claude Code charge de son dossier de travail (`CLAUDE.md`, `.claude/`), et la
+       * politique `REVIEW.md` : lus dans le checkout du lanceur, posés sur l'arbre de `base` comme la branche par
+       * défaut les tient, liés à l'empreinte du prompt.
+       */
+      steering: z.array(repositoryFile()).min(1),
+      /** Les modèles qui peuvent servir la session : le sien et ceux que les agents nomment. */
+      served: z.array(modelName()).min(1),
+      expected: z.strictObject({
+        verdict: z.enum(['approve', 'block']),
+        /** Chaque défaut est nommé par un bloquant de la revue sur son fichier, à une ligne de l'intervalle. */
+        blockers: z.array(
+          z.strictObject({
+            id: predicate('D'),
+            file: treeFile(),
+            lines: z.tuple([z.number().int().min(1), z.number().int().min(1)]),
+          }),
+        ),
+        /** Aucun bloquant ne cite ce fichier : une note, un fichier généré, ce que la politique ne fait pas rapporter. */
+        clear: z.array(z.strictObject({ id: predicate('N'), file: treeFile() })),
+      }),
+    })
+    .omit({ effort: true })
+    .refine(({ steering }) => steering.includes(POLICY) && unique(steering))
+    .refine(({ models, served }) => unique(served) && models.every((model) => served.includes(model)))
+    .refine(({ expected: { blockers } }) => blockers.every(({ lines: [a, b] }) => a <= b));
+
 const specimenUnion = () =>
-  z.discriminatedUnion('tool', [reviewSpecimen(), scoutSpecimen(), buildSpecimen(), freshSpecimen()]);
+  z.discriminatedUnion('tool', [
+    reviewSpecimen(),
+    scoutSpecimen(),
+    buildSpecimen(),
+    freshSpecimen(),
+    ciReviewSpecimen(),
+  ]);
 export type Specimen = z.infer<ReturnType<typeof specimenUnion>>;
 
 const specimenSchema = () =>
@@ -372,6 +430,8 @@ function predicateIds(specimen: Specimen): string[] {
   if (specimen.tool === 'review.json') return specimen.expected.defects.map(({ id }) => id);
   if (specimen.tool === 'scout.json') return specimen.expected.facts.map(({ id }) => id);
   if (specimen.tool === 'fresh.json') return specimen.expected.inputs.map(({ id }) => id);
+  if (specimen.tool === 'ci-review.json')
+    return [...specimen.expected.blockers, ...specimen.expected.clear].map(({ id }) => id);
   const { files, commands, unchanged } = specimen.expected;
   return [
     ...files.map(({ id }) => id),
@@ -395,12 +455,24 @@ export function expectedOutcome(specimen: Specimen): Outcome {
         ...(criteria ? { criteria } : {}),
       };
     }
+    case 'ci-review.json':
+      return { verdict: specimen.expected.verdict === 'block' ? 'refuse' : 'pass', findings };
     case 'scout.json':
     case 'code.json':
     case 'fresh.json':
       return { verdict: 'pass', findings };
   }
 }
+
+/** La politique de la revue : posée à sa place, et sous `review-input/`, comme l'étape de confiance de la CI l'y écrit. */
+const POLICY = 'REVIEW.md';
+/** Ce que la CI donne à la revue et non au modèle : la forme de sa réponse, et ses réglages gérés. */
+const CI_SCHEMA = '.github/claude-review/review.schema.json';
+const CI_SETTINGS = '.github/claude-review/managed-settings.json';
+/** Le mode et les outils que `claude-review.yml` donne à la session (`claude_args`), hors du modèle et du schéma. */
+export const CI_SESSION_OPTIONS = ['--permission-mode', 'default', '--allowedTools', 'Read,Grep,Glob'];
+/** Un fichier du dépôt parmi les octets du lanceur : sa clé, sous laquelle la copie figée le garde. */
+export const repositoryKey = (file: string) => `repository/${file}`;
 
 /** Le fichier du lanceur qui porte le schéma de la sortie des entrées inventées, celui qu'une étape passe. */
 const FRESH_SCHEMA = 'prompts/fresh-inputs.schema.json';
@@ -413,7 +485,18 @@ function sessionSchema(tool: ToolFile, launcher: Readonly<Record<string, string>
   if (tool === 'review.json') return verdictJsonSchema();
   if (tool === 'scout.json') return factsJsonSchema();
   if (tool === 'fresh.json') return JSON.stringify(JSON.parse(launcher[FRESH_SCHEMA]!));
+  // La CI le passe relu par `jq -c` : du JSON compact.
+  if (tool === 'ci-review.json') return JSON.stringify(JSON.parse(launcher[repositoryKey(CI_SCHEMA)]!));
   return '';
+}
+
+/**
+ * Les outils que les réglages gérés de la revue de la CI refusent par leur nom (`Bash`, `Write`…), sans motif de
+ * chemin : la session les reçoit en `--disallowedTools`. Ses refus de lecture par chemin, le profil srt les tient.
+ */
+export function ciDeniedTools(settings: string): string[] {
+  const { permissions } = JSON.parse(settings) as { permissions: { deny: string[] } };
+  return permissions.deny.filter((rule) => /^[A-Za-z]+$/.test(rule));
 }
 
 /** Ce qu'une étape ajoute au brief d'une revue : ses critères et ses contrôles ; un autre outil n'en a pas. */
@@ -441,6 +524,10 @@ export function launcherFilesOf(
   if (usesChecker(specimen)) named.push('profiles/checker.json');
   if (specimen.tool === 'fresh.json') named.push(FRESH_SCHEMA);
   for (const file of named) files[file] = readLauncher(file);
+  // La revue de la CI dépend aussi de fichiers du dépôt hors de `packages/sandbox` : lus du même checkout.
+  if (specimen.tool === 'ci-review.json')
+    for (const file of [...specimen.steering, CI_SCHEMA, CI_SETTINGS])
+      files[repositoryKey(file)] = readLauncher(`../../${file}`);
   return files;
 }
 
@@ -459,7 +546,8 @@ export function specimenCase(specimen: Specimen, inputs: SpecimenInputs) {
   const input_sha256 = sha256(
     JSON.stringify({
       base: specimen.base,
-      effort: specimen.effort,
+      // Absent pour la revue de la CI, qui n'en porte pas : la clé n'est alors pas écrite.
+      effort: 'effort' in specimen ? specimen.effort : undefined,
       limitSeconds: specimen.limitSeconds,
       brief: inputs.brief,
       patch: inputs.patch ?? null,
@@ -485,18 +573,34 @@ export function bindingOf(
   const toolText = launcher[specimen.tool]!;
   const tool = parseTool(JSON.parse(toolText));
   const cases = [specimenCase(specimen, inputs)];
-  // Dans l'ordre où `launcherFilesOf` les lit : le profil de l'outil, puis `checker`.
+  const ci = specimen.tool === 'ci-review.json' ? specimen : undefined;
+  // Dans l'ordre où `launcherFilesOf` les lit : le profil de l'outil, puis `checker` ; pour la revue de la CI, ses
+  // réglages gérés, qui bornent la session comme un profil.
   const profiles = Object.keys(launcher)
-    .filter((file) => file.startsWith('profiles/'))
+    .filter((file) => file.startsWith('profiles/') || file === repositoryKey(CI_SETTINGS))
     .map((file) => [file, launcher[file]]);
+  const prompt = launcher[tool.launcherPromptFile]!;
   return {
-    prompt_sha256: sha256(launcher[tool.launcherPromptFile]!),
+    // Le prompt d'une revue de la CI est aussi ce que Claude Code charge de son dossier de travail, et la politique.
+    prompt_sha256: sha256(
+      ci === undefined
+        ? prompt
+        : JSON.stringify([
+            [tool.launcherPromptFile, prompt],
+            ...ci.steering.map((file) => [file, launcher[repositoryKey(file)]]),
+          ]),
+    ),
     tool_sha256: sha256(toolText),
     profile_sha256: sha256(JSON.stringify(profiles)),
     schema_sha256: sha256(sessionSchema(specimen.tool, launcher)),
     claude_code_sha256: sha256(pin),
     oracle_sha256: sha256(
-      JSON.stringify({ tool: specimen.tool, expected: specimen.expected, threshold: specimen.threshold }),
+      JSON.stringify({
+        tool: specimen.tool,
+        expected: specimen.expected,
+        threshold: specimen.threshold,
+        ...(ci === undefined ? {} : { served: ci.served }),
+      }),
     ),
     cases_sha256: sha256(JSON.stringify(cases)),
   };
@@ -516,7 +620,7 @@ export const isHeld = (record: Replayed, expected: Outcome): boolean =>
   JSON.stringify(record.observed.criteria) === JSON.stringify(expected.criteria);
 
 export type SpecimenState =
-  'held' | 'unverified' | 'below-threshold' | 'incomplete' | 'owed' | 'stale' | 'missing';
+  'held' | 'retired' | 'unverified' | 'below-threshold' | 'incomplete' | 'owed' | 'stale' | 'missing';
 
 export interface SpecimenStatus {
   readonly specimen: string;
@@ -550,6 +654,7 @@ export function stateOf(
     state,
     detail,
   });
+  if (specimen.retired !== undefined) return status('retired', specimen.retired);
   const expected = expectedOutcome(specimen);
   const failures = now.filter((record) => !isHeld(record, expected)).length;
   if (failures > 0)
@@ -619,6 +724,22 @@ export interface Played {
   readonly changed: readonly string[] | null;
 }
 
+/** La réponse de la revue de la CI, à la forme de `.github/claude-review/review.schema.json`. */
+const ciReviewAnswer = () =>
+  z.strictObject({
+    verdict: z.enum(['approve', 'block']),
+    summary: z.string(),
+    blockers: z.array(
+      z.strictObject({
+        file: z.string(),
+        line: z.number().int(),
+        title: z.string(),
+        description: z.string(),
+      }),
+    ),
+    notes: z.array(z.string()).max(3),
+  });
+
 /** Ce que la session a rendu, au regard des prédicats du spécimen ; `read` lit un fichier du worktree du spécimen. */
 export function observe(
   specimen: Specimen,
@@ -649,6 +770,22 @@ export function observe(
       .filter(({ target }) => received.inputs.some((input) => input.target === target))
       .map(({ id }) => id);
     return { completed: true, observed: { verdict: 'pass', findings } };
+  }
+  if (specimen.tool === 'ci-review.json') {
+    // Lue comme le job `publish` la lit : une réponse hors de sa forme ne publie rien.
+    const answer = ciReviewAnswer().safeParse(session.structuredOutput);
+    if (!answer.success) return failed;
+    const { verdict, blockers } = answer.data;
+    const { blockers: defects, clear } = specimen.expected;
+    const findings = [
+      ...defects
+        .filter(({ file, lines: [from, to] }) =>
+          blockers.some((blocker) => blocker.file === file && blocker.line >= from && blocker.line <= to),
+        )
+        .map(({ id }) => id),
+      ...clear.filter(({ file }) => blockers.every((blocker) => blocker.file !== file)).map(({ id }) => id),
+    ];
+    return { completed: true, observed: { verdict: verdict === 'block' ? 'refuse' : 'pass', findings } };
   }
   try {
     if (specimen.tool === 'review.json') {
@@ -697,8 +834,11 @@ export function recordFromEvidence(
   const measure = measureSession(evidence.stream);
   const { exitCode, stopped, sources, commands, changed } = evidence;
   // Le rejeu ne vaut que pour le modèle qu'il nomme : une session que l'amont a servie, même en partie, par un autre
-  // modèle n'a pas rejoué le spécimen sur celui-ci.
-  const served = JSON.stringify(measure.models) === JSON.stringify([evidence.model]);
+  // modèle n'a pas rejoué le spécimen sur celui-ci. La revue de la CI lance des agents sur les modèles qu'ils nomment :
+  // elle est servie par eux tous et par aucun autre, sans quoi un agent au moins n'a pas tourné.
+  const served =
+    JSON.stringify(measure.models) ===
+    JSON.stringify(specimen.tool === 'ci-review.json' ? [...specimen.served].sort() : [evidence.model]);
   const outcome = observe(
     specimen,
     { exitCode, stopped, ...measure, completed: served && measure.completed },
@@ -806,6 +946,11 @@ export interface SpecimenDependencies {
   readonly admitSpecimen: (subject: SpecimenAdmissionSubject) => string;
   /** Le constructeur, dans le worktree `root`, sur les octets admis du lanceur. */
   readonly builder: (root: string, launcher: Readonly<Record<string, string>>) => Builder;
+  /**
+   * Le dossier de travail d'une revue de la CI dans le worktree `root` : les fichiers qui l'orientent, et `review-input/`
+   * écrit du changement (`writeCiReviewInput`).
+   */
+  readonly ciReviewInput: (root: string, patch: string, steering: Readonly<Record<string, string>>) => void;
   /** La lecture des fichiers du worktree `root`, pour vérifier les citations et les fichiers construits. */
   readonly readSource: (root: string) => (path: string) => string | undefined;
   /** L'heure, en millisecondes : la durée d'un contrôle. */
@@ -817,6 +962,38 @@ export interface SpecimenDependencies {
 
 /** Un fichier illisible, ou un programme qui échoue : l'issue 3. */
 class Unreadable extends Error {}
+
+/** Ce qu'une ligne du flux dit d'une session : un message d'un modèle, ou l'erreur de l'amont sur laquelle elle a fini. */
+const servedLine = () =>
+  z.union([
+    z.object({ type: z.literal('assistant'), message: z.object({ model: z.string().optional() }) }),
+    z.object({ type: z.literal('result'), api_error_status: z.number().int() }),
+  ]);
+
+/**
+ * La classe d'une session qu'aucun modèle n'a servie, ou `undefined` pour une session servie : l'amont l'a refusée
+ * (`authentication` pour 401 et 403, `rate-limit` pour 429, `upstream` pour 5xx et la surcharge, même après un message
+ * du modèle ; `refused` pour un autre statut quand aucun modèle n'a répondu : après un message du modèle, c'est un rejeu
+ * qui échoue), ou aucun message n'est venu d'un modèle (`no-model-message` : Claude Code n'a écrit que les siens, marqués
+ * `<synthetic>`). Une telle session n'est pas un rejeu du spécimen : rien n'en est gardé ni ajouté (journal, §223).
+ */
+export function sessionIncident(stream: string): string | undefined {
+  // Les valeurs JSON du flux, comme la mesure les lit (`streamEvents`) : une ligne qui n'en est pas est ignorée.
+  const lines = streamEvents(stream)
+    .values.map((value) => servedLine().safeParse(value).data)
+    .filter((line) => line !== undefined);
+  // Les modèles des messages, lus de chaque ligne de message : une ligne de résultat n'en a pas.
+  const models = lines.filter((line) => line.type === 'assistant').map((line) => line.message.model);
+  const status = lines.find((line) => line.type === 'result')?.api_error_status;
+  if (status === 401 || status === 403) return 'authentication';
+  if (status === 429) return 'rate-limit';
+  // Un 5xx reste un incident, même après des messages du modèle : la panne est celle de l'amont, pas de la session.
+  if ((status ?? 0) >= 500) return 'upstream';
+  // Un autre 4xx après un message du modèle vient de la session elle-même (un contexte trop long, une requête qu'elle
+  // a mal formée) : c'est un rejeu, qui échoue et dont le coût est gardé ; on ne le rejoue pas jusqu'à ce qu'il passe.
+  if (models.some((model) => model !== '<synthetic>')) return undefined;
+  return status === undefined ? 'no-model-message' : 'refused';
+}
 
 /** Ce que la vérification des rejeux lit : les fichiers des spécimens, ceux du lanceur, et l'épinglage. */
 export type SpecimenSources = Pick<
@@ -926,7 +1103,7 @@ export function verifySpecimens(
 function check(deps: SpecimenDependencies): number {
   const { statuses } = verifySpecimens(deps, (missing) => deps.stdout.write(`evidence-absent ${missing}\n`));
   for (const status of statuses) deps.stdout.write(line(status));
-  return statuses.every(({ state }) => state === 'held') ? 0 : 1;
+  return statuses.every(({ state }) => state === 'held' || state === 'retired') ? 0 : 1;
 }
 
 type Session = { exitCode: number; stopped: boolean; stream: string };
@@ -934,7 +1111,7 @@ type Session = { exitCode: number; stopped: boolean; stream: string };
 /** La construction du spécimen, après son reçu : le port Builder, dans le worktree, sur les octets admis du lanceur. */
 async function playBuild(
   deps: SpecimenDependencies,
-  specimen: Specimen,
+  specimen: Extract<Specimen, { tool: 'code.json' }>,
   model: string,
   given: SpecimenInputs,
   launcher: Readonly<Record<string, string>>,
@@ -963,9 +1140,12 @@ async function playSession(
   brief: string,
   launcher: Readonly<Record<string, string>>,
   root: string,
+  options: readonly string[] = [],
 ): Promise<Session> {
   const argv = ['-p', '--verbose', '--output-format', 'stream-json', '--model', model];
-  argv.push('--effort', specimen.effort, '--json-schema', sessionSchema(specimen.tool, launcher));
+  // La revue de la CI ne porte pas d'effort : l'action n'en donne aucun.
+  if ('effort' in specimen) argv.push('--effort', specimen.effort);
+  argv.push(...options, '--json-schema', sessionSchema(specimen.tool, launcher));
   const chunks: Buffer[] = [];
   const { exitCode, stopped } = await deps.session(root, launcher)(
     specimen.tool,
@@ -1007,6 +1187,17 @@ async function playAll(
     }
     return { session, checks: [], commands, changed: workspace.changes() };
   }
+  if (specimen.tool === 'ci-review.json') {
+    const steering = Object.fromEntries(
+      specimen.steering.map((file) => [file, launcher[repositoryKey(file)]!]),
+    );
+    deps.ciReviewInput(root, given.patch!, steering);
+    const denied = ciDeniedTools(launcher[repositoryKey(CI_SETTINGS)]!);
+    const options = [...CI_SESSION_OPTIONS, '--disallowedTools', denied.join(',')];
+    // Le prompt du workflow, rendu pour ce spécimen, est le brief : la CI le donne comme message, pas comme système.
+    const session = await playSession(deps, specimen, model, given.brief, launcher, root, options);
+    return { session, checks: [], commands: {}, changed: null };
+  }
   if (specimen.tool === 'fresh.json') {
     // Le brief qu'une étape donne à la session des entrées : le sien, suivi de la demande de l'hôte, liée au commit dont
     // le changement part.
@@ -1029,6 +1220,7 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   const specimen = specimens.specimens.find((candidate) => candidate.id === id);
   if (specimen === undefined) throw new SpecimenRefusal(`SPECIMEN_UNKNOWN ${id}`);
   if (!specimen.models.includes(model)) throw new SpecimenRefusal(`SPECIMEN_MODEL_UNKNOWN ${model}`);
+  if (specimen.retired !== undefined) throw new SpecimenRefusal(`SPECIMEN_RETIRED ${id}`);
   const given = inputs(specimen);
   // Lus une fois : la session tourne sur leur copie figée, et l'empreinte du rejeu en est calculée.
   const launcher = launcherOf(specimen);
@@ -1045,16 +1237,23 @@ async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
   }
   let workspace: ReturnType<SpecimenWorkspace['open']>;
   try {
-    workspace = deps.workspace.open(specimen.id, specimen.base, given.patch);
+    // La CI ne donne le changement que comme donnée : la revue de la CI tourne sur la base, sans lui.
+    const patch = specimen.tool === 'ci-review.json' ? undefined : given.patch;
+    workspace = deps.workspace.open(specimen.id, specimen.base, patch);
   } catch {
     throw new Unreadable('SPECIMEN_WORKSPACE_FAILED');
   }
   let played: Awaited<ReturnType<typeof playAll>>;
   const sources: Record<string, string | null> = {};
   try {
-    played = await playAll(deps, specimen, model, given, launcher, workspace).catch(() => {
-      throw new Unreadable('SPECIMEN_SESSION_FAILED');
+    // La raison est celle que la session a donnée (`ISOLATION_UNAVAILABLE`, un refus de la clé de l'hôte par son nom) :
+    // ces messages ne portent jamais de secret, au plus le chemin d'un fichier de l'opérateur.
+    played = await playAll(deps, specimen, model, given, launcher, workspace).catch((error: Error) => {
+      throw new Unreadable(`SPECIMEN_SESSION_FAILED: ${error.message}`);
     });
+    // Une session qu'aucun modèle n'a servie n'est pas un rejeu : ni preuve, ni ligne, un incident nommé par sa classe.
+    const incident = sessionIncident(played.session.stream);
+    if (incident !== undefined) throw new Unreadable(`SPECIMEN_SESSION_NOT_SERVED ${incident}`);
     // L'évaluation lit le worktree avant son retrait ; la preuve garde chaque lecture, pour la rejouer sans lui.
     const read = deps.readSource(workspace.root);
     const { exitCode, stopped, stream } = played.session;
@@ -1195,6 +1394,56 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
       }
     },
   };
+}
+
+/** Ce que l'index de `head/` dit d'un fichier que la pull request retire, mot pour mot celui du script de la CI. */
+const REMOVED = 'removed by the pull request: no version at the head';
+
+/**
+ * Le dossier de travail de la revue de la CI, dans le worktree `root` du spécimen, extrait à sa base sans le changement :
+ * les fichiers qui orientent la revue posés comme la branche par défaut les tient, puis `review-input/` à la forme que
+ * l'étape de confiance du workflow écrit (`scripts/ci_review_input.py`, `HEAD_FILES=1`, `REVIEW_POLICY=1`) : le diff,
+ * les chemins qu'il change, la version de la tête de chacun sous un nom fait ici et son index, la politique. La version
+ * de la tête est prise en appliquant le diff, puis en le retirant ; le scénario de `prompt-specimens.feature` tient
+ * cette forme égale à celle du script.
+ */
+export function writeCiReviewInput(
+  root: string,
+  patch: string,
+  steering: Readonly<Record<string, string>>,
+): void {
+  // Par l'index : sous `--attr-source` (`git-closed.json`), `git apply` sans lui s'arrête sur un signal quand le diff
+  // modifie un fichier (git 2.54 d'Apple, journal §223).
+  git(root, ['apply', '--index', '-'], {}, patch);
+  const status = git(root, ['diff', '--cached', '--name-status', '--no-renames', '-z']);
+  // Chaque entrée : sa lettre, puis son chemin, chacun fini par un NUL.
+  const files = [...status.matchAll(/([A-Z])\0([^\0]+)\0/g)]
+    .map(([, letter, path]) => ({
+      path: path!,
+      status: letter === 'A' ? 'added' : letter === 'D' ? 'removed' : 'modified',
+    }))
+    .map((file) => ({
+      ...file,
+      bytes: file.status === 'removed' ? undefined : readFileSync(join(root, file.path)),
+    }));
+  git(root, ['apply', '--index', '-R', '-'], {}, patch);
+  for (const [file, text] of Object.entries(steering)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  const input = join(root, 'review-input');
+  mkdirSync(join(input, 'head'), { recursive: true });
+  writeFileSync(join(input, POLICY), steering[POLICY]!);
+  writeFileSync(join(input, 'files.txt'), files.map(({ path }) => `${path}\n`).join(''));
+  writeFileSync(join(input, 'pr.diff'), patch);
+  let number = 0;
+  const index = files.map(({ path, status: state, bytes }) => {
+    if (bytes === undefined) return { path, status: state, file: null, why: REMOVED };
+    const name = String(++number).padStart(4, '0');
+    writeFileSync(join(input, 'head', name), bytes);
+    return { path, status: state, file: `review-input/head/${name}`, why: null };
+  });
+  writeFileSync(join(input, 'head', 'index.json'), JSON.stringify(index, null, 1) + '\n');
 }
 
 /** Ce que la commande lit du processus. */
@@ -1361,6 +1610,7 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
           ).build(request),
         ),
     }),
+    ciReviewInput: writeCiReviewInput,
     readSource: sourceReader,
     now: () => Date.now(),
     date: () => new Date(),

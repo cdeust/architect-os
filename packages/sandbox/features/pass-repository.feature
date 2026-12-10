@@ -41,6 +41,45 @@ Feature: the repository of a pass, one contract for its two adapters
       | in memory |
       | git       |
 
+  Scenario Outline: the blobs a tree brings are each path it adds or changes, with its size in bytes and its bytes, never a removed path (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "a.txt" of the pass repository holds "changed\n"
+    And the file "b.txt" of the pass repository is removed
+    And the file "c/d.txt" of the pass repository holds "né\n"
+    And the file "a0.txt" of the pass repository holds ""
+    When I take the snapshot of the pass repository
+    Then the blobs the snapshot brings to the first commit are, in the order of their paths:
+      | path    | bytes | text      |
+      | a.txt   | 8     | changed\n |
+      | a0.txt  | 0     |           |
+      | c/d.txt | 4     | né\n      |
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: an unchanged tree brings no blob to its commit (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    When I take the snapshot of the pass repository
+    Then the blobs the snapshot brings to the first commit are none
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: a tree that only removes a path brings no blob to its commit (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "b.txt" of the pass repository is removed
+    When I take the snapshot of the pass repository
+    Then the blobs the snapshot brings to the first commit are none
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
   Scenario Outline: a file removed and written back with its bytes gives the tree of the commit again (<adapter>)
     Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
     And the file "a.txt" of the pass repository is removed

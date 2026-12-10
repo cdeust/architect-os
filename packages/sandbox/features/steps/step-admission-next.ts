@@ -37,6 +37,7 @@ import { launcherFiles, runStep, stepDependencies, type StepDependencies } from 
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof } from './specimen-fixture.js';
+import { fixtureGit } from './pass-repository.js';
 import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
 
@@ -246,6 +247,14 @@ function admitFirstPass(
   step: Record<string, unknown>,
 ): FirstPass {
   const { worktree } = repoOf(world);
+  // The destination the target names, as a clone holds it: the Step reads the review policy of the repository in that
+  // commit (src/git-destination-tree.ts), and refuses a repository that does not hold the reference.
+  fixtureGit(
+    worktree,
+    'update-ref',
+    'refs/remotes/origin/main',
+    fixtureGit(worktree, 'rev-parse', 'HEAD').trim(),
+  );
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
 

@@ -4,7 +4,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
   target, is another file (tools/deliver/deliver.json, tools/deliver/features/config.feature). The description of this
   repository is tools/deliver/targets/architect-os.json (tools/deliver/features/target.feature loads it).
 
-  Each requirement of a delivery is written: the checks of the Step, the gate, the continuous integration. One the
+  Each requirement of a delivery is written: the checks of the Step, the gate, the continuous integration, the skills. One the
   description does not make is "none", never a key left out. A gate command is a program the delivery runs on the host,
   outside any sandbox, in a tree a session wrote: only a description the commit of the launcher records may declare
   one. The schema has two readings, each its own entry point: the one of the launcher, which the reader of the
@@ -188,6 +188,11 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.ci.polls        | 1                                                      |
         | requires.ci.polls        | 600                                                    |
         | requires.ci.workflow       | "Gate CI (linux)"                                      |
+        | skills         | "none"                                                 |
+        | skills         | ["a"]                                                  |
+        | skills         | ["secure-api","9-lives"]                               |
+        | skills         | ["a","b","c","d","e","f","g","h"]                      |
+        | skills         | ["a234567890123456789012345678901234567890123456789012345678901234"] |
 
     Scenario Outline: a label of 64 characters
       Given a delivery target of the base form
@@ -198,6 +203,21 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       Examples:
         | field    |
         | requires.ci.workflow |
+
+    Scenario Outline: a copy that leaves out the skills reads as one that writes "none", <parsed>
+      The skills are the one key a description may leave out (docs/design/journal/222.md): a description written
+      before them, and the receipt bound to its bytes, stay valid. A declaration of skills is always written.
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "skills" is removed
+      When the delivery target is <parsed>
+      Then the parsed delivery target is the one of the same copy whose skills are written '"none"'
+
+      Examples:
+        | parsed                                   |
+        | parsed                                   |
+        | parsed as a description read on the host |
 
   Rule: a broken copy is refused, and the reason names the field
 
@@ -326,6 +346,25 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | appendOnly     | ["packages/sandbox/specimens/evidence/"] | $.appendOnly.0 a path of a file or of a directory does not end with / |
         | appendOnly     | [""]                           | $.appendOnly.0                                     |
         | appendOnly     | "docs/design/journal.md"       | $.appendOnly                                       |
+        | skills         | []                             | $.skills                                           |
+        | skills         | ["a","b","c","d","e","f","g","h","i"] | $.skills                                    |
+        | skills         | ["a","a"]                      | $.skills the skills are all different              |
+        | skills         | [""]                           | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["-a"]                         | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["Secure"]                     | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["../x"]                       | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["a/b"]                        | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["a.md"]                       | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | [":(glob)*"]                   | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["a*"]                         | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["a b"]                        | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["a\\\\b"]                   | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["a\\n"]                      | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | ["a2345678901234567890123456789012345678901234567890123456789012345"] | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
+        | skills         | "secure-api"                   | $.skills a requirement is                          |
+        | skills         | "None"                         | $.skills a requirement is                          |
+        | skills         | null                           | $.skills a requirement is                          |
+        | skills         | [1]                            | $.skills.0                                         |
         | requires.gate.command    | []                             | $.requires.gate.command                                      |
         | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"] | $.requires.gate.command        |
         | requires.gate.command    | [""]                           | $.requires.gate.command.0                                    |

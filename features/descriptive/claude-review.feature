@@ -4,7 +4,9 @@ Feature: The Claude review
   stricter rules (docs/infrastructure.md, "The Claude review"): managed settings that deny the shell, the web, writes,
   reads of .git and outside the checkout, installed by a trusted step from the commit of the run; a diff and the
   files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job
-  without a model checks, guards and posts; one pin of the action for the three workflows that use it. Each guard has
+  without a model checks, guards and posts; one session that applies the passes of the policy itself and reads the
+  whole diff before it answers, never the review agents of /review-pr (journal §223); one pin of the action for the
+  three workflows that use it. Each guard has
   a broken copy refused.
 
   Scenario: the review job holds the guards of the Claude review
@@ -64,6 +66,14 @@ Feature: The Claude review
       | whose model job runs whatever the budget says               |
       | whose budget tells which commit an earlier review read      |
       | that gives the writer of the diff the commit of an earlier review |
+      | that does not ask the writer of the input for the policy    |
+      | that tells the reviewer to read the policy in its working directory |
+      | that tells the reviewer to read the policy among the files of the head |
+      | that does not give the reviewer the policy                  |
+      | that asks for the review agents again                       |
+      | that runs /review-pr                                        |
+      | that hands the passes to a Task                             |
+      | that lets the reviewer answer before reading the whole diff |
       | that tells a later review to read only the change since the earlier one |
       | that names to a later review a diff since the earlier one   |
       | that names to the reviewer the commit of an earlier review  |
@@ -238,6 +248,11 @@ Feature: The Claude review
       | claude-review.yml          | with the action in a second job that proves nothing                                                    |
       | claude-security-review.yml | with the base action in a second job                                                                   |
       | claude.yml                 | that calls a workflow of another repository                                                            |
+      | gate.yml                   | that calls a workflow of another repository                                                            |
+      | gate-push.yml              | that calls a workflow of another repository                                                            |
+      | claude.yml                 | that calls the jobs of the gate as the default branch holds them                                       |
+      | gate-run.yml               | that calls the jobs of the gate as the default branch holds them                                       |
+      | watch.yml                  | that calls the jobs of the gate as the default branch holds them                                       |
       | claude-review.yml          | with a local action before its first step                                                              |
       | claude.yml                 | on a floating runner label                                                                             |
       | claude-review.yml          | on a floating runner label                                                                             |
@@ -272,10 +287,14 @@ Feature: The Claude review
 
     Examples:
       | file                       | changes | prompts |
-      | claude.yml                 | 121     | 0       |
+      | claude.yml                 | 145     | 0       |
       | claude-review.yml          | 151     | 2       |
       | claude-security-review.yml | 161     | 2       |
 
-  Scenario: the job of the @claude bot reads with its own token
-    Its token is in the environment of Claude Code; the bot writes with the token of the Claude app.
-    Then the job of the @claude bot reads with its own token and writes with the token of the Claude app
+  Scenario: the job of the @claude bot writes with its own token, and its identity token is for the model alone
+    The action is given the token of the job, so it asks for no token of the Claude app (journal §211): the scopes
+    of the job are the three the action names for that token, and the bot commits through the API, without a shell.
+    Only the owner starts it: the condition of the job is held to the letter.
+    Then the job of the @claude bot holds the three scopes it writes with, reads the runs and asks for an identity token
+    And the job of the @claude bot runs for a comment or an issue of the owner alone
+    And the managed settings of the @claude bot deny the shell and the web and block writes outside the checkout

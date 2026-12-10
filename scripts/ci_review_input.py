@@ -9,6 +9,7 @@ writes under `review-input/` (docs/design/journal/201.md).
   pr.diff      the diff of the pull request as GitHub presents it (CLAUDE.md, Conventions), bounded
   files.txt    the paths it changes, one per line
   head/        with HEAD_FILES=1: the pull request's version of each file it adds or changes
+  REVIEW.md    with REVIEW_POLICY=1: the review policy, as the checkout this script runs from holds it
 
 It also says, to the job, whether that input is the whole pull request: `complete` and `cut` in $GITHUB_OUTPUT. The
 rule is closed and asks nothing of the model. The input is complete when the diff was not cut, the list of the files
@@ -29,6 +30,16 @@ A file of the head is never written under its own name. Claude Code loads some f
 open. So the names are made here, `head/0001`, `head/0002`, …, and `head/index.json` says which path each holds:
 no name a pull request chooses reaches the disk.
 
+The review policy is the one file here that is not of the pull request, and the one the reviewer follows. The action
+restores CLAUDE.md and the .claude directory from the base of a pull request, not REVIEW.md
+(src/github/operations/restore-config.ts at the pinned commit): a reviewer that read REVIEW.md in a tree of the head
+would be held to the bar its author wrote. So the policy is copied from the working directory of this step, which is
+the checkout of the default branch's commit of the run, the commit this script, the managed settings and CLAUDE.md
+come from; it is never asked of the API, where a pull request chooses its head and its base branch. A policy that is
+absent, a link, not a regular file, above its bound or not UTF-8 fails this step: no review runs without its bar, and
+the copy of the head is never a fallback. The pull request's own REVIEW.md, when it changes one, is a file of head/
+like any other (docs/design/journal/210.md).
+
 The head is the commit GitHub gave in the event (HEAD_SHA). It is read again after the diff is written: a pull
 request whose head moved meanwhile fails this step, and its new head has its own run.
 
@@ -44,6 +55,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from collections.abc import Callable
@@ -65,6 +77,9 @@ PER_PAGE = 100
 # source: "Responses include a maximum of 3000 files", read 9 December 2026
 # (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files): a list that long may not be the whole one.
 MAX_LISTED_FILES = 3000
+# source: operational bound, 64 KiB: the policy of this repository is two kilobytes, and the reviewer reads it whole.
+MAX_POLICY_BYTES = 64 * 1024
+POLICY = "REVIEW.md"
 REMOVED = "removed by the pull request: no version at the head"
 # source: operational bound on one `gh api` call, far above its usual second.
 GH_TIMEOUT_SECONDS = 120
@@ -135,6 +150,31 @@ def write_head(gh: Gh, repo: str, head: str, files: list[dict], out: Path) -> li
     return index
 
 
+def write_policy(checkout: Path, out: Path) -> None:
+    """Copies the review policy of the checkout this step runs in, the default branch's; fails without a whole one."""
+    refused = SystemExit(f"{POLICY} of the default branch is not a regular UTF-8 file below {MAX_POLICY_BYTES} bytes")
+    try:
+        # O_NOFOLLOW: a link at this name is refused, not followed out of the checkout.
+        descriptor = os.open(checkout / POLICY, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise refused from None
+    try:
+        # Asked of the open descriptor, before any read: a directory, a pipe or a device is no policy.
+        regular = stat.S_ISREG(os.fstat(descriptor).st_mode)
+        content = os.read(descriptor, MAX_POLICY_BYTES + 1) if regular else b""
+    finally:
+        os.close(descriptor)
+    if not regular:
+        raise refused
+    if len(content) > MAX_POLICY_BYTES:
+        raise refused
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError:
+        raise refused from None
+    (out / POLICY).write_bytes(content)
+
+
 def write_input(gh: Gh, env, out: Path) -> list[str]:
     """Writes the input; returns what was cut of the pull request, in fixed words and numbers, nothing when whole."""
     repo = env["GH_REPO"]
@@ -144,6 +184,9 @@ def write_input(gh: Gh, env, out: Path) -> list[str]:
     pr = int(env["PR"])
     cuts = []
     out.mkdir()
+    # Before anything of the pull request is asked for: the policy depends on nothing a pull request writes.
+    if env.get("REVIEW_POLICY") == "1":
+        write_policy(Path.cwd(), out)
     if head_of(gh, repo, pr) != head:
         raise SystemExit("the head of the pull request is no longer the commit this review was asked for")
     files = changed_files(gh, repo, pr)

@@ -32,7 +32,21 @@ export interface IndexSource {
   url: string;
   pages: string;
 }
-export type Source = PinSource | ChangelogSource | PageSource | IndexSource;
+/**
+ * A page that publishes documents and whose own text is never the same twice (a nonce in each answer), so that its hash
+ * says nothing: what is compared is the addresses of the documents it links to. A document is named by the hash of its
+ * bytes, so a new edition has a new address and the old one keeps its bytes.
+ */
+export interface PublicationSource {
+  id: string;
+  kind: 'publication';
+  url: string;
+  /** The committed list of the addresses of the documents the page links to; absent when it was never read. */
+  documents: string;
+  mechanisms: string[];
+  relies: string;
+}
+export type Source = PinSource | ChangelogSource | PageSource | IndexSource | PublicationSource;
 export interface Register {
   sources: Source[];
 }

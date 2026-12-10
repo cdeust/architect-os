@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import os, { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit } from '../../tools/plan/src/main.js';
@@ -48,6 +48,7 @@ import {
   evidenceFor,
   heldSpecimens,
   provenProof,
+  repositoryFilesOfSpecimens,
   writeHeldSpecimens,
 } from '../../packages/sandbox/features/steps/specimen-fixture.js';
 import { repoOf } from '../../packages/sandbox/features/steps/runner.js';
@@ -109,6 +110,11 @@ function launcherCheckout(world: ArchitectWorld, specimens: (sandbox: string, mo
   for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx'])
     cpSync(join(SANDBOX, folder), join(sandbox, folder), { recursive: true });
   copyFileSync(join(CHECKOUT, 'package-lock.json'), join(checkout, 'package-lock.json'));
+  // The files of the repository the specimens bind, which a launcher checkout holds (journal §223).
+  for (const path of repositoryFilesOfSpecimens()) {
+    mkdirSync(dirname(join(checkout, path)), { recursive: true });
+    copyFileSync(join(CHECKOUT, path), join(checkout, path));
+  }
   const folder = world.state['planFolder'] as string;
   const model = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8'))).build.model;
   specimens(sandbox, model);

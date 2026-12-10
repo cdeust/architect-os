@@ -78,10 +78,10 @@ legend = 17
 </g>
 <!-- row 1 -->
 <!-- step gate -->
-<g id="step-gate" role="group" aria-label="2. The gate runs as the merge commit has it, in gate-run.yml: shards, plan, lanes, gate-linux, gate-macos, a receipt.">
+<g id="step-gate" role="group" aria-label="2. The entry and the scripts of the gate are the merge commit&apos;s; its jobs are gate-run.yml as main holds it, and sign a receipt.">
 <text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
-<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The gate runs as the merge commit has it, in gate-run.yml: shards,</text>
-<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">plan, lanes, gate-linux, gate-macos, a receipt.</text>
+<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The entry and the scripts of the gate are the merge commit&apos;s; its jobs</text>
+<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">are gate-run.yml as main holds it, and sign a receipt.</text>
 <desc>.github/workflows/gate.yml .github/workflows/gate-run.yml</desc>
 <text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">gate.yml · gate-run.yml</text>
 <rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
@@ -109,11 +109,12 @@ legend = 17
 </g>
 <!-- row 4 -->
 <!-- step review-bar -->
-<g id="step-review-bar" role="group" aria-label="5. No REVIEW.md read at the base holds the bar of the review yet.">
+<g id="step-review-bar" role="group" aria-label="5. Its bar is the REVIEW.md of main, copied to review-input/ by the trusted step; the one of the head is a file under review.">
 <text x="24" y="548" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">5</text>
-<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">No REVIEW.md read at the base holds the bar of the review yet.</text>
-<desc>.github/claude-review</desc>
-<text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">claude-review</text>
+<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">Its bar is the REVIEW.md of main, copied to review-input/ by the</text>
+<text x="64" y="568" data-type-role="brick-text" font-size="17" fill="#1f2328">trusted step; the one of the head is a file under review.</text>
+<desc>REVIEW.md scripts/ci_review_input.py</desc>
+<text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">REVIEW.md · ci_review_input.py</text>
 <rect x="1012" y="546" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
 <!-- row 5 -->
@@ -207,10 +208,10 @@ legend = 17
 </g>
 <!-- marks 4 0 -->
 <!-- marker review-bar review-md -->
-<g id="marker-review-bar-review-md" role="group" aria-label="REVIEW.md, read at the base · gap C-9" data-status="gap">
-<title>REVIEW.md, read at the base · gap C-9</title>
-<rect x="596" y="530" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="549" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-9</text>
+<g id="marker-review-bar-review-md" role="group" aria-label="REVIEW.md, read at the destination · ready" data-status="ready">
+<title>REVIEW.md, read at the destination · ready</title>
+<rect x="596" y="530" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="549" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 4 1 -->
 <!-- marks 5 0 -->
