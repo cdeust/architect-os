@@ -1,0 +1,49 @@
+{
+  "title": "The practices of the playbook, and what architect-os builds of each",
+  "subtitle": "The dependency graph of the playbook's practices (its figure 3, p. 9), each block coloured by the bricks of ours that cite it; an n/a brick is left out of the ready count",
+  "desc": "Each practice of Anthropic's AI-native SDLC playbook is one block, at the depth its required predecessors give it, entry points at the left; an arrow goes from a practice to the one it comes before, solid when the playbook requires it, dashed when it only helps. Each block says how many of the bricks that cite the practice are ready and names the gap of each brick that is one: covered when no brick is a gap, partial when one is, not applicable when every brick is n/a. Every word of coverage is computed from the brick files.",
+  "figure": { "number": 3, "title": "The play dependency graph", "page": "p. 9" },
+  "outside": "In the playbook, drawn in no dependency graph",
+  "beyond": "bricks cite no practice of the playbook: they are beyond it, and the catalogue, architecture.svg, draws them",
+  "practices": [
+    { "id": "capture-intent", "name": "Capture intent", "pages": "p. 11-13", "entry": true, "row": 0 },
+    { "id": "claude-md", "name": "CLAUDE.md", "pages": "p. 23-24", "entry": true, "row": 1 },
+    { "id": "plan-mode", "name": "Plan mode", "pages": "p. 19-20", "entry": true, "row": 2 },
+    { "id": "feedback-loop", "name": "Feedback loop", "pages": "p. 31-33", "entry": true, "row": 3 },
+    { "id": "hooks", "name": "Hooks", "pages": "p. 40-43", "entry": true, "row": 5 },
+    { "id": "skills", "name": "Skills", "pages": "p. 25-26", "entry": false, "row": 1 },
+    { "id": "subagents", "name": "Subagents", "pages": "p. 27-29", "entry": false, "row": 2 },
+    { "id": "evals", "name": "Evals", "pages": "p. 34-35", "entry": false, "row": 3 },
+    { "id": "pr-review", "name": "PR review", "pages": "p. 37-39", "entry": false, "row": 4 },
+    {
+      "id": "requirements-design",
+      "name": "Requirements & design",
+      "pages": "p. 15-17",
+      "entry": false,
+      "row": 1
+    },
+    { "id": "ci-cd", "name": "CI/CD", "pages": "p. 44-46", "entry": false, "row": 4 },
+    { "id": "closing-the-loop", "name": "Closing the loop", "pages": "p. 48-50", "entry": false, "row": 3 },
+    { "id": "auto-mode", "name": "Auto mode", "pages": "p. 21", "entry": false },
+    { "id": "claude-on-call", "name": "Claude on call", "pages": "p. 51-52", "entry": false }
+  ],
+  "edges": [
+    { "from": "capture-intent", "to": "requirements-design", "kind": "requires" },
+    { "from": "capture-intent", "to": "closing-the-loop", "kind": "requires" },
+    { "from": "skills", "to": "requirements-design", "kind": "requires" },
+    { "from": "claude-md", "to": "skills", "kind": "requires" },
+    { "from": "claude-md", "to": "subagents", "kind": "requires" },
+    { "from": "claude-md", "to": "evals", "kind": "requires" },
+    { "from": "claude-md", "to": "pr-review", "kind": "requires" },
+    { "from": "feedback-loop", "to": "evals", "kind": "requires" },
+    { "from": "pr-review", "to": "ci-cd", "kind": "requires" },
+    { "from": "pr-review", "to": "closing-the-loop", "kind": "requires" },
+    { "from": "hooks", "to": "ci-cd", "kind": "requires" },
+    { "from": "hooks", "to": "closing-the-loop", "kind": "requires" },
+    { "from": "ci-cd", "to": "closing-the-loop", "kind": "requires" },
+    { "from": "skills", "to": "pr-review", "kind": "helps" },
+    { "from": "feedback-loop", "to": "subagents", "kind": "helps" },
+    { "from": "requirements-design", "to": "plan-mode", "kind": "helps" },
+    { "from": "claude-md", "to": "plan-mode", "kind": "helps" }
+  ]
+}

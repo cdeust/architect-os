@@ -87,6 +87,12 @@ Four questions, each answered step by step from the code it names. Every view is
 
 ![E4: a refused pass committed by the host, a read-only reflection, the errors base the host alone writes, the next brief and its receipt, and the stop after two relaunches.](docs/diagrams/explain/refused-pass.svg)
 
+### Which of the playbook's practices does architect-os cover, and where are its gaps?
+
+The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. No coverage is written by hand; each block is computed from the brick files that cite the practice.
+
+![The practices of Anthropic's AI-native SDLC playbook as its figure 3 links them, entry points at the left: each block covered when none of its bricks is a gap, partial with the gap ids when one is, or not applicable, with how many of its bricks are ready; Auto mode and Claude on call, which no dependency graph draws, in a band of their own.](docs/diagrams/playbook.svg)
+
 ## Full architecture
 
 Every brick of architect-os is in [the catalogue](docs/diagrams/architecture.svg): one card per station of the loop, then what every station runs inside, the MCP platform, and where architect-os holds more than the playbook. Each brick says what is on `main` (`ready`, with its scenarios), decided (`next`), lacking (`gap`, with the correction that closes it) or not applicable, and the practice of the playbook it realises. The catalogue is generated from one file per brick, so a pull request changes its own brick and never another's.
