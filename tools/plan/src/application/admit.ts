@@ -2,15 +2,10 @@
 // approbation, et les deux revues indépendantes d'un Plan revu. Le reste (dossier, arbre, lanceur, spécimens) est
 // vérifié par l'émetteur de `@architect-os/sandbox`.
 import type { PlanApprovalReceipt, PlanForm } from '@architect-os/contracts';
-import { missingPlanSection, verifiedPlanApproval, type PlanRefusal } from './summary.js';
+import { missingPlanSection, planApprovalOf, renderPlanSummary } from './summary.js';
 import type { preparePlan } from './prepare.js';
 
 type Draft = ReturnType<typeof preparePlan>;
-
-const ADMIT_REFUSAL: Record<PlanRefusal, string> = {
-  not_approved: 'ADMIT_NOT_APPROVED',
-  document_changed: 'ADMIT_PLAN_DOCUMENT_CHANGED',
-};
 
 /** Le Plan approuvé, dans la forme que l'émetteur atteste. */
 export interface AdmissionPlan {
@@ -30,31 +25,21 @@ export interface AdmissionPlan {
 type Review = NonNullable<Draft['independent_reviews']>['define'];
 
 /**
- * Le Plan que la décision approuve, s'il a été revu par deux acteurs indépendants ; lève `ADMIT_REVIEWED_PLAN_REQUIRED`
+ * Le Plan que l'émetteur attestera, s'il a été revu par deux acteurs indépendants ; lève `ADMIT_REVIEWED_PLAN_REQUIRED`
  * pour une proposition sans revue, `ADMIT_PLAN_SECTION_REQUIRED` pour un Plan auquel manque une partie que la forme du
- * Plan exige (journal, §191), `ADMIT_PLAN_DOCUMENT_CHANGED` pour une décision du même manifeste dont le document
- * approuvé n'est plus celui que la forme du Plan rend aujourd'hui (journal, §191), `ADMIT_NOT_APPROVED` pour une
- * décision illisible, autre ou malformée.
+ * Plan exige (journal, §191). Son approbation est celle que l'opérateur doit avoir tapée sur le Markdown rendu de
+ * nouveau des mêmes sources dans la forme du Plan du lanceur (`planApprovalOf`), calculée ici et jamais lue :
+ * l'émetteur seul lit l'autorité, une fois, sous le plancher qui connaît le worktree que l'acte juge, et refuse une
+ * approbation absente (`ADMIT_NOT_APPROVED`) ou qui n'est pas celle-ci, octet pour octet, un document rendu autrement
+ * compris (`ADMIT_APPROVAL_MISMATCH`) (journal, §172, décision 12).
  */
-export function approvedReviewedPlan(
-  draft: Draft,
-  readDecision: () => string,
-  form: PlanForm,
-): AdmissionPlan {
+export function approvedReviewedPlan(draft: Draft, form: PlanForm): AdmissionPlan {
   const { manifest, independent_reviews: reviews } = draft;
   if (!reviews) throw new Error('ADMIT_REVIEWED_PLAN_REQUIRED');
   if (missingPlanSection(draft, form) !== undefined) throw new Error('ADMIT_PLAN_SECTION_REQUIRED');
   // `preparePlan` sets the reviews and this digest from the same reviewed receipt: one is never without the other.
   const reviewed = manifest.source_sha256.reviewed_plan as string;
-  let verdict: ReturnType<typeof verifiedPlanApproval> | undefined;
-  try {
-    verdict = verifiedPlanApproval(draft, JSON.parse(readDecision()), form);
-  } catch {
-    // Absente, pas du JSON, ou pas une décision d'approbation.
-  }
-  if (!verdict) throw new Error('ADMIT_NOT_APPROVED');
-  if ('refused' in verdict) throw new Error(ADMIT_REFUSAL[verdict.refused]);
-  const approval = verdict.approved;
+  const approval: PlanApprovalReceipt = planApprovalOf(draft, renderPlanSummary(draft, form));
   const define = manifest.source_sha256.define;
   return {
     manifest: {

@@ -1,10 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  planApprovalReceiptSchema,
-  type PlanApprovalReceipt,
-  type PlanForm,
-  type PlanSectionKey,
-} from '@architect-os/contracts';
+import type { PlanApprovalDecision, PlanForm, PlanSectionKey } from '@architect-os/contracts';
 import type { preparePlan } from './prepare.js';
 
 type PreparedPlan = ReturnType<typeof preparePlan>;
@@ -152,32 +147,27 @@ export function renderPlanSummary(prepared: PreparedPlan, form: PlanForm): strin
   );
 }
 
-export function recordPlanApproval(prepared: PreparedPlan, displayed: string) {
+/** The decision the operator typed on the displayed Plan, as the issuer records it in the host authority (§172). */
+export function planApprovalOf(prepared: PreparedPlan, displayed: string): PlanApprovalDecision {
   return {
     version: 2,
     decision: 'approve',
     approval_sha256: prepared.approval_sha256,
     document_sha256: sha256(displayed),
-  } as const;
+  };
 }
 
-/** Why a decision is refused; each caller names each reason by its own code. */
-export type PlanRefusal = 'not_approved' | 'document_changed';
-
 /**
- * The decision, when it approves this execution manifest and, for a version 2 decision, the document rendered now.
- * `document_changed`: the manifest is the one approved, the document is not. The sources of the Plan are bound by the
- * manifest, so what moved is the rendering: the Plan form of the launcher (a part renamed or moved in `tools/plan/plan-form.json`), the renderer of the launcher, or an edited decision. The operator approves the
- * document shown again (journal, §191). Throws when `raw` is no decision.
+ * The decision read from the authority, if it approves the Markdown rendered again from the same sources in the Plan
+ * form of the launcher (journal, §191). The reader of the authority found it under the manifest digest of this Plan and
+ * refused a content that names another, or any version other than 2 (`readPlanApproval` of the issuer, journal §172):
+ * the document digest is what remains to check. A Plan form that renames or moves a part changes that document, so a
+ * decision taken under the former form no longer approves it.
  */
 export function verifiedPlanApproval(
   prepared: PreparedPlan,
-  raw: unknown,
+  decision: PlanApprovalDecision,
   form: PlanForm,
-): { readonly approved: PlanApprovalReceipt } | { readonly refused: PlanRefusal } {
-  const decision = planApprovalReceiptSchema().parse(raw);
-  if (decision.approval_sha256 !== prepared.approval_sha256) return { refused: 'not_approved' };
-  if (decision.version === 2 && decision.document_sha256 !== sha256(renderPlanSummary(prepared, form)))
-    return { refused: 'document_changed' };
-  return { approved: decision };
+): PlanApprovalDecision | undefined {
+  return decision.document_sha256 === sha256(renderPlanSummary(prepared, form)) ? decision : undefined;
 }

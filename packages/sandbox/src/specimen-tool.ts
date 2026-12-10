@@ -40,6 +40,7 @@ import type { CheckReport } from './step-checks.js';
 import {
   freezeStepLauncher,
   readStepAdmission,
+  stepAdmissionAuthority,
   requireSpecimenAdmission,
   type SpecimenAdmissionSubject,
 } from './step-admission.js';
@@ -1622,7 +1623,15 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
         sandboxCheck(new SrtSandboxRunner(srtOptions(proc, {}, dir)), cwd)(command, limitSeconds),
       ),
     admitSpecimen: (subject) =>
-      requireSpecimenAdmission(readStepAdmission(proc.env.ARCHITECT_OS_SPECIMEN_EVIDENCE, checkout), subject),
+      requireSpecimenAdmission(
+        readStepAdmission(
+          proc.env.ARCHITECT_OS_SPECIMEN_EVIDENCE,
+          checkout,
+          stepAdmissionAuthority(),
+          checkout,
+        ),
+        subject,
+      ),
     builder: (cwd, launcher) => ({
       build: (request) =>
         onFrozen(launcher, cwd, (dir) =>
