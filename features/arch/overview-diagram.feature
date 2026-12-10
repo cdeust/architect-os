@@ -45,9 +45,9 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
     Scenario: a gap turned ready draws a ready chip at its slot, and the gap id goes
       Given the files of the views of the architecture, as committed
-      When the brick "intent-forms" is marked ready in the copy
-      Then the overview the copy gives draws the chip of "intent-forms" saying "ready" in the look of "ready"
-      And the overview the copy gives draws the chip of "intent-forms" at 166, 432
+      When the brick "intent-committed" is marked ready in the copy
+      Then the overview the copy gives draws the chip of "intent-committed" saying "ready" in the look of "ready"
+      And the overview the copy gives draws the chip of "intent-committed" at 38, 460
 
     Scenario: a ready brick turned into a gap draws its id in the look of a gap
       Given the files of the views of the architecture, as committed
@@ -60,8 +60,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
     Scenario: a brick turned n/a draws no chip
       Given the files of the views of the architecture, as committed
-      When the brick "intent-forms" is marked n/a in the copy
-      Then the overview the copy gives draws no chip for the brick "intent-forms"
+      When the brick "intent-committed" is marked n/a in the copy
+      Then the overview the copy gives draws no chip for the brick "intent-committed"
       And the overview the copy gives draws one chip for every brick but an n/a one, in the look of its status
 
     Scenario Outline: an overview edited to say another readiness is refused: <defect>
@@ -71,8 +71,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
       Examples:
         | defect                       | drawn                                                                          | edited                                                                         |
-        | a gap drawn as ready         | >C-1</text>                                                                    | >ready</text>                                                                  |
-        | a gap chip hidden            | <g id="chip-intent-forms"                                                      | <g display="none" id="chip-intent-forms"                                       |
+        | a gap drawn as ready         | >C-3</text>                                                                    | >ready</text>                                                                  |
+        | a gap chip hidden            | <g id="chip-intent-committed"                                                  | <g display="none" id="chip-intent-committed"                                   |
         | a ready chip hidden          | <g id="chip-gate"                                                              | <g display="none" id="chip-gate"                                               |
         | a ready brick drawn as a gap | x="950" y="404" width="56" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37" | x="950" y="404" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" |
 
@@ -83,7 +83,7 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
       Examples:
         | brick            | slot | x    | y   |
-        | intent-forms     | 5    | 166  | 432 |
+        | intent-committed | 5    | 166  | 432 |
         | gate-signed      | 4    | 1014 | 432 |
         | run-to-intent    | 6    | 936  | 586 |
         | run-to-intent    | 11   | 1256 | 586 |

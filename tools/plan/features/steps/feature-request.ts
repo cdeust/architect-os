@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {
+import fs, {
   chmodSync,
   existsSync,
   lstatSync,
@@ -11,14 +11,20 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mock } from 'node:test';
 import { After, Then, When } from '@cucumber/cucumber';
 import { specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
+import { loadIntentForm, readIntentFile } from '../../src/infrastructure/forms.js';
+
+/** 64 KiB, written here as a number: the bound is checked against the value, not against the constant. */
+const INTENT_MAX_BYTES = 65536;
 
 interface Evidence {
   root: string;
@@ -29,12 +35,50 @@ interface Evidence {
   stderr: string;
   observed?: ReturnType<typeof parseStepPolicy>;
   occupied?: string;
+  intent?: boolean;
+  /** What was done with the intent's own descriptors, when the variant watches them. */
+  watched?: { opens: unknown[][]; descriptors: number[]; closed: number[]; bytes: number };
 }
 const intake = new WeakMap<object, Evidence>();
 const result = new WeakMap<object, { code: number; err: string }>();
 const feature = 'Render Unicode accents: épreuve';
 const account = { account: 'fixture', billing: 'subscription', quota: 17 };
 const pin = 'f'.repeat(64);
+const INTENT = [
+  '# Intent: Readable heading',
+  'Author: fixture',
+  'Status: ready',
+  '## Problem',
+  'The heading is unreadable.',
+  '## Proposed outcome',
+  'The heading reads well.',
+  '## Affected users and systems',
+  'Readers.',
+  '## Constraints',
+  'No new dependency.',
+].join('\n');
+const CANONICAL = [
+  '# Intent: Readable heading',
+  '',
+  'Author: fixture',
+  'Status: ready',
+  '',
+  '## Problem',
+  '',
+  'The heading is unreadable.',
+  '',
+  '## Proposed outcome',
+  '',
+  'The heading reads well.',
+  '',
+  '## Affected users and systems',
+  '',
+  'Readers.',
+  '',
+  '## Constraints',
+  '',
+  'No new dependency.',
+].join('\n');
 
 After(function () {
   const evidence = intake.get(this);
@@ -45,7 +89,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-intake-'));
   const request = join(root, 'request.json');
   const policy = join(root, 'policy.json');
-  const descriptor = {
+  const descriptor: { input: Record<string, unknown>; intent?: unknown } & Record<string, unknown> = {
     input: {
       bundle_sha256: pin,
       feature_description: feature,
@@ -60,6 +104,79 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     buildLimit: 31,
     reviewLimit: variant === 'invalid limits' ? 10000 : 32,
   };
+  const intentPath = join(root, 'intent.md');
+  if (variant.includes('intent')) {
+    descriptor.intent = intentPath;
+    delete descriptor.input['feature_description'];
+    writeFileSync(intentPath, INTENT);
+  }
+  switch (variant) {
+    case 'intent without Problem':
+      writeFileSync(intentPath, INTENT.replace('## Problem\nThe heading is unreadable.\n', ''));
+      break;
+    case 'intent and description':
+      descriptor.input['feature_description'] = feature;
+      break;
+    case 'relative intent':
+      descriptor.intent = 'intent.md';
+      break;
+    case 'intent without input':
+      delete (descriptor as Partial<typeof descriptor>).input;
+      break;
+    case 'numeric intent':
+      descriptor.intent = 7;
+      break;
+    case 'linked intent':
+      symlinkSync(intentPath, join(root, 'linked.md'));
+      descriptor.intent = join(root, 'linked.md');
+      break;
+    case 'intent directory':
+      // A directory inside the private one: the parent of the named path is private, the path is no file.
+      mkdirSync(join(root, 'drafts'), { mode: 0o700 });
+      descriptor.intent = join(root, 'drafts');
+      break;
+    case 'intent in a public directory':
+    case 'intent in a group-readable directory':
+    case 'intent in a directory others can enter':
+    case 'intent inside a checkout': {
+      // The intent alone moves to its own directory; the request and the policy stay in the private one.
+      const drafts = join(root, 'drafts');
+      mkdirSync(drafts, { mode: 0o700 });
+      const modes: Record<string, number> = {
+        'intent in a public directory': 0o755,
+        'intent in a group-readable directory': 0o750,
+        'intent in a directory others can enter': 0o701,
+        'intent inside a checkout': 0o700,
+      };
+      chmodSync(drafts, modes[variant]!);
+      if (variant === 'intent inside a checkout') mkdirSync(join(drafts, '.git'));
+      writeFileSync(join(drafts, 'intent.md'), INTENT);
+      descriptor.intent = join(drafts, 'intent.md');
+      break;
+    }
+    case 'intent in a missing directory':
+      descriptor.intent = join(root, 'absent', 'intent.md');
+      break;
+    case 'intent in a linked directory':
+      symlinkSync(root, join(root, 'drafts'));
+      descriptor.intent = join(root, 'drafts', 'intent.md');
+      break;
+    case 'intent at the size limit':
+    case 'intent over the size limit': {
+      const room = INTENT_MAX_BYTES - Buffer.byteLength(INTENT) - 1;
+      writeFileSync(
+        intentPath,
+        INTENT + '\n' + 'x'.repeat(variant === 'intent at the size limit' ? room : room + 1),
+      );
+      break;
+    }
+    case 'intent of a mebibyte':
+      writeFileSync(intentPath, 'x'.repeat(1024 * 1024));
+      break;
+    case 'intent in ill-formed UTF-8':
+      writeFileSync(intentPath, Buffer.concat([Buffer.from(INTENT), Buffer.from([0xff])]));
+      break;
+  }
   const args = [
     'node',
     'plan',
@@ -68,9 +185,10 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     request,
     policy,
     '',
-    JSON.stringify(descriptor),
+    variant === 'null descriptor' ? 'null' : JSON.stringify(descriptor),
   ];
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };
+  state.intent = variant === 'intent';
   intake.set(this, state);
   switch (variant) {
     case 'extra argument':
@@ -153,25 +271,91 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     }
   }
   if (state.occupied) writeFileSync(state.occupied, 'maintain incumbent\n');
-  state.result = runFeatureRequest(
-    {
-      argv: args,
-      stdout: { write: (s: string) => (state.stdout += s) },
-      stderr: { write: (s: string) => (state.stderr += s) },
-    },
-    (step) => {
-      state.observed = step;
-      if (variant === 'fast') {
-        assert.equal(step.build.model, 'claude-haiku-5-5');
-        throw Error('ADMIT_SPECIMENS_NOT_HELD');
-      }
-      if (variant === 'route read error') throw Error('unreadable');
-      if (variant === 'prefixed route error') throw Error('internal text ADMIT_SPECIMENS_NOT_HELD');
-      if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
-      if (variant === 'route value error') throw 'unreadable';
-    },
-  );
+  const watched = variant === 'intent of a mebibyte' ? watchIntent(intentPath) : undefined;
+  try {
+    state.result = intakeRun();
+  } finally {
+    if (watched) state.watched = watched();
+  }
+  function intakeRun() {
+    return runFeatureRequest(
+      {
+        argv: args,
+        stdout: { write: (s: string) => (state.stdout += s) },
+        stderr: { write: (s: string) => (state.stderr += s) },
+      },
+      (step) => {
+        state.observed = step;
+        if (variant === 'fast') {
+          assert.equal(step.build.model, 'claude-haiku-5-5');
+          throw Error('ADMIT_SPECIMENS_NOT_HELD');
+        }
+        if (variant === 'route read error') throw Error('unreadable');
+        if (variant === 'prefixed route error') throw Error('internal text ADMIT_SPECIMENS_NOT_HELD');
+        if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
+        if (variant === 'route value error') throw 'unreadable';
+      },
+      variant === 'intent with an unreadable form'
+        ? () => loadIntentForm(join(root, 'absent.json'))
+        : undefined,
+    );
+  }
 });
+
+/**
+ * Counts what the host does with the descriptors it opens on the intent: the open flags, the bytes any read returns
+ * from them (`readSync` or a whole-file `readFileSync`), and their closing. Returns the function that stops watching.
+ */
+function watchIntent(intentPath: string) {
+  const seen = { opens: [] as unknown[][], descriptors: [] as number[], closed: [] as number[], bytes: 0 };
+  const [open, read, readWhole, close] = [fs.openSync, fs.readSync, fs.readFileSync, fs.closeSync];
+  const ours = (fd: unknown) => typeof fd === 'number' && seen.descriptors.includes(fd);
+  const methods = [
+    mock.method(fs, 'openSync', (...args: Parameters<typeof fs.openSync>) => {
+      const fd = open(...args);
+      if (args[0] === intentPath) {
+        seen.opens.push(args);
+        seen.descriptors.push(fd);
+      }
+      return fd;
+    }),
+    mock.method(fs, 'readSync', (...args: Parameters<typeof fs.readSync>) => {
+      const count = (read as (...a: Parameters<typeof fs.readSync>) => number)(...args);
+      if (ours(args[0])) seen.bytes += count;
+      return count;
+    }),
+    mock.method(fs, 'readFileSync', (...args: Parameters<typeof fs.readFileSync>) => {
+      const value = (readWhole as (...a: Parameters<typeof fs.readFileSync>) => Buffer | string)(...args);
+      if (ours(args[0])) seen.bytes += Buffer.byteLength(value);
+      return value;
+    }),
+    mock.method(fs, 'closeSync', (fd: number) => {
+      if (ours(fd)) seen.closed.push(fd);
+      close(fd);
+    }),
+  ];
+  syncBuiltinESMExports();
+  return () => {
+    for (const method of methods) method.mock.restore();
+    syncBuiltinESMExports();
+    return seen;
+  };
+}
+
+Then(
+  'Plan feature intake read at most {int} bytes of the intent, through one descriptor opened without following a link or waiting, then closed',
+  function (most: number) {
+    const { watched } = intake.get(this)!;
+    assert.deepEqual(watched!.opens, [
+      [
+        join(intake.get(this)!.root, 'intent.md'),
+        fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+      ],
+    ]);
+    assert.deepEqual(watched!.closed, watched!.descriptors);
+    assert.ok(watched!.bytes <= most, `${watched!.bytes} bytes read`);
+  },
+);
 
 Then('Plan feature intake produces the normal binding in new private files', function () {
   const state = intake.get(this)!;
@@ -183,6 +367,10 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     assert.match(readFileSync(name, 'utf8'), /\n$/u);
   }
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  if (state.intent) {
+    assert.equal(request.feature_description, CANONICAL);
+    request.feature_description = feature;
+  }
   const preset = loadModelPreset(
     existsSync(join(state.root, 'models.json')) ? join(state.root, 'models.json') : undefined,
   );
@@ -269,3 +457,29 @@ Then('the Plan command returns the established summary usage refusal', function 
   assert.equal(result.get(this)?.code, 2);
   assert.match(result.get(this)?.err ?? '', /architect-os plan: usage: plan prepare.*plan summary/u);
 });
+
+Then('Plan feature intake accepts the intent at its size limit', function () {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  assert.equal(
+    request.feature_description,
+    CANONICAL + '\n' + 'x'.repeat(INTENT_MAX_BYTES - Buffer.byteLength(INTENT) - 1),
+  );
+});
+
+Then(
+  'the intent reader itself refuses an intent one byte over the bound with {string}',
+  function (refusal: string) {
+    const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-intent-'));
+    try {
+      const path = join(root, 'intent.md');
+      writeFileSync(path, 'x'.repeat(INTENT_MAX_BYTES + 1));
+      assert.throws(() => readIntentFile(path), { message: refusal });
+      writeFileSync(path, 'x'.repeat(INTENT_MAX_BYTES));
+      assert.equal(readIntentFile(path), 'x'.repeat(INTENT_MAX_BYTES));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
