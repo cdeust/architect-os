@@ -32,6 +32,7 @@ const REQUIRED: Target['requires'] = {
   step: { outcome: 'passed', checks: 'none' },
   gate: { command: ['npm', 'run', 'gate'] },
   ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+  identity: 'operator',
 };
 
 const SAME_TARGET_DIGEST = '6'.repeat(64);

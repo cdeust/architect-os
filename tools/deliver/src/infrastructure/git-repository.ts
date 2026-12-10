@@ -4,16 +4,67 @@ import type { Repository } from '../domain/ports.js';
 import { closedEnvironment, runToEndBytes, type Finished, type HostEnvironment } from './host-process.js';
 
 /**
+ * A token of the forge, and the https address of the one repository git authenticates with it for
+ * (docs/design/journal/213.md): what the git of a delivery is given when its target requires an application.
+ */
+export interface TokenCredential {
+  readonly token: string;
+  /** `https://<host>/<owner>/<name>`, without `.git`. */
+  readonly address: string;
+}
+
+/**
+ * The token the client of the forge takes from the host, by the order it follows (`GH_TOKEN`, then `GITHUB_TOKEN`),
+ * among the variables `host` gives: git is then given the same one. Undefined when the host sets neither.
+ */
+export function forgeToken(host: HostEnvironment): string | undefined {
+  const given = closedEnvironment(host, {});
+  return [given['GH_TOKEN'], given['GITHUB_TOKEN']].find((value) => value !== undefined && value !== '');
+}
+
+/**
+ * The configuration git reads from its environment (git-config(1), `GIT_CONFIG_COUNT`), so that the token is on no
+ * command line: for the address, with and without `.git`, the headers of the host are dropped (an empty value resets
+ * the list) and the token is sent as the HTTP password of `x-access-token` (GitHub, « Authenticating as a GitHub App
+ * installation »); the list of credential helpers is emptied, so that a refused token never falls back on a
+ * credential the operator stored. The environment is read after every file, and the address is the whole of the
+ * repository: no entry of a file matches it more closely.
+ */
+export function tokenConfiguration({ token, address }: TokenCredential): Record<string, string> {
+  const header = `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
+  const entries: (readonly [string, string])[] = [['credential.helper', '']];
+  for (const url of [address, `${address}.git`]) {
+    entries.push([`http.${url}.extraHeader`, ''], [`http.${url}.extraHeader`, header]);
+  }
+  const variables: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) };
+  entries.forEach(([key, value], index) => {
+    variables[`GIT_CONFIG_KEY_${index}`] = key;
+    variables[`GIT_CONFIG_VALUE_${index}`] = value;
+  });
+  return variables;
+}
+
+/**
  * Runs git in `cwd` and gives its exit code and what it printed; throws only when git did not run to its end (not found,
  * or a signal). What precedes its subcommand and its whole environment come from packages/sandbox/src/git-closed.ts,
- * with the variables `host` took by the names of deliver.json: the delivery pushes with the rights of the owner.
+ * with the variables `host` took by the names of deliver.json: the delivery pushes with the credential of the host,
+ * or, given a `credential`, with that token and no other.
  */
-export function closedGit(git: string, cwd: string, host: HostEnvironment, args: string[]): Finished<Buffer> {
+export function closedGit(
+  git: string,
+  cwd: string,
+  host: HostEnvironment,
+  args: string[],
+  credential?: TokenCredential,
+): Finished<Buffer> {
   const finished = runToEndBytes(
     git,
     [...closedGitOptions(), ...args],
     cwd,
-    hostConfiguredGitEnvironment(closedEnvironment(host, {}), { GIT_TERMINAL_PROMPT: '0' }),
+    hostConfiguredGitEnvironment(closedEnvironment(host, {}), {
+      GIT_TERMINAL_PROMPT: '0',
+      ...(credential === undefined ? {} : tokenConfiguration(credential)),
+    }),
   );
   if (finished === undefined) throw new Error('git could not be run to its end');
   return finished;
@@ -27,7 +78,10 @@ export function closedGitRun(
   args: string[],
   ...allowed: number[]
 ): Finished<Buffer> {
-  const result = closedGit(git, cwd, host, args);
+  return succeeded(closedGit(git, cwd, host, args), args, allowed);
+}
+
+function succeeded(result: Finished<Buffer>, args: string[], allowed: number[]): Finished<Buffer> {
   if (result.status !== 0 && !allowed.includes(result.status))
     throw new Error(`git ${args[0]} exited with code ${result.status}`);
   return result;
@@ -74,6 +128,8 @@ export class GitRepository implements Repository {
     private readonly remote: string | undefined,
     private readonly git: string,
     private readonly host: HostEnvironment,
+    /** Given when the target requires an application: every call of git then authenticates with this token alone. */
+    private readonly credential?: TokenCredential,
   ) {}
 
   holdsNestedRepository(): boolean {
@@ -160,11 +216,11 @@ export class GitRepository implements Repository {
 
   /** Runs git; an exit code other than 0 and the ones `allowed` throws. */
   private run(args: string[], ...allowed: number[]): Finished<Buffer> {
-    return closedGitRun(this.git, this.worktree, this.host, args, ...allowed);
+    return succeeded(this.start(args), args, allowed);
   }
 
   /** Runs git and gives its exit code; throws only when git did not run to its end (not found, or a signal). */
   private start(args: string[]): Finished<Buffer> {
-    return closedGit(this.git, this.worktree, this.host, args);
+    return closedGit(this.git, this.worktree, this.host, args, this.credential);
   }
 }
