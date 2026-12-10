@@ -321,14 +321,14 @@ legend = 17
 <!-- brick plan-files-risks -->
 <g id="brick-plan-files-risks" role="group" aria-label="plan.md: the files and the risks · gap C-2" data-status="gap">
 <title>plan.md: the files and the risks · gap C-2</title>
-<desc>Spec&apos;s reviewed plan carries neither; they must come from the producer. Until then the render writes none under both.</desc>
+<desc>Reader and render built, as quoted data (§230). The producer is Spec&apos;s open branch; the real chain waits for a bundle that carries both.</desc>
 <rect x="482" y="1450" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
 <rect x="496" y="1462" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="537.5" y="1481" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-2</text>
 <text x="496" y="1512" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">plan.md: the files and the risks</text>
-<text x="496" y="1538" data-type-role="brick-text" font-size="17" fill="#57606a">Spec&apos;s reviewed plan carries neither; they must come</text>
-<text x="496" y="1560" data-type-role="brick-text" font-size="17" fill="#57606a">from the producer. Until then the render writes none</text>
-<text x="496" y="1582" data-type-role="brick-text" font-size="17" fill="#57606a">under both.</text>
+<text x="496" y="1538" data-type-role="brick-text" font-size="17" fill="#57606a">Reader and render built, as quoted data (§230). The</text>
+<text x="496" y="1560" data-type-role="brick-text" font-size="17" fill="#57606a">producer is Spec&apos;s open branch; the real chain waits</text>
+<text x="496" y="1582" data-type-role="brick-text" font-size="17" fill="#57606a">for a bundle that carries both.</text>
 <text x="496" y="1632" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 5 -->
