@@ -66,6 +66,7 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
     Background:
       Given the closed list of the files that may hold docker or colima
         | docs/diagrams/architecture.svg                  | passive README illustration, generated from docs/diagrams/architecture/: names Docker SBX in visible and accessible labels; the architecture diagram validator restricts it to static shapes and local marker references |
+        | docs/diagrams/overview.svg                      | passive README illustration, generated from docs/diagrams/architecture/: the chip of each ready brick carries the brick's title in its title and accessible label, and the title of builder-sbx names the Codex builder in a Docker SBX VM; nothing runs it |
         | docs/diagrams/architecture/bricks/builder-sbx.json | the brick of that illustration that names the Codex builder in a Docker SBX VM: data the generator writes into the image, nothing runs it |
         | packages/sandbox/sbx/isolation.json             | pinned SBX policy loaded by the host |
         | packages/sandbox/src/sbx-vm.ts                  | validates the repository of the kit, template and the forbidden socket in the policy |
