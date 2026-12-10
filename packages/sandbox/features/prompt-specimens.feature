@@ -30,8 +30,8 @@ Feature: the prompts of the launcher, replayed on specimens
       And the check lists the lines of other bindings exactly:
         | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
         | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
-        | ci-review-clean-2  | claude-sonnet-5-5 | 1: rhlBE1T:held        |
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rgS8u8P:missed      |
+        | ci-review-clean-2  | claude-sonnet-5-5 | 4: owed rfKso8Z:held rhlBE1T:held rarfpPE:held   |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 4: owed rZObnsH:held rgS8u8P:missed r95QJf0:missed |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
@@ -1299,7 +1299,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the files of the repository the committed specimens bind are ".claude/agents/architecture-reviewer.md, .claude/agents/security-reviewer.md, .claude/agents/test-reviewer.md, .claude/commands/review-pr.md, .github/claude-review/managed-settings.json, .github/claude-review/review.schema.json, REVIEW.md"
 
     Scenario: the CI review specimens say what the workflow runs
-      Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3
+      Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1
       And the session options of the CI review are the claude_args of its workflow
       And each CI review specimen binds the policy it is given, REVIEW.md, and nothing of the review agents
       And each CI review specimen replays the model of the review in models.json, served by it alone

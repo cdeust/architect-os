@@ -2799,21 +2799,16 @@ function workflowPrompt(): string {
     block
       .join('\n')
       .replace('${{ github.repository }}', 'cdeust/architect-os')
-      .replace('${{ needs.budget.outputs.pr }}', '1')
-      .replace('${{ needs.budget.outputs.round }}', '1')
-      .replace('${{ needs.budget.outputs.cap }}', '3') + '\n'
+      .replace('${{ needs.budget.outputs.pr }}', '1') + '\n'
   );
 }
 
-Then(
-  'the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3',
-  function () {
-    const brief = committed('ci-review-2/brief.md');
-    assert.equal(brief, workflowPrompt());
-    assert.doesNotMatch(brief, /\$\{\{/);
-    for (const id of CI_SPECIMENS) assert.equal(committedSpecimen(id).brief, 'ci-review-2/brief.md');
-  },
-);
+Then('the brief of the CI review specimens is the prompt of its workflow, for pull request 1', function () {
+  const brief = committed('ci-review-2/brief.md');
+  assert.equal(brief, workflowPrompt());
+  assert.doesNotMatch(brief, /\$\{\{/);
+  for (const id of CI_SPECIMENS) assert.equal(committedSpecimen(id).brief, 'ci-review-2/brief.md');
+});
 
 Then('the session options of the CI review are the claude_args of its workflow', function () {
   const workflow = WORKFLOW();

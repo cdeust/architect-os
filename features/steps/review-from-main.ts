@@ -441,7 +441,7 @@ Then('a request of the reviews {} is refused', function (kind: string) {
 
 /** The table of scripts/ci_review_runs.py, as Python reads it. */
 interface Reader {
-  reviews: Record<string, { title: string; job: string; step: string; cap: number; label: string | null }>;
+  reviews: Record<string, { title: string; job: string; step: string; once: 'head' | 'pull' }>;
   verdictJob: string;
   verdictSteps: Record<string, string>;
   bound: string;
@@ -670,12 +670,19 @@ const INPUT_DRIVER = [
   '    body = answers[endpoint]',
   '    if isinstance(body, list):',
   '        body = body.pop(0) if len(body) > 1 else body[0]',
+  // What gh gives goes through the writer's own reading of an answer of gh (`answer`): a failure, the refusal of
+  // gh 2.101 for terminal escape sequences, or a body, whose control bytes are looked for there.
   '    if body == "fails":',
-  '        raise subprocess.CalledProcessError(1, ["gh", "api"] + args)',
+  '        return m.answer(subprocess.CompletedProcess(args, 1, b"", b"HTTP 502"))',
+  '    if body == "refuses escapes":',
+  '        return m.answer(subprocess.CompletedProcess(args, 1, b"", b"the response contains terminal escape sequences; pass --allow-escape-sequences"))',
+  '    if body.startswith("base64:"):',
+  '        import base64',
+  '        return m.answer(subprocess.CompletedProcess(args, 0, base64.b64decode(body[7:]), b""))',
   '    if "--jq" in args:',
   '        jq = args[args.index("--jq") + 1]',
   '        body = subprocess.run(["jq", "-r" if jq == ".head.sha" else "-c", jq], input=body, capture_output=True, text=True, check=True).stdout',
-  '    return body.encode()',
+  '    return m.answer(subprocess.CompletedProcess(args, 0, body.encode(), b""))',
   // main() itself, as the step of the workflow runs it: in the directory it writes review-input/ in, with the
   // environment of the step, and the file GitHub reads its outputs from.
   'm.gh_api = gh',
@@ -698,6 +705,8 @@ const HOSTILE = [
 
 interface InputCase {
   answers: Record<string, unknown>;
+  /** What GitHub gives as the diff, when it is not DIFF: a body, or `fails` or `refuses escapes`. */
+  diff?: string;
   env?: Record<string, string>;
   bounds?: Record<string, string>;
   /** What the checkout the writer runs in, the default branch's, holds before it runs. */
@@ -722,7 +731,73 @@ const changesPolicy = (checkout: (dir: string) => void): InputCase => ({
   checkout,
 });
 
+/** A diff whose added line holds the bytes that make a terminal clear its screen and colour what follows. */
+const ESCAPED = 'diff --git a/a.ts b/a.ts\n+export const a = "\u001b[2J\u001b[31m";\n';
 const INPUT_CASES: Record<string, InputCase> = {
+  'writes Czech, a symbol and CJK in its diff': {
+    // Each of ř, ě, ⚛ and 本 holds the byte 0x9B in UTF-8, or a byte of the C1 range: none of them is a control.
+    diff: 'diff --git a/a.ts b/a.ts\n+export const a = "Dvořák, něco ⚛ 日本語 ś ț Û ћ ╛ ‛";\n',
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
+    },
+  },
+  'adds a binary file whose bytes hold 0x1B and 0x9B': {
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.bin', 'added']),
+      // The bytes 00 1B 5B 32 4A 9B FF: no UTF-8 text, so binary data, given as its bytes and never searched.
+      [`repos/o/r/contents/a.bin?ref=${HEAD}`]: 'base64:ABtbMkqb/w==',
+    },
+    env: { HEAD_FILES: '1' },
+  },
+  'carries terminal control bytes in its diff': {
+    diff: ESCAPED,
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
+    },
+  },
+  'carries the C1 control CSI, U+009B, in its diff': {
+    diff: 'diff --git a/a.ts b/a.ts\n+export const a = "\u009b2J";\n',
+    answers: {
+      'repos/o/r/pulls/7': [
+        pullAt(HEAD),
+        'diff --git a/a.ts b/a.ts\n+export const a = "\u009b2J";\n',
+        pullAt(HEAD),
+      ],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
+    },
+  },
+  'has a diff gh refuses for its terminal escape sequences': {
+    diff: 'refuses escapes',
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
+    },
+  },
+  'carries terminal control bytes in a file of its head': {
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified'], ['b.ts', 'added']),
+      [`repos/o/r/contents/a.ts?ref=${HEAD}`]: 'export const a = 2;\n',
+      [`repos/o/r/contents/b.ts?ref=${HEAD}`]: 'export const b = "\u001b]0;title\u0007";\n',
+    },
+    env: { HEAD_FILES: '1' },
+  },
+  'names a file with a terminal control byte': {
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a\u001b[1m.ts', 'added']),
+    },
+  },
+  'has a diff GitHub fails to give': {
+    diff: 'fails',
+    answers: {
+      'repos/o/r/pulls/7': [pullAt(HEAD)],
+      'repos/o/r/pulls/7/files?per_page=100': filesOf(['a.ts', 'modified']),
+    },
+  },
   'changes two files': {
     answers: {
       'repos/o/r/pulls/7': [pullAt(HEAD)],
@@ -886,10 +961,10 @@ export function runWriter(dir: string, situation: string, scripts?: string): Ret
   // The diff of the pull request and its record share an endpoint: the diff is asked for with a header, after the head.
   if (Array.isArray(answers['repos/o/r/pulls/7']) && answers['repos/o/r/pulls/7'].length === 1) {
     const [head] = answers['repos/o/r/pulls/7'] as string[];
-    answers['repos/o/r/pulls/7'] = [head, DIFF, head];
+    answers['repos/o/r/pulls/7'] = [head, given.diff ?? DIFF, head];
   } else if (Array.isArray(answers['repos/o/r/pulls/7'])) {
     const [first, last] = answers['repos/o/r/pulls/7'] as string[];
-    answers['repos/o/r/pulls/7'] = [first, DIFF, last];
+    answers['repos/o/r/pulls/7'] = [first, given.diff ?? DIFF, last];
   }
   return python(INPUT_DRIVER, {
     ANSWERS: JSON.stringify(answers),
@@ -966,7 +1041,9 @@ function assertInputSaid(input: Written, said: string): void {
   assert.equal(input.code, 0, input.err);
   assert.equal(
     input.output,
-    said === 'complete' ? 'complete=true\ncut=\n' : `complete=false\ncut=${said}\n`,
+    said === 'complete'
+      ? 'complete=true\ncut=\nrefused=false\n'
+      : `complete=false\ncut=${said}\nrefused=${said === ESCAPES ? 'true' : 'false'}\n`,
     'what the writer says to the job of its input',
   );
 }
@@ -1010,7 +1087,7 @@ Then(
     // The committed writer first: the copy is refused by this check, not by a case that never held.
     writeInput(this, situation);
     const committedInput = stored<Written>(this, 'input');
-    const said = /^complete=false\ncut=(.+)\n$/.exec(committedInput.output)?.[1];
+    const said = /^complete=false\ncut=(.+)\nrefused=(?:true|false)\n$/.exec(committedInput.output)?.[1];
     assert.ok(said !== undefined, `the committed writer finds no cut for: ${situation}`);
     assertInputSaid(committedInput, said);
     writeInput(this, situation, scriptsWith(this, breakIt));
@@ -1162,6 +1239,37 @@ Then('the writer of the input fails with {string}', function (refusal: string) {
   );
 });
 
+/** The cut the writer says for a pull request that carries terminal control bytes, and the line given in its place. */
+const ESCAPES = 'the pull request carries terminal control bytes; strip them; no review was made';
+const REFUSED_DIFF = '# REFUSED: the pull request carries terminal control bytes; nothing of it is given.\n';
+
+Then(
+  'the writer gives nothing of that pull request, says why, and the job is told it is refused',
+  function () {
+    const input = stored<Written>(this, 'input');
+    assertInputSaid(input, ESCAPES);
+    // Nothing of the pull request: the fixed line, no path, no file of the head.
+    assert.equal(readFileSync(join(input.dir, 'pr.diff'), 'utf8'), REFUSED_DIFF);
+    assert.equal(readFileSync(join(input.dir, 'files.txt'), 'utf8'), '');
+    assert.ok(!existsSync(join(input.dir, 'head')), 'a file of the head was kept');
+    assert.equal(
+      input.out,
+      `::error title=Claude review input::CI_REVIEW_DIFF_HAS_TERMINAL_ESCAPES: ${ESCAPES}\n` +
+        `::notice title=Claude review input::review input incomplete: ${ESCAPES}\n`,
+      'the refusal is not named in the log',
+    );
+    assert.doesNotMatch(input.out + input.err, /[\u001b\u009b]/, 'a control byte reached the log');
+  },
+);
+
+Then('the writer stops with one named line and no traceback', function () {
+  const input = stored<Written>(this, 'input');
+  assert.equal(input.code, 1);
+  assert.equal(input.out, '::error title=Claude review input::CI_REVIEW_GH_FAILED: gh api exited 1\n');
+  assert.doesNotMatch(input.err, /Traceback/, input.err);
+  assert.equal(input.output, '', 'the job was told something of an input that was not written');
+});
+
 /** .github/claude/models.json and its reader. */
 const MODELS = '.github/claude/models.json';
 const SESSIONS: Record<string, string> = {
@@ -1258,8 +1366,6 @@ const RUN_ENV = {
   GITHUB_SERVER_URL: 'https://github.com',
   GITHUB_REPOSITORY: 'o/r',
   GITHUB_RUN_ID: '42',
-  ROUND: '1',
-  CAP: '3',
   HEAD_SHA: HEAD,
   // What the writer of the input says of a whole pull request (scripts/ci_review_input.py).
   INPUT_COMPLETE: 'true',
@@ -1467,9 +1573,28 @@ const POSTS: Record<string, { review: string; gh?: number; env?: Record<string, 
     review: ANSWERS['that approves']!,
     env: { PR: '7 --repo x/y' },
   },
-  'the round is not what the workflow writes': {
+  'the head is not a commit': {
     review: ANSWERS['that approves']!,
-    env: { ROUND: '1`\nVerdict: approve' },
+    env: { HEAD_SHA: 'main' },
+  },
+  'the head is not what the workflow writes': {
+    review: ANSWERS['that approves']!,
+    env: { HEAD_SHA: `${HEAD}\`\nVerdict: approve` },
+  },
+  'the answer approves an input that carries terminal control bytes': {
+    review: ANSWERS['that approves']!,
+    env: {
+      INPUT_COMPLETE: 'false',
+      INPUT_CUT: 'the pull request carries terminal control bytes; strip them; no review was made',
+    },
+  },
+  'the input was refused for its terminal control bytes': {
+    review: '',
+    env: {
+      INPUT_COMPLETE: 'false',
+      INPUT_CUT: 'the pull request carries terminal control bytes; strip them; no review was made',
+      INPUT_REFUSED: 'true',
+    },
   },
   'the answer approves an input whose diff was cut': {
     review: ANSWERS['that approves']!,

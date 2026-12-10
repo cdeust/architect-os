@@ -13,7 +13,7 @@ which the review does not run for), it reads the newest claude-review.yml run of
 the head: a run of the default branch's file, bound to the head by its title
 (ci_review_runs.py, the one reader of those runs; docs/design/journal/201.md). When that run failed and the step "Classify review failure" of its
 job "Claude review" wrote the category RATE_LIMIT, it asks GitHub to run the
-failed jobs again (the budget job keeps its outputs, so no round is counted),
+failed jobs again (the budget job keeps its outputs: the head it admitted is the one run again),
 and writes the wait on the head as a commit status, visible on the PR. The
 bound is GitHub's own count, `run_attempt`, which no PR can write: a run is
 started again until its attempt MAX_ATTEMPTS, then the status says the attempts

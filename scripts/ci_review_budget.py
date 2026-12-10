@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-"""Find the pull request a review was asked for, count the reviews it already received, and apply the cap.
+"""Find the pull request a review was asked for, and say whether what it would review was already reviewed.
 
 Runs from the checkout of the default branch's commit, in the first job of claude-review.yml and of
 claude-security-review.yml, before the model. Those workflows run on `workflow_run`, from the files of the default
 branch (docs/design/journal/201.md): the request that started them is a file of the pull request, so nothing of it
 is believed but the head commit GitHub gives in the event. From that commit this script reads, by the API, the one
-open pull request of this repository whose head it is (ci_review_runs.py, `pull_of`: no fork, no draft, not
-Dependabot's). Without one, no review runs.
+open pull request of this repository whose head it is and whose author the repository trusts (ci_review_runs.py,
+`pull_of`: no fork, an author GitHub calls OWNER, MEMBER or COLLABORATOR, no draft, not Dependabot's). Without one,
+no review runs, and no model is called.
 
-It then reads workflow-run metadata only: no content of the pull request, no comment. A review counts when its run
-is a success of the default branch's file, bound by its title to the head branch of this pull request, created
-since the pull request was, and its model step itself succeeded, so a run that skipped the model because the cap
-was reached does not count (ADR-1119).
+It then reads workflow-run metadata only: no content of the pull request, no comment, no label. A model call is
+spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
 
-Writes `pr`, `round`, `cap` and `skip` to $GITHUB_OUTPUT, and nothing else of an earlier review: every review reads
-the whole pull request, so no job is told which commit the previous one read (docs/design/journal/201.md, § 4).
-`skip` is `false` only for a pull request found and under its cap. At the cap no further review runs: the accepted part merges, the rest leaves the pull
-request for a refinement pull request with a new budget. For claude-review.yml the label `claude-rereview` raises
-the cap by one (a fourth review, never a fifth), however long the label stays attached (ADR-1119). Any API or
-protocol error exits non-zero: no silent fallback to "review".
+- claude-review.yml, once per head commit. The review runs unless another run of the default branch's file, bound by
+  its title to this head and created since the pull request was, ran its model step in success, in any attempt. A
+  new head is reviewed again, without a count: the head the resolver merges is always one that was reviewed. A
+  request asked again for the same head (reopened, marked ready, a request run started again, a request file that
+  asks on more events) pays nothing. The run itself is not counted: "Re-run all jobs" of a review run, which only an
+  account with write access can do, is the maintainer's explicit request for a new review of the head.
+- claude-security-review.yml, once per pull request: the same count on the runs bound to its head branch.
+
+Writes `pr` and `skip` to $GITHUB_OUTPUT, and nothing else: no round, no cap, and nothing of an earlier review, since
+every review reads the whole pull request (docs/design/journal/201.md, § 4). `skip` is `false` only for a trusted
+pull request whose head (or, for the security review, whose pull request) has no review yet. Any API or protocol
+error exits non-zero with one named line (CI_REVIEW_BUDGET_GH_FAILED, CI_REVIEW_BUDGET_PROTOCOL), no traceback and no
+silent fallback to "review".
 
 Sources: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
 https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
@@ -28,6 +34,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -43,39 +50,31 @@ Record = dict[str, Any]
 REVIEWS = runs_module.REVIEWS
 
 
-def exhausted(file: str) -> str:
-    names = REVIEWS[file]
-    cap = names["cap"]
-    more = f" The label {names['label']} allows one more review (ADR-1119)." if names["label"] else ""
-    return (
-        f"{cap} of {cap} reviews used. A further review is not run: merge the accepted "
-        f"part, remove the rest from this PR and send it to a new refinement PR (new budget).{more}"
-    )
+def already(file: str) -> str:
+    """Why no review runs, when one was already given."""
+    if REVIEWS[file]["once"] == "head":
+        return "this head commit was already reviewed; a new push is reviewed, and a maintainer may re-run all jobs"
+    return "this pull request already had its security review, which runs once per pull request"
 
 
-def decide(reviews: list[Record], labels: list[str], file: str) -> Record:
-    names = REVIEWS[file]
-    count = len(reviews)
-    # The label grants exactly one more review, however long it stays attached.
-    allowed = names["cap"] + (1 if names["label"] is not None and names["label"] in labels else 0)
-    return {
-        "round": count + 1,
-        "cap": names["cap"],
-        "skip": "true" if count >= allowed else "false",
-    }
+def bound(file: str, run: Record, pull: Record, head: str) -> bool:
+    """True when a run of this review spent the call this request would spend: on this head, or on this pull request."""
+    if REVIEWS[file]["once"] == "head":
+        return run["head"] == head
+    return run["branch"] == pull["branch"]
 
 
 def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
     pull = runs_module.pull_of(gh, repo, head)
     if pull is None:
-        return {"pr": "", "round": 0, "cap": REVIEWS[file]["cap"], "skip": "true"}
+        return {"pr": "", "skip": "true"}
     earlier = [
         run
         for run in runs_module.review_runs(gh, repo, file, pull["created_at"])
-        if run["id"] != run_id and run["branch"] == pull["branch"] and run.get("conclusion") == "success"
+        if run["id"] != run_id and bound(file, run, pull, head)
     ]
-    reviews = [run for run in earlier if runs_module.ran_the_model(gh, repo, file, run)]
-    return {"pr": pull["number"], **decide(reviews, pull["labels"], file)}
+    reviewed = any(runs_module.ran_the_model(gh, repo, file, run) for run in earlier)
+    return {"pr": pull["number"], "skip": "true" if reviewed else "false"}
 
 
 def output_file(env) -> str:
@@ -97,16 +96,30 @@ def main() -> int:
     file = env["REVIEW_FILE"]
     if file not in REVIEWS:
         raise SystemExit("REVIEW_FILE names no review")
-    result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+    # A failure of gh or an answer of another shape is one named line, never a traceback: no review runs.
+    try:
+        result = budget(runs_module.gh_api, env["GH_REPO"], file, env["HEAD_SHA"], int(env["RUN_ID"]))
+    except subprocess.CalledProcessError as failed:
+        print(f"::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api exited {failed.returncode}")
+        return 1
+    except subprocess.TimeoutExpired:
+        print("::error title=Claude review budget::CI_REVIEW_BUDGET_GH_FAILED: gh api timed out")
+        return 1
+    except ValueError:
+        print("::error title=Claude review budget::CI_REVIEW_BUDGET_PROTOCOL: an answer of GitHub has another shape")
+        return 1
     with open(output_file(env), "a", encoding="utf-8") as out:
         for key, value in result.items():
             out.write(f"{key}={value}\n")
     if result["pr"] == "":
-        print("::notice title=Claude review not run::no open pull request of this repository has this head")
+        print(
+            "::notice title=Claude review not run::no open pull request of this repository by an author it trusts "
+            "has this head"
+        )
     elif result["skip"] == "true":
-        print(f"::notice title=Claude review budget used::{exhausted(file)}")
+        print(f"::notice title=Claude review not run::{already(file)}")
     else:
-        print(f"Claude review {result['round']} of {result['cap']}: go")
+        print(f"Claude review of pull request {result['pr']}: go")
     return 0
 
 
