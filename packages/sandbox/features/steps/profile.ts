@@ -53,6 +53,19 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
     t['files']['${config}/settings.json']['permissions']['allow'].push('mcp__docs__Skill'),
   'a tool named Skills allowed': (t) =>
     t['files']['${config}/settings.json']['permissions']['allow'].push('Skills'),
+  'the Skill tool allowed with a pattern': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push('Skill:*'),
+  'the Skill tool allowed after a space': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push(' Skill'),
+  'a mode that bypasses permissions': (t) =>
+    (t['files']['${config}/settings.json']['permissions']['defaultMode'] = 'bypassPermissions'),
+  'an additional directory': (t) =>
+    (t['files']['${config}/settings.json']['permissions']['additionalDirectories'] = ['${worktree}']),
+  'hooks in the settings': (t) => (t['files']['${config}/settings.json']['hooks'] = {}),
+  'an allow rule that is not a string': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push(1),
+  'an allow that is not a list': (t) =>
+    (t['files']['${config}/settings.json']['permissions']['allow'] = 'Bash'),
   'one skill allowed by a Skill rule': (t) =>
     t['files']['${config}/settings.json']['permissions']['allow'].push('Skill(deploy)'),
 };
@@ -267,8 +280,4 @@ Then('the profile lets a session read the history of the repository', function (
     ['Bash(git push *)', 'Bash(git config *)'],
     'a git command other than push and config is refused',
   );
-});
-
-Then('parsing the broken profile succeeds', function () {
-  assert.doesNotThrow(() => parseTemplate(stored(this, 'broken')));
 });

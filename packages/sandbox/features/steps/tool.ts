@@ -33,16 +33,10 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
     (t['authProxy']['credentialCommand'][0] = '/usr/bin/../bin/security'),
   'an empty credential command': (t) => (t['authProxy']['credentialCommand'] = []),
   'an empty credential argument': (t) => (t['authProxy']['credentialCommand'][1] = ''),
-  'a command without --bare': (t) =>
-    (t['command'] = (t['command'] as string[]).filter((word) => word !== '--bare')),
-  'a command that allows the Skill tool': (t) => (t['command'] as string[]).push('--allowedTools', 'Skill'),
-  'a command whose tool list holds Skill': (t) => (t['command'] as string[]).push('--tools', 'Bash,Skill'),
-  'a command whose tool list holds Skill after a space': (t) =>
-    (t['command'] as string[]).push('--tools', 'Bash Skill'),
-  'a command that allows one skill': (t) =>
-    (t['command'] as string[]).push('--allowedTools', 'Skill(deploy)'),
-  'a command that allows a tool whose name only begins with Skill': (t) =>
-    (t['command'] as string[]).push('--allowedTools', 'SkillSet'),
+  'a command that reads every setting source': (t) =>
+    (t['command'] = (t['command'] as string[]).filter(
+      (word) => word !== '--setting-sources' && word !== 'user',
+    )),
   'a command without --disable-slash-commands': (t) =>
     (t['command'] = (t['command'] as string[]).filter((word) => word !== '--disable-slash-commands')),
 };
@@ -151,7 +145,11 @@ Then(
   function () {
     const { description: _a, launcherPromptFile: _b, ...own } = committed('spec.json');
     const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
   },
 );
 
@@ -160,7 +158,11 @@ Then(
   function () {
     const { description: _a, launcherPromptFile: _b, ...own } = committed('reflect.json');
     const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
   },
 );
 
@@ -169,7 +171,11 @@ Then(
   function () {
     const { description: _a, launcherPromptFile: _b, ...own } = committed('scout.json');
     const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
   },
 );
 
@@ -190,7 +196,11 @@ Then(
   function () {
     const { description: _a, launcherPromptFile: _b, ...own } = committed('fresh.json');
     const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
   },
 );
 
@@ -275,3 +285,22 @@ When('I load the committed ci-review.json', function () {
 Then('parsing the broken tool succeeds', function () {
   assert.doesNotThrow(() => parseTool(stored(this, 'broken')));
 });
+
+When(
+  'I give a copy of the committed launcher tool {string} the command {}',
+  function (file: string, command: string) {
+    const broken = committed(file);
+    broken['command'] = JSON.parse(command) as string[];
+    this.state['broken'] = broken;
+  },
+);
+
+When(
+  'I give a copy of the committed launcher tool {string} the prompt {string} and the command {}',
+  function (file: string, prompt: string, command: string) {
+    const broken = committed(file);
+    broken['launcherPromptFile'] = prompt;
+    broken['command'] = JSON.parse(command) as string[];
+    this.state['broken'] = broken;
+  },
+);

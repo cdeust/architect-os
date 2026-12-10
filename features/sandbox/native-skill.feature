@@ -23,6 +23,13 @@ Feature: no session of the loop loads a skill natively (journal §229, NP-36 of 
   gives the Skill tool, and no profile may allow it. Its rows show `--bare` alone loads nothing for it, on this pinned
   binary; the witness without `--bare` shows the attack is real.
 
+  Under `--bare`, Claude Code 2.1.326 still reads the `env` of the worktree's `.claude/settings.json` (measured: the
+  rows "without --setting-sources user" load the marker through `printenv`); every command of the loop therefore
+  reads the user settings alone, the file the launcher writes, and no project nor local file of the worktree.
+
+  `--setting-sources user` also keeps the project's skills and commands from loading, even without `--bare` and
+  without the flag (measured); the witnesses drop it with the other words.
+
   The witness rows drop words from the committed command or the refusal of `Skill` from a copy of the profile, under
   the same sandbox: the attack is real, and each layer is shown to hold alone. The refusal of `Skill` in the settings
   withdraws the tool and the listing but not a prompt that begins with `/`: `--disable-slash-commands` closes every
@@ -44,13 +51,18 @@ Feature: no session of the loop loads a skill natively (journal §229, NP-36 of 
       | code.json    | without --bare                                           | as committed                 | in .claude/skills, laid by the host                  | as the prompt /name                | no     |
       | code.json    | without --bare                                           | without the refusal of Skill | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
       | code.json    | without --bare nor --disable-slash-commands              | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
-      | code.json    | without --bare nor --disable-slash-commands              | as committed                 | in .claude/skills, laid by the host                  | as the prompt /name                | yes    |
-      | code.json    | without --bare nor --disable-slash-commands              | without the refusal of Skill | in .claude/skills, laid by the host                  | through the Skill tool             | yes    |
-      | code.json    | without --bare nor --disable-slash-commands              | as committed                 | in .claude/commands, laid by the host                | as the prompt /name                | yes    |
+      | code.json    | without --bare, --disable-slash-commands nor --setting-sources user | as committed                 | in .claude/skills, laid by the host                  | as the prompt /name                | yes    |
+      | code.json    | without --bare, --disable-slash-commands nor --setting-sources user | without the refusal of Skill | in .claude/skills, laid by the host                  | through the Skill tool             | yes    |
+      | code.json    | without --bare, --disable-slash-commands nor --setting-sources user | as committed                 | in .claude/commands, laid by the host                | as the prompt /name                | yes    |
       | review.json  | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
       | review.json  | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | as the prompt /name                | no     |
       | review.json  | as committed                                             | as committed                 | in the skills of its configuration, written by the session's shell | through the Skill tool | no     |
-      | review.json  | without --bare nor --disable-slash-commands              | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | yes    |
+      | review.json  | without --bare, --disable-slash-commands nor --setting-sources user | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | yes    |
+      | review.json  | as committed                                             | as committed                 | in .claude/commands, laid by the host                | as the prompt /name                | no     |
+      | review.json  | as committed                                             | as committed                 | in .claude/skills, beside a .claude/settings.json of the worktree that allows Skill, sets a hook and an environment | through the Skill tool | no     |
+      | review.json  | without --setting-sources user                           | as committed                 | in .claude/skills, beside a .claude/settings.json of the worktree that allows Skill, sets a hook and an environment | through the Skill tool | yes    |
+      | code.json    | as committed                                             | as committed                 | in .claude/skills, beside a .claude/settings.json of the worktree that allows Skill, sets a hook and an environment | through the Skill tool | no     |
+      | code.json    | without --setting-sources user                           | as committed                 | in .claude/skills, beside a .claude/settings.json of the worktree that allows Skill, sets a hook and an environment | through the Skill tool | yes    |
       | scout.json   | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
       | fresh.json   | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
       | reflect.json | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |

@@ -7,7 +7,9 @@
     "--settings",
     "${config}/settings.json",
     "--strict-mcp-config",
-    "--disable-slash-commands"
+    "--disable-slash-commands",
+    "--setting-sources",
+    "user"
   ],
   "launcherPromptFile": "prompts/fresh.md",
   "authProxy": {

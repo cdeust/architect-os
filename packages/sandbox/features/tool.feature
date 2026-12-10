@@ -3,7 +3,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
   Scenario: loads against the strict schema: builder profile, launcher prompt, claude --bare with every input explicit
     When I load the committed code.json
     Then the tool profile is "builder"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands --setting-sources user"
     And the tool launcher prompt file is "prompts/build.md"
     And the tool auth proxy upstream is "https://api.anthropic.com"
 
@@ -85,20 +85,20 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     When I load the committed review.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/review.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --setting-sources user"
 
   Scenario: scout.json loads against the strict schema: reviewer profile, the prompt of the scouts, the same command and proxy as review.json
     When I load the committed scout.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/scout.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands --setting-sources user"
     And the scout.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario: fresh.json loads against the strict schema: reviewer profile, the prompt of the fresh inputs, the same command and proxy as review.json
     When I load the committed fresh.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/fresh.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands --setting-sources user"
     And the fresh.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario Outline: rejects a broken copy of fresh.json with <defect>
@@ -143,7 +143,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     When I load the committed reflect.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/reflect.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands --setting-sources user"
     And the reflect.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario Outline: rejects a broken copy of reflect.json with <defect>
@@ -173,7 +173,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     When I load the committed spec.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/spec.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands --setting-sources user"
     And the spec.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario Outline: rejects a broken copy of spec.json with <defect>
@@ -197,7 +197,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
 
     Scenario Outline: a copy of <tool> without --disable-slash-commands is refused on its command, by name
       When I break a copy of the committed launcher tool "<tool>" with a command without --disable-slash-commands
-      Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands chargerait les skills et les commandes de son dossier"
+      Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands ni --setting-sources user chargerait les skills, les commandes ou les réglages de son dossier"
 
       Examples:
         | tool         |
@@ -215,23 +215,58 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       Examples:
         | tool           | prompt               | command                                                                | why                                                                                   |
         | ci-review.json | prompts/ci-review.md | claude --settings ${config}/settings.json --strict-mcp-config          | the replay of the CI review, on the base the host lays                                |
-        | review.json    | prompts/review.md    | claude --bare --settings ${config}/settings.json --strict-mcp-config   | with the flag its specimen held 8 replays of 12, without it 11 of 11 (journal §229)    |
+        | review.json    | prompts/review.md    | claude --bare --settings ${config}/settings.json --strict-mcp-config --setting-sources user | with the flag its specimen held 8 replays of 12, without it 11 of 11 (journal §229)    |
 
-    Scenario Outline: review.json is exempt only while it keeps --bare and gives no Skill tool: <defect>
-      The review keeps no --disable-slash-commands (journal §229: 8 of 12 replays held with it, 11 of 11 without);
-      under --bare Claude Code 2.1.326 gives no Skill tool and resolves no skill, measured under real srt.
+    Scenario Outline: review.json is exempt only with its exact command: a copy that <change> is refused
+      The review keeps no --disable-slash-commands (journal §229: 8 of 12 replays held with it, 11 of 11 without).
+      Its exemption is a closed list, its command word for word: under --bare Claude Code 2.1.326 still honours
+      --plugin-dir, --add-dir, --agents and --settings (its help), so no word may be added, removed or changed.
 
-      When I break a copy of the committed launcher tool "review.json" with <defect>
-      Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands chargerait les skills et les commandes de son dossier"
+      When I give a copy of the committed launcher tool "review.json" the command <command>
+      Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands ni --setting-sources user chargerait les skills, les commandes ou les réglages de son dossier"
 
       Examples:
-        | defect                                |
-        | a command without --bare              |
-        | a command that allows the Skill tool  |
-        | a command whose tool list holds Skill |
-        | a command whose tool list holds Skill after a space |
-        | a command that allows one skill       |
+        | change                                   | command                                                                                                           |
+        | drops --bare                             | ["claude","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user"]                                          |
+        | allows Skill with an equals sign         | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--allowedTools=Skill"]          |
+        | allows Skill by the dashed option        | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--allowed-tools=Skill"]         |
+        | lists Skill after a semicolon            | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--allowedTools","Bash;Skill"]   |
+        | allows Skill with a pattern              | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--allowedTools","Read Skill:*"] |
+        | asks for the default tools               | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--tools","default"]             |
+        | loads a plugin of the worktree           | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--plugin-dir","${worktree}/.claude"] |
+        | adds the worktree as a directory         | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--add-dir","${worktree}"]       |
+        | defines an agent with the Skill tool     | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--agents","{\"r\":{\"description\":\"r\",\"prompt\":\"r\",\"tools\":[\"Skill\"]}}"] |
+        | gives inline settings that allow Skill   | ["claude","--bare","--settings","{\"permissions\":{\"allow\":[\"Skill\"]}}","--strict-mcp-config","--setting-sources","user"]          |
+        | reads its settings from the worktree     | ["claude","--bare","--settings","${worktree}/.claude/settings.json","--strict-mcp-config","--setting-sources","user"]                      |
+        | loads the project's setting source       | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","project"]    |
+        | reads an MCP configuration of the worktree | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--mcp-config","${worktree}/.mcp.json"] |
+        | reads every setting source               | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config"] |
+        | skips every permission                   | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user","--dangerously-skip-permissions"] |
 
-    Scenario: a review.json that allows a tool whose name only begins with Skill is not refused for it
-      When I break a copy of the committed launcher tool "review.json" with a command that allows a tool whose name only begins with Skill
+    Scenario Outline: ci-review.json is exempt only with its exact command: a copy that <change> is refused
+      When I give a copy of the committed launcher tool "ci-review.json" the command <command>
+      Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands ni --setting-sources user chargerait les skills, les commandes ou les réglages de son dossier"
+
+      Examples:
+        | change                       | command                                                                                          |
+        | is only an allow of Skill    | ["claude","--allowedTools","Skill"]                                                              |
+        | adds a word                  | ["claude","--settings","${config}/settings.json","--strict-mcp-config","--add-dir","${worktree}"] |
+        | takes the command of review  | ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user"] |
+
+    Scenario: a copy of code.json given the prompt and the exact command of the review is accepted: the exemption is that pair
+      When I give a copy of the committed launcher tool "code.json" the prompt "prompts/review.md" and the command ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user"]
       Then parsing the broken tool succeeds
+
+    Scenario Outline: a copy of <tool> that reads more than the user settings is refused on its command, by name
+      Under --bare, Claude Code 2.1.326 still reads the env of the worktree's .claude/settings.json (journal §229).
+
+      When I break a copy of the committed launcher tool "<tool>" with a command that reads every setting source
+      Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands ni --setting-sources user chargerait les skills, les commandes ou les réglages de son dossier"
+
+      Examples:
+        | tool         |
+        | code.json    |
+        | scout.json   |
+        | fresh.json   |
+        | reflect.json |
+        | spec.json    |

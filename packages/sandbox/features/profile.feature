@@ -180,21 +180,27 @@ Feature: Builder profile template
       | TMPPREFIX                        | /t/aos/tmp/zsh                    |
       | npm_config_cache        | /t/aos/tmp/npm                     |
 
-  Scenario Outline: a copy of the <name> profile whose settings allow the Skill tool is refused by name: <defect>
+  Scenario Outline: a copy of the <name> profile whose settings leave the closed shape is refused by name: <defect>
+    The settings a profile writes hold `sandbox` and `permissions` alone, `permissions` holds `allow` and `deny` alone,
+    and each allow rule gives Bash, Read or Edit, bare or with a pattern: a closed list, so no writing of the Skill
+    tool, no mode and no directory more reaches a session (journal §229).
+
     When I break a copy of the committed <name> profile with <defect>
-    Then parsing the broken profile fails with "un profil ne donne pas l'outil Skill"
+    Then parsing the broken profile fails with "un profil ne donne que Bash, Read et Edit, sans mode ni dossier de plus"
 
     Examples:
-      | name     | defect                            |
-      | builder  | the Skill tool allowed            |
-      | reviewer | the Skill tool allowed            |
-      | reviewer | one skill allowed by a Skill rule |
-
-  Scenario Outline: a copy of the reviewer profile that allows a tool that is not the Skill tool is not refused for it: <defect>
-    When I break a copy of the committed reviewer profile with <defect>
-    Then parsing the broken profile succeeds
-
-    Examples:
-      | defect                                        |
-      | an MCP tool whose name ends with Skill allowed |
-      | a tool named Skills allowed                   |
+      | name     | defect                                         |
+      | builder  | the Skill tool allowed                         |
+      | reviewer | the Skill tool allowed                         |
+      | reviewer | one skill allowed by a Skill rule              |
+      | reviewer | the Skill tool allowed with a pattern          |
+      | reviewer | the Skill tool allowed after a space           |
+      | reviewer | an MCP tool whose name ends with Skill allowed |
+      | reviewer | a tool named Skills allowed                    |
+      | reviewer | a mode that bypasses permissions               |
+      | builder  | a mode that bypasses permissions               |
+      | reviewer | an additional directory                        |
+      | builder  | an additional directory                        |
+      | reviewer | hooks in the settings                          |
+      | reviewer | an allow rule that is not a string             |
+      | reviewer | an allow that is not a list                    |

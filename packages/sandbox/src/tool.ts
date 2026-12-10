@@ -13,22 +13,58 @@ import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
 export const NO_SKILLS = '--disable-slash-commands';
 
 /**
- * Le prompt du rejeu de la revue de la CI (`ci-review.json`, journal §223), exempt de `NO_SKILLS` : sa session charge
- * les commandes de son dossier comme la CI, et ce dossier est l'arbre de la base, que l'hôte pose depuis le lanceur
- * (`writeCiReviewInput`, specimen-tool.ts), jamais un worktree qu'une session a écrit.
+ * Les deux outils exempts de `NO_SKILLS`, chacun par son prompt et sa commande exacte, mot pour mot : une liste fermée,
+ * jamais une recherche de mots refusés. Le rejeu de la revue de la CI (`ci-review.json`, journal §223) charge les
+ * commandes de son dossier comme la CI, et ce dossier est l'arbre de la base, que l'hôte pose depuis le lanceur
+ * (`writeCiReviewInput`, specimen-tool.ts). La revue d'une étape (`review.json`) garde `--bare`, sous lequel Claude Code
+ * 2.1.326 ne donne pas l'outil `Skill` et ne résout aucune skill (mesuré en vraie sandbox) ; avec le drapeau, son
+ * spécimen a tenu 8 rejeux sur 12, sans lui 11 sur 11 (journal §229). Toute autre commande pour ces prompts, un mot
+ * ajouté, retiré ou changé, est refusée.
  */
-export const CI_REVIEW_PROMPT = 'prompts/ci-review.md';
+export const SKILLS_FLAG_EXEMPT: readonly { readonly prompt: string; readonly command: readonly string[] }[] =
+  [
+    {
+      prompt: 'prompts/ci-review.md',
+      command: ['claude', '--settings', '${config}/settings.json', '--strict-mcp-config'],
+    },
+    {
+      prompt: 'prompts/review.md',
+      command: [
+        'claude',
+        '--bare',
+        '--settings',
+        '${config}/settings.json',
+        '--strict-mcp-config',
+        '--setting-sources',
+        'user',
+      ],
+    },
+  ];
 
 /**
- * Le prompt de la revue d'une étape (`review.json`), exempt de `NO_SKILLS` à deux conditions mécaniques : la commande
- * porte `--bare` (sous lequel Claude Code 2.1.326 ne donne pas l'outil `Skill` et ne résout aucune skill, mesuré en vraie
- * sandbox) et aucun de ses mots ne donne l'outil `Skill`. Avec le drapeau, la revue a tenu 8 rejeux sur 12, sans lui 11
- * sur 11 (journal §229).
+ * Les sources de réglages qu'une session lit : `user` seule, le fichier que le lanceur écrit dans `${config}` (refusé en
+ * écriture à la session par srt), jamais `project` ni `local`, les `.claude/settings*.json` du worktree. Sous `--bare`,
+ * Claude Code 2.1.326 lit encore l'`env` du `.claude/settings.json` du worktree, mesuré en vraie sandbox (journal §229,
+ * features/sandbox/native-skill.feature) ; il n'en ignore les `permissions.allow` que si le dossier n'est pas de confiance.
+ * Le rejeu de la CI en est exempt par sa commande exacte : la CI lit les réglages de la base, que l'hôte pose.
  */
-export const REVIEW_PROMPT = 'prompts/review.md';
+export const SETTING_SOURCES = ['--setting-sources', 'user'];
 
-/** Un mot de commande qui nomme l'outil `Skill` (`--allowedTools Skill`, `--tools Bash,Skill`, `Skill(x)`). */
-const namesSkill = (word: string): boolean => /(^|[\s,])Skill([\s,(]|$)/.test(word);
+/** Vrai si la commande porte `SETTING_SOURCES`, ses deux mots à la suite. */
+const readsOnlyUserSettings = (command: readonly string[]): boolean =>
+  command.some((word, index) => word === SETTING_SOURCES[0] && command[index + 1] === SETTING_SOURCES[1]);
+
+/** Vrai si l'outil est l'un des exempts : son prompt et sa commande exacte. */
+const exempt = (tool: {
+  readonly launcherPromptFile: string;
+  readonly command: readonly string[];
+}): boolean =>
+  SKILLS_FLAG_EXEMPT.some(
+    ({ prompt, command }) =>
+      tool.launcherPromptFile === prompt &&
+      tool.command.length === command.length &&
+      command.every((word, index) => tool.command[index] === word),
+  );
 
 /** Description d'un outil lancé sous srt : `code.json` pour l'outil de code de 1a.0. */
 const ToolFields = z.strictObject({
@@ -71,18 +107,13 @@ const ToolFields = z.strictObject({
   }),
 });
 /**
- * Une commande sans `NO_SKILLS` est refusée, hors du rejeu de la revue de la CI et de la revue d'une étape qui garde
- * `--bare` sans donner `Skill`.
+ * Une commande est refusée sans `NO_SKILLS` et `SETTING_SOURCES`, hors des commandes exactes de `SKILLS_FLAG_EXEMPT`
+ * (celle de la revue porte `SETTING_SOURCES`).
  */
 export const ToolSchema = ToolFields.refine(
-  (tool) =>
-    tool.command.includes(NO_SKILLS) ||
-    tool.launcherPromptFile === CI_REVIEW_PROMPT ||
-    (tool.launcherPromptFile === REVIEW_PROMPT &&
-      tool.command.includes('--bare') &&
-      !tool.command.some(namesSkill)),
+  (tool) => exempt(tool) || (tool.command.includes(NO_SKILLS) && readsOnlyUserSettings(tool.command)),
   {
-    message: `une session sans ${NO_SKILLS} chargerait les skills et les commandes de son dossier`,
+    message: `une session sans ${NO_SKILLS} ni ${SETTING_SOURCES.join(' ')} chargerait les skills, les commandes ou les réglages de son dossier`,
     path: ['command'],
   },
 );

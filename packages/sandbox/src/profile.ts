@@ -70,18 +70,29 @@ const ProfileFields = z.strictObject({
   files: z.record(z.string(), Json),
 });
 /**
- * Vrai si un fichier de réglages que le gabarit écrit donne l'outil `Skill` par `permissions.allow` (`Skill` ou
- * `Skill(<nom>)`). Aucun profil ne le peut : la revue n'a pas `--disable-slash-commands`, et ce plancher tient qu'aucun
- * profil ne lui rend l'outil (journal §229).
+ * La forme fermée d'un fichier de réglages de Claude Code qu'un gabarit écrit (un fichier qui porte `permissions`) :
+ * `sandbox` et `permissions` seuls ; dans `permissions`, `allow` et `deny` seuls (ni `defaultMode`, ni
+ * `additionalDirectories`) ; chaque règle de `allow` donne `Bash`, `Read` ou `Edit`, nue ou avec un motif entre
+ * parenthèses. Aucun profil ne peut donc rendre l'outil `Skill`, sous aucune écriture (`Skill:*`, ` Skill`), à la revue,
+ * qui n'a pas `--disable-slash-commands` (journal §229).
  */
-const allowsSkill = (content: unknown): boolean => {
-  const allow = (content as { permissions?: { allow?: unknown } }).permissions?.allow;
-  return Array.isArray(allow) && allow.some((rule) => /^Skill(\(|$)/.test(String(rule)));
+const ALLOWED_RULE = /^(Bash|Read|Edit)(\([^()]*\))?$/;
+const closedSettings = (content: unknown): boolean => {
+  const settings = content as Record<string, unknown> | null;
+  if (settings === null || typeof settings !== 'object' || !('permissions' in settings)) return true;
+  const permissions = settings['permissions'] as Record<string, unknown>;
+  const allow = permissions['allow'];
+  return (
+    Object.keys(settings).every((key) => key === 'sandbox' || key === 'permissions') &&
+    Object.keys(permissions).every((key) => key === 'allow' || key === 'deny') &&
+    Array.isArray(allow) &&
+    allow.every((rule) => typeof rule === 'string' && ALLOWED_RULE.test(rule))
+  );
 };
 
 export const ProfileTemplateSchema = ProfileFields.refine(
-  (template) => !Object.values(template.files).some(allowsSkill),
-  { message: "un profil ne donne pas l'outil Skill" },
+  (template) => Object.values(template.files).every(closedSettings),
+  { message: 'un profil ne donne que Bash, Read et Edit, sans mode ni dossier de plus' },
 );
 export type ProfileTemplate = z.infer<typeof ProfileTemplateSchema>;
 
