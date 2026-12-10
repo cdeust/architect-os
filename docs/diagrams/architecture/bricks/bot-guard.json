@@ -2,11 +2,16 @@
   "anchor": "review-merge",
   "slot": 5,
   "title": "The @claude bot cannot weigh on it",
-  "status": "gap",
-  "text": "Its comments guarded against a verdict line, its review triggers removed (draft pull request #218).",
+  "status": "ready",
+  "text": "Its guard refuses any line Verdict it would post or commit, under an empty environment; its review triggers removed; the resolver reads no comment.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
   },
-  "gap": ["C-6"]
+  "paths": [".github/workflows/claude.yml", ".github/claude"],
+  "evidence": [
+    "features/descriptive/bot-guard.feature",
+    "features/integration/review-restriction.feature",
+    "features/descriptive/review-from-main.feature"
+  ]
 }

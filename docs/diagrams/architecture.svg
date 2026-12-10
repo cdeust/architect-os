@@ -946,15 +946,16 @@ legend = 17
 </g>
 <!-- place review-merge 5 -->
 <!-- brick bot-guard -->
-<g id="brick-bot-guard" role="group" aria-label="The @claude bot cannot weigh on it · gap C-6" data-status="gap">
-<title>The @claude bot cannot weigh on it · gap C-6</title>
-<desc>Its comments guarded against a verdict line, its review triggers removed (draft pull request #218).</desc>
-<rect x="928" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="942" y="4862" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="983.5" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-6</text>
+<g id="brick-bot-guard" role="group" aria-label="The @claude bot cannot weigh on it · ready" data-status="ready">
+<title>The @claude bot cannot weigh on it · ready</title>
+<desc>Its guard refuses any line Verdict it would post or commit, under an empty environment; its review triggers removed; the resolver reads no comment.</desc>
+<rect x="928" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="942" y="4862" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="975" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="942" y="4912" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The @claude bot cannot weigh on it</text>
-<text x="942" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">Its comments guarded against a verdict line, its</text>
-<text x="942" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">review triggers removed (draft pull request #218).</text>
+<text x="942" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">Its guard refuses any line Verdict it would post or</text>
+<text x="942" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">commit, under an empty environment; its review</text>
+<text x="942" y="4982" data-type-role="brick-text" font-size="17" fill="#57606a">triggers removed; the resolver reads no comment.</text>
 <text x="942" y="5032" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 6 -->
