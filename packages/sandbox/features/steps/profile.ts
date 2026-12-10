@@ -64,6 +64,14 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
   'hooks in the settings': (t) => (t['files']['${config}/settings.json']['hooks'] = {}),
   'an allow rule that is not a string': (t) =>
     t['files']['${config}/settings.json']['permissions']['allow'].push(1),
+  'a tool whose name ends with Bash allowed': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push('mcp__x__Bash'),
+  'a tool whose name begins with Bash allowed': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push('BashSkill'),
+  'a local settings file of the worktree that allows Skill': (t) =>
+    (t['files']['${worktree}/.claude/settings.local.json'] = { permissions: { allow: ['Skill'], deny: [] } }),
+  'a deny that is not a list': (t) =>
+    (t['files']['${config}/settings.json']['permissions']['deny'] = 'Skill'),
   'an allow that is not a list': (t) =>
     (t['files']['${config}/settings.json']['permissions']['allow'] = 'Bash'),
   'one skill allowed by a Skill rule': (t) =>

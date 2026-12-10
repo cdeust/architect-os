@@ -204,3 +204,7 @@ Feature: Builder profile template
       | reviewer | hooks in the settings                          |
       | reviewer | an allow rule that is not a string             |
       | reviewer | an allow that is not a list                    |
+      | reviewer | a tool whose name ends with Bash allowed       |
+      | reviewer | a tool whose name begins with Bash allowed     |
+      | builder  | a local settings file of the worktree that allows Skill |
+      | reviewer | a deny that is not a list                      |

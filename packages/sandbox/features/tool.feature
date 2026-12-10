@@ -257,16 +257,18 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       When I give a copy of the committed launcher tool "code.json" the prompt "prompts/review.md" and the command ["claude","--bare","--settings","${config}/settings.json","--strict-mcp-config","--setting-sources","user"]
       Then parsing the broken tool succeeds
 
-    Scenario Outline: a copy of <tool> that reads more than the user settings is refused on its command, by name
+    Scenario Outline: a copy of <tool> that reads more than the user settings is refused on its command, by name: <defect>
       Under --bare, Claude Code 2.1.326 still reads the env of the worktree's .claude/settings.json (journal §229).
 
-      When I break a copy of the committed launcher tool "<tool>" with a command that reads every setting source
+      When I break a copy of the committed launcher tool "<tool>" with <defect>
       Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands ni --setting-sources user chargerait les skills, les commandes ou les réglages de son dossier"
 
       Examples:
-        | tool         |
-        | code.json    |
-        | scout.json   |
-        | fresh.json   |
-        | reflect.json |
-        | spec.json    |
+        | tool         | defect                                          |
+        | code.json    | a command that reads every setting source       |
+        | scout.json   | a command that reads every setting source       |
+        | fresh.json   | a command that reads every setting source       |
+        | reflect.json | a command that reads every setting source       |
+        | spec.json    | a command that reads every setting source       |
+        | code.json    | a command that reads the project settings       |
+        | code.json    | a command that names user after another option  |

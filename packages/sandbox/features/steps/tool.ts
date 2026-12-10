@@ -33,6 +33,12 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
     (t['authProxy']['credentialCommand'][0] = '/usr/bin/../bin/security'),
   'an empty credential command': (t) => (t['authProxy']['credentialCommand'] = []),
   'an empty credential argument': (t) => (t['authProxy']['credentialCommand'][1] = ''),
+  'a command that reads the project settings': (t) =>
+    (t['command'] = (t['command'] as string[]).map((word) => (word === 'user' ? 'project' : word))),
+  'a command that names user after another option': (t) =>
+    (t['command'] = (t['command'] as string[]).map((word) =>
+      word === '--setting-sources' ? '--add-dir' : word,
+    )),
   'a command that reads every setting source': (t) =>
     (t['command'] = (t['command'] as string[]).filter(
       (word) => word !== '--setting-sources' && word !== 'user',
