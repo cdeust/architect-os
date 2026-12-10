@@ -4,7 +4,9 @@ Feature: The Claude review
   stricter rules (docs/infrastructure.md, "The Claude review"): managed settings that deny the shell, the web, writes,
   reads of .git and outside the checkout, installed by a trusted step from the commit of the run; a diff and the
   files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job
-  without a model checks, guards and posts; one pin of the action for the three workflows that use it. Each guard has
+  without a model checks, guards and posts; one session that applies the passes of the policy itself and reads the
+  whole diff before it answers, never the review agents of /review-pr (journal §223); one pin of the action for the
+  three workflows that use it. Each guard has
   a broken copy refused.
 
   Scenario: the review job holds the guards of the Claude review
@@ -68,6 +70,10 @@ Feature: The Claude review
       | that tells the reviewer to read the policy in its working directory |
       | that tells the reviewer to read the policy among the files of the head |
       | that does not give the reviewer the policy                  |
+      | that asks for the review agents again                       |
+      | that runs /review-pr                                        |
+      | that hands the passes to a Task                             |
+      | that lets the reviewer answer before reading the whole diff |
       | that tells a later review to read only the change since the earlier one |
       | that names to a later review a diff since the earlier one   |
       | that names to the reviewer the commit of an earlier review  |

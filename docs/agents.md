@@ -32,7 +32,7 @@ An agent is declared, not coded: the worker is the same for every agent.
 
 ## Review subagents (`.claude/agents/`)
 
-Format per the Claude Code subagent documentation: Markdown with YAML frontmatter (`name`, `description`, `tools`, `model`) and the system prompt as body. They are read-only reviewers used by `/review-pr` and by the Claude review workflow.
+Format per the Claude Code subagent documentation: Markdown with YAML frontmatter (`name`, `description`, `tools`, `model`) and the system prompt as body. They are read-only reviewers used by the interactive `/review-pr`. The Claude review workflow does not use them: it is one session that applies the three passes of `REVIEW.md` itself (journal §223).
 
 | Subagent                | Checks                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -40,4 +40,4 @@ Format per the Claude Code subagent documentation: Markdown with YAML frontmatte
 | `test-reviewer`         | Every brick has unit tests per layer, port contract tests, an end-to-end case when on the call path.    |
 | `security-reviewer`     | Secrets, worker and network isolation, database access outside `data`, gateway auth path, supply chain. |
 
-`/review-pr` (`.claude/commands/review-pr.md`) is modelled on the command of the same name in `anthropics/claude-code-action`: it delegates to the three subagents, keeps only noteworthy feedback and posts inline comments. `CLAUDE.md` ("What the review must refuse") is the bar they apply.
+`/review-pr` (`.claude/commands/review-pr.md`), run by hand, is modelled on the command of the same name in `anthropics/claude-code-action`: it delegates to the three subagents, keeps only noteworthy feedback and posts inline comments. `CLAUDE.md` ("What the review must refuse") is the bar they apply.
