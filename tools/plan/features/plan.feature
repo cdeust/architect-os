@@ -50,8 +50,8 @@ Feature: Prepare and explicitly approve one step from Define v1
       | unknown criterion      | PLAN_INPUT_INVALID |
       | incomplete coverage    | PLAN_INPUT_INVALID |
       | repeated criterion     | PLAN_INPUT_INVALID |
-      | proposal command       | PLAN_INPUT_INVALID |
-      | proposal tickets       | PLAN_INPUT_INVALID |
+      | proposal command       | PLAN_INPUT_INVALID: PLAN_PROPOSAL_UNKNOWN_KEY |
+      | proposal tickets       | PLAN_INPUT_INVALID: PLAN_PROPOSAL_UNKNOWN_KEY |
       | policy tickets         | PLAN_INPUT_INVALID |
       | policy acceptance      | PLAN_INPUT_INVALID |
       | policy command         | PLAN_INPUT_INVALID |
