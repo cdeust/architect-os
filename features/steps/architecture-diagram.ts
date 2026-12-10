@@ -431,7 +431,7 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a next brick naming a row the roadmap does not hold': (c) =>
     void (brick(c, 'disposable-worktrees')['roadmap'] = ['Worktrees thrown away']),
   'a next row of the roadmap that no brick draws': (c) => void c.bricks.delete('disposable-worktrees.json'),
-  'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('delivery-identity.json'),
+  'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('durable-intent.json'),
   'a gap brick whose id is no gap row': (c) => void (brick(c, 'delivery-identity')['gap'] = ['C-99']),
   'an n/a brick without its reason': (c) => void delete brick(c, 'deploy-rollback')['reason'],
   'a brick without its practice': (c) => void delete brick(c, 'gate')['practice'],
@@ -628,10 +628,10 @@ const CHANGES: Record<string, (c: Copy) => void> = {
   'the brick durable-intent marked ready': (c) => markReady(c, 'durable-intent'),
   'the brick gate-signed marked ready': (c) => markReady(c, 'gate-signed'),
   'the brick review-md marked ready': (c) => markReady(c, 'review-md'),
-  'the brick deliver marked gap C-13': (c) => {
+  'the brick deliver marked gap R-6': (c) => {
     const b = brick(c, 'deliver');
     b['status'] = 'gap';
-    b['gap'] = ['C-13'];
+    b['gap'] = ['R-6'];
     delete b['evidence'];
   },
   'a new text for the step gate of E3': (c) =>
