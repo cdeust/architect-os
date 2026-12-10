@@ -181,6 +181,7 @@ Given(
           ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 3, polls: 5 },
         },
         appendOnly: ['docs/design/journal.md'],
+        skills: 'none',
       },
       targetSha256: DEFAULT_TARGET_SHA,
       config: { pollSeconds: 30, pullRequestPolls: 3 },

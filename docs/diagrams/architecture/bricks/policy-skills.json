@@ -2,11 +2,11 @@
   "anchor": "intent-spec",
   "slot": 7,
   "title": "A target's policy skills",
-  "status": "gap",
-  "text": "A third-party target cannot declare them yet. Read at the destination commit and hashed, they would reach spec and build as data.",
+  "status": "next",
+  "text": "A target declares them and the build gets them, read at the destination commit and hashed; the spec does not yet, plan:spec knowing no target before the admission.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
   },
-  "gap": ["C-13"]
+  "roadmap": ["A target's policy skills in the spec"]
 }

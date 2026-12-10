@@ -193,10 +193,10 @@ legend = 17
 </g>
 <!-- place intent-spec 7 -->
 <!-- chip policy-skills -->
-<g id="chip-policy-skills" role="group" aria-label="A target&apos;s policy skills · gap C-13">
-<title>A target&apos;s policy skills · gap C-13</title>
-<rect x="102" y="460" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="130" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">C-13</text>
+<g id="chip-policy-skills" role="group" aria-label="A target&apos;s policy skills · next">
+<title>A target&apos;s policy skills · next</title>
+<rect x="102" y="460" width="56" height="24" rx="12" fill="#ddf4ff" stroke="#0969da" stroke-dasharray="5 4"/>
+<text x="130" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
 <!-- place intent-spec 8 -->
 <!-- chip spec-release -->
@@ -337,10 +337,10 @@ legend = 17
 </g>
 <!-- place build 7 -->
 <!-- chip target-skills -->
-<g id="chip-target-skills" role="group" aria-label="Skills of a third-party target · gap C-13">
-<title>Skills of a third-party target · gap C-13</title>
-<rect x="558" y="460" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="586" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">C-13</text>
+<g id="chip-target-skills" role="group" aria-label="Skills of a third-party target · ready">
+<title>Skills of a third-party target · ready</title>
+<rect x="558" y="460" width="56" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="586" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- place build 8 -->
 <!-- chip claude-md-one-page -->
@@ -767,6 +767,12 @@ legend = 17
 <text x="1156" y="734" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
 <!-- place foundation 10 -->
+<!-- chip native-skill-load -->
+<g id="chip-native-skill-load" role="group" aria-label="No native skill load in a build session · next">
+<title>No native skill load in a build session · next</title>
+<rect x="1192" y="716" width="56" height="24" rx="12" fill="#ddf4ff" stroke="#0969da" stroke-dasharray="5 4"/>
+<text x="1220" y="734" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+</g>
 <!-- place foundation 11 -->
 <!-- mark gateway -->
 <g id="mark-gateway" role="group" aria-label="Gateway · ready">

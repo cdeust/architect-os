@@ -57,6 +57,13 @@ import {
 } from './review-policy.js';
 import { admittedTargetRefs, gitDestinationTree } from './git-destination-tree.js';
 import {
+  readTargetSkills,
+  recordedTargetSkills,
+  renderTargetSkills,
+  TargetSkillRefusal,
+  type TargetSkills,
+} from './target-skills.js';
+import {
   ERROR_BASE_PATH,
   readErrorBase,
   renderErrors,
@@ -171,6 +178,12 @@ export interface StepDependencies {
    * (`review-policy.ts`) ; lève un `ReviewPolicyRefusal` nommé quand elle ne se lit pas. Appelée après `admit`.
    */
   readonly reviewPolicy: () => ReviewPolicy;
+  /**
+   * Les skills que la cible admise déclare, lues dans le commit de sa destination et jamais dans le worktree
+   * (`target-skills.ts`, journal 222) ; `"none"` sans déclaration ; lève un `TargetSkillRefusal` ou un
+   * `ReviewPolicyRefusal` (la description relue) nommé quand elles ne se lisent pas. Appelée après `admit`.
+   */
+  readonly targetSkills: () => TargetSkills;
   readonly dispose?: () => void;
   /** Le dossier `steps/` du worktree. */
   readonly steps: StepsFolder;
@@ -814,9 +827,21 @@ function readPolicy(deps: StepDependencies, step: StepFile): ReviewPolicy | unde
   return step.reviews.length === 0 ? undefined : deps.reviewPolicy();
 }
 
-/** Le brief de la construction, les erreurs de sa phase, puis les faits vérifiés. */
-export const buildBrief = (brief: string, verified: readonly Fact[], errors?: string): string =>
-  withBlocks(brief, [errors, verified.length === 0 ? undefined : renderFacts(verified)]);
+/**
+ * Le brief de la construction, les erreurs de sa phase, les skills de la cible lues à sa destination, puis les faits
+ * vérifiés. Sans skill, le brief est celui d'avant elles, octet pour octet (le rejeu d'un spécimen n'en donne pas).
+ */
+export const buildBrief = (
+  brief: string,
+  verified: readonly Fact[],
+  errors?: string,
+  skills: TargetSkills = 'none',
+): string =>
+  withBlocks(brief, [
+    errors,
+    renderTargetSkills(skills),
+    verified.length === 0 ? undefined : renderFacts(verified),
+  ]);
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
 function recorded(
@@ -980,6 +1005,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Après l'admission, qui lie la cible, et avant toute session : la barre des revues ne vient jamais d'un arbre que
     // la construction a écrit.
     const policy = readPolicy(deps, step);
+    // Lues pour la construction, qu'il y ait des revues ou non ; jamais dans l'arbre que la construction écrira.
+    const skills = deps.targetSkills();
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
@@ -1002,7 +1029,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
-    const forBuild = buildBrief(brief, verifiedFacts, errors('build'));
+    const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -1145,6 +1172,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
             },
           }),
       ...(policy === undefined ? {} : { reviewPolicy: recordedReviewPolicy(policy, sha256) }),
+      targetSkills: recordedTargetSkills(skills, sha256),
       launcher,
       sessions: [
         ...scoutOutcomes.map((scout) => recorded('scout', scout.config, scout, scout.config.name)),
@@ -1291,7 +1319,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
     return record.outcome === 'passed' ? 0 : 1;
   } catch (error) {
-    if (error instanceof Refusal || error instanceof PassRefusal || error instanceof ReviewPolicyRefusal) {
+    if (
+      error instanceof Refusal ||
+      error instanceof PassRefusal ||
+      error instanceof ReviewPolicyRefusal ||
+      error instanceof TargetSkillRefusal
+    ) {
       deps.stderr.write(`architect-os step: ${error.message}\n`);
       return 2;
     }
@@ -1539,6 +1572,15 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
       const admitted = target;
       if (admitted === undefined) throw new Refusal('STEP_ADMISSION_REQUIRED');
       return readReviewPolicy(gitDestinationTree(root, () => admittedTargetRefs(admitted)));
+    },
+    targetSkills: () => {
+      const admitted = target;
+      if (admitted === undefined) throw new Refusal('STEP_ADMISSION_REQUIRED');
+      const refs = admittedTargetRefs(admitted);
+      return readTargetSkills(
+        gitDestinationTree(root, () => refs),
+        refs.skills,
+      );
     },
     dispose: () => snapshot?.dispose(),
     steps: stepsFolder(root),

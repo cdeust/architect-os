@@ -2,11 +2,20 @@
   "anchor": "build",
   "slot": 7,
   "title": "Skills of a third-party target",
-  "status": "gap",
-  "text": "Nothing loads them today, so figure 3's edge from Skills to Requirements & design stays open for a target.",
+  "status": "ready",
+  "text": "The target names its skills; the host reads each SKILL.md at the destination commit, never in the worktree, bounds it, hashes it in record.json and gives it to the build as data, granting no tool.",
   "practice": {
     "name": "Skills",
     "pages": "p. 25-26"
   },
-  "gap": ["C-13"]
+  "paths": [
+    "packages/sandbox/src/target-skills.ts",
+    "packages/sandbox/src/review-policy.ts",
+    "packages/sandbox/src/git-destination-tree.ts"
+  ],
+  "evidence": [
+    "packages/sandbox/features/target-skills.feature",
+    "packages/sandbox/features/delivery-target.feature",
+    "features/integration/third-party-delivery.feature"
+  ]
 }

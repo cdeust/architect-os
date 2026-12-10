@@ -65,7 +65,10 @@ function memoryDestination(held: string): Destination {
       ? undefined
       : { regular: kind === 'file' || kind === 'executable', bytes: bytes ?? Buffer.from('elsewhere') };
   return {
-    tree: inMemoryDestinationTree({ commit: COMMIT, ...(entry === undefined ? {} : { entry }) }),
+    tree: inMemoryDestinationTree({
+      commit: COMMIT,
+      ...(entry === undefined ? {} : { files: { 'REVIEW.md': entry } }),
+    }),
     commit: COMMIT,
     ...(bytes === undefined ? {} : { bytes }),
   };
@@ -100,7 +103,7 @@ function gitDestination(world: SandboxWorld, held: string): Destination {
   return {
     tree: gitDestinationTree(
       () => root,
-      () => ({ remote: 'origin', destination: 'main' }),
+      () => ({ remote: 'origin', destination: 'main', skills: 'none' }),
     ),
     ...(held === 'no destination' ? {} : { commit }),
     ...(bytes === undefined ? {} : { bytes }),
@@ -123,7 +126,7 @@ Given(
     this.state['policyDestination'] = {
       tree: inMemoryDestinationTree({
         commit: written,
-        entry: { regular: true, bytes: Buffer.from(POLICY) },
+        files: { 'REVIEW.md': { regular: true, bytes: Buffer.from(POLICY) } },
       }),
     } satisfies Destination;
   },
@@ -153,7 +156,7 @@ When(
   'the host asks that adapter for the entry at the name of the policy, in the commit of the destination',
   function (this: SandboxWorld) {
     const { tree, commit } = stored<Destination>(this, 'policyDestination');
-    this.state['policyEntry'] = tree.entry(commit!);
+    this.state['policyEntry'] = tree.entry(commit!, 'REVIEW.md');
   },
 );
 
@@ -230,7 +233,10 @@ const stepOf = (world: SandboxWorld) => stored<StepPolicy>(world, 'step');
 Given(
   'the destination commit of the admitted target holds this REVIEW.md:',
   function (this: SandboxWorld, text: string) {
-    stepOf(this).destination = { commit: COMMIT, entry: { regular: true, bytes: Buffer.from(`${text}\n`) } };
+    stepOf(this).destination = {
+      commit: COMMIT,
+      files: { 'REVIEW.md': { regular: true, bytes: Buffer.from(`${text}\n`) } },
+    };
   },
 );
 
@@ -241,7 +247,14 @@ Given('the destination of the admitted target holds {}', function (this: Sandbox
     commit: COMMIT,
     ...(kind === 'absent'
       ? {}
-      : { entry: { regular: kind === 'file' || kind === 'executable', bytes: bytes ?? Buffer.from('x') } }),
+      : {
+          files: {
+            'REVIEW.md': {
+              regular: kind === 'file' || kind === 'executable',
+              bytes: bytes ?? Buffer.from('x'),
+            },
+          },
+        }),
   };
 });
 
@@ -295,8 +308,11 @@ Then(
     const published = stored<{ published: Map<string, Record<string, string>> }>(this, 'step').published;
     const files = [...published.values()][0]!;
     const record = JSON.parse(files['record.json']!) as { reviewPolicy?: unknown };
-    const text = stepOf(this).destination as { entry: { bytes: Buffer } };
-    assert.deepEqual(record.reviewPolicy, { commit: COMMIT, sha256: sha256(text.entry.bytes.toString()) });
+    const text = stepOf(this).destination as unknown as { files: { 'REVIEW.md': { bytes: Buffer } } };
+    assert.deepEqual(record.reviewPolicy, {
+      commit: COMMIT,
+      sha256: sha256(text.files['REVIEW.md'].bytes.toString()),
+    });
     for (const [name, content] of Object.entries(files))
       assert.ok(!content.includes(line), `${name} holds the text of the policy`);
   },
