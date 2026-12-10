@@ -1,0 +1,12 @@
+{
+  "anchor": "approve",
+  "slot": 0,
+  "title": "The core of approve",
+  "status": "ready",
+  "text": "A ready brick.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-21"
+  },
+  "evidence": ["features/fixture/shown.feature"]
+}
