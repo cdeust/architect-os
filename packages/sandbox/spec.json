@@ -1,7 +1,14 @@
 {
   "description": "Session de planification Spec (docs/define.md, « Drive Spec planning ») : même commande, même profil en lecture seule et même proxy d'authentification que la revue, prompt système pris dans le checkout du lanceur. Elle répond à une seule demande de modèle du producteur Spec, que l'hôte lui donne sur stdin ; l'hôte lit sa réponse, le modèle servi et la session dans son flux. Aucun secret dans la sandbox.",
   "profile": "reviewer",
-  "command": ["claude", "--bare", "--settings", "${config}/settings.json", "--strict-mcp-config"],
+  "command": [
+    "claude",
+    "--bare",
+    "--settings",
+    "${config}/settings.json",
+    "--strict-mcp-config",
+    "--disable-slash-commands"
+  ],
   "launcherPromptFile": "prompts/spec.md",
   "authProxy": {
     "upstream": "https://api.anthropic.com",

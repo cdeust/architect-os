@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuthProxyOptions, CredentialSource } from '../../src/auth-proxy.js';
+import { ZodError } from 'zod';
 import { authProxyOptions, loadTool, parseTool, type Tool } from '../../src/tool.js';
 import { PKG, Then, When, stored } from './helpers.js';
 
@@ -32,6 +33,8 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
     (t['authProxy']['credentialCommand'][0] = '/usr/bin/../bin/security'),
   'an empty credential command': (t) => (t['authProxy']['credentialCommand'] = []),
   'an empty credential argument': (t) => (t['authProxy']['credentialCommand'][1] = ''),
+  'a command without --disable-slash-commands': (t) =>
+    (t['command'] = (t['command'] as string[]).filter((word) => word !== '--disable-slash-commands')),
 };
 
 const credentialSource: CredentialSource = async () => ({ accessToken: 'unused' });
@@ -213,4 +216,36 @@ Then('parsing the broken code.json fails with the message {string}', function (m
     (error: unknown) =>
       error instanceof Error && error.message.includes(`"message": ${JSON.stringify(message)}`),
   );
+});
+
+When(
+  'I break a copy of the committed launcher tool {string} with {}',
+  function (file: string, defect: string) {
+    const breakIt = DEFECTS[defect];
+    assert.ok(breakIt, `no defect named "${defect}"`);
+    const broken = committed(file);
+    breakIt(broken);
+    this.state['broken'] = broken;
+  },
+);
+
+Then(
+  'parsing the broken tool fails on its command alone, with the message {string}',
+  function (message: string) {
+    assert.throws(
+      () => parseTool(stored(this, 'broken')),
+      (error: unknown) => {
+        assert.ok(error instanceof ZodError);
+        assert.deepEqual(
+          error.issues.map(({ path, message: said }) => ({ path, message: said })),
+          [{ path: ['command'], message }],
+        );
+        return true;
+      },
+    );
+  },
+);
+
+When('I load the committed ci-review.json', function () {
+  this.state['tool'] = loadTool(join(PKG, 'ci-review.json'));
 });

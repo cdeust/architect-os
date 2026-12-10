@@ -26,7 +26,7 @@ const SKILL = 'aos-probe';
 type Where = 'worktree' | 'worktree-shell' | 'config-shell' | 'commands';
 const WHERE: Record<string, Where> = {
   'in .claude/skills, laid by the host': 'worktree',
-  'in .claude/skills, written by the session\'s shell': 'worktree-shell',
+  "in .claude/skills, written by the session's shell": 'worktree-shell',
   "in the skills of its configuration, written by the session's shell": 'config-shell',
   'in .claude/commands, laid by the host': 'commands',
 };
@@ -165,14 +165,22 @@ async function play(
     trusted: [],
     variables: { authProxyPort: String(model.port), sessionToken: `fake-token-${randomUUID()}` },
   });
-  const sandbox: Sandbox = await runner.start({ profile: definition.profile, cwd: trial.worktree, command: argv });
+  const sandbox: Sandbox = await runner.start({
+    profile: definition.profile,
+    cwd: trial.worktree,
+    command: argv,
+  });
   sandbox.stdin.end(brief);
   const collect = async (stream: NodeJS.ReadableStream) => {
     let text = '';
     for await (const chunk of stream) text += String(chunk);
     return text;
   };
-  const [, stderr, exit] = await Promise.all([collect(sandbox.stdout), collect(sandbox.stderr), sandbox.exited]);
+  const [, stderr, exit] = await Promise.all([
+    collect(sandbox.stdout),
+    collect(sandbox.stderr),
+    sandbox.exited,
+  ]);
   const requests = model.requests.filter((request) => request.path === '/v1/messages');
   return {
     requests,
@@ -212,7 +220,11 @@ When(
     assert.equal(played.exit, 0, played.stderr);
     // A row whose shell wrote the skill proves something only if the write happened inside the sandbox.
     if (trial.where === 'worktree-shell' || trial.where === 'config-shell')
-      assert.match(played.results[0] ?? '', /planted/, `the session could not write its skill: ${played.results[0]}`);
+      assert.match(
+        played.results[0] ?? '',
+        /planted/,
+        `the session could not write its skill: ${played.results[0]}`,
+      );
     this.state['skill-played'] = played;
   },
 );
@@ -240,13 +252,17 @@ When(
   },
 );
 
-Then('the skill\'s marker reached the model: {word}', function (loaded: string) {
+Then("the skill's marker reached the model: {word}", function (loaded: string) {
   assert.ok(loaded === 'yes' || loaded === 'no', `"${loaded}" is neither yes nor no`);
   const trial = stored<Trial>(this, 'skill-trial');
   const played = stored<Played>(this, 'skill-played');
   assert.ok(played.requests.length > 0, 'the model received no request');
   const reached = played.requests.some((request) => JSON.stringify(request.body).includes(trial.marker));
-  assert.equal(reached, loaded === 'yes', `marker reached the model: ${reached}; results: ${played.results.join(' | ')}`);
+  assert.equal(
+    reached,
+    loaded === 'yes',
+    `marker reached the model: ${reached}; results: ${played.results.join(' | ')}`,
+  );
 });
 
 Then('the shell, the read and the edit ran, and the file holds the edit', function () {

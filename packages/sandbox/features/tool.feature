@@ -3,7 +3,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
   Scenario: loads against the strict schema: builder profile, launcher prompt, claude --bare with every input explicit
     When I load the committed code.json
     Then the tool profile is "builder"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
     And the tool launcher prompt file is "prompts/build.md"
     And the tool auth proxy upstream is "https://api.anthropic.com"
 
@@ -45,6 +45,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | a usage log in the old host home |
       | a usage log above persistent state |
       | no launcher prompt file |
+      | a command without --disable-slash-commands |
 
   Scenario: a usage journal outside runtime state reports which path policy was violated
     When I break a copy of the committed code.json with a usage log above persistent state
@@ -84,20 +85,20 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     When I load the committed review.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/review.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
 
   Scenario: scout.json loads against the strict schema: reviewer profile, the prompt of the scouts, the same command and proxy as review.json
     When I load the committed scout.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/scout.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
     And the scout.json auth proxy and command are those of review.json
 
   Scenario: fresh.json loads against the strict schema: reviewer profile, the prompt of the fresh inputs, the same command and proxy as review.json
     When I load the committed fresh.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/fresh.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
     And the fresh.json auth proxy and command are those of review.json
 
   Scenario Outline: rejects a broken copy of fresh.json with <defect>
@@ -113,6 +114,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | an absolute launcher prompt file           |
       | a launcher prompt file outside the package |
       | no launcher prompt file                    |
+      | a command without --disable-slash-commands |
 
   Scenario Outline: rejects a broken copy of scout.json with <defect>
     When I break a copy of the committed scout.json with <defect>
@@ -135,12 +137,13 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | a usage log in the old host home |
       | a usage log above persistent state |
       | no launcher prompt file                    |
+      | a command without --disable-slash-commands |
 
   Scenario: reflect.json loads against the strict schema: reviewer profile, the prompt of the reflection, the same command and proxy as review.json
     When I load the committed reflect.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/reflect.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
     And the reflect.json auth proxy and command are those of review.json
 
   Scenario Outline: rejects a broken copy of reflect.json with <defect>
@@ -164,12 +167,13 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | a usage log in the old host home |
       | a usage log above persistent state |
       | no launcher prompt file                    |
+      | a command without --disable-slash-commands |
 
   Scenario: spec.json loads against the strict schema: reviewer profile, the prompt of the Spec planning sessions, the same command and proxy as review.json
     When I load the committed spec.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/spec.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
     And the spec.json auth proxy and command are those of review.json
 
   Scenario Outline: rejects a broken copy of spec.json with <defect>
@@ -187,3 +191,26 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | a launcher prompt file outside the package |
       | a usage log above persistent state         |
       | no launcher prompt file                    |
+      | a command without --disable-slash-commands |
+
+  Rule: a session of the loop loads no skill nor command of its folder (journal §229)
+
+    Scenario Outline: a copy of <tool> without --disable-slash-commands is refused on its command, by name
+      When I break a copy of the committed launcher tool "<tool>" with a command without --disable-slash-commands
+      Then parsing the broken tool fails on its command alone, with the message "une session sans --disable-slash-commands chargerait les skills et les commandes de son dossier"
+
+      Examples:
+        | tool         |
+        | code.json    |
+        | review.json  |
+        | scout.json   |
+        | fresh.json   |
+        | reflect.json |
+        | spec.json    |
+
+    Scenario: ci-review.json, the replay of the CI review, loads without --disable-slash-commands, as the CI runs
+      The tree of its session is the base the host lays from the launcher, never a worktree a session wrote.
+
+      When I load the committed ci-review.json
+      Then the tool launcher prompt file is "prompts/ci-review.md"
+      And the tool command is exactly "claude --settings ${config}/settings.json --strict-mcp-config"

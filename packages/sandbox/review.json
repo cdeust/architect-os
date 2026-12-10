@@ -1,7 +1,14 @@
 {
   "description": "Session de revue (docs/design/platform-v3-srt.md, §8) : `srt --settings <profil reviewer> claude --bare`, même commande que l'outil de code, profil en lecture seule, prompt système pris dans le checkout du lanceur et non dans le worktree revu. Aucun secret dans la sandbox.",
   "profile": "reviewer",
-  "command": ["claude", "--bare", "--settings", "${config}/settings.json", "--strict-mcp-config"],
+  "command": [
+    "claude",
+    "--bare",
+    "--settings",
+    "${config}/settings.json",
+    "--strict-mcp-config",
+    "--disable-slash-commands"
+  ],
   "launcherPromptFile": "prompts/review.md",
   "authProxy": {
     "upstream": "https://api.anthropic.com",

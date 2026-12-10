@@ -1293,14 +1293,14 @@ legend = 17
 <!-- brick native-skill-load -->
 <g id="brick-native-skill-load" role="group" aria-label="No native skill load in a build session · next" data-status="next">
 <title>No native skill load in a build session · next</title>
-<desc>Under --bare skills still resolve and the builder does not deny the Skill tool: a skill the build wrote could load. To close by its own escape scenario.</desc>
+<desc>The Claude sessions load no skill, played under srt (journal §229). Open: the Codex builder in SBX, not played offline.</desc>
 <rect x="482" y="6966" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="496" y="6978" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="523.5" y="6997" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="496" y="7028" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">No native skill load in a build session</text>
-<text x="496" y="7054" data-type-role="brick-text" font-size="17" fill="#57606a">Under --bare skills still resolve and the builder does</text>
-<text x="496" y="7076" data-type-role="brick-text" font-size="17" fill="#57606a">not deny the Skill tool: a skill the build wrote could</text>
-<text x="496" y="7098" data-type-role="brick-text" font-size="17" fill="#57606a">load. To close by its own escape scenario.</text>
+<text x="496" y="7054" data-type-role="brick-text" font-size="17" fill="#57606a">The Claude sessions load no skill, played under srt</text>
+<text x="496" y="7076" data-type-role="brick-text" font-size="17" fill="#57606a">(journal §229). Open: the Codex builder in SBX, not</text>
+<text x="496" y="7098" data-type-role="brick-text" font-size="17" fill="#57606a">played offline.</text>
 <text x="496" y="7148" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Skills, p. 25-26</text>
 </g>
 <!-- place foundation 11 -->

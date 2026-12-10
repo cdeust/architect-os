@@ -5,8 +5,22 @@ import { z } from 'zod';
 import type { AuthProxyOptions, CredentialSource, RelayOptions } from './auth-proxy.js';
 import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
 
+/**
+ * Le mot qui ferme toute skill et toute commande de la session : « Disable all skills and commands » (aide de Claude
+ * Code 2.1.326, `claude --help`). Mesuré en vraie sandbox, il tient seul, avec ou sans `--bare`, par l'outil `Skill` comme
+ * par un prompt qui commence par `/` (features/sandbox/native-skill.feature, journal §229).
+ */
+export const NO_SKILLS = '--disable-slash-commands';
+
+/**
+ * Le prompt du rejeu de la revue de la CI (`ci-review.json`, journal §223), seul outil sans `NO_SKILLS` : sa session
+ * charge les commandes de son dossier comme la CI, et ce dossier est l'arbre de la base, que l'hôte pose depuis le
+ * lanceur (`writeCiReviewInput`, specimen-tool.ts), jamais un worktree qu'une session a écrit.
+ */
+export const CI_REVIEW_PROMPT = 'prompts/ci-review.md';
+
 /** Description d'un outil lancé sous srt : `code.json` pour l'outil de code de 1a.0. */
-export const ToolSchema = z.strictObject({
+const ToolFields = z.strictObject({
   description: z.string().min(1),
   /** Gabarit de `profiles/`. */
   profile: z.string().min(1),
@@ -45,6 +59,14 @@ export const ToolSchema = z.strictObject({
     usageLog: z.string().refine(isStateLogTemplate, 'invalid runtime state log path'),
   }),
 });
+/** Une commande de Claude Code sans `NO_SKILLS` est refusée, hors du rejeu de la revue de la CI. */
+export const ToolSchema = ToolFields.refine(
+  (tool) => tool.command.includes(NO_SKILLS) || tool.launcherPromptFile === CI_REVIEW_PROMPT,
+  {
+    message: `une session sans ${NO_SKILLS} chargerait les skills et les commandes de son dossier`,
+    path: ['command'],
+  },
+);
 export type Tool = z.infer<typeof ToolSchema>;
 
 export const parseTool = (raw: unknown): Tool => ToolSchema.parse(raw);
