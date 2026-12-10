@@ -62,7 +62,8 @@ export function logRecords(bytes: Uint8Array): LogRecord[] {
   const [intent, entry] = [intentSchema(), entrySchema()];
   return lines.map((line, index) => {
     const json = parsed(line, index + 1);
-    const isIntent = typeof json === 'object' && json !== null && Object.hasOwn(json, 'intent');
+    // `Object` boxes a number, a text or a boolean, and gives null an empty object: none holds `intent`.
+    const isIntent = Object.hasOwn(Object(json), 'intent');
     const read = (isIntent ? intent : entry).safeParse(json);
     if (!read.success) {
       throw new Error(

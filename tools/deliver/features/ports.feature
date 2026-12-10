@@ -1225,6 +1225,9 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | not json                                                                                                          | not JSON                          |
         |                                                                                                                   | not JSON                          |
         | null                                                                                                              | neither an intent nor an entry   |
+        | 7                                                                                                                 | neither an intent nor an entry   |
+        | "intent"                                                                                                          | neither an intent nor an entry   |
+        | true                                                                                                              | neither an intent nor an entry   |
         | []                                                                                                                | neither an intent nor an entry   |
         | {"other":"line"}                                                                                                  | neither an intent nor an entry   |
         | {"outcome":"merged","hash":"h"}                                                                                   | neither an intent nor an entry   |
