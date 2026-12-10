@@ -125,10 +125,10 @@ legend = 17
 </g>
 <!-- row 5 -->
 <!-- step approve -->
-<g id="step-approve" role="group" aria-label="6. The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest.">
+<g id="step-approve" role="group" aria-label="6. The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest, and the host records it.">
 <text x="24" y="620" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">6</text>
 <text x="64" y="618" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator types approve in a terminal; the decision binds the</text>
-<text x="64" y="640" data-type-role="brick-text" font-size="17" fill="#1f2328">hashes of the document and of its manifest.</text>
+<text x="64" y="640" data-type-role="brick-text" font-size="17" fill="#1f2328">hashes of the document and of its manifest, and the host records it.</text>
 <desc>tools/plan/src/infrastructure/decision.ts</desc>
 <text x="64" y="660" data-type-role="legend" font-size="17" fill="#6e7781">decision.ts</text>
 <rect x="777" y="625" width="10" height="10" rx="5" fill="#c15f3c" stroke="none"/>
@@ -260,10 +260,10 @@ legend = 17
 <!-- marks 4 1 -->
 <!-- marks 5 0 -->
 <!-- marker approve approval-authority -->
-<g id="marker-approve-approval-authority" role="group" aria-label="The approval, written by the issuer alone · gap R6-a" data-status="gap">
-<title>The approval, written by the issuer alone · gap R6-a</title>
-<rect x="596" y="602" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="642" y="621" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R6-a</text>
+<g id="marker-approve-approval-authority" role="group" aria-label="The approval, written by the issuer alone · ready" data-status="ready">
+<title>The approval, written by the issuer alone · ready</title>
+<rect x="596" y="602" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="621" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 5 1 -->
 <!-- marks 6 0 -->

@@ -65,24 +65,32 @@ Feature: Prepare and explicitly approve one step from Define v1
       | blank verification     | PLAN_INPUT_INVALID |
       | unsafe step name       | PLAN_STEP_INVALID  |
 
-  Scenario Outline: A different or missing decision cannot authorize materialization
+  Scenario Outline: Only the approval the authority holds for these sources authorizes materialization: <decision>
     Given a recorded delivery Plan input
     When I prepare the Plan once
     And the Plan decision is "<decision>"
     And I materialize the Plan
-    Then Plan refuses with "PLAN_NOT_APPROVED" and publishes nothing
+    Then Plan refuses with "<code>" and publishes nothing
 
     Examples:
-      | decision          |
-      | missing           |
-      | rejected          |
-      | wrong digest      |
-      | unknown version   |
-      | injected command  |
-      | changed Define    |
-      | changed proposal  |
-      | changed policy    |
-      | changed question  |
+      | decision                | code                          |
+      | missing                 | PLAN_NOT_APPROVED             |
+      | rejected                | PLAN_NOT_APPROVED             |
+      | another approval digest | PLAN_APPROVAL_MISMATCH        |
+      | another document        | PLAN_APPROVAL_MISMATCH        |
+      | version 1               | PLAN_APPROVAL_VERSION_REFUSED |
+      | injected command        | PLAN_APPROVAL_INVALID         |
+      | changed Define          | PLAN_NOT_APPROVED             |
+      | changed proposal        | PLAN_NOT_APPROVED             |
+      | changed policy          | PLAN_NOT_APPROVED             |
+      | changed question        | PLAN_NOT_APPROVED             |
+
+  Scenario: The path of a decision file is refused by name, even with the approval recorded, and nothing is published
+    Given a recorded delivery Plan input
+    When I prepare the Plan once
+    And the operator records an approval of the preview
+    And I materialize the Plan with the path of a decision file
+    Then Plan refuses with "PLAN_DECISION_ARGUMENT_REFUSED" and publishes nothing
 
   Scenario Outline: Materialization only claims a fresh matching folder outside the Step archive
     Given a recorded delivery Plan input
@@ -116,6 +124,8 @@ Feature: Prepare and explicitly approve one step from Define v1
       | prepare     |
       | materialize |
       | unknown materialize |
+      | materialize with three more |
+      | approve with two more |
 
   Scenario Outline: Direct validation identifies a coverage or scout mismatch
     Given a recorded delivery Plan input

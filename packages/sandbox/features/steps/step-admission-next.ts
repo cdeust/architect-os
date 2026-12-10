@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -37,7 +38,7 @@ import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof } from './specimen-fixture.js';
 import { fixtureGit } from './pass-repository.js';
-import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -289,12 +290,15 @@ function admitFirstPass(
     status: 'clear' as const,
   });
   const approval_sha256 = hash(JSON.stringify(manifest));
+  const approval = {
+    version: 2 as const,
+    decision: 'approve' as const,
+    approval_sha256,
+    document_sha256: hash('# Operator Plan\n'),
+  };
   const plan: issuer.ApprovedPlan = {
     manifest,
-    approval:
-      version === 1
-        ? { version, decision: 'approve', approval_sha256 }
-        : { version, decision: 'approve', approval_sha256, document_sha256: hash('# Operator Plan\n') },
+    approval,
     define: { sha256: define, review: review('define-author', 'define-reviewer') },
     plan: {
       sha256: manifest.source_sha256.proposal,
@@ -332,7 +336,9 @@ function admitFirstPass(
     uid: () => process.getuid?.(),
   };
 
-  const receipt = issuer.issueStepAdmission(
+  // The approval the operator typed, recorded where `plan approve` records it (journal, §172).
+  issuer.writePlanApproval(approval, host);
+  const issued = issuer.issueStepAdmission(
     {
       plan,
       specimens: provenProof(parseStepFile(step), held.specimens()),
@@ -342,7 +348,23 @@ function admitFirstPass(
     },
     host,
   );
+  const receipt = version === 1 ? sealedBeforeApprovalAuthority(issued) : issued;
   return { root, runtimeRoot, worktree, authority, host, env, folder, files, receipt };
+}
+
+/**
+ * The receipt as it was sealed before §172, when a version 1 decision could still be approved: the same payload with
+ * that approval, sealed by the same digest, in place of the issued one. No issuer seals one any more.
+ */
+function sealedBeforeApprovalAuthority(issued: issuer.IssuedAdmission): issuer.IssuedAdmission {
+  const sealed = JSON.parse(readFileSync(issued.path, 'utf8'));
+  const { decision, approval_sha256 } = sealed.payload.approval;
+  sealed.payload.approval = { version: 1, decision, approval_sha256 };
+  const approved_sha256 = hash(JSON.stringify(sealed.payload));
+  const path = join(dirname(issued.path), `${basename(issued.path).split('-')[0]}-${approved_sha256}.json`);
+  writeFileSync(path, JSON.stringify({ ...sealed, approved_sha256 }) + '\n', { mode: 0o600, flag: 'wx' });
+  rmSync(issued.path);
+  return { path, approved_sha256 };
 }
 
 /** The state the scenarios of the next-pass issuer work on, once `published` and `retained` hold a refused pass. */
@@ -402,7 +424,7 @@ const homeOfAccount = (): string => realpathSync(os.userInfo().homedir);
 Given(
   'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}, whose review cites a file under the home of the account and one under HOME',
   prepareRefusedStep(
-    1,
+    2,
     () => `Reads ${homeOfAccount()}/cited.ts and ${process.env['HOME']!}/cited.ts without a check.`,
   ),
 );
@@ -420,7 +442,44 @@ Then(
 
 Given(
   'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}',
-  prepareRefusedStep(1),
+  prepareRefusedStep(2),
+);
+
+Given(
+  'the operator approves the same Plan again, which records the same decision',
+  function (this: SandboxWorld) {
+    const item = nextIssuance(this);
+    const previous = parseSealedStepAdmission(
+      readStepAdmission(item.previousReceiptPath, item.worktree, item.authority),
+    );
+    assert.ok(previous && previous.payload.approval.version === 2);
+    // `plan approve` on the same three sources renders the same document: the same decision, through the one writer.
+    issuer.writePlanApproval(previous.payload.approval, item.host);
+    item.receiptCountBefore = readdirSync(item.authority).length;
+  },
+);
+
+Given('the authority directory no longer holds the approval of the Plan', function (this: SandboxWorld) {
+  const item = nextIssuance(this);
+  for (const name of readdirSync(item.authority))
+    if (name.startsWith('approval.')) rmSync(join(item.authority, name));
+  item.receiptCountBefore = readdirSync(item.authority).length;
+});
+
+Given('the authority directory of the host is gone, its receipts with it', function (this: SandboxWorld) {
+  const item = nextIssuance(this);
+  rmSync(item.authority, { recursive: true });
+});
+
+Then(
+  'the next-pass issuer refuses with {string} and the authority directory is not created again',
+  function (this: SandboxWorld, code: string) {
+    const item = nextIssuance(this);
+    assert.equal(item.issued, undefined);
+    assert.equal(item.refusal, code);
+    // The reading of the previous receipt creates nothing, not even the directory it reads in.
+    assert.equal(existsSync(item.authority), false);
+  },
 );
 
 Given(
@@ -524,7 +583,7 @@ Given(
       'export const a = 1;\nconst b = 2;\nexport const x = a + b;\n',
     );
     commitAllInFixture(worktree, 'the source the sessions quote');
-    const first = admitFirstPass(this, 1, name, {
+    const first = admitFirstPass(this, 2, name, {
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
       scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
       checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
@@ -853,6 +912,9 @@ Given('the next-pass admission is altered by {string}', function (defect: string
     'a launcher inside the worktree': () => {
       item.host = { ...item.host, launcherRoot: item.worktree };
     },
+    'a launcher whose place cannot be read': () => {
+      item.host = { ...item.host, launcherRoot: launcherUnderFile(item.root) };
+    },
     'a previous receipt whose target is inside the worktree': () => {
       const raw = JSON.parse(readFileSync(item.previousReceiptPath, 'utf8')) as StepAdmissionAuthority;
       const insidePayload = {
@@ -891,6 +953,8 @@ Given('the next-pass admission is altered by {string}', function (defect: string
       const badDigest = hash(JSON.stringify(badPayload));
       const badPath = join(item.authority, `delivery-${badDigest}.json`);
       privateJson(badPath, { version: 1, approved_sha256: badDigest, payload: badPayload });
+      // Held by the authority too: what refuses is the check of the receipt against its manifest.
+      privateJson(join(item.authority, `approval.${'f'.repeat(64)}.json`), badPayload.approval);
       updateFixtureRecord(item, (record) => {
         record['admission_sha256'] = badDigest;
       });
@@ -909,7 +973,8 @@ When('the host issues the next-pass admission receipt', function () {
   const item = nextIssuance(this);
   item.issued = undefined;
   item.refusal = undefined;
-  item.receiptCountBefore = readdirSync(item.authority).length;
+  // An authority a change removed holds no receipt.
+  item.receiptCountBefore = existsSync(item.authority) ? readdirSync(item.authority).length : 0;
   try {
     item.issued = issuer.issueNextStepAdmission(
       {
