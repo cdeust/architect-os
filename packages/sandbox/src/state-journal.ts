@@ -192,7 +192,14 @@ export class StateJournal {
    */
   read(): Buffer {
     try {
-      return this.withChecked(constants.O_RDONLY, (descriptor) => this.underLock('read', descriptor));
+      return this.withChecked(constants.O_RDONLY, (descriptor) =>
+        this.underLock(
+          'read',
+          descriptor,
+          // Stryker disable next-line StringLiteral: équivalent: le mode read de journal-lock.py ne lit pas son entrée standard
+          '',
+        ),
+      );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return Buffer.alloc(0);
       throw error;
@@ -212,10 +219,10 @@ export class StateJournal {
     );
   }
   /** Runs journal-lock.py `mode` on the checked descriptor, given as its fd 3; its standard output. */
-  private underLock(mode: 'read' | 'append', descriptor: number, input?: string): Buffer {
+  private underLock(mode: 'read' | 'append', descriptor: number, input: string): Buffer {
     const helper = join(dirname(findPackageJSON(import.meta.url) as string), 'journal-lock.py');
     const run = spawnSync(this.python, ['-I', helper, mode], {
-      input: input ?? '',
+      input,
       stdio: ['pipe', 'pipe', 'pipe', descriptor],
       env: {},
       maxBuffer: Number.MAX_SAFE_INTEGER,
