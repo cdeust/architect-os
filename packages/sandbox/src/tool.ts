@@ -13,13 +13,11 @@ import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
 export const NO_SKILLS = '--disable-slash-commands';
 
 /**
- * Les outils sans `NO_SKILLS`, par leur prompt, chacun avec sa raison. Le rejeu de la revue de la CI (`ci-review.json`,
- * journal §223) charge les commandes de son dossier comme la CI, et ce dossier est l'arbre de la base, que l'hôte pose
- * depuis le lanceur (`writeCiReviewInput`, specimen-tool.ts). La revue d'une étape (`review.json`) : avec le drapeau, son
- * spécimen a manqué un défaut dans trois rejeux sur quatre, sans lui il l'a trouvé dans trois sur trois (journal §229) ;
- * sous `--bare`, Claude Code 2.1.326 n'y charge déjà aucune skill, mesuré en vraie sandbox.
+ * Le prompt du rejeu de la revue de la CI (`ci-review.json`, journal §223), seul outil sans `NO_SKILLS` : sa session
+ * charge les commandes de son dossier comme la CI, et ce dossier est l'arbre de la base, que l'hôte pose depuis le
+ * lanceur (`writeCiReviewInput`, specimen-tool.ts), jamais un worktree qu'une session a écrit.
  */
-export const SKILLS_FLAG_EXEMPT = ['prompts/ci-review.md', 'prompts/review.md'];
+export const CI_REVIEW_PROMPT = 'prompts/ci-review.md';
 
 /** Description d'un outil lancé sous srt : `code.json` pour l'outil de code de 1a.0. */
 const ToolFields = z.strictObject({
@@ -61,9 +59,9 @@ const ToolFields = z.strictObject({
     usageLog: z.string().refine(isStateLogTemplate, 'invalid runtime state log path'),
   }),
 });
-/** Une commande de Claude Code sans `NO_SKILLS` est refusée, hors des outils de `SKILLS_FLAG_EXEMPT`. */
+/** Une commande de Claude Code sans `NO_SKILLS` est refusée, hors du rejeu de la revue de la CI. */
 export const ToolSchema = ToolFields.refine(
-  (tool) => tool.command.includes(NO_SKILLS) || SKILLS_FLAG_EXEMPT.includes(tool.launcherPromptFile),
+  (tool) => tool.command.includes(NO_SKILLS) || tool.launcherPromptFile === CI_REVIEW_PROMPT,
   {
     message: `une session sans ${NO_SKILLS} chargerait les skills et les commandes de son dossier`,
     path: ['command'],

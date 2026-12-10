@@ -136,32 +136,23 @@ When('I break a copy of the committed spec.json with {}', function (defect: stri
   this.state['broken'] = broken;
 });
 
-Then(
-  'the spec.json auth proxy and command are those of review.json, with --disable-slash-commands',
-  function () {
-    const { description: _a, launcherPromptFile: _b, ...own } = committed('spec.json');
-    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
-  },
-);
+Then('the spec.json auth proxy and command are those of review.json', function () {
+  const { description: _spec, launcherPromptFile: _specPrompt, ...spec } = committed('spec.json');
+  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
+  assert.deepEqual(spec, review);
+});
 
-Then(
-  'the reflect.json auth proxy and command are those of review.json, with --disable-slash-commands',
-  function () {
-    const { description: _a, launcherPromptFile: _b, ...own } = committed('reflect.json');
-    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
-  },
-);
+Then('the reflect.json auth proxy and command are those of review.json', function () {
+  const { description: _reflect, launcherPromptFile: _reflectPrompt, ...reflect } = committed('reflect.json');
+  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
+  assert.deepEqual(reflect, review);
+});
 
-Then(
-  'the scout.json auth proxy and command are those of review.json, with --disable-slash-commands',
-  function () {
-    const { description: _a, launcherPromptFile: _b, ...own } = committed('scout.json');
-    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
-  },
-);
+Then('the scout.json auth proxy and command are those of review.json', function () {
+  const { description: _scout, launcherPromptFile: _scoutPrompt, ...scout } = committed('scout.json');
+  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
+  assert.deepEqual(scout, review);
+});
 
 When('I load the committed fresh.json', function () {
   this.state['tool'] = loadTool(join(PKG, 'fresh.json'));
@@ -175,14 +166,11 @@ When('I break a copy of the committed fresh.json with {}', function (defect: str
   this.state['broken'] = broken;
 });
 
-Then(
-  'the fresh.json auth proxy and command are those of review.json, with --disable-slash-commands',
-  function () {
-    const { description: _a, launcherPromptFile: _b, ...own } = committed('fresh.json');
-    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
-    assert.deepEqual(own, { ...review, command: [...review['command'], '--disable-slash-commands'] });
-  },
-);
+Then('the fresh.json auth proxy and command are those of review.json', function () {
+  const { description: _fresh, launcherPromptFile: _freshPrompt, ...fresh } = committed('fresh.json');
+  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
+  assert.deepEqual(fresh, review);
+});
 
 When('I load the committed code.json', function () {
   this.state['tool'] = loadTool(join(PKG, 'code.json'));
