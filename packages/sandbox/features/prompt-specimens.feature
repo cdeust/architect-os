@@ -30,8 +30,8 @@ Feature: the prompts of the launcher, replayed on specimens
       And the check lists the lines of other bindings exactly:
         | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
         | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
-        | ci-review-clean-2  | claude-sonnet-5-5 | 1: rhlBE1T:held        |
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rgS8u8P:missed      |
+        | ci-review-clean-2  | claude-sonnet-5-5 | 4: owed rfKso8Z:held rhlBE1T:held rarfpPE:held   |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 4: owed rZObnsH:held rgS8u8P:missed r95QJf0:missed |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte
