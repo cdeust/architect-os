@@ -89,6 +89,7 @@ const REVIEW_OUTPUTS = {
   review: '${{ steps.review.outputs.structured_output }}',
   input_complete: '${{ steps.diff.outputs.complete }}',
   input_cut: '${{ steps.diff.outputs.cut }}',
+  input_refused: '${{ steps.diff.outputs.refused }}',
 };
 /**
  * What the publisher is given, a closed list. INPUT_COMPLETE and INPUT_CUT come from the writer of the input through
@@ -98,10 +99,9 @@ const PUBLISH_ENV = {
   REVIEW: '${{ needs.review.outputs.review }}',
   INPUT_COMPLETE: '${{ needs.review.outputs.input_complete }}',
   INPUT_CUT: '${{ needs.review.outputs.input_cut }}',
+  INPUT_REFUSED: '${{ needs.review.outputs.input_refused }}',
   GH_TOKEN: '${{ github.token }}',
   PR: '${{ needs.budget.outputs.pr }}',
-  ROUND: '${{ needs.budget.outputs.round }}',
-  CAP: '${{ needs.budget.outputs.cap }}',
   HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
 };
 const RUN = '${{ github.sha }}';
@@ -129,22 +129,16 @@ function index(steps: StepT[], label: string, found: (step: StepT) => boolean): 
 }
 
 /**
- * What the budget tells the jobs after it, a closed list: the pull request, the round, the cap and whether to skip.
- * Nothing of what an earlier review read: every review reads the whole pull request (journal §201, § 4).
+ * What the budget tells the jobs after it, a closed list: the pull request and whether to skip. Nothing of what an
+ * earlier review read, since every review reads the whole pull request (journal §201, § 4), and no round nor cap,
+ * since a head is reviewed once whatever the number of heads before it (journal §232).
  */
 const BUDGET_OUTPUTS = {
   pr: '${{ steps.count.outputs.pr }}',
-  round: '${{ steps.count.outputs.round }}',
-  cap: '${{ steps.count.outputs.cap }}',
   skip: '${{ steps.count.outputs.skip }}',
 };
-/** The expressions of the prompt, a closed list: the repository and three values of the budget. */
-const PROMPT_EXPRESSIONS = [
-  '${{ github.repository }}',
-  '${{ needs.budget.outputs.cap }}',
-  '${{ needs.budget.outputs.pr }}',
-  '${{ needs.budget.outputs.round }}',
-];
+/** The expressions of the prompt, a closed list: the repository and the pull request the budget found. */
+const PROMPT_EXPRESSIONS = ['${{ github.repository }}', '${{ needs.budget.outputs.pr }}'];
 /**
  * The sentence that makes the review one session, which reads the whole diff before it answers: told to launch the
  * review agents of /review-pr, the reviewer mostly did not, and once returned before reading the diff while it waited
@@ -246,6 +240,11 @@ export function assertClaudeReview(text: string): void {
   // may narrow what it reads. The files the prompt names under review-input/ and its expressions are closed lists;
   // the script writes no other file (features/descriptive/review-from-main.feature).
   assert.ok(prompt.includes(WHOLE_REVIEW), 'the prompt does not say that every review is a whole one');
+  // A head is reviewed once, and a new head again, without a count (journal §232): no review is told it is the last.
+  assert.ok(
+    !/\bof at most\b|\bround\b|\blast review\b|\brefinement\b/i.test(prompt),
+    'the prompt tells the reviewer a count of reviews',
+  );
   assert.ok(
     prompt.includes(ONE_SESSION),
     'the prompt does not make the review one session that reads the whole diff',
@@ -262,7 +261,12 @@ export function assertClaudeReview(text: string): void {
     'the prompt names a REVIEW.md outside review-input/, beyond the two the policy sentence holds',
   );
   assert.deepEqual(
-    [...new Set(prompt.match(/review-input\/[A-Za-z0-9_.\/-]*/g) ?? [])].sort(),
+    // A path that ends a sentence keeps its full stop out: a name never ends with one.
+    [
+      ...new Set(
+        (prompt.match(/review-input\/[A-Za-z0-9_.\/-]*/g) ?? []).map((path) => path.replace(/\.$/, '')),
+      ),
+    ].sort(),
     [
       'review-input/',
       'review-input/REVIEW.md',
@@ -295,13 +299,22 @@ Then('the review job holds the guards of the Claude review', function () {
 Then('the completeness of the input reaches the publisher from the writer of the input alone', function () {
   const text = stored<string>(this, 'claude-review');
   assertClaudeReview(text);
-  // In the whole file: the two outputs of the writer, each read once, by the model job; the three outputs of the
-  // model job, each read twice, by the publisher and by the reader of the fields of the receipt (journal §219).
+  // In the whole file: the three outputs of the writer, read by the model job, `refused` also by the condition of the
+  // action; the three outputs that are the answer and its completeness, each read twice, by the publisher and by the
+  // reader of the fields of the receipt (journal §219); `input_refused` once, by the publisher (journal §232).
   const read = (pattern: RegExp): string[] =>
     [...text.matchAll(pattern)].map((found) => String(found[1])).sort();
-  assert.deepEqual(read(/steps\.diff\.outputs\.([A-Za-z0-9_-]+)/g), ['complete', 'cut']);
-  const outputs = Object.keys(REVIEW_OUTPUTS);
-  assert.deepEqual(read(/needs\.review\.outputs\.([A-Za-z0-9_-]+)/g), [...outputs, ...outputs].sort());
+  assert.deepEqual(read(/steps\.diff\.outputs\.([A-Za-z0-9_-]+)/g), [
+    'complete',
+    'cut',
+    'refused',
+    'refused',
+  ]);
+  const outputs = Object.keys(REVIEW_OUTPUTS).filter((name) => name !== 'input_refused');
+  assert.deepEqual(
+    read(/needs\.review\.outputs\.([A-Za-z0-9_-]+)/g),
+    [...outputs, ...outputs, 'input_refused'].sort(),
+  );
 });
 
 Then(
@@ -508,6 +521,25 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       WHOLE_REVIEW,
       `${WHOLE_REVIEW} The previous review read "\${{ github.event.workflow_run.head_sha }}".`,
     ),
+  // The cap of reviews per pull request, brought back (journal §232), each way refused by its own guard.
+  'whose budget tells a round and a cap again': (yaml) =>
+    at(
+      yaml,
+      '      skip: ${{ steps.count.outputs.skip }}\n',
+      '      skip: ${{ steps.count.outputs.skip }}\n      round: ${{ steps.count.outputs.round }}\n      cap: ${{ steps.count.outputs.cap }}\n',
+    ),
+  'that tells the reviewer its round of a cap': (yaml) =>
+    at(
+      yaml,
+      'Review contract: ',
+      'Review contract: this is review ${{ needs.budget.outputs.pr }} of at most 3. ',
+    ),
+  'whose publisher is told a round and a cap': (yaml) =>
+    at(
+      yaml,
+      '          PR: ${{ needs.budget.outputs.pr }}\n          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}\n        run: python3 -I review-config/.github/claude-review/publish.py post\n',
+      "          PR: ${{ needs.budget.outputs.pr }}\n          ROUND: '1'\n          CAP: '3'\n          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}\n        run: python3 -I review-config/.github/claude-review/publish.py post\n",
+    ),
   // The ways an approval could be given on a cut input (journal §201, § 4), each refused by its own guard.
   'whose model job does not say whether its input is complete': (yaml) =>
     at(yaml, '      input_complete: ${{ steps.diff.outputs.complete }}\n', ''),
@@ -527,6 +559,17 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     ),
   'whose publisher is not told what was cut': (yaml) =>
     at(yaml, '          INPUT_CUT: ${{ needs.review.outputs.input_cut }}\n', ''),
+  // A refused input, on which a model would run or which the publisher would not know (journal §232).
+  'whose model runs on a refused input': (yaml) =>
+    at(
+      yaml,
+      " && steps.diff.outputs.refused == 'false'\n        uses: anthropics",
+      '\n        uses: anthropics',
+    ),
+  'whose publisher is not told the input was refused': (yaml) =>
+    at(yaml, '          INPUT_REFUSED: ${{ needs.review.outputs.input_refused }}\n', ''),
+  'whose model job does not say the input was refused': (yaml) =>
+    at(yaml, '      input_refused: ${{ steps.diff.outputs.refused }}\n', ''),
   'whose publisher runs another command': (yaml) =>
     at(
       yaml,
@@ -543,7 +586,13 @@ const REFUSALS: Record<string, RegExp> = {
   'whose publisher is told the input is complete whatever the writer said': /what the publisher is given/,
   'whose publisher is not told what was cut': /what the publisher is given/,
   'whose publisher runs another command': /the command of the publisher/,
+  'whose model runs on a refused input': /the condition of the action is not the one written for this file/,
+  'whose publisher is not told the input was refused': /what the publisher is given/,
+  'whose model job does not say the input was refused': /the outputs of the model job/,
   'whose budget tells which commit an earlier review read': /the outputs of the budget/,
+  'whose budget tells a round and a cap again': /the outputs of the budget/,
+  'that tells the reviewer its round of a cap': /the prompt tells the reviewer a count of reviews/,
+  'whose publisher is told a round and a cap': /what the publisher is given/,
   'that gives the writer of the diff the commit of an earlier review': /REVIEWED_SHA/,
   'that tells a later review to read only the change since the earlier one':
     /the prompt does not say that every review is a whole one/,
@@ -665,6 +714,10 @@ const PRESENT = "steps.credential.outputs.present == 'true'";
 export const WAITS = "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'";
 /** The two conditions of an action: after its settings and its proof; and, in a job that looks for a credential, after it. */
 export const WAITS_AFTER_CREDENTIAL = `${PRESENT} && ${WAITS}`;
+/** The model of a review runs only on an input its writer did not refuse (terminal control characters, journal §232). */
+const READ = "steps.diff.outputs.refused == 'false'";
+/** The condition of the engine of the security review: after the credential, its settings, its proof and a read input. */
+export const SECURITY_WAITS = `${WAITS_AFTER_CREDENTIAL} && ${READ}`;
 const PROOF = {
   id: 'bubblewrap',
   name: 'Prove bubblewrap before the scrub of subprocesses',
@@ -760,7 +813,7 @@ export const ACTIONS: Record<
       'rm -rf review-config',
     ),
     prompt: true,
-    waits: WAITS,
+    waits: `${WAITS} && ${READ}`,
     inputs: {
       ...FEDERATION,
       github_token: '${{ github.token }}',
@@ -785,7 +838,7 @@ export const ACTIONS: Record<
     path: 'review-config',
     run: install('review-config/.github/claude-security-review', 'managed-settings.json', '0644'),
     prompt: true,
-    waits: WAITS_AFTER_CREDENTIAL,
+    waits: SECURITY_WAITS,
     inputs: {
       ...FEDERATION,
       github_token: '${{ github.token }}',
@@ -869,7 +922,7 @@ export function assertActions(file: string, text: string): number {
     assert.deepEqual(action.env, { [SCRUB]: '1' }, 'the environment of the subprocesses is not scrubbed');
     assert.equal(action.if, waits, 'the condition of the action is not the one written for this file');
     // In a job that looks for a credential, the two steps the action waits for run on that credential too.
-    const gate = action.if === WAITS ? {} : { if: PRESENT };
+    const gate = action.if?.startsWith(`${PRESENT} && `) === true ? { if: PRESENT } : {};
 
     assert.deepEqual(
       steps[at - 1],
@@ -1244,8 +1297,22 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
     (doc) => void (shape(doc).settings['env'] = { PATH: '/home/runner/work/bin' }),
     UNKNOWN_KEY('env'),
   ],
-  'with the contents of claude-review.yml': [contentsOf('claude-review.yml'), NOT_THE_INSTALLER],
-  'with the contents of claude.yml': [contentsOf('claude.yml'), NOT_THE_INSTALLER],
+  // Under the condition of the file it is put in, so that the installer is what refuses it (journal §232 gave the two
+  // reviews a condition of their own).
+  'with the contents of claude-review.yml': [
+    (doc) => {
+      contentsOf('claude-review.yml')(doc);
+      shape(doc).action['if'] = WAITS;
+    },
+    NOT_THE_INSTALLER,
+  ],
+  'with the contents of claude.yml': [
+    (doc) => {
+      contentsOf('claude.yml')(doc);
+      shape(doc).action['if'] = `${WAITS} && ${READ}`;
+    },
+    NOT_THE_INSTALLER,
+  ],
   // The condition is checked before the installer: a file whose condition differs is refused on it first.
   'with the contents of claude-review.yml, whose condition differs': [
     contentsOf('claude-review.yml'),
@@ -1311,7 +1378,7 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
   ],
 
   'with the action in a second job that proves nothing': [
-    second({ ...BARE_ACTION, if: WAITS }),
+    second({ ...BARE_ACTION, if: `${WAITS} && ${READ}` }),
     NOT_THE_PROOF,
   ],
   'with the base action in a second job': [

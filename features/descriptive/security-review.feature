@@ -148,6 +148,9 @@ Feature: The Claude security review
   Scenario: the publisher posts a fixed notice for a refused answer
     Then the publisher posts the fixed notice for a refused answer and says why in the job summary
 
+  Scenario: the publisher of the security review says that an input was refused, and posts no finding
+    Then the publisher posts the fixed refusal of an input that carries terminal control bytes, and no finding
+
   Scenario: the publisher posts nothing for a pull request number that is not a number
     Then the publisher posts nothing for a pull request number that is not a number
 
