@@ -2472,6 +2472,9 @@ const CI_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a retired specimen': (f) => (review(f)['retired'] = 'journal §223: the claim it measured was dropped'),
   'a retirement that names no section of the journal': (f) =>
     (review(f)['retired'] = 'the claim was dropped'),
+  'a retirement with text before its section of the journal': (f) =>
+    (review(f)['retired'] = 'see journal §223: the claim was dropped'),
+  'a retirement on two lines': (f) => (review(f)['retired'] = 'journal §223: the claim\nwas dropped'),
 };
 
 // The edits of a CI review specimen join those of the specimens file, under the step that makes a copy.

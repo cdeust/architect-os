@@ -1109,6 +1109,8 @@ Feature: the prompts of the launcher, replayed on specimens
         | a CI review whose steering ends in the parent folder   |
         | a CI review whose second model is not served           |
         | a retirement that names no section of the journal      |
+        | a retirement with text before its section of the journal |
+        | a retirement on two lines                               |
 
     Scenario Outline: the expected outcome of a CI review specimen: <specimen>
       When I take the expected outcome of the committed specimen "<specimen>"

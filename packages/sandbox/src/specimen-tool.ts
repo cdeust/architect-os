@@ -98,7 +98,7 @@ const sessionFields = () => ({
    */
   retired: z
     .string()
-    .regex(/^journal §\d+: .+/)
+    .regex(/^journal §\d+: .+$/)
     .optional(),
 });
 

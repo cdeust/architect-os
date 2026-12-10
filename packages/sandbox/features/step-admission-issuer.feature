@@ -95,6 +95,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a relative authority                  |
       | an authority of another owner         |
       | no user identity                      |
+      | a retired build specimen beside the held one |
 
   Scenario Outline: Every refusal of the proof is named, gives no proof and makes no authority directory: <change>
     Given an approved Step folder for a clean linked worktree with measured specimens

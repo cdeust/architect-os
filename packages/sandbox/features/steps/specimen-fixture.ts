@@ -291,7 +291,11 @@ export function writeHeldSpecimens(held: HeldSpecimens, root: string): void {
  */
 export function provenProof(step: StepFile, specimens: readonly Specimen[]) {
   const proof = (role: string, tool: string, model: string) => {
-    const named = specimens.filter((specimen) => specimen.tool === tool && specimen.models.includes(model));
+    // A retired specimen proves no role (journal §223).
+    const named = specimens.filter(
+      (specimen) =>
+        specimen.tool === tool && specimen.models.includes(model) && specimen.retired === undefined,
+    );
     const cases = named.map((specimen) =>
       specimenCase(specimen, {
         brief: committed(specimen.brief),
