@@ -65,6 +65,9 @@ Feature: The Claude review
       | whose model job writes to the pull request                  |
       | whose model job runs whatever the budget says               |
       | whose budget tells which commit an earlier review read      |
+      | whose budget tells a round and a cap again                  |
+      | that tells the reviewer its round of a cap                  |
+      | whose publisher is told a round and a cap                   |
       | that gives the writer of the diff the commit of an earlier review |
       | that does not ask the writer of the input for the policy    |
       | that tells the reviewer to read the policy in its working directory |

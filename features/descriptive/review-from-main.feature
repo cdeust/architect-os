@@ -181,6 +181,8 @@ Feature: the Claude reviews run from the files of the default branch
       | changes a file GitHub does not give                                | 1 of 1 files of the head not given                               |
       | changes files Claude Code would load by their name                 | 2 of 8 files of the head not given                               |
       | changes as many files as GitHub lists                              | the list of the files stops at 2                                 |
+      | writes Czech, a symbol and CJK in its diff                         | complete                                                         |
+      | adds a binary file whose bytes hold 0x1B and 0x9B                  | complete                                                         |
 
   Scenario Outline: a copy of the writer <kind> does not pass
     Then a copy of the writer <kind> does not pass for the pull request that "<situation>"
@@ -246,6 +248,25 @@ Feature: the Claude reviews run from the files of the default branch
       | that goes on without a policy when the default branch holds none | rewrites the policy of a default branch that holds none             |
       | that takes a policy above its bound                              | rewrites the policy of a default branch where it is above its bound |
       | that takes a policy that is not UTF-8                            | rewrites the policy of a default branch where it is not UTF-8       |
+
+  Scenario Outline: the writer refuses a pull request that <situation>, by name, and gives nothing of it
+    Terminal control bytes in a pull request are refused, never let through (gh 2.101 refuses them by itself, and the
+    writer never passes --allow-escape-sequences): the reviewer is given one fixed line, the job the cut that says
+    why, and the publisher renders block with it (journal §232).
+    When the input of a review is written for a pull request that "<situation>"
+    Then the writer gives nothing of that pull request, says why, and the job is told it is refused
+
+    Examples:
+      | situation                                               |
+      | carries terminal control bytes in its diff              |
+      | carries the C1 control CSI, U+009B, in its diff         |
+      | has a diff gh refuses for its terminal escape sequences |
+      | carries terminal control bytes in a file of its head    |
+      | names a file with a terminal control byte               |
+
+  Scenario: the writer stops with a named line when GitHub fails to give the diff
+    When the input of a review is written for a pull request that "has a diff GitHub fails to give"
+    Then the writer stops with one named line and no traceback
 
   Scenario Outline: the input of a review is not written for a pull request that <situation>
     When the input of a review is written for a pull request that "<situation>"
@@ -365,8 +386,11 @@ Feature: the Claude reviews run from the files of the default branch
       | the answer is refused                       |         | 0    |
       | gh fails                                    |         | 3    |
       | the number of the pull request is not one   |         | 2    |
-      | the round is not what the workflow writes   |         | 0    |
+      | the head is not what the workflow writes    |         | 0    |
+      | the head is not a commit                    |         | 0    |
       | the answer approves an input whose diff was cut    | block | 0 |
+      | the answer approves an input that carries terminal control bytes | block | 0 |
+      | the input was refused for its terminal control bytes | block | 0 |
       | the answer approves an input the writer left empty | block | 0 |
 
   Scenario: a refused answer of the review is replaced by a fixed notice, and nothing of it is published

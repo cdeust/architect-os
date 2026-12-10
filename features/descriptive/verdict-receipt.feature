@@ -9,7 +9,7 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
 
   Two times, as for the receipt of the gate. In the first, which this tree holds, the resolver verifies and reports the
   receipt of the run that decides, and the step of the verdict still decides (VERDICT_ENFORCED is False); no step on
-  the path of the receipt may change the conclusion of a review run, which the budget and the resolver read. The
+  the path of the receipt may change the conclusion of a review run, which the resolver reads. The
   second sets VERDICT_ENFORCED and removes the three isolations in the same change. The scenarios play both values of
   that word on the committed resolver.
 

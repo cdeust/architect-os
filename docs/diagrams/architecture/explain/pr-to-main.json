@@ -47,7 +47,7 @@
       "lane": "pr",
       "to": "pr-files",
       "kind": "call",
-      "text": "The Claude review runs on workflow_run, from the files of main; its run's step is the verdict.",
+      "text": "The Claude review runs on workflow_run, from the files of main, once per head of a trusted author; its run's step is the verdict.",
       "paths": [".github/workflows/claude-review.yml"],
       "job": { "workflow": ".github/workflows/claude-review.yml", "name": "review" },
       "bricks": ["review-from-main", "attested-verdict"]
