@@ -57,7 +57,11 @@
         "packages/sandbox/code.json",
         "packages/sandbox/review.json"
       ],
-      "relies": "The loop runs `claude -p` with `--output-format stream-json` and `--json-schema`, and reads the `result` line of the stream."
+      "relies": "The loop runs `claude -p` with `--output-format stream-json` and `--json-schema`, and reads the `result` line of the stream.",
+      "read": {
+        "sha256": "5266276b44b2c3e81754534b0a37243938c821002069f4d583589fcd3a10a506",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "cli-reference",
@@ -68,7 +72,11 @@
         "packages/sandbox/review.json",
         "packages/sandbox/src/step-tool.ts"
       ],
-      "relies": "The flags of the command: `--bare`, `--settings`, `--strict-mcp-config`, `--model`, `--effort`, `--verbose`."
+      "relies": "The flags of the command: `--bare`, `--settings`, `--strict-mcp-config`, `--model`, `--effort`, `--verbose`.",
+      "read": {
+        "sha256": "500e4512f1a650b1a16b623ab346f6d9ddd0de801a317039124ea3cb1441084e",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "settings",
@@ -79,7 +87,11 @@
         "packages/sandbox/profiles/reviewer.json",
         ".claude/settings.json"
       ],
-      "relies": "The keys of the `settings.json` a profile writes for its session, and of the committed one."
+      "relies": "The keys of the `settings.json` a profile writes for its session, and of the committed one.",
+      "read": {
+        "sha256": "24a7bd558e58b36053e0a5eda733bd439513848f56cbc8c7d4af915b0df5e160",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "permissions",
@@ -89,7 +101,11 @@
         "packages/sandbox/profiles/builder.json",
         "packages/sandbox/profiles/reviewer.json"
       ],
-      "relies": "The syntax of the `permissions` rules a profile gives its session."
+      "relies": "The syntax of the `permissions` rules a profile gives its session.",
+      "read": {
+        "sha256": "971b73ebb566c8c59a9f322f3def9887f093bc41fffabe8be51b2bc2b2428a51",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "env-vars",
@@ -103,7 +119,11 @@
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml"
       ],
-      "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the three Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place, and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its action waits for that step. Not recorded as read: only that section was."
+      "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the three Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place, and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its action waits for that step. Read on 10 December 2026 (journal §235): the rows of these variables and the section on the scrub, which also removes `CLAUDE_CONFIG_DIR` from subprocesses and leaves proxy variables and `GIT_CONFIG_*` in place; not the rest of the page.",
+      "read": {
+        "sha256": "b6354cb905ed9f710153aca17975cb3a2b2a58efeeebae5444893517fde8ca6b",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "authentication",
@@ -113,7 +133,11 @@
         "packages/sandbox/code.json",
         "packages/sandbox/src/auth-proxy.ts"
       ],
-      "relies": "Where Claude Code keeps the credential of the host, which the auth proxy reads, and how it is renewed."
+      "relies": "Where Claude Code keeps the credential of the host, which the auth proxy reads, and how it is renewed.",
+      "read": {
+        "sha256": "d4126e07614ff05d318816164793501af2f6d0d07344b1dbef2e7d4d59f9bdb7",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "llm-gateway",
@@ -123,7 +147,46 @@
         "packages/sandbox/src/auth-proxy.ts",
         "modules/broker/src/infrastructure/relay.ts"
       ],
-      "relies": "What Claude Code expects of an endpoint named by `ANTHROPIC_BASE_URL`: the auth proxy and the broker are such endpoints."
+      "relies": "What Claude Code expects of an endpoint named by `ANTHROPIC_BASE_URL`: the auth proxy and the broker are such endpoints. Since the reading of 10 December 2026 this page is an overview; what Claude Code sends to such an endpoint is the page `llm-gateway-protocol`.",
+      "read": {
+        "sha256": "18085351a5aa7a2e4327a11d0d95bb0aaea53e3feee9a6fe019c694c50619ce7",
+        "on": "2026-12-10"
+      }
+    },
+    {
+      "id": "llm-gateway-protocol",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/llm-gateway-protocol.md",
+      "mechanisms": [
+        "packages/sandbox/code.json",
+        "packages/sandbox/review.json",
+        "packages/sandbox/src/auth-proxy.ts",
+        "packages/sandbox/src/request-policy.ts",
+        "modules/broker/src/infrastructure/relay.ts"
+      ],
+      "relies": "What Claude Code sends to an endpoint named by `ANTHROPIC_BASE_URL`, which the auth proxy and the broker are: inference on `/v1/messages?beta=true`, `/v1/messages/count_tokens` optional, a `HEAD /api/hello` probe the endpoint may refuse; `anthropic-version` and `anthropic-beta` to forward, the OAuth value of `anthropic-beta` a subscription login needs; the top-level body fields it sends (`context_management`, `output_config`, `thinking`, `metadata`, `system`, `tools`...), which the policy of the proxy admits by a closed list where the page asks for an open one; the full event sequence of a stream through the last `message_delta` and `message_stop`; `retry-after`, `x-should-retry` and error bodies forwarded unchanged.",
+      "read": {
+        "sha256": "3db2671fb77eb18b5dd40b6bf3b60346349b6bfb2a3c795ae7747b681bfe06ff",
+        "on": "2026-12-10"
+      }
+    },
+    {
+      "id": "server-managed-settings",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/server-managed-settings.md",
+      "mechanisms": [
+        ".github/claude/managed-settings.json",
+        ".github/claude-review/managed-settings.json",
+        ".github/claude-security-review/managed-settings.json",
+        ".github/workflows/claude.yml",
+        ".github/workflows/claude-review.yml",
+        ".github/workflows/claude-security-review.yml"
+      ],
+      "relies": "That the managed settings file the three Claude jobs install is the policy their session applies: remote settings rank above a managed settings file and, by default (`first-wins`), a remote source with one policy key makes Claude Code ignore the file; a session fetches remote settings only with an eligible credential (a Team or Enterprise login, `CLAUDE_CODE_OAUTH_TOKEN`, a directly configured API key, a `user_oauth` profile), never with a Workload Identity Federation credential nor a key of an `apiKeyHelper`, and never when `ANTHROPIC_BASE_URL` is not the default. The three jobs authenticate by federation.",
+      "read": {
+        "sha256": "e5462291c3c75e88420e347502cdee7fe58928a868026f254f04cb475033bb26",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "sandboxing",
@@ -134,7 +197,11 @@
         "packages/sandbox/profiles/builder.json",
         "packages/sandbox/profiles/reviewer.json"
       ],
-      "relies": "What the sandbox of Claude Code itself does, beside the srt the platform starts around the whole process."
+      "relies": "What the sandbox of Claude Code itself does, beside the srt the platform starts around the whole process.",
+      "read": {
+        "sha256": "b021e83d99c6b31f371644499cedf6d97c8843e4268a06bdde8fee2d6d951e21",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "sub-agents",
@@ -225,8 +292,8 @@
       ],
       "relies": "Where the CI puts the managed settings of its three Claude jobs, `/etc/claude-code/managed-settings.json` on Linux, and that Claude Code applies them above every other level, so that no user, project, local or `--settings` value, and so nothing a pull request writes in its tree, overrides them, apart from the few security-sensitive exceptions the page names.",
       "read": {
-        "sha256": "26dac5f03f110e5043b43af63cd3753765abd79b2aa20743c34776a1e3f23de6",
-        "on": "2026-12-09"
+        "sha256": "99217cecd86ce9886a98e05c330181026d436858c696a9be39b4a14f8de3e078",
+        "on": "2026-12-10"
       }
     },
     {
@@ -367,7 +434,11 @@
       "mechanisms": [
         "packages/sandbox/src/auth-proxy.ts"
       ],
-      "relies": "The status and the type of an error of the API: a 401 makes the relay read the credential again."
+      "relies": "The status and the type of an error of the API: a 401 makes the relay read the credential again.",
+      "read": {
+        "sha256": "d51d519ec07316187ddbb728d1598cb0abc76e98a50734b982186d730c5721a9",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "api-beta-headers",
@@ -378,7 +449,11 @@
         "packages/sandbox/review.json",
         "packages/sandbox/src/auth-proxy.ts"
       ],
-      "relies": "The `anthropic-beta` header: the relay adds the values its credential needs."
+      "relies": "The `anthropic-beta` header: the relay adds the values its credential needs.",
+      "read": {
+        "sha256": "45516251f30b78d6cc2306701a0313b9355e5d40ae6fdc71cd923d7f3e08f8b8",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "api-streaming",
@@ -398,7 +473,11 @@
         "topology/catalog.json",
         "topology/clients.json"
       ],
-      "relies": "The model names and aliases the task profiles and the topology give."
+      "relies": "The model names and aliases the task profiles and the topology give.",
+      "read": {
+        "sha256": "22ef7178646bae1420b5b4bdd04929e95c39f3b0bbad81d9cfb203ae02472fd4",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "model-deprecations",
@@ -409,7 +488,11 @@
         "topology/catalog.json",
         "topology/clients.json"
       ],
-      "relies": "The retirement dates of the models the platform names."
+      "relies": "The retirement dates of the models the platform names.",
+      "read": {
+        "sha256": "352de7be83c9cbd4b8bc36bbc8ef49fbd4529e205a0b08351170160320575307",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "api-release-notes",

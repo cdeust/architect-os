@@ -15,6 +15,10 @@ The state is the register, not a table here. `./aos -- npm run watch -- check` c
 
 No source leaves the register because its changes led to no decision: it costs one comparison a week, and taking it out would mean reading it whole again the day it matters (the owner's decision, 17 November 2026).
 
+## The pages never read, 10 December 2026
+
+Read on 10 December 2026 after three red Mondays of `watch.yml`: 13 pages and the two indexes, each compared with the files of its `mechanisms`, and two pages added and read, `llm-gateway-protocol` (where the content of `llm-gateway` moved) and `server-managed-settings` (why the file the three Claude jobs install is the policy they apply). The table of what was read, the differences and the decision for each is the journal, §235. Its first decision: under `claude -p` and `--bare`, the `env` block of a project's `.claude/settings.json` still applies (`permissions`), so a worktree can replace the variables a profile sets; that is a step of the sandbox floor, with its escape scenario. Left behind and named there: `skills`, `github-actions`, `sub-agents`, the four `agent-sdk-*` pages, `api-messages`, `api-streaming`, `api-release-notes`, the two changelogs and the `agent-sdk` pin.
+
 ## anthropics/claude-code-action from v1.0.271 to v1.0.290
 
 Read on 26 November 2026: the 40 commits from `4fa93a88` to `4411a9e9` (v1.0.290, Claude Code 2.1.332 and Agent SDK 0.3.332), in the sources they change, for what the three workflows that use the action (`claude.yml`, `claude-review.yml`, `claude-security-review.yml`) rely on. One pin for the three.
