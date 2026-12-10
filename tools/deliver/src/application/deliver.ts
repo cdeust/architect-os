@@ -428,6 +428,11 @@ async function openPullRequest(
     await ports.clock.sleep(config.pollSeconds);
     opened = ports.forge.openPullRequest(request);
   }
+  // A pull request found open is taken up, by a resumed delivery among others, only when the forge says it is the
+  // account that opened it; when the forge does not say whom it answers for, nothing shows it is.
+  if (opened.ok && !opened.created && opened.author !== ports.forge.identity()) {
+    return { ok: false, reason: 'une pull request de cette tête est ouverte par un autre compte' };
+  }
   return opened;
 }
 

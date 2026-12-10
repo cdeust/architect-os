@@ -633,6 +633,7 @@ When(
           draft: false,
           head: { ref: headBranch, sha: s.passCommit, repo: { full_name: TARGET_REPO } },
           base: { ref: 'main' },
+          user: { login: 'operator' },
         }),
       },
     };

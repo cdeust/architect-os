@@ -48,7 +48,8 @@ export type PullRequestRefusal =
   | "la tête de la branche de travail n'est pas le commit livré"
   | 'une pull request en brouillon est ouverte pour cette tête'
   | 'la destination contient déjà le commit livré'
-  | 'la forge a refusé la pull request';
+  | 'la forge a refusé la pull request'
+  | 'une pull request de cette tête est ouverte par un autre compte';
 
 /** What `Forge.openPullRequest` is asked: every value comes from the target description, the commit or the host. */
 export interface PullRequestRequest {
@@ -62,8 +63,14 @@ export interface PullRequestRequest {
   body: string;
 }
 
+/**
+ * `author`: the account the forge attributes the pull request to. The delivery takes up an open pull request only when
+ * it is the account the forge answers for (`Forge.identity`): one opened by another carries a title and a body the
+ * host did not render (docs/design/journal/214.md).
+ */
 export type PullRequestResult =
-  { ok: true; number: number; url: string; created: boolean } | { ok: false; reason: PullRequestRefusal };
+  | { ok: true; number: number; url: string; created: boolean; author: string }
+  | { ok: false; reason: PullRequestRefusal };
 
 export interface CiJob {
   name: string;
@@ -148,8 +155,8 @@ export interface Forge {
   rerunFailed(id: number): void;
   /**
    * Opens a pull request from `head` to `base`, never as a draft, and never merges it. The open pull request of the same
-   * head and base is given back, not doubled (`created` false). Nothing is opened when the forge does not see `head`
-   * at `hash`.
+   * head and base is given back, not doubled (`created` false), with the account that opened it (`author`). Nothing
+   * is opened when the forge does not see `head` at `hash`.
    */
   openPullRequest(request: PullRequestRequest): PullRequestResult;
 }
@@ -243,9 +250,12 @@ export interface DeliveryEntry {
    * named their step has none, and closes nothing.
    */
   step?: string;
-  /** How many intents an interrupted delivery of this commit had left open: their effects were replayed. */
+  /**
+   * How many distinct effects interrupted deliveries of this commit had left open intents for: replayed. An effect
+   * recorded again by each of several interrupted runs counts once.
+   */
   resumed?: number;
-  /** How many intents an interrupted delivery of another commit had left open, that held nothing back. */
+  /** How many distinct effects interrupted deliveries of another commit had left open, that held nothing back. */
   superseded?: number;
   /** The target identity, both target-description digests (admitted vs applied), and whether requirements changed. */
   target: DeliveryTargetEntry;

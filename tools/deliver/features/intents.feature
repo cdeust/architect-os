@@ -51,6 +51,18 @@ Feature: a delivery records a durable intent before each effect, and the next on
       And the remote of the intents has the branch "x" at "c2"
       Then a delivery of the commit "c2" under the receipt "r2" is resumed 2, superseded 2
 
+    Scenario Outline: an effect left open by several interrupted runs is counted once: <case>
+      Given an open intent to push of x of the commit "<a>" under the receipt "<ra>"
+      And an open intent to push of x of the commit "<b>" under the receipt "<rb>"
+      Then a delivery of the commit "c2" under the receipt "r2" is <decision>
+
+      Examples:
+        | case                                                 | a  | ra | b  | rb | decision                |
+        | the same effect of this commit, twice                | c2 | r2 | c2 | r2 | resumed 1, superseded 0 |
+        | the same effect of another commit, twice             | c1 | r1 | c1 | r1 | resumed 0, superseded 1 |
+        | the same effect of two other commits                 | c1 | r1 | c3 | r1 | resumed 0, superseded 2 |
+        | the same effect of another commit under two receipts | c1 | r1 | c1 | r3 | resumed 0, superseded 2 |
+
     Scenario Outline: one intent that holds a branch back refuses the delivery, wherever it is among the others (<place>)
       Given an open intent to <first> of the commit "<first commit>" under the receipt "r"
       And an open intent to <second> of the commit "<second commit>" under the receipt "r"
@@ -176,6 +188,50 @@ Feature: a delivery records a durable intent before each effect, and the next on
         | when   | left |
         | before | 0    |
         | after  | 1    |
+
+    Scenario: the same delivery interrupted twice at the same push, then made: the entry counts that effect once
+      Given a delivery over the in-memory ports, the commit "h1" ahead of the destination at "p0"
+      And the push of the delivery remote branch "deliver/step" is interrupted before it changes the remote
+      When I deliver "step" until "end", and the run ends on the error "interrupted"
+      And the push of the delivery remote branch "deliver/step" is interrupted before it changes the remote
+      And I deliver "step" until "end", and the run ends on the error "interrupted"
+      Then the delivery log holds 4 open intents for the step "step"
+      When I deliver "step" until "end"
+      Then the delivery entry says it resumed 2 intents and superseded 0
+      And the delivery log holds 0 open intents for the step "step"
+      And the delivery forge holds 1 pull request, none a draft
+
+  Rule: an open pull request of the work branch is taken up only when the forge answers for the account that opened it
+
+    Scenario: a pull request of the work branch opened by another account: stopped at publication, and its body is not the delivery's
+      Given a delivery over the in-memory ports, the commit "h1" ahead of the destination at "p0"
+      And the delivery remote branch "deliver/step" is at "h1"
+      And the account "someone" opened a pull request from "deliver/step" to "main"
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "publication" because "une pull request de cette tête est ouverte par un autre compte"
+      And the delivery log holds 0 open intents for the step "step"
+
+    Scenario: an open pull request while the forge does not say whom it answers for: stopped at publication
+      Given a delivery over the in-memory ports, the commit "h1" ahead of the destination at "p0"
+      And the delivery remote branch "deliver/step" is at "h1"
+      And the account "cdeust" opened a pull request from "deliver/step" to "main"
+      And the forge of the delivery does not say whom it answers for
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "publication" because "une pull request de cette tête est ouverte par un autre compte"
+
+    Scenario: a pull request the delivery opened itself, then interrupted, is taken up: the forge is asked whom it answers for
+      Given a delivery over the in-memory ports, the commit "h1" ahead of the destination at "p0"
+      And the request for the delivery pull request is interrupted after the forge opens it
+      When I deliver "step" until "end", and the run ends on the error "interrupted"
+      And I deliver "step" until "end"
+      Then the delivery entry says it resumed 3 intents and superseded 0
+      And the delivery calls named "pullRequest, identity" are:
+        """
+        pullRequest deliver/step main h1
+        pullRequest deliver/step main h1
+        identity
+        """
+      And the delivery forge holds 1 pull request, none a draft
 
   Rule: what an interrupted delivery of another commit left is superseded, or refuses the delivery by name before any effect
 

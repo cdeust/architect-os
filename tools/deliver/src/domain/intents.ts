@@ -24,9 +24,9 @@ export function openIntents(records: readonly LogRecord[], step: string): Delive
 export type Resumption =
   | {
       refused: false;
-      /** Open intents of this very commit and receipt: their effects are replayed, none is doubled. */
+      /** The distinct effects open intents of this very commit and receipt named: replayed, none doubled. */
       resumed: number;
-      /** Open intents of another commit that hold nothing back: closed by the entry of this delivery. */
+      /** The distinct effects open intents of another commit named that hold nothing back: closed by the entry. */
       superseded: number;
     }
   | { refused: true };
@@ -53,17 +53,28 @@ export function resumption(
   remoteHead: (branch: string) => string | undefined,
   extendsCommit: (ancestor: string) => boolean,
 ): Resumption {
-  let resumed = 0;
-  let superseded = 0;
+  // An effect is counted once however many interrupted runs recorded it: each run that is interrupted again writes its
+  // intents again, and the entry counts the effects left open, not the runs that left them.
+  const resumed = new Set<string>();
+  const superseded = new Set<string>();
   for (const intent of open) {
+    const effect = effectKey(intent);
     if (intent.hash === current.hash && intent.admission === current.admission) {
-      resumed++;
+      resumed.add(effect);
       continue;
     }
     // Still where the interrupted delivery put it, or had it before deleting it, and not a commit this one extends.
     const left = remoteHead(branchOf(intent.effect)) === intent.hash;
     if (left && !extendsCommit(intent.hash)) return { refused: true };
-    superseded++;
+    superseded.add(effect);
   }
-  return { refused: false, resumed, superseded };
+  return { refused: false, resumed: resumed.size, superseded: superseded.size };
+}
+
+/**
+ * What makes two intents the same effect: the commit, the receipt and the effect. Every effect is built with its fields
+ * in one order, by the delivery or by the schema of the log, so its JSON is the same for the same effect.
+ */
+function effectKey({ hash, admission, effect }: DeliveryIntent): string {
+  return JSON.stringify([hash, admission, effect]);
 }

@@ -20,6 +20,8 @@ interface Pull {
   head: string;
   base: string;
   draft: boolean;
+  /** The account that opened it: the one the forge answered for then, empty when it did not say. */
+  author: string;
 }
 
 /**
@@ -87,7 +89,12 @@ export class InMemoryForge implements Forge {
 
   /** A pull request someone opened as a draft, from `head` to `base`. */
   openDraft(head: string, base: string): void {
-    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: true });
+    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: true, author: this.acting ?? '' });
+  }
+
+  /** A pull request another account opened, not as a draft, from `head` to `base`. */
+  openAs(author: string, head: string, base: string): void {
+    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: false, author });
   }
 
   run(
@@ -146,17 +153,19 @@ export class InMemoryForge implements Forge {
     if (open?.draft === true) {
       return { ok: false, reason: 'une pull request en brouillon est ouverte pour cette tête' };
     }
-    if (open !== undefined) return { ok: true, number: open.number, url: this.address(open), created: false };
+    if (open !== undefined) {
+      return { ok: true, number: open.number, url: this.address(open), created: false, author: open.author };
+    }
     if (this.refusing === 'refused') return { ok: false, reason: 'la forge a refusé la pull request' };
     if (this.refusing === 'merged')
       return { ok: false, reason: 'la destination contient déjà le commit livré' };
-    const pull: Pull = { number: this.pulls.length + 1, head, base, draft: false };
+    const pull: Pull = { number: this.pulls.length + 1, head, base, draft: false, author: this.acting ?? '' };
     this.pulls.push(pull);
     if (this.interrupting === 'after') {
       this.interrupting = undefined;
       throw new Error('interrupted');
     }
-    return { ok: true, number: pull.number, url: this.address(pull), created: true };
+    return { ok: true, number: pull.number, url: this.address(pull), created: true, author: pull.author };
   }
 
   private address(pull: Pull): string {

@@ -153,6 +153,8 @@ Given(
       Buffer.from(`${JSON.stringify(recordFor(hex(parent)), null, 2)}\n`),
     );
     const forge = new InMemoryForge(journal, 'cdeust/architect-os', repository.remotes);
+    // The operator's account: the one the forge answers for, and the author of what it opens.
+    forge.acting = 'cdeust';
     forge.script(hex(commit), TRIAL, [ciRun('green')]);
     const gate = new InMemoryGate(journal);
     gate.afterRun = { hash: hex(commit), destination: hex(parent) };
@@ -324,6 +326,17 @@ Given('the delivery target requires the identity of the application {string}', f
 Given('the forge of the delivery answers for the account {string}', function (account: string) {
   scene(this).forge.acting = account;
 });
+
+Given('the forge of the delivery does not say whom it answers for', function () {
+  scene(this).forge.acting = undefined;
+});
+
+Given(
+  'the account {string} opened a pull request from {string} to {string}',
+  function (author: string, head: string, base: string) {
+    scene(this).forge.openAs(author, head, base);
+  },
+);
 
 Given('the forge does not know the repository', function () {
   scene(this).forge.canonical = undefined;

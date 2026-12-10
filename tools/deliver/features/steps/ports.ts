@@ -99,6 +99,8 @@ function inMemoryRepository(): RepositoryFixture {
 function inMemoryForge(): ForgeFixture {
   const journal = new Journal();
   const forge = new InMemoryForge(journal, REPO);
+  // The account the gh double answers for, and the author of its pull requests.
+  forge.acting = 'cdeust';
   return {
     forge,
     hasRun: (hash, run) => forge.script(hash, TRIAL, [run]),
@@ -109,6 +111,10 @@ function inMemoryForge(): ForgeFixture {
     hasDraft: (head, hash) => {
       forge.remote.set(head, hash);
       forge.openDraft(head, DESTINATION);
+    },
+    hasPullBy: (author, head, hash) => {
+      forge.remote.set(head, hash);
+      forge.openAs(author, head, DESTINATION);
     },
     refusesPullRequests: () => void (forge.refusing = 'refused'),
     answersMerged: () => void (forge.refusing = 'merged'),
@@ -342,6 +348,13 @@ Given(
   'a pull request from {string} at the commit {string} is open as a draft on the delivery forge',
   function (head: string, hash: string) {
     forgeOf(this).hasDraft(head, hash);
+  },
+);
+
+Given(
+  'a pull request from {string} at the commit {string} was opened by {string} on the delivery forge',
+  function (head: string, hash: string, author: string) {
+    forgeOf(this).hasPullBy(author, head, hash);
   },
 );
 
