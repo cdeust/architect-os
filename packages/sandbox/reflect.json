@@ -1,7 +1,16 @@
 {
   "description": "Session de réflexion (docs/design/orchestration-fable-5-2.md, §4) : même commande, même profil en lecture seule et même proxy d'authentification que la revue, prompt système pris dans le checkout du lanceur. Elle lit une étape refusée que l'hôte lui donne sur stdin et propose des erreurs à la base, que l'hôte valide et écrit lui-même. Aucun secret dans la sandbox.",
   "profile": "reviewer",
-  "command": ["claude", "--bare", "--settings", "${config}/settings.json", "--strict-mcp-config"],
+  "command": [
+    "claude",
+    "--bare",
+    "--settings",
+    "${config}/settings.json",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    "--setting-sources",
+    "user"
+  ],
   "launcherPromptFile": "prompts/reflect.md",
   "authProxy": {
     "upstream": "https://api.anthropic.com",

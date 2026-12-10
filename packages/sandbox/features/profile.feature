@@ -78,7 +78,7 @@ Feature: Builder profile template
       | CLAUDE_CODE_SUBPROCESS_ENV_SCRUB | 1                                 |
       | CLAUDE_CONFIG_DIR                | ${config}                         |
     When I resolve the profile with the test variables
-    Then the resolved file "/t/aos/config/settings.json" equals '{"sandbox":{"enabled":false},"permissions":{"allow":["Bash","Read","Edit(//r/.claude/worktrees/w/**)"],"deny":["Bash(git push *)","Bash(git config *)","Bash(security *)","Read(//h/.ssh/**)","Edit(//h/.ssh/**)","Read(//h/.aws/**)","Edit(//h/.aws/**)","Read(//h/.gnupg/**)","Edit(//h/.gnupg/**)","Read(//h/.config/gh/**)","Edit(//h/.config/gh/**)","Read(//h/.npmrc)","Edit(//h/.npmrc)","Read(//h/.netrc)","Edit(//h/.netrc)","Read(//h/.claude/**)","Edit(//h/.claude/**)","Read(//h/.claude.json)","Edit(//h/.claude.json)","Read(//h/Library/Keychains/**)","Edit(//h/Library/Keychains/**)","Edit(//r/.git/hooks/**)","Edit(//r/.git/config)","Edit(//r/.claude/worktrees/w/.claude/**)","Edit(//r/.claude/worktrees/w/steps/**)","Edit(//r/.claude/worktrees/w/reflection/**)"]}}'
+    Then the resolved file "/t/aos/config/settings.json" equals '{"sandbox":{"enabled":false},"permissions":{"allow":["Bash","Read","Edit(//r/.claude/worktrees/w/**)"],"deny":["Skill","Bash(git push *)","Bash(git config *)","Bash(security *)","Read(//h/.ssh/**)","Edit(//h/.ssh/**)","Read(//h/.aws/**)","Edit(//h/.aws/**)","Read(//h/.gnupg/**)","Edit(//h/.gnupg/**)","Read(//h/.config/gh/**)","Edit(//h/.config/gh/**)","Read(//h/.npmrc)","Edit(//h/.npmrc)","Read(//h/.netrc)","Edit(//h/.netrc)","Read(//h/.claude/**)","Edit(//h/.claude/**)","Read(//h/.claude.json)","Edit(//h/.claude.json)","Read(//h/Library/Keychains/**)","Edit(//h/Library/Keychains/**)","Edit(//r/.git/hooks/**)","Edit(//r/.git/config)","Edit(//r/.claude/worktrees/w/.claude/**)","Edit(//r/.claude/worktrees/w/steps/**)","Edit(//r/.claude/worktrees/w/reflection/**)"]}}'
     And the resolved file "/t/aos/config/.claude.json" contains '{"projects":{"/r":{"hasTrustDialogAccepted":true},"/r/.claude/worktrees/w":{"hasTrustDialogAccepted":true}}}'
 
   Scenario: never makes the user settings, ~/.claude.json, plugins or the main repo writable
@@ -130,6 +130,8 @@ Feature: Builder profile template
       | a literal token written in the file     |
       | a base URL to another host              |
       | a host Claude variable passed through   |
+      | the Skill tool allowed                  |
+      | one skill allowed by a Skill rule       |
 
   Scenario: rejects an unknown profile name and a path-like name
     Then loading the profile "nope" fails with "PROFILE_INVALID"
@@ -177,3 +179,32 @@ Feature: Builder profile template
       | CLAUDE_CODE_SUBPROCESS_ENV_SCRUB | 1                        |
       | TMPPREFIX                        | /t/aos/tmp/zsh                    |
       | npm_config_cache        | /t/aos/tmp/npm                     |
+
+  Scenario Outline: a copy of the <name> profile whose settings leave the closed shape is refused by name: <defect>
+    The settings a profile writes hold `sandbox` and `permissions` alone, `permissions` holds `allow` and `deny` alone,
+    and each allow rule gives Bash, Read or Edit, bare or with a pattern: a closed list, so no writing of the Skill
+    tool, no mode and no directory more reaches a session (journal §229).
+
+    When I break a copy of the committed <name> profile with <defect>
+    Then parsing the broken profile fails with "un profil ne donne que Bash, Read et Edit, sans mode ni dossier de plus"
+
+    Examples:
+      | name     | defect                                         |
+      | builder  | the Skill tool allowed                         |
+      | reviewer | the Skill tool allowed                         |
+      | reviewer | one skill allowed by a Skill rule              |
+      | reviewer | the Skill tool allowed with a pattern          |
+      | reviewer | the Skill tool allowed after a space           |
+      | reviewer | an MCP tool whose name ends with Skill allowed |
+      | reviewer | a tool named Skills allowed                    |
+      | reviewer | a mode that bypasses permissions               |
+      | builder  | a mode that bypasses permissions               |
+      | reviewer | an additional directory                        |
+      | builder  | an additional directory                        |
+      | reviewer | hooks in the settings                          |
+      | reviewer | an allow rule that is not a string             |
+      | reviewer | an allow that is not a list                    |
+      | reviewer | a tool whose name ends with Bash allowed       |
+      | reviewer | a tool whose name begins with Bash allowed     |
+      | builder  | a local settings file of the worktree that allows Skill |
+      | reviewer | a deny that is not a list                      |

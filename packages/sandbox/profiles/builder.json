@@ -76,6 +76,7 @@
       "permissions": {
         "allow": ["Bash", "Read", "Edit(/${worktree}/**)"],
         "deny": [
+          "Skill",
           "Bash(git push *)",
           "Bash(git config *)",
           "Bash(security *)",

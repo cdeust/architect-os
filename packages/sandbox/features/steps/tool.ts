@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuthProxyOptions, CredentialSource } from '../../src/auth-proxy.js';
+import { ZodError } from 'zod';
 import { authProxyOptions, loadTool, parseTool, type Tool } from '../../src/tool.js';
 import { PKG, Then, When, stored } from './helpers.js';
 
@@ -32,6 +33,18 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
     (t['authProxy']['credentialCommand'][0] = '/usr/bin/../bin/security'),
   'an empty credential command': (t) => (t['authProxy']['credentialCommand'] = []),
   'an empty credential argument': (t) => (t['authProxy']['credentialCommand'][1] = ''),
+  'a command that reads the project settings': (t) =>
+    (t['command'] = (t['command'] as string[]).map((word) => (word === 'user' ? 'project' : word))),
+  'a command that names user after another option': (t) =>
+    (t['command'] = (t['command'] as string[]).map((word) =>
+      word === '--setting-sources' ? '--add-dir' : word,
+    )),
+  'a command that reads every setting source': (t) =>
+    (t['command'] = (t['command'] as string[]).filter(
+      (word) => word !== '--setting-sources' && word !== 'user',
+    )),
+  'a command without --disable-slash-commands': (t) =>
+    (t['command'] = (t['command'] as string[]).filter((word) => word !== '--disable-slash-commands')),
 };
 
 const credentialSource: CredentialSource = async () => ({ accessToken: 'unused' });
@@ -133,23 +146,44 @@ When('I break a copy of the committed spec.json with {}', function (defect: stri
   this.state['broken'] = broken;
 });
 
-Then('the spec.json auth proxy and command are those of review.json', function () {
-  const { description: _spec, launcherPromptFile: _specPrompt, ...spec } = committed('spec.json');
-  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
-  assert.deepEqual(spec, review);
-});
+Then(
+  'the spec.json auth proxy and command are those of review.json, with --disable-slash-commands',
+  function () {
+    const { description: _a, launcherPromptFile: _b, ...own } = committed('spec.json');
+    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
+  },
+);
 
-Then('the reflect.json auth proxy and command are those of review.json', function () {
-  const { description: _reflect, launcherPromptFile: _reflectPrompt, ...reflect } = committed('reflect.json');
-  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
-  assert.deepEqual(reflect, review);
-});
+Then(
+  'the reflect.json auth proxy and command are those of review.json, with --disable-slash-commands',
+  function () {
+    const { description: _a, launcherPromptFile: _b, ...own } = committed('reflect.json');
+    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
+  },
+);
 
-Then('the scout.json auth proxy and command are those of review.json', function () {
-  const { description: _scout, launcherPromptFile: _scoutPrompt, ...scout } = committed('scout.json');
-  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
-  assert.deepEqual(scout, review);
-});
+Then(
+  'the scout.json auth proxy and command are those of review.json, with --disable-slash-commands',
+  function () {
+    const { description: _a, launcherPromptFile: _b, ...own } = committed('scout.json');
+    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
+  },
+);
 
 When('I load the committed fresh.json', function () {
   this.state['tool'] = loadTool(join(PKG, 'fresh.json'));
@@ -163,11 +197,18 @@ When('I break a copy of the committed fresh.json with {}', function (defect: str
   this.state['broken'] = broken;
 });
 
-Then('the fresh.json auth proxy and command are those of review.json', function () {
-  const { description: _fresh, launcherPromptFile: _freshPrompt, ...fresh } = committed('fresh.json');
-  const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
-  assert.deepEqual(fresh, review);
-});
+Then(
+  'the fresh.json auth proxy and command are those of review.json, with --disable-slash-commands',
+  function () {
+    const { description: _a, launcherPromptFile: _b, ...own } = committed('fresh.json');
+    const { description: _c, launcherPromptFile: _d, ...review } = committed('review.json');
+    const words = review['command'] as string[];
+    assert.deepEqual(own, {
+      ...review,
+      command: [...words.slice(0, -2), '--disable-slash-commands', ...words.slice(-2)],
+    });
+  },
+);
 
 When('I load the committed code.json', function () {
   this.state['tool'] = loadTool(join(PKG, 'code.json'));
@@ -214,3 +255,58 @@ Then('parsing the broken code.json fails with the message {string}', function (m
       error instanceof Error && error.message.includes(`"message": ${JSON.stringify(message)}`),
   );
 });
+
+When(
+  'I break a copy of the committed launcher tool {string} with {}',
+  function (file: string, defect: string) {
+    const breakIt = DEFECTS[defect];
+    assert.ok(breakIt, `no defect named "${defect}"`);
+    const broken = committed(file);
+    breakIt(broken);
+    this.state['broken'] = broken;
+  },
+);
+
+Then(
+  'parsing the broken tool fails on its command alone, with the message {string}',
+  function (message: string) {
+    assert.throws(
+      () => parseTool(stored(this, 'broken')),
+      (error: unknown) => {
+        assert.ok(error instanceof ZodError);
+        assert.deepEqual(
+          error.issues.map(({ path, message: said }) => ({ path, message: said })),
+          [{ path: ['command'], message }],
+        );
+        return true;
+      },
+    );
+  },
+);
+
+When('I load the committed ci-review.json', function () {
+  this.state['tool'] = loadTool(join(PKG, 'ci-review.json'));
+});
+
+Then('parsing the broken tool succeeds', function () {
+  assert.doesNotThrow(() => parseTool(stored(this, 'broken')));
+});
+
+When(
+  'I give a copy of the committed launcher tool {string} the command {}',
+  function (file: string, command: string) {
+    const broken = committed(file);
+    broken['command'] = JSON.parse(command) as string[];
+    this.state['broken'] = broken;
+  },
+);
+
+When(
+  'I give a copy of the committed launcher tool {string} the prompt {string} and the command {}',
+  function (file: string, prompt: string, command: string) {
+    const broken = committed(file);
+    broken['launcherPromptFile'] = prompt;
+    broken['command'] = JSON.parse(command) as string[];
+    this.state['broken'] = broken;
+  },
+);

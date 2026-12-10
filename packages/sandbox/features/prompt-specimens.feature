@@ -28,10 +28,14 @@ Feature: the prompts of the launcher, replayed on specimens
         | held    | ci-review-clean-2  | claude-sonnet-5-5 |
         | held    | ci-review-defect-2 | claude-sonnet-5-5 |
       And the check lists the lines of other bindings exactly:
-        | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
-        | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
-        | ci-review-clean-2  | claude-sonnet-5-5 | 1: rhlBE1T:held        |
-        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rgS8u8P:missed      |
+        | review-anchor | claude-opus-5-5 | 16: owed r5VEcuu:held rldaCDa:held rsf09xy:held rxOo43A:missed rKBXWwP:missed rj3uH2I:held rUPuOt9:missed rhlIciP:missed rMszeGc:held rZjyG7H:held rILhEX6:held rSsU5Gk:held rvzBRDb:held rzsPzDd:held rEk1SR2:held |
+        | scout-anchor | claude-sonnet-5-5 | 7: owed rpdkrTo:held rXuBRm9:held rXLHvdf:held rmt4ktF:held rSAcx3O:held rmAsjhL:held |
+        | build-anchor | claude-sonnet-5-5 | 7: owed r252tQQ:held rpXUWPn:held rIipwnH:held rSeHLEf:held rjdYqG9:held rhiZaac:held |
+        | fresh-anchor | claude-sonnet-5-5 | 7: owed ruhGQdV:held rJEQkQ3:held rViSGEW:held rrTNtuU:held r6Nax1A:held rC8r9hg:held |
+        | ci-review-clean | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
+        | ci-review-defect | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
+        | ci-review-clean-2 | claude-sonnet-5-5 | 1: rhlBE1T:held |
+        | ci-review-defect-2 | claude-sonnet-5-5 | 1: rgS8u8P:missed |
 
     Scenario Outline: a launcher copy with one changed byte makes its specimen stale: <file>
       When I check the committed specimens against a launcher whose "<file>" has one more byte

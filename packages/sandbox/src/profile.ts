@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { SandboxError } from './port.js';
 
@@ -48,7 +48,7 @@ const Json: z.ZodType<unknown> = z.lazy(() =>
   z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(Json), z.record(z.string(), Json)]),
 );
 
-export const ProfileTemplateSchema = z.strictObject({
+const ProfileFields = z.strictObject({
   description: z.string().min(1),
   srt: SrtSettingsSchema,
   env: z.strictObject({
@@ -69,6 +69,32 @@ export const ProfileTemplateSchema = z.strictObject({
   /** Fichiers JSON écrits par le lanceur avant chaque lancement ; clés et valeurs portent des variables. */
   files: z.record(z.string(), Json),
 });
+/**
+ * La forme fermée d'un fichier de réglages de Claude Code qu'un gabarit écrit (`settings.json` ou `settings.local.json`,
+ * où qu'il soit) : `sandbox` et `permissions` seuls ; dans `permissions`, `allow` et `deny` seuls (ni `defaultMode`, ni
+ * `additionalDirectories`) ; chaque règle de `allow` donne `Bash`, `Read` ou `Edit`, nue ou avec un motif entre
+ * parenthèses. Aucun profil ne peut donc rendre l'outil `Skill`, sous aucune écriture (`Skill:*`, ` Skill`), à la revue,
+ * qui n'a pas `--disable-slash-commands` (journal §229).
+ */
+const ClaudeSettingsSchema = z.strictObject({
+  sandbox: Json.optional(),
+  permissions: z
+    .strictObject({
+      allow: z.array(z.string().regex(/^(Bash|Read|Edit)(\([^()]*\))?$/)),
+      deny: z.array(z.string()),
+    })
+    .optional(),
+});
+const SETTINGS_FILES = ['settings.json', 'settings.local.json'];
+
+export const ProfileTemplateSchema = ProfileFields.refine(
+  (template) =>
+    Object.entries(template.files).every(
+      ([path, content]) =>
+        !SETTINGS_FILES.includes(basename(path)) || ClaudeSettingsSchema.safeParse(content).success,
+    ),
+  { message: 'un profil ne donne que Bash, Read et Edit, sans mode ni dossier de plus' },
+);
 export type ProfileTemplate = z.infer<typeof ProfileTemplateSchema>;
 
 /**
