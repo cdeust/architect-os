@@ -258,7 +258,7 @@ Given('a broken copy of the Plan form {string}', function (defect: string) {
         second.key = first.key;
         return true;
       case 'unknown part':
-        first.key = 'risks';
+        first.key = 'assumptions';
         return true;
       case 'duplicate title':
         second.title = first.title;
