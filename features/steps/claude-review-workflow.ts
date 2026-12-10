@@ -100,8 +100,6 @@ const PUBLISH_ENV = {
   INPUT_CUT: '${{ needs.review.outputs.input_cut }}',
   GH_TOKEN: '${{ github.token }}',
   PR: '${{ needs.budget.outputs.pr }}',
-  ROUND: '${{ needs.budget.outputs.round }}',
-  CAP: '${{ needs.budget.outputs.cap }}',
   HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
 };
 const RUN = '${{ github.sha }}';
@@ -129,22 +127,16 @@ function index(steps: StepT[], label: string, found: (step: StepT) => boolean): 
 }
 
 /**
- * What the budget tells the jobs after it, a closed list: the pull request, the round, the cap and whether to skip.
- * Nothing of what an earlier review read: every review reads the whole pull request (journal §201, § 4).
+ * What the budget tells the jobs after it, a closed list: the pull request and whether to skip. Nothing of what an
+ * earlier review read, since every review reads the whole pull request (journal §201, § 4), and no round nor cap,
+ * since a head is reviewed once whatever the number of heads before it (journal §231).
  */
 const BUDGET_OUTPUTS = {
   pr: '${{ steps.count.outputs.pr }}',
-  round: '${{ steps.count.outputs.round }}',
-  cap: '${{ steps.count.outputs.cap }}',
   skip: '${{ steps.count.outputs.skip }}',
 };
-/** The expressions of the prompt, a closed list: the repository and three values of the budget. */
-const PROMPT_EXPRESSIONS = [
-  '${{ github.repository }}',
-  '${{ needs.budget.outputs.cap }}',
-  '${{ needs.budget.outputs.pr }}',
-  '${{ needs.budget.outputs.round }}',
-];
+/** The expressions of the prompt, a closed list: the repository and the pull request the budget found. */
+const PROMPT_EXPRESSIONS = ['${{ github.repository }}', '${{ needs.budget.outputs.pr }}'];
 /**
  * The sentence that makes the review one session, which reads the whole diff before it answers: told to launch the
  * review agents of /review-pr, the reviewer mostly did not, and once returned before reading the diff while it waited
@@ -246,6 +238,11 @@ export function assertClaudeReview(text: string): void {
   // may narrow what it reads. The files the prompt names under review-input/ and its expressions are closed lists;
   // the script writes no other file (features/descriptive/review-from-main.feature).
   assert.ok(prompt.includes(WHOLE_REVIEW), 'the prompt does not say that every review is a whole one');
+  // A head is reviewed once, and a new head again, without a count (journal §231): no review is told it is the last.
+  assert.ok(
+    !/\bof at most\b|\bround\b|\blast review\b|\brefinement\b/i.test(prompt),
+    'the prompt tells the reviewer a count of reviews',
+  );
   assert.ok(
     prompt.includes(ONE_SESSION),
     'the prompt does not make the review one session that reads the whole diff',
@@ -508,6 +505,25 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       WHOLE_REVIEW,
       `${WHOLE_REVIEW} The previous review read "\${{ github.event.workflow_run.head_sha }}".`,
     ),
+  // The cap of reviews per pull request, brought back (journal §231), each way refused by its own guard.
+  'whose budget tells a round and a cap again': (yaml) =>
+    at(
+      yaml,
+      '      skip: ${{ steps.count.outputs.skip }}\n',
+      '      skip: ${{ steps.count.outputs.skip }}\n      round: ${{ steps.count.outputs.round }}\n      cap: ${{ steps.count.outputs.cap }}\n',
+    ),
+  'that tells the reviewer its round of a cap': (yaml) =>
+    at(
+      yaml,
+      'Review contract: ',
+      'Review contract: this is review ${{ needs.budget.outputs.pr }} of at most 3. ',
+    ),
+  'whose publisher is told a round and a cap': (yaml) =>
+    at(
+      yaml,
+      '          PR: ${{ needs.budget.outputs.pr }}\n          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}\n        run: python3 -I review-config/.github/claude-review/publish.py post\n',
+      "          PR: ${{ needs.budget.outputs.pr }}\n          ROUND: '1'\n          CAP: '3'\n          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}\n        run: python3 -I review-config/.github/claude-review/publish.py post\n",
+    ),
   // The ways an approval could be given on a cut input (journal §201, § 4), each refused by its own guard.
   'whose model job does not say whether its input is complete': (yaml) =>
     at(yaml, '      input_complete: ${{ steps.diff.outputs.complete }}\n', ''),
@@ -544,6 +560,9 @@ const REFUSALS: Record<string, RegExp> = {
   'whose publisher is not told what was cut': /what the publisher is given/,
   'whose publisher runs another command': /the command of the publisher/,
   'whose budget tells which commit an earlier review read': /the outputs of the budget/,
+  'whose budget tells a round and a cap again': /the outputs of the budget/,
+  'that tells the reviewer its round of a cap': /the prompt tells the reviewer a count of reviews/,
+  'whose publisher is told a round and a cap': /what the publisher is given/,
   'that gives the writer of the diff the commit of an earlier review': /REVIEWED_SHA/,
   'that tells a later review to read only the change since the earlier one':
     /the prompt does not say that every review is a whole one/,

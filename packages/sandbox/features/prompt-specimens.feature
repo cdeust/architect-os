@@ -1299,7 +1299,7 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the files of the repository the committed specimens bind are ".claude/agents/architecture-reviewer.md, .claude/agents/security-reviewer.md, .claude/agents/test-reviewer.md, .claude/commands/review-pr.md, .github/claude-review/managed-settings.json, .github/claude-review/review.schema.json, REVIEW.md"
 
     Scenario: the CI review specimens say what the workflow runs
-      Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3
+      Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1
       And the session options of the CI review are the claude_args of its workflow
       And each CI review specimen binds the policy it is given, REVIEW.md, and nothing of the review agents
       And each CI review specimen replays the model of the review in models.json, served by it alone

@@ -32,25 +32,34 @@ Gh = Callable[[list[str]], str]
 MAIN = "main"
 EVENT = "workflow_run"
 # What each review writes, by the name of its workflow file: the first words of its title, the job and the step
-# that run the model, and how many reviews one pull request receives. The scenario pins each against the workflow.
-# `cap` of claude-review.yml: owner decision 2026-11-04 after Cortex PR 856 (ADR-1119). `label` raises it by one.
-# `cap` of claude-security-review.yml: one review per pull request, as the upstream action does.
+# that run the model, and what one model call is spent on (`once`). The scenario pins each against the workflow.
+# `once` of claude-review.yml, `head`: one review of each head commit, so the head the resolver merges is always one
+# that was reviewed, whatever the number of pushes before it. The owner's decision that lifts the cap of three reviews
+# per pull request of ADR-1119: docs/design/journal/231-une-revue-par-tete.md.
+# `once` of claude-security-review.yml, `pull`: one review per pull request, as the upstream action does; advisory,
+# it gives no verdict, so no head waits for it.
 REVIEWS: dict[str, Record] = {
     "claude-review.yml": {
         "title": "PR Review",
         "job": "Claude review",
         "step": "PR Review",
-        "cap": 3,
-        "label": "claude-rereview",
+        "once": "head",
     },
     "claude-security-review.yml": {
         "title": "Claude security review",
         "job": "Claude security review",
         "step": "Security review",
-        "cap": 1,
-        "label": None,
+        "once": "pull",
     },
 }
+# Who the repository trusts to start a model call by opening a pull request: the relation GitHub computes between the
+# author and the repository (`author_association` of the pull request), which no text of the pull request writes.
+# Anyone who can read a public repository can open a pull request from one of its branches; only these three are
+# granted by the owner. Every other value (CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, NONE, or a
+# value GitHub adds later) starts no review: a maintainer opens the pull request under his own account instead.
+# source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
+# source: https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
+TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 # The job of claude-review.yml that publishes, and the step of it that GitHub marks in success for each verdict.
 VERDICT_JOB = "Claude review verdict"
 VERDICT_STEPS = {"Verdict approve": "approve", "Verdict block": "block"}
@@ -140,15 +149,17 @@ def review_runs(gh: Gh, repo: str, file: str, since: str) -> list[Record]:
 def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     """The open pull request of this repository into the default branch whose head is this commit, or None.
 
-    The trust rule of the reviews, in one place: a head in this repository, never a fork; no draft; not Dependabot's.
-    None too when two pull requests share the head: the review would not know which one it speaks of.
+    The trust rule of the reviews, in one place: a head in this repository, never a fork; an author the repository
+    trusts (`TRUSTED`, as GitHub computes it); no draft; not Dependabot's. A pull request of another author on the same
+    head is not counted, so it can neither get a review nor take one from a trusted pull request. None too when two
+    trusted pull requests share the head: the review would not know which one it speaks of.
     """
     if not isinstance(head, str) or not SHA.fullmatch(head):
         raise RunsError("protocol")
     jq = (
         ".[] | {number, state, draft, created_at, head: .head.sha, branch: .head.ref, "
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
-        "author: .user.login, labels: [.labels[].name]}"
+        "author: .user.login, association: .author_association}"
     )
     text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
     pulls = [
@@ -159,6 +170,7 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         and pull.get("repo") == repo
         and pull.get("base") == MAIN
         and pull.get("base_repo") == repo
+        and pull.get("association") in TRUSTED
     ]
     if len(pulls) != 1:
         return None
@@ -167,19 +179,26 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         return None
     if type(pull.get("number")) is not int or not isinstance(pull.get("created_at"), str):
         raise RunsError("protocol")
-    if not isinstance(pull.get("branch"), str) or not isinstance(pull.get("labels"), list):
+    if not isinstance(pull.get("branch"), str):
         raise RunsError("protocol")
     return pull
 
 
 def ran_the_model(gh: Gh, repo: str, file: str, run: Record) -> bool:
-    """True when the job of this review ran its model step in success."""
+    """True when the job of this review ran its model step in success, in any attempt of the run.
+
+    `filter=all` gives the jobs of every attempt: a model call paid in a first attempt is paid, whatever a later
+    attempt of the same run did. A model step that failed (a rate limit, an error of the action) paid for no review.
+    source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
+    """
     names = REVIEWS[file]
+    # One id per line, whatever the number of pages.
     jq = (
-        f'[.jobs[] | select(.name == "{names["job"]}") '
-        f'| select(any(.steps[]?; .name == "{names["step"]}" and .conclusion == "success")) | .id]'
+        f'.jobs[] | select(.name == "{names["job"]}") '
+        f'| select(any(.steps[]?; .name == "{names["step"]}" and .conclusion == "success")) | .id'
     )
-    jobs = json.loads(gh([f"repos/{repo}/actions/runs/{run['id']}/jobs", "--jq", jq]))
-    if not isinstance(jobs, list) or any(type(job) is not int for job in jobs):
+    text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    jobs = [json.loads(line) for line in text.splitlines() if line.strip()]
+    if any(type(job) is not int for job in jobs):
         raise RunsError("protocol")
     return bool(jobs)

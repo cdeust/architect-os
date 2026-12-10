@@ -22,9 +22,9 @@ whole input, and nothing else lets an `approve` through. A cut, a missing value 
 words gives `block` with the fixed line `review input incomplete: <what was cut>`: an author who hides a file behind
 a large one obtains no approval, and the rule asks nothing of the model (docs/design/journal/201.md, § 4).
 
-  publish.py render    reads the JSON on stdin and ROUND, CAP, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the comment;
+  publish.py render    reads the JSON on stdin and HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the comment;
                        exit 0, or 2 when refused
-  publish.py post      reads REVIEW, PR, ROUND, CAP, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, GITHUB_REPOSITORY; posts the
+  publish.py post      reads REVIEW, PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, GITHUB_REPOSITORY; posts the
                        comment with gh and writes
                        `verdict`; a refused answer posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and
                        no verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
@@ -67,7 +67,6 @@ REFUSED = (
     "nothing of it is published and it gives no verdict. The job summary says why.\n"
 )
 SHA = re.compile(r"[0-9a-f]{40}")
-COUNT = re.compile(r"[0-9]{1,2}")
 # What the writer of the input says of a cut: its own fixed words and numbers, never a path or a byte of the pull
 # request. A value outside this alphabet is not the writer's, and is not published.
 CUT = re.compile(r"[a-z0-9 .;]{1,200}")
@@ -111,11 +110,11 @@ def render(review: dict[str, Any], env) -> str:
     link = guard.run_link()
     if link is None:
         raise Refused("no run to link the verdict to")
-    head, turn, cap = env.get("HEAD_SHA", ""), env.get("ROUND", ""), env.get("CAP", "")
-    if not (SHA.fullmatch(head) and COUNT.fullmatch(turn) and COUNT.fullmatch(cap)):
-        raise Refused("the round, the cap or the head of the review is not what the workflow writes")
+    head = env.get("HEAD_SHA", "")
+    if not SHA.fullmatch(head):
+        raise Refused("the head of the review is not what the workflow writes")
     blockers, notes = review["blockers"], review["notes"]
-    parts = [f"### Claude review\n\nReview {turn} of at most {cap}, of commit `{head}`.\n\n{span(review['summary'])}\n"]
+    parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n{span(review['summary'])}\n"]
     parts.append("\n**Blockers**\n" if blockers else "\nNo blocker.\n")
     size = sum(len(part) for part in parts)
     for index, blocker in enumerate(blockers, start=1):

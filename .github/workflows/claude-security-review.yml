@@ -34,8 +34,9 @@ jobs:
   budget:
     name: Claude security review budget
     # One review per pull request, as the upstream action does: the pushes that follow are not reviewed. Counted
-    # here, from the default branch, by the script of claude-review.yml with this file's cap; the condition is the
-    # same first sieve, and the script decides from the API (no fork, no draft, not Dependabot's).
+    # here, from the default branch, by the script of claude-review.yml with this file's rule (`once`, per pull
+    # request); the condition is the same first sieve, and the script decides from the API (no fork, an author the
+    # repository trusts, no draft, not Dependabot's; journal §231).
     if: >-
       github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository

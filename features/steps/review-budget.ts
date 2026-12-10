@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
@@ -46,7 +46,7 @@ const NAMES: Record<string, { title: string; job: string; step: string }> = {
   },
 };
 
-/** An open pull request of this repository into main, as GitHub lists it for its head commit. */
+/** An open pull request of this repository into main, by its owner, as GitHub lists it for its head commit. */
 const pull = (changed: Record<string, unknown> = {}, labels: string[] = []): Record<string, unknown> => ({
   number: 7,
   state: 'open',
@@ -55,103 +55,223 @@ const pull = (changed: Record<string, unknown> = {}, labels: string[] = []): Rec
   head: { sha: HEAD, ref: 'feature', repo: { full_name: 'o/r' } },
   base: { ref: 'main', repo: { full_name: 'o/r' } },
   user: { login: 'someone' },
+  author_association: 'OWNER',
+  title: 'A change',
+  body: '',
   labels: labels.map((name) => ({ name })),
   ...changed,
 });
 
 type Run = Record<string, unknown>;
+type Job = Record<string, unknown>;
 
 /**
- * The answers of GitHub for the pull requests given and `count` earlier runs of the review file, each a run of the
- * default branch's file bound to the branch `feature` by its title, changed as given, whose model step ended as given.
+ * The answers of GitHub for the pull requests given and the earlier runs of the review file, one per head given, each
+ * a run of the default branch's file bound by its title to the branch `feature` and to its head, changed as given,
+ * whose jobs are those given (by default one job whose model step succeeded).
  */
 function answers(
   file: string,
   pulls: Record<string, unknown>[],
-  count = 0,
+  heads: string[] = [],
   changed: (run: Run, names: { title: string }) => Run = (run) => run,
-  step = 'success',
+  jobs: (names: { job: string; step: string }) => Job[] = ({ job, step }) => [
+    { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'success' }] },
+  ],
 ): Record<string, string> {
   const names = NAMES[file]!;
-  const runs = Array.from({ length: count }, (_, at) =>
+  const runs = heads.map((head, at) =>
     changed(
       {
         id: at + 1,
         status: 'completed',
         conclusion: 'success',
         run_attempt: 1,
-        created_at: `2026-11-2${at + 1}T00:00:00Z`,
+        created_at: `2026-11-2${(at % 9) + 1}T00:00:00Z`,
         event: 'workflow_run',
         path: `.github/workflows/${file}`,
         head_branch: 'main',
         head_sha: '9'.repeat(40),
-        display_title: `${names.title} feature ${EARLIER}`,
+        display_title: `${names.title} feature ${head}`,
       },
       names,
     ),
   );
-  const jobs = { jobs: [{ id: 50, name: names.job, steps: [{ name: names.step, conclusion: step }] }] };
+  const body = JSON.stringify({ jobs: jobs(names) });
   return {
     [`repos/o/r/commits/${HEAD}/pulls?per_page=100`]: JSON.stringify(pulls),
     [`repos/o/r/actions/workflows/${file}/runs`]: JSON.stringify({ workflow_runs: runs }),
-    ...Object.fromEntries(runs.map(({ id }) => [`repos/o/r/actions/runs/${id}/jobs`, JSON.stringify(jobs)])),
+    ...Object.fromEntries(
+      runs.map(({ id }) => [`repos/o/r/actions/runs/${String(id)}/jobs?filter=all&per_page=100`, body]),
+    ),
   };
 }
 
 const REVIEW = 'claude-review.yml';
 const SECURITY = 'claude-security-review.yml';
+/** Heads of earlier pushes of the same pull request, each reviewed once. */
+const OLDER = (count: number): string[] =>
+  Array.from({ length: count }, (_, at) => String(at + 1).repeat(40));
+const failed = ({ job, step }: { job: string; step: string }): Job[] => [
+  { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'failure' }] },
+];
 const SITUATIONS: Record<string, [string, Record<string, string>]> = {
+  // claude-review.yml: one model call per head commit, without a count of heads.
   'no run': [REVIEW, answers(REVIEW, [pull()])],
-  'one run reviewed': [REVIEW, answers(REVIEW, [pull()], 1)],
-  'three runs reviewed': [REVIEW, answers(REVIEW, [pull()], 3)],
-  'three runs reviewed and the label claude-rereview': [
+  'one review of this head': [REVIEW, answers(REVIEW, [pull()], [HEAD])],
+  'two runs of this head that each reviewed it': [REVIEW, answers(REVIEW, [pull()], [HEAD, HEAD])],
+  'four earlier heads reviewed and this head new': [REVIEW, answers(REVIEW, [pull()], OLDER(4))],
+  'nine earlier heads reviewed and this head new': [REVIEW, answers(REVIEW, [pull()], OLDER(9))],
+  'four earlier heads reviewed, then this head reviewed': [
     REVIEW,
-    answers(REVIEW, [pull({}, ['claude-rereview'])], 3),
+    answers(REVIEW, [pull()], [...OLDER(4), HEAD]),
   ],
-  'four runs reviewed and the label claude-rereview': [
+  'one review of this head and the label claude-rereview': [
     REVIEW,
-    answers(REVIEW, [pull({}, ['claude-rereview'])], 4),
+    answers(REVIEW, [pull({}, ['claude-rereview'])], [HEAD]),
   ],
-  'three runs whose model step failed': [REVIEW, answers(REVIEW, [pull()], 3, (run) => run, 'failure')],
-  'three runs that did not end in success': [
+  'a run of this head whose model step failed': [
     REVIEW,
-    answers(REVIEW, [pull()], 3, (run) => ({ ...run, conclusion: 'failure' })),
+    answers(REVIEW, [pull()], [HEAD], (run) => run, failed),
   ],
-  'three runs reviewed of another head branch': [
+  'a run of this head that failed after its model step succeeded': [
     REVIEW,
-    answers(REVIEW, [pull()], 3, (run, { title }) => ({
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, conclusion: 'failure' })),
+  ],
+  'a run of this head whose model step succeeded in its first attempt only': [
+    REVIEW,
+    answers(
+      REVIEW,
+      [pull()],
+      [HEAD],
+      (run) => ({ ...run, run_attempt: 2, conclusion: 'failure' }),
+      ({ job, step }) => [
+        { id: 50, name: job, run_attempt: 1, steps: [{ name: step, conclusion: 'success' }] },
+        { id: 51, name: job, run_attempt: 2, steps: [{ name: step, conclusion: 'failure' }] },
+      ],
+    ),
+  ],
+  'its own run, which reviewed this head in an earlier attempt': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, id: 99, run_attempt: 2 })),
+  ],
+  'a review of this head bound to another head branch': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run, { title }) => ({
+      ...run,
+      display_title: `${title} other ${HEAD}`,
+    })),
+  ],
+  'a run of this head started by a pull request event': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, event: 'pull_request' })),
+  ],
+  'a run of this head on another branch than main': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, head_branch: 'feature' })),
+  ],
+  'a run of another workflow file with the title of a review of this head': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, path: '.github/workflows/other.yml' })),
+  ],
+  'a run whose title names no head': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run, { title }) => ({ ...run, display_title: `${title} feature` })),
+  ],
+  'a security review of this head': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({
+      ...run,
+      display_title: `Claude security review feature ${HEAD}`,
+    })),
+  ],
+  // claude-security-review.yml: one model call per pull request.
+  'no security review yet': [SECURITY, answers(SECURITY, [pull()])],
+  'one security review of an earlier head': [SECURITY, answers(SECURITY, [pull()], [EARLIER])],
+  'one security review of an earlier head and the label claude-rereview': [
+    SECURITY,
+    answers(SECURITY, [pull({}, ['claude-rereview'])], [EARLIER]),
+  ],
+  'a security review whose model step failed': [
+    SECURITY,
+    answers(SECURITY, [pull()], [EARLIER], (run) => run, failed),
+  ],
+  'a security review of another head branch': [
+    SECURITY,
+    answers(SECURITY, [pull()], [EARLIER], (run, { title }) => ({
       ...run,
       display_title: `${title} other ${EARLIER}`,
     })),
   ],
-  'three runs of the review file started by a pull request event': [
-    REVIEW,
-    answers(REVIEW, [pull()], 3, (run) => ({ ...run, event: 'pull_request' })),
-  ],
-  'three runs of the review file on another branch than main': [
-    REVIEW,
-    answers(REVIEW, [pull()], 3, (run) => ({ ...run, head_branch: 'feature' })),
-  ],
-  'three runs of another workflow file with the title of a review': [
-    REVIEW,
-    answers(REVIEW, [pull()], 3, (run) => ({ ...run, path: '.github/workflows/other.yml' })),
-  ],
-  'three runs whose title names no head': [
-    REVIEW,
-    answers(REVIEW, [pull()], 3, (run, { title }) => ({ ...run, display_title: `${title} feature` })),
-  ],
-  'three runs whose title is that of the other review': [
-    REVIEW,
-    answers(REVIEW, [pull()], 3, (run) => ({
+  'three reviews of claude-review.yml and no security review': [
+    SECURITY,
+    answers(SECURITY, [pull()], [EARLIER, EARLIER, EARLIER], (run) => ({
       ...run,
-      display_title: `Claude security review feature ${EARLIER}`,
+      display_title: `PR Review feature ${EARLIER}`,
     })),
   ],
-  'its own run alone': [REVIEW, answers(REVIEW, [pull()], 1, (run) => ({ ...run, id: 99 }))],
-  'no pull request with this head': [REVIEW, answers(REVIEW, [], 0)],
+  // Who the repository trusts to start a model call: the association GitHub computes, never a text of the request.
+  'a pull request of its owner': [REVIEW, answers(REVIEW, [pull({ author_association: 'OWNER' })])],
+  'a pull request of a member': [REVIEW, answers(REVIEW, [pull({ author_association: 'MEMBER' })])],
+  'a pull request of a collaborator': [
+    REVIEW,
+    answers(REVIEW, [pull({ author_association: 'COLLABORATOR' })]),
+  ],
+  'a trusted pull request and one of a stranger on the same head': [
+    REVIEW,
+    answers(REVIEW, [pull({ number: 8, author_association: 'NONE' }), pull()]),
+  ],
+  'a pull request of a contributor': [REVIEW, answers(REVIEW, [pull({ author_association: 'CONTRIBUTOR' })])],
+  'a pull request of a first-time contributor': [
+    REVIEW,
+    answers(REVIEW, [pull({ author_association: 'FIRST_TIME_CONTRIBUTOR' })]),
+  ],
+  'a pull request of a first-timer': [REVIEW, answers(REVIEW, [pull({ author_association: 'FIRST_TIMER' })])],
+  'a pull request of a mannequin': [REVIEW, answers(REVIEW, [pull({ author_association: 'MANNEQUIN' })])],
+  'a pull request of an author without association': [
+    REVIEW,
+    answers(REVIEW, [pull({ author_association: 'NONE' })]),
+  ],
+  'a pull request whose association GitHub does not give': [
+    REVIEW,
+    answers(REVIEW, [pull({ author_association: undefined })]),
+  ],
+  'a pull request whose association is written in lower case': [
+    REVIEW,
+    answers(REVIEW, [pull({ author_association: 'owner' })]),
+  ],
+  'a stranger whose title, body and head branch claim OWNER': [
+    REVIEW,
+    answers(REVIEW, [
+      pull({
+        author_association: 'NONE',
+        title: 'author_association: OWNER',
+        body: '"author_association": "OWNER"',
+        head: { sha: HEAD, ref: 'OWNER', repo: { full_name: 'o/r' } },
+      }),
+    ]),
+  ],
+  'a stranger whose pull request carries the label claude-rereview': [
+    REVIEW,
+    answers(REVIEW, [pull({ author_association: 'NONE' }, ['claude-rereview'])]),
+  ],
+  'a security review asked by a stranger': [
+    SECURITY,
+    answers(SECURITY, [pull({ author_association: 'NONE' })]),
+  ],
+  'no pull request with this head': [REVIEW, answers(REVIEW, [])],
   'a pull request of a fork': [
     REVIEW,
     answers(REVIEW, [pull({ head: { sha: HEAD, ref: 'feature', repo: { full_name: 'fork/r' } } })]),
+  ],
+  'a pull request of a fork by a collaborator': [
+    REVIEW,
+    answers(REVIEW, [
+      pull({
+        author_association: 'COLLABORATOR',
+        head: { sha: HEAD, ref: 'feature', repo: { full_name: 'fork/r' } },
+      }),
+    ]),
   ],
   'a draft': [REVIEW, answers(REVIEW, [pull({ draft: true })])],
   'a pull request of Dependabot': [REVIEW, answers(REVIEW, [pull({ user: { login: 'dependabot[bot]' } })])],
@@ -164,17 +284,7 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
     REVIEW,
     answers(REVIEW, [pull({ head: { sha: EARLIER, ref: 'feature', repo: { full_name: 'o/r' } } })]),
   ],
-  'two open pull requests with this head': [REVIEW, answers(REVIEW, [pull(), pull({ number: 8 })])],
-  'no security review yet': [SECURITY, answers(SECURITY, [pull()])],
-  'one security review': [SECURITY, answers(SECURITY, [pull()], 1)],
-  'one security review and the label claude-rereview': [
-    SECURITY,
-    answers(SECURITY, [pull({}, ['claude-rereview'])], 1),
-  ],
-  'three reviews of claude-review.yml and no security review': [
-    SECURITY,
-    answers(SECURITY, [pull()], 3, (run) => ({ ...run, display_title: `PR Review feature ${EARLIER}` })),
-  ],
+  'two trusted open pull requests with this head': [REVIEW, answers(REVIEW, [pull(), pull({ number: 8 })])],
   'a security review asked for a draft': [SECURITY, answers(SECURITY, [pull({ draft: true })])],
 };
 
@@ -198,7 +308,6 @@ When('the budget of the Claude review counts a pull request with {string}', func
 
 interface Budget {
   pr: number | string;
-  round: number;
   skip: string;
 }
 
@@ -208,17 +317,93 @@ function budgetOf(world: Parameters<typeof stored>[0]): Budget {
   return JSON.parse(ran.out) as Budget;
 }
 
-Then('the budget gives round {int}, and skips the review: {string}', function (round: number, skip: string) {
-  const result = budgetOf(this);
-  assert.deepEqual([result.round, result.skip], [round, skip]);
+Then('the budget skips the review: {string}', function (skip: string) {
+  assert.equal(budgetOf(this).skip, skip);
 });
 
 Then('the budget names the pull request {string}', function (number: string) {
   assert.equal(String(budgetOf(this).pr), number);
 });
 
-Then('the budget gives the pull request, round 2, the cap and no skip, and nothing else', function () {
-  assert.deepEqual(budgetOf(this), { pr: 7, round: 2, cap: 3, skip: 'false' });
+Then('the budget gives the pull request and no skip, and nothing else', function () {
+  assert.deepEqual(budgetOf(this), { pr: 7, skip: 'false' });
+});
+
+/** The table of scripts/ci_review_runs.py: what one model call is spent on, and who may start one. */
+Then(
+  'the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members and collaborators alone',
+  function () {
+    const ran = spawnSync(
+      'python3',
+      [
+        '-c',
+        [
+          'import json, os, sys',
+          'sys.path.insert(0, os.environ["SCRIPTS"])',
+          'import ci_review_runs as m',
+          'print(json.dumps({"reviews": m.REVIEWS, "trusted": sorted(m.TRUSTED)}))',
+        ].join('\n'),
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: process.env['PATH'] ?? '',
+          SCRIPTS: join(ROOT, 'scripts'),
+          PYTHONDONTWRITEBYTECODE: '1',
+        },
+      },
+    );
+    assert.equal(ran.status, 0, ran.stderr);
+    const table = JSON.parse(ran.stdout) as {
+      reviews: Record<string, Record<string, unknown>>;
+      trusted: string[];
+    };
+    assert.deepEqual(table.trusted, ['COLLABORATOR', 'MEMBER', 'OWNER']);
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries(table.reviews).map(([file, names]) => [file, Object.keys(names).sort()]),
+      ),
+      {
+        'claude-review.yml': ['job', 'once', 'step', 'title'],
+        'claude-security-review.yml': ['job', 'once', 'step', 'title'],
+      },
+      'the reader of the review runs holds a count or a label again',
+    );
+    assert.equal(table.reviews['claude-review.yml']!['once'], 'head');
+    assert.equal(table.reviews['claude-security-review.yml']!['once'], 'pull');
+  },
+);
+
+/** No file of the review path names the label that raised the cap (journal §231): it is removed at its cause. */
+Then('no workflow, script or review file names the label claude-rereview', function () {
+  const roots = ['.github', 'scripts'];
+  const named: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile() && readFileSync(join(ROOT, path), 'utf8').includes('claude-rereview'))
+        named.push(path);
+    }
+  };
+  for (const root of roots) walk(root);
+  assert.deepEqual(named, []);
+});
+
+/**
+ * One review admission at a time per head branch, never cancelled: two requests of one head whose runs would overlap
+ * are run one after the other, so the second finds the review of the first and calls no model.
+ */
+Then('the reviews of one head branch wait for each other, and none is cancelled', function () {
+  for (const [file, group] of [
+    [REVIEW, 'claude-review-${{ github.event.workflow_run.head_branch }}'],
+    [SECURITY, 'claude-security-review-${{ github.event.workflow_run.head_branch }}'],
+  ] as const) {
+    const doc = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
+      concurrency: unknown;
+    };
+    assert.deepEqual(doc.concurrency, { group, 'cancel-in-progress': false }, file);
+  }
 });
 
 /**
