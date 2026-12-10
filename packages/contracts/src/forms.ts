@@ -75,6 +75,8 @@ export const PLAN_SECTION_KEYS = [
   'requirements',
   'tickets',
   'acceptance',
+  'files',
+  'risks',
   'policy',
   'scout_questions',
   'independent_review',
