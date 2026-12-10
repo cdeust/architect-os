@@ -1,0 +1,12 @@
+{
+  "anchor": "learn",
+  "slot": 1,
+  "title": "A spare of learn",
+  "status": "ready",
+  "text": "A second ready brick of its practice.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-51"
+  },
+  "evidence": ["features/fixture/shown.feature"]
+}

@@ -203,9 +203,11 @@ Feature: the image of the profiles is produced from the profile files, the image
       Given the text of the committed file "README.md"
       Then the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue
 
-  Scenario: The linked reference puts the SBX builder with its proof and keeps only the open trial on the roadmap
+  Scenario: The linked reference puts the SBX builder with its proof, and no row of the roadmap names it
+    Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
+    its next row are held to each other by the reading of the bricks (architecture-diagram.feature, journal §227).
     Given the text of the committed file "README.md"
-    Then the linked technical reference puts the SBX builder with its proof and keeps only its open trial on the roadmap
+    Then the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it
 
   Scenario: Text in the image of the architecture uses its declared family and one size per role
     At the README width of 920 px the 1400-unit image uses Arial throughout.
@@ -265,10 +267,12 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <g data-components="data "/>             |
 
   Scenario: the image of the architecture holds each id once
+    The ids of the head every view opens with, and an id the fragment gives twice: none names a brick, so the
+    scenario holds whatever bricks the catalogue draws (journal §227).
     Then the architecture diagram validator rejects each inserted fragment
-      | <g id="brick-gate"/>         |
-      | <g id="brick-plan-approval"/> |
-      | <g id="brick-srt-per-role"/> |
+      | <g id="t"/>                    |
+      | <g id="d"/>                    |
+      | <g id="twice"/><g id="twice"/> |
 
   Rule: the tripwire on the image of the architecture stops the plain forms only
 
@@ -290,13 +294,13 @@ Feature: the image of the profiles is produced from the profile files, the image
     Scenario: the image of the architecture with a template string is stopped
       Given the five committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
-      When the text "The auth proxy alone holds the Claude credential" is replaced by "The auth proxy in ${home}/.npm alone holds the Claude credential"
+      When the text "</svg>" is replaced by "<text>The auth proxy in ${home}/.npm alone holds the Claude credential</text></svg>"
       Then the image of the architecture is stopped by its tripwire for exactly
         | a template string: ${home}/.npm |
 
     Scenario: the image of the architecture with a host of a profile in upper case is stopped
       Given the five committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
-      When the text "The auth proxy alone holds" is replaced by "The auth proxy on REGISTRY.NPMJS.ORG holds"
+      When the text "</svg>" is replaced by "<text>The auth proxy on REGISTRY.NPMJS.ORG holds</text></svg>"
       Then the image of the architecture is stopped by its tripwire for exactly
         | a host of a network list: registry.npmjs.org |
