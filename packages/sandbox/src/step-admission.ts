@@ -1,8 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { planApprovalReceiptSchema } from '@architect-os/contracts';
 import { tmpdir } from 'node:os';
+import { apartByIdentity } from './place-identity.js';
+import { authorityFloor } from './authority-floor.js';
 import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
 import { parseTool } from './tool.js';
@@ -396,29 +399,52 @@ export function stepAdmissionAuthority(): string {
   return join(hostAuthority(), 'step-admission');
 }
 
-/** Only the designated host authority may supply a receipt. The CLI cannot override its root. */
+/** `place` à part de `worktree` par identité (`apartByIdentity`) ; un lieu que le système ne lit pas ne l'est pas. */
+function apartOrUnreadable(place: string, worktree: string): boolean {
+  let apart = false;
+  try {
+    apart = apartByIdentity(place, [worktree]);
+  } catch {
+    // Un des deux lieux ne se lit pas (un worktree absent, un dossier fermé) : rien ne dit qu'ils sont à part.
+  }
+  return apart;
+}
+
+/**
+ * Le checkout dont ce module est lu : celui du lanceur de la commande qui lit un reçu (`npm run step`, `npm run deliver`
+ * et `npm run specimens` lisent ce paquet du checkout qui les lance).
+ */
+export const LAUNCHER_CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+/**
+ * Only the designated host authority may supply a receipt. The CLI cannot override its root. The authority is judged
+ * by the one floor of its writers (`authorityFloor` of `authority-floor.ts`; journal §172, decision 9): its own real
+ * place, apart from the checkout of the launcher and from `worktree`, every ancestor held by the account, a private
+ * directory of the effective owner. The receipt is read at the place the floor returns.
+ */
 export function readStepAdmission(
   path: string | undefined,
   worktree: string,
   authorityRoot = stepAdmissionAuthority(),
+  launcherCheckout = LAUNCHER_CHECKOUT,
 ): unknown {
-  if (
-    !path ||
-    !isAbsolute(path) ||
-    dirname(path) !== authorityRoot ||
-    realpathSync(authorityRoot) !== authorityRoot ||
-    realpathSync(path) !== path
-  )
+  if (!path || !isAbsolute(path) || dirname(path) !== authorityRoot)
     throw new Error('STEP_ADMISSION_REQUIRED');
-  const fromWorktree = relative(realpathSync(worktree), path);
-  if (!fromWorktree.startsWith('..' + sep)) throw new Error('STEP_ADMISSION_REQUIRED');
-  const uid = process.getuid?.();
-  if (uid === undefined) throw new Error('STEP_ADMISSION_REQUIRED');
-  const parent = statSync(dirname(path));
-  if (parent.uid !== uid || !parent.isDirectory() || (parent.mode & 0o077) !== 0) {
+  const authority = authorityFloor(
+    {
+      authority: () => authorityRoot,
+      launcherCheckout: () => launcherCheckout,
+      worktree,
+      // Stryker disable next-line OptionalChaining: équivalent: l'hôte est POSIX (macOS, Linux), où process.getuid existe toujours ; là où il manquerait, le plancher refuse faute d'identité
+      uid: () => process.getuid?.(),
+    },
+    false,
+  );
+  // Refusée par le plancher, ou absente : aucun reçu n'est lu d'un lieu qui n'est pas une autorité. Tenue, son lieu
+  // réel est le chemin même que l'appelant a nommé.
+  if (authority?.status !== 'held' || realpathSync.native(path) !== path)
     throw new Error('STEP_ADMISSION_REQUIRED');
-  }
-  return JSON.parse(readPrivateText(path, uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
+  return JSON.parse(readPrivateText(path, authority.uid, 'STEP_ADMISSION_REQUIRED')) as unknown;
 }
 
 /** Copies exactly the admitted prompt, profile and tool bytes for use by all native ports. */
@@ -426,8 +452,7 @@ export function freezeStepLauncher(files: Readonly<Record<string, string>>, work
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-launcher-')));
   const dispose = () => rmSync(dir, { recursive: true, force: true });
   try {
-    if (!relative(realpathSync(worktree), dir).startsWith('..' + sep))
-      throw new Error('STEP_ADMISSION_REQUIRED');
+    if (!apartOrUnreadable(dir, worktree)) throw new Error('STEP_ADMISSION_REQUIRED');
     for (const [name, text] of Object.entries(files)) {
       const file = resolve(dir, name);
       if (!file.startsWith(dir + sep) || relative(dir, file) !== name)

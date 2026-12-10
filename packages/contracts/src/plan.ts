@@ -121,20 +121,35 @@ export function parsePlanPolicy(raw: unknown) {
     .parse(raw);
 }
 
+const approvalDigest = () => z.string().regex(/^[a-f0-9]{64}$/);
+
+/**
+ * The decision that approves a Plan, as `plan approve` records it in the host authority directory (journal, §172):
+ * version 2 alone, the digest of the execution manifest and that of the Markdown the operator was shown.
+ */
+export function planApprovalDecisionSchema() {
+  return z.strictObject({
+    version: z.literal(2),
+    decision: z.literal('approve'),
+    approval_sha256: approvalDigest(),
+    document_sha256: approvalDigest(),
+  });
+}
+
+export type PlanApprovalDecision = z.infer<ReturnType<typeof planApprovalDecisionSchema>>;
+
+/**
+ * The approval a sealed admission receipt carries. Version 1 stays readable for the receipts sealed before §172 alone:
+ * no decision of that version is recorded, and no new receipt seals one.
+ */
 export function planApprovalReceiptSchema() {
-  const digest = z.string().regex(/^[a-f0-9]{64}$/);
   return z.discriminatedUnion('version', [
     z.strictObject({
       version: z.literal(1),
       decision: z.literal('approve'),
-      approval_sha256: digest,
+      approval_sha256: approvalDigest(),
     }),
-    z.strictObject({
-      version: z.literal(2),
-      decision: z.literal('approve'),
-      approval_sha256: digest,
-      document_sha256: digest,
-    }),
+    planApprovalDecisionSchema(),
   ]);
 }
 

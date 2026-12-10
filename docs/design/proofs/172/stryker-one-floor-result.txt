@@ -1,0 +1,27 @@
+Preparing worktree (detached HEAD be296984)
+-----------------------------|------------------|----------|-----------|------------|----------|----------|
+                             | % Mutation score |          |           |            |          |          |
+File                         |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+-----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files                    | 100.00 |  100.00 |      206 |         2 |          0 |        0 |        7 |
+ packages                    | 100.00 |  100.00 |      169 |         2 |          0 |        0 |        0 |
+  sandbox                    | 100.00 |  100.00 |      169 |         2 |          0 |        0 |        0 |
+   src                       | 100.00 |  100.00 |      169 |         2 |          0 |        0 |        0 |
+    authority-floor.ts       | 100.00 |  100.00 |      131 |         2 |          0 |        0 |        0 |
+    step-admission-issuer.ts | 100.00 |  100.00 |        9 |         0 |          0 |        0 |        0 |
+    step-admission.ts        | 100.00 |  100.00 |       29 |         0 |          0 |        0 |        0 |
+ tools                       | 100.00 |  100.00 |       37 |         0 |          0 |        0 |        7 |
+  deliver                    | 100.00 |  100.00 |       14 |         0 |          0 |        0 |        6 |
+   src                       | 100.00 |  100.00 |       14 |         0 |          0 |        0 |        6 |
+    infrastructure           | 100.00 |  100.00 |       14 |         0 |          0 |        0 |        6 |
+     file-admissions.ts      | 100.00 |  100.00 |       14 |         0 |          0 |        0 |        6 |
+  plan                       | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        1 |
+   src                       | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        1 |
+    application              | 100.00 |  100.00 |       10 |         0 |          0 |        0 |        0 |
+     admit.ts                | 100.00 |  100.00 |       10 |         0 |          0 |        0 |        0 |
+    main.ts                  | 100.00 |  100.00 |       13 |         0 |          0 |        0 |        1 |
+-----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+11:54:25 (95734) INFO MutationTestExecutor Done in 5 minutes and 1 second.
+proof holds: survivors and mutants without coverage on the one floor, its callers and the entry of Plan
+observed failures:
+0 0

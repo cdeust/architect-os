@@ -27,8 +27,9 @@ export function requireSealedAncestors(directory: string, account: number): stri
 }
 
 /**
- * Where Plan writes a file the operator names (a feature request and its policy, an approval decision, the
- * specimen proof): new files in one existing private host directory, never in a checkout a session can write.
+ * Where Plan writes a file the operator names (a feature request and its policy, the specimen proof; the approval
+ * is no file of the operator's, the issuer records it in the host authority, journal §172): new files in one
+ * existing private host directory, never in a checkout a session can write.
  * Each path is absolute and written as it resolves; their one parent is a directory of the account running the
  * host (its real user, as everywhere in the host), mode 0700, reached through no link (`checkPrivateDirectory`
  * throws without a name otherwise), with no `.git` in it nor above it, and with no access list. Every directory

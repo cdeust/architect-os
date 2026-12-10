@@ -1,6 +1,6 @@
+// The confirmation the operator types on the displayed Plan. The decision itself is recorded by the issuer in the host
+// authority directory (journal, §172): no file of the caller holds it.
 import type { Readable } from 'node:stream';
-import type { recordPlanApproval } from '../application/summary.js';
-import { writePrivateOutput } from './private-output.js';
 
 export async function readApprovalLine(input: Readable): Promise<string | null> {
   const line = Buffer.alloc(64);
@@ -17,10 +17,4 @@ export async function readApprovalLine(input: Readable): Promise<string | null> 
   }
   // An incomplete line at EOF is not an explicit confirmation.
   return null;
-}
-
-export function writeDecisionFile(decisionPath: string, record: ReturnType<typeof recordPlanApproval>): void {
-  // The approval authorizes a Step: it is written where no session writes (`requirePrivateOutputs`), as the
-  // request and the policy it approves are. wx also refuses an existing leaf (including a symlink).
-  writePrivateOutput('PLAN_DECISION', decisionPath, JSON.stringify(record, null, 2) + '\n');
 }

@@ -1,6 +1,6 @@
 Feature: Human-piloted deliver-feature plugin skill and unified architect-os-deliver tool
   Internal host primitives (plan:spec, plan prepare/materialize, admit proof, admit, admit next,
-  step, step:next, deliver, specimens.json, decision.json, ARCHITECT_OS_STEP_EVIDENCE) stay hidden
+  step, step:next, deliver, specimens.json, ARCHITECT_OS_STEP_EVIDENCE) stay hidden
   behind the plugins/architect-os/ deliver-feature skill and architect-os-deliver executable.
 
   Scenario: deliver-feature skill exists with valid frontmatter and human-first contract
@@ -88,6 +88,18 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | terminal | terminal | once       |
       | terminal | stream   | never      |
       | stream   | terminal | never      |
+
+  Scenario Outline: the path of a decision file is refused by name and nothing is delegated: <subcommand>
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver is given the path of a decision file for "<subcommand>"
+    Then the deliver tool exits with code 2 and stderr containing "<code>"
+    And nothing was delegated to the launcher and the decision file is as it was
+
+    Examples:
+      | subcommand       | code                            |
+      | plan-approve     | PLAN_DECISION_ARGUMENT_REFUSED  |
+      | plan-materialize | PLAN_DECISION_ARGUMENT_REFUSED  |
+      | admit            | ADMIT_DECISION_ARGUMENT_REFUSED |
 
   Scenario: architect-os-deliver admit runs admit proof then admit in one call
     Given a stubbed Architect OS deliver workspace
