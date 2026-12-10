@@ -197,11 +197,11 @@ Feature: the image of the profiles is produced from the profile files, the image
       And the first run wrote exactly one file, "docs/diagrams/isolation-profiles.svg"
       And the second run changed nothing in the copy
 
-  Rule: the README embeds the overview and the explanations and links to the catalogue and the profile details
+  Rule: the README embeds the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
 
-    Scenario: the README shows the setup, the overview and each explanation under its question
+    Scenario: the README shows the setup, the overview, each explanation under its question and the view of the playbook
       Given the text of the committed file "README.md"
-      Then the README embeds the setup, the overview and the four explanations, and links to the catalogue
+      Then the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue
 
   Scenario: The linked reference puts the SBX builder with its proof and keeps only the open trial on the roadmap
     Given the text of the committed file "README.md"
@@ -285,6 +285,7 @@ Feature: the image of the profiles is produced from the profile files, the image
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
+        | docs/diagrams/playbook.svg             |
 
     Scenario: the image of the architecture with a template string is stopped
       Given the five committed profile files of packages/sandbox
