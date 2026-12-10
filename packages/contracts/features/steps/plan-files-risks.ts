@@ -192,6 +192,21 @@ const RISK_TEXTS: Record<string, string> = {
   noncharacter: 'a\uffffb',
   'line separator': 'a\u2028b',
   'paragraph separator': 'a\u2029b',
+  'Hangul filler': '\u3164',
+  'letter and filler': 'a\u3164',
+  'choseong filler': 'Risk \u115f here',
+  'jungseong filler': 'Risk \u1160 here',
+  'halfwidth filler': 'Risk \uffa0 here',
+  'grapheme joiner': 'Risk \u034f here',
+  'Mongolian separator': 'Risk \u180e here',
+  'variation selector 1': 'Risk \ufe00 here',
+  'emoji selector': 'Watch \u26a0\ufe0f this',
+  'variation selector 17': 'Risk \u{e0100} here',
+  'blank Braille': 'Risk \u2800 here',
+  'punctuation only': '!!!',
+  'combining marks only': '\u0301\u0301',
+  'warning sign in text': 'Watch \u26a0 this',
+  'digits only': '404',
   'empty risk': '',
   'blank risk': '   ',
 };
@@ -246,8 +261,8 @@ Then('the named refusal of {string} is {string}', function (error: string, name:
     } catch (caught) {
       thrown = caught;
     }
-  else if (error === 'unnamed then PLAN_RISK_BLANK')
-    thrown = new z.ZodError([issue('Invalid input'), issue('PLAN_RISK_BLANK')]);
+  else if (error === 'unnamed then PLAN_RISK_TOO_LONG')
+    thrown = new z.ZodError([issue('Invalid input'), issue('PLAN_RISK_TOO_LONG')]);
   else thrown = new z.ZodError([issue(error)]);
   assert.ok(thrown !== undefined);
   assert.equal(planProposalRefusal(thrown), name === 'none' ? undefined : name);

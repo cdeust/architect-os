@@ -258,7 +258,9 @@ Feature: Human-readable Plan summary and interactive approval
       | reviewed plan     | file | ../x        | PLAN_FILE_PARENT_SEGMENT |
       | reviewed plan     | file | .Git/config | PLAN_FILE_GIT_SEGMENT    |
       | reviewed plan     | risk | a\nb        | PLAN_RISK_FORBIDDEN_CHARACTER |
-      | operator proposal | risk |             | PLAN_RISK_BLANK          |
+      | operator proposal | risk |             | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | reviewed plan     | risk | !!!         | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | reviewed plan     | file | .git~1/x    | PLAN_FILE_GIT_SEGMENT    |
 
   Scenario: text the reader refuses is shown inert all the same if it reaches the renderer
     Given a minimal delivery Plan fixture

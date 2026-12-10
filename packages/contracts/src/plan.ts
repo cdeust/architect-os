@@ -16,7 +16,7 @@ export const PLAN_RISK_MAX_CHARS = 300;
  * The name of the first rule a path of `files` breaks, if any. A path is data, never a pathspec, a glob or an argument
  * of a program; these rules keep it so for any reader that would forget: relative, `/` between segments, printable
  * ASCII, no `\` nor `:` (git pathspec magic, a drive), no `~` prefix, no empty, `.`, `..` segment, no `.git` segment
- * in any case, no segment read as an option. Glob characters stay allowed: real names hold them (`[id].tsx`).
+ * in any case (trailing dots or spaces and the short name `.git~1` included), no segment read as an option. Glob characters stay allowed: real names hold them (`[id].tsx`).
  */
 export function planFileRefusal(path: string): string | undefined {
   if (path.length > PLAN_FILE_PATH_MAX) return 'PLAN_FILE_TOO_LONG';
@@ -30,21 +30,24 @@ export function planFileRefusal(path: string): string | undefined {
   if (segments.includes('')) return 'PLAN_FILE_EMPTY_SEGMENT';
   if (segments.includes('.')) return 'PLAN_FILE_DOT_SEGMENT';
   if (segments.includes('..')) return 'PLAN_FILE_PARENT_SEGMENT';
-  if (segments.some((segment) => segment.toLowerCase() === '.git')) return 'PLAN_FILE_GIT_SEGMENT';
+  // `.git` in any case, with the dots or spaces a file system drops and the short name `.git~1` that it gives.
+  if (segments.some((segment) => /^\.git(?:~\d+)?[. ]*$/i.test(segment))) return 'PLAN_FILE_GIT_SEGMENT';
   if (segments.some((segment) => segment.startsWith('-'))) return 'PLAN_FILE_OPTION_SEGMENT';
   return undefined;
 }
 
 /**
- * The name of the first rule a risk breaks, if any: one non-blank line within its bound, with no control (line breaks
- * included), format (bidirectional, zero-width), lone surrogate, private use, unassigned (as the Unicode of the running
- * Node knows it), line or paragraph separator character. Combining marks, markdown and HTML stay text: the Plan shows
+ * The name of the first rule a risk breaks, if any: one line within its bound that holds a letter or a digit, with no
+ * control (line breaks included), format (bidirectional, zero-width), lone surrogate, private use, unassigned (as the
+ * Unicode of the running Node knows it), line or paragraph separator, default-ignorable (fillers, variation selectors,
+ * the emoji presentation selector U+FE0F included) or blank Braille (U+2800) character. Combining marks, markdown and HTML stay text: the Plan shows
  * a risk as quoted data (tools/plan/src/application/summary.ts).
  */
 export function planRiskRefusal(risk: string): string | undefined {
   if (risk.length > PLAN_RISK_MAX_CHARS) return 'PLAN_RISK_TOO_LONG';
-  if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u.test(risk)) return 'PLAN_RISK_FORBIDDEN_CHARACTER';
-  if (risk.trim() === '') return 'PLAN_RISK_BLANK';
+  if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u.test(risk))
+    return 'PLAN_RISK_FORBIDDEN_CHARACTER';
+  if (!/[\p{L}\p{N}]/u.test(risk)) return 'PLAN_RISK_WITHOUT_LETTER_OR_DIGIT';
   return undefined;
 }
 

@@ -42,6 +42,13 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | a b/c                |
       | a~b/c-d              |
       | git/x.git            |
+      | .github/x.yml        |
+      | a.git/x              |
+      | x.gitattributes      |
+      | .git~                |
+      | .git~a               |
+      | .gitx                |
+      | a/.git~1x            |
       | longest path         |
 
   Scenario Outline: a path of files is refused by name by both readers: <entry>
@@ -64,6 +71,11 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | .git/config         | PLAN_FILE_GIT_SEGMENT         |
       | a/.GIT/hooks/x      | PLAN_FILE_GIT_SEGMENT         |
       | a/.Git              | PLAN_FILE_GIT_SEGMENT         |
+      | .git./x             | PLAN_FILE_GIT_SEGMENT         |
+      | a/.GIT~1/x          | PLAN_FILE_GIT_SEGMENT         |
+      | .git~12             | PLAN_FILE_GIT_SEGMENT         |
+      | a/.git ./b          | PLAN_FILE_GIT_SEGMENT         |
+      | a/.Git.. /b         | PLAN_FILE_GIT_SEGMENT         |
       | ./a                 | PLAN_FILE_DOT_SEGMENT         |
       | a/./b               | PLAN_FILE_DOT_SEGMENT         |
       | a//b                | PLAN_FILE_EMPTY_SEGMENT       |
@@ -107,6 +119,8 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | markdown and HTML        |
       | approval prompt imitated |
       | inner no-break space     |
+      | warning sign in text     |
+      | digits only              |
 
   Scenario Outline: a risk is refused by name by both readers: <risk>
     Then both proposal readers refuse the risk "<risk>" with "<error>"
@@ -125,8 +139,21 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | noncharacter          | PLAN_RISK_FORBIDDEN_CHARACTER |
       | line separator        | PLAN_RISK_FORBIDDEN_CHARACTER |
       | paragraph separator   | PLAN_RISK_FORBIDDEN_CHARACTER |
-      | empty risk            | PLAN_RISK_BLANK               |
-      | blank risk            | PLAN_RISK_BLANK               |
+      | Hangul filler         | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | letter and filler     | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | choseong filler       | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | jungseong filler      | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | halfwidth filler      | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | grapheme joiner       | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | Mongolian separator   | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | variation selector 1  | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | emoji selector        | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | variation selector 17 | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | blank Braille         | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | empty risk            | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | blank risk            | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | punctuation only      | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | combining marks only  | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
 
   Scenario Outline: a list of risks is refused by name by both readers: <list>
     Then both proposal readers refuse the risks list "<list>" with "<error>"
@@ -150,10 +177,10 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | error                          | name                      |
       | PLAN_FILE_TOO_LONG             | PLAN_FILE_TOO_LONG        |
       | PLAN_FILES_TOO_MANY            | PLAN_FILES_TOO_MANY       |
-      | PLAN_RISK_BLANK                | PLAN_RISK_BLANK           |
+      | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
       | PLAN_RISKS_TOO_MANY            | PLAN_RISKS_TOO_MANY       |
       | PLAN_PROPOSAL_UNKNOWN_KEY      | PLAN_PROPOSAL_UNKNOWN_KEY |
-      | unnamed then PLAN_RISK_BLANK   | PLAN_RISK_BLANK           |
+      | unnamed then PLAN_RISK_TOO_LONG | PLAN_RISK_TOO_LONG       |
       | PLAN_INPUT_INVALID             | none                      |
       | PLAN_FILE_                     | none                      |
       | PLAN_FILE_lower                | none                      |
