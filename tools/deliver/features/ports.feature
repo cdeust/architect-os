@@ -529,6 +529,15 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | in-memory | the destination holds the commit         | the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021", and answers that the destination holds the commit | la destination contient déjà le commit livré                         |
         | gh        | the destination holds the commit         | the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021", and answers that the destination holds the commit | la destination contient déjà le commit livré                         |
 
+    Scenario: the in-memory forge that answers for no account opens its pull requests, a draft among them, under no author
+      Given a delivery forge of the in-memory adapter
+      And the delivery forge answers for the account "none"
+      And a pull request from "deliver/other" at the commit "0000000000000000000000000000000000000021" is open as a draft on the delivery forge
+      And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"
+      When I ask the delivery forge for a pull request from "deliver/step" at the commit "0000000000000000000000000000000000000021"
+      Then the delivery forge answered the pull requests '[{"ok":true,"number":2,"url":"https://github.com/cdeust/architect-os/pull/2","created":true,"author":""}]'
+      And the in-memory delivery forge holds pull requests by the authors "" and ""
+
     Scenario: the in-memory forge keeps one pull request per head and base
       Given a delivery forge of the in-memory adapter
       And the delivery forge sees the branch "deliver/step" at the commit "0000000000000000000000000000000000000021"

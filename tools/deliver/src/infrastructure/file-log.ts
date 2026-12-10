@@ -34,15 +34,19 @@ function intentSchema() {
  * stays readable, and closes nothing.
  */
 function entrySchema() {
-  return z
-    .looseObject({ outcome: z.enum(['delivered', 'ready', 'stopped']), step: z.string().min(1).optional() })
-    .transform(({ step }): LogRecord => ({ entry: step === undefined ? {} : { step } }));
+  return (
+    z
+      .looseObject({ outcome: z.enum(['delivered', 'ready', 'stopped']), step: z.string().min(1).optional() })
+      // An entry without a step reads as `{ step: undefined }`, which no step equals: it closes nothing.
+      .transform(({ step }): LogRecord => ({ entry: { step } }))
+  );
 }
 
 /** What a line holds, read as JSON; undefined when it is not JSON, which no schema accepts. */
 function parsed(line: string): unknown {
   try {
     return JSON.parse(line);
+    // Stryker disable next-line BlockStatement: équivalent: un bloc vide rend aussi undefined, la valeur qu'aucun schéma n'accepte
   } catch {
     return undefined;
   }

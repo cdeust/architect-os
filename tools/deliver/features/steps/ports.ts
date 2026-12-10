@@ -407,6 +407,16 @@ Then('the delivery forge refused the pull request because {string}', function (r
   assert.deepEqual(this.state['portPulls'], [{ ok: false, reason }]);
 });
 
+Then(
+  'the in-memory delivery forge holds pull requests by the authors {string} and {string}',
+  function (first: string, second: string) {
+    assert.deepEqual(
+      (forgeOf(this).forge as InMemoryForge).pulls.map((pull) => pull.author),
+      [first, second],
+    );
+  },
+);
+
 Then('the delivery forge answered the pull requests {string}', function (expected: string) {
   assert.deepEqual(this.state['portPulls'], JSON.parse(expected));
 });
