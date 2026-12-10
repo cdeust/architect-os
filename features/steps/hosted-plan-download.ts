@@ -22,11 +22,12 @@ const ofLane = (lane: number) => (name: string) =>
   name === `${CALLER}gate-linux-lane-${lane} / replay` ||
   new RegExp(`^gate-(mutation|replay)-linux-[0-9]+-${lane}$`).test(name);
 
-function runJudge(
+function runReader(
   world: ArchitectWorld,
   dir: string,
   provider: ReturnType<typeof providerFixture>,
   plan: string | null,
+  mutationLane?: number,
 ) {
   const root = join(dir, 'runtime');
   mkdirSync(root);
@@ -38,7 +39,8 @@ function runJudge(
   const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
   mkdirSync(reports, { recursive: true });
   if (plan !== null) writeFileSync(join(reports, 'mutation-lanes.json'), plan + '\n');
-  const result = spawnSync('/bin/sh', [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh')], {
+  const args = mutationLane === undefined ? [] : ['mutation', String(mutationLane)];
+  const result = spawnSync('/bin/sh', [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh'), ...args], {
     cwd: dir,
     encoding: 'utf8',
     env: { ...admitted, ...provider },
@@ -138,7 +140,7 @@ Then(
         default:
           throw new Error(situation);
       }
-      const { result, reports } = runJudge(this, dir, provider, plan);
+      const { result, reports } = runReader(this, dir, provider, plan);
       const lane = (kind: string, number: number) => join(reports, kind + '-shards', String(number));
       if (accepted) {
         assert.equal(result.status, 0, result.stderr);
@@ -163,7 +165,7 @@ Then(
 );
 
 Then(
-  'the judge sees {string} for {string} and {string} its evidence',
+  'the Gate reader sees {string} for {string} and {string} its evidence',
   function (situation: string, source: string, outcome: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-rest-pages-')));
     try {
@@ -183,6 +185,8 @@ Then(
       writeFileSync(provider.ARTIFACTS, JSON.stringify(artifacts.filter(planned)));
       const key = source === 'run artifacts' ? 'artifacts' : 'jobs';
       const attempt = source === 'historical jobs' ? 1 : 2;
+      const mutationReader = source === 'current mutation lane jobs';
+      const targetName = CALLER + 'gate-linux-lane-1 / ' + (mutationReader ? 'mutation' : 'replay');
       const rows =
         key === 'artifacts'
           ? read(provider.ARTIFACTS)
@@ -214,7 +218,7 @@ Then(
           break;
         case 'a producer still in progress on the first three reads': {
           const lagging = rows.map((row) =>
-            row.name === CALLER + 'gate-linux-lane-1 / replay'
+            row.name === targetName
               ? { ...row, status: 'in_progress', conclusion: null }
               : row,
           );
@@ -228,13 +232,13 @@ Then(
           break;
         }
         case 'a producer still in progress on every read': {
-          const target = rows.find((row) => row.name === CALLER + 'gate-linux-lane-1 / replay')!;
+          const target = rows.find((row) => row.name === targetName)!;
           target.status = 'in_progress';
           target.conclusion = null;
           break;
         }
         case 'a producer that completed in failure': {
-          const target = rows.find((row) => row.name === CALLER + 'gate-linux-lane-1 / replay')!;
+          const target = rows.find((row) => row.name === targetName)!;
           target.status = 'completed';
           target.conclusion = 'failure';
           break;
@@ -279,9 +283,11 @@ Then(
           ...(unsettled === null ? {} : { unsettled: { [scope]: unsettled } }),
         }),
       );
-      const { result, reports } = runJudge(this, dir, provider, '[1]');
-      // Pages that disagree with their own count are read four times at most, three seconds apart; no other answer
-      // is read twice.
+      const { result, reports } = mutationReader
+        ? runReader(this, dir, provider, null, 1)
+        : runReader(this, dir, provider, '[1]');
+      // An inconsistent collection or a pending expected producer is read at most four times. A terminal
+      // failure is refused immediately; neither the terminal nor the exhausted outcome starts a download.
       const fourth = outcome.endsWith(' on the fourth read');
       assert.equal(
         existsSync(provider.PAUSES) ? readFileSync(provider.PAUSES, 'utf8') : '',
@@ -292,13 +298,17 @@ Then(
       if (outcome.startsWith('downloads')) {
         assert.equal(result.status, 0, result.stderr);
         assert.ok(existsSync(join(reports, 'mutation-shards/1/mutation-inventory.json')));
-        assert.ok(existsSync(join(reports, 'replay-shards/1/replay.json')));
+        assert.equal(existsSync(join(reports, 'replay-shards/1/replay.json')), !mutationReader);
       } else {
         assert.notEqual(result.status, 0, source + ': ' + situation);
-        assert.match(
-          result.stderr,
-          new RegExp('(invalid pages for |incomplete or invalid )' + key + '|producer failed: '),
-        );
+        if (situation === 'a producer still in progress on every read') {
+          const expected = 'producer still pending after four reads: ' + targetName;
+          assert.ok(result.stderr.split('\n').includes(expected), result.stderr);
+        } else if (situation === 'a producer that completed in failure') {
+          assert.ok(result.stderr.split('\n').includes('producer failed: ' + targetName), result.stderr);
+        } else {
+          assert.match(result.stderr, new RegExp('(invalid pages for |incomplete or invalid )' + key));
+        }
         assert.ok(!readFileSync(provider.CALLS, 'utf8').includes('/zip'));
         for (const kind of ['cucumber', 'mutation', 'replay'])
           assert.ok(!existsSync(join(reports, kind + '-shards')));

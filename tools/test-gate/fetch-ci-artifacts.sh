@@ -82,7 +82,7 @@ listing() {
             ;;
           pending\ *)
             if [ "$reads" -eq 4 ]; then
-              echo "producer failed: ${bad#pending }" >&2
+              echo "producer still pending after four reads: ${bad#pending }" >&2
               return 1
             fi
             reads=$((reads + 1))
