@@ -105,12 +105,14 @@ Feature: the view of the playbook draws the standard's practices and dependencie
     Scenario: the committed view says of each practice what its bricks give
       Given the files of the playbook view, as committed
       Then the reading of the committed playbook view against the bricks finds nothing
+      And every block of the committed playbook view is framed in the colour of its coverage
 
     Scenario: a practice with a gap drawn covered is refused
       Given the files of the playbook view, as committed
       When the block of "plan-mode" in the committed playbook view is drawn covered
       Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Plan mode is drawn covered, and its bricks make it partial"
       And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Plan mode says covered, and its bricks make it partial"
+      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Plan mode is framed #1a7f37, and its bricks make it partial"
 
     Scenario: a block whose gaps were edited is refused
       Given the files of the playbook view, as committed

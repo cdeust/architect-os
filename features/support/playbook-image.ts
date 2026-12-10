@@ -820,6 +820,9 @@ export function playbookHonesty(svg: string, playbook: Playbook, bricks: readonl
     const drawn = /data-coverage="([^"]*)"/.exec(block)?.[1];
     if (drawn !== c.coverage)
       reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} is drawn ${drawn}, and its bricks make it ${c.coverage}`);
+    const frame = /<rect [^>]*stroke="(#[0-9a-f]{6})"/.exec(block)?.[1];
+    if (frame !== COVERAGE_LOOK[c.coverage].stroke)
+      reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} is framed ${frame}, and its bricks make it ${c.coverage}`);
     const pill = [...block.matchAll(/data-type-role="badge"[^>]*>([^<]*)</g)].map((m) => m[1]!);
     if (pill[0] !== c.coverage)
       reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} says ${pill[0]}, and its bricks make it ${c.coverage}`);

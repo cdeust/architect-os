@@ -285,6 +285,7 @@ Feature: the image of the profiles is produced from the profile files, the image
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
+        | docs/diagrams/playbook.svg             |
 
     Scenario: the image of the architecture with a template string is stopped
       Given the five committed profile files of packages/sandbox

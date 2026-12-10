@@ -8,7 +8,7 @@
   "practices": [
     { "id": "capture-intent", "name": "Capture intent", "pages": "p. 11-13", "entry": true, "row": 0 },
     { "id": "claude-md", "name": "CLAUDE.md", "pages": "p. 23-24", "entry": true, "row": 1 },
-    { "id": "plan-mode", "name": "Plan mode", "pages": "p. 19-20", "entry": true, "row": 2 },
+    { "id": "plan-mode", "name": "Plan mode", "pages": "p. 19-21", "entry": true, "row": 2 },
     { "id": "feedback-loop", "name": "Feedback loop", "pages": "p. 31-33", "entry": true, "row": 3 },
     { "id": "hooks", "name": "Hooks", "pages": "p. 40-43", "entry": true, "row": 5 },
     { "id": "skills", "name": "Skills", "pages": "p. 25-26", "entry": false, "row": 1 },
@@ -23,7 +23,7 @@
       "row": 1
     },
     { "id": "ci-cd", "name": "CI/CD", "pages": "p. 44-46", "entry": false, "row": 4 },
-    { "id": "closing-the-loop", "name": "Closing the loop", "pages": "p. 48-50", "entry": false, "row": 3 },
+    { "id": "closing-the-loop", "name": "Closing the loop", "pages": "p. 48-51", "entry": false, "row": 3 },
     { "id": "auto-mode", "name": "Auto mode", "pages": "p. 21", "entry": false },
     { "id": "claude-on-call", "name": "Claude on call", "pages": "p. 51-52", "entry": false }
   ],

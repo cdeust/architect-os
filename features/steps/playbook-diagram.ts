@@ -23,6 +23,7 @@ import {
   routeDefects,
   writePlaybookImage,
 } from '../support/playbook-image.js';
+import { LOOK } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -41,6 +42,23 @@ interface PlaybookCopy {
 
 const STALE = `the file is not what docs/diagrams/architecture/ gives; regenerate with: ${REGENERATE}`;
 const TOKEN = ['gh', 'p_', 'A'.repeat(24)].join('');
+
+/** The colour of the frame of each coverage, from the marks of a brick: green, amber, grey (svg-kit.ts). */
+const FRAME: Record<string, string> = {
+  covered: LOOK.ready.stroke,
+  partial: LOOK.gap.stroke,
+  'not applicable': LOOK['n/a'].stroke,
+};
+
+/** The frame colour each block of a view is drawn in, against the coverage it declares. */
+function framed(svg: string): string[] {
+  const wrong: string[] = [];
+  for (const m of svg.matchAll(
+    /<g id="practice-([^"]+)"[^>]*data-coverage="([^"]+)">\n<title>[^\n]*\n<rect [^>]*stroke="([^"]+)"/g,
+  ))
+    if (FRAME[m[2]!] !== m[3]) wrong.push(`${m[1]} is ${m[2]} and framed ${m[3]}`);
+  return wrong;
+}
 
 const copyOf = (world: ArchitectWorld) => stored<PlaybookCopy>(world, 'playbookCopy');
 
@@ -235,6 +253,10 @@ Then(
   function (id: string, coverage: string, words: string) {
     const block = blocks(made(copyOf(this))).get(id)!;
     assert.ok(block.includes(`data-coverage="${coverage}"`), block);
+    assert.ok(
+      block.includes(`stroke="${FRAME[coverage]}"`),
+      `the block is not framed ${FRAME[coverage]}:\n${block}`,
+    );
     assert.ok(block.includes(`>${words}</text>`), `the block does not say "${words}":\n${block}`);
   },
 );
@@ -246,7 +268,8 @@ When('the block of {string} in the committed playbook view is drawn covered', fu
   const block = blocks(c.svg).get(id)!;
   const covered = block
     .replace(/data-coverage="[^"]*"/, 'data-coverage="covered"')
-    .replace(/(data-type-role="badge"[^>]*>)partial</, '$1covered<');
+    .replace(/(data-type-role="badge"[^>]*>)partial</, '$1covered<')
+    .replace(`stroke="${LOOK.gap.stroke}"`, `stroke="${LOOK.ready.stroke}"`);
   c.svg = c.svg.replace(block, covered);
 });
 
@@ -262,6 +285,12 @@ function honesty(c: PlaybookCopy): string[] {
 
 Then('the reading of the committed playbook view against the bricks finds nothing', function () {
   assert.deepEqual(honesty(copyOf(this)), []);
+});
+
+Then('every block of the committed playbook view is framed in the colour of its coverage', function () {
+  const svg = copyOf(this).svg;
+  assert.equal([...svg.matchAll(/<g id="practice-/g)].length, 14);
+  assert.deepEqual(framed(svg), []);
 });
 
 Then(
