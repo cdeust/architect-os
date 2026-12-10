@@ -60,8 +60,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
 
     Scenario: a brick turned n/a draws no chip
       Given the files of the views of the architecture, as committed
-      When the brick "intent-forms" is marked n/a in the copy
-      Then the overview the copy gives draws no chip for the brick "intent-forms"
+      When the brick "intent-committed" is marked n/a in the copy
+      Then the overview the copy gives draws no chip for the brick "intent-committed"
       And the overview the copy gives draws one chip for every brick but an n/a one, in the look of its status
 
     Scenario Outline: an overview edited to say another readiness is refused: <defect>
