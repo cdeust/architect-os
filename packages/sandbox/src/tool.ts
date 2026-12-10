@@ -13,11 +13,22 @@ import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
 export const NO_SKILLS = '--disable-slash-commands';
 
 /**
- * Le prompt du rejeu de la revue de la CI (`ci-review.json`, journal §223), seul outil sans `NO_SKILLS` : sa session
- * charge les commandes de son dossier comme la CI, et ce dossier est l'arbre de la base, que l'hôte pose depuis le
- * lanceur (`writeCiReviewInput`, specimen-tool.ts), jamais un worktree qu'une session a écrit.
+ * Le prompt du rejeu de la revue de la CI (`ci-review.json`, journal §223), exempt de `NO_SKILLS` : sa session charge
+ * les commandes de son dossier comme la CI, et ce dossier est l'arbre de la base, que l'hôte pose depuis le lanceur
+ * (`writeCiReviewInput`, specimen-tool.ts), jamais un worktree qu'une session a écrit.
  */
 export const CI_REVIEW_PROMPT = 'prompts/ci-review.md';
+
+/**
+ * Le prompt de la revue d'une étape (`review.json`), exempt de `NO_SKILLS` à deux conditions mécaniques : la commande
+ * porte `--bare` (sous lequel Claude Code 2.1.326 ne donne pas l'outil `Skill` et ne résout aucune skill, mesuré en vraie
+ * sandbox) et aucun de ses mots ne donne l'outil `Skill`. Avec le drapeau, la revue a tenu 8 rejeux sur 12, sans lui 11
+ * sur 11 (journal §229).
+ */
+export const REVIEW_PROMPT = 'prompts/review.md';
+
+/** Un mot de commande qui nomme l'outil `Skill` (`--allowedTools Skill`, `--tools Bash,Skill`, `Skill(x)`). */
+const namesSkill = (word: string): boolean => /(^|[\s,])Skill([\s,(]|$)/.test(word);
 
 /** Description d'un outil lancé sous srt : `code.json` pour l'outil de code de 1a.0. */
 const ToolFields = z.strictObject({
@@ -59,9 +70,17 @@ const ToolFields = z.strictObject({
     usageLog: z.string().refine(isStateLogTemplate, 'invalid runtime state log path'),
   }),
 });
-/** Une commande de Claude Code sans `NO_SKILLS` est refusée, hors du rejeu de la revue de la CI. */
+/**
+ * Une commande sans `NO_SKILLS` est refusée, hors du rejeu de la revue de la CI et de la revue d'une étape qui garde
+ * `--bare` sans donner `Skill`.
+ */
 export const ToolSchema = ToolFields.refine(
-  (tool) => tool.command.includes(NO_SKILLS) || tool.launcherPromptFile === CI_REVIEW_PROMPT,
+  (tool) =>
+    tool.command.includes(NO_SKILLS) ||
+    tool.launcherPromptFile === CI_REVIEW_PROMPT ||
+    (tool.launcherPromptFile === REVIEW_PROMPT &&
+      tool.command.includes('--bare') &&
+      !tool.command.some(namesSkill)),
   {
     message: `une session sans ${NO_SKILLS} chargerait les skills et les commandes de son dossier`,
     path: ['command'],

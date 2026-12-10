@@ -48,7 +48,7 @@ const Json: z.ZodType<unknown> = z.lazy(() =>
   z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(Json), z.record(z.string(), Json)]),
 );
 
-export const ProfileTemplateSchema = z.strictObject({
+const ProfileFields = z.strictObject({
   description: z.string().min(1),
   srt: SrtSettingsSchema,
   env: z.strictObject({
@@ -69,6 +69,20 @@ export const ProfileTemplateSchema = z.strictObject({
   /** Fichiers JSON écrits par le lanceur avant chaque lancement ; clés et valeurs portent des variables. */
   files: z.record(z.string(), Json),
 });
+/**
+ * Vrai si un fichier de réglages que le gabarit écrit donne l'outil `Skill` par `permissions.allow` (`Skill` ou
+ * `Skill(<nom>)`). Aucun profil ne le peut : la revue n'a pas `--disable-slash-commands`, et ce plancher tient qu'aucun
+ * profil ne lui rend l'outil (journal §229).
+ */
+const allowsSkill = (content: unknown): boolean => {
+  const allow = (content as { permissions?: { allow?: unknown } }).permissions?.allow;
+  return Array.isArray(allow) && allow.some((rule) => /^Skill(\(|$)/.test(String(rule)));
+};
+
+export const ProfileTemplateSchema = ProfileFields.refine(
+  (template) => !Object.values(template.files).some(allowsSkill),
+  { message: "un profil ne donne pas l'outil Skill" },
+);
 export type ProfileTemplate = z.infer<typeof ProfileTemplateSchema>;
 
 /**

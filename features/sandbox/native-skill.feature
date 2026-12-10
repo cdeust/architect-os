@@ -18,6 +18,11 @@ Feature: no session of the loop loads a skill natively (journal §229, NP-36 of 
   happened in the sandbox and nothing loaded. The session that would find it is the next one on the same worktree, a
   review or a next pass: the rows "laid by the host" play it, the skill present when the session starts.
 
+  The command of `review.json` does not carry `--disable-slash-commands`: with it, the review specimen held 8 real
+  replays of 12, without it 11 of 11 (journal §229). The tool schema holds the review to `--bare` and to no word that
+  gives the Skill tool, and no profile may allow it. Its rows show `--bare` alone loads nothing for it, on this pinned
+  binary; the witness without `--bare` shows the attack is real.
+
   The witness rows drop words from the committed command or the refusal of `Skill` from a copy of the profile, under
   the same sandbox: the attack is real, and each layer is shown to hold alone. The refusal of `Skill` in the settings
   withdraws the tool and the listing but not a prompt that begins with `/`: `--disable-slash-commands` closes every
@@ -45,7 +50,6 @@ Feature: no session of the loop loads a skill natively (journal §229, NP-36 of 
       | review.json  | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
       | review.json  | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | as the prompt /name                | no     |
       | review.json  | as committed                                             | as committed                 | in the skills of its configuration, written by the session's shell | through the Skill tool | no     |
-      | review.json  | without --bare                                           | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
       | review.json  | without --bare nor --disable-slash-commands              | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | yes    |
       | scout.json   | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |
       | fresh.json   | as committed                                             | as committed                 | in .claude/skills, laid by the host                  | through the Skill tool             | no     |

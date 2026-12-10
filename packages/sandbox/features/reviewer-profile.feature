@@ -110,3 +110,5 @@ Feature: Reviewer profile template
       | a literal token written in the file   |
       | a base URL to another host            |
       | a literal API key written in the file |
+      | the Skill tool allowed                  |
+      | one skill allowed by a Skill rule       |

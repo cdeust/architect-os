@@ -28,6 +28,10 @@ Feature: the prompts of the launcher, replayed on specimens
         | held    | ci-review-clean-2  | claude-sonnet-5-5 |
         | held    | ci-review-defect-2 | claude-sonnet-5-5 |
       And the check lists the lines of other bindings exactly:
+        | review-anchor      | claude-opus-5-5   | 12: rxOo43A:missed rKBXWwP:missed rj3uH2I:held rUPuOt9:missed rhlIciP:missed rMszeGc:held rZjyG7H:held rILhEX6:held rSsU5Gk:held rvzBRDb:held rzsPzDd:held rEk1SR2:held |
+        | scout-anchor       | claude-sonnet-5-5 | 4: owed rpdkrTo:held rXuBRm9:held rXLHvdf:held |
+        | build-anchor       | claude-sonnet-5-5 | 4: owed r252tQQ:held rpXUWPn:held rIipwnH:held |
+        | fresh-anchor       | claude-sonnet-5-5 | 4: owed ruhGQdV:held rJEQkQ3:held rViSGEW:held |
         | ci-review-clean    | claude-sonnet-5-5 | 2: owed r2yp3Hk:missed |
         | ci-review-defect   | claude-sonnet-5-5 | 2: owed rePvDS0:missed |
         | ci-review-clean-2  | claude-sonnet-5-5 | 1: rhlBE1T:held        |

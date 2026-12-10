@@ -47,6 +47,14 @@ const DEFECTS: Record<string, (t: Record<string, any>) => unknown> = {
     (t['env']['set']['ANTHROPIC_BASE_URL'] = 'https://evil.example/${authProxyPort}'),
   'a host Claude variable passed through': (t) => t['env']['pass'].push('CLAUDE_CODE_OAUTH_TOKEN'),
   'a literal API key written in the file': (t) => (t['env']['set']['ANTHROPIC_API_KEY'] = 'sk-ant-literal'),
+  'the Skill tool allowed': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push('Skill'),
+  'an MCP tool whose name ends with Skill allowed': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push('mcp__docs__Skill'),
+  'a tool named Skills allowed': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push('Skills'),
+  'one skill allowed by a Skill rule': (t) =>
+    t['files']['${config}/settings.json']['permissions']['allow'].push('Skill(deploy)'),
 };
 
 const template = (w: SandboxWorld) => stored<ProfileTemplate>(w, 'template');
@@ -259,4 +267,8 @@ Then('the profile lets a session read the history of the repository', function (
     ['Bash(git push *)', 'Bash(git config *)'],
     'a git command other than push and config is refused',
   );
+});
+
+Then('parsing the broken profile succeeds', function () {
+  assert.doesNotThrow(() => parseTemplate(stored(this, 'broken')));
 });

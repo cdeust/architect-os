@@ -130,6 +130,8 @@ Feature: Builder profile template
       | a literal token written in the file     |
       | a base URL to another host              |
       | a host Claude variable passed through   |
+      | the Skill tool allowed                  |
+      | one skill allowed by a Skill rule       |
 
   Scenario: rejects an unknown profile name and a path-like name
     Then loading the profile "nope" fails with "PROFILE_INVALID"
@@ -177,3 +179,22 @@ Feature: Builder profile template
       | CLAUDE_CODE_SUBPROCESS_ENV_SCRUB | 1                        |
       | TMPPREFIX                        | /t/aos/tmp/zsh                    |
       | npm_config_cache        | /t/aos/tmp/npm                     |
+
+  Scenario Outline: a copy of the <name> profile whose settings allow the Skill tool is refused by name: <defect>
+    When I break a copy of the committed <name> profile with <defect>
+    Then parsing the broken profile fails with "un profil ne donne pas l'outil Skill"
+
+    Examples:
+      | name     | defect                            |
+      | builder  | the Skill tool allowed            |
+      | reviewer | the Skill tool allowed            |
+      | reviewer | one skill allowed by a Skill rule |
+
+  Scenario Outline: a copy of the reviewer profile that allows a tool that is not the Skill tool is not refused for it: <defect>
+    When I break a copy of the committed reviewer profile with <defect>
+    Then parsing the broken profile succeeds
+
+    Examples:
+      | defect                                        |
+      | an MCP tool whose name ends with Skill allowed |
+      | a tool named Skills allowed                   |
