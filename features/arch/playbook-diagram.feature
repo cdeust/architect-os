@@ -125,6 +125,11 @@ Feature: the view of the playbook draws the standard's practices and dependencie
       And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design says covered, and its bricks make it partial"
       And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design is framed #1a7f37, and its bricks make it partial"
 
+    Scenario: a view without the block of a practice is refused
+      Given the files of the playbook view of the synthetic model
+      When the block of "evals" in the committed playbook view is removed
+      Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Evals has no block"
+
     Scenario: a block whose gaps were edited is refused
       Given the files of the playbook view of the synthetic model
       When the gaps of "skills" in the committed playbook view say "gap Z-11"
@@ -155,6 +160,22 @@ Feature: the view of the playbook draws the standard's practices and dependencie
         | a brick that cites a page outside its practice               | bricks/fx-approve-next.json cites Auto mode at p. 22, outside its pages in playbook.json, p. 21     |
         | a practice no brick cites                                    | PLAYBOOK_PRACTICE_WITHOUT_BRICK: no brick cites Auto mode, which cannot be drawn covered nor partial |
         | a title past its room                                        | playbook.json: the title does not fit its room                                                      |
+        | a practice whose id is no identifier                         | playbook.json: practices[0].id is not an identifier                                                 |
+        | a practice whose pages are not a page                        | playbook.json: practices[0].pages is not p. N or p. N-M                                             |
+        | a practice whose entry is not true or false                  | playbook.json: practices[0].entry is not true or false                                              |
+        | two practices of one id                                      | playbook.json: practices[1].id capture-intent is taken by another practice                          |
+        | a practice drawn twice                                       | playbook.json: practices[1] draws Capture intent twice                                              |
+        | an edge from a practice to itself                            | playbook.json: edges[0] goes from capture-intent to itself                                          |
+        | an edge drawn twice                                          | playbook.json: edges[17] joins capture-intent to requirements-design twice                          |
+        | a practice outside the graph marked entry                    | playbook.json: Auto mode is drawn outside the graph and marked entry                                |
+        | pages past the room of a block                               | playbook.json: the pages and the count of next and n/a bricks of Capture intent does not fit its block (228 units, 226 at most) |
+        | gaps past the room of their pill                             | playbook.json: the gaps of Skills do not fit their pill (319 units, 226 at most)                    |
+        | a graph deeper than its columns                              | playbook.json: the graph is 12 practices deep, and 4 columns fit                                    |
+        | more practices outside the graph than its band holds         | playbook.json: 14 practices outside the graph, 1 fit its band                                       |
+        | an arrow drawn across a block, its row taken                 | PLAYBOOK_EDGE_CROSSES_NODE: the edge capture-intent -> closing-the-loop crosses the block of CLAUDE.md |
+        | an edge with no row free across its columns                  | playbook.json: the edge capture-intent -> closing-the-loop finds no row free across its columns |
+        | more edges along one row than its lanes hold                 | playbook.json: the edge plan-mode -> pr-review finds no free lane in row 3 |
+        | more turns in one gutter than its lanes hold                 | playbook.json: the edge claude-md -> subagents finds no free lane in its gutter |
         | a band title that holds the shape of a GitHub token          | docs/diagrams/playbook.svg: a text holds the shape of a credential, github-token                    |
 
     Scenario: an arrow across a block, or on another arrow, is refused by name

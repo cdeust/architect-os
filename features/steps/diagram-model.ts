@@ -218,4 +218,5 @@ Then('a text that names the gap row {string} is found, and a longer id is not', 
   assert.deepEqual(realNamesIn(`| gap ${id} |`, [], [id]), [`the gap row ${id}`]);
   assert.deepEqual(realNamesIn(`| gap ${id}0 |`, [], [id]), []);
   assert.deepEqual(realNamesIn(`| gap X${id} |`, [], [id]), []);
+  assert.deepEqual(realNamesIn(`| gap A-${id} |`, [], [id]), []);
 });

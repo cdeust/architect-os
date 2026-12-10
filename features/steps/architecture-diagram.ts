@@ -29,6 +29,7 @@ import {
   type RoadmapRow,
   type Sources,
 } from '../support/architecture-image.js';
+import { CREDENTIAL_SHAPES, PACKAGE_FILE } from '../support/architecture-files.js';
 import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
 import { LOOK, type Status } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
@@ -507,6 +508,10 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void ((c.frame['anchors'] as Json[])[4]!['owners'] = ['tools/absent']),
   'a card numbered out of its order': (c) => void ((c.frame['anchors'] as Json[])[1]!['number'] = 5),
   'a card of more than four rows of slots': (c) => void ((c.frame['anchors'] as Json[])[0]!['rows'] = 5),
+  'an anchor whose id is no identifier': (c) => void ((c.frame['anchors'] as Json[])[0]!['id'] = 'Ask card'),
+  'an anchor named twice': (c) => void ((c.frame['anchors'] as Json[])[1]!['id'] = 'ask'),
+  'a brick file whose name is no identifier': (c) =>
+    void c.bricks.set('Bad name.json', structuredClone(brick(c, 'fx-merge-core'))),
   'the figure of the playbook typed back into the frame': (c) =>
     void (c.frame['plays'] = [{ id: 'capture-intent', name: 'Capture intent' }]),
   // overview.json
@@ -534,6 +539,19 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void ((station(c, 1)['lines'] as string[])[0] = TOKEN),
   'a band label that holds the shape of a GitHub token': (c) =>
     void (((c.overview['foundation'] as Json)['items'] as Json[])[0]!['label'] = TOKEN),
+  'a seventh station in the band': (c) =>
+    void (c.overview['stations'] as Json[]).push(structuredClone(station(c, 5))),
+  'a return drawn on another station than the seventh': (c) =>
+    void ((c.overview['reflect'] as Json)['anchor'] = 'merge'),
+  'a return of four lines': (c) =>
+    void ((c.overview['reflect'] as Json)['lines'] as string[]).push('two', 'three', 'four'),
+  'a band drawn on a station': (c) => void ((c.overview['foundation'] as Json)['anchor'] = 'ask'),
+  'a band item that is a brick of another card': (c) =>
+    void (((c.overview['foundation'] as Json)['items'] as Json[])[0]!['brick'] = 'fx-serve-one'),
+  'a band item named twice': (c) => {
+    const items = (c.overview['foundation'] as Json)['items'] as Json[];
+    items.push(structuredClone(items[0]!));
+  },
   'a line past the room of a station': (c) =>
     void ((station(c, 0)['lines'] as string[])[0] = 'a line far too long for the room of a station'),
   'a band of six bricks of its card': (c) => {
@@ -558,6 +576,8 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     (c.overview['foundation'] as Json)['items'] = items;
   },
   // explain/
+  'an explanation file whose name is no identifier': (c) =>
+    void c.explanations.set('Walk again.json', structuredClone(explanation(c, 'walk'))),
   'an explanation that is not JSON': (c) => void c.explanations.set('walk.json', '{ not json'),
   'a mark typed into a step': (c) => void (step(c, 'merge', 'gate')['status'] = 'gap'),
   'a step in a lane the explanation does not hold': (c) => void (step(c, 'walk', 'build')['lane'] = 'cloud'),
@@ -585,6 +605,69 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void ((step(c, 'walk', 'checker')['profile'] as Json)['hop'] = 'auth proxy'),
   'an explanation taller than its cap': (c) => void (explanation(c, 'merge')['rows'] = 29),
   'explanations numbered with a gap': (c) => void (explanation(c, 'merge')['number'] = 6),
+  'an explanation of one lane': (c) =>
+    void (explanation(c, 'walk')['lanes'] = [(explanation(c, 'walk')['lanes'] as Json[])[0]]),
+  'a lane named twice': (c) =>
+    void (explanation(c, 'merge')['lanes'] as Json[]).push(
+      structuredClone((explanation(c, 'merge')['lanes'] as Json[])[0]!),
+    ),
+  'a step whose id is no identifier': (c) => void (step(c, 'walk', 'build')['id'] = 'Build it'),
+  'a step to a lane the explanation does not hold': (c) => void (step(c, 'walk', 'build')['to'] = 'cloud'),
+  'a note with a lane to go to': (c) => void (step(c, 'merge', 'gate')['to'] = 'main'),
+  'a step that marks three bricks': (c) =>
+    void (step(c, 'merge', 'gate')['bricks'] = ['fx-ship-core', 'fx-merge-core', 'fx-learn-core']),
+  'a step named twice': (c) => void (step(c, 'walk', 'checks')['id'] = 'build'),
+  'a command in an explanation that names no file of cases': (c) =>
+    void (step(c, 'merge', 'gate')['command'] = 'deliver'),
+  'a step text that cites a page': (c) =>
+    void (step(c, 'walk', 'build')['text'] = 'The builder runs (p. 27).'),
+  'an explanation title past its room': (c) => void (explanation(c, 'walk')['title'] = LONG.repeat(2).trim()),
+  'a question past its two lines': (c) => void (explanation(c, 'walk')['question'] = LONG.repeat(4).trim()),
+  'a lane label past its two lines': (c) =>
+    void ((explanation(c, 'walk')['lanes'] as Json[])[0]!['label'] = LONG.trim()),
+  'a mark of a step past its room': (c) => {
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11'];
+    step(c, 'merge', 'gate')['bricks'] = ['fx-learn-gap'];
+  },
+  // The files of the tree the views read, and the room of the drawing.
+  'the shapes of a credential unreadable': (c) => {
+    const read = c.readText;
+    c.readText = (path) => (path === CREDENTIAL_SHAPES ? undefined : read(path));
+  },
+  'a package.json unreadable': (c) => {
+    const read = c.readText;
+    c.readText = (path) => (path === PACKAGE_FILE ? undefined : read(path));
+  },
+  'a beyond slot past the capacity of the ledger': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
+  'a chip past its room': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11']),
+  'a station of five lines of text': (c) =>
+    void (station(c, 1)['lines'] = ['one line', 'another line', 'a third line']),
+  'the practices of a station past their three lines': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
+      'Capture intent',
+      'Requirements & design',
+      'Plan mode',
+      'Auto mode',
+      'Subagents',
+      'Feedback loop',
+      'Closing the loop',
+    ].map((name) => ({ name, pages: 'p. 11-13' }))),
+  'a frame title past its room': (c) => void (c.frame['title'] = LONG.repeat(2).trim()),
+  'components that do not fit beside the badges': (c) => {
+    // Three more components of the tree, each a directory of its own, held by the brick alone.
+    const wide = [
+      'tools/fx-a-component-with-a-long-name',
+      'tools/fx-another-long-component',
+      'tools/fx-a-third-one',
+    ];
+    const kind = c.kindOf;
+    c.kindOf = (path) => (wide.includes(path) ? 'directory' : kind(path));
+    brick(c, 'fx-ship-core')['components'] = ['tools/fx-ship', ...wide];
+  },
+  'a beyond past its room in the ledger': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(6).trim()),
+  'a legend past its line': (c) => void ((c.frame['legend'] as Json)['ready'] = LONG.trim()),
 };
 
 When('the explanation {string} has two free rows at its end', function (id: string) {

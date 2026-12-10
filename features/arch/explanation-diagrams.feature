@@ -48,6 +48,20 @@ Feature: each explanation answers one question about how architect-os works, dra
 
       Examples:
         | defect                                              | reason                                                                                                             |
+        | an explanation file whose name is no identifier     | explain/Walk again.json: the name of an explanation file is <identifier>.json                                      |
+        | an explanation of one lane                          | explain/walk.json: lanes holds two to five lanes                                                                   |
+        | a lane named twice                                  | explain/merge.json: lanes names a lane twice                                                                       |
+        | a step whose id is no identifier                    | explain/walk.json: steps[3].id "Build it" is not an identifier                                                     |
+        | a step to a lane the explanation does not hold      | explain/walk.json: step build goes to the lane cloud, which lanes does not hold                                    |
+        | a note with a lane to go to                         | explain/merge.json: step gate has a lane to go to exactly when it is no note                                       |
+        | a step that marks three bricks                      | explain/merge.json: step gate marks more than two bricks                                                           |
+        | a step named twice                                  | explain/walk.json: the step build is named twice                                                                   |
+        | a command in an explanation that names no file of cases | explain/merge.json: a step names a command, and commandsFrom names no file whose cases order them              |
+        | a step text that cites a page                       | explain/walk.json: a text cites a page of the playbook: "The builder runs (p. 27)."                                |
+        | an explanation title past its room                  | explain/walk.json: the title does not fit its room (2787 units, 1352 at most)                                      |
+        | a question past its two lines                       | explain/walk.json: the question does not fit its two lines                                                         |
+        | a lane label past its two lines                     | explain/walk.json: the label of the lane operator does not fit its two lines                                       |
+        | a mark of a step past its room                      | explain/merge.json: the mark of fx-learn-gap on the step gate does not fit its room                                |
         | an explanation that is not JSON                     | explain/walk.json: is not JSON                                                                                     |
         | a mark typed into a step                            | explain/merge.json: steps[1] has an unknown key "status"                                                           |
         | a step in a lane the explanation does not hold      | explain/walk.json: step build is in the lane cloud, which lanes does not hold                                      |

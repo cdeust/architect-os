@@ -117,5 +117,14 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
         | a line that cites a page                            | overview.json: a text cites a page of the playbook; a page belongs to the frame: "Plan mode, p. 19"       |
         | a line that holds the shape of a GitHub token       | overview.json: a text holds the shape of a credential, github-token                                       |
         | a band label that holds the shape of a GitHub token | docs/diagrams/overview.svg: a text holds the shape of a credential, github-token                          |
+        | a seventh station in the band                       | overview.json: stations holds the six stations of the band, no more, no fewer                             |
+        | a return drawn on another station than the seventh  | overview.json: reflect.anchor is merge, and station 7 of the frame is learn                               |
+        | a return of four lines                              | overview.json: reflect.lines holds more than 3 lines                                                      |
+        | a band drawn on a station                           | overview.json: foundation.anchor is ask, which is no band of the frame                                    |
+        | a band item that is a brick of another card         | overview.json: foundation.items[0] is the brick fx-serve-one, which is not a brick of ground              |
+        | a band item named twice                             | overview.json: foundation.items names a brick twice                                                       |
+        | a chip past its room                                | bricks/fx-learn-gap.json: its chip "Z-1 Z-11" does not fit the 56 units of a chip                         |
+        | a station of five lines of text                     | overview.json: stations[1] draws 5 lines of text, 4 at most                                               |
+        | the practices of a station past their three lines   | frame.json: the practices of ask do not fit their 3 lines in the overview                                 |
         | a line past the room of a station                   | overview.json: a line of stations[0] does not fit its room (315 units, 184 at most)                       |
         | a band of six bricks of its card                    | OVERVIEW_TOO_TALL: the overview is 940 units tall, 900 at most                                            |

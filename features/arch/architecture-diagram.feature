@@ -142,6 +142,16 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a card whose owner the tree does not hold              | frame.json: anchors[4].owners names tools/absent, which the tree does not hold                               |
         | a card numbered out of its order                       | frame.json: anchors[1] is numbered 5, not 2                                                                  |
         | a card of more than four rows of slots                 | frame.json: anchors[0] has 5 rows of slots, 4 at most                                                        |
+        | an anchor whose id is no identifier                    | frame.json: anchors[0].id "Ask card" is not an identifier                                                    |
+        | an anchor named twice                                  | frame.json: the anchor ask is named twice                                                                    |
+        | a brick file whose name is no identifier               | bricks/Bad name.json: the name of a brick file is <identifier>.json                                          |
+        | a beyond slot past the capacity of the ledger          | bricks/fx-ship-core.json: beyond.slot 99 is past the capacity of more (6 slots)                              |
+        | the shapes of a credential unreadable                  | .github/claude-review/credential-shapes.json cannot be read                                                  |
+        | a package.json unreadable                              | package.json cannot be read                                                                                  |
+        | a frame title past its room                            | frame.json: the title does not fit its room (2698 units, 1352 at most)                                       |
+        | components that do not fit beside the badges           | bricks/fx-ship-core.json: the components do not fit beside the badges                                        |
+        | a beyond past its room in the ledger                   | bricks/fx-ship-core.json: in the ledger, the text does not fit its 4 lines                                   |
+        | a legend past its line                                 | frame.json: the legend does not fit its line                                                                 |
         | the figure of the playbook typed back into the frame   | frame.json: the frame has an unknown key "plays"                                                             |
 
   Rule: two pull requests that change two different bricks, or two steps, merge, and the merge is what the files give
