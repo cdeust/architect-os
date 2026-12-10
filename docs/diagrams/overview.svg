@@ -255,10 +255,10 @@ legend = 17
 </g>
 <!-- place approve-admit 3 -->
 <!-- chip approval-authority -->
-<g id="chip-approval-authority" role="group" aria-label="The approval, written by the issuer alone · gap R6-a">
-<title>The approval, written by the issuer alone · gap R6-a</title>
-<rect x="266" y="432" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="294" y="450" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">R6-a</text>
+<g id="chip-approval-authority" role="group" aria-label="The approval, written by the issuer alone · ready">
+<title>The approval, written by the issuer alone · ready</title>
+<rect x="266" y="432" width="56" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="294" y="450" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- place approve-admit 4 -->
 <!-- chip plan-files-risks -->

@@ -564,12 +564,17 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the remote of the delivery command has no branch "deliver/step"
       And the scripted forge of the delivery command was asked for 0 new pull requests
 
-    Scenario: an external host target is still delivered when the launcher root does not exist
+    Scenario: no receipt is read for a launcher whose checkout does not exist: the authority cannot be judged apart from it
       Given the admission receipt of the delivery command points to an external host target with gate "none"
       And the launcher root of the delivery command does not exist
       When I run the delivery command with "step"
-      Then the delivery command exited 0
-      And the remote of the delivery command holds "deliver/step" at the commit "h1"
+      Then the delivery command exited 1
+      And the delivery command wrote on its standard error:
+        """
+        préalables
+        stopped at préalables: reçu d'admission absent ou refusé
+        """
+      And the remote of the delivery command has no branch "deliver/step"
 
     Scenario: a nested repository without an admission receipt stops at préalables with its own reason
       Given the admission authority of the delivery command is empty

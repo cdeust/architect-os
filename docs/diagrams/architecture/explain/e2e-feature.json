@@ -70,7 +70,7 @@
       "to": "host",
       "kind": "human",
       "command": "plan-approve",
-      "text": "The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest.",
+      "text": "The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest, and the host records it.",
       "paths": ["tools/plan/src/infrastructure/decision.ts"],
       "bricks": ["approval-authority"]
     },

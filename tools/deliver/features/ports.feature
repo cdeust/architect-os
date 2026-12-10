@@ -1370,7 +1370,9 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Then file admissions refuses "<case>"
 
       Examples:
-        | case                       |
-        | an invalid step name       |
-        | a mismatched file digest   |
-        | a mismatched payload step  |
+        | case                                                           |
+        | an invalid step name                                           |
+        | a mismatched file digest                                       |
+        | a mismatched payload step                                      |
+        | an authority inside the worktree, named by its second spelling |
+        | an authority inside the checkout of the launcher               |

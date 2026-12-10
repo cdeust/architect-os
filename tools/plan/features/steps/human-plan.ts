@@ -7,27 +7,32 @@ import {
   mkdirSync,
   realpathSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  readdirSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { preparePlan } from '../../src/application/prepare.js';
 import { renderPlanSummary } from '../../src/application/summary.js';
 import { runAdmit, runPlan } from '../../src/main.js';
+import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
+import { productionIssuers } from '../../src/infrastructure/admission.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
+import { scenarioAuthority, scenarioHome } from './authority-home.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import type { PlanForm } from '@architect-os/contracts';
 
 interface World {
   state: Record<string, unknown>;
+  cleanups: (() => Promise<void> | void)[];
 }
 
 interface CommandResult {
@@ -41,12 +46,12 @@ interface HumanPlanFixture {
   define: string;
   proposal: string;
   policy: string;
+  /** Where the issuer records the approval of the fixture: the authority directory of the scenario home. */
   decision: string;
   folder: string;
-  /** Where a relative output name would land, when the path asked is not absolute. */
-  absent?: string;
-  symlinkTarget?: string;
-  linkedParentTarget?: string;
+  /** The bytes the authority held before an approval that must leave them intact. */
+  recordedBefore?: string;
+  linkTarget?: string;
   visibleChange?: string;
   approvalSha256?: string;
   /** The Plan form materialize and admission read after the approval, when the change is to the form. */
@@ -93,6 +98,7 @@ async function invokePlan(
       },
       ...(readLine ? { readLine } : {}),
     },
+    undefined,
     readForm,
   );
   return { code, out, err };
@@ -100,12 +106,13 @@ async function invokePlan(
 
 function createBaseFixture(world: World): HumanPlanFixture {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-human-plan-'));
+  scenarioHome(world);
   const item: HumanPlanFixture = {
     root,
     define: join(root, 'define.json'),
     proposal: join(root, 'proposal.json'),
     policy: join(root, 'policy.json'),
-    decision: join(root, 'decision.json'),
+    decision: '',
     folder: join(root, 'delivery'),
   };
   fixtures.set(world, item);
@@ -185,6 +192,7 @@ Given('a minimal delivery Plan fixture', async function (this: World) {
   const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
   assert.equal(prepared.code, 0, prepared.err);
   item.approvalSha256 = (JSON.parse(prepared.out) as { approval_sha256: string }).approval_sha256;
+  item.decision = join(scenarioAuthority(this), `approval.${item.approvalSha256}.json`);
 });
 
 Given(
@@ -224,6 +232,7 @@ Given(
     const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
     assert.equal(prepared.code, 0, prepared.err);
     item.approvalSha256 = (JSON.parse(prepared.out) as { approval_sha256: string }).approval_sha256;
+    item.decision = join(scenarioAuthority(this), `approval.${item.approvalSha256}.json`);
   },
 );
 
@@ -240,46 +249,34 @@ Given('the human Plan fixture is corrupted with {string}', function (this: World
   }
 });
 
-Given('the decision output path is {string}', function (this: World, target: string) {
+/** Approve the fixture as the operator does, typing `approve`. */
+async function approveFixture(item: HumanPlanFixture): Promise<CommandResult> {
+  return invokePlan(['approve', item.define, item.proposal, item.policy], () => 'approve');
+}
+
+Given('the authority directory already holds {string}', async function (this: World, held: string) {
   const item = getFixture(this);
-  if (target === 'existing file') {
-    writeFileSync(item.decision, 'keep-existing');
-  } else if (target === 'symlink') {
-    item.symlinkTarget = join(item.root, 'real-target.json');
-    writeFileSync(item.symlinkTarget, 'keep-symlink-target');
-    symlinkSync(item.symlinkTarget, item.decision);
-  } else if (target === 'linked parent') {
-    const directory = join(item.root, 'physical-parent');
-    const alias = join(item.root, 'linked-parent');
-    mkdirSync(directory);
-    symlinkSync(directory, alias, 'dir');
-    item.decision = join(alias, 'decision.json');
-    item.linkedParentTarget = join(directory, 'decision.json');
-  } else if (target === 'absent parent') {
-    item.decision = join(item.root, 'missing-dir', 'decision.json');
-  } else if (target === 'public parent') {
-    chmodSync(item.root, 0o755);
-  } else if (target === 'file parent') {
-    writeFileSync(join(item.root, 'not-a-directory'), '');
-    item.decision = join(item.root, 'not-a-directory', 'decision.json');
-  } else if (target === 'relative path') {
-    // Relative to the working directory of the suite, where the name is refused before any file system read.
-    item.decision = './decision.json';
-    item.absent = resolve('decision.json');
-  } else if (target === 'dirty path') {
-    item.decision = `${item.root}/./decision.json`;
-  } else if (target === 'checkout directory') {
-    mkdirSync(join(item.root, '.git'));
-  } else if (target === 'checkout descendant') {
-    mkdirSync(join(item.root, '.git'));
-    mkdirSync(join(item.root, 'private'), { mode: 0o700 });
-    item.decision = join(item.root, 'private', 'decision.json');
-  } else if (target === 'linked worktree') {
-    // A linked worktree holds a file named `.git`, not a directory.
-    writeFileSync(join(item.root, '.git'), 'gitdir: elsewhere\n');
+  const authority = dirname(item.decision);
+  if (held === 'the approval of this Plan') {
+    const first = await approveFixture(item);
+    assert.equal(first.code, 0, first.err);
+  } else if (held === 'a link at the name of the approval') {
+    mkdirSync(authority, { recursive: true, mode: 0o700 });
+    item.linkTarget = join(item.root, 'link-target.json');
+    writeFileSync(item.linkTarget, 'keep-link-target');
+    symlinkSync(item.linkTarget, item.decision);
+  } else if (held === 'a mode that others can read') {
+    mkdirSync(authority, { recursive: true, mode: 0o700 });
+    chmodSync(authority, 0o755);
+  } else if (held === 'a link in place of the directory') {
+    const real = join(item.root, 'real-authority');
+    mkdirSync(real, { mode: 0o700 });
+    mkdirSync(dirname(authority), { recursive: true, mode: 0o700 });
+    symlinkSync(real, authority, 'dir');
   } else {
-    assert.fail(target);
+    assert.fail(held);
   }
+  item.recordedBefore = existsSync(item.decision) ? readFileSync(item.decision, 'utf8') : undefined;
 });
 
 When('I run plan summary once', async function (this: World) {
@@ -297,9 +294,9 @@ When('I invoke the human Plan command with invalid {string}', async function (th
   const item = getFixture(this);
   const argvByShape: Record<string, readonly string[]> = {
     'summary-extra': ['summary', item.define, item.proposal, item.policy, 'extra'],
-    'approve-short': ['approve', item.define, item.proposal, item.policy],
-    'approve-extra': ['approve', item.define, item.proposal, item.policy, item.decision, 'extra'],
-    'approve-empty': ['approve', item.define, item.proposal, item.policy, ''],
+    'approve-short': ['approve', item.define, item.proposal],
+    'approve-extra': ['approve', item.define, item.proposal, item.policy, 'extra', 'more'],
+    'approve-empty': ['approve', item.define, item.proposal, ''],
   };
   item.result = await invokePlan(argvByShape[shape]!);
 });
@@ -307,9 +304,14 @@ When('I invoke the human Plan command with invalid {string}', async function (th
 When('I run plan approve with confirmation {string}', async function (this: World, reply: string) {
   const item = getFixture(this);
   const input = reply === '<EOF>' ? null : reply === '<whitespace>' ? '   \t  ' : reply;
+  item.result = await invokePlan(['approve', item.define, item.proposal, item.policy], () => input);
+});
+
+When('I run plan approve with the path of a decision file to write', async function (this: World) {
+  const item = getFixture(this);
   item.result = await invokePlan(
-    ['approve', item.define, item.proposal, item.policy, item.decision],
-    () => input,
+    ['approve', item.define, item.proposal, item.policy, join(item.root, 'decision.json')],
+    () => 'approve',
   );
 });
 
@@ -319,7 +321,7 @@ When(
     const item = getFixture(this);
     const decoded = raw.replace(/\\n/g, '\n');
     item.result = await invokePlan(
-      ['approve', item.define, item.proposal, item.policy, item.decision],
+      ['approve', item.define, item.proposal, item.policy],
       undefined,
       simulatedTerminal(decoded),
       true,
@@ -545,6 +547,8 @@ Then('the summary shows empty tickets, checks, reviews, and unreviewed provenanc
 Then('the human Plan command refuses with {string}', function (this: World, error: string) {
   const item = getFixture(this);
   assert.deepEqual(item.result, { code: 2, out: '', err: `architect-os plan: ${error}\n` });
+  // Refused before anything is shown or asked: the authority of the scenario holds nothing (journal, §172 and §191).
+  assert.equal(existsSync(scenarioAuthority(this)), false);
 });
 
 Then('the human Plan command prints usage', function (this: World) {
@@ -553,40 +557,46 @@ Then('the human Plan command prints usage', function (this: World) {
   assert.equal(item.result?.out, '');
   assert.equal(
     item.result?.err,
-    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> <decision-out> | plan materialize <define> <proposal> <policy> <decision> <folder>\n',
+    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>\n',
   );
 });
 
-Then('plan approve succeeds and writes a valid sealed decision file', async function (this: World) {
-  const item = getFixture(this);
-  assert.equal(item.result?.code, 0, item.result?.err ?? '');
-  assert.equal(
-    item.result?.err,
-    '\nType approve to approve this displayed Plan: Approved: decision saved.\n',
-  );
-  const summary = await invokePlan(['summary', item.define, item.proposal, item.policy]);
-  assert.equal(item.result?.out, summary.out);
-  assert.ok(item.result?.out.startsWith('# Plan: delivery\n'));
-  assert.equal(existsSync(item.decision), true);
-  assert.equal(statSync(item.decision).mode & 0o777, 0o600);
-  const raw = readFileSync(item.decision, 'utf8');
-  assert.ok(raw.endsWith('\n'));
-  assert.deepEqual(JSON.parse(raw), {
-    version: 2,
-    decision: 'approve',
-    approval_sha256: item.approvalSha256,
-    document_sha256: sha256(summary.out),
-  });
-});
+Then(
+  'plan approve succeeds and the authority directory holds the decision alone',
+  async function (this: World) {
+    const item = getFixture(this);
+    assert.equal(item.result?.code, 0, item.result?.err ?? '');
+    assert.equal(
+      item.result?.err,
+      '\nType approve to approve this displayed Plan: Approved: decision recorded in the host authority directory.\n',
+    );
+    const summary = await invokePlan(['summary', item.define, item.proposal, item.policy]);
+    assert.equal(item.result?.out, summary.out);
+    assert.ok(item.result?.out.startsWith('# Plan: delivery\n'));
+    assert.equal(existsSync(item.decision), true);
+    assert.equal(statSync(item.decision).mode & 0o777, 0o600);
+    assert.equal(statSync(dirname(item.decision)).mode & 0o777, 0o700);
+    // The approval alone, under its name: no temporary name is left beside it, and nothing beside the sources.
+    assert.deepEqual(readdirSync(dirname(item.decision)), [basename(item.decision)]);
+    assert.equal(existsSync(join(item.root, 'decision.json')), false);
+    const raw = readFileSync(item.decision, 'utf8');
+    assert.ok(raw.endsWith('\n'));
+    assert.deepEqual(JSON.parse(raw), {
+      version: 2,
+      decision: 'approve',
+      approval_sha256: item.approvalSha256,
+      document_sha256: sha256(summary.out),
+    });
+  },
+);
 
-Then('plan materialize accepts the written decision file', async function (this: World) {
+Then('plan materialize accepts the recorded decision', async function (this: World) {
   const item = getFixture(this);
   const materialized = await invokePlan([
     'materialize',
     item.define,
     item.proposal,
     item.policy,
-    item.decision,
     item.folder,
   ]);
   assert.equal(materialized.code, 0, materialized.err);
@@ -594,7 +604,7 @@ Then('plan materialize accepts the written decision file', async function (this:
   assert.equal(existsSync(join(item.folder, 'step.json')), true);
 });
 
-Then('plan approve refuses with {string} and writes no decision file', function (this: World, error: string) {
+Then('plan approve refuses with {string} and records no decision', function (this: World, error: string) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 2);
   const shown = error === 'PLAN_APPROVAL_DECLINED' || error === 'PLAN_APPROVAL_INPUT_UNAVAILABLE';
@@ -605,7 +615,7 @@ Then('plan approve refuses with {string} and writes no decision file', function 
 });
 
 Then(
-  'plan approve asks, refuses with {string} and writes no decision file',
+  'plan approve refuses with {string} and leaves the authority as it was',
   function (this: World, error: string) {
     const item = getFixture(this);
     assert.equal(item.result?.code, 2);
@@ -613,34 +623,26 @@ Then(
       item.result?.err,
       `\nType approve to approve this displayed Plan: architect-os plan: ${error}\n`,
     );
-    assert.equal(existsSync(item.absent ?? item.decision), false);
-    assert.deepEqual(
-      readdirSync(item.root).filter((name) => name.startsWith('decision')),
-      [],
-    );
+    if (item.linkTarget) {
+      assert.equal(lstatSync(item.decision).isSymbolicLink(), true);
+      assert.equal(readFileSync(item.linkTarget, 'utf8'), 'keep-link-target');
+    } else if (item.recordedBefore !== undefined) {
+      assert.equal(readFileSync(item.decision, 'utf8'), item.recordedBefore);
+    } else {
+      assert.equal(existsSync(item.decision), false);
+    }
+    const authority = dirname(item.decision);
+    if (existsSync(authority))
+      for (const name of readdirSync(authority)) assert.ok(!name.endsWith('.tmp'), name);
   },
 );
 
-Then(
-  'plan approve refuses with {string} without replacing the target',
-  function (this: World, error: string) {
-    const item = getFixture(this);
-    assert.equal(item.result?.code, 2);
-    assert.equal(
-      item.result?.err,
-      `\nType approve to approve this displayed Plan: architect-os plan: ${error}\n`,
-    );
-    if (item.linkedParentTarget) {
-      assert.equal(lstatSync(dirname(item.decision)).isSymbolicLink(), true);
-      assert.equal(existsSync(item.linkedParentTarget), false);
-    } else if (item.symlinkTarget) {
-      assert.equal(lstatSync(item.decision).isSymbolicLink(), true);
-      assert.equal(readFileSync(item.symlinkTarget, 'utf8'), 'keep-symlink-target');
-    } else if (existsSync(item.decision)) {
-      assert.equal(readFileSync(item.decision, 'utf8'), 'keep-existing');
-    }
-  },
-);
+Then('plan approve recorded no decision and wrote no decision file', function (this: World) {
+  const item = getFixture(this);
+  assert.equal(item.result?.out, '');
+  assert.equal(existsSync(dirname(item.decision)), false);
+  assert.equal(existsSync(join(item.root, 'decision.json')), false);
+});
 
 When(
   'I compare the human Plan before and after changing {string}',
@@ -708,23 +710,29 @@ Then('the changed field appears in the new human Plan', function (this: World) {
 
 When('I approve and then change the {string}', async function (this: World, field: string) {
   const item = getFixture(this);
-  const approved = await invokePlan(
-    ['approve', item.define, item.proposal, item.policy, item.decision],
-    () => 'approve',
-  );
+  const approved = await approveFixture(item);
   assert.equal(approved.code, 0, approved.err);
   const decision = JSON.parse(readFileSync(item.decision, 'utf8'));
   if (field === 'document digest') decision.document_sha256 = sha256('not the displayed Markdown');
   else if (field === 'manifest digest') decision.approval_sha256 = sha256('not the execution manifest');
   else if (field === 'missing digest') delete decision.document_sha256;
-  // The decision and the sources stay as approved; only the launcher's Plan form renames its parts.
-  else if (field === 'Plan form') item.laterForm = planFormVariant('reverses and renames its parts');
-  else if (field.startsWith('named ')) changeNamed(item, field);
-  else if (field === 'input') {
+  else if (field === 'version') {
+    decision.version = 1;
+    delete decision.document_sha256;
+  } else if (field === 'name') {
+    renameSync(item.decision, join(dirname(item.decision), 'approval.' + 'f'.repeat(64) + '.json'));
+    return;
+  } else if (field === 'Plan form') {
+    // The decision and the sources stay as approved; only the launcher's Plan form renames its parts (journal, §191).
+    item.laterForm = planFormVariant('reverses and renames its parts');
+  } else if (field.startsWith('named ')) {
+    changeNamed(item, field);
+  } else if (field === 'input') {
     const policy = JSON.parse(readFileSync(item.policy, 'utf8'));
     policy.step.build.limitSeconds = 900;
     writeJson(item.policy, policy);
   } else assert.fail(field);
+  // Changed in place, as a writer of the authority could: the same file, its mode and its single link.
   writeJson(item.decision, decision);
 });
 
@@ -743,20 +751,24 @@ function changeNamed(item: HumanPlanFixture, field: string): void {
 }
 
 Then(
-  'materialize refuses with {string}, admission with {string}, and nothing is written',
-  async function (this: World, planError: string, admitError: string) {
+  'materialize and admission refuse the changed approval with {string} and write nothing',
+  async function (this: World, code: string) {
     const item = getFixture(this);
+    const before = readdirSync(dirname(item.decision)).sort();
     const rejected = await invokePlan(
-      ['materialize', item.define, item.proposal, item.policy, item.decision, item.folder],
+      ['materialize', item.define, item.proposal, item.policy, item.folder],
       undefined,
       undefined,
       undefined,
       item.laterForm,
     );
-    assert.deepEqual(rejected, { code: 2, out: '', err: `architect-os plan: ${planError}\n` });
+    assert.deepEqual(rejected, { code: 2, out: '', err: `architect-os plan: PLAN_${code}\n` });
     assert.equal(existsSync(item.folder), false);
+    // The entry judges the place of the Step folder before it asks the issuer, which alone reads the approval: an
+    // empty folder of the name of the Step, where Plan would have materialized it, lets the request reach the issuer.
+    mkdirSync(item.folder, { mode: 0o700 });
     let stderr = '';
-    const code = runAdmit(
+    const exit = runAdmit(
       {
         argv: [
           process.execPath,
@@ -765,7 +777,6 @@ Then(
           item.define,
           item.proposal,
           item.policy,
-          item.decision,
           item.folder,
           item.root,
           'target.json',
@@ -780,14 +791,15 @@ Then(
       undefined,
       item.laterForm,
     );
-    assert.equal(code, 2);
-    assert.equal(stderr, `architect-os admit: ${admitError}\n`);
+    assert.equal(exit, 2);
+    assert.equal(stderr, `architect-os admit: ADMIT_${code}\n`);
+    assert.deepEqual(readdirSync(dirname(item.decision)).sort(), before);
   },
 );
 
 When('I attempt operator approval with {string}', async function (this: World, source: string) {
   const item = getFixture(this);
-  const args = ['approve', item.define, item.proposal, item.policy, item.decision];
+  const args = ['approve', item.define, item.proposal, item.policy];
   switch (source) {
     case 'missing input':
       item.result = await invokePlan(args, undefined, undefined, true);
@@ -827,7 +839,7 @@ When(
       isTTY: true,
     });
     item.result = await invokePlan(
-      ['approve', item.define, item.proposal, item.policy, item.decision],
+      ['approve', item.define, item.proposal, item.policy],
       undefined,
       input,
       true,
@@ -841,7 +853,7 @@ When('the terminal stays open after Enter', async function (this: World) {
   input.write('approve\n');
   try {
     item.result = await invokePlan(
-      ['approve', item.define, item.proposal, item.policy, item.decision],
+      ['approve', item.define, item.proposal, item.policy],
       undefined,
       input,
       true,
@@ -851,6 +863,77 @@ When('the terminal stays open after Enter', async function (this: World) {
     input.destroy();
   }
 });
+
+/** What an issuer of the scenario throws: a refusal it names, or something that names none. */
+/** What a refused writer of the authority left of what it created, from the deepest. */
+const LEFT_BEHIND = ['/host/.config/architect-os/step-admission', '/host/.config/architect-os'];
+
+const ISSUER_FAILURES: Record<string, unknown> = {
+  'an unnamed error': new Error('boom'),
+  'a code with a tail': new Error('ADMIT_AUTHORITY_UNSAFE at the host'),
+  'a code with a head': new Error('not ADMIT_AUTHORITY_UNSAFE'),
+  'a thrown string': 'ADMIT_AUTHORITY_UNSAFE',
+  'a named refusal': new Error('ADMIT_AUTHORITY_UNSAFE'),
+  'a named refusal that left two created names': new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', LEFT_BEHIND),
+};
+
+When(
+  'the issuer fails with {string} when plan runs {string}',
+  async function (this: World, failure: string, action: string) {
+    const item = getFixture(this);
+    const fail = () => {
+      throw ISSUER_FAILURES[failure];
+    };
+    let out = '';
+    let err = '';
+    const code = await runPlan(
+      {
+        argv: [
+          process.execPath,
+          'plan',
+          action,
+          item.define,
+          item.proposal,
+          item.policy,
+          ...(action === 'materialize' ? [item.folder] : []),
+        ],
+        stdout: { write: (text) => (out += text) },
+        stderr: { write: (text) => (err += text) },
+        readLine: () => 'approve',
+      },
+      { ...productionIssuers, approve: fail, approval: fail },
+    );
+    item.result = { code, out, err };
+    this.state['planAction'] = action;
+  },
+);
+
+Then(
+  'the human Plan command refuses with {string} after its prompt when it asks',
+  function (this: World, error: string) {
+    const item = getFixture(this);
+    const prompt =
+      this.state['planAction'] === 'approve' ? '\nType approve to approve this displayed Plan: ' : '';
+    assert.equal(item.result?.code, 2);
+    assert.equal(item.result?.err, `${prompt}architect-os plan: ${error}\n`);
+    assert.equal(existsSync(item.folder), false);
+    assert.equal(existsSync(item.decision), false);
+  },
+);
+
+Then(
+  'the human Plan command refuses with {string} after its prompt, then names the two left behind',
+  function (this: World, error: string) {
+    const item = getFixture(this);
+    assert.equal(item.result?.code, 2);
+    assert.equal(
+      item.result?.err,
+      '\nType approve to approve this displayed Plan: ' +
+        `architect-os plan: ${error}\n` +
+        LEFT_BEHIND.map((path) => `architect-os plan: left behind: ${path}\n`).join(''),
+    );
+  },
+);
 
 /** A Plan form derived from the committed one (journal, §191). */
 function planFormVariant(variant: string): () => PlanForm {
@@ -887,9 +970,8 @@ When(
   'I run plan {string} under a Plan form that {string}',
   async function (this: World, action: string, variant: string) {
     const item = getFixture(this);
-    const args = action === 'approve' ? [item.decision] : [];
     item.result = await invokePlan(
-      [action, item.define, item.proposal, item.policy, ...args],
+      [action, item.define, item.proposal, item.policy],
       () => 'approve',
       undefined,
       undefined,
@@ -921,7 +1003,6 @@ When('admission proof runs under a Plan form that {string}', function (this: Wor
         item.define,
         item.proposal,
         item.policy,
-        item.decision,
         item.folder,
         item.root,
         'target.json',
@@ -972,6 +1053,8 @@ Given(
     const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
     assert.equal(prepared.code, 0, prepared.err);
     item.approvalSha256 = (JSON.parse(prepared.out) as { approval_sha256: string }).approval_sha256;
+    // Where the issuer records the approval of this Plan (journal, §172).
+    item.decision = join(scenarioAuthority(this), `approval.${item.approvalSha256}.json`);
   },
 );
 

@@ -1,7 +1,10 @@
 // Cucumber configuration. Options: node_modules/@cucumber/cucumber/lib/configuration/types.d.ts.
 // tsx refuses to be a --loader (node_modules/tsx/dist/register-*.mjs), so it is registered here with its documented
 // ESM API (node_modules/tsx/package.json exports './esm/api'); cucumber imports the support code after this file.
-// tsx reads TSX_TSCONFIG_PATH: features/tsconfig.json carries the `paths` that map @architect-os/contracts to its sources.
+// tsx reads TSX_TSCONFIG_PATH: features/tsconfig.json carries, from tsconfig.base.json, the `paths` that map every
+// `@architect-os/<package>[/<subpath>]` a workspace exports to its source in this tree. Without one, Node resolves the
+// specifier through node_modules, which in the copy of the mutation tool is a link to the checkout: the scenario would
+// load a second, unmutated instance of the module (features/descriptive/workspace-specifiers.feature; journal, §172).
 import { gateReportPath } from './tools/test-gate/src/infrastructure/report-paths.ts';
 import { register } from 'tsx/esm/api';
 import { COMPONENTS, mutationPaths } from './cucumber-paths.mjs';

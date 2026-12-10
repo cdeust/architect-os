@@ -97,5 +97,9 @@ test ! -e "$scratch/no-problem/request.json"
 
 assert_refused PLAN_APPROVAL_TERMINAL_REQUIRED "$deliver" plan-approve --launcher "$host" \
   --define "$scratch/normal/unused-define.json" --plan "$scratch/normal/unused-plan.json" \
+  --policy "$scratch/normal/policy.json"
+# The approval is recorded by the host in its authority directory: a decision path is refused by name, never written.
+assert_refused PLAN_DECISION_ARGUMENT_REFUSED "$deliver" plan-approve --launcher "$host" \
+  --define "$scratch/normal/unused-define.json" --plan "$scratch/normal/unused-plan.json" \
   --policy "$scratch/normal/policy.json" --decision-out "$scratch/normal/decision.json"
 test ! -e "$scratch/normal/decision.json"

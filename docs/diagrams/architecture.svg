@@ -247,7 +247,7 @@ legend = 17
 <!-- brick plan-approval -->
 <g id="brick-plan-approval" role="group" aria-label="The Plan, approved by its hashes · ready" data-status="ready" data-components="tools/plan">
 <title>The Plan, approved by its hashes · ready</title>
-<desc>The host renders the Plan from typed records; the operator types approve, binding the hashes of the document and the manifest.</desc>
+<desc>The host renders the Plan from typed records; the operator types approve, binding the hashes of the document and the manifest, and the host records it in its authority.</desc>
 <rect x="36" y="1242" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="1254" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="1273" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
@@ -257,31 +257,32 @@ legend = 17
 <text x="50" y="1304" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The Plan, approved by its hashes</text>
 <text x="50" y="1330" data-type-role="brick-text" font-size="17" fill="#57606a">The host renders the Plan from typed records; the</text>
 <text x="50" y="1352" data-type-role="brick-text" font-size="17" fill="#57606a">operator types approve, binding the hashes of the</text>
-<text x="50" y="1374" data-type-role="brick-text" font-size="17" fill="#57606a">document and the manifest.</text>
+<text x="50" y="1374" data-type-role="brick-text" font-size="17" fill="#57606a">document and the manifest, and the host records it in</text>
+<text x="50" y="1396" data-type-role="brick-text" font-size="17" fill="#57606a">its authority.</text>
 <text x="50" y="1424" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Plan mode, p. 19-20</text>
 <rect x="36" y="8250" width="432" height="196" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.5"/>
 <rect x="50" y="8262" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
 <text x="101.5" y="8281" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#8250df">▲ beyond</text>
 <text x="50" y="8312" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The Plan, approved by its hashes</text>
 <text x="50" y="8338" data-type-role="brick-text" font-size="17" fill="#57606a">architect-os: a human approves the Plan, bound to</text>
-<text x="50" y="8360" data-type-role="brick-text" font-size="17" fill="#57606a">the text shown. Partial until R6-a, C-5a and C-12.</text>
+<text x="50" y="8360" data-type-role="brick-text" font-size="17" fill="#57606a">the text shown. Partial until C-5a and C-12.</text>
 <text x="50" y="8432" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 39</text>
 </g>
 <!-- place approve-admit 1 -->
 <!-- brick one-issuer -->
 <g id="brick-one-issuer" role="group" aria-label="One issuer of admission receipts · ready" data-status="ready">
 <title>One issuer of admission receipts · ready</title>
-<desc>npm run admit alone seals a receipt and never replaces one; its specimen proof comes from committed replays, and admit proof keeps it in a private directory the host writes.</desc>
+<desc>npm run admit alone seals a receipt, never replaces one and reads the approval in the host authority; its proof of specimens comes from committed replays, and admit proof keeps it private.</desc>
 <rect x="482" y="1242" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="496" y="1254" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="529" y="1273" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <rect x="570" y="1254" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
 <text x="621.5" y="1273" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#8250df">▲ beyond</text>
 <text x="496" y="1304" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">One issuer of admission receipts</text>
-<text x="496" y="1330" data-type-role="brick-text" font-size="17" fill="#57606a">npm run admit alone seals a receipt and never</text>
-<text x="496" y="1352" data-type-role="brick-text" font-size="17" fill="#57606a">replaces one; its specimen proof comes from</text>
-<text x="496" y="1374" data-type-role="brick-text" font-size="17" fill="#57606a">committed replays, and admit proof keeps it in a</text>
-<text x="496" y="1396" data-type-role="brick-text" font-size="17" fill="#57606a">private directory the host writes.</text>
+<text x="496" y="1330" data-type-role="brick-text" font-size="17" fill="#57606a">npm run admit alone seals a receipt, never replaces</text>
+<text x="496" y="1352" data-type-role="brick-text" font-size="17" fill="#57606a">one and reads the approval in the host authority; its</text>
+<text x="496" y="1374" data-type-role="brick-text" font-size="17" fill="#57606a">proof of specimens comes from committed replays,</text>
+<text x="496" y="1396" data-type-role="brick-text" font-size="17" fill="#57606a">and admit proof keeps it private.</text>
 <text x="496" y="1424" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Plan mode, p. 19-20</text>
 <rect x="482" y="8250" width="432" height="196" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.5"/>
 <rect x="496" y="8262" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
@@ -306,15 +307,16 @@ legend = 17
 </g>
 <!-- place approve-admit 3 -->
 <!-- brick approval-authority -->
-<g id="brick-approval-authority" role="group" aria-label="The approval, written by the issuer alone · gap R6-a" data-status="gap">
-<title>The approval, written by the issuer alone · gap R6-a</title>
-<desc>The authority&apos;s place judged by its identity, never by a path string (draft pull request #215).</desc>
-<rect x="36" y="1450" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="50" y="1462" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="96" y="1481" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R6-a</text>
+<g id="brick-approval-authority" role="group" aria-label="The approval, written by the issuer alone · ready" data-status="ready">
+<title>The approval, written by the issuer alone · ready</title>
+<desc>Only the issuer records the approval, in a place the system resolves and judges by its identity, never by a path string.</desc>
+<rect x="36" y="1450" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="50" y="1462" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="83" y="1481" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="1512" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The approval, written by the issuer alone</text>
-<text x="50" y="1538" data-type-role="brick-text" font-size="17" fill="#57606a">The authority&apos;s place judged by its identity, never by a</text>
-<text x="50" y="1560" data-type-role="brick-text" font-size="17" fill="#57606a">path string (draft pull request #215).</text>
+<text x="50" y="1538" data-type-role="brick-text" font-size="17" fill="#57606a">Only the issuer records the approval, in a place the</text>
+<text x="50" y="1560" data-type-role="brick-text" font-size="17" fill="#57606a">system resolves and judges by its identity, never by a</text>
+<text x="50" y="1582" data-type-role="brick-text" font-size="17" fill="#57606a">path string.</text>
 <text x="50" y="1632" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 4 -->

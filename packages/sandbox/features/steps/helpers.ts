@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } from '@cucumber/cucumber';
 
@@ -59,4 +60,40 @@ export function assertMatches(actual: unknown, expected: unknown, path = 'value'
   } else {
     assert.deepEqual(actual, expected, path);
   }
+}
+
+/**
+ * Whether the file system of `folder` folds case: a probe file made in it under one case is found under the other. An
+ * APFS volume does by default (macOS), the file systems of a hosted Linux runner do not; a scenario that names a place by
+ * a case variant expects what that file system makes of it, and runs on both without being skipped.
+ */
+export function foldsCase(folder: string): boolean {
+  const probe = mkdtempSync(join(folder, 'CaseProbe-'));
+  try {
+    return existsSync(join(dirname(probe), basename(probe).toLowerCase()));
+  } finally {
+    rmdirSync(probe);
+  }
+}
+
+/**
+ * A launcher root (`<checkout>/packages/sandbox`) the system cannot read, made under `folder`: its checkout is a real
+ * directory, so the floor of the authority judges it, and `packages` is a regular file, so no call reads the place of
+ * the launcher itself (ENOTDIR, for any account, root included, on macOS as on Linux).
+ */
+export function launcherUnderFile(folder: string): string {
+  const checkout = join(folder, 'launcher-under-file');
+  mkdirSync(checkout);
+  writeFileSync(join(checkout, 'packages'), '');
+  return join(checkout, 'packages', 'sandbox');
+}
+
+/** The path with the letters of its last component in the other case; it must change. */
+export function caseVariant(path: string): string {
+  const name = basename(path);
+  const swapped = [...name]
+    .map((letter) => (letter === letter.toUpperCase() ? letter.toLowerCase() : letter.toUpperCase()))
+    .join('');
+  assert.notEqual(swapped, name, `a name without a letter has no case variant: ${path}`);
+  return join(dirname(path), swapped);
 }

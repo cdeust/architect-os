@@ -25,11 +25,13 @@ import {
   preflightStepPolicy,
   productionAdmissionHost,
   proveStepSpecimens,
+  writePlanApproval,
   type AdmissionHost,
   type AdmissionRequest,
   type ApprovedPlan,
   type IssuedAdmission,
 } from '../../src/step-admission-issuer.js';
+import type { PlanApprovalDecision } from '@architect-os/contracts';
 import {
   readStepAdmission,
   requireSpecimenAdmission,
@@ -48,7 +50,17 @@ import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
-import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
+import {
+  Given,
+  PKG,
+  Then,
+  When,
+  caseVariant,
+  foldsCase,
+  launcherUnderFile,
+  stored,
+  type SandboxWorld,
+} from './helpers.js';
 import { repoOf } from './runner.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -113,7 +125,12 @@ Given('an approved Step folder for a clean linked worktree with measured specime
   });
   const plan: ApprovedPlan = {
     manifest,
-    approval: { version: 1, decision: 'approve', approval_sha256: hash(JSON.stringify(manifest)) },
+    approval: {
+      version: 2,
+      decision: 'approve',
+      approval_sha256: hash(JSON.stringify(manifest)),
+      document_sha256: hash('# Plan: delivery\n'),
+    },
     define: { sha256: define, review: review('define-author', 'define-reviewer') },
     plan: {
       sha256: manifest.source_sha256.proposal,
@@ -169,7 +186,24 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     held,
     restore: [],
   } satisfies Issuance;
+  record(this.state['issuance'] as Issuance);
 });
+
+/**
+ * The approval of the Plan of the issuance, recorded in `authority` (that of the fixture by default) as `plan approve`
+ * records it (journal, §172), through the one writer of the authority directory; recorded once.
+ */
+function record(item: Issuance, authority = item.authority): void {
+  try {
+    writePlanApproval(item.request.plan.approval as PlanApprovalDecision, {
+      ...item.host,
+      authority: () => authority,
+      uid: () => process.getuid!(),
+    });
+  } catch (error) {
+    if ((error as Error).message !== 'ADMIT_APPROVAL_EXISTS') throw error;
+  }
+}
 
 type Specimen = ReturnType<typeof provenProof>[number];
 
@@ -210,6 +244,7 @@ function reapprove(item: Issuance, files: Record<string, string>, order?: readon
   Object.assign(item.request.plan.approval, {
     approval_sha256: hash(JSON.stringify(item.request.plan.manifest)),
   });
+  record(item);
 }
 
 const variants: Record<string, (item: Issuance) => void> = {
@@ -537,8 +572,11 @@ const changes: Record<string, (item: Issuance) => void> = {
   },
   'a Plan digest other than the manifest': (item) =>
     Object.assign(item.request.plan.plan, { sha256: hash('another proposal') }),
-  'an approval of another manifest': (item) =>
-    Object.assign(item.request.plan.approval, { approval_sha256: hash('another manifest') }),
+  'an approval of another manifest': (item) => {
+    // Recorded too: the authority holds it, and the check of the receipt against its manifest is what refuses it.
+    Object.assign(item.request.plan.approval, { approval_sha256: hash('another manifest') });
+    record(item);
+  },
   'a Define review by one model': (item) =>
     Object.assign(item.request.plan.define.review.reviewer, { model: 'define-author' }),
   'a Plan review by one model': (item) =>
@@ -551,24 +589,62 @@ const changes: Record<string, (item: Issuance) => void> = {
     chmodSync(item.authority, 0o755);
   },
   'an authority inside the worktree': (item) => {
+    // Never created: the place alone is refused, by the floor the reader of the approval and the writer of the receipt
+    // share, before anything is created and before the directory itself is looked at (journal, §172).
     const inside = join(item.worktree, '.authority');
     Object.assign(item.host, { authority: () => inside });
   },
+  // The authority named through a link outside the tree: only its real place, inside the worktree, is refused.
+  'an authority reached through a link into the worktree': (item) => {
+    const link = join(item.root, 'into-worktree');
+    symlinkSync(item.worktree, link);
+    Object.assign(item.host, { authority: () => join(link, '.authority') });
+  },
+  // The worktree named through a link, the authority inside its real place: only the real place of the worktree finds it.
+  'a worktree named through a link, the authority inside it': (item) => {
+    const link = join(item.root, 'worktree-link');
+    symlinkSync(item.worktree, link);
+    Object.assign(item.request, { worktree: link });
+    Object.assign(item.host, { authority: () => join(item.worktree, '.authority') });
+  },
   'a relative authority': (item) => Object.assign(item.host, { authority: () => 'step-admission' }),
+  'no approval in the authority': (item) =>
+    rmSync(join(item.authority, `approval.${item.request.plan.approval.approval_sha256}.json`)),
+  'an absent authority directory': (item) => rmSync(item.authority, { recursive: true }),
+  'a version 1 approval in the Plan': (item) => {
+    const { decision, approval_sha256 } = item.request.plan.approval;
+    Object.assign(item.request.plan, { approval: { version: 1, decision, approval_sha256 } });
+  },
+  'a version 1 approval in the authority': (item) => {
+    const { decision, approval_sha256 } = item.request.plan.approval;
+    writeFileSync(
+      join(item.authority, `approval.${approval_sha256}.json`),
+      JSON.stringify({ version: 1, decision, approval_sha256 }),
+    );
+  },
+  'an approval of another document in the authority': (item) => {
+    const path = join(item.authority, `approval.${item.request.plan.approval.approval_sha256}.json`);
+    writeFileSync(
+      path,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(path, 'utf8')),
+        document_sha256: hash('another document'),
+      }),
+    );
+  },
   'an authority that is a file': (item) => {
-    mkdirSync(dirname(item.authority), { recursive: true });
+    rmSync(item.authority, { recursive: true });
     writeFileSync(item.authority, '');
   },
   'an authority that is a link': (item) => {
+    // The directory, its approval with it, moved elsewhere, and a link left in its place.
     const real = join(item.root, 'elsewhere');
-    mkdirSync(real, { mode: 0o700 });
-    mkdirSync(dirname(item.authority), { recursive: true });
+    fs.renameSync(item.authority, real);
     symlinkSync(real, item.authority);
   },
   'an authority under a linked parent': (item) => {
     const real = join(item.root, 'elsewhere');
-    mkdirSync(real, { mode: 0o700 });
-    mkdirSync(dirname(dirname(item.authority)), { recursive: true });
+    fs.renameSync(dirname(item.authority), real);
     symlinkSync(real, dirname(item.authority));
   },
   'an authority of another owner': (item) =>
@@ -594,6 +670,9 @@ const changes: Record<string, (item: Issuance) => void> = {
     Object.assign(item.host, { launcherRoot: inside });
     mkdirSync(inside);
     // The worktree stays clean: the directory holds nothing git records.
+  },
+  'a launcher whose place cannot be read': (item) => {
+    Object.assign(item.host, { launcherRoot: launcherUnderFile(item.root) });
   },
   'a failed write and a failed cleanup': (item) => {
     item.temporaryMayRemain = true;
@@ -689,6 +768,13 @@ const changes: Record<string, (item: Issuance) => void> = {
     writeFileSync(inside, readFileSync(item.request.target));
     commitAllInFixture(item.worktree, 'commit target inside worktree');
     Object.assign(item.request, { target: inside });
+  },
+  // The same committed file, named through the worktree in the other case: the disk alone says where it is.
+  'a target file inside the worktree, named by a case variant of the worktree': (item) => {
+    const inside = join(item.worktree, 'target-inside.json');
+    writeFileSync(inside, readFileSync(item.request.target));
+    commitAllInFixture(item.worktree, 'commit target inside worktree');
+    Object.assign(item.request, { target: join(caseVariant(item.worktree), 'target-inside.json') });
   },
   'a target symlink pointing inside the worktree': (item) => {
     const inside = join(item.worktree, 'target-linked.json');
@@ -798,6 +884,7 @@ When('the host reads the specimen proof of the Step', function () {
       return item.host.uid();
     },
   };
+  this.state['authorityBefore'] = authorityBytes(item);
   const open = descriptors();
   try {
     item.proof = proveStepSpecimens(item.request, host);
@@ -880,11 +967,29 @@ Then(
   },
 );
 
-Then('reading the proof asked for no authority directory and no user identity, and made none', function () {
+/** The receipts an authority directory holds: every name but the approval `plan approve` recorded (journal, §172). */
+const receiptsIn = (authority: string) =>
+  readdirSync(authority).filter((name) => !name.startsWith('approval.'));
+
+/** What the authority directory of the fixture holds, by name and bytes: the approval alone, before any receipt. */
+function authorityBytes(item: Issuance): Record<string, string> {
+  if (!existsSync(item.authority) || !lstatSync(item.authority).isDirectory()) return {};
+  return Object.fromEntries(
+    readdirSync(item.authority).map((name) => [name, hash(readFileSync(join(item.authority, name), 'utf8'))]),
+  );
+}
+
+Then('reading the proof read the approval in the authority directory and created nothing there', function () {
   const item = issuance(this);
-  assert.deepEqual(item.asked, []);
-  assert.equal(existsSync(item.authority), false);
-  assert.equal(existsSync(join(item.root, 'home')), false);
+  // The approval, read under the identity of the user (journal, §172); nothing else asked.
+  assert.deepEqual(item.asked, ['authority', 'uid']);
+  const held = Object.keys(authorityBytes(item));
+  assert.ok(held.includes(`approval.${item.request.plan.approval.approval_sha256}.json`), held.join(', '));
+  assert.ok(
+    held.every((name) => name.startsWith('approval.')),
+    held.join(', '),
+  );
+  assert.deepEqual(authorityBytes(item), this.state['authorityBefore']);
 });
 
 When('the operator declares the proof read, saved as JSON and read back', function () {
@@ -895,14 +1000,13 @@ When('the operator declares the proof read, saved as JSON and read back', functi
 });
 
 Then(
-  'the proof is refused with {string}, no proof is given and no authority directory is made',
+  'the proof is refused with {string}, no proof is given and nothing is created in the authority directory',
   function (code: string) {
     const item = issuance(this);
-    assert.deepEqual(
-      { refusal: item.refusal, proof: item.proof, asked: item.asked },
-      { refusal: code, proof: undefined, asked: [] },
-    );
-    assert.equal(existsSync(item.authority), false);
+    assert.deepEqual({ refusal: item.refusal, proof: item.proof }, { refusal: code, proof: undefined });
+    assert.deepEqual(authorityBytes(item), this.state['authorityBefore']);
+    // Nothing is made in the tree the act judges, whatever name the authority was given there.
+    assert.equal(existsSync(join(item.worktree, '.authority')), false);
   },
 );
 
@@ -926,7 +1030,7 @@ Then(
     assert.equal(file.mode & 0o777, 0o600);
     assert.equal(file.nlink, 1);
     assert.equal(lstatSync(item.authority).mode & 0o777, 0o700);
-    assert.deepEqual(readdirSync(item.authority), [`delivery-${approved_sha256}.json`]);
+    assert.deepEqual(receiptsIn(item.authority), [`delivery-${approved_sha256}.json`]);
     assert.ok(readFileSync(path, 'utf8').endsWith('}\n'));
   },
 );
@@ -998,18 +1102,34 @@ Then(
     const first = stored<IssuedAdmission>(this, 'firstIssued');
     assert.deepEqual(readFileSync(first.path), stored<Buffer>(this, 'firstBytes'));
     const name = (this.state['firstName'] as string | undefined) ?? `delivery-${first.approved_sha256}.json`;
-    assert.deepEqual(readdirSync(item.authority), [name]);
+    assert.deepEqual(receiptsIn(item.authority), [name]);
+  },
+);
+
+Then(
+  'the issuer refuses with {string} where the file system folds case and with {string} where it keeps it, and writes no receipt',
+  function (folded: string, kept: string) {
+    const item = issuance(this);
+    assert.equal(item.refusal, foldsCase(dirname(item.worktree)) ? folded : kept);
+    const authority = item.host.authority();
+    const receipts = existsSync(authority)
+      ? readdirSync(authority).filter((name) => !name.startsWith('approval.'))
+      : [];
+    assert.deepEqual(receipts, []);
   },
 );
 
 Then('the issuer refuses with {string} and writes no receipt', function (code: string) {
   const item = issuance(this);
   assert.equal(item.refusal, code);
+  // Nothing is made in the tree the act judges, whatever name the authority was given there.
+  assert.equal(existsSync(join(item.worktree, '.authority')), false);
   const authority = item.host.authority();
   // A relative authority is not resolved against the working directory, not even created there.
   if (!isAbsolute(authority)) assert.equal(existsSync(authority), false);
   else if (existsSync(authority) && lstatSync(authority).isDirectory()) {
-    const names = readdirSync(authority);
+    // The approval `plan approve` recorded is no receipt (journal, §172).
+    const names = readdirSync(authority).filter((name) => !name.startsWith('approval.'));
     // Never a final name; a temporary one only when its removal failed.
     assert.deepEqual(
       names.filter((name) => !name.startsWith('.')),
@@ -1296,7 +1416,7 @@ Then(
     assert.equal(file.mode & 0o777, 0o600);
     assert.equal(file.nlink, 1);
     assert.equal(lstatSync(item.authority).mode & 0o777, 0o700);
-    assert.deepEqual(readdirSync(item.authority), [`specimen.${id}-${approved_sha256}.json`]);
+    assert.deepEqual(receiptsIn(item.authority), [`specimen.${id}-${approved_sha256}.json`]);
     const receipt = JSON.parse(readFileSync(path, 'utf8'));
     assert.deepEqual(Object.keys(receipt), ['version', 'kind', 'approved_sha256', 'payload']);
     assert.deepEqual([receipt.version, receipt.kind], [1, 'specimen']);
@@ -1337,8 +1457,9 @@ Then('Step refuses the issued specimen receipt with {string}', function (code: s
 
 Given('the authority of the issuance is the one of a scenario home', function () {
   const item = issuance(this);
+  // Made by the approval the fixture recorded, when its authority is under it.
   const home = join(item.root, 'home');
-  mkdirSync(home);
+  mkdirSync(home, { recursive: true });
   const user = os.userInfo();
   const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
   syncBuiltinESMExports();

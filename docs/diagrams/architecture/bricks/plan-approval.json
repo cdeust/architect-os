@@ -3,7 +3,7 @@
   "slot": 0,
   "title": "The Plan, approved by its hashes",
   "status": "ready",
-  "text": "The host renders the Plan from typed records; the operator types approve, binding the hashes of the document and the manifest.",
+  "text": "The host renders the Plan from typed records; the operator types approve, binding the hashes of the document and the manifest, and the host records it in its authority.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
@@ -16,6 +16,6 @@
       "name": "PR review",
       "pages": "p. 39"
     },
-    "ours": "a human approves the Plan, bound to the text shown. Partial until R6-a, C-5a and C-12"
+    "ours": "a human approves the Plan, bound to the text shown. Partial until C-5a and C-12"
   }
 }

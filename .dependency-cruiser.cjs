@@ -129,10 +129,13 @@ module.exports = {
       name: 'step-admission-issuer-only-from-the-issuing-host',
       comment:
         'The production issuer of the Step admission receipt stays distinct from its consumers ' +
-        '(orchestration-fable-5-2.md, §15, decision 7): only the issuing adapter of Plan, behind `npm run admit`, ' +
-        'imports it; `npm run step`, the code tool, a worker, a module (the orchestrator included) or the workbench ' +
-        'never can: the receipt is unsigned, and the sealing lives in that module alone, so a consumer that imported ' +
-        'it could certify itself. Only the scenarios of the sandbox package, of Plan and of the root may import it.',
+        '(orchestration-fable-5-2.md, §15, decision 7): only the issuing adapter of Plan imports it, behind ' +
+        '`npm run plan -- approve` (which records the approval typed at the terminal), `npm run plan -- materialize`, ' +
+        '`npm run admit` and `npm run admit -- proof` (which read that approval); `npm run step`, the code tool, a ' +
+        'worker, a module (the orchestrator included) or the workbench never can: the receipt and the approval are ' +
+        'unsigned, and the sealing and every write of the authority directory live in that module alone (journal, ' +
+        '§172), so a consumer that imported it could certify itself. Only the scenarios of the sandbox package, of ' +
+        'Plan and of the root may import it.',
       severity: 'error',
       from: {
         pathNot: [
