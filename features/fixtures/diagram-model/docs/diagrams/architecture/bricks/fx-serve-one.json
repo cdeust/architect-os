@@ -1,0 +1,13 @@
+{
+  "anchor": "serve",
+  "slot": 0,
+  "title": "The one of serve",
+  "status": "ready",
+  "text": "A ready brick of the platform band.",
+  "practice": {
+    "name": "none",
+    "reason": "not a practice of the model"
+  },
+  "components": ["tools/fx-serve"],
+  "evidence": ["features/fixture/shown.feature"]
+}
