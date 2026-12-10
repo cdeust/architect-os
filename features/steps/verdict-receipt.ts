@@ -817,7 +817,8 @@ const OPEN_PR = {
   head: { sha: HEAD, repo: { full_name: 'o/r' } },
   base: { ref: 'main', repo: { full_name: 'o/r' } },
 };
-const page = (path: string) => `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=1`;
+export const page = (path: string) =>
+  `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=1`;
 const reviewRun = (id: number, attempt: number | null) => ({
   id,
   path: '.github/workflows/claude-review.yml',
@@ -859,12 +860,12 @@ function answersFor(step: string, attempt: number | null): Record<string, unknow
   };
 }
 
-interface Case {
+export interface Case {
   required: boolean;
   answers: Record<string, unknown>;
   verdict: Verdict;
 }
-interface Ended {
+export interface Ended {
   code: number;
   out: string;
   err: string;
@@ -922,7 +923,7 @@ const DRIVER = [
   'print(json.dumps(ended))',
 ].join('\n');
 
-function resolveAll(resolver: string, cases: Case[]): Ended[] {
+export function resolveAll(resolver: string, cases: Case[]): Ended[] {
   const dir = mkdtempSync(join(tmpdir(), 'aos-verdict-resolver-'));
   try {
     const source = join(dir, 'resolver.py');
@@ -948,7 +949,7 @@ function resolveAll(resolver: string, cases: Case[]): Ended[] {
 }
 
 const MODES: Record<string, boolean> = { 'as committed': false, required: true };
-const caseOf = (mode: string, step: string, receiptName: string, attempt?: number | null): Case => {
+export const caseOf = (mode: string, step: string, receiptName: string, attempt?: number | null): Case => {
   const required = MODES[mode];
   const verdict = RECEIPTS[receiptName];
   assert.ok(required !== undefined && verdict !== undefined, `no mode "${mode}" or receipt "${receiptName}"`);
