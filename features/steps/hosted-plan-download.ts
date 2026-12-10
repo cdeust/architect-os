@@ -168,7 +168,13 @@ Then(
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-rest-pages-')));
     try {
       const provider = providerFixture(dir);
-      type Evidence = { id: number; name: string; run_attempt?: number };
+      type Evidence = {
+        id: number;
+        name: string;
+        run_attempt?: number;
+        status?: string;
+        conclusion?: string | null;
+      };
       const read = (file: string): Evidence[] => JSON.parse(readFileSync(file, 'utf8'));
       const jobs = read(provider.JOBS);
       const artifacts = read(provider.ARTIFACTS);
@@ -206,6 +212,33 @@ Then(
         case 'a total above its rows on the first three reads':
           unsettled = { reads: 3, pages: pages.map((page) => ({ ...page, total_count: rows.length + 1 })) };
           break;
+        case 'a producer still in progress on the first three reads': {
+          const lagging = rows.map((row) =>
+            row.name === CALLER + 'gate-linux-lane-1 / replay'
+              ? { ...row, status: 'in_progress', conclusion: null }
+              : row,
+          );
+          unsettled = {
+            reads: 3,
+            pages: [
+              { total_count: lagging.length, [key]: lagging.slice(0, 100) },
+              { total_count: lagging.length, [key]: lagging.slice(100) },
+            ],
+          };
+          break;
+        }
+        case 'a producer still in progress on every read': {
+          const target = rows.find((row) => row.name === CALLER + 'gate-linux-lane-1 / replay')!;
+          target.status = 'in_progress';
+          target.conclusion = null;
+          break;
+        }
+        case 'a producer that completed in failure': {
+          const target = rows.find((row) => row.name === CALLER + 'gate-linux-lane-1 / replay')!;
+          target.status = 'completed';
+          target.conclusion = 'failure';
+          break;
+        }
         case 'a repeated ID across pages on the first three reads':
           unsettled = {
             reads: 3,
@@ -262,7 +295,10 @@ Then(
         assert.ok(existsSync(join(reports, 'replay-shards/1/replay.json')));
       } else {
         assert.notEqual(result.status, 0, source + ': ' + situation);
-        assert.match(result.stderr, new RegExp('(invalid pages for |incomplete or invalid )' + key));
+        assert.match(
+          result.stderr,
+          new RegExp('(invalid pages for |incomplete or invalid )' + key + '|producer failed: '),
+        );
         assert.ok(!readFileSync(provider.CALLS, 'utf8').includes('/zip'));
         for (const kind of ['cucumber', 'mutation', 'replay'])
           assert.ok(!existsSync(join(reports, kind + '-shards')));

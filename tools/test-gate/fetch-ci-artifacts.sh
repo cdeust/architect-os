@@ -10,6 +10,35 @@ case "$head" in
   ''|*[!0-9a-f]*) exit 1 ;;
 esac
 test "${#head}" -eq 40
+# The producers are jobs of gate-run.yml, which the job `gate` of each entry of the gate calls: GitHub names a job of a
+# called workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.
+caller='gate / '
+# A lane is named by the plan of the checkout that asks for it: a number without a leading zero, three digits at most
+# (a matrix of GitHub Actions holds 256 jobs). Whether the plan holds it is decided by hosted-gate, never here.
+valid_lane() {
+  case "$1" in
+    [1-9]|[1-9][0-9]|[1-9][0-9][0-9]) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+mode=judge
+if [ "$#" -eq 2 ] && [ "$1" = mutation ]; then
+  valid_lane "$2"
+  mode=mutation
+  mutation_lane=$2
+  expected_producers=$(jq -cn --arg name "${caller}gate-linux-lane-$mutation_lane / mutation" '[$name]')
+else
+  test "$#" -eq 0
+  # The judge downloads the producers of the plan it derived from its own checkout (`hosted-gate lanes`, the step before
+  # this one), never a list a producer or the plan job gave: the lanes 1 to n, and a run that holds a lane job or a lane
+  # artifact of any other name is refused whole.
+  plan_file=$(node "$entry/tools/test-gate/report-files.mjs" path reports/mutation-lanes.json)
+  lanes=$(jq -er 'if type == "array" and length >= 1 and length <= 256 and . == [range(1; length + 1)]
+    then length else error("plan absent or invalid") end' "$plan_file")
+  expected_producers=$(jq -cn --argjson lanes "$lanes" --arg caller "$caller" '
+    ["\($caller)gate-linux-cucumber-1", "\($caller)gate-linux-cucumber-2",
+      (range(1; $lanes + 1) | "\($caller)gate-linux-lane-\(.) / mutation", "\($caller)gate-linux-lane-\(.) / replay")]')
+fi
 # Each REST page declares the size of the entire collection. Repeated IDs can mask a missing row.
 # Exit 1 when well-formed pages disagree with their own count; a jq error for pages of another shape.
 complete_rows() {
@@ -25,16 +54,43 @@ complete_rows() {
     then false else $rows end'
 }
 # A lane reads the collections of its run while its sibling lanes still upload their reports and start their replay:
-# GitHub then answers pages that disagree with their own count (run 48342824438, lane 11). Such pages are read again,
-# four times at most, three seconds apart, and the last answer is refused as it always was; nothing is ever taken
-# from pages that disagree. Pages of another shape are refused at once.
+# GitHub then answers pages that disagree with their own count (run 48342824438, lane 11), or reports a finished
+# upstream producer of the current attempt as still in_progress for a few seconds (run 48597731012, attempt 1). Such
+# unsettled answers are read again, four times at most, three seconds apart; a producer that already completed with a
+# non-success conclusion is never retried, and the fourth answer is judged as it always was.
 listing() {
   reads=1
+  expected=${3:-}
   while :; do
     pages=$(gh api --paginate --slurp "$1") || return 1
     status=0
     rows=$(printf '%s\n' "$pages" | complete_rows "$2") || status=$?
     if [ "$status" -eq 0 ]; then
+      if [ -n "$expected" ]; then
+        bad=$(printf '%s\n' "$rows" | jq -r --argjson expected "$expected" '
+          [.[] | select(.name as $n | $expected | index($n) != null)] as $p |
+          ([ $p[] | select(.status == "completed" and .conclusion != "success") ][0].name // "") as $failed |
+          if $failed != "" then "failed " + $failed
+          else
+            ([ $p[] | select(.status != "completed") ][0].name // "") as $pending |
+            if $pending != "" then "pending " + $pending else "" end
+          end')
+        case "$bad" in
+          failed\ *)
+            echo "producer failed: ${bad#failed }" >&2
+            return 1
+            ;;
+          pending\ *)
+            if [ "$reads" -eq 4 ]; then
+              echo "producer failed: ${bad#pending }" >&2
+              return 1
+            fi
+            reads=$((reads + 1))
+            sleep 3
+            continue
+            ;;
+        esac
+      fi
       printf '%s\n' "$rows"
       return 0
     fi
@@ -58,7 +114,11 @@ jobs=$(
       start=$(printf '%s\n' "$meta" | jq -er --argjson n "$n" --argjson run "$GITHUB_RUN_ID" --arg head "$head" '
         select(.run_attempt == $n and .id == $run and .head_sha == $head) | .run_started_at | fromdateiso8601') || exit 1
     fi
-    rows=$(listing "$repository/attempts/$n/jobs?per_page=100" jobs) || exit 1
+    if [ "$n" -eq "$GITHUB_RUN_ATTEMPT" ]; then
+      rows=$(listing "$repository/attempts/$n/jobs?per_page=100" jobs "$expected_producers") || exit 1
+    else
+      rows=$(listing "$repository/attempts/$n/jobs?per_page=100" jobs) || exit 1
+    fi
     printf '%s\n' "$rows" | jq -ce --argjson n "$n" --argjson start "$start" '
       {attempt:$n, start:$start, jobs:[.[] |
         if has("run_attempt") and .run_attempt != $n then error("producer attempt differs")
@@ -71,9 +131,6 @@ jobs=$(printf '%s\n' "$jobs" | jq -cse '
   else error("ambiguous attempt boundaries") end')
 artifacts=$(listing "$repository/artifacts?per_page=100" artifacts)
 artifact_names=$(printf '%s\n' "$artifacts" | jq -c '[.[].name]')
-# The producers are jobs of gate-run.yml, which the job `gate` of each entry of the gate calls: GitHub names a job of a
-# called workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.
-caller='gate / '
 job_origin() {
   printf '%s\n' "$jobs" | jq -er --arg name "$1" --arg prefix "$2" --arg suffix "$3" --arg head "$head" \
     --argjson artifacts "$artifact_names" --argjson run "$GITHUB_RUN_ID" '
@@ -153,26 +210,10 @@ download_mutation() {
   target="${ARCHITECT_OS_RUN_DIR:?}/reports/mutation-shards/$lane"
   download_artifact "$artifact" "$target" mutation/head mutation/native.json mutation-inventory.json
 }
-# A lane is named by the plan of the checkout that asks for it: a number without a leading zero, three digits at most
-# (a matrix of GitHub Actions holds 256 jobs). Whether the plan holds it is decided by hosted-gate, never here.
-valid_lane() {
-  case "$1" in
-    [1-9]|[1-9][0-9]|[1-9][0-9][0-9]) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-if [ "$#" -eq 2 ] && [ "$1" = mutation ]; then
-  valid_lane "$2"
-  download_mutation "$2"
+if [ "$mode" = mutation ]; then
+  download_mutation "$mutation_lane"
   exit 0
 fi
-test "$#" -eq 0
-# The judge downloads the producers of the plan it derived from its own checkout (`hosted-gate lanes`, the step before
-# this one), never a list a producer or the plan job gave: the lanes 1 to n, and a run that holds a lane job or a lane
-# artifact of any other name is refused whole.
-plan_file=$(node "$entry/tools/test-gate/report-files.mjs" path reports/mutation-lanes.json)
-lanes=$(jq -er 'if type == "array" and length >= 1 and length <= 256 and . == [range(1; length + 1)]
-  then length else error("plan absent or invalid") end' "$plan_file")
 printf '%s\n' "$jobs" | jq -e --argjson lanes "$lanes" --arg caller "$caller" '
   [range(1; $lanes + 1) | "\($caller)gate-linux-lane-\(.) / mutation", "\($caller)gate-linux-lane-\(.) / replay"] as $planned
   | [.[].jobs[].name] as $names
