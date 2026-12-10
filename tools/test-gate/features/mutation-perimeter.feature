@@ -261,7 +261,7 @@ Feature: Gate source files have an unambiguous mutation perimeter
     And the gate head is committed
     When the gate plans the "linux" job
     Then the gate exits with 0
-    And the gate writes exactly the literal mutation pattern "./!leaf.mjs"
+    And the gate writes exactly the literal mutation pattern "@(!)leaf.mjs"
 
   Scenario: a repository under a directory with braces is refused before a pattern is built, since Stryker would expand them
     Given a gate repository under a braced directory
