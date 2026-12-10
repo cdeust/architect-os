@@ -1546,6 +1546,16 @@ Then('each hosted package job provisions its root before setup and admits its pr
   assertHostedAdmission(loaded.text, loaded.path.split('/').at(-1) ?? '');
 });
 
+Then('the watch advisory capture preserves the one admitted audit and its exit status', function () {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--test', 'features/fixtures/watch/advisory-output.test.mjs'],
+    { cwd: ROOT, encoding: 'utf8' },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 Then('a copy with {string} is refused by hosted admission policy', function (fault: string) {
   const { text: source, path } = stored<Loaded>(this, 'workflow');
   const doc = parse(source);

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { publishObservation } from './advisory-output.mjs';
+import { publishObservation } from '../../../tools/watch/advisory-output.mjs';
 
 const complete = (report, status) =>
   Buffer.concat([Buffer.from(report), Buffer.from('\nARCHITECT_OS_AUDIT_EXIT=' + status + '\n')]);
@@ -150,7 +150,7 @@ test('scope comes from official host inputs and failure still stays a failure on
   assert.equal(manual.receipt.finding, 'clear');
 });
 test('existing workflow step shape executes precisely one synthetic advisory process on the host', () => {
-  const yaml = readFileSync(new URL('../../.github/workflows/watch.yml', import.meta.url), 'utf8');
+  const yaml = readFileSync(new URL('../../../.github/workflows/watch.yml', import.meta.url), 'utf8');
   const step = yaml.split('      - name: The advisories on the locked dependencies\n')[1];
   const run = step
     .split('        run: |\n')[1]
@@ -178,7 +178,10 @@ test('existing workflow step shape executes precisely one synthetic advisory pro
     chmodSync(node, 0o700);
     const launcher = join(tmp, 'tools', 'watch', 'advisory-output.mjs');
     mkdirSync(join(tmp, 'tools', 'watch'), { recursive: true });
-    symlinkSync(fileURLToPath(new URL('./advisory-output.mjs', import.meta.url)), launcher);
+    symlinkSync(
+      fileURLToPath(new URL('../../../tools/watch/advisory-output.mjs', import.meta.url)),
+      launcher,
+    );
     for (const [code, level, find] of [
       [1, 'high', 'confirmed'],
       [0, null, 'clear'],
