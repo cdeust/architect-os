@@ -240,10 +240,18 @@ When('its resolver meets the pull request {string}', function (pullRequest: stri
   this.state['resolver'] = { refusal: '', ended: runResolver(text(this), '', PR_DRIVER, pullRequest) };
 });
 
+/**
+ * What the resolver says of the receipt of the review run that decides, when the scenario answers no verification
+ * (journal, §219): it reads that run only once a verdict was given, so only a held merge on a block says it.
+ */
+const RECEIPT_UNANSWERED =
+  '::notice title=Review receipt::refused (the scenario answers no gh attestation verify); observed, not required\n';
+
 Then('the resolver of that pull request waits with the notice {string}', function (notice: string) {
+  const read = notice === 'merge held: Claude review verdict is block' ? RECEIPT_UNANSWERED : '';
   assert.deepEqual(ended(this).ended, {
     code: 0,
-    out: `::notice title=Merge not made::${notice}\n`,
+    out: `${read}::notice title=Merge not made::${notice}\n`,
     err: '',
     outputs: '',
   });
@@ -276,8 +284,9 @@ const VERDICT_STEPS = [
 
 /**
  * The reviewer returns its verdict and posts nothing; the job that publishes ends with the two steps of the verdict,
- * each on the value the publisher wrote, and with nothing after them: the step GitHub marks in success is what the
- * resolver reads (docs/design/journal/201.md).
+ * each on the value the publisher wrote, and after them only the step that reads the fields of the receipt, which may
+ * not fail the job while the receipt is observed: the step GitHub marks in success is what the resolver reads
+ * (docs/design/journal/201.md, 219.md). The job `attest` comes last, and holds no step of a verdict.
  */
 function assertVerdictIsOfTheRun(workflow: string): void {
   const verdict = workflow.indexOf(VERDICT);
@@ -287,7 +296,26 @@ function assertVerdictIsOfTheRun(workflow: string): void {
     'the prompt does not say where the verdict is read',
   );
   assert.ok(workflow.includes(NO_TOOL), 'the prompt does not say the reviewer posts nothing');
-  assert.ok(workflow.endsWith(VERDICT_STEPS), 'the workflow does not end with the two steps of the verdict');
+  const doc = parse(workflow) as {
+    jobs: Record<string, { steps?: { name?: string; 'continue-on-error'?: unknown }[] }>;
+  };
+  const steps = doc.jobs['publish']?.steps ?? [];
+  const names = steps.map((step) => step.name);
+  assert.deepEqual(
+    names.slice(names.indexOf('Verdict approve')),
+    ['Verdict approve', 'Verdict block', 'Read the fields of the receipt'],
+    'the job that publishes does not end with the two steps of the verdict, then the fields of the receipt',
+  );
+  assert.equal(
+    steps.at(-1)?.['continue-on-error'],
+    true,
+    'the fields of the receipt may fail the verdict job',
+  );
+  assert.ok(
+    workflow.includes(VERDICT_STEPS),
+    'the two steps of the verdict are not as the resolver reads them',
+  );
+  assert.equal(Object.keys(doc.jobs).at(-1), 'attest', 'the job that signs the receipt is not the last');
   assert.ok(
     !/update_claude_comment|create_inline_comment/.test(workflow),
     'the reviewer is given a comment tool',
@@ -295,7 +323,7 @@ function assertVerdictIsOfTheRun(workflow: string): void {
 }
 
 Then(
-  'its reviewer returns the verdict, and its last job ends with the two steps of the verdict',
+  'its reviewer returns the verdict, and the job that publishes ends with the two steps of the verdict',
   function () {
     assertVerdictIsOfTheRun(text(this));
   },
@@ -309,8 +337,12 @@ const VERDICT_BREAKS: Record<string, (yaml: string) => string> = {
       "        if: steps.publish.outputs.verdict == 'approve'\n",
       "        if: contains(needs.review.outputs.review, 'approve')\n",
     ),
+  // At the end of the job that publishes, which the job `attest` follows (journal §219).
   'with a step after the steps of the verdict': (yaml) =>
-    yaml + "      - name: Verdict approve\n        run: 'true'\n",
+    yaml.replace(
+      '\n  # The receipt of the verdict, signed',
+      "      - name: Verdict approve\n        run: 'true'\n\n  # The receipt of the verdict, signed",
+    ),
   'whose reviewer is given the comment tool': (yaml) =>
     yaml.replace(
       '--allowedTools "Read,Grep,Glob"',
@@ -349,6 +381,11 @@ const SCRIPTED_DRIVER = [
   '            raise ns["PostMergeError"]("the scenario answers no " + key)',
   '        return answers[key]',
   'ns["GitHub"] = Scripted',
+  // The receipt of the review is verified by a program of the host: the scenario answers none, so no call leaves the
+  // host (journal, §217); the resolver, observing, says it refused and decides on the step of the verdict.
+  'def verify(*_):',
+  '    raise ns["PostMergeError"]("the scenario answers no gh attestation verify")',
+  'ns["gh_attestation_verify"] = verify',
   'ns["_source_run"] = lambda *_: {"head_sha": "1" * 40}',
   'ns["_pull_request"] = lambda *_: (7, json.loads(os.environ["PULL_REQUEST"]))',
   'sys.exit(ns["main"]())',
@@ -380,6 +417,7 @@ const reviewRun = (id: number, head = HEAD, changed: object = {}) => ({
   head_sha: '9'.repeat(40),
   display_title: `PR Review feature ${head}`,
   conclusion: 'success',
+  run_attempt: 1,
   ...changed,
 });
 /** The jobs of a review run whose publisher ended the named steps in success. */
@@ -470,6 +508,26 @@ const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> 
   'another job of the review run of this head ends the step of approval in success': {
     pr: OPEN_PR,
     answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve'], 'Claude review')]]),
+  },
+  // The low-risk path of Cortex (ADR-1126), removed in journal §219: such a pull request merged without a review.
+  'Dependabot updates uv.lock, minor, in one signed commit, and no review ran': {
+    pr: { ...OPEN_PR, user: { login: 'dependabot[bot]', type: 'Bot' } },
+    answers: {
+      ...reviewed([]),
+      [page('/pulls/7/commits')]: [
+        {
+          author: { login: 'dependabot[bot]' },
+          committer: { login: 'web-flow' },
+          commit: {
+            verification: { verified: true },
+            message:
+              'Bump x\n\n---\nupdated-dependencies:\n- dependency-name: x\n' +
+              '  update-type: version-update:semver-minor\n',
+          },
+        },
+      ],
+      [page('/pulls/7/files')]: [{ filename: 'uv.lock' }],
+    },
   },
   'a merged pull request whose commit no gate run judged': {
     pr: MERGED_PR,
@@ -883,7 +941,7 @@ const RESOLVER_BREAKS: Record<string, [(yaml: string) => string, string]> = {
     'another job of the review run of this head ends the step of approval in success',
   ],
   'that takes the first verdict instead of the latest': [
-    (yaml) => yaml.replace('max(verdicts)[1] == "approve"', 'min(verdicts)[1] == "approve"'),
+    (yaml) => yaml.replace('latest, verdict = max(verdicts)', 'latest, verdict = min(verdicts)'),
     'Claude approved this head, then blocks it in a later review',
   ],
 };
