@@ -6,7 +6,7 @@ name: PR Review
 # re-run too. The request that starts it (claude-review-request.yml) is a file of the pull request, so nothing of it
 # is believed but the head commit of the event; the job `budget` reads the pull request again by the API, and calls
 # the model once per head commit of a pull request whose author the repository trusts
-# (docs/design/journal/231.md).
+# (docs/design/journal/232.md).
 # The model is reached with the identity token of this run, exchanged at Anthropic under a rule that accepts this
 # file on the default branch alone (journal §185, §5): no credential of the model is stored. The job names no
 # environment, which would change the subject of the token. The four identifiers give no access and sit in the
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   budget:
     name: Claude review budget
-    # One review per head commit, without a count (owner decision, journal §231): a new push is
+    # One review per head commit, without a count (owner decision, journal §232): a new push is
     # reviewed again, a request asked again for a head already reviewed calls no model. Reads run metadata only, with
     # no secret and no write scope. The condition is a first sieve on what GitHub says of the request; the script
     # decides, from the API: the one open pull request of this repository with this head, by an author it trusts

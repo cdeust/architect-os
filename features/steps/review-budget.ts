@@ -374,7 +374,7 @@ Then(
   },
 );
 
-/** No file of the review path names the label that raised the cap (journal §231): it is removed at its cause. */
+/** No file of the review path names the label that raised the cap (journal §232): it is removed at its cause. */
 Then('no workflow, script or review file names the label claude-rereview', function () {
   const roots = ['.github', 'scripts'];
   const named: string[] = [];

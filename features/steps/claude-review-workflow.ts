@@ -129,7 +129,7 @@ function index(steps: StepT[], label: string, found: (step: StepT) => boolean): 
 /**
  * What the budget tells the jobs after it, a closed list: the pull request and whether to skip. Nothing of what an
  * earlier review read, since every review reads the whole pull request (journal §201, § 4), and no round nor cap,
- * since a head is reviewed once whatever the number of heads before it (journal §231).
+ * since a head is reviewed once whatever the number of heads before it (journal §232).
  */
 const BUDGET_OUTPUTS = {
   pr: '${{ steps.count.outputs.pr }}',
@@ -238,7 +238,7 @@ export function assertClaudeReview(text: string): void {
   // may narrow what it reads. The files the prompt names under review-input/ and its expressions are closed lists;
   // the script writes no other file (features/descriptive/review-from-main.feature).
   assert.ok(prompt.includes(WHOLE_REVIEW), 'the prompt does not say that every review is a whole one');
-  // A head is reviewed once, and a new head again, without a count (journal §231): no review is told it is the last.
+  // A head is reviewed once, and a new head again, without a count (journal §232): no review is told it is the last.
   assert.ok(
     !/\bof at most\b|\bround\b|\blast review\b|\brefinement\b/i.test(prompt),
     'the prompt tells the reviewer a count of reviews',
@@ -505,7 +505,7 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       WHOLE_REVIEW,
       `${WHOLE_REVIEW} The previous review read "\${{ github.event.workflow_run.head_sha }}".`,
     ),
-  // The cap of reviews per pull request, brought back (journal §231), each way refused by its own guard.
+  // The cap of reviews per pull request, brought back (journal §232), each way refused by its own guard.
   'whose budget tells a round and a cap again': (yaml) =>
     at(
       yaml,

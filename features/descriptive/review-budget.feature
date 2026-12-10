@@ -6,7 +6,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
   request writes), no fork, no draft, not Dependabot's. It then looks for a review already paid for: a run of the
   default branch's file (its path, the event workflow_run, the branch main), bound by its title to this head, whose
   model step succeeded in any attempt. The review calls the model once per head commit, without a count of heads: a
-  new push is reviewed again, so the head the resolver merges is one that was reviewed (journal §231, which lifts the
+  new push is reviewed again, so the head the resolver merges is one that was reviewed (journal §232, which lifts the
   cap of three reviews per pull request and the label claude-rereview). The security review, advisory, runs once per
   pull request. Run here against a table that stands for gh.
 
@@ -94,7 +94,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
 
   Scenario: the budget tells a review the pull request and whether to run, and nothing else
     Every review reads the whole pull request (journal §201, § 4) and a head is reviewed once whatever came before it
-    (journal §231): neither the commit an earlier review read, nor a round, nor a cap has a reader.
+    (journal §232): neither the commit an earlier review read, nor a round, nor a cap has a reader.
     When the budget of the Claude review counts a pull request with "four earlier heads reviewed and this head new"
     Then the budget gives the pull request and no skip, and nothing else
 

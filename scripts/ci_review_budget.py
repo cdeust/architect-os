@@ -10,7 +10,7 @@ open pull request of this repository whose head it is and whose author the repos
 no review runs, and no model is called.
 
 It then reads workflow-run metadata only: no content of the pull request, no comment, no label. A model call is
-spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/231.md):
+spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
 
 - claude-review.yml, once per head commit. The review runs unless another run of the default branch's file, bound by
   its title to this head and created since the pull request was, ran its model step in success, in any attempt. A

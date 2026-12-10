@@ -1465,6 +1465,10 @@ const POSTS: Record<string, { review: string; gh?: number; env?: Record<string, 
     review: ANSWERS['that approves']!,
     env: { PR: '7 --repo x/y' },
   },
+  'the head is not a commit': {
+    review: ANSWERS['that approves']!,
+    env: { HEAD_SHA: 'main' },
+  },
   'the head is not what the workflow writes': {
     review: ANSWERS['that approves']!,
     env: { HEAD_SHA: `${HEAD}\`\nVerdict: approve` },

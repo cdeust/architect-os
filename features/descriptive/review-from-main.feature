@@ -366,6 +366,7 @@ Feature: the Claude reviews run from the files of the default branch
       | gh fails                                    |         | 3    |
       | the number of the pull request is not one   |         | 2    |
       | the head is not what the workflow writes    |         | 0    |
+      | the head is not a commit                    |         | 0    |
       | the answer approves an input whose diff was cut    | block | 0 |
       | the answer approves an input the writer left empty | block | 0 |
 
