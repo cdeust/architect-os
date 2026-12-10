@@ -498,9 +498,6 @@ Then('the typography check refuses the playbook view with a status word outside 
   assert.equal(run.status, 1);
   assert.match(run.stderr, /badge role/);
 });
-  assert.equal(run.status, 1);
-  assert.match(run.stderr, /badge role/);
-});
 
 Then('no text of the committed playbook view names a commit or a count that moves', function () {
   const svg = readFileSync(join(ROOT, PLAYBOOK_IMAGE), 'utf8');
