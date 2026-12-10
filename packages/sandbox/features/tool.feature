@@ -85,21 +85,21 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     When I load the committed review.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/review.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
 
   Scenario: scout.json loads against the strict schema: reviewer profile, the prompt of the scouts, the same command and proxy as review.json
     When I load the committed scout.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/scout.md"
     And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
-    And the scout.json auth proxy and command are those of review.json
+    And the scout.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario: fresh.json loads against the strict schema: reviewer profile, the prompt of the fresh inputs, the same command and proxy as review.json
     When I load the committed fresh.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/fresh.md"
     And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
-    And the fresh.json auth proxy and command are those of review.json
+    And the fresh.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario Outline: rejects a broken copy of fresh.json with <defect>
     When I break a copy of the committed fresh.json with <defect>
@@ -144,7 +144,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/reflect.md"
     And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
-    And the reflect.json auth proxy and command are those of review.json
+    And the reflect.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario Outline: rejects a broken copy of reflect.json with <defect>
     When I break a copy of the committed reflect.json with <defect>
@@ -174,7 +174,7 @@ Feature: code.json, the descriptive file of the 1a.0 tool
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/spec.md"
     And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --disable-slash-commands"
-    And the spec.json auth proxy and command are those of review.json
+    And the spec.json auth proxy and command are those of review.json, with --disable-slash-commands
 
   Scenario Outline: rejects a broken copy of spec.json with <defect>
     When I break a copy of the committed spec.json with <defect>
@@ -202,15 +202,17 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       Examples:
         | tool         |
         | code.json    |
-        | review.json  |
         | scout.json   |
         | fresh.json   |
         | reflect.json |
         | spec.json    |
 
-    Scenario: ci-review.json, the replay of the CI review, loads without --disable-slash-commands, as the CI runs
-      The tree of its session is the base the host lays from the launcher, never a worktree a session wrote.
+    Scenario Outline: <tool> loads without --disable-slash-commands: <why>
+      When I load the committed <tool>
+      Then the tool launcher prompt file is "<prompt>"
+      And the tool command is exactly "<command>"
 
-      When I load the committed ci-review.json
-      Then the tool launcher prompt file is "prompts/ci-review.md"
-      And the tool command is exactly "claude --settings ${config}/settings.json --strict-mcp-config"
+      Examples:
+        | tool           | prompt               | command                                                                | why                                                                                   |
+        | ci-review.json | prompts/ci-review.md | claude --settings ${config}/settings.json --strict-mcp-config          | the replay of the CI review, on the base the host lays                                |
+        | review.json    | prompts/review.md    | claude --bare --settings ${config}/settings.json --strict-mcp-config   | with the flag its specimen missed a defect in three replays of four (journal §229)    |
