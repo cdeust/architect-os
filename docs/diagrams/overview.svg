@@ -504,10 +504,10 @@ legend = 17
 </g>
 <!-- place gate-deliver 6 -->
 <!-- chip durable-intent -->
-<g id="chip-durable-intent" role="group" aria-label="A durable intent before the effect · gap R-6">
-<title>A durable intent before the effect · gap R-6</title>
-<rect x="950" y="460" width="56" height="24" rx="12" fill="#fff8c5" stroke="#9a6700" stroke-dasharray="2 3"/>
-<text x="978" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">R-6</text>
+<g id="chip-durable-intent" role="group" aria-label="A durable intent before the effect · ready">
+<title>A durable intent before the effect · ready</title>
+<rect x="950" y="460" width="56" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="978" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- place gate-deliver 7 -->
 <!-- chip delivery-gate -->

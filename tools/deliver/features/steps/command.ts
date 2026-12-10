@@ -1,3 +1,4 @@
+import { FileLog } from '../../src/infrastructure/file-log.js';
 import { gateRuntime } from './gate-runtime.js';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
 import assert from 'node:assert/strict';
@@ -40,6 +41,7 @@ import { COMMITTED_TARGET, holder } from './target.js';
 const FAKE_GATE = `${REPOSITORY}tools/deliver/fixtures/fake-gate.mjs`;
 const COMMITTED = `${REPOSITORY}tools/deliver/deliver.json`;
 const LOG = 'state/deliveries.jsonl';
+const LOG_TEMPLATE = '${state}/deliveries.jsonl';
 /** Where a launcher commits its target description. */
 const TARGET = 'tools/deliver/targets/architect-os.json';
 /** The two jobs the committed target requires: the verdict jobs of gate-run.yml, under the job that calls it. */
@@ -148,6 +150,31 @@ function writeAdmissionReceipt(
   return approved_sha256;
 }
 
+/** The green run of the push entry the forge of the command answers for `h1`. */
+function planGreenRun(command: Command): void {
+  const { git } = command;
+  command.gh.hasRun(git.hashOf('h1'), {
+    id: 42,
+    completed: true,
+    // A run of the push entry as GitHub lists it: the jobs of gate-run.yml under the job that calls it, the job
+    // that signs the receipt, and the two jobs of the entry that repeat a verdict, which the delivery does not read.
+    jobs: [
+      LINUX,
+      MACOS,
+      'gate / gate-linux-cucumber-1',
+      'gate / gate-linux-cucumber-2',
+      'gate / gate-linux-plan',
+      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
+        'gate / gate-linux-lane-' + lane + ' / mutation',
+        'gate / gate-linux-lane-' + lane + ' / replay',
+      ]),
+      'gate / sign',
+      'gate-linux',
+      'gate-macos',
+    ].map((name) => ({ name, conclusion: 'success', hadRunner: true, failedStep: false })),
+  });
+}
+
 /** Re-writes the admission receipt and updates `steps/step/record.json` on a new `h1` pointing to `targetPath`. */
 function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: Buffer, repo = REPO): void {
   const { git } = command;
@@ -174,26 +201,7 @@ function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: 
   const committed = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
     requires: { ci: { workflow: string } };
   };
-  command.gh.hasRun(git.hashOf('h1'), {
-    id: 42,
-    completed: true,
-    // A run of the push entry as GitHub lists it: the jobs of gate-run.yml under the job that calls it, the job
-    // that signs the receipt, and the two jobs of the entry that repeat a verdict, which the delivery does not read.
-    jobs: [
-      LINUX,
-      MACOS,
-      'gate / gate-linux-cucumber-1',
-      'gate / gate-linux-cucumber-2',
-      'gate / gate-linux-plan',
-      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
-        'gate / gate-linux-lane-' + lane + ' / mutation',
-        'gate / gate-linux-lane-' + lane + ' / replay',
-      ]),
-      'gate / sign',
-      'gate-linux',
-      'gate-macos',
-    ].map((name) => ({ name, conclusion: 'success', hadRunner: true, failedStep: false })),
-  });
+  planGreenRun(command);
   assert.ok(committed.requires.ci.workflow);
 }
 
@@ -358,6 +366,11 @@ Given(
     command.gh.answers('runs', command.git.hashOf(commit), { exit: code, stdout: 'MARKER-9c2e' });
   },
 );
+
+Given('the forge of the delivery command answers the runs of {string} again', function (commit: string) {
+  assert.equal(commit, 'h1');
+  planGreenRun(commandOf(this));
+});
 
 Given(
   'the descriptive file of the delivery command has {string} set to {int}',
@@ -855,11 +868,33 @@ Then(
   },
 );
 
-Then('the log of the delivery command holds {int} lines', function (count: number) {
-  const path = join(commandOf(this).runtimeRoot, LOG);
+/** The lines of the log of the command, each read as JSON: its entries, and the intents recorded before each effect. */
+function logLines(world: DeliverWorld): Record<string, unknown>[] {
+  const path = join(commandOf(world).runtimeRoot, LOG);
   const lines = existsSync(path) ? readFileSync(path, 'utf8').split('\n').slice(0, -1) : [];
-  assert.equal(lines.length, count);
+  return lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+Then('the log of the delivery command holds {int} entries', function (count: number) {
+  assert.equal(logLines(this).filter((line) => 'outcome' in line).length, count);
 });
+
+Then('the log of the delivery command holds, in order, the intents {string}', function (expected: string) {
+  const intents = logLines(this).flatMap((line) => {
+    if (!('intent' in line)) return [];
+    const effect = line['intent'] as { kind: string; branch?: string; head?: string };
+    return [`${effect.kind} ${effect.branch ?? effect.head}`];
+  });
+  assert.deepEqual(intents, expected === '' ? [] : expected.split(', '));
+});
+
+Then(
+  'the log of the delivery command, opened again, holds {int} open intent(s) for the step {string}',
+  function (count: number, step: string) {
+    const log = new FileLog(LOG_TEMPLATE, commandOf(this).runtimeRoot);
+    assert.equal(log.interrupted(step).length, count);
+  },
+);
 
 // The entry point and the dependencies of a process.
 

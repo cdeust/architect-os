@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
-import type { CiRun } from '../../src/domain/ports.js';
+import { resumption } from '../../src/domain/intents.js';
+import type { CiRun, DeliveryIntent } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
@@ -152,6 +153,8 @@ Given(
       Buffer.from(`${JSON.stringify(recordFor(hex(parent)), null, 2)}\n`),
     );
     const forge = new InMemoryForge(journal, 'cdeust/architect-os', repository.remotes);
+    // The operator's account: the one the forge answers for, and the author of what it opens.
+    forge.acting = 'cdeust';
     forge.script(hex(commit), TRIAL, [ciRun('green')]);
     const gate = new InMemoryGate(journal);
     gate.afterRun = { hash: hex(commit), destination: hex(parent) };
@@ -323,6 +326,17 @@ Given('the delivery target requires the identity of the application {string}', f
 Given('the forge of the delivery answers for the account {string}', function (account: string) {
   scene(this).forge.acting = account;
 });
+
+Given('the forge of the delivery does not say whom it answers for', function () {
+  scene(this).forge.acting = undefined;
+});
+
+Given(
+  'the account {string} opened a pull request from {string} to {string}',
+  function (author: string, head: string, base: string) {
+    scene(this).forge.openAs(author, head, base);
+  },
+);
 
 Given('the forge does not know the repository', function () {
   scene(this).forge.canonical = undefined;
@@ -603,7 +617,9 @@ Then('the body of the delivery pull request does not hold {string}', function (u
 });
 
 Then('the delivery forge holds only the draft pull request', function () {
-  assert.deepEqual(scene(this).forge.pulls, [{ number: 1, head: WORK, base: 'main', draft: true }]);
+  assert.deepEqual(scene(this).forge.pulls, [
+    { number: 1, head: WORK, base: 'main', draft: true, author: 'cdeust' },
+  ]);
 });
 
 Then('the delivery forge holds {int} pull request(s), none a draft', function (count: number) {
@@ -777,3 +793,197 @@ Then('the delivery pull request body holds:', function (expected: string) {
   const body = forge.requests[0]!.body;
   assert.ok(body.includes(expected), body);
 });
+
+// A durable intent before each effect (intents.feature; docs/design/journal/214.md)
+
+Given('the delivery log cannot record an intent', function () {
+  scene(this).log.unwritable = true;
+});
+
+Given(
+  'the {word} of the delivery remote branch {string} is interrupted {word} it changes the remote',
+  function (act: string, branch: string, when: string) {
+    assert.ok(act === 'push' || act === 'deletion');
+    assert.ok(when === 'before' || when === 'after');
+    scene(this).repository.interrupting = { act: act === 'push' ? 'push' : 'delete', branch, when };
+  },
+);
+
+Given(
+  'the request for the delivery pull request is interrupted {word} the forge opens it',
+  function (when: string) {
+    assert.ok(when === 'before' || when === 'after');
+    scene(this).forge.interrupting = when;
+  },
+);
+
+Given(
+  'an interrupted delivery of the step {string}, at the commit {string}, left the intent to {word} the branch {string}',
+  function (step: string, commit: string, act: string, branch: string) {
+    assert.ok(act === 'push' || act === 'delete');
+    scene(this).log.intend({
+      step,
+      hash: hex(commit),
+      admission: 'e'.repeat(64),
+      target: 'f'.repeat(64),
+      effect: { kind: act, branch },
+    });
+  },
+);
+
+When(
+  'I deliver {string} until {string}, and the run ends on the error {string}',
+  async function (name: string, until: string, message: string) {
+    const s = scene(this);
+    await assert.rejects(
+      deliver({ name, until: until as 'end' | 'ci', targetSha256: s.targetSha256 }, s.target, s.config, {
+        ...s,
+        gate: () => s.gate,
+      }),
+      { message },
+    );
+  },
+);
+
+Then(
+  'the delivery log holds {int} open intent(s) for the step {string}',
+  function (count: number, step: string) {
+    assert.equal(scene(this).log.interrupted(step).length, count);
+  },
+);
+
+Then('the delivery log holds {int} entry/entries', function (count: number) {
+  assert.equal(scene(this).log.entries.length, count);
+});
+
+Then(
+  'the delivery entry says it resumed {int} intent(s) and superseded {int}',
+  function (resumed: number, superseded: number) {
+    const entry = result(this);
+    assert.ok('hash' in entry);
+    assert.deepEqual(
+      { resumed: entry.resumed, superseded: entry.superseded },
+      { resumed: resumed === 0 ? undefined : resumed, superseded: superseded === 0 ? undefined : superseded },
+    );
+  },
+);
+
+Then(
+  'every intent the delivery recorded is bound to the step {string}, the commit {string}, the admission receipt of its record and the target applied',
+  function (step: string, commit: string) {
+    const { intents } = scene(this).log;
+    assert.ok(intents.length > 0);
+    for (const { effect: _effect, ...binding } of intents) {
+      assert.deepEqual(binding, {
+        step,
+        hash: hex(commit),
+        admission: DEFAULT_ADMISSION_DIGEST,
+        target: scene(this).targetSha256,
+      });
+    }
+  },
+);
+
+Then(
+  'the intent of the pull request names the head {string}, the base {string} and the SHA-256 of the body it was asked with',
+  function (head: string, base: string) {
+    const s = scene(this);
+    const effects = s.log.intents.map(({ effect }) => effect).filter(({ kind }) => kind === 'pull request');
+    const body = createHash('sha256')
+      .update(s.forge.requests[0]?.body ?? '')
+      .digest('hex');
+    assert.deepEqual(effects, [{ kind: 'pull request', head, base, body }]);
+  },
+);
+
+Then(
+  'the interrupted delivery left the remote branch {string} at {string}',
+  function (branch: string, hash: string) {
+    const at = scene(this).repository.remotes.get(branch);
+    assert.equal(at, hash === 'nowhere' ? undefined : hex(hash));
+  },
+);
+
+Then('the delivery remote holds the branch {string} at {string}', function (branch: string, hash: string) {
+  assert.equal(scene(this).repository.remotes.get(branch), hex(hash));
+});
+
+Then('the delivery remote holds no branch {string}', function (branch: string) {
+  assert.equal(scene(this).repository.remotes.has(branch), false);
+});
+
+// The table of what an interrupted delivery left (domain/intents.ts), over intents and a remote the scenario writes.
+
+interface Table {
+  open: DeliveryIntent[];
+  remote: Map<string, string>;
+  extended: Set<string>;
+  /** The target the intents were made under, and the one the delivery applies. */
+  target: { intents: string; applied: string };
+}
+
+const table = (world: DeliverWorld): Table =>
+  (world.state['intentTable'] ??= {
+    open: [],
+    remote: new Map(),
+    extended: new Set(),
+    target: { intents: 't', applied: 't' },
+  }) as Table;
+
+Given(
+  'the open intents were made under the target {string}, and the delivery applies the target {string}',
+  function (intents: string, applied: string) {
+    table(this).target = { intents, applied };
+  },
+);
+
+Given(
+  'an open intent to {} of the commit {string} under the receipt {string}',
+  function (effect: string, hash: string, admission: string) {
+    const [kind, branch] = effect.split(' of ') as [string, string];
+    const effects: Record<string, DeliveryIntent['effect']> = {
+      push: { kind: 'push', branch },
+      delete: { kind: 'delete', branch },
+      'open a pull request': { kind: 'pull request', head: branch, base: 'main', body: 'b' },
+    };
+    const found = effects[kind];
+    assert.ok(found, `no effect named "${kind}"`);
+    table(this).open.push({
+      step: 'step',
+      hash,
+      admission,
+      target: table(this).target.intents,
+      effect: found,
+    });
+  },
+);
+
+Given(
+  'the remote of the intents has the branch {string} at {string}',
+  function (branch: string, hash: string) {
+    table(this).remote.set(branch, hash);
+  },
+);
+
+Given('the commit delivered extends the commit {string}', function (hash: string) {
+  table(this).extended.add(hash);
+});
+
+Then(
+  'a delivery of the commit {string} under the receipt {string} is {}',
+  function (hash: string, admission: string, expected: string) {
+    const { open, remote, extended, target } = table(this);
+    const found = resumption(
+      open,
+      { hash, admission, target: target.applied },
+      (branch) => remote.get(branch),
+      (ancestor) => ancestor === hash || extended.has(ancestor),
+    );
+    const refusals = { branch: 'refused', target: 'refused for its target' };
+    const said =
+      found.refused === false
+        ? `resumed ${found.resumed}, superseded ${found.superseded}`
+        : refusals[found.refused];
+    assert.equal(said, expected);
+  },
+);
