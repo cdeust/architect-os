@@ -1226,9 +1226,9 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: the files of the repository the committed specimens bind, which a launcher checkout and its fixtures hold
       A launcher checkout is the whole repository: the CI review specimens bind REVIEW.md and the shape and settings of
-      the CI review from its root, and every admission reads them, so a fixture of a launcher copies exactly these
-      (journal §223).
-      Then the files of the repository the committed specimens bind are ".github/claude-review/managed-settings.json, .github/claude-review/review.schema.json, REVIEW.md"
+      the CI review from its root, the retired ones the review agents and /review-pr too, and every admission reads
+      them, so a fixture of a launcher copies exactly these (journal §223).
+      Then the files of the repository the committed specimens bind are ".claude/agents/architecture-reviewer.md, .claude/agents/security-reviewer.md, .claude/agents/test-reviewer.md, .claude/commands/review-pr.md, .github/claude-review/managed-settings.json, .github/claude-review/review.schema.json, REVIEW.md"
 
     Scenario: the CI review specimens say what the workflow runs
       Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3
