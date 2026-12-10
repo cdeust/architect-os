@@ -109,4 +109,4 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
         | a line that holds the shape of a GitHub token       | overview.json: a text holds the shape of a credential, github-token                                       |
         | a band label that holds the shape of a GitHub token | docs/diagrams/overview.svg: a text holds the shape of a credential, github-token                          |
         | a line past the room of a station                   | overview.json: a line of stations[0] does not fit its room (315 units, 184 at most)                       |
-        | a band of every brick of its card                   | OVERVIEW_TOO_TALL: the overview is 940 units tall, 900 at most                                            |
+        | a band of every brick of its card                   | OVERVIEW_TOO_TALL: the overview is 980 units tall, 900 at most                                            |

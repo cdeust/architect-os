@@ -1,0 +1,12 @@
+{
+  "anchor": "foundation",
+  "slot": 10,
+  "title": "No native skill load in a build session",
+  "status": "next",
+  "text": "Under --bare skills still resolve and the builder does not deny the Skill tool: a skill the build wrote could load. To close by its own escape scenario.",
+  "practice": {
+    "name": "Skills",
+    "pages": "p. 25-26"
+  },
+  "roadmap": ["No native skill load in a build session"]
+}
