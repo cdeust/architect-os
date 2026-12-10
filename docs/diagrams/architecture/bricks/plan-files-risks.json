@@ -2,11 +2,15 @@
   "anchor": "approve-admit",
   "slot": 4,
   "title": "plan.md: the files and the risks",
-  "status": "gap",
-  "text": "Reader and render built, as quoted data (§230). The producer is Spec's open branch; the real chain waits for a bundle that carries both.",
+  "status": "ready",
+  "text": "Quoted data, one per line, bound to the approval (§230); one real Spec run on subscription sessions carried both from the drafter to this screen (§233).",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
   },
-  "gap": ["C-2"]
+  "paths": ["packages/contracts/src/plan.ts", "tools/plan/src/application/summary.ts"],
+  "evidence": [
+    "packages/contracts/features/plan-files-risks.feature",
+    "tools/plan/features/human-plan.feature"
+  ]
 }

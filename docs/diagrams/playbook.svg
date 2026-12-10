@@ -136,8 +136,8 @@ legend = 17
 <text x="86" y="449" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-11</text>
 </g>
 <!-- practice plan-mode -->
-<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: partial, 2 of 5 ready, gap C-2 R6-a" data-coverage="partial">
-<title>Plan mode, p. 19-21: partial, 2 of 5 ready, gap C-2 R6-a</title>
+<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: partial, 3 of 5 ready, gap R6-a" data-coverage="partial">
+<title>Plan mode, p. 19-21: partial, 3 of 5 ready, gap R6-a</title>
 <rect x="24" y="488" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
 <rect x="25" y="489" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
 <text x="40" y="516" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Plan mode</text>
@@ -145,9 +145,9 @@ legend = 17
 <text x="266" y="538" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 next</text>
 <rect x="40" y="544" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
 <text x="76" y="563" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="122" y="563" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 5 ready</text>
-<rect x="40" y="576" width="124" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="102" y="595" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-2 R6-a</text>
+<text x="122" y="563" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 5 ready</text>
+<rect x="40" y="576" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="86" y="595" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R6-a</text>
 </g>
 <!-- practice feedback-loop -->
 <g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready" data-coverage="covered">
