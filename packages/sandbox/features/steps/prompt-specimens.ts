@@ -2864,6 +2864,10 @@ Then(
 // its own messages, marked `<synthetic>`, reach the stream.
 
 const synthetic = { type: 'assistant', message: { id: 'msg_s', model: '<synthetic>', content: [] } };
+const servedMessage = (model: string) => ({
+  type: 'assistant',
+  message: { id: 'msg_1', model, content: [] },
+});
 const ended = (status: number | undefined, assistant: unknown[] = [synthetic]) => {
   const [, result] = stream(undefined, 0, 0)
     .trimEnd()
@@ -2883,6 +2887,12 @@ const ENDINGS: Record<string, () => string> = {
   'an upstream 529': () => ended(529),
   'an upstream 500 after a message of the model': () =>
     ended(500, [{ type: 'assistant', message: { id: 'msg_1', model: 'claude-opus-5-5', content: [] } }]),
+  'an upstream 400 after a message of the model': () => ended(400, [servedMessage('claude-opus-5-5')]),
+  'an upstream 413 after a message of the model': () => ended(413, [servedMessage('claude-opus-5-5')]),
+  'an upstream 499 after a message of the model': () => ended(499, [servedMessage('claude-opus-5-5')]),
+  'an upstream 401 after a message of the model': () => ended(401, [servedMessage('claude-opus-5-5')]),
+  'an upstream 403 after a message of the model': () => ended(403, [servedMessage('claude-opus-5-5')]),
+  'an upstream 429 after a message of the model': () => ended(429, [servedMessage('claude-opus-5-5')]),
   'only the synthetic message of Claude Code': () => ended(undefined),
   'no assistant message at all': () => ended(undefined, []),
   'a stream that is no JSON': () => 'not json\n',

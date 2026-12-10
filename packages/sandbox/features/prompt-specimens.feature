@@ -527,9 +527,29 @@ Feature: the prompts of the launcher, replayed on specimens
         | an upstream 500                               | upstream         |
         | an upstream 529                               | upstream         |
         | an upstream 500 after a message of the model  | upstream         |
+        | an upstream 401 after a message of the model  | authentication   |
+        | an upstream 403 after a message of the model  | authentication   |
+        | an upstream 429 after a message of the model  | rate-limit       |
         | only the synthetic message of Claude Code     | no-model-message |
         | no assistant message at all                   | no-model-message |
         | a stream that is no JSON                      | no-model-message |
+
+    Scenario Outline: a session a model served that ends on a refusal of its own request is a replay, recorded as failed: <ending>
+      A 4xx other than 401, 403 and 429 after a message of the model comes from the session itself (a context too
+      long, a request it formed wrong): dropping it would let a failing replay be run again until it passes (journal
+      §223). A 5xx stays an incident: the failure is the upstream's.
+      Given the committed specimens, with only the owed results they started from
+      And the specimen session ends with <ending>
+      When I run the specimens command "replay review-anchor claude-opus-5-5"
+      Then the specimens command exits with 1
+      And the specimens command printed "not-held review-anchor claude-opus-5-5"
+      And the results gained one replay of "review-anchor" on "claude-opus-5-5" bound to its current hashes, observed "refuse" with "", 0 USD, 0 seconds, dated "2026-11-26T10:00:00.000Z"
+
+      Examples:
+        | ending                                       |
+        | an upstream 400 after a message of the model |
+        | an upstream 413 after a message of the model |
+        | an upstream 499 after a message of the model |
 
     Scenario: a session a model served is a replay, recorded even when its predicates fail
       Given the committed specimens, with only the owed results they started from

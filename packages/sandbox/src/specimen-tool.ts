@@ -971,8 +971,9 @@ const servedLine = () =>
 
 /**
  * La classe d'une session qu'aucun modèle n'a servie, ou `undefined` pour une session servie : l'amont l'a refusée
- * (`authentication` pour 401 et 403, `rate-limit` pour 429, `upstream` pour 5xx et la surcharge, `refused` pour un autre
- * statut), ou aucun message n'est venu d'un modèle (`no-model-message` : Claude Code n'a écrit que les siens, marqués
+ * (`authentication` pour 401 et 403, `rate-limit` pour 429, `upstream` pour 5xx et la surcharge, même après un message
+ * du modèle ; `refused` pour un autre statut quand aucun modèle n'a répondu : après un message du modèle, c'est un rejeu
+ * qui échoue), ou aucun message n'est venu d'un modèle (`no-model-message` : Claude Code n'a écrit que les siens, marqués
  * `<synthetic>`). Une telle session n'est pas un rejeu du spécimen : rien n'en est gardé ni ajouté (journal, §223).
  */
 export function sessionIncident(stream: string): string | undefined {
@@ -985,8 +986,12 @@ export function sessionIncident(stream: string): string | undefined {
   const status = lines.find((line) => line.type === 'result')?.api_error_status;
   if (status === 401 || status === 403) return 'authentication';
   if (status === 429) return 'rate-limit';
-  if (status !== undefined) return status >= 500 ? 'upstream' : 'refused';
-  return models.some((model) => model !== '<synthetic>') ? undefined : 'no-model-message';
+  // Un 5xx reste un incident, même après des messages du modèle : la panne est celle de l'amont, pas de la session.
+  if (status !== undefined && status >= 500) return 'upstream';
+  // Un autre 4xx après un message du modèle vient de la session elle-même (un contexte trop long, une requête qu'elle
+  // a mal formée) : c'est un rejeu, qui échoue et dont le coût est gardé ; on ne le rejoue pas jusqu'à ce qu'il passe.
+  if (models.some((model) => model !== '<synthetic>')) return undefined;
+  return status === undefined ? 'no-model-message' : 'refused';
 }
 
 /** Ce que la vérification des rejeux lit : les fichiers des spécimens, ceux du lanceur, et l'épinglage. */

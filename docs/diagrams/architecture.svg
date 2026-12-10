@@ -687,6 +687,19 @@ legend = 17
 <text x="496" y="3540" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 11 -->
+<!-- brick skill-specimens -->
+<g id="brick-skill-specimens" role="group" aria-label="Specimens of the skills and /review-pr · next" data-status="next">
+<title>Specimens of the skills and /review-pr · next</title>
+<desc>The plugin skills and the interactive /review-pr are operator-driven and run host programs: no headless replay of them yet.</desc>
+<rect x="928" y="3358" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="942" y="3370" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="969.5" y="3389" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<text x="942" y="3420" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Specimens of the skills and /review-pr</text>
+<text x="942" y="3446" data-type-role="brick-text" font-size="17" fill="#57606a">The plugin skills and the interactive /review-pr are</text>
+<text x="942" y="3468" data-type-role="brick-text" font-size="17" fill="#57606a">operator-driven and run host programs: no headless</text>
+<text x="942" y="3490" data-type-role="brick-text" font-size="17" fill="#57606a">replay of them yet.</text>
+<text x="942" y="3540" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Evals, p. 34-35</text>
+</g>
 <!-- place gate-deliver 0 -->
 <!-- brick gate -->
 <g id="brick-gate" role="group" aria-label="The gate: changed-line mutation · ready" data-status="ready" data-components="tools/test-gate">
