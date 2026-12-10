@@ -20,8 +20,9 @@ import {
 // and a return under it, not a circle with a model at its centre.
 //
 // Nothing here states a mark. Each station shows the mark of its one core brick, and one chip per brick of its card
-// that is `gap` (its id) or `next`, at the place of that brick's slot in the card of the catalogue; each mark and each
-// chip is one block of the image, so two pull requests that change two bricks change two blocks and merge. The
+// that is not `n/a`: `ready`, `gap` (its id) or `next`, at the place of that brick's slot in the card of the catalogue,
+// so the picture says what is built as well as what is missing (journal §225). Each mark and each chip is one block of
+// the image, and no block carries a count, so two pull requests that change two bricks change two blocks and merge. The
 // station's name, commands and practices come from frame.json, its lines from overview.json; its height is fixed, and
 // an overview taller than OVERVIEW_CAP is refused (OVERVIEW_TOO_TALL).
 
@@ -57,7 +58,7 @@ function chipOrigin(x: number, y: number, slot: number, columns: number): { x: n
 }
 
 function chipBlock(brick: Brick, x: number, y: number, reasons: string[]): string[] {
-  const label = brick.status === 'gap' ? brick.gap.join(' ') : 'next';
+  const label = brick.status === 'gap' ? brick.gap.join(' ') : brick.status;
   if (textWidth(label, SIZE.badge, true) > CHIP_W - 8)
     reasons.push(`bricks/${brick.id}.json: its chip "${label}" does not fit the ${CHIP_W} units of a chip`);
   const look = LOOK[brick.status];
@@ -121,9 +122,7 @@ export function overviewImage(model: Model, reasons: string[]): string {
   const lines: string[] = [];
   const blocks: Block[] = [];
   const chipsOf = (anchor: string) =>
-    model.bricks
-      .filter((b) => b.anchor === anchor && (b.status === 'gap' || b.status === 'next'))
-      .sort((a, b) => a.slot - b.slot);
+    model.bricks.filter((b) => b.anchor === anchor && b.status !== 'n/a').sort((a, b) => a.slot - b.slot);
 
   // Head: title, subtitle, legend.
   fit(overview.title, 'diagram-title', RIGHT - LEFT, true, 'the title');
