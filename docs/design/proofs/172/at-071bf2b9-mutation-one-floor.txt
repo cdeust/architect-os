@@ -21,7 +21,7 @@ All files                    | 100.00 |  100.00 |      212 |         2 |        
      admit.ts                | 100.00 |  100.00 |       10 |         0 |          0 |        0 |        0 |
     main.ts                  | 100.00 |  100.00 |       19 |         0 |          0 |        0 |        0 |
 -----------------------------|--------|---------|----------|-----------|------------|----------|----------|
-[32m18:27:44 (11689) INFO MutationTestExecutor[39m Done in 9 minutes and 46 seconds.
+18:27:44 (11689) INFO MutationTestExecutor Done in 9 minutes and 46 seconds.
 proof holds: survivors and mutants without coverage on the one floor, its callers and the entry of Plan
 observed failures:
 0 0

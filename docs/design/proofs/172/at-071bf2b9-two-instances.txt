@@ -13,7 +13,7 @@ File                      |  total | covered | # killed | # timeout | # survived
 All files                 | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
  step-admission-issuer.ts | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
 --------------------------|--------|---------|----------|-----------|------------|----------|----------|
-[32m18:17:34 (87728) INFO MutationTestExecutor[39m Done in 40 seconds.
+18:17:34 (87728) INFO MutationTestExecutor Done in 40 seconds.
 proof holds: the tool calls the mutant a survivor while a name loads the file of the checkout, and kills it once the name stays in the copy
 observed failures:
 in the tree: 2 of the 2 rows red, left behind printed: yes; before: 0|1|0; at the anchor: 1|0|0
