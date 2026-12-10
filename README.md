@@ -81,7 +81,7 @@ Four questions, each answered step by step from the code it names. Every view is
 
 ### Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?
 
-![E3: the gate and the Claude review run from the pull request's files, the resolver from main's files; it merges with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; it merges with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 
 ### When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?
 

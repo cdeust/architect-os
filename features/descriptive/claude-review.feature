@@ -248,6 +248,11 @@ Feature: The Claude review
       | claude-review.yml          | with the action in a second job that proves nothing                                                    |
       | claude-security-review.yml | with the base action in a second job                                                                   |
       | claude.yml                 | that calls a workflow of another repository                                                            |
+      | gate.yml                   | that calls a workflow of another repository                                                            |
+      | gate-push.yml              | that calls a workflow of another repository                                                            |
+      | claude.yml                 | that calls the jobs of the gate as the default branch holds them                                       |
+      | gate-run.yml               | that calls the jobs of the gate as the default branch holds them                                       |
+      | watch.yml                  | that calls the jobs of the gate as the default branch holds them                                       |
       | claude-review.yml          | with a local action before its first step                                                              |
       | claude.yml                 | on a floating runner label                                                                             |
       | claude-review.yml          | on a floating runner label                                                                             |
