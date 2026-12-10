@@ -1,4 +1,4 @@
-// Maintain (journal, §207): what a scheduled run found becomes, by the tiers of `tools/watch/maintain.json`, a line of
+// Maintain (journal, §238): what a scheduled run found becomes, by the tiers of `tools/watch/maintain.json`, a line of
 // its log, a read-only diagnosis the operator owes, or an intent left in a queue the operator triages. Never more: the
 // tiers hold no route to a pull request and no session the operator did not start.
 

@@ -1092,14 +1092,14 @@ legend = 17
 <!-- brick run-to-intent -->
 <g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
 <title>A red scheduled run becomes an intent · gap C-3</title>
-<desc>Detection without a model, bands in a file; it stops at a request the operator triages, and opens no pull request.</desc>
+<desc>Watch emits typed advisory evidence. The hosted handoff to an operator-triaged intent is pending (journal §238).</desc>
 <rect x="36" y="5804" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
 <rect x="50" y="5816" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="91.5" y="5835" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-3</text>
 <text x="50" y="5866" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">A red scheduled run becomes an intent</text>
-<text x="50" y="5892" data-type-role="brick-text" font-size="17" fill="#57606a">Detection without a model, bands in a file; it stops at</text>
-<text x="50" y="5914" data-type-role="brick-text" font-size="17" fill="#57606a">a request the operator triages, and opens no pull</text>
-<text x="50" y="5936" data-type-role="brick-text" font-size="17" fill="#57606a">request.</text>
+<text x="50" y="5892" data-type-role="brick-text" font-size="17" fill="#57606a">Watch emits typed advisory evidence. The hosted</text>
+<text x="50" y="5914" data-type-role="brick-text" font-size="17" fill="#57606a">handoff to an operator-triaged intent is pending</text>
+<text x="50" y="5936" data-type-role="brick-text" font-size="17" fill="#57606a">(journal §238).</text>
 <text x="50" y="5986" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->

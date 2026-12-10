@@ -1,4 +1,4 @@
-// The strict schema of `tools/watch/maintain.json` (journal, §207), and the reader of the part of the intent form the
+// The strict schema of `tools/watch/maintain.json` (journal, §238), and the reader of the part of the intent form the
 // writer needs. zod lives in infrastructure; the domain holds the types.
 import { z } from 'zod';
 import type { Parsed, Tiers } from '../domain/maintain.js';

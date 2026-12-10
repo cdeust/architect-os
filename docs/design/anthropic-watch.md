@@ -98,7 +98,7 @@ Elle prouve qu'à la date du run aucune source nommée n'a bougé depuis sa lect
 
 Le noyau testé classe les résultats des détecteurs et consigne leurs diagnostics avant toute écriture. Un job rouge ne suffit pas à lui seul : pour les dépendances, le rapport de la commande et son code de sortie doivent confirmer le même constat. Une écriture réussie donne un reçu ; une écriture refusée n’en donne pas. Le brouillon reste non accepté par Plan tant que l’opérateur ne le modifie pas. Le fichier Markdown se termine par un saut de ligne ; la représentation canonique acceptée par Spec n’en a pas.
 
-C-3 reste un écart : ces scénarios ne prouvent ni le passage du constat typé entre les jobs hébergés, ni le dépôt de l’artefact, ni son tri par l’opérateur. Aucune session ni pull request n’est ouverte.
+Le [journal §238](journal/238.md) décrit le constat typé livré par le job d’audit. C-3 reste un écart jusqu’à la vérification du passage entre les jobs hébergés, du dépôt du brouillon et de son tri par l’opérateur.
 
 ## 5. Menaces (STRIDE)
 

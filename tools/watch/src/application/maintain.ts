@@ -1,4 +1,4 @@
-// `watch maintain` (journal, §207): the results of the detector jobs of a scheduled run, taken through the tiers of
+// `watch maintain` (journal, §238): the results of the detector jobs of a scheduled run, taken through the tiers of
 // `tools/watch/maintain.json`. Every detector gets its dated line (record); a failure climbs to the tier the file
 // names: a diagnosis the operator owes, or an intent held in the queue for the operator's triage.
 import {
