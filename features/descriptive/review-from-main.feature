@@ -37,7 +37,7 @@ Feature: the Claude reviews run from the files of the default branch
     the token too.
     Then the jobs that ask for an identity token are exactly:
       | broker-live.yml            | broker-live     |
-      | claude-review.yml          | review          |
+      | claude-review.yml          | attest review   |
       | claude-security-review.yml | security-review |
       | claude.yml                 | claude          |
       | gate-push.yml              | gate            |
