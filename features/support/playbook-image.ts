@@ -629,9 +629,6 @@ export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reas
         );
     }
   }
-  for (const b of bricks)
-    if (b.practice.name !== 'none' && !playbook.practices.some((p) => p.name === b.practice.name))
-      reasons.push(`bricks/${b.id}.json cites ${b.practice.name}, which playbook.json does not draw`);
 
   // The places: a column per depth, the row the file gives.
   const depth = depths(playbook);

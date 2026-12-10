@@ -1,0 +1,12 @@
+{
+  "anchor": "merge",
+  "slot": 1,
+  "title": "A next of merge",
+  "status": "next",
+  "text": "A next brick, the only one of its practice.",
+  "practice": {
+    "name": "CLAUDE.md",
+    "pages": "p. 23-24"
+  },
+  "roadmap": ["Another sample next row"]
+}
