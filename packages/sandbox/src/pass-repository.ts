@@ -6,13 +6,29 @@
 // admise avant qu'elle entre dans un argv.
 import { isAbsolute } from 'node:path';
 import { machineIndependentGitEnvironment } from './git-closed.js';
-import { PASS_IDENTITY, type PassCommitRequest, type PassHead, type PassRepository } from './pass-commit.js';
+import {
+  PASS_IDENTITY,
+  type PassBlob,
+  type PassCommitRequest,
+  type PassHead,
+  type PassRepository,
+} from './pass-commit.js';
 import { hostGit } from './tree-fingerprint.js';
 
 const WHAT = 'le commit de la passe';
 
 function hash(): RegExp {
   return /^[0-9a-f]{40}$/;
+}
+
+/** Une entrée de `diff-tree --raw` : les deux modes, les deux empreintes entières, puis le statut ; l'empreinte gardée est la nouvelle. */
+function rawEntry(): RegExp {
+  return /^:[0-7]{6} [0-7]{6} [0-9a-f]{40} ([0-9a-f]{40}) ([A-Z])$/;
+}
+
+/** Une ligne de `cat-file --batch-check` pour un blob : son empreinte, `blob`, sa taille en octets. */
+function blobSize(): RegExp {
+  return /^([0-9a-f]{40}) blob (0|[1-9][0-9]*)$/;
 }
 
 /** Le dépôt du worktree que `root` rend ; chaque appel git est borné à `timeoutMs`. */
@@ -48,6 +64,57 @@ export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassR
         tree,
       ]);
       return listed.split('\0').filter((path) => path !== '');
+    },
+    blobs(commit, tree): PassBlob[] {
+      const call = [
+        'diff-tree',
+        '-r',
+        '-z',
+        '--raw',
+        '--no-abbrev',
+        '--no-renames',
+        '--ignore-submodules=all',
+        commit,
+        tree,
+      ];
+      const failed = (): Error => new Error(`${WHAT} a échoué : git ${call.join(' ')}`);
+      // Pour chaque chemin, deux champs séparés par NUL : l'entrée, puis le nom tel que git l'écrit.
+      const fields = git(call).split('\0');
+      // Le dernier champ est le vide qui suit le dernier NUL.
+      if (fields.pop() !== '' || fields.length % 2 !== 0) throw failed();
+      const kept: { path: string; blob: string }[] = [];
+      for (let at = 0; at < fields.length; at += 2) {
+        const entry = rawEntry().exec(fields[at] as string);
+        if (entry === null) throw failed();
+        // Un chemin retiré n'apporte aucun blob au commit.
+        if (entry[2] !== 'D') kept.push({ path: fields[at + 1] as string, blob: entry[1] as string });
+      }
+      if (kept.length === 0) return [];
+      // La taille de chacun, d'un seul appel ; ce qui n'est pas un blob du magasin (un commit, un objet absent) échoue.
+      const sized = ['cat-file', '--batch-check'];
+      const sizes = hostGit(
+        WHAT,
+        root(),
+        sized,
+        machineIndependentGitEnvironment(),
+        timeoutMs,
+        Buffer.from(kept.map(({ blob }) => `${blob}\n`).join('')),
+      )
+        .toString('utf8')
+        .split('\n');
+      const unsized = (): Error => new Error(`${WHAT} a échoué : git ${sized.join(' ')}`);
+      // Une ligne par blob demandé, chacune finie par un saut de ligne : ni moins, ni plus.
+      if (sizes.length !== kept.length + 1) throw unsized();
+      return kept.map(({ path, blob }, at) => {
+        const line = blobSize().exec(sizes[at] as string);
+        if (line?.[1] !== blob) throw unsized();
+        return {
+          path,
+          size: Number(line[2]),
+          read: () =>
+            hostGit(WHAT, root(), ['cat-file', 'blob', blob], machineIndependentGitEnvironment(), timeoutMs),
+        };
+      });
     },
     writeCommit({ tree, parent, subject, body, seconds }: PassCommitRequest) {
       const date = `${seconds} +0000`;

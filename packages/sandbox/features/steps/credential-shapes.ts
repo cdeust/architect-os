@@ -7,6 +7,7 @@ import {
   CREDENTIAL_SHAPES,
   credentialShapesFile,
   findCredential,
+  findCredentialInBytes,
   readCredentialShapes,
   type CredentialShape,
 } from '../../src/credential-shapes.js';
@@ -141,4 +142,35 @@ Then('the {} accepts the credential shapes copy', function (this: SandboxWorld, 
 
 Then('the {} refuses the credential shapes copy', function (this: SandboxWorld, reader: string) {
   assert.equal(READERS[reader]!(stored<string>(this, 'shapes copy')), false);
+});
+
+/**
+ * The bytes of a file a scenario names: `utf8: <text>`, `utf16le: <text>`, `utf16be: <text>` (the text as JSON string
+ * content, like `text`), or `hex: <part> then <part>…`, a part being hexadecimal digits (spaces allowed) or a text.
+ */
+function fileBytes(raw: string): Buffer {
+  const [, encoding, rest] = /^(utf8|utf16le|utf16be|hex):(?: (.*))?$/.exec(raw) as unknown as [
+    string,
+    string,
+    string?,
+  ];
+  const body = rest ?? '';
+  if (encoding === 'utf8') return Buffer.from(text(body), 'utf8');
+  if (encoding === 'utf16le') return Buffer.from(text(body), 'utf16le');
+  if (encoding === 'utf16be') return Buffer.from(text(body), 'utf16le').swap16();
+  return Buffer.concat(
+    body
+      .split(' then ')
+      .map((part) =>
+        /^[0-9a-f ]+$/.test(part) ? Buffer.from(part.replaceAll(' ', ''), 'hex') : Buffer.from(text(part)),
+      ),
+  );
+}
+
+Then('the bytes of {string} hold the credential {string}', function (raw: string, name: string) {
+  assert.equal(findCredentialInBytes(fileBytes(raw)), name);
+});
+
+Then('the bytes of {string} hold no credential', function (raw: string) {
+  assert.equal(findCredentialInBytes(fileBytes(raw)), undefined);
 });

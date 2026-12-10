@@ -280,10 +280,10 @@ legend = 17
 <!-- marks 11 1 -->
 <!-- marks 12 0 -->
 <!-- marker pass-commit pass-credential-shapes -->
-<g id="marker-pass-commit-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · gap R-2" data-status="gap">
-<title>Credential shapes before the pass commit · gap R-2</title>
-<rect x="596" y="1106" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="1125" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-2</text>
+<g id="marker-pass-commit-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · ready" data-status="ready">
+<title>Credential shapes before the pass commit · ready</title>
+<rect x="596" y="1106" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="1125" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 12 1 -->
 <!-- marks 13 0 -->
