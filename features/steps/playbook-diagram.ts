@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ArchitectureRefused,
@@ -477,15 +478,26 @@ Then('the committed playbook view holds the declared typography', function () {
 });
 
 Then('the typography check refuses the playbook view with a status word outside a badge', function () {
-  const svg = readFileSync(join(ROOT, PLAYBOOK_IMAGE), 'utf8').replace(
-    '</svg>',
-    '<text data-type-role="brick-text" font-size="17">n/a</text></svg>',
+  // A file, never /dev/stdin: the hosted runners give the child no openable standard input (OSError 6), as the other
+  // typography steps (isolation-diagram.ts) already do.
+  const dir = mkdtempSync(join(tmpdir(), 'playbook-typography-'));
+  this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const specimen = join(dir, 'playbook.svg');
+  writeFileSync(
+    specimen,
+    readFileSync(join(ROOT, PLAYBOOK_IMAGE), 'utf8').replace(
+      '</svg>',
+      '<text data-type-role="brick-text" font-size="17">n/a</text></svg>',
+    ),
   );
-  const run = spawnSync('python3', ['-B', 'features/scripts/architecture_typography.py', '/dev/stdin'], {
+  const run = spawnSync('python3', ['-B', 'features/scripts/architecture_typography.py', specimen], {
     cwd: ROOT,
-    input: svg,
     encoding: 'utf8',
   });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /badge role/);
+});
   assert.equal(run.status, 1);
   assert.match(run.stderr, /badge role/);
 });
