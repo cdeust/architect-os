@@ -8,7 +8,9 @@ name: Pipeline after merge
 # head approves (Cortex ADR-1121); then the job test dispatches the gate on the merge commit. The verdict is read
 # from the review run itself, never from a comment: a run of the default branch's claude-review.yml (its path, the
 # event workflow_run, the branch main), bound to the head by its title, whose job `Claude review verdict` ended the
-# step of the verdict in success (docs/design/journal/201.md). No Codex verdict is read (docs/infrastructure.md).
+# step of the verdict in success (docs/design/journal/201.md). It also verifies the receipt that run signed (its
+# verdict, its tally by severity and its count of Codex reviews of the head) and says what it found; in this first
+# time the step still decides (VERDICT_ENFORCED, docs/design/journal/219.md). No Codex verdict decides anything.
 # The review and the gate finish in either order: each completion wakes it (ADR-1127). GitHub runs a workflow_run
 # workflow from the default branch only. No branch filter: a review run carries the branch main, since it runs
 # from the default branch's files; the job condition says which runs wake the resolver. It reads the event that
@@ -262,14 +264,15 @@ jobs:
               raise PostMergeError("receipt does not bind this run, attempt and subject")
 
 
-          def gh_attestation_verify(path, identity):
+          def gh_attestation_verify(path, identity, predicate_type=RECEIPT_PREDICATE):
               # source: `gh attestation verify --help` (cli.github.com/manual/gh_attestation_verify): the exact
-              # certificate identity, its issuer, the predicate type, and no self-hosted runner.
+              # certificate identity, its issuer, the predicate type, and no self-hosted runner. The type is the
+              # gate's unless the caller names the review's.
               try:
                   out = subprocess.run(
                       ["gh", "attestation", "verify", path, "--repo", os.environ["GITHUB_REPOSITORY"],
                        "--cert-identity", identity, "--cert-oidc-issuer", RECEIPT_ISSUER,
-                       "--predicate-type", RECEIPT_PREDICATE, "--deny-self-hosted-runners",
+                       "--predicate-type", predicate_type, "--deny-self-hosted-runners",
                        "--format", "json"],
                       capture_output=True, text=True, timeout=RECEIPT_TIMEOUT_S,
                   )
@@ -507,12 +510,126 @@ jobs:
               return given.pop() if len(given) == 1 else None
 
 
+          # The receipt of the review (docs/infrastructure.md, "The receipt of the review"; docs/design/journal/219.md).
+          # The job `attest` of claude-review.yml signs, with the identity GitHub gives the run of the default branch's
+          # file, a subject the resolver rebuilds alone (the pull request, its head, the run and its attempt) and a
+          # predicate that adds the verdict, the tally by severity and the count of Codex reviews of the head. A
+          # pull request cannot run its copy of that file on workflow_run: any other signer names another file or
+          # another reference, and is refused.
+          VERDICT_PREDICATE = "https://github.com/cdeust/architect-os/review-verdict/v1"
+          VERDICT_FIELDS = ("codex", "head_sha", "pull_request", "repository", "run_attempt", "run_id", "severity",
+                            "verdict")
+          # First time of two: the receipt is verified and reported for the run that decides, and the step of its
+          # verdict still decides. The second time sets this to True, once runs have shown it verified and agreeing,
+          # and removes the three isolated steps of claude-review.yml in the same change.
+          VERDICT_ENFORCED = False
+
+
+          def review_subject(repository, run, head, number):
+              """The exact bytes of the subject the job `attest` of claude-review.yml writes for this run."""
+              return json.dumps(
+                  {"repository": repository, "pull_request": number, "head_sha": head, "run_id": run["id"],
+                   "run_attempt": run["run_attempt"]},
+                  sort_keys=True, separators=(",", ":"),
+              )
+
+
+          def _count(value, top):
+              return type(value) is int and 0 <= value <= top
+
+
+          def _verdict_of_receipt(answer, signer, where, subject):
+              """The predicate of one answer of the verification when it is the receipt of this run, else None."""
+              result = answer.get("verificationResult") if isinstance(answer, dict) else None
+              statement = result.get("statement") if isinstance(result, dict) else None
+              signature = result.get("signature") if isinstance(result, dict) else None
+              certificate = signature.get("certificate") if isinstance(signature, dict) else None
+              if not (isinstance(statement, dict) and isinstance(certificate, dict)):
+                  return None
+              if (
+                  statement.get("predicateType") != VERDICT_PREDICATE
+                  or certificate.get("subjectAlternativeName") != signer
+                  or certificate.get("runInvocationURI") != where
+              ):
+                  return None
+              said = statement.get("predicate")
+              if not isinstance(said, dict) or sorted(said) != sorted(VERDICT_FIELDS):
+                  return None
+              if any(type(said[key]) is not type(value) or said[key] != value for key, value in subject.items()):
+                  return None
+              severity = said["severity"]
+              if not (
+                  said["verdict"] in ("approve", "block")
+                  and isinstance(severity, dict)
+                  and sorted(severity) == ["blocker", "note"]
+                  # source: the shape of the answer, .github/claude-review/review.schema.json.
+                  and _count(severity["blocker"], 20)
+                  and _count(severity["note"], 3)
+                  and (said["verdict"] == "block" or severity["blocker"] == 0)
+                  and (said["codex"] is None or _count(said["codex"], 999))
+              ):
+                  return None
+              return said
+
+
+          def read_review_receipt(repository, run, head, number, verify):
+              """The predicate of the receipt the review run signed for this pull request and head, or a failure.
+
+              ``verify(path, identity, predicate_type)`` runs `gh attestation verify` on the bytes of the subject and
+              returns its parsed JSON, or raises PostMergeError.
+              """
+              require(type(run.get("run_attempt")) is int and run["run_attempt"] > 0, "the review run names no attempt")
+              signer = f"https://github.com/{repository}/{REVIEW_PATH}@refs/heads/{REVIEW_BRANCH}"
+              where = f"https://github.com/{repository}/actions/runs/{run['id']}/attempts/{run['run_attempt']}"
+              subject = review_subject(repository, run, head, number)
+              with tempfile.TemporaryDirectory() as temp:
+                  path = Path(temp) / "review-receipt.json"
+                  path.write_text(subject, encoding="utf-8")
+                  answers = verify(str(path), signer, VERDICT_PREDICATE)
+              found = [
+                  said
+                  for said in (_verdict_of_receipt(answer, signer, where, json.loads(subject))
+                               for answer in (answers if isinstance(answers, list) else []))
+                  if said is not None
+              ]
+              require(found, "no receipt of the review binds this run, attempt, pull request and head")
+              return found[0]
+
+
+          def _review_receipt(repository, run, head, number, verdict):
+              """Reports the receipt of the review run that decides; requires it, and its verdict, once enforced."""
+              try:
+                  said = read_review_receipt(repository, run, head, number, gh_attestation_verify)
+              except Exception as exc:
+                  if VERDICT_ENFORCED:
+                      raise PostMergeError(
+                          f"the review run {run['id']} has no receipt signed by {REVIEW_PATH} of the default branch: "
+                          f"{exc}"
+                      ) from exc
+                  print(f"::notice title=Review receipt::refused ({exc}); observed, not required")
+                  return
+              codex = "unread" if said["codex"] is None else said["codex"]
+              agrees = said["verdict"] == verdict
+              detail = (
+                  f"receipt of review run {run['id']} attempt {run['run_attempt']} verified: {said['verdict']}, "
+                  f"{said['severity']['blocker']} blockers, {said['severity']['note']} notes, "
+                  f"Codex reviews of the head {codex}; "
+                  + ("agrees with the step" if agrees else f"disagrees with the step ({verdict})")
+              )
+              if VERDICT_ENFORCED:
+                  require(agrees, f"the review run {run['id']} signed {said['verdict']}, its step says {verdict}")
+                  print(f"::notice title=Review receipt::{detail}")
+                  return
+              print(f"::notice title=Review receipt::{detail}; observed, not required")
+
+
           def _review_approves(pr, head, repository, api):
               """The Claude review of this exact head decides the merge (ADR-1121).
 
               A verdict counts only when it is that of a run of the default branch's claude-review.yml whose title
               names this head. A review of an older head names another commit, and a run of a pull request's own
-              copy of the workflow has another event, so neither can approve this head. The latest verdict wins.
+              copy of the workflow has another event, so neither can approve this head. The latest verdict wins, and
+              the receipt that run signed is verified (`_review_receipt`).
               """
               prefix = f"/repos/{repository}"
               since = pr.get("created_at")
@@ -536,67 +653,11 @@ jobs:
                   if verdict is not None
               ]
               require(verdicts, "merge held: Claude has given no verdict on this head")
-              require(max(verdicts)[1] == "approve", "merge held: Claude review verdict is block")
-
-
-          # Files a low-risk dependency update may touch (ADR-1126). Anything else, a
-          # workflow file first of all, keeps the PR on the reviewed path.
-          # source: .github/dependabot.yml, uv ecosystem: "declared in pyproject.toml
-          # and locked in uv.lock, the only dependency file".
-          LOW_RISK_FILES = frozenset({"uv.lock", "pyproject.toml"})
-          # source: the `update-type` values Dependabot writes in its commit message,
-          # https://github.com/dependabot/fetch-metadata#outputs
-          LOW_RISK_UPDATES = frozenset(
-              {"version-update:semver-minor", "version-update:semver-patch"}
-          )
-
-
-          def _declared_updates(commit):
-              """Update types of one Dependabot commit, or None when it is not one.
-
-              A git author is only a declared e-mail, and `verified` vouches for the
-              committer's key. Dependabot's commits are committed and signed by GitHub
-              itself (`web-flow`), where the author is the acting account and cannot be
-              chosen. Every dependency the commit names must declare its update type.
-              source: https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification
-              """
-              detail = commit.get("commit") or {}
-              signed = (detail.get("verification") or {}).get("verified") is True
-              author = (commit.get("author") or {}).get("login")
-              committer = (commit.get("committer") or {}).get("login")
-              if author != "dependabot[bot]" or committer != "web-flow" or not signed:
-                  return None
-              message = detail.get("message") or ""
-              updates = re.findall(r"^\s*update-type: (\S+)\s*$", message, re.M)
-              names = re.findall(r"^\s*- dependency-name: ", message, re.M)
-              return updates if updates and len(updates) == len(names) else None
-
-
-          def _is_low_risk(pr, repository, api):
-              """True for a Dependabot minor or patch update of the dependency files.
-
-              The tier comes from the change, not from a label or a title (ADR-1126): the
-              PR is Dependabot's single commit (committed and signed by GitHub), every
-              update it declares is minor or patch, and it touches nothing outside
-              LOW_RISK_FILES. Such a PR merges on green required checks without a review.
-              """
-              user = pr.get("user") or {}
-              if user.get("login") != "dependabot[bot]" or user.get("type") != "Bot":
-                  return False
-              path = f"/repos/{repository}/pulls/{pr['number']}"
-              commits = list(api.records(path + "/commits"))
-              # Dependabot opens and rebases a PR as one commit; a second one is
-              # someone else's work on its branch.
-              if len(commits) != 1:
-                  return False
-              updates = _declared_updates(commits[0])
-              if updates is None or not set(updates) <= LOW_RISK_UPDATES:
-                  return False
-              files = set()
-              for row in api.records(path + "/files"):
-                  # A rename counts under both of its names.
-                  files |= {row.get("filename"), row.get("previous_filename")} - {None}
-              return bool(files) and files <= LOW_RISK_FILES
+              latest, verdict = max(verdicts)
+              _review_receipt(
+                  repository, next(run for run in runs if run["id"] == latest), head, pr.get("number"), verdict
+              )
+              require(verdict == "approve", "merge held: Claude review verdict is block")
 
 
           def _merge_open_pr(pr, merge_path, head, api, repository):
@@ -615,10 +676,8 @@ jobs:
                   ),
                   "PR label holds merge",
               )
-              if _is_low_risk(pr, repository, api):
-                  print("post-merge: low-risk dependency update, no review required")
-              else:
-                  _review_approves(pr, head, repository, api)
+              # Every pull request merges on the review of its head: no path without one (docs/design/journal/219.md).
+              _review_approves(pr, head, repository, api)
               # `sha` pins the head: GitHub refuses the merge when the head is no longer this commit, so a push
               # between the checks above and this call merges nothing (the REST form of --match-head-commit).
               # source: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
