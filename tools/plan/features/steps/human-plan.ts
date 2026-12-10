@@ -1053,6 +1053,8 @@ Given(
     const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
     assert.equal(prepared.code, 0, prepared.err);
     item.approvalSha256 = (JSON.parse(prepared.out) as { approval_sha256: string }).approval_sha256;
+    // Where the issuer records the approval of this Plan (journal, §172).
+    item.decision = join(scenarioAuthority(this), `approval.${item.approvalSha256}.json`);
   },
 );
 
