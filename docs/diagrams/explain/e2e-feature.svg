@@ -70,10 +70,10 @@ legend = 17
 <text x="24" y="1344" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/e2e-feature.json; each step names the code it draws, and its commands follow the cases of the plugin&apos;s deliver.mjs.</text>
 <!-- row 0 -->
 <!-- step request -->
-<g id="step-request" role="group" aria-label="1. The operator describes the feature in plain words; the plugin keeps the sentence as a private draft.">
+<g id="step-request" role="group" aria-label="1. The operator describes the feature in plain words, or writes an intent in the parts of the host&apos;s form; the plugin keeps it as a private draft.">
 <text x="24" y="260" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">1</text>
-<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator describes the feature in plain words; the plugin keeps</text>
-<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">the sentence as a private draft.</text>
+<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator describes the feature in plain words, or writes an intent</text>
+<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">in the parts of the host&apos;s form; the plugin keeps it as a private draft.</text>
 <desc>plugins/architect-os/lib/deliver.mjs tools/plan/src/feature-request.ts</desc>
 <text x="64" y="300" data-type-role="legend" font-size="17" fill="#6e7781">deliver.mjs · feature-request.ts</text>
 <rect x="777" y="265" width="10" height="10" rx="5" fill="#c15f3c" stroke="none"/>
@@ -232,10 +232,10 @@ legend = 17
 </g>
 <!-- marks 0 0 -->
 <!-- marker request intent-forms -->
-<g id="marker-request-intent-forms" role="group" aria-label="Intent and plan forms, a capture-intent skill · gap C-1" data-status="gap">
-<title>Intent and plan forms, a capture-intent skill · gap C-1</title>
-<rect x="596" y="242" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="261" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-1</text>
+<g id="marker-request-intent-forms" role="group" aria-label="Intent and plan forms, a capture-intent skill · ready" data-status="ready">
+<title>Intent and plan forms, a capture-intent skill · ready</title>
+<rect x="596" y="242" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="261" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 0 1 -->
 <!-- marker request intent-committed -->

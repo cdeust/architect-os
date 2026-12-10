@@ -10,7 +10,7 @@
     {
       "name": "architect-os",
       "source": "./plugins/architect-os",
-      "description": "Verify a local Architect OS installation and prepare a reviewable Step preview."
+      "description": "Verify a local Architect OS installation, capture an intent in its template, preview Plans, and deliver features to audited pull requests."
     }
   ]
 }

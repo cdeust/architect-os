@@ -21,7 +21,7 @@ cd "$scratch/unrelated"
 "$claude" plugin install architect-os@architect-os
 inventory=$("$claude" plugin details architect-os@architect-os)
 printf '%s\n' "$inventory"
-printf '%s\n' "$inventory" | grep -q 'deliver-feature, plan-preview, verify'
+printf '%s\n' "$inventory" | grep -q 'capture-intent, deliver-feature, plan-preview, verify'
 installed=$("$claude" plugin list --json | node --input-type=module -e '
   import { readFileSync } from "node:fs";
   const found = JSON.parse(readFileSync(0, "utf8")).filter(
@@ -72,6 +72,28 @@ node --input-type=module -e '
 assert_refused ADMIT_SPECIMENS_NOT_HELD feature_request "$scratch/fast" --fast
 test ! -e "$scratch/fast/request.json"
 test ! -e "$scratch/fast/policy.json"
+
+# An intent in the shipped template reaches the host, which refuses by name a required part it lacks.
+test -f "$installed/templates/intent.md"
+mkdir -m 700 "$scratch/intent" "$scratch/no-problem"
+printf '%s\n' '# Intent: Readable heading' 'Author: smoke test' 'Status: ready' '## Problem' 'The heading is unreadable.' \
+  '## Proposed outcome' 'The heading reads well.' '## Affected users and systems' 'Readers.' \
+  '## Constraints' 'No new dependency.' >"$scratch/intent/intent.md"
+intent_request() {
+  intake=$1
+  shift
+  "$deliver" request --launcher "$host" --step check-heading --bundle-sha256 "$pin" \
+    --request-out "$intake/request.json" --policy-out "$intake/policy.json" "$@"
+}
+intent_request "$scratch/intent" --intent "$scratch/intent/intent.md"
+node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  const text = JSON.parse(readFileSync(process.argv[1], "utf8")).feature_description;
+  if (!text.startsWith("# Intent: Readable heading\n\nAuthor: smoke test\n") || !text.includes("\n## Problem\n\nThe heading is unreadable.")) process.exit(1);
+' "$scratch/intent/request.json"
+grep -v -e '^## Problem$' -e '^The heading is unreadable.$' "$scratch/intent/intent.md" >"$scratch/no-problem/intent.md"
+assert_refused 'INTENT_SECTION_MISSING: Problem' intent_request "$scratch/no-problem" --intent "$scratch/no-problem/intent.md"
+test ! -e "$scratch/no-problem/request.json"
 
 assert_refused PLAN_APPROVAL_TERMINAL_REQUIRED "$deliver" plan-approve --launcher "$host" \
   --define "$scratch/normal/unused-define.json" --plan "$scratch/normal/unused-plan.json" \
