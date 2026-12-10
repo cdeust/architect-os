@@ -2,11 +2,16 @@
   "anchor": "gate-deliver",
   "slot": 5,
   "title": "The delivery identity, from the target",
-  "status": "gap",
-  "text": "The target says which identity delivers, operator by default, and the pull request body says so.",
+  "status": "ready",
+  "text": "The target writes the identity it is delivered under, operator by default; an application is checked with the forge before any push; the pull request body says which.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
-  "gap": ["C-11"]
+  "evidence": [
+    "packages/sandbox/features/delivery-target.feature",
+    "tools/deliver/features/identity.feature",
+    "tools/deliver/features/body.feature",
+    "features/integration/third-party-delivery.feature"
+  ]
 }

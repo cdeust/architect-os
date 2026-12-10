@@ -25,6 +25,8 @@ export type Reason =
   | "la cible n'est pas celle du reçu d'admission"
   | 'le distant ne désigne pas le dépôt de la cible'
   | 'la forge ne connaît pas le dépôt de la cible sous ce nom'
+  | "sous une application, le distant n'est pas l'adresse https du dépôt de la cible"
+  | "la forge n'agit pas sous l'identité que la cible exige"
   | "l'étape n'a pas l'issue exigée"
   | "un contrôle exigé manque ou n'a pas passé"
   | 'le corps de la pull request dépasse la limite de la forge'
@@ -129,6 +131,11 @@ export interface Forge {
    */
   canonicalName(): string | undefined;
   /**
+   * The account the forge attributes the acts of this credential to (for a GitHub App, `<app>[bot]`), or undefined
+   * when the forge does not say. Asked only when the target requires an application (docs/design/journal/213.md).
+   */
+  identity(): string | undefined;
+  /**
    * The run of `workflow` started by the push of `hash` to `branch`: no run of another event or of another branch, even
    * at the same commit. 'all' reads the effective jobs of every numbered attempt when a family has no fixed membership.
    */
@@ -200,6 +207,8 @@ export interface DeliveryTargetEntry {
   admittedSha256: string;
   appliedSha256: string;
   requirementsChanged: boolean;
+  /** The identity the target required the delivery to act under: `'operator'`, or the application the forge answered for. */
+  identity: 'operator' | { app: string };
 }
 
 /** A write on the remote or on the forge that a delivery is about to make (docs/design/journal/214.md). */

@@ -25,7 +25,13 @@ import type {
   Reason,
   Repository,
 } from '../domain/ports.js';
-import { checksHeld, outcomeHeld, remoteMatchesRepository } from '../domain/requirements.js';
+import {
+  applicationAccount,
+  checksHeld,
+  outcomeHeld,
+  remoteIsHttps,
+  remoteMatchesRepository,
+} from '../domain/requirements.js';
 import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
 import {
   bodyFits,
@@ -168,18 +174,29 @@ function prerequisites(
   if (receipt.target.repository !== target.repository || receipt.target.destination !== target.destination) {
     return refuse("la cible n'est pas celle du reçu d'admission");
   }
-  const { step, ci } = target.requires;
+  const { step, ci, identity } = target.requires;
   if (!outcomeHeld(record.outcome, step.outcome)) {
     return refuse("l'étape n'a pas l'issue exigée");
   }
   if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
     return refuse("un contrôle exigé manque ou n'a pas passé");
   }
-  if (!remoteMatchesRepository(repository.pushAddresses(), target.repository)) {
+  const addresses = repository.pushAddresses();
+  if (!remoteMatchesRepository(addresses, target.repository)) {
     return refuse('le distant ne désigne pas le dépôt de la cible');
   }
   if (forge.canonicalName() !== target.repository) {
     return refuse('la forge ne connaît pas le dépôt de la cible sous ce nom');
+  }
+  // An application is required before any push: of git, which a token authenticates over https alone, and of the
+  // forge. The operator's identity requires nothing, and the forge is not asked who it answers for.
+  if (identity !== 'operator') {
+    if (!remoteIsHttps(addresses, target.repository)) {
+      return refuse("sous une application, le distant n'est pas l'adresse https du dépôt de la cible");
+    }
+    if (forge.identity() !== applicationAccount(identity.app)) {
+      return refuse("la forge n'agit pas sous l'identité que la cible exige");
+    }
   }
   repository.fetch();
   const work = repository.remoteHead(branches.work);
@@ -234,6 +251,7 @@ function prerequisites(
       admittedSha256: receipt.target.sha256,
       appliedSha256: options.targetSha256,
       requirementsChanged: receipt.target.sha256 !== options.targetSha256,
+      identity,
     },
     checks: step.checks === 'none' ? 'none declared' : step.checks,
     ...(awaited === undefined ? { ci: 'none declared' } : { trial: awaited.trial, ci: awaited.asked }),

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
-import { resolverSource } from './review-workflows.js';
+import { resolverSource, verifiedAttestation } from './review-workflows.js';
 import { RECEIPT_PREDICATE, attestationIsolated, requiredAttestation, workflow } from './workflows.js';
 
 /**
@@ -209,20 +209,13 @@ const attestation = (
     type?: string;
     predicate?: unknown;
   } = {},
-): unknown => ({
-  verificationResult: {
-    statement: {
-      predicateType: change.type ?? RECEIPT_PREDICATE,
-      predicate: 'predicate' in change ? change.predicate : SUBJECT,
-    },
-    signature: {
-      certificate: {
-        subjectAlternativeName: change.signer ?? SIGNER,
-        runInvocationURI: change.invocation ?? INVOCATION,
-      },
-    },
-  },
-});
+): unknown =>
+  verifiedAttestation(
+    change.type ?? RECEIPT_PREDICATE,
+    'predicate' in change ? change.predicate : SUBJECT,
+    change.signer ?? SIGNER,
+    change.invocation ?? INVOCATION,
+  );
 
 type Verdict = { results: unknown } | { refuse: string } | { crash: string };
 
@@ -288,7 +281,7 @@ const RECEIPTS: Record<string, Verdict> = {
 /**
  * Runs the real `_source_run` of the resolver on the source run, with a client of GitHub that answers the read of the
  * run and of its jobs and records each call, and a verification that records the bytes and the identity it is asked
- * for, then answers as the scenario says. `REQUIRED` sets RECEIPT_ENFORCED, the one word the second time changes.
+ * for, then answers as the scenario says. `REQUIRED` sets RECEIPT_ENFORCED, the one word the third time changes.
  */
 const SOURCE_RUN_DRIVER = [
   ...LOAD,
@@ -504,7 +497,7 @@ const RESOLVER_BREAKS: Record<string, (yaml: string) => string> = {
     '                  if RECEIPT_ENFORCED:\n                      raise PostMergeError(',
     '                  if False:\n                      raise PostMergeError(',
   ),
-  'that requires the receipt before the second time': swap(
+  'that requires the receipt before the third time': swap(
     'RECEIPT_ENFORCED = False',
     'RECEIPT_ENFORCED = True',
   ),
@@ -521,11 +514,11 @@ Then('a copy of the resolver {} does not keep the rule of the receipt', function
 });
 
 /** Calls the real `gh_attestation_verify` of the resolver, with a program of the scenario named gh first on PATH. */
-/** The one word of the resolver the second time changes, as its script writes it. */
+/** The one word of the resolver the third time changes, as its script writes it. */
 const ENFORCED = /^ {10}RECEIPT_ENFORCED = (True|False)$/gm;
 
 /**
- * The two times, held together: gate-run.yml keeps a failed attestation from the verdict of the gate if and only if
+ * The second and third times, held together: gate-run.yml keeps a failed attestation from the verdict of the gate if and only if
  * the resolver of the same tree does not require the receipt. Isolated and required, a run that signed nothing would
  * be green and never merged, with nothing red to rerun; not isolated and observed, the verdict of the gate would
  * depend on a service whose answer decides nothing.
@@ -547,7 +540,7 @@ const TIMES_JOBS: Record<string, (yaml: string) => string> = {
 const TIMES_RESOLVERS: Record<string, (yaml: string) => string> = {
   'as committed': (yaml) => yaml,
   'that requires the receipt': (yaml) =>
-    RESOLVER_BREAKS['that requires the receipt before the second time']!(yaml),
+    RESOLVER_BREAKS['that requires the receipt before the third time']!(yaml),
   'that names no time': swap('RECEIPT_ENFORCED = False', 'RECEIPT_ENFORCED = None'),
 };
 
@@ -560,7 +553,7 @@ Then(
     const committed = readFileSync(join(ROOT, '.github/workflows/pipeline-after-merge.yml'), 'utf8');
     const gateRun = editJobs(text(this));
     const read = editResolver(committed);
-    // Each copy is still a workflow: a pair is refused for the two times it mixes, not for its syntax.
+    // Each copy is still a workflow: a pair is refused for the times it mixes, not for its syntax.
     parse(gateRun);
     parse(read);
     if (held === 'accepted') return assertTimes(gateRun, read);

@@ -24,6 +24,8 @@ import {
 } from '../../src/main.js';
 import { createHash } from 'node:crypto';
 import { pullRequestBody, type Delivered } from '../../src/domain/pull-request.js';
+import { httpsAddress } from '../../src/domain/requirements.js';
+import { tokenConfiguration } from '../../src/infrastructure/git-repository.js';
 import { runToEnd } from '../../src/infrastructure/host-process.js';
 import { stepRecord, stepRecordText } from './record-fixture.js';
 import { committedNames, hostOf, temporaryDirectory } from './fixtures.js';
@@ -541,6 +543,7 @@ Given(
         step: { outcome: 'passed', checks: 'none' },
         gate: gateMode === 'declared' ? { command: ['npm', 'run', 'gate'] } : 'none',
         ci: 'none',
+        identity: 'operator',
       },
       appendOnly: [],
     };
@@ -557,6 +560,79 @@ Given('the remote of the delivery command points to {string}', function (url: st
 
 Given('the scripted forge of the delivery command reports canonical name {string}', function (name: string) {
   commandOf(this).gh.answers('repo', '', { stdout: JSON.stringify({ full_name: name }) });
+});
+
+Given(
+  'the scripted forge of the delivery command answers for the account {string}',
+  function (account: string) {
+    commandOf(this).gh.setIdentity(account);
+  },
+);
+
+/**
+ * Puts before the git of the command a program that records, for each call, how many configuration entries its
+ * environment gives it (`none` without any), then its arguments.
+ */
+Given('the git of the delivery command records the configuration its environment gives it', function () {
+  const command = commandOf(this);
+  const recorder = join(temporaryDirectory(this), 'git-recording');
+  writeFileSync(
+    recorder,
+    [
+      '#!/bin/sh',
+      `printf '%s %s\\n' "\${GIT_CONFIG_COUNT:-none}" "$*" >> "$0.count"`,
+      'i=0; entries=""',
+      'while [ "$i" -lt "${GIT_CONFIG_COUNT:-0}" ]; do',
+      '  eval "key=\\$GIT_CONFIG_KEY_$i; value=\\$GIT_CONFIG_VALUE_$i"',
+      '  entries="$entries$key=$value|"; i=$((i + 1))',
+      'done',
+      `printf '%s %s\\n' "$entries" "$*" >> "$0.entries"`,
+      `exec '${command.gitProgram}' "$@"`,
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+  command.gitProgram = recorder;
+});
+
+/** The count each recorded call received, for the calls that reach the remote (`remote`) or for every call. */
+function configurationCounts(world: DeliverWorld, scope: 'remote' | 'every'): string[] {
+  const calls = readFileSync(`${commandOf(world).gitProgram}.count`, 'utf8')
+    .trimEnd()
+    .split('\n');
+  const kept = scope === 'every' ? calls : calls.filter((call) => / (fetch|push) /.test(call));
+  assert.ok(kept.length > 0);
+  return kept.map((call) => call.slice(0, call.indexOf(' ')));
+}
+
+Then(
+  'every fetch and push of the git of the delivery command received {int} configuration entries from its environment',
+  function (count: number) {
+    for (const received of configurationCounts(this, 'remote')) assert.equal(received, String(count));
+  },
+);
+
+Then(
+  'every fetch and push of the git of the delivery command received the configuration of the token {string} for the https address of its target, entry by entry',
+  function (token: string) {
+    const expected = tokenConfiguration({ token, address: httpsAddress(REPO) });
+    const count = Number(expected['GIT_CONFIG_COUNT']);
+    assert.ok(count > 0);
+    let entries = '';
+    for (let index = 0; index < count; index += 1) {
+      entries += `${expected[`GIT_CONFIG_KEY_${index}`]}=${expected[`GIT_CONFIG_VALUE_${index}`]}|`;
+    }
+    const calls = readFileSync(`${commandOf(this).gitProgram}.entries`, 'utf8')
+      .trimEnd()
+      .split('\n')
+      .filter((call) => / (fetch|push) /.test(call));
+    assert.ok(calls.length > 0);
+    for (const call of calls) assert.equal(call.slice(0, entries.length + 1), `${entries} `);
+  },
+);
+
+Then('no call of the git of the delivery command received a configuration from its environment', function () {
+  for (const received of configurationCounts(this, 'every')) assert.equal(received, 'none');
 });
 
 Given('the launcher root of the delivery command does not exist', function () {

@@ -169,6 +169,110 @@
       "relies": "The inputs of `anthropics/claude-code-action` the three workflows give."
     },
     {
+      "id": "action-yml",
+      "kind": "page",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code-action/main/action.yml",
+      "mechanisms": [
+        ".github/workflows/claude.yml",
+        ".github/workflows/claude-review.yml",
+        ".github/workflows/claude-security-review.yml"
+      ],
+      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give, among them `anthropic_federation_rule_id`, `anthropic_organization_id`, `anthropic_service_account_id` and `anthropic_workspace_id`, and the step that installs bubblewrap only when `allowed_non_write_users` is set. The pin is `4411a9e9` (v1.0.290), where a URL never changes: the address is `main`, so that the file moving is seen. Read at the pin and at `main`, the text is the same.",
+      "read": {
+        "sha256": "d64aa2b470bc8756b88cc24a1bd01e7cdb9a51043af6ad49f8e1e35c2e651560",
+        "on": "2026-12-09"
+      }
+    },
+    {
+      "id": "action-restore-config",
+      "kind": "page",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code-action/main/src/github/operations/restore-config.ts",
+      "mechanisms": [
+        ".github/workflows/claude.yml",
+        "CLAUDE.md"
+      ],
+      "relies": "The list `SENSITIVE_PATHS` of the paths the action puts back from the base branch after it checks out the head of a pull request: `.claude`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.husky`. `REVIEW.md` is not among them, so a review bar moved there would be read from the head. Only `claude.yml` (`@claude` on a pull request) goes through it: the function runs for an entity context that is a pull request, and `workflow_run`, the trigger of the two reviews, which are served from `main` and check out `github.sha`, is an automation context (`src/github/context.ts`). The pin is `4411a9e9`; the address is `main`. At `main` the list is the same and the file differs from the pin by the restore with the base branch's `.gitattributes` (#2132, 5 December 2026), read on 9 December 2026 (docs/claude-code-watch.md).",
+      "read": {
+        "sha256": "971efef53004d36893ecadc8385a2b449d6bf2683673a42bfe78afeb223c524b",
+        "on": "2026-12-09"
+      }
+    },
+    {
+      "id": "code-review",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/code-review.md",
+      "mechanisms": [
+        ".github/workflows/claude-review.yml",
+        "docs/infrastructure.md"
+      ],
+      "relies": "Why the platform keeps `anthropics/claude-code-action` in its CI and does not take the managed service Code Review: Team and Enterprise plans only, run on the infrastructure of Anthropic and not in a self-hosted environment, not with Zero Data Retention nor the HIPAA configuration, billed with a monthly spend limit, a check named `Claude Code Review` that by itself does not approve nor block a pull request, and a `REVIEW.md` read from the base or default branch and never from the pull request. A change here can lift a condition of that choice.",
+      "read": {
+        "sha256": "cc2a094a01a5779e46b17509c65080e87247f61ed9ab571829f48c85323aa551",
+        "on": "2026-12-09"
+      }
+    },
+    {
+      "id": "managed-settings",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/managed-settings.md",
+      "mechanisms": [
+        ".github/claude/managed-settings.json",
+        ".github/claude-review/managed-settings.json",
+        ".github/claude-security-review/managed-settings.json",
+        ".github/workflows/claude.yml",
+        ".github/workflows/claude-review.yml",
+        ".github/workflows/claude-security-review.yml"
+      ],
+      "relies": "Where the CI puts the managed settings of its three Claude jobs, `/etc/claude-code/managed-settings.json` on Linux, and that Claude Code applies them above every other level, so that no user, project, local or `--settings` value, and so nothing a pull request writes in its tree, overrides them, apart from the few security-sensitive exceptions the page names.",
+      "read": {
+        "sha256": "26dac5f03f110e5043b43af63cd3753765abd79b2aa20743c34776a1e3f23de6",
+        "on": "2026-12-09"
+      }
+    },
+    {
+      "id": "wif",
+      "kind": "page",
+      "url": "https://platform.claude.com/docs/en/manage-claude/workload-identity-federation.md",
+      "mechanisms": [
+        ".github/workflows/claude-review.yml",
+        ".github/workflows/claude-security-review.yml",
+        ".github/workflows/broker-live.yml"
+      ],
+      "relies": "What a federation rule is and matches (a `subject_prefix`, an exact `audience`, exact claim values, a CEL `condition`), that the client names the rule in the exchange of the identity token of a run for a short access token, and that a federated token follows the rate limits and the usage attribution of its workspace.",
+      "read": {
+        "sha256": "a9e570c2592de2256609849735a90f5f3046140c12c2b7c4a2621cc0665cb821",
+        "on": "2026-12-09"
+      }
+    },
+    {
+      "id": "wif-github-actions",
+      "kind": "page",
+      "url": "https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions.md",
+      "mechanisms": [
+        ".github/workflows/claude-review.yml",
+        ".github/workflows/claude-security-review.yml",
+        ".github/workflows/broker-live.yml"
+      ],
+      "relies": "The claims of the identity token of GitHub Actions a rule can name (`sub`, `repository_owner`, `ref`) and the subject that changes with the trigger: `ref:refs/heads/<branch>` for a push, `pull_request` for a pull request run, `environment:<name>` as soon as the job names an environment. A rule written for `main` and a job that names an environment exclude each other.",
+      "read": {
+        "sha256": "6fb352791af21d74f4a292c56b99a845032bf3daff90abcfd87e6b1474c5e051",
+        "on": "2026-12-09"
+      }
+    },
+    {
+      "id": "playbook",
+      "kind": "publication",
+      "url": "https://claude.com/resources/articles/the-ai-native-sdlc-playbook",
+      "documents": "tools/watch/documents/playbook.txt",
+      "mechanisms": [
+        "features/support/architecture-files.ts",
+        "docs/diagrams/architecture/frame.json",
+        "docs/diagrams/architecture/playbook.json",
+        "docs/design/orchestration-fable-5-2.md"
+      ],
+      "relies": "The playbook of Anthropic, `The AI-native SDLC playbook`: the practices a brick may cite (`PRACTICES`), the pages it cites (`p. N`) and the lines the corrections of the playbook quote are those of the PDF of the 8 December 2026 reading (54 pages, SHA-256 `af28dce8b85a299b8d99712e84992edbeaeef8efff709534d9c5a96aee88b4cf`, kept at `reference/anthropic-sdlc-playbook-pdf-2026-12-08/`). The practices and the edges of its figure 3 (p. 9) that `docs/diagrams/architecture/playbook.json` holds are read in the same PDF. The page of the article is not compared by its text, which changes with every request; the register compares the addresses of the PDFs it links to with the list committed in `tools/watch/documents/playbook.txt`. An address on `assets.claude.com` is the SHA-1 of the file, so a new edition has a new address and the old one keeps its bytes. The watch never asks `assets.claude.com`, and never reads the text of the article: an edit of the article without a new PDF is not seen."
+    },
+    {
       "id": "security-review-action",
       "kind": "page",
       "url": "https://raw.githubusercontent.com/anthropics/claude-code-security-review/main/action.yml",

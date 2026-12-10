@@ -41,7 +41,7 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
 
   Rule: the real adapter asks little and refuses what is outside the list
 
-    Scenario Outline: the closed list holds these four hosts and no other
+    Scenario Outline: the closed list holds these five hosts and no other
       Given the watch source "<address>" answers "found"
       When I read "<address>" through the watch sources
       Then the watch reading is <reading>
@@ -54,7 +54,13 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
         | https://platform.claude.com/docs/en/a.md         | the text "found"                          |
         | https://github.com/x/y/a.md                      | unreadable because "hôte hors liste"      |
         | https://npmjs.org/zod/latest                     | unreadable because "hôte hors liste"      |
-        | https://claude.com/docs/en/a.md                  | unreadable because "hôte hors liste"      |
+        | https://claude.com/resources/articles/a          | the text "found"                          |
+        | https://assets.claude.com/a.pdf                  | unreadable because "hôte hors liste"      |
+        | https://www.claude.com/resources/articles/a      | unreadable because "hôte hors liste"      |
+        | https://academy.claude.com/courses               | unreadable because "hôte hors liste"      |
+        | https://claude.ai/login                          | unreadable because "hôte hors liste"      |
+        | https://claude.com.evil.example/a                | unreadable because "hôte hors liste"      |
+        | https://evilclaude.com/a                         | unreadable because "hôte hors liste"      |
         | https://api.anthropic.com/v1/a.md                | unreadable because "hôte hors liste"      |
         | https://www.code.claude.com/docs/en/a.md         | unreadable because "hôte hors liste"      |
         | https://example.org/docs/en/a.md                 | unreadable because "hôte hors liste"      |
@@ -84,6 +90,17 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
       And the watch sources made 2 requests
       And the watch request 2 was for "https://code.claude.com/docs/new.md"
       And every watch request carried only the header accept, with its value, and did not follow redirects
+
+    Scenario: the page of a publication is read where it stands, and its CDN is never asked
+      Given the watch source "https://claude.com/blog/a" redirects to "/resources/articles/a"
+      And the watch source "https://claude.com/resources/articles/a" answers "page"
+      And the watch source "https://claude.com/resources/articles/b" redirects to "https://assets.claude.com/0123456789abcdef0123456789abcdef01234567.pdf"
+      When I read "https://claude.com/blog/a" through the watch sources
+      Then the watch reading is the text "page"
+      And the watch sources made 2 requests
+      When I read "https://claude.com/resources/articles/b" through the watch sources
+      Then the watch reading is unreadable because "redirection refusée"
+      And the watch sources made 3 requests
 
     Scenario: a redirect to a host outside the list is refused and not asked
       Given the watch source "https://code.claude.com/old.md" redirects to "https://example.org/new.md"

@@ -180,8 +180,10 @@ Given(
           step: { outcome: 'passed', checks: 'none' },
           gate: { command: ['npm', 'run', 'gate'] },
           ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 3, polls: 5 },
+          identity: 'operator',
         },
         appendOnly: ['docs/design/journal.md'],
+        skills: 'none',
       },
       targetSha256: DEFAULT_TARGET_SHA,
       config: { pollSeconds: 30, pullRequestPolls: 3 },
@@ -315,6 +317,14 @@ Given('the forge reports canonical name {string}', function (name: string) {
   scene(this).forge.canonical = name;
 });
 
+Given('the delivery target requires the identity of the application {string}', function (app: string) {
+  scene(this).target.requires.identity = { app };
+});
+
+Given('the forge of the delivery answers for the account {string}', function (account: string) {
+  scene(this).forge.acting = account;
+});
+
 Given('the forge does not know the repository', function () {
   scene(this).forge.canonical = undefined;
 });
@@ -352,6 +362,7 @@ Then('the delivery entry records that requirements changed after admission', fun
     admittedSha256: DEFAULT_TARGET_SHA,
     appliedSha256: CHANGED_TARGET_SHA,
     requirementsChanged: true,
+    identity: 'operator',
   });
 });
 
@@ -575,6 +586,22 @@ Given(
     scene(this).commit = hex(commit);
   },
 );
+
+Then('the delivery entry names the identity {string}', function (expected: string) {
+  const entry = result(this);
+  assert.ok('target' in entry);
+  assert.deepEqual(entry.target.identity, JSON.parse(expected));
+});
+
+Then('the body of the delivery pull request holds {string}', function (expected: string) {
+  const body = scene(this).forge.requests[0]?.body ?? '';
+  assert.ok(body.includes(expected), body);
+});
+
+Then('the body of the delivery pull request does not hold {string}', function (unexpected: string) {
+  const body = scene(this).forge.requests[0]?.body;
+  assert.ok(body !== undefined && !body.includes(unexpected), body ?? 'no pull request was asked');
+});
 
 Then('the delivery forge holds only the draft pull request', function () {
   assert.deepEqual(scene(this).forge.pulls, [{ number: 1, head: WORK, base: 'main', draft: true }]);

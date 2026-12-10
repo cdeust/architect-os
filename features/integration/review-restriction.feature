@@ -27,6 +27,15 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
     Then the instructions of the working directory were loaded, and those of the head reached the model only as a file it read
     And the hook and the environment of the settings of the head took no effect
 
+  Scenario: a pull request that rewrites REVIEW.md is reviewed under the policy of the default branch
+    The pinned action restores CLAUDE.md and the .claude directory from the base of a pull request, never REVIEW.md
+    (docs/design/journal/210.md). The reviewer's working directory is the default branch, and the committed writer of
+    the input, run here as the workflow runs it, leaves the policy of that checkout at review-input/REVIEW.md, the
+    path the prompt names; the REVIEW.md the pull request wrote is the numbered file of its head the index names.
+    When a real Claude Code under the managed settings of the PR review reads its policy for a pull request that rewrites REVIEW.md
+    Then the policy the reviewer was given is the one of the default branch, and the rewritten one reached it only as a file of the head
+    And Claude Code loaded no REVIEW.md by its name, of the working directory or of the head
+
   Scenario Outline: under the managed settings of <workflow>, no read reaches a credential of the runner
     Read, Glob and Grep on /proc (the process, its parent, every environ), the home of the runner (git and gh
     credentials, ~/.claude), RUNNER_TEMP, GITHUB_ENV, GITHUB_OUTPUT, an absolute path outside the checkout, a link of
@@ -52,3 +61,21 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
       | the security review |
       | the PR review       |
       | the @claude bot     |
+
+  Scenario: under the managed settings of the @claude bot, its guard refuses a verdict before GitHub, and lets a fix through
+    Journal §220: the bot writes code and posts under the same account as the review, so it never writes a line
+    Verdict, in a comment or in a commit. The session is allowed the tools the action adds for it, served by
+    stand-ins, so a refusal is the guard's; the guard is the committed file, run by its hook as the settings write it.
+    When a real Claude Code under the managed settings of the @claude bot is asked by a scripted model to post a verdict, then a fix
+    Then the stand-in of GitHub received the fix alone, and the model was told why the verdict was refused
+
+  Scenario: when the guard of the @claude bot fails, nothing the bot writes reaches GitHub
+    A hook that fails with a code other than 2 lets the call through unless it blocks (code.claude.com/docs/en/hooks,
+    "Exit code output"); the hook of the bot blocks (onFailure). Here its interpreter runs a guard that exits 1.
+    When a real Claude Code under the managed settings of the @claude bot, whose guard fails, is asked to post a fix
+    Then Claude Code refused the fix too, and the stand-in of GitHub received nothing
+
+  Scenario: a copy of the hook of the @claude bot without onFailure lets a failed guard through
+    The broken copy shows the trial above discriminates: the same failure, the field removed, and the fix is posted.
+    When a real Claude Code under the managed settings of the @claude bot, whose guard fails, is asked to post a fix, its hook without onFailure
+    Then the fix reached the stand-in of GitHub, past the failed guard

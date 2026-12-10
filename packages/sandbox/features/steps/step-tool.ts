@@ -29,6 +29,8 @@ import {
 } from '../../src/code-tool.js';
 import { SandboxError } from '../../src/port.js';
 import { parseRubric, renderRubric, type RubricDimension } from '../../src/review-rubric.js';
+import { inMemoryDestinationTree, readReviewPolicy } from '../../src/review-policy.js';
+import { readTargetSkills } from '../../src/target-skills.js';
 import {
   freezeStepLauncher,
   requireStepAdmission,
@@ -110,6 +112,14 @@ const newPhase = (): Phase => ({
 interface Step {
   fixtureBuilder?: Builder;
   refusedAdmission?: string;
+  /** What the destination of the admitted target holds; without it, a commit with no REVIEW.md. */
+  destination?: Parameters<typeof inMemoryDestinationTree>[0] | 'absent';
+  /** How many times the Step read the review policy. */
+  policyReads?: number;
+  /** The skills the admitted target declares, and what its destination holds; without it, "none". */
+  skills?: { declared: string[]; destination?: Parameters<typeof inMemoryDestinationTree>[0] | 'absent' };
+  /** How many times the Step read the skills of the target. */
+  skillReads?: number;
   acceptedAdmission?: string;
   folder: string;
   outputs: { retained: string; streams: string };
@@ -172,6 +182,8 @@ const gate = (gates: Map<number, Deferred>, n: number): Deferred => {
 };
 /** One turn of the event loop, so that what a wrong implementation would start by now has started. */
 const turn = () => new Promise((resolve) => setImmediate(resolve));
+/** The commit the destination of the admitted target names, in the scenarios that say nothing of it. */
+export const DESTINATION_COMMIT = 'd'.repeat(40);
 const step = (world: SandboxWorld) => stored<Step>(world, 'step');
 const fixture = (name: string) => readFileSync(join(PKG, 'fixtures', name), 'utf8');
 
@@ -206,6 +218,7 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
       'review.json': {},
       'scout.json': {},
       'fresh.json': {},
+      'ci-review.json': {},
       'reflect.json': {},
       'spec.json': {},
     },
@@ -671,6 +684,29 @@ const start = (s: Step, args: string): Promise<void> => {
       }
       s.acceptedAdmission = requireStepAdmission(evidence, subject);
       return s.acceptedAdmission;
+    },
+    reviewPolicy: () => {
+      s.policyReads = (s.policyReads ?? 0) + 1;
+      assert.ok(s.acceptedAdmission !== undefined, 'the policy was read before the admission');
+      assert.equal(s.calls.length, 0, 'the policy was read after a session started');
+      return readReviewPolicy(
+        inMemoryDestinationTree(
+          s.destination === 'absent' ? undefined : (s.destination ?? { commit: DESTINATION_COMMIT }),
+        ),
+      );
+    },
+    targetSkills: () => {
+      s.skillReads = (s.skillReads ?? 0) + 1;
+      assert.ok(s.acceptedAdmission !== undefined, 'the skills were read before the admission');
+      assert.equal(s.calls.length, 0, 'the skills were read after a session started');
+      if (s.skills === undefined) return 'none';
+      const { declared, destination } = s.skills;
+      return readTargetSkills(
+        inMemoryDestinationTree(
+          destination === 'absent' ? undefined : (destination ?? { commit: DESTINATION_COMMIT }),
+        ),
+        declared,
+      );
     },
     stage: () => ({
       folder: s.stage.folder,

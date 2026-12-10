@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "sections": [
+    { "key": "objective", "title": "Objective", "required": true },
+    { "key": "verification", "title": "Verification", "required": true },
+    { "key": "requirements", "title": "Requirements", "required": true },
+    { "key": "tickets", "title": "Tickets", "required": false },
+    { "key": "acceptance", "title": "Acceptance criteria", "required": true },
+    { "key": "policy", "title": "Execution policy", "required": true },
+    { "key": "scout_questions", "title": "Scout questions", "required": false },
+    { "key": "independent_review", "title": "Independent planning review", "required": false }
+  ]
+}

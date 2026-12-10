@@ -419,7 +419,8 @@ jobs:
   # the judged tree and reads no artifact: what it signs is built from what GitHub itself records of this run (the
   # results of the two verdict jobs, the event, the commit, the run and its attempt). A job that runs the judged tree
   # has no identity token and cannot sign.
-  # First time of two (docs/design/journal/206.md): the receipt is reported, not required, so the verdict of the gate
+  # While the resolver does not require the receipt (docs/design/journal/206.md, and 218.md for the second time of
+  # three, where both entries call this file as the default branch holds it): it is reported, so the verdict of the gate
   # does not depend on the signing service. The step that attests may fail without failing the job (the key of a step
   # that continues on an error: "Prevents a job from failing when a step fails", docs.github.com, "Workflow syntax",
   # read on 9 December 2026), within its own time limit, and the step after it writes a warning on the run when no receipt was recorded.

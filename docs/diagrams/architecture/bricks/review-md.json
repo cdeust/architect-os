@@ -1,12 +1,18 @@
 {
   "anchor": "review-merge",
   "slot": 4,
-  "title": "REVIEW.md, read at the base",
-  "status": "gap",
-  "text": "Three passes, the bar and the cap; a pull request that edits it is reviewed under the old one.",
+  "title": "REVIEW.md, read at the destination",
+  "status": "ready",
+  "text": "Three passes, what blocks and the cap on nits; the CI review gets the copy of main, a Step the one of its destination commit, never the tree under review.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
   },
-  "gap": ["C-9"]
+  "paths": ["REVIEW.md", "scripts/ci_review_input.py", "packages/sandbox/src/review-policy.ts"],
+  "evidence": [
+    "features/descriptive/review-policy.feature",
+    "features/descriptive/review-from-main.feature",
+    "features/integration/review-restriction.feature",
+    "packages/sandbox/features/review-policy.feature"
+  ]
 }

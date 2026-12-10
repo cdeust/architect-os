@@ -70,10 +70,10 @@ legend = 17
 <text x="24" y="1344" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/e2e-feature.json; each step names the code it draws, and its commands follow the cases of the plugin&apos;s deliver.mjs.</text>
 <!-- row 0 -->
 <!-- step request -->
-<g id="step-request" role="group" aria-label="1. The operator describes the feature in plain words; the plugin keeps the sentence as a private draft.">
+<g id="step-request" role="group" aria-label="1. The operator describes the feature in plain words, or writes an intent in the parts of the host&apos;s form; the plugin keeps it as a private draft.">
 <text x="24" y="260" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">1</text>
-<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator describes the feature in plain words; the plugin keeps</text>
-<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">the sentence as a private draft.</text>
+<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator describes the feature in plain words, or writes an intent</text>
+<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">in the parts of the host&apos;s form; the plugin keeps it as a private draft.</text>
 <desc>plugins/architect-os/lib/deliver.mjs tools/plan/src/feature-request.ts</desc>
 <text x="64" y="300" data-type-role="legend" font-size="17" fill="#6e7781">deliver.mjs · feature-request.ts</text>
 <rect x="777" y="265" width="10" height="10" rx="5" fill="#c15f3c" stroke="none"/>
@@ -232,10 +232,10 @@ legend = 17
 </g>
 <!-- marks 0 0 -->
 <!-- marker request intent-forms -->
-<g id="marker-request-intent-forms" role="group" aria-label="Intent and plan forms, a capture-intent skill · gap C-1" data-status="gap">
-<title>Intent and plan forms, a capture-intent skill · gap C-1</title>
-<rect x="596" y="242" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="261" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-1</text>
+<g id="marker-request-intent-forms" role="group" aria-label="Intent and plan forms, a capture-intent skill · ready" data-status="ready">
+<title>Intent and plan forms, a capture-intent skill · ready</title>
+<rect x="596" y="242" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="261" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 0 1 -->
 <!-- marker request intent-committed -->
@@ -246,10 +246,10 @@ legend = 17
 </g>
 <!-- marks 1 0 -->
 <!-- marker plan-spec policy-skills -->
-<g id="marker-plan-spec-policy-skills" role="group" aria-label="A target&apos;s policy skills · gap C-13" data-status="gap">
-<title>A target&apos;s policy skills · gap C-13</title>
-<rect x="596" y="314" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="642" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-13</text>
+<g id="marker-plan-spec-policy-skills" role="group" aria-label="A target&apos;s policy skills · next" data-status="next">
+<title>A target&apos;s policy skills · next</title>
+<rect x="596" y="314" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="623.5" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
 <!-- marks 1 1 -->
 <!-- marks 2 0 -->
@@ -280,18 +280,18 @@ legend = 17
 <!-- marks 11 1 -->
 <!-- marks 12 0 -->
 <!-- marker pass-commit pass-credential-shapes -->
-<g id="marker-pass-commit-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · gap R-2" data-status="gap">
-<title>Credential shapes before the pass commit · gap R-2</title>
-<rect x="596" y="1106" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="1125" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-2</text>
+<g id="marker-pass-commit-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · ready" data-status="ready">
+<title>Credential shapes before the pass commit · ready</title>
+<rect x="596" y="1106" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="1125" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 12 1 -->
 <!-- marks 13 0 -->
 <!-- marker deliver delivery-identity -->
-<g id="marker-deliver-delivery-identity" role="group" aria-label="The delivery identity, from the target · gap C-11" data-status="gap">
-<title>The delivery identity, from the target · gap C-11</title>
-<rect x="596" y="1178" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="642" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-11</text>
+<g id="marker-deliver-delivery-identity" role="group" aria-label="The delivery identity, from the target · ready" data-status="ready">
+<title>The delivery identity, from the target · ready</title>
+<rect x="596" y="1178" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 13 1 -->
 <!-- marker deliver durable-intent -->
