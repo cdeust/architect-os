@@ -1227,8 +1227,64 @@ When('architect-os-deliver is given the path of a decision file for {string}', f
   );
 });
 
+Then('the plugin skill helps capture an intent without deciding it', function () {
+  const text = stored<string>(this, 'pluginSkillText');
+  assert.match(
+    text,
+    /\$\{CLAUDE_PLUGIN_ROOT\}\/templates\/intent\.md/,
+    'skill must start from the shipped template',
+  );
+  assert.match(text, /AskUserQuestion/, 'skill must ask the originator, not answer for them');
+  assert.match(text, /0700/, 'skill must keep the draft in a private directory');
+  assert.match(text, /--intent/, 'skill must hand the file to the host');
+  assert.match(text, /refus/i, 'skill must leave the decision to the host refusal');
+  assert.match(text, /never commit/i, 'skill must not publish the draft');
+});
+
+When('architect-os-deliver runs "request" with intent flags {string}', function (shape: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const intent = join(ws.staging, 'intent.md');
+  const flags: Record<string, string[]> = {
+    'intent only': ['--intent', intent],
+    'intent and feature': ['--intent', intent, '--feature', 'Add widget'],
+    'relative intent': ['--intent', 'intent.md'],
+    neither: [],
+  };
+  this.state['deliverResult'] = runDeliverBin(
+    [
+      'request',
+      '--launcher',
+      ws.launcher,
+      '--step',
+      'add-widget',
+      ...flags[shape]!,
+      '--bundle-sha256',
+      ws.bundleSha256,
+      '--request-out',
+      ws.requestOut,
+      '--policy-out',
+      ws.policyOut,
+    ],
+    ws.runtimeRoot,
+  );
+});
+
 Then('nothing was delegated to the launcher and the decision file is as it was', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   assert.equal(existsSync(ws.logFile), false);
   assert.equal(readFileSync(ws.decisionFile, 'utf8'), '{}');
+});
+
+Then('the launcher receives the intent path and no feature description', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  const descriptor = JSON.parse(call.args.at(-1));
+  assert.equal(descriptor.intent, join(ws.staging, 'intent.md'));
+  assert.equal(Object.hasOwn(descriptor.input, 'feature_description'), false);
+  assert.equal(descriptor.input.plan_step, 'add-widget');
+});
+
+Then('the delivery adapter called no launcher', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(ws.logFile) ? readFileSync(ws.logFile, 'utf8') : '', '');
 });

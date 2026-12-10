@@ -31,6 +31,7 @@ import { launcherIssuers, type AdmissionIssuers } from '../../tools/plan/src/inf
 import { scenarioHome } from '../../tools/plan/features/steps/authority-home.js';
 import { preparePlan } from '../../tools/plan/src/application/prepare.js';
 import { renderPlanSummary } from '../../tools/plan/src/application/summary.js';
+import { loadPlanForm } from '../../tools/plan/src/infrastructure/forms.js';
 import { readStepInputs } from '../../tools/plan/src/infrastructure/step-inputs.js';
 import {
   issueStepAdmission,
@@ -919,7 +920,7 @@ function sessionDecision(world: ArchitectWorld): string {
     version: 2,
     decision: 'approve',
     approval_sha256: draft.approval_sha256,
-    document_sha256: createHash('sha256').update(renderPlanSummary(draft)).digest('hex'),
+    document_sha256: createHash('sha256').update(renderPlanSummary(draft, loadPlanForm())).digest('hex'),
   };
   const path = join(sessionWritable(world), 'decision.json');
   writeFileSync(path, JSON.stringify(decision, null, 2) + '\n');

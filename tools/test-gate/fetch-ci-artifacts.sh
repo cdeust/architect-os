@@ -11,15 +11,41 @@ case "$head" in
 esac
 test "${#head}" -eq 40
 # Each REST page declares the size of the entire collection. Repeated IDs can mask a missing row.
+# Exit 1 when well-formed pages disagree with their own count; a jq error for pages of another shape.
 complete_rows() {
   jq -ce --arg key "$1" '
-    if type != "array" or length == 0 or any(.[]; (.[$key] | type) != "array")
+    if type != "array" or length == 0 or
+       any(.[]; (.[$key] | type) != "array" or (.total_count | type) != "number")
     then error("invalid pages for " + $key) end |
     [.[] | .[$key][]] as $rows |
-    if any(.[]; .total_count != ($rows | length)) or
-       any($rows[].id; type != "number" or . <= 0 or floor != .) or
-       ([$rows[].id] | unique | length) != ($rows | length)
-    then error("incomplete or invalid " + $key) else $rows end'
+    if any($rows[].id; type != "number" or . <= 0 or floor != .)
+    then error("incomplete or invalid " + $key)
+    elif any(.[]; .total_count != ($rows | length)) or
+         ([$rows[].id] | unique | length) != ($rows | length)
+    then false else $rows end'
+}
+# A lane reads the collections of its run while its sibling lanes still upload their reports and start their replay:
+# GitHub then answers pages that disagree with their own count (run 48342824438, lane 11). Such pages are read again,
+# four times at most, three seconds apart, and the last answer is refused as it always was; nothing is ever taken
+# from pages that disagree. Pages of another shape are refused at once.
+listing() {
+  reads=1
+  while :; do
+    pages=$(gh api --paginate --slurp "$1") || return 1
+    status=0
+    rows=$(printf '%s\n' "$pages" | complete_rows "$2") || status=$?
+    if [ "$status" -eq 0 ]; then
+      printf '%s\n' "$rows"
+      return 0
+    fi
+    [ "$status" -eq 1 ] || return 1
+    if [ "$reads" -eq 4 ]; then
+      echo "incomplete or invalid $2" >&2
+      return 1
+    fi
+    reads=$((reads + 1))
+    sleep 3
+  done
 }
 # Attempt-scoped pages distinguish a real execution from a successful job copied by a partial rerun.
 # Fetch each set of pages and its boundary once, before the parallel lot downloads.
@@ -32,8 +58,7 @@ jobs=$(
       start=$(printf '%s\n' "$meta" | jq -er --argjson n "$n" --argjson run "$GITHUB_RUN_ID" --arg head "$head" '
         select(.run_attempt == $n and .id == $run and .head_sha == $head) | .run_started_at | fromdateiso8601') || exit 1
     fi
-    pages=$(gh api --paginate --slurp "$repository/attempts/$n/jobs?per_page=100") || exit 1
-    rows=$(printf '%s\n' "$pages" | complete_rows jobs) || exit 1
+    rows=$(listing "$repository/attempts/$n/jobs?per_page=100" jobs) || exit 1
     printf '%s\n' "$rows" | jq -ce --argjson n "$n" --argjson start "$start" '
       {attempt:$n, start:$start, jobs:[.[] |
         if has("run_attempt") and .run_attempt != $n then error("producer attempt differs")
@@ -44,8 +69,7 @@ jobs=$(
 jobs=$(printf '%s\n' "$jobs" | jq -cse '
   if length == 1 or ([.[].start] as $s | $s == ($s | sort | unique)) then .
   else error("ambiguous attempt boundaries") end')
-pages=$(gh api --paginate --slurp "$repository/artifacts?per_page=100")
-artifacts=$(printf '%s\n' "$pages" | complete_rows artifacts)
+artifacts=$(listing "$repository/artifacts?per_page=100" artifacts)
 artifact_names=$(printf '%s\n' "$artifacts" | jq -c '[.[].name]')
 # The producers are jobs of gate-run.yml, which the job `gate` of each entry of the gate calls: GitHub names a job of a
 # called workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.

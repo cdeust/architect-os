@@ -137,10 +137,18 @@ Then('its scratch and JSON reporter belong to the admitted run', function () {
   );
 });
 
-Then('its first run has an explicit bound of {int} minutes', function (minutes: number) {
-  const config = z.object({ dryRunTimeoutMinutes: z.number() }).parse(stored(this, 'stryker'));
-  assert.equal(config.dryRunTimeoutMinutes, minutes);
-});
+Then(
+  'its first run is bounded at the {int} minutes of replay.limitMs of the committed gate.json',
+  function (minutes: number) {
+    const config = z.object({ dryRunTimeoutMinutes: z.number() }).parse(stored(this, 'stryker'));
+    const gate = z
+      .object({ replay: z.object({ limitMs: z.number() }) })
+      .parse(JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/gate.json'), 'utf8')));
+    // The number is written here so that a change of the ceiling is a decision read in the scenario too.
+    assert.equal(gate.replay.limitMs, minutes * 60_000);
+    assert.equal(config.dryRunTimeoutMinutes, minutes);
+  },
+);
 
 Then('its cucumber runner profile is {string}', function (profile: string) {
   const config = z.object({ cucumber: z.object({ profile: z.string() }) }).parse(stored(this, 'stryker'));

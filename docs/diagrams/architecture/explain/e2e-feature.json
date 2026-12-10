@@ -19,7 +19,7 @@
       "to": "host",
       "kind": "human",
       "command": "request",
-      "text": "The operator describes the feature in plain words; the plugin keeps the sentence as a private draft.",
+      "text": "The operator describes the feature in plain words, or writes an intent in the parts of the host's form; the plugin keeps it as a private draft.",
       "paths": ["plugins/architect-os/lib/deliver.mjs", "tools/plan/src/feature-request.ts"],
       "bricks": ["intent-forms", "intent-committed"]
     },

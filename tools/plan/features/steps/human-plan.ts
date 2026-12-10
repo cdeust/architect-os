@@ -24,6 +24,8 @@ import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { productionIssuers } from '../../src/infrastructure/admission.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
+import { loadPlanForm } from '../../src/infrastructure/forms.js';
+import type { PlanForm } from '@architect-os/contracts';
 
 interface World {
   state: Record<string, unknown>;
@@ -49,6 +51,8 @@ interface HumanPlanFixture {
   linkTarget?: string;
   visibleChange?: string;
   approvalSha256?: string;
+  /** The Plan form materialize and admission read after the approval, when the change is to the form. */
+  laterForm?: () => PlanForm;
   firstResult?: CommandResult;
   result?: CommandResult;
   decodedLine?: string | null;
@@ -70,25 +74,30 @@ async function invokePlan(
   readLine?: () => string | null | Promise<string | null>,
   stdin?: Readable & { isTTY?: boolean },
   stdoutTTY?: boolean,
+  readForm?: () => PlanForm,
 ): Promise<CommandResult> {
   let out = '';
   let err = '';
-  const code = await runPlan({
-    argv: [process.execPath, 'plan', ...args],
-    ...(stdin === undefined ? {} : { stdin }),
-    stdout: {
-      ...(stdoutTTY === undefined ? {} : { isTTY: stdoutTTY }),
-      write: (text) => {
-        out += text;
+  const code = await runPlan(
+    {
+      argv: [process.execPath, 'plan', ...args],
+      ...(stdin === undefined ? {} : { stdin }),
+      stdout: {
+        ...(stdoutTTY === undefined ? {} : { isTTY: stdoutTTY }),
+        write: (text) => {
+          out += text;
+        },
       },
-    },
-    stderr: {
-      write: (text) => {
-        err += text;
+      stderr: {
+        write: (text) => {
+          err += text;
+        },
       },
+      ...(readLine ? { readLine } : {}),
     },
-    ...(readLine ? { readLine } : {}),
-  });
+    undefined,
+    readForm,
+  );
   return { code, out, err };
 }
 
@@ -514,6 +523,8 @@ Then('the summary shows empty tickets, checks, reviews, and unreviewed provenanc
 Then('the human Plan command refuses with {string}', function (this: World, error: string) {
   const item = getFixture(this);
   assert.deepEqual(item.result, { code: 2, out: '', err: `architect-os plan: ${error}\n` });
+  // Refused before anything is shown or asked: the authority of the scenario holds nothing (journal, §172 and §191).
+  assert.equal(existsSync(scenarioAuthority(this)), false);
 });
 
 Then('the human Plan command prints usage', function (this: World) {
@@ -681,6 +692,9 @@ When('I approve and then change the {string}', async function (this: World, fiel
   } else if (field === 'name') {
     renameSync(item.decision, join(dirname(item.decision), 'approval.' + 'f'.repeat(64) + '.json'));
     return;
+  } else if (field === 'Plan form') {
+    // The decision and the sources stay as approved; only the launcher's Plan form renames its parts (journal, §191).
+    item.laterForm = planFormVariant('reverses and renames its parts');
   } else if (field === 'input') {
     const policy = JSON.parse(readFileSync(item.policy, 'utf8'));
     policy.step.build.limitSeconds = 900;
@@ -695,32 +709,42 @@ Then(
   async function (this: World, code: string) {
     const item = getFixture(this);
     const before = readdirSync(dirname(item.decision)).sort();
-    const rejected = await invokePlan(['materialize', item.define, item.proposal, item.policy, item.folder]);
+    const rejected = await invokePlan(
+      ['materialize', item.define, item.proposal, item.policy, item.folder],
+      undefined,
+      undefined,
+      undefined,
+      item.laterForm,
+    );
     assert.deepEqual(rejected, { code: 2, out: '', err: `architect-os plan: PLAN_${code}\n` });
     assert.equal(existsSync(item.folder), false);
     // The entry judges the place of the Step folder before it asks the issuer, which alone reads the approval: an
     // empty folder of the name of the Step, where Plan would have materialized it, lets the request reach the issuer.
     mkdirSync(item.folder, { mode: 0o700 });
     let stderr = '';
-    const exit = runAdmit({
-      argv: [
-        process.execPath,
-        'admit',
-        'proof',
-        item.define,
-        item.proposal,
-        item.policy,
-        item.folder,
-        item.root,
-        'target.json',
-      ],
-      stdout: { write: assert.fail },
-      stderr: {
-        write: (text) => {
-          stderr += text;
+    const exit = runAdmit(
+      {
+        argv: [
+          process.execPath,
+          'admit',
+          'proof',
+          item.define,
+          item.proposal,
+          item.policy,
+          item.folder,
+          item.root,
+          'target.json',
+        ],
+        stdout: { write: assert.fail },
+        stderr: {
+          write: (text) => {
+            stderr += text;
+          },
         },
       },
-    });
+      undefined,
+      item.laterForm,
+    );
     assert.equal(exit, 2);
     assert.equal(stderr, `architect-os admit: ADMIT_${code}\n`);
     assert.deepEqual(readdirSync(dirname(item.decision)).sort(), before);
@@ -864,3 +888,92 @@ Then(
     );
   },
 );
+
+/** A Plan form derived from the committed one (journal, §191). */
+function planFormVariant(variant: string): () => PlanForm {
+  const form = loadPlanForm();
+  switch (variant) {
+    case 'requires the scout questions':
+      return () => ({
+        ...form,
+        sections: form.sections.map((part) =>
+          part.key === 'scout_questions' ? { ...part, required: true } : part,
+        ),
+      });
+    case 'requires the independent review':
+      return () => ({
+        ...form,
+        sections: form.sections.map((part) =>
+          part.key === 'independent_review' ? { ...part, required: true } : part,
+        ),
+      });
+    case 'cannot be read':
+      return () => loadPlanForm('/nonexistent/plan-form.json');
+    case 'reverses and renames its parts':
+      return () => ({
+        ...form,
+        sections: [...form.sections]
+          .reverse()
+          .map((part) => ({ ...part, title: 'Part ' + part.key.length + part.key[0] })),
+      });
+  }
+  assert.fail(variant);
+}
+
+When(
+  'I run plan {string} under a Plan form that {string}',
+  async function (this: World, action: string, variant: string) {
+    const item = getFixture(this);
+    item.result = await invokePlan(
+      [action, item.define, item.proposal, item.policy],
+      () => 'approve',
+      undefined,
+      undefined,
+      planFormVariant(variant),
+    );
+  },
+);
+
+Then('the summary shows the parts in the order and with the titles of that form', function (this: World) {
+  const item = getFixture(this);
+  assert.equal(item.result?.code, 0, item.result?.err ?? '');
+  const headings = item.result!.out.split('\n').filter((line) => line.startsWith('## '));
+  const expected = [...loadPlanForm().sections]
+    .reverse()
+    .map(({ key }) => '## Part ' + key.length + key[0] + (key === 'acceptance' ? ' (2)' : ''));
+  assert.deepEqual(headings, expected);
+  assert.ok(item.result!.out.includes('\n## Part 6p\n\n* '));
+});
+
+When('admission proof runs under a Plan form that {string}', function (this: World, variant: string) {
+  const item = getFixture(this);
+  let err = '';
+  const code = runAdmit(
+    {
+      argv: [
+        process.execPath,
+        'admit',
+        'proof',
+        item.define,
+        item.proposal,
+        item.policy,
+        item.folder,
+        item.root,
+        'target.json',
+      ],
+      stdout: { write: assert.fail },
+      stderr: {
+        write: (text) => {
+          err += text;
+        },
+      },
+    },
+    undefined,
+    planFormVariant(variant),
+  );
+  item.result = { code, out: '', err };
+});
+
+Then('admission refuses with {string}', function (this: World, error: string) {
+  assert.deepEqual(getFixture(this).result, { code: 2, out: '', err: `architect-os admit: ${error}\n` });
+});
