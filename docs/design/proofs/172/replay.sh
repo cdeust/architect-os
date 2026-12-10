@@ -90,6 +90,10 @@
 # through the `aos` of the tree it runs in (CLAUDE.md, Commands). Exit 0: the proof holds; 1: it does not, or what it
 # made could not be removed; 2: usage.
 set -eu
+# Plain text when captured: a kept report must hold no terminal escape (features/repository/no-terminal-escape.feature).
+# cucumber-js and Stryker's reporters (chalk) read FORCE_COLOR=0, npm reads NO_COLOR; Stryker's own log reads neither,
+# so each `stryker run` below also gets `--allowConsoleColors false`.
+export NO_COLOR=1 FORCE_COLOR=0
 
 here=$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd -P)
 checkout=$(git -C "$here" rev-parse --show-toplevel)
@@ -412,14 +416,14 @@ EOF
       }')
     printf 'mutate: %s\n' "$mutate"
     (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
-    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-changed-lines.mjs --mutate "$mutate") \
+    (cd "$worktree" && ./aos -- npx stryker run --allowConsoleColors false docs/design/proofs/172/stryker-changed-lines.mjs --mutate "$mutate") \
       >"$report" 2>&1 || true
     mutation_verdict 'survivors and mutants without coverage on the changed production lines'
     ;;
   mutation-one-floor)
     detached "$anchor" mutation-one-floor
     (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
-    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-one-floor.mjs) >"$report" 2>&1 || true
+    (cd "$worktree" && ./aos -- npx stryker run --allowConsoleColors false docs/design/proofs/172/stryker-one-floor.mjs) >"$report" 2>&1 || true
     mutation_verdict 'survivors and mutants without coverage on the one floor, its callers and the entry of Plan'
     ;;
   two-instances)
@@ -445,12 +449,12 @@ CONFIG
     (cd "$worktree" && git apply -R "$here/mutant-left-behind.patch" && rm cucumber-proof.mjs)
     # (b) The tool, with the subpaths of the sandbox left to node_modules, which the copy links to the checkout.
     (cd "$worktree" && git apply "$here/paths-before-subpaths.patch")
-    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-two-instances.mjs) >"$report" 2>&1 || true
+    (cd "$worktree" && ./aos -- npx stryker run --allowConsoleColors false docs/design/proofs/172/stryker-two-instances.mjs) >"$report" 2>&1 || true
     awk '/^\[(Survived|NoCoverage|Killed)\]/ { show = 1 } /^$/ { show = 0 } show' "$report"
     before=$(row_of | cut -d'|' -f3,5,6)
     (cd "$worktree" && git apply -R "$here/paths-before-subpaths.patch")
     # (c) The same run on the paths of the anchor: one instance in the copy too.
-    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-two-instances.mjs) >"$report" 2>&1 || true
+    (cd "$worktree" && ./aos -- npx stryker run --allowConsoleColors false docs/design/proofs/172/stryker-two-instances.mjs) >"$report" 2>&1 || true
     sed -n '/^-*|-*|/,$p' "$report"
     after=$(row_of | cut -d'|' -f3,5,6)
     [ -n "$after" ] || tail -n 60 "$report"
@@ -464,13 +468,13 @@ CONFIG
     (cd "$worktree" && ./aos -- npm run typecheck >/dev/null)
     json=reports/proof-172-unreadable-places.json
     (cd "$worktree" && git apply "$here/place-identity-before-early-return.patch")
-    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-unreadable-places.mjs \
+    (cd "$worktree" && ./aos -- npx stryker run --allowConsoleColors false docs/design/proofs/172/stryker-unreadable-places.mjs \
       --mutate packages/sandbox/src/place-identity.ts:68-68) >"$report" 2>&1 || true
     printf 'the guard of before, own === undefined made false:\n'
     (cd "$worktree" && ./aos -- node docs/design/proofs/172/mutants.mjs "$json") | grep -F ':68:42 ConditionalExpression "false"' ||
       tail -n 60 "$report"
     (cd "$worktree" && git apply -R "$here/place-identity-before-early-return.patch" && rm -f "$json")
-    (cd "$worktree" && ./aos -- npx stryker run docs/design/proofs/172/stryker-unreadable-places.mjs) >"$report" 2>&1 || true
+    (cd "$worktree" && ./aos -- npx stryker run --allowConsoleColors false docs/design/proofs/172/stryker-unreadable-places.mjs) >"$report" 2>&1 || true
     printf 'the sources of the anchor, each mutant:\n'
     (cd "$worktree" && ./aos -- node docs/design/proofs/172/mutants.mjs "$json") || true
     mutation_verdict 'survivors and mutants without coverage on the judges of a place the system may not read'
