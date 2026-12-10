@@ -987,7 +987,7 @@ export function sessionIncident(stream: string): string | undefined {
   if (status === 401 || status === 403) return 'authentication';
   if (status === 429) return 'rate-limit';
   // Un 5xx reste un incident, même après des messages du modèle : la panne est celle de l'amont, pas de la session.
-  if (status !== undefined && status >= 500) return 'upstream';
+  if ((status ?? 0) >= 500) return 'upstream';
   // Un autre 4xx après un message du modèle vient de la session elle-même (un contexte trop long, une requête qu'elle
   // a mal formée) : c'est un rejeu, qui échoue et dont le coût est gardé ; on ne le rejoue pas jusqu'à ce qu'il passe.
   if (models.some((model) => model !== '<synthetic>')) return undefined;
