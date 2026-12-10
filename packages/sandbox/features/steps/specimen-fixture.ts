@@ -322,3 +322,19 @@ export function provenProof(step: StepFile, specimens: readonly Specimen[]) {
     ...(step.freshInputs?.enabled ? [proof('fresh', 'fresh.json', step.freshInputs.model)] : []),
   ];
 }
+
+/**
+ * The files of the repository, outside `packages/sandbox`, that the committed specimens bind (`repository/<path>` among
+ * the launcher files a replay reads, as the CI review binds `REVIEW.md` and its settings): a launcher checkout holds
+ * them, and a fixture of one copies them, derived here so that a specimen binding another file is never left out
+ * (journal §223).
+ */
+export function repositoryFilesOfSpecimens(): string[] {
+  const { specimens } = specimensFileSchema().parse(JSON.parse(committed('specimens.json')));
+  const files = specimens.flatMap((specimen) =>
+    Object.keys(launcherFilesOf(specimen, launcher))
+      .filter((key) => key.startsWith('repository/'))
+      .map((key) => key.slice('repository/'.length)),
+  );
+  return [...new Set(files)].sort();
+}

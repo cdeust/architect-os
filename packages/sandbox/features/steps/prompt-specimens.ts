@@ -68,6 +68,7 @@ import {
   freshOutput,
   guardLine,
   lines,
+  repositoryFilesOfSpecimens,
   servedBy as servedByModels,
   stream,
   verdict,
@@ -2931,3 +2932,8 @@ Then(
     assert.deepEqual([...s.evidence.keys()], [`rScene1.${id}.${model}.json`]);
   },
 );
+
+Then('the files of the repository the committed specimens bind are {string}', function (files: string) {
+  assert.deepEqual(repositoryFilesOfSpecimens(), files.split(', '));
+  for (const file of repositoryFilesOfSpecimens()) assert.ok(existsSync(join(ROOT, file)), file);
+});

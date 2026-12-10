@@ -109,6 +109,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | evidence with one changed byte                                 | ADMIT_SPECIMENS_REFUSED        |
       | an unreadable results file                                     | ADMIT_SPECIMENS_REFUSED        |
       | a replay line relabelled for the model of the build role       | ADMIT_SPECIMENS_REFUSED        |
+      | a launcher without the policy a CI review specimen binds       | ADMIT_SPECIMENS_REFUSED        |
       | a stale prompt hash                                            | ADMIT_SPECIMENS_NOT_HELD       |
       | replays held only for another model than the build role        | ADMIT_SPECIMENS_NOT_HELD       |
       | an owed build specimen for the build model beside the held one | ADMIT_SPECIMENS_NOT_HELD       |

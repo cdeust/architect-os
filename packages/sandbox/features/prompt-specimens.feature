@@ -1224,6 +1224,12 @@ Feature: the prompts of the launcher, replayed on specimens
       Then the review input the host wrote is, byte for byte, the one the script of the workflow writes
       And the worktree holds the base without the change, what steers the review, and the review input, nothing else
 
+    Scenario: the files of the repository the committed specimens bind, which a launcher checkout and its fixtures hold
+      A launcher checkout is the whole repository: the CI review specimens bind REVIEW.md and the shape and settings of
+      the CI review from its root, and every admission reads them, so a fixture of a launcher copies exactly these
+      (journal §223).
+      Then the files of the repository the committed specimens bind are ".github/claude-review/managed-settings.json, .github/claude-review/review.schema.json, REVIEW.md"
+
     Scenario: the CI review specimens say what the workflow runs
       Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1 at review 1 of 3
       And the session options of the CI review are the claude_args of its workflow

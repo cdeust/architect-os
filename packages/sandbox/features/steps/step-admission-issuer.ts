@@ -312,6 +312,17 @@ const changes: Record<string, (item: Issuance) => void> = {
     item.held.files.set(name, item.held.files.get(name)!.replace('"exitCode":0', '"exitCode":1'));
   },
   'an unreadable results file': (item) => item.held.files.delete('results.jsonl'),
+  // A launcher checkout that lacks a file of the repository a specimen binds (the CI review's REVIEW.md): the proof
+  // cannot be derived, and is refused by name rather than read from fewer specimens (journal §223).
+  'a launcher without the policy a CI review specimen binds': (item) => {
+    const read = item.host.readLauncher;
+    Object.assign(item.host, {
+      readLauncher: (file: string) => {
+        if (file === '../../REVIEW.md') throw new Error('ENOENT');
+        return read(file);
+      },
+    });
+  },
   'a stale prompt hash': (item) => {
     const read = item.host.readLauncher;
     Object.assign(item.host, {
