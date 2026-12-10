@@ -543,7 +543,7 @@ Feature: the prompts of the launcher, replayed on specimens
       When I run the specimens command "replay review-anchor claude-opus-5-5"
       Then the specimens command exits with 1
       And the specimens command printed "not-held review-anchor claude-opus-5-5"
-      And the results gained one replay of "review-anchor" on "claude-opus-5-5" bound to its current hashes, observed "refuse" with "", 0 USD, 0 seconds, dated "2026-11-26T10:00:00.000Z"
+      And the results gained one replay of "review-anchor" on "claude-opus-5-5" that did not complete, its evidence kept
 
       Examples:
         | ending                                       |

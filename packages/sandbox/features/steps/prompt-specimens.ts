@@ -2917,3 +2917,17 @@ Given(
 Then('no evidence was kept', function () {
   assert.deepEqual([...scripted(this).evidence.keys()], []);
 });
+
+Then(
+  'the results gained one replay of {string} on {string} that did not complete, its evidence kept',
+  function (id: string, model: string) {
+    const s = scripted(this);
+    assert.equal(s.written.length, 1);
+    const record = parseResults(s.written[0]!).records.at(-1)!;
+    assert.deepEqual(
+      [record.specimen, record.model, record.state, (record as { completed?: boolean }).completed],
+      [id, model, 'replayed', false],
+    );
+    assert.deepEqual([...s.evidence.keys()], [`rScene1.${id}.${model}.json`]);
+  },
+);
