@@ -1,8 +1,10 @@
 Feature: npm run admit issues the Step admission receipt only for an approved, independently reviewed Plan
   The issuing entry (journal, §125) re-derives the manifest from the three sources, requires a reviewed Plan, the
-  operator's decision on that exact preview and a specimen proof, keeps the Step folder outside every checkout, then
-  hands the evidence to the issuer of the sandbox package, which verifies the folder, the tree, the launcher and the
-  specimens before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
+  approval the operator must have typed on that exact preview, computed from the sources and never read here nor taken
+  from a path of the caller (journal, §172), and a specimen proof, keeps the Step folder outside every checkout, then
+  hands the evidence to the issuer of the sandbox package, which alone reads the approval in the host authority
+  directory, once, apart from the worktree it judges, and verifies the folder, the tree, the launcher and the specimens
+  before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
   specimens file, goes through the same refusals, and prints the proof the issuer derives, which is that file: it asks
   the issuer for no receipt.
 
@@ -22,10 +24,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no decision                     | ADMIT_NOT_APPROVED           |
-      | a decision that is not JSON     | ADMIT_NOT_APPROVED           |
-      | a decision for another preview  | ADMIT_NOT_APPROVED           |
-      | a rejected decision             | ADMIT_NOT_APPROVED           |
+      | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | no specimens                    | ADMIT_SPECIMENS_REQUIRED     |
       | specimens that are not JSON     | ADMIT_SPECIMENS_REQUIRED     |
       | a relative folder               | ADMIT_FOLDER_INVALID         |
@@ -34,6 +33,25 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an absent folder                | ADMIT_FOLDER_INVALID         |
       | a folder inside a checkout      | ADMIT_FOLDER_INVALID         |
       | a folder linked into a checkout | ADMIT_FOLDER_INVALID         |
+
+  Scenario Outline: The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: <form> with <change>
+    When the host runs <form> with "<change>"
+    Then the issuer was asked once, with the approval computed from the sources of the preview, and the entry read no approval
+
+    Examples:
+      | form        | change                          |
+      | admit       | no approval in the authority    |
+      | admit       | an approval that is not JSON    |
+      | admit       | an approval for another preview |
+      | admit       | an approval of another document |
+      | admit       | a rejected decision             |
+      | admit       | a version 1 approval            |
+      | admit proof | no approval in the authority    |
+      | admit proof | an approval that is not JSON    |
+      | admit proof | an approval for another preview |
+      | admit proof | an approval of another document |
+      | admit proof | a rejected decision             |
+      | admit proof | a version 1 approval            |
 
   Scenario: The issuer receives the approved Plan with both independent reviews, and admit prints its receipt
     When the host runs admit with "measured specimens"
@@ -49,10 +67,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no decision                     | ADMIT_NOT_APPROVED           |
-      | a decision that is not JSON     | ADMIT_NOT_APPROVED           |
-      | a decision for another preview  | ADMIT_NOT_APPROVED           |
-      | a rejected decision             | ADMIT_NOT_APPROVED           |
+      | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | a relative folder               | ADMIT_FOLDER_INVALID         |
       | a folder of another name        | ADMIT_FOLDER_INVALID         |
       | a non-normalized folder         | ADMIT_FOLDER_INVALID         |
@@ -98,6 +113,11 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | a checkout descendant        | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
       | a linked worktree            | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
 
+  Scenario: The proof form of before §172 that kept the proof, a decision after the policy and the output ninth, is refused by name and keeps nothing
+    When the host runs the proof form of before §172 that kept the proof in a private directory
+    Then admit refuses with "ADMIT_DECISION_ARGUMENT_REFUSED" before the issuer
+    And no file was kept
+
   Scenario: A sticky directory that every account may write in, as /tmp is, does not close the private directory in it
     When the host runs admit proof keeping the proof in "a sticky shared ancestor"
     Then admit prints the proof alone, in one line that reads back as the specimens file
@@ -141,6 +161,11 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit with "measured specimens"
     Then admit exits with 2 and the diagnostic "ADMIT_TREE_DIRTY"
 
+  Scenario: A refusal of the writer of the authority keeps its name, then names each name it created and left behind
+    Given the writer of the authority refuses with "ADMIT_AUTHORITY_UNSAFE", leaving two created names
+    When the host runs admit with "measured specimens"
+    Then admit exits with 2, the diagnostic "ADMIT_AUTHORITY_UNSAFE", then the two names left behind
+
   Scenario Outline: An unexpected failure attests nothing: <failure>
     Given the issuer fails with "<failure>"
     When the host runs admit with "measured specimens"
@@ -161,7 +186,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
 
     Examples:
       | shape                                    |
-      | seven arguments                          |
+      | six arguments                            |
       | nine arguments                           |
       | an empty argument                        |
       | the specimen form without a specimen     |
@@ -170,8 +195,10 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | two arguments of another form            |
       | the proof form alone                     |
       | the proof form with one input            |
-      | the proof form with six inputs           |
+      | the proof form with five inputs          |
       | the proof form with an output and one more |
+      | the proof form with an empty output      |
+      | nine arguments with the marker of the output |
       | the proof form with an empty input       |
       | the next form alone                      |
       | the next form with four inputs           |

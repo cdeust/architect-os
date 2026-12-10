@@ -30,6 +30,7 @@ import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.
 import { runDeliver } from '../../tools/deliver/src/main.js';
 import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
 import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
+import { scenarioHome } from '../../tools/plan/features/steps/authority-home.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { repositoryFilesOfSpecimens } from '../../packages/sandbox/features/steps/specimen-fixture.js';
 
@@ -210,11 +211,15 @@ When(
     assert.equal(prepared.code, 0, prepared.stderr);
     const preview = JSON.parse(prepared.stdout) as { approval_sha256: string };
 
-    const decisionPath = join(root, 'decision.json');
-    const approved = await callPlan(
-      ['approve', definePath, reviewedPlanPath, policyPath, decisionPath],
-      () => 'approve',
+    // The issuer records the approval in the authority directory of the scenario home (journal, §172).
+    const decisionPath = join(
+      home,
+      '.config',
+      'architect-os',
+      'step-admission',
+      `approval.${preview.approval_sha256}.json`,
     );
+    const approved = await callPlan(['approve', definePath, reviewedPlanPath, policyPath], () => 'approve');
     assert.equal(approved.code, 0, approved.stderr);
     assert.deepEqual(JSON.parse(readFileSync(decisionPath, 'utf8')), {
       version: 2,
@@ -231,7 +236,6 @@ When(
       definePath,
       reviewedPlanPath,
       policyPath,
-      decisionPath,
       intakeFolder,
     ]);
     assert.equal(materialized.code, 0, materialized.stderr);
@@ -370,7 +374,6 @@ When('the operator admits the materialized Plan for the third-party target', fun
         s.definePath,
         s.reviewedPlanPath,
         s.policyPath,
-        s.decisionPath,
         s.intakeFolder,
         s.worktree,
         s.targetPath,
@@ -394,7 +397,6 @@ When('the operator admits the materialized Plan for the third-party target', fun
         s.definePath,
         s.reviewedPlanPath,
         s.policyPath,
-        s.decisionPath,
         specimensPath,
         s.intakeFolder,
         s.worktree,
@@ -847,7 +849,7 @@ When(
     );
     const definePath = join(root, 'define.json');
     const reviewedPath = join(root, 'reviewed.json');
-    const decisionPath = join(root, 'decision.json');
+    const home = scenarioHome(this);
     const folder = join(root, 'check-heading');
     const worktreeParent = join(root, 'source');
     const worktree = join(worktreeParent, '.claude', 'worktrees', 'check-heading');
@@ -897,10 +899,16 @@ When(
       }),
     );
     const plan = [definePath, reviewedPath, normal.policy];
-    const approved = await callPlan(['approve', ...plan, decisionPath], () => 'approve');
+    const approved = await callPlan(['approve', ...plan], () => 'approve');
     assert.equal(approved.code, 0, approved.stderr);
-    assert.equal(JSON.parse(readFileSync(decisionPath, 'utf8')).document_sha256, sha256Text(approved.stdout));
-    const materialized = await callPlan(['materialize', ...plan, decisionPath, folder]);
+    const authority = join(home, '.config', 'architect-os', 'step-admission');
+    const [recorded, ...others] = readdirSync(authority);
+    assert.deepEqual(others, []);
+    assert.equal(
+      JSON.parse(readFileSync(join(authority, recorded!), 'utf8')).document_sha256,
+      sha256Text(approved.stdout),
+    );
+    const materialized = await callPlan(['materialize', ...plan, folder]);
     assert.equal(materialized.code, 0, materialized.stderr);
     mkdirSync(worktreeParent);
     gitClean(worktreeParent, ['init', '--quiet', '--initial-branch=main']);
@@ -925,7 +933,7 @@ When(
     assert.equal(
       runAdmit(
         {
-          argv: ['node', 'admit', 'proof', ...plan, decisionPath, folder, worktree, target],
+          argv: ['node', 'admit', 'proof', ...plan, folder, worktree, target],
           stdout: { write: (s: string) => (proof += s) },
           stderr: { write: (s: string) => (refusal += s) },
         },

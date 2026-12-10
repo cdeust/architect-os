@@ -12,6 +12,8 @@ import type { AdmissionReceiptView, Admissions } from '../domain/ports.js';
 export class FileAdmissions implements Admissions {
   constructor(
     private readonly worktree: string,
+    /** The checkout of the launcher of this delivery: the authority is apart from it too. */
+    private readonly launcherCheckout: string,
     private readonly authorityRoot: string = stepAdmissionAuthority(),
   ) {}
 
@@ -20,7 +22,7 @@ export class FileAdmissions implements Admissions {
     const path = join(this.authorityRoot, `${step}-${digest}.json`);
     let raw: unknown;
     try {
-      raw = readStepAdmission(path, this.worktree, this.authorityRoot);
+      raw = readStepAdmission(path, this.worktree, this.authorityRoot, this.launcherCheckout);
     } catch {
       // Absent, unreadable, or outside the private authority directory.
     }

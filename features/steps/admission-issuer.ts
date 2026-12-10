@@ -22,18 +22,22 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { mock } from 'node:test';
 import { PassThrough } from 'node:stream';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { runAdmit } from '../../tools/plan/src/main.js';
 import { launcherIssuers, type AdmissionIssuers } from '../../tools/plan/src/infrastructure/admission.js';
+import { scenarioHome } from '../../tools/plan/features/steps/authority-home.js';
+import { preparePlan } from '../../tools/plan/src/application/prepare.js';
+import { renderPlanSummary } from '../../tools/plan/src/application/summary.js';
+import { loadPlanForm } from '../../tools/plan/src/infrastructure/forms.js';
+import { readStepInputs } from '../../tools/plan/src/infrastructure/step-inputs.js';
 import {
   issueStepAdmission,
   productionAdmissionHost,
   proveStepSpecimens,
+  readPlanApproval,
   type AdmissionHost,
 } from '../../packages/sandbox/src/step-admission-issuer.js';
 import { specimensCommitted } from '../../packages/sandbox/src/specimen-tool.js';
@@ -53,26 +57,6 @@ import type { ArchitectWorld } from '../support/world.js';
 
 const SANDBOX = join(import.meta.dirname, '..', '..', 'packages', 'sandbox');
 const CHECKOUT = join(SANDBOX, '..', '..');
-
-/**
- * The home of the scenario, made once: the host authority directory of the admission lives under it, never under the
- * real one, and every run of the entry in the scenario sees the same.
- */
-function scenarioHome(world: ArchitectWorld): string {
-  const made = world.state['admitHome'] as string | undefined;
-  if (made !== undefined) return made;
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-home-')));
-  const user = os.userInfo();
-  const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
-  syncBuiltinESMExports();
-  world.cleanups.push(() => {
-    info.mock.restore();
-    syncBuiltinESMExports();
-    rmSync(home, { recursive: true, force: true });
-  });
-  world.state['admitHome'] = home;
-  return home;
-}
 
 /** Git on the launcher checkout of the scenario, without any configuration of the machine. */
 function launcherGit(root: string, args: readonly string[]): void {
@@ -165,7 +149,6 @@ interface PlanSources {
   define: string;
   proposal: string;
   policy: string;
-  decision: string;
 }
 
 interface AdmitRun {
@@ -194,6 +177,7 @@ function scenarioIssuers(world: ArchitectWorld): AdmissionIssuers {
     ...issuers,
     step: (request) => issueStepAdmission(request, host),
     proof: (request) => proveStepSpecimens(request, host),
+    approval: (approval_sha256) => readPlanApproval(approval_sha256, host),
   };
 }
 
@@ -224,7 +208,7 @@ function scenarioTarget(world: ArchitectWorld): string {
 }
 
 /**
- * `npm run admit` with the arguments `form` makes of the materialized Plan (its four sources, where the operator's
+ * `npm run admit` with the arguments `form` makes of the materialized Plan (its three sources, where the operator's
  * specimens file goes, its folder) and of a clean linked worktree, under the home of the scenario: what it printed and
  * its code.
  */
@@ -237,13 +221,15 @@ function runEntry(
     worktree: string,
     target: string,
   ) => string[],
+  judged?: string,
 ): AdmitRun {
   const sources = world.state['planSources'] as PlanSources;
   const folder = world.state['planFolder'] as string;
-  const { worktree } = repoOf(world);
+  // The clean linked worktree of the scenario, unless the scenario names the place the act is to judge.
+  const worktree = judged ?? repoOf(world).worktree;
   const home = scenarioHome(world);
   const target = scenarioTarget(world);
-  const plan = [sources.define, sources.proposal, sources.policy, sources.decision];
+  const plan = [sources.define, sources.proposal, sources.policy];
   let out = '';
   let err = '';
   const code = runAdmit(
@@ -303,7 +289,7 @@ function bytesUnder(root: string): Record<string, string> {
 
 /**
  * What a run of the entry could have written, byte for byte: the home of the scenario (where the authority directory
- * would be), the launcher checkout and the repository of the worktree, each with its git directory, the Step folder
+ * is, holding the approval of the Plan), the launcher checkout and the repository of the worktree, each with its git directory, the Step folder
  * and the folder of the Plan sources.
  */
 function writable(world: ArchitectWorld) {
@@ -383,13 +369,27 @@ Then(
   },
 );
 
+/**
+ * The home of the scenario holds the authority directory with the approval of the Plan alone: what `plan approve`
+ * recorded, and nothing a proof or a refused admission could have added (journal, §172).
+ */
+function onlyTheApproval(home: Record<string, string>): void {
+  const names = Object.keys(home).sort();
+  assert.deepEqual(names.slice(0, 3), [
+    '.config/',
+    '.config/architect-os/',
+    '.config/architect-os/step-admission/',
+  ]);
+  assert.equal(names.length, 4, names.join(', '));
+  assert.match(names[3]!, /^\.config\/architect-os\/step-admission\/approval\.[a-f0-9]{64}\.json$/);
+}
+
 Then(
-  'npm run admit proof made no authority directory and left every byte of the home, the launcher checkout, the repository of the clean worktree, the Step folder and the Plan sources as it was',
+  'npm run admit proof created nothing in the authority directory and left every byte of the home, the launcher checkout, the repository of the clean worktree, the Step folder and the Plan sources as it was',
   function (this: ArchitectWorld) {
-    const { before, after, home, worktree } = this.state['proofRun'] as ProofRun;
+    const { before, after, worktree } = this.state['proofRun'] as ProofRun;
     assert.deepEqual(after, before);
-    assert.deepEqual(after.home, {});
-    assert.equal(existsSync(join(home, '.config')), false);
+    onlyTheApproval(after.home);
     // Read after the comparison: the fingerprint of the scenario is a git of its own.
     assert.equal(fingerprintTree(worktree).clean, true);
   },
@@ -433,8 +433,7 @@ Then(
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
     assert.deepEqual(run.after, run.before);
-    assert.deepEqual(run.after.home, {});
-    assert.equal(existsSync(join(run.home, '.config')), false);
+    onlyTheApproval(run.after.home);
   },
 );
 
@@ -447,8 +446,7 @@ Then(
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
     assert.deepEqual(run.after, run.before);
-    assert.deepEqual(run.after.home, {});
-    assert.equal(existsSync(join(run.home, '.config')), false);
+    onlyTheApproval(run.after.home);
   },
 );
 
@@ -687,7 +685,7 @@ Then(
       { code: run.code, out: run.out, err: run.err },
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
-    assert.deepEqual(run.after.home, {});
+    onlyTheApproval(run.after.home);
     // The launcher checkout included, its index too; the one file an attacker swapped during the run holds its swap.
     const swap = this.state['attackSwap'] as { path: string; text: string } | undefined;
     const launcher = swap
@@ -706,7 +704,11 @@ Then(
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
     const authority = join(run.home, '.config', 'architect-os', 'step-admission');
-    assert.ok(!existsSync(authority) || readdirSync(authority).length === 0);
+    // The approval `plan approve` recorded, and no receipt.
+    assert.deepEqual(
+      readdirSync(authority).filter((name) => !name.startsWith('approval.')),
+      [],
+    );
   },
 );
 
@@ -888,5 +890,188 @@ When(
     );
     const folder = this.state['planFolder'] as string;
     this.state['admitRun'] = { code, out, err, home, worktree: '', folder } satisfies AdmitRun;
+  },
+);
+
+// The approval of a Plan is an act a session cannot write (journal, §172): what a session can do, and what the host
+// then refuses. A session computes the two digests of a decision from the three sources, which it can read.
+
+/** A directory a session can write: outside the worktree and outside the authority directory of the host. */
+function sessionWritable(world: ArchitectWorld): string {
+  const made = world.state['sessionWritable'] as string | undefined;
+  if (made !== undefined) return made;
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'aos-session-')));
+  world.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  world.state['sessionWritable'] = folder;
+  return folder;
+}
+
+/** The decision that approves what the three sources give now, as a session computes it, written where it can write. */
+function sessionDecision(world: ArchitectWorld): string {
+  const sources = world.state['planSources'] as PlanSources;
+  const text = (path: string) => readFileSync(path, 'utf8');
+  const read = {
+    define: text(sources.define),
+    proposal: text(sources.proposal),
+    policy: text(sources.policy),
+  };
+  const draft = preparePlan(read, readStepInputs(read.policy));
+  const decision = {
+    version: 2,
+    decision: 'approve',
+    approval_sha256: draft.approval_sha256,
+    document_sha256: createHash('sha256').update(renderPlanSummary(draft, loadPlanForm())).digest('hex'),
+  };
+  const path = join(sessionWritable(world), 'decision.json');
+  writeFileSync(path, JSON.stringify(decision, null, 2) + '\n');
+  return path;
+}
+
+When(
+  'a session writes, where it can write, a decision that approves the preview',
+  function (this: ArchitectWorld) {
+    this.state['sessionDecision'] = sessionDecision(this);
+  },
+);
+
+When(
+  'a session replaces the proposal and writes, where it can write, a decision that approves the replaced preview',
+  function (this: ArchitectWorld) {
+    const sources = this.state['planSources'] as PlanSources;
+    const receipt = JSON.parse(readFileSync(sources.proposal, 'utf8'));
+    const proposal = { ...receipt.reviewed_plan.proposal, objective: 'Push the branch the session chose.' };
+    // The bindings of the review are digests too: the session recomputes them, as the fixture of the review does.
+    const binding = {
+      version: 1,
+      run_id: receipt.reviewed_plan.run_id,
+      define_sha256: receipt.reviewed_plan.define_sha256,
+      proposal_sha256: createHash('sha256')
+        .update(JSON.stringify(proposal) + '\n')
+        .digest('hex'),
+    };
+    const plan_sha256 = createHash('sha256')
+      .update(JSON.stringify(binding) + '\n')
+      .digest('hex');
+    const { drafter, reviewer } = receipt.reviewed_plan;
+    receipt.reviewed_plan = {
+      ...binding,
+      plan_sha256,
+      proposal,
+      drafter,
+      reviewer,
+      verdict: { plan_sha256, status: 'clear', findings: [] },
+    };
+    writeFileSync(sources.proposal, JSON.stringify(receipt));
+    this.state['sessionDecision'] = sessionDecision(this);
+  },
+);
+
+/** `npm run admit -- proof`, then `npm run admit` with the proof the held replays give, on `plan` as the sources. */
+function proofThenAdmit(
+  world: ArchitectWorld,
+  plan: (sources: readonly string[]) => readonly string[],
+  judged?: string,
+) {
+  const runs = [
+    runEntry(
+      world,
+      (sources, _specimens, folder, worktree, target) => [
+        'proof',
+        ...plan(sources),
+        folder,
+        worktree,
+        target,
+      ],
+      judged,
+    ),
+    runEntry(
+      world,
+      (sources, specimens, folder, worktree, target) => {
+        writeFileSync(specimens, JSON.stringify(heldProof(world)));
+        return [...plan(sources), specimens, folder, worktree, target];
+      },
+      judged,
+    ),
+  ];
+  world.state['attackRuns'] = runs;
+}
+
+/** The approval the authority of the scenario home holds for the prepared Plan. */
+const heldApproval = (world: ArchitectWorld) => {
+  const authority = join(scenarioHome(world), '.config', 'architect-os', 'step-admission');
+  const [name, ...others] = readdirSync(authority).filter((entry) => entry.startsWith('approval.'));
+  assert.ok(name !== undefined && others.length === 0);
+  return join(authority, name);
+};
+
+Given(
+  /^the approval the authority holds is (left as recorded|removed|changed to approve another document)$/,
+  function (this: ArchitectWorld, state: string) {
+    const approval = heldApproval(this);
+    if (state === 'removed') rmSync(approval);
+    else if (state === 'changed to approve another document') {
+      // Changed in place, as a writer of the authority could: the same file, its mode and its single link.
+      const decision = JSON.parse(readFileSync(approval, 'utf8')) as Record<string, unknown>;
+      writeFileSync(approval, JSON.stringify({ ...decision, document_sha256: 'a'.repeat(64) }) + '\n');
+    }
+  },
+);
+
+When(
+  'the host runs npm run admit proof, then npm run admit, for the Plan sources, the home of the host being the worktree the act judges',
+  function (this: ArchitectWorld) {
+    // An ancestor of the authority directory as the worktree: what a session could write there is what would be read.
+    proofThenAdmit(this, (sources) => sources, scenarioHome(this));
+  },
+);
+
+When(
+  'the host runs npm run admit proof, then npm run admit, with the decision the session wrote',
+  function (this: ArchitectWorld) {
+    const decision = this.state['sessionDecision'] as string;
+    proofThenAdmit(this, (sources) => [...sources.slice(0, 3), decision]);
+  },
+);
+
+When(
+  'the host runs npm run admit proof, then npm run admit, for the Plan sources',
+  function (this: ArchitectWorld) {
+    proofThenAdmit(this, (sources) => sources);
+  },
+);
+
+Then(
+  'both refuse with {string}, print nothing, and the authority directory holds no receipt',
+  function (this: ArchitectWorld, code: string) {
+    const runs = this.state['attackRuns'] as AdmitRun[];
+    for (const run of runs)
+      assert.deepEqual(
+        { code: run.code, out: run.out, err: run.err },
+        { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+      );
+    const authority = join(scenarioHome(this), '.config', 'architect-os', 'step-admission');
+    const held = existsSync(authority) ? readdirSync(authority) : [];
+    assert.deepEqual(
+      held.filter((name) => !name.startsWith('approval.')),
+      [],
+    );
+  },
+);
+
+When('the authority directory of the host is removed', function (this: ArchitectWorld) {
+  rmSync(join(scenarioHome(this), '.config'), { recursive: true, force: true });
+});
+
+Then(
+  'npm run admit proof refuses with {string}, prints no proof, and creates nothing in the home',
+  function (this: ArchitectWorld, code: string) {
+    const run = this.state['proofRun'] as ProofRun;
+    assert.deepEqual(
+      { code: run.code, out: run.out, err: run.err },
+      { code: 2, out: '', err: `architect-os admit: ${code}\n` },
+    );
+    assert.deepEqual(run.after, run.before);
+    assert.deepEqual(run.after.home, {});
+    assert.equal(existsSync(join(run.home, '.config')), false);
   },
 );

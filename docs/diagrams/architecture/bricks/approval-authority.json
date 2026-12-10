@@ -2,11 +2,20 @@
   "anchor": "approve-admit",
   "slot": 3,
   "title": "The approval, written by the issuer alone",
-  "status": "gap",
-  "text": "The authority's place judged by its identity, never by a path string (draft pull request #215).",
+  "status": "ready",
+  "text": "Only the issuer records the approval, in a place the system resolves and judges by its identity, never by a path string.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
   },
-  "gap": ["R6-a"]
+  "paths": [
+    "packages/sandbox/src/authority-floor.ts",
+    "packages/sandbox/src/place-identity.ts",
+    "packages/sandbox/src/step-admission-issuer.ts"
+  ],
+  "evidence": [
+    "packages/sandbox/features/plan-approval-authority.feature",
+    "packages/sandbox/features/authority-floor.feature",
+    "features/integration/plan-approval-authority.feature"
+  ]
 }
