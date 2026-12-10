@@ -2,14 +2,17 @@ import '../../scripts/require-run.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ArchitectureRefused, writeArchitectureImages } from '../support/architecture-image.js';
+import { writePlaybookImage } from '../support/playbook-image.js';
 
 // `npm run diagram:architecture`: writes the three views of docs/diagrams/ whole (overview.svg, explain/<id>.svg and the
 // catalogue architecture.svg), from docs/diagrams/architecture/ and the roadmap of docs/technical-reference.md, each
 // only when it differs, and prints the paths it wrote (features/arch/architecture-diagram.feature runs
-// writeArchitectureImages on a copy of them).
+// writeArchitectureImages on a copy of them); then the view of the playbook, playbook.svg, from playbook.json and the
+// same bricks (features/arch/playbook-diagram.feature runs writePlaybookImage on a copy).
 
 try {
-  for (const path of writeArchitectureImages(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')))
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  for (const path of [...writeArchitectureImages(root), ...writePlaybookImage(root)])
     process.stdout.write(`${path}\n`);
 } catch (error) {
   if (!(error instanceof ArchitectureRefused)) throw error;
