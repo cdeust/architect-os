@@ -211,9 +211,9 @@ jobs:
           RECEIPT_JOBS = ("gate-linux", "gate-macos")
           # source: operational cap; one read of the attestations of the repository and one verification.
           RECEIPT_TIMEOUT_S = 60
-          # First time of two: the receipt is verified and reported at every resolution, and decides nothing.
-          # The second time sets this to True, once gate.yml calls the file of the default branch and a run has
-          # shown a receipt verified here: a merge then needs it.
+          # Second time of three (docs/design/journal/218.md): gate.yml calls the file of the default branch, and
+          # the receipt is verified and reported at every resolution, and decides nothing. The third time sets
+          # this to True, once a run has shown a receipt verified here: a merge then needs it.
           RECEIPT_ENFORCED = False
 
 

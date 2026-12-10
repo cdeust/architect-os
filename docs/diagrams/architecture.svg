@@ -428,15 +428,16 @@ legend = 17
 </g>
 <!-- place build 6 -->
 <!-- brick pass-credential-shapes -->
-<g id="brick-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · gap R-2" data-status="gap">
-<title>Credential shapes before the pass commit · gap R-2</title>
-<desc>Refused today in artifacts and briefs, not yet in the work the host commits for a pass.</desc>
-<rect x="36" y="2196" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="50" y="2208" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="91.5" y="2227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap R-2</text>
+<g id="brick-pass-credential-shapes" role="group" aria-label="Credential shapes before the pass commit · ready" data-status="ready">
+<title>Credential shapes before the pass commit · ready</title>
+<desc>The host reads every blob a pass adds or changes and refuses a credential shape by name, never the value.</desc>
+<rect x="36" y="2196" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="50" y="2208" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="83" y="2227" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="2258" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Credential shapes before the pass commit</text>
-<text x="50" y="2284" data-type-role="brick-text" font-size="17" fill="#57606a">Refused today in artifacts and briefs, not yet in the</text>
-<text x="50" y="2306" data-type-role="brick-text" font-size="17" fill="#57606a">work the host commits for a pass.</text>
+<text x="50" y="2284" data-type-role="brick-text" font-size="17" fill="#57606a">The host reads every blob a pass adds or changes</text>
+<text x="50" y="2306" data-type-role="brick-text" font-size="17" fill="#57606a">and refuses a credential shape by name, never the</text>
+<text x="50" y="2328" data-type-role="brick-text" font-size="17" fill="#57606a">value.</text>
 <text x="50" y="2378" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Subagents, p. 27</text>
 </g>
 <!-- place build 7 -->
@@ -561,16 +562,17 @@ legend = 17
 <!-- brick step-reviews -->
 <g id="brick-step-reviews" role="group" aria-label="Step reviews: read-only, by dimension · ready" data-status="ready">
 <title>Step reviews: read-only, by dimension · ready</title>
-<desc>Sessions under the reviewer profile, one rubric per dimension; the host replays each cited scenario, and a block stops the Step.</desc>
+<desc>Sessions under the reviewer profile, given the destination&apos;s REVIEW.md and one rubric per dimension; the host replays each cited scenario, and a block stops the Step.</desc>
 <rect x="36" y="2942" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="2954" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="2973" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <rect x="124" y="2954" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
 <text x="175.5" y="2973" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#8250df">▲ beyond</text>
 <text x="50" y="3004" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Step reviews: read-only, by dimension</text>
-<text x="50" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">Sessions under the reviewer profile, one rubric per</text>
-<text x="50" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">dimension; the host replays each cited scenario, and</text>
-<text x="50" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">a block stops the Step.</text>
+<text x="50" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">Sessions under the reviewer profile, given the</text>
+<text x="50" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">destination&apos;s REVIEW.md and one rubric per</text>
+<text x="50" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">dimension; the host replays each cited scenario, and</text>
+<text x="50" y="3096" data-type-role="brick-text" font-size="17" fill="#57606a">a block stops the Step.</text>
 <text x="50" y="3124" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 <rect x="482" y="8666" width="432" height="196" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.5"/>
 <rect x="496" y="8678" width="103" height="26" rx="13" fill="#fbefff" stroke="#8250df"/>
@@ -605,16 +607,16 @@ legend = 17
 </g>
 <!-- place check-review 5 -->
 <!-- brick review-specimens -->
-<g id="brick-review-specimens" role="group" aria-label="Specimens for the CI review and skills · gap C-8" data-status="gap">
-<title>Specimens for the CI review and skills · gap C-8</title>
-<desc>The review agents, review-pr.md and the plugin skills have none; a change without a replay would turn the check red.</desc>
-<rect x="928" y="2942" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="942" y="2954" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="983.5" y="2973" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-8</text>
-<text x="942" y="3004" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Specimens for the CI review and skills</text>
-<text x="942" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">The review agents, review-pr.md and the plugin skills</text>
-<text x="942" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">have none; a change without a replay would turn the</text>
-<text x="942" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">check red.</text>
+<g id="brick-review-specimens" role="group" aria-label="Specimens of the CI review · ready" data-status="ready">
+<title>Specimens of the CI review · ready</title>
+<desc>The CI review replayed on a clean change and a seeded leak; REVIEW.md bound; check red when it changes unreplayed.</desc>
+<rect x="928" y="2942" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="942" y="2954" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="975" y="2973" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
+<text x="942" y="3004" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Specimens of the CI review</text>
+<text x="942" y="3030" data-type-role="brick-text" font-size="17" fill="#57606a">The CI review replayed on a clean change and a</text>
+<text x="942" y="3052" data-type-role="brick-text" font-size="17" fill="#57606a">seeded leak; REVIEW.md bound; check red when it</text>
+<text x="942" y="3074" data-type-role="brick-text" font-size="17" fill="#57606a">changes unreplayed.</text>
 <text x="942" y="3124" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 6 -->
@@ -685,6 +687,19 @@ legend = 17
 <text x="496" y="3540" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 11 -->
+<!-- brick skill-specimens -->
+<g id="brick-skill-specimens" role="group" aria-label="Specimens of the skills and /review-pr · next" data-status="next">
+<title>Specimens of the skills and /review-pr · next</title>
+<desc>The plugin skills and the interactive /review-pr are operator-driven and run host programs: no headless replay of them yet.</desc>
+<rect x="928" y="3358" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="942" y="3370" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="969.5" y="3389" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<text x="942" y="3420" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Specimens of the skills and /review-pr</text>
+<text x="942" y="3446" data-type-role="brick-text" font-size="17" fill="#57606a">The plugin skills and the interactive /review-pr are</text>
+<text x="942" y="3468" data-type-role="brick-text" font-size="17" fill="#57606a">operator-driven and run host programs: no headless</text>
+<text x="942" y="3490" data-type-role="brick-text" font-size="17" fill="#57606a">replay of them yet.</text>
+<text x="942" y="3540" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Evals, p. 34-35</text>
+</g>
 <!-- place gate-deliver 0 -->
 <!-- brick gate -->
 <g id="brick-gate" role="group" aria-label="The gate: changed-line mutation · ready" data-status="ready" data-components="tools/test-gate">
@@ -756,14 +771,14 @@ legend = 17
 <!-- brick gate-signed -->
 <g id="brick-gate-signed" role="group" aria-label="The gate signs its result from main · next" data-status="next">
 <title>The gate signs its result from main · next</title>
-<desc>gate-run.yml signs a receipt of each run and the resolver reports who signed it; calling it from main, then requiring it, are next.</desc>
+<desc>The entries call gate-run.yml as main holds it; it signs each run and the resolver reports the signer. Second time done; requiring the receipt is next.</desc>
 <rect x="482" y="3896" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="496" y="3908" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="523.5" y="3927" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="496" y="3958" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The gate signs its result from main</text>
-<text x="496" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">gate-run.yml signs a receipt of each run and the</text>
-<text x="496" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">resolver reports who signed it; calling it from main,</text>
-<text x="496" y="4028" data-type-role="brick-text" font-size="17" fill="#57606a">then requiring it, are next.</text>
+<text x="496" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">The entries call gate-run.yml as main holds it; it signs</text>
+<text x="496" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">each run and the resolver reports the signer. Second</text>
+<text x="496" y="4028" data-type-role="brick-text" font-size="17" fill="#57606a">time done; requiring the receipt is next.</text>
 <text x="496" y="4078" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 5 -->
@@ -915,15 +930,16 @@ legend = 17
 </g>
 <!-- place review-merge 4 -->
 <!-- brick review-md -->
-<g id="brick-review-md" role="group" aria-label="REVIEW.md, read at the base · gap C-9" data-status="gap">
-<title>REVIEW.md, read at the base · gap C-9</title>
-<desc>Three passes, the bar and the cap; a pull request that edits it is reviewed under the old one.</desc>
-<rect x="482" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
-<rect x="496" y="4862" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="537.5" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-9</text>
-<text x="496" y="4912" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">REVIEW.md, read at the base</text>
-<text x="496" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">Three passes, the bar and the cap; a pull request that</text>
-<text x="496" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">edits it is reviewed under the old one.</text>
+<g id="brick-review-md" role="group" aria-label="REVIEW.md, read at the destination · ready" data-status="ready">
+<title>REVIEW.md, read at the destination · ready</title>
+<desc>Three passes, what blocks and the cap on nits; the CI review gets the copy of main, a Step the one of its destination commit, never the tree under review.</desc>
+<rect x="482" y="4850" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="496" y="4862" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="529" y="4881" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
+<text x="496" y="4912" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">REVIEW.md, read at the destination</text>
+<text x="496" y="4938" data-type-role="brick-text" font-size="17" fill="#57606a">Three passes, what blocks and the cap on nits; the</text>
+<text x="496" y="4960" data-type-role="brick-text" font-size="17" fill="#57606a">CI review gets the copy of main, a Step the one of its</text>
+<text x="496" y="4982" data-type-role="brick-text" font-size="17" fill="#57606a">destination commit, never the tree under review.</text>
 <text x="496" y="5032" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 5 -->

@@ -65,9 +65,9 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ## How it works
 
-![architect-os on one page: what the operator types, then six stations from a sentence to a merged commit (intent and Spec, approve and admit, build, check and review, gate and deliver, review and merge), the return of a refused pass through reflect, what every station runs inside, and the MCP platform; each station shows the mark of its core brick and a chip for each brick that is next or a gap.](docs/diagrams/overview.svg)
+![architect-os on one page: what the operator types, then six stations from a sentence to a merged commit (intent and Spec, approve and admit, build, check and review, gate and deliver, review and merge), the return of a refused pass through reflect, what every station runs inside, and the MCP platform; each station shows the mark of its core brick and a chip for each brick of its card: green ready, amber a gap with its id, blue dashed next; a brick marked n/a draws none.](docs/diagrams/overview.svg)
 
-The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key, and it bounds each task token to a closed list of models, a ceiling of `max_tokens` and a number of requests. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree. Delivery binds the target description in the admission receipt and opens a pull request (never a direct push to the destination) with a host-rendered body for an external reader.
+The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key, and it bounds each task token to a closed list of models, a ceiling of `max_tokens` and a number of requests. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree, and they are held to the `REVIEW.md` the destination of the change holds, which the host reads in the destination commit and never in the tree under review. Delivery binds the target description in the admission receipt and opens a pull request (never a direct push to the destination) with a host-rendered body for an external reader.
 
 Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.
 
@@ -81,7 +81,7 @@ Four questions, each answered step by step from the code it names. Every view is
 
 ### Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?
 
-![E3: the gate and the Claude review run from the pull request's files, the resolver from main's files; it merges with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; it merges with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 
 ### When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?
 

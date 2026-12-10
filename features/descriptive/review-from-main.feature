@@ -12,14 +12,14 @@ Feature: the Claude reviews run from the files of the default branch
     access (journal §211). A workflow that exchanges under the rule of the reviews is started by workflow_run alone;
     one that exchanges under the rule of the @claude bot, by issue_comment and issues alone: the events GitHub serves
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
-    branch, since the action takes the configuration of a trusted author's pull request from that base. broker-live.yml names the four identifiers of its own rule and nothing else: its own
-    scenario holds it to main (features/descriptive/workflows.feature).
-    The three files of the gate name no secret: they ask for the
-    identity token of the run to sign its receipt (journal §206), on a pull request too, where GitHub runs the copy of
-    the pull request. That token exchanges nothing: the certificate it obtains names the file that ran and the
-    reference it was called at, the resolver accepts gate-run.yml at refs/heads/main alone, and each rule at Anthropic
-    is pinned by its owner to its own workflow of the default branch. A pull request could already ask for it in a
-    file of its own.
+    branch, since the action takes the configuration of a trusted author's pull request from that base.
+    broker-live.yml names the four identifiers of its own rule and nothing else: its own scenario holds it to main
+    (features/descriptive/workflows.feature). The three files of the gate name no secret: they ask for the identity
+    token of the run to sign its receipt (journal §206), on a pull request too, where GitHub runs the entry of the
+    pull request and, called from it, the jobs of the default branch (journal §218). That token exchanges nothing: the
+    certificate it obtains names the file that ran and the reference it was called at, the resolver accepts
+    gate-run.yml at refs/heads/main alone, and each rule at Anthropic is pinned by its owner to its own workflow of
+    the default branch. A pull request could already ask for it in a file of its own.
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
       | broker-live.yml            | push schedule workflow_dispatch |
       | claude-review.yml          | workflow_run                    |
@@ -210,6 +210,42 @@ Feature: the Claude reviews run from the files of the default branch
     When the input of a review is written, with the files of the head, for a pull request that "changes files Claude Code would load by their name"
     Then every file of the input is one the script names, and the index gives the path of each file of the head
     And a file the pull request removes, one GitHub does not give and one above the bound are in the index without a file, each with its reason
+
+  Scenario: a pull request that rewrites the review policy is given the policy of the default branch
+    The action restores CLAUDE.md and the .claude directory from the base of a pull request, and not REVIEW.md
+    (src/github/operations/restore-config.ts at the pinned commit): read in a tree of the head, the policy would be
+    the one the author of the pull request wrote. The writer copies REVIEW.md from the checkout it runs in, which is
+    the default branch's commit of the run, before it asks anything of the pull request, and never asks the API for
+    it. The REVIEW.md of the head is one of the files under head/, to review like any other (journal §210).
+    When the input of a review is written, with the files of the head, for a pull request that "rewrites the review policy"
+    Then the policy of the input is the one of the default branch, and the one the pull request wrote is a file of its head
+    And the writer says to the job that the input is "complete"
+    When the input of a review is written, with the files of the head, for a pull request that "changes files Claude Code would load by their name"
+    Then no policy is written for a review that does not ask for one
+
+  Scenario Outline: no review input is written when the default branch <holds> its policy
+    Without a whole policy the step fails and no review runs: the copy of the head is never a fallback.
+    When the input of a review is written for a pull request that "rewrites the policy of a default branch <holds>"
+    Then the writer of the input fails for want of a policy, and nothing of the pull request was asked for
+
+    Examples:
+      | holds                       |
+      | that holds none             |
+      | where it is a link          |
+      | where it is a directory     |
+      | where it is above its bound |
+      | where it is not UTF-8       |
+
+  Scenario Outline: a copy of the writer <kind> gives a policy the default branch does not hold
+    Then a copy of the writer <kind> writes another policy, or one where none is due, for the pull request that "<situation>"
+
+    Examples:
+      | kind                                                             | situation                                                           |
+      | that takes the policy from the head of the pull request          | rewrites the review policy                                          |
+      | that follows a link at the name of the policy                    | rewrites the policy of a default branch where it is a link          |
+      | that goes on without a policy when the default branch holds none | rewrites the policy of a default branch that holds none             |
+      | that takes a policy above its bound                              | rewrites the policy of a default branch where it is above its bound |
+      | that takes a policy that is not UTF-8                            | rewrites the policy of a default branch where it is not UTF-8       |
 
   Scenario Outline: the input of a review is not written for a pull request that <situation>
     When the input of a review is written for a pull request that "<situation>"
