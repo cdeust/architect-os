@@ -993,7 +993,10 @@ Given(
 Then('the summary shows None under its Files and Risks parts', function (this: World) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
-  assert.ok(item.result!.out.includes('\n\n## Files\n\nNone\n\n## Risks\n\nNone\n\n## Execution policy\n'), item.result!.out);
+  assert.ok(
+    item.result!.out.includes('\n\n## Files\n\nNone\n\n## Risks\n\nNone\n\n## Execution policy\n'),
+    item.result!.out,
+  );
 });
 
 Then('the summary shows the named files and risks, each on its own quoted line', function (this: World) {
