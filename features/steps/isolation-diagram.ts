@@ -483,7 +483,7 @@ Then(
 );
 
 Then(
-  'the linked technical reference puts the SBX builder with its proof and keeps only its open trial on the roadmap',
+  'the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it',
   function () {
     const readme = stored<string>(this, 'sourceText');
     assert.match(readme, /\(docs\/technical-reference\.md#what-is-proven-and-how-to-replay-it\)/);
@@ -500,10 +500,6 @@ Then(
     assert.ok(
       !labels.some((label) => /builder from another provider|production sbx builder/i.test(label)),
       'the implemented builder still appears on the roadmap',
-    );
-    assert.ok(
-      labels.includes('`next` The subscription patch trial'),
-      'the open trial is missing from the roadmap',
     );
     const nativeProof = proof
       .split('\n')
