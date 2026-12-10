@@ -82,8 +82,8 @@ Feature: Hosted runtime admission
       | a plan that is no list                                   |
       | a plan longer than a matrix                              |
 
-  Scenario Outline: the judge checks the entire REST collection before fetching evidence
-    Then the judge sees "<situation>" for "<source>" and "<outcome>" its evidence
+  Scenario Outline: the Gate reader checks the entire REST collection before fetching evidence
+    Then the Gate reader sees "<situation>" for "<source>" and "<outcome>" its evidence
 
     Examples:
       | source          | situation                                           | outcome                      |
@@ -95,6 +95,9 @@ Feature: Hosted runtime admission
       | current jobs    | a producer still in progress on the first three reads | downloads on the fourth read |
       | current jobs    | a producer still in progress on every read            | refuses on the fourth read   |
       | current jobs    | a producer that completed in failure                  | refuses                      |
+      | current mutation lane jobs | a producer still in progress on the first three reads | downloads on the fourth read |
+      | current mutation lane jobs | a producer still in progress on every read            | refuses on the fourth read   |
+      | current mutation lane jobs | a producer that completed in failure                  | refuses                      |
       | run artifacts   | a total above its rows on the first three reads       | downloads on the fourth read |
       | run artifacts   | a repeated ID across pages on the first three reads | downloads on the fourth read |
       | historical jobs | an omitted outside-plan entry                       | refuses on the fourth read   |
