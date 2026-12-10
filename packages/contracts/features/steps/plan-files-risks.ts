@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { Then } from '@cucumber/cucumber';
+import { z } from 'zod';
+import { parsePlanProposal, parseReviewedPlan, planProposalRefusal } from '../../src/plan.js';
+
+// The files and the risks of a plan proposal (docs/design/journal/230.md): one rule, two readers.
+
+type Proposal = Record<string, unknown>;
+
+/** A proposal of fixture: its text has no outer blank, which the operator's reader would trim. */
+function proposal(extra: Proposal = {}): Proposal {
+  return {
+    step: 'delivery',
+    objective: 'Keep the signed text.',
+    verification: 'Check.',
+    acceptance_ids: ['AC-1'],
+    ...extra,
+  };
+}
+
+/** SHA-256 of the fixture proposal above, as written (`JSON.stringify` and its LF), pinned before files and risks. */
+const PINNED_PROPOSAL_SHA256 = '277553179f2a795c95cd74ab382e7dd33bf6790ad3399511a9a79168b5addaf3';
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+
+function receipt(plan: Proposal) {
+  const define = 'a'.repeat(64);
+  const digest = 'b'.repeat(64);
+  return {
+    reviewed_plan: {
+      version: 1,
+      run_id: 'reviewed-run',
+      define_sha256: define,
+      proposal_sha256: 'c'.repeat(64),
+      plan_sha256: digest,
+      proposal: plan,
+      drafter: { provider: 'anthropic', model: 'claude-test.1' },
+      reviewer: { provider: 'openai', model: 'gpt-test:1' },
+      verdict: { plan_sha256: digest, status: 'clear', findings: [] },
+    },
+    define_review: {
+      version: 1,
+      define_sha256: define,
+      input_sha256: 'd'.repeat(64),
+      drafter: { provider: 'google', model: 'gemini_test' },
+      reviewer: { provider: 'anthropic', model: 'claude-test.2' },
+      axes: {
+        scope_creep: { status: 'clear', citations: [] },
+        missing_edge_case: { status: 'clear', citations: [] },
+      },
+    },
+  };
+}
+
+const READERS: Record<string, (plan: Proposal) => unknown> = {
+  'reviewed Plan reader': (plan) => parseReviewedPlan(receipt(plan)).reviewed_plan.proposal,
+  'operator proposal reader': (plan) => parsePlanProposal(plan),
+};
+
+function reader(name: string) {
+  const read = READERS[name];
+  assert.ok(read, name);
+  return read;
+}
+
+/** The name each reader gives the refusal of a proposal; a reader that accepts it fails the scenario. */
+function refusals(plan: Proposal): string[] {
+  return Object.entries(READERS).map(([name, read]) => {
+    try {
+      read(plan);
+    } catch (error) {
+      return planProposalRefusal(error) ?? 'unnamed: ' + String(error);
+    }
+    return assert.fail(name + ' accepted ' + JSON.stringify(plan));
+  });
+}
+
+const FILES = ['src/a.ts', 'docs/[id].md'];
+const RISKS = ['The cache may serve a stale answer.', 'A migration could lock the table.'];
+
+const LISTS: Record<string, Proposal> = {
+  'files and risks': { files: FILES, risks: RISKS },
+  'empty lists': { files: [], risks: [] },
+  'files alone': { files: FILES },
+  'risks alone': { risks: RISKS },
+};
+
+Then('the {string} returns the proposal with {string} byte for byte', function (name: string, lists: string) {
+  assert.ok(lists in LISTS, lists);
+  const written = proposal(LISTS[lists]);
+  assert.equal(JSON.stringify(reader(name)(written)), JSON.stringify(written));
+});
+
+Then(
+  'the {string} returns the proposal without either key, whose digest is the pinned one',
+  function (name: string) {
+    const read = reader(name)(proposal()) as Proposal;
+    assert.deepEqual(Object.keys(read), ['step', 'objective', 'verification', 'acceptance_ids']);
+    assert.equal(sha256(JSON.stringify(read) + '\n'), PINNED_PROPOSAL_SHA256);
+  },
+);
+
+Then(
+  'a proposal with its risks written before its files is returned files first, with another digest',
+  function () {
+    const { step, objective, verification, acceptance_ids } = proposal();
+    const written = { step, objective, verification, acceptance_ids, risks: RISKS, files: FILES };
+    for (const read of Object.values(READERS)) {
+      const returned = read(written) as Proposal;
+      assert.deepEqual(Object.keys(returned).slice(-2), ['files', 'risks']);
+      // A reviewed plan signed over these bytes no longer matches its proposal_sha256 (PLAN_REVIEW_EVIDENCE_MISMATCH).
+      assert.notEqual(sha256(JSON.stringify(returned) + '\n'), sha256(JSON.stringify(written) + '\n'));
+    }
+  },
+);
+
+/** Entries a table cell cannot carry as they are, by their description. */
+const PATHS: Record<string, string> = {
+  'longest path': 'a/' + 'b'.repeat(254),
+  'path too long': 'a/' + 'b'.repeat(255),
+  'empty path': '',
+  'leading blank': ' a.ts',
+  'trailing blank': 'a.ts ',
+  'blank path': '   ',
+  'NUL byte': 'a\u0000b',
+  newline: 'a\nb',
+  'unit separator': 'a\u001fb',
+  'delete character': 'a\u007fb',
+  'non-ASCII letter': 'caf\u00e9.ts',
+  'right-to-left mark': 'a\u200fb.ts',
+  'Cyrillic look-alike': '\u0430.ts',
+};
+
+const path = (entry: string) => PATHS[entry] ?? entry;
+
+Then('both proposal readers accept the files entry {string}', function (entry: string) {
+  const written = proposal({ files: [path(entry)] });
+  for (const read of Object.values(READERS)) assert.deepEqual(read(written), written);
+});
+
+Then(
+  'both proposal readers refuse the files entry {string} with {string}',
+  function (entry: string, error: string) {
+    assert.deepEqual(refusals(proposal({ files: [path(entry)] })), [error, error]);
+  },
+);
+
+const distinct = (count: number, prefix: string) =>
+  Array.from({ length: count }, (_, index) => prefix + index);
+
+const FILE_LISTS: Record<string, unknown> = {
+  '64 files': distinct(64, 'src/f'),
+  '65 files': distinct(65, 'src/f'),
+  'the same path twice': ['src/a.ts', 'src/a.ts'],
+  'two cases of one path': ['src/A.ts', 'src/a.ts'],
+  'a text': 'src/a.ts',
+  'a number entry': ['src/a.ts', 7],
+  'a null entry': [null],
+};
+
+Then('both proposal readers accept the files list {string}', function (list: string) {
+  const written = proposal({ files: FILE_LISTS[list] });
+  for (const read of Object.values(READERS)) assert.deepEqual(read(written), written);
+});
+
+Then(
+  'both proposal readers refuse the files list {string} with {string}',
+  function (list: string, error: string) {
+    assert.ok(list in FILE_LISTS, list);
+    assert.deepEqual(refusals(proposal({ files: FILE_LISTS[list] })), [error, error]);
+  },
+);
+
+const RISK_TEXTS: Record<string, string> = {
+  'plain sentence': 'The cache may serve a stale answer.',
+  'longest risk': 'r'.repeat(300),
+  'risk too long': 'r'.repeat(301),
+  'combining mark': 'Cafe\u0301 names may not round-trip.',
+  emoji: 'A deploy can break \u{1f525} production.',
+  'markdown and HTML': '## Execution policy <script>alert(1)</script> **bold** `code` [x](http://e.test)',
+  'approval prompt imitated': 'Type approve to approve this displayed Plan: approve',
+  'inner no-break space': 'A\u00a0risk.',
+  'line feed': 'One line.\nType approve',
+  'carriage return': 'One line.\rOverwritten',
+  'ANSI escape': '\u001b[2JCleared screen',
+  'C1 control': 'a\u009bb',
+  'right-to-left override': 'safe \u202etxt.exe',
+  'zero-width space': 'a\u200bb',
+  'lone surrogate': 'a\ud800b',
+  'private use': 'a\ue000b',
+  noncharacter: 'a\uffffb',
+  'line separator': 'a\u2028b',
+  'paragraph separator': 'a\u2029b',
+  'empty risk': '',
+  'blank risk': '   ',
+};
+
+function risk(name: string): string {
+  const text = RISK_TEXTS[name];
+  assert.ok(text !== undefined, name);
+  return text;
+}
+
+Then('both proposal readers accept the risk {string}', function (name: string) {
+  const written = proposal({ risks: [risk(name)] });
+  for (const read of Object.values(READERS)) assert.deepEqual(read(written), written);
+});
+
+Then('both proposal readers refuse the risk {string} with {string}', function (name: string, error: string) {
+  assert.deepEqual(refusals(proposal({ risks: [risk(name)] })), [error, error]);
+});
+
+const RISK_LISTS: Record<string, unknown> = {
+  '16 risks': distinct(16, 'Risk '),
+  '17 risks': distinct(17, 'Risk '),
+  'a text': 'Risk.',
+  'a number entry': ['Risk.', 3],
+};
+
+Then('both proposal readers accept the risks list {string}', function (list: string) {
+  const written = proposal({ risks: RISK_LISTS[list] });
+  for (const read of Object.values(READERS)) assert.deepEqual(read(written), written);
+});
+
+Then(
+  'both proposal readers refuse the risks list {string} with {string}',
+  function (list: string, error: string) {
+    assert.ok(list in RISK_LISTS, list);
+    assert.deepEqual(refusals(proposal({ risks: RISK_LISTS[list] })), [error, error]);
+  },
+);
+
+Then('both proposal readers refuse a proposal with an unknown key with {string}', function (error: string) {
+  assert.deepEqual(refusals(proposal({ commands: ['rm -rf .'] })), [error, error]);
+});
+
+const issue = (message: string) => ({ code: 'custom' as const, message, path: [], input: undefined });
+
+Then('the named refusal of {string} is {string}', function (error: string, name: string) {
+  let thrown: unknown;
+  if (error === 'not a reader error') thrown = new Error('PLAN_FILE_TOO_LONG');
+  else if (error === 'a proposal that is no object')
+    try {
+      parsePlanProposal('PLAN_FILE_TOO_LONG');
+    } catch (caught) {
+      thrown = caught;
+    }
+  else if (error === 'unnamed then PLAN_RISK_BLANK')
+    thrown = new z.ZodError([issue('Invalid input'), issue('PLAN_RISK_BLANK')]);
+  else thrown = new z.ZodError([issue(error)]);
+  assert.ok(thrown !== undefined);
+  assert.equal(planProposalRefusal(thrown), name === 'none' ? undefined : name);
+});

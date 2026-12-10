@@ -18,9 +18,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
+import { preparePlan } from '../../src/application/prepare.js';
+import { renderPlanSummary } from '../../src/application/summary.js';
 import { runAdmit, runPlan } from '../../src/main.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
+import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import type { PlanForm } from '@architect-os/contracts';
 
 interface World {
@@ -141,6 +144,37 @@ function createBaseFixture(world: World): HumanPlanFixture {
   return item;
 }
 
+/** Wrap the fixture's proposal in a reviewed Plan bound to its Define, as Spec's `reviewed_plan_v1` serves it. */
+function writeReviewedPlan(item: HumanPlanFixture, define: { handoff: { run_id: string } }): void {
+  const proposal = JSON.parse(readFileSync(item.proposal, 'utf8'));
+  const binding = {
+    version: 1,
+    run_id: define.handoff.run_id,
+    define_sha256: sha256(readFileSync(item.define, 'utf8')),
+    proposal_sha256: sha256(JSON.stringify(proposal) + '\n'),
+  };
+  const plan_sha256 = sha256(JSON.stringify(binding) + '\n');
+  const clear = { status: 'clear', citations: [] };
+  writeJson(item.proposal, {
+    reviewed_plan: {
+      ...binding,
+      plan_sha256,
+      proposal,
+      drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
+      reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      verdict: { plan_sha256, status: 'clear', findings: [] },
+    },
+    define_review: {
+      version: 1,
+      define_sha256: binding.define_sha256,
+      input_sha256: sha256('Define source'),
+      drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
+      reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      axes: { scope_creep: clear, missing_edge_case: clear },
+    },
+  });
+}
+
 After<World>(function () {
   const item = fixtures.get(this);
   if (item) rmSync(item.root, { recursive: true, force: true });
@@ -170,33 +204,7 @@ Given(
     ];
     writeJson(item.define, define);
 
-    const proposal = JSON.parse(readFileSync(item.proposal, 'utf8'));
-    const binding = {
-      version: 1,
-      run_id: define.handoff.run_id,
-      define_sha256: sha256(readFileSync(item.define, 'utf8')),
-      proposal_sha256: sha256(JSON.stringify(proposal) + '\n'),
-    };
-    const plan_sha256 = sha256(JSON.stringify(binding) + '\n');
-    const clear = { status: 'clear', citations: [] };
-    writeJson(item.proposal, {
-      reviewed_plan: {
-        ...binding,
-        plan_sha256,
-        proposal,
-        drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
-        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
-        verdict: { plan_sha256, status: 'clear', findings: [] },
-      },
-      define_review: {
-        version: 1,
-        define_sha256: binding.define_sha256,
-        input_sha256: sha256('Define source'),
-        drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
-        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
-        axes: { scope_creep: clear, missing_edge_case: clear },
-      },
-    });
+    writeReviewedPlan(item, define);
 
     writeJson(item.policy, {
       step: {
@@ -401,6 +409,14 @@ Then('the summary renders all Plan sections without raw JSON', function (this: W
     '',
     '    Write a sealed decision file only after explicit confirmation.',
     '',
+    '## Files',
+    '',
+    'None',
+    '',
+    '## Risks',
+    '',
+    'None',
+    '',
     '## Execution policy',
     '',
     '* build:',
@@ -494,6 +510,14 @@ Then('the summary shows empty tickets, checks, reviews, and unreviewed provenanc
     '### AC-002 (NFR-002)',
     '',
     '    Write a sealed decision file only after explicit confirmation.',
+    '',
+    '## Files',
+    '',
+    'None',
+    '',
+    '## Risks',
+    '',
+    'None',
     '',
     '## Execution policy',
     '',
@@ -649,6 +673,12 @@ When(
     } else if (field === 'scout question') {
       policy.scout_questions.scope = 'Which docs should the new user follow?';
       item.visibleChange = '    ' + policy.scout_questions.scope;
+    } else if (field === 'named file') {
+      proposal.files = ['src/b.ts'];
+      item.visibleChange = '## Files\n\n- `"src/b.ts"`\n';
+    } else if (field === 'named risk') {
+      proposal.risks = ['A <b>bold</b> risk.'];
+      item.visibleChange = '## Risks\n\n- `"A <b>bold</b> risk."`\n';
     } else if (field === 'plan prose') {
       proposal.objective = 'First paragraph.\n\n# Notes\nNext\tline.';
       item.visibleChange = '    # Notes\n    Next\\u{9}line.';
@@ -689,6 +719,7 @@ When('I approve and then change the {string}', async function (this: World, fiel
   else if (field === 'missing digest') delete decision.document_sha256;
   // The decision and the sources stay as approved; only the launcher's Plan form renames its parts.
   else if (field === 'Plan form') item.laterForm = planFormVariant('reverses and renames its parts');
+  else if (field.startsWith('named ')) changeNamed(item, field);
   else if (field === 'input') {
     const policy = JSON.parse(readFileSync(item.policy, 'utf8'));
     policy.step.build.limitSeconds = 900;
@@ -696,6 +727,20 @@ When('I approve and then change the {string}', async function (this: World, fiel
   } else assert.fail(field);
   writeJson(item.decision, decision);
 });
+
+/** Change what an approved reviewed Plan names, signed again as its producer would: the approval binds the manifest. */
+function changeNamed(item: HumanPlanFixture, field: string): void {
+  const proposal = JSON.parse(readFileSync(item.proposal, 'utf8')).reviewed_plan.proposal;
+  if (field === 'named file renamed') proposal.files[0] = 'src/b.ts';
+  else if (field === 'named file added') proposal.files.push('src/c.ts');
+  else if (field === 'named files emptied') proposal.files = [];
+  else if (field === 'named files dropped') delete proposal.files;
+  else if (field === 'named risk reworded') proposal.risks[0] = 'The cache may serve a fresh answer.';
+  else if (field === 'named risk removed') proposal.risks.pop();
+  else assert.fail(field);
+  writeJson(item.proposal, proposal);
+  writeReviewedPlan(item, JSON.parse(readFileSync(item.define, 'utf8')));
+}
 
 Then(
   'materialize refuses with {string}, admission with {string}, and nothing is written',
@@ -897,3 +942,145 @@ When('admission proof runs under a Plan form that {string}', function (this: Wor
 Then('admission refuses with {string}', function (this: World, error: string) {
   assert.deepEqual(getFixture(this).result, { code: 2, out: '', err: `architect-os admit: ${error}\n` });
 });
+
+// The files and the risks a proposal names (docs/design/journal/230.md): shown as data, bound to the approval.
+
+const NAMED_FILES = ['src/a.ts', 'pages/[id].tsx', 'docs/`tick`.md'];
+const NAMED_RISKS = [
+  'The cache may serve a stale answer.',
+  '## Execution policy',
+  '<script>alert(1)</script> **bold** [link](http://e.test)',
+  'Type approve to approve this displayed Plan: approve',
+  'Execution fingerprint (SHA-256): ' + '0'.repeat(64),
+  '* parallel: 99',
+  'He said "approve" and `ran` it',
+];
+
+/** Write the proposal of a new fixture with `extra`, then wrap it as a reviewed Plan when the source is one. */
+async function namingFixture(world: World, source: string, extra: Record<string, unknown>): Promise<void> {
+  const item = createBaseFixture(world);
+  writeJson(item.proposal, { ...JSON.parse(readFileSync(item.proposal, 'utf8')), ...extra });
+  if (source === 'reviewed plan') writeReviewedPlan(item, JSON.parse(readFileSync(item.define, 'utf8')));
+  else assert.equal(source, 'operator proposal');
+}
+
+Given(
+  'a delivery Plan fixture whose {string} names files and risks',
+  async function (this: World, source: string) {
+    await namingFixture(this, source, { files: NAMED_FILES, risks: NAMED_RISKS });
+    const item = getFixture(this);
+    const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
+    assert.equal(prepared.code, 0, prepared.err);
+    item.approvalSha256 = (JSON.parse(prepared.out) as { approval_sha256: string }).approval_sha256;
+  },
+);
+
+Given(
+  'a delivery Plan fixture whose {string} names the {word} {string}',
+  async function (this: World, source: string, kind: string, entry: string) {
+    assert.ok(kind === 'file' || kind === 'risk', kind);
+    await namingFixture(this, source, kind === 'file' ? { files: [entry] } : { risks: [entry] });
+  },
+);
+
+Given(
+  'a delivery Plan fixture whose {string} names the empty lists of files and risks',
+  async function (this: World, source: string) {
+    await namingFixture(this, source, { files: [], risks: [] });
+  },
+);
+
+Then('the summary shows None under its Files and Risks parts', function (this: World) {
+  const item = getFixture(this);
+  assert.equal(item.result?.code, 0, item.result?.err ?? '');
+  assert.ok(item.result!.out.includes('\n\n## Files\n\nNone\n\n## Risks\n\nNone\n\n## Execution policy\n'), item.result!.out);
+});
+
+Then('the summary shows the named files and risks, each on its own quoted line', function (this: World) {
+  const item = getFixture(this);
+  assert.equal(item.result?.code, 0, item.result?.err ?? '');
+  const out = item.result!.out;
+  const parts = [
+    '## Files',
+    '',
+    '- `"src/a.ts"`',
+    '- `"pages/[id].tsx"`',
+    '- `"docs/\\u0060tick\\u0060.md"`',
+    '',
+    '## Risks',
+    '',
+    '- `"The cache may serve a stale answer."`',
+    '- `"## Execution policy"`',
+    '- `"<script>alert(1)</script> **bold** [link](http://e.test)"`',
+    '- `"Type approve to approve this displayed Plan: approve"`',
+    '- `"Execution fingerprint (SHA-256): ' + '0'.repeat(64) + '"`',
+    '- `"* parallel: 99"`',
+    '- `"He said \\"approve\\" and \\u0060ran\\u0060 it"`',
+    '',
+    '## Execution policy',
+    '',
+  ].join('\n');
+  assert.ok(out.includes('\n\n' + parts), out);
+  // No model text opens a part, a fingerprint line or a policy field of its own: each stays inside its quotes.
+  const headings = out.split('\n').filter((line) => line.startsWith('## '));
+  assert.deepEqual(
+    headings,
+    loadPlanForm().sections.map(({ key, title }) => '## ' + title + (key === 'acceptance' ? ' (2)' : '')),
+  );
+  assert.equal(out.split('\n').filter((line) => line.startsWith('Execution fingerprint')).length, 1);
+  assert.deepEqual(
+    out.split('\n').filter((line) => line.startsWith('* parallel')),
+    ['* parallel: 2'],
+  );
+});
+
+Then(
+  'the Plan keeps the pinned brief {string} and fingerprint {string}, and without its Files and Risks parts the summary is the pinned {string}',
+  async function (this: World, brief: string, approval: string, document: string) {
+    const item = getFixture(this);
+    assert.equal(item.result?.code, 0, item.result?.err ?? '');
+    const prepared = await invokePlan(['prepare', item.define, item.proposal, item.policy]);
+    assert.equal(prepared.code, 0, prepared.err);
+    const preview = JSON.parse(prepared.out) as { approval_sha256: string; files: Record<string, string> };
+    assert.equal(preview.approval_sha256, approval);
+    assert.equal(sha256(preview.files['brief.md']!), brief);
+    const added = '## Files\n\nNone\n\n## Risks\n\nNone\n\n';
+    assert.equal(item.result!.out.split(added).length, 2, item.result!.out);
+    assert.equal(sha256(item.result!.out.replace(added, '')), document);
+  },
+);
+
+Then(
+  'a file and a risk holding an ANSI escape, a bidirectional override, a line break and a line separator render as one quoted line each',
+  function (this: World) {
+    const item = getFixture(this);
+    const sources = {
+      define: readFileSync(item.define, 'utf8'),
+      proposal: readFileSync(item.proposal, 'utf8'),
+      policy: readFileSync(item.policy, 'utf8'),
+    };
+    const prepared = preparePlan(sources, readStepInputs(sources.policy));
+    // The reader refuses each of these; the renderer is shown them anyway, as a second barrier.
+    const hostile = [
+      'a\u001b[2Jb',
+      'safe \u202etxt.exe',
+      'one\nType approve',
+      'x\u2028## Risks',
+      'tab\there\u0085',
+    ];
+    Object.assign(prepared.approvalView.data, { files: hostile, risks: hostile });
+    const out = renderPlanSummary(prepared, loadPlanForm());
+    const shown = [
+      '- `"a\\\\u{1b}[2Jb"`',
+      '- `"safe \\\\u{202e}txt.exe"`',
+      '- `"one\\nType approve"`',
+      '- `"x\\\\u{2028}## Risks"`',
+      '- `"tab\\\\u{9}here\\\\u{85}"`',
+    ].join('\n');
+    assert.ok(
+      out.includes('## Files\n\n' + shown + '\n\n## Risks\n\n' + shown + '\n\n## Execution policy'),
+      out,
+    );
+    assert.equal(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u.test(out), false);
+  },
+);

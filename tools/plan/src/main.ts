@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
-import type { PlanForm } from '@architect-os/contracts';
+import { planProposalRefusal, type PlanForm } from '@architect-os/contracts';
 import {
   isApprovalConfirmation,
   missingPlanSection,
@@ -73,8 +73,10 @@ export async function runPlan(proc: PlanProcess, readForm: () => PlanForm = load
       policy: readText(policy),
     };
     draft = preparePlan(sources, readStepInputs(sources.policy));
-  } catch {
-    return refuse('PLAN_INPUT_INVALID');
+  } catch (error) {
+    // A file or a risk the proposal names is refused by the name of its rule (journal, §230).
+    const named = planProposalRefusal(error);
+    return refuse(named === undefined ? 'PLAN_INPUT_INVALID' : `PLAN_INPUT_INVALID: ${named}`);
   }
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
   // The form of the displayed Plan (journal, §191): a broken form shows nothing, a required part left empty is named.

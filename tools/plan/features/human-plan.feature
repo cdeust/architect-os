@@ -133,6 +133,8 @@ Feature: Human-readable Plan summary and interactive approval
       | check argv           |
       | budget               |
       | scout question       |
+      | named file           |
+      | named risk           |
       | plan prose           |
 
   Scenario Outline: processing an approval refuses evidence drift
@@ -202,3 +204,62 @@ Feature: Human-readable Plan summary and interactive approval
       | form                         | error                       |
       | requires the scout questions | ADMIT_PLAN_SECTION_REQUIRED |
       | cannot be read               | ADMIT_PLAN_FORM_INVALID     |
+
+  Scenario Outline: the Plan shows each file and each risk a <source> names, each as quoted data on its own line
+    Given a delivery Plan fixture whose "<source>" names files and risks
+    When I run plan summary once
+    Then the summary shows the named files and risks, each on its own quoted line
+
+    Examples:
+      | source            |
+      | reviewed plan     |
+      | operator proposal |
+
+  Scenario: a Plan whose proposal names empty lists of files and risks shows both parts as None
+    Given a delivery Plan fixture whose "operator proposal" names the empty lists of files and risks
+    When I run plan summary once
+    Then the summary shows None under its Files and Risks parts
+
+  Scenario Outline: a Plan whose proposal names no file nor risk keeps its brief and its fingerprint, and shows both parts as None
+    Given <fixture>
+    When I run plan summary once
+    Then the Plan keeps the pinned brief "<brief>" and fingerprint "<approval>", and without its Files and Risks parts the summary is the pinned "<document>"
+
+    Examples:
+      | fixture                                                                              | brief                                                            | approval                                                         | document                                                         |
+      | a minimal delivery Plan fixture                                                      | da805ad99ce2e89e0f09ee047206a19b451dc2bddc2015425193c19e12342ff1 | bbfe5c97d51d022d69c93428be3de03dc3d7b44fc2f10cf6b95c82de7617b9c2 | 29ec2e4449249038e51dde49bced93d45947bef88c8ac7468fa646d566877404 |
+      | a delivery Plan fixture with tickets, checks, reviews, and independent planning review | 85fc515e901f3d92810b573858b20e9698fc9392da86ae5f7df94744ab6c1826 | fdbc82082a623b363454330cb36e8c8d043856e46a9d3f48cb624746902037cb | 6b3ae2d4eed933cf759c00867eb311ebcc6131212e98d66e7ba6768f33c921ae |
+
+  Scenario Outline: an approval of a Plan is refused once a file or a risk it names changes
+    Given a delivery Plan fixture whose "reviewed plan" names files and risks
+    When I approve and then change the "<field>"
+    Then materialize refuses with "PLAN_NOT_APPROVED", admission with "ADMIT_NOT_APPROVED", and nothing is written
+
+    Examples:
+      | field               |
+      | named file renamed  |
+      | named file added    |
+      | named files emptied |
+      | named files dropped |
+      | named risk reworded |
+      | named risk removed  |
+
+  Scenario Outline: a <source> naming a <kind> the rule refuses is refused by name before anything is shown
+    Given a delivery Plan fixture whose "<source>" names the <kind> "<entry>"
+    When I run plan summary once
+    Then the human Plan command refuses with "PLAN_INPUT_INVALID: <error>"
+
+    Examples:
+      | source            | kind | entry       | error                    |
+      | operator proposal | file | :(top)x     | PLAN_FILE_COLON          |
+      | operator proposal | file | -rf         | PLAN_FILE_OPTION_SEGMENT |
+      | reviewed plan     | file | :(top)x     | PLAN_FILE_COLON          |
+      | reviewed plan     | file | -rf         | PLAN_FILE_OPTION_SEGMENT |
+      | reviewed plan     | file | ../x        | PLAN_FILE_PARENT_SEGMENT |
+      | reviewed plan     | file | .Git/config | PLAN_FILE_GIT_SEGMENT    |
+      | reviewed plan     | risk | a\nb        | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | operator proposal | risk |             | PLAN_RISK_BLANK          |
+
+  Scenario: text the reader refuses is shown inert all the same if it reaches the renderer
+    Given a minimal delivery Plan fixture
+    Then a file and a risk holding an ANSI escape, a bidirectional override, a line break and a line separator render as one quoted line each

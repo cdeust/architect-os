@@ -1,14 +1,100 @@
 import { z } from 'zod';
 
+/**
+ * What a plan names of the repository and of its risks (Anthropic's AI-native SDLC playbook, p. 19-20: the plan names
+ * the files it will touch and what could go wrong), with the bounds and rules of its producer, Spec
+ * (ai-architect-mcp-spec, packages/orchestration/src/types/plan-review.ts, `PLAN_NAMING_RULES`), so both refuse the
+ * same entries (docs/design/journal/230.md). Read as written: no trim, no default, an absent key stays absent, so
+ * `proposal_sha256` recomputed over the parsed proposal is the one the producer signed.
+ */
+export const PLAN_FILES_MAX = 64;
+export const PLAN_FILE_PATH_MAX = 256;
+export const PLAN_RISKS_MAX = 16;
+export const PLAN_RISK_MAX_CHARS = 300;
+
+/**
+ * The name of the first rule a path of `files` breaks, if any. A path is data, never a pathspec, a glob or an argument
+ * of a program; these rules keep it so for any reader that would forget: relative, `/` between segments, printable
+ * ASCII, no `\` nor `:` (git pathspec magic, a drive), no `~` prefix, no empty, `.`, `..` segment, no `.git` segment
+ * in any case, no segment read as an option. Glob characters stay allowed: real names hold them (`[id].tsx`).
+ */
+export function planFileRefusal(path: string): string | undefined {
+  if (path.length > PLAN_FILE_PATH_MAX) return 'PLAN_FILE_TOO_LONG';
+  if (!/^[\x20-\x7e]*$/.test(path)) return 'PLAN_FILE_NOT_PRINTABLE_ASCII';
+  if (path.trim() !== path) return 'PLAN_FILE_BLANK_EDGE';
+  if (path.includes('\\')) return 'PLAN_FILE_BACKSLASH';
+  if (path.includes(':')) return 'PLAN_FILE_COLON';
+  if (path.startsWith('~')) return 'PLAN_FILE_HOME_PREFIX';
+  if (path.startsWith('/')) return 'PLAN_FILE_ABSOLUTE';
+  const segments = path.split('/');
+  if (segments.includes('')) return 'PLAN_FILE_EMPTY_SEGMENT';
+  if (segments.includes('.')) return 'PLAN_FILE_DOT_SEGMENT';
+  if (segments.includes('..')) return 'PLAN_FILE_PARENT_SEGMENT';
+  if (segments.some((segment) => segment.toLowerCase() === '.git')) return 'PLAN_FILE_GIT_SEGMENT';
+  if (segments.some((segment) => segment.startsWith('-'))) return 'PLAN_FILE_OPTION_SEGMENT';
+  return undefined;
+}
+
+/**
+ * The name of the first rule a risk breaks, if any: one non-blank line within its bound, with no control (line breaks
+ * included), format (bidirectional, zero-width), lone surrogate, private use, unassigned (as the Unicode of the running
+ * Node knows it), line or paragraph separator character. Combining marks, markdown and HTML stay text: the Plan shows
+ * a risk as quoted data (tools/plan/src/application/summary.ts).
+ */
+export function planRiskRefusal(risk: string): string | undefined {
+  if (risk.length > PLAN_RISK_MAX_CHARS) return 'PLAN_RISK_TOO_LONG';
+  if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u.test(risk)) return 'PLAN_RISK_FORBIDDEN_CHARACTER';
+  if (risk.trim() === '') return 'PLAN_RISK_BLANK';
+  return undefined;
+}
+
+const namedEntry = (notText: string, refusal: (text: string) => string | undefined) =>
+  z.string({ error: notText }).superRefine((text, context) => {
+    const name = refusal(text);
+    if (name !== undefined) context.addIssue(name);
+  });
+
+const planFiles = z
+  .array(namedEntry('PLAN_FILE_NOT_TEXT', planFileRefusal), { error: 'PLAN_FILES_NOT_LIST' })
+  .max(PLAN_FILES_MAX, { error: 'PLAN_FILES_TOO_MANY' })
+  // Two paths that differ by case alone are one file on a case-insensitive file system.
+  // Stryker disable next-line MethodExpression: équivalent: sur l'ASCII imprimable, toLowerCase et toUpperCase rangent deux chemins dans la même classe.
+  .refine((files) => new Set(files.map((path) => path.toLowerCase())).size === files.length, {
+    error: 'PLAN_FILE_DUPLICATE',
+  });
+
+const planRisks = z
+  .array(namedEntry('PLAN_RISK_NOT_TEXT', planRiskRefusal), { error: 'PLAN_RISKS_NOT_LIST' })
+  .max(PLAN_RISKS_MAX, { error: 'PLAN_RISKS_TOO_MANY' });
+
+/** A key of the proposal that no schema declares is refused by name, as Spec's strict schema refuses it. */
+const proposalKeys = {
+  error: (issue: { readonly code?: string }) =>
+    issue.code === 'unrecognized_keys' ? 'PLAN_PROPOSAL_UNKNOWN_KEY' : undefined,
+};
+
+/** The name a refused proposal carries (journal, §230), when the cause is one of its named rules. */
+export function planProposalRefusal(error: unknown): string | undefined {
+  if (!(error instanceof z.ZodError)) return undefined;
+  return error.issues
+    .map(({ message }) => message)
+    .find((message) => /^PLAN_(FILES?|RISKS?|PROPOSAL)_[A-Z_]+$/.test(message));
+}
+
 export function parsePlanProposal(raw: unknown) {
   const text = z.string().trim().min(1);
   return z
-    .strictObject({
-      step: text,
-      objective: text,
-      verification: text,
-      acceptance_ids: z.array(text).min(1),
-    })
+    .strictObject(
+      {
+        step: text,
+        objective: text,
+        verification: text,
+        acceptance_ids: z.array(text).min(1),
+        files: planFiles.optional(),
+        risks: planRisks.optional(),
+      },
+      proposalKeys,
+    )
     .parse(raw);
 }
 
@@ -77,12 +163,17 @@ const clearAxis = z.strictObject({
   status: z.literal('clear'),
   citations: z.array(z.strictObject({ source_id: asWritten, quote: asWritten })),
 });
-const exactPlan = z.strictObject({
-  step: asWritten,
-  objective: asWritten,
-  verification: asWritten,
-  acceptance_ids: z.array(asWritten).min(1),
-});
+const exactPlan = z.strictObject(
+  {
+    step: asWritten,
+    objective: asWritten,
+    verification: asWritten,
+    acceptance_ids: z.array(asWritten).min(1),
+    files: planFiles.optional(),
+    risks: planRisks.optional(),
+  },
+  proposalKeys,
+);
 const planReview = z
   .strictObject({
     reviewed_plan: z.strictObject({
