@@ -1,0 +1,17 @@
+{
+  "files": {
+    "package.json": "{\"scripts\": {\"fx-ask\": \"true\", \"fx-approve\": \"true\", \"fx-build\": \"true\", \"fx-gate\": \"true\", \"fx-deliver\": \"true\", \"fx-learn\": \"true\"}}",
+    "features/fixture/shown.feature": "",
+    "tools/fx-ask/src/ask.ts": "",
+    "tools/fx-ask/src/approve.ts": "",
+    "tools/fx-ask/src/build-reader.ts": "readFixtureReceipt(",
+    "tools/fx-ship/src/ship.ts": "readFixtureReceipt(",
+    "tools/fx-learn/src/learn.ts": "",
+    "tools/fx-serve/src/serve.ts": "",
+    "packages/fx-kit/src/kit.ts": "",
+    "packages/sandbox/profiles/fx-checker.json": "{\"srt\": {\"network\": {\"allowedDomains\": []}}}",
+    "plugins/fx/lib/commands.mjs": "case 'request':\ncase 'admit':\ncase 'run-step':\ncase 'deliver':\n",
+    "ci/fx-gate.yml": "jobs:\n  gate-linux:\n  gate-macos:\n",
+    "ci/fx-ruleset.json": "{\"rules\": [{\"type\": \"required_status_checks\", \"parameters\": {\"required_status_checks\": [{\"context\": \"gate-linux\"}, {\"context\": \"gate-macos\"}]}}]}"
+  }
+}

@@ -12,6 +12,7 @@ import {
   type Sources,
 } from '../support/architecture-image.js';
 import { readModel } from '../support/architecture-files.js';
+import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
 import {
   PLAYBOOK_IMAGE,
   coverageOf,
@@ -30,7 +31,9 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 // The scenarios of features/arch/playbook-diagram.feature: docs/diagrams/playbook.svg is what
 // features/support/playbook-image.ts produces from docs/diagrams/architecture/playbook.json and the brick files, a
-// broken copy of playbook.json is refused by its name, and every word of coverage follows the bricks.
+// broken copy of playbook.json is refused by its name, and every word of coverage follows the bricks. The scenarios
+// that change a brick or break a copy start from the synthetic model (features/support/diagram-model.ts, journal §227),
+// whose view is what the generator gives from it: none names a brick, a gap or a count of architect-os.
 
 type Json = Record<string, unknown>;
 
@@ -119,6 +122,21 @@ Given('the files of the playbook view, as committed', function () {
     },
     playbook: structuredClone(loadPlaybook(ROOT)),
     svg: readFileSync(join(ROOT, PLAYBOOK_IMAGE), 'utf8'),
+  } satisfies PlaybookCopy;
+});
+
+Given('the files of the playbook view of the synthetic model', function () {
+  const model = loadSyntheticModel(ROOT);
+  const sources: Sources = {
+    ...model.sources,
+    bricks: new Map([...model.sources.bricks].map(([name, value]) => [name, structuredClone(value)])),
+    roadmap: model.sources.roadmap.map((row) => ({ ...row })),
+  };
+  const playbook = structuredClone(model.playbook);
+  this.state['playbookCopy'] = {
+    sources,
+    playbook,
+    svg: playbookView(sources, playbook),
   } satisfies PlaybookCopy;
 });
 
@@ -232,7 +250,7 @@ When('the brick {string} is turned {string} in the playbook copy', function (id:
   for (const key of ['evidence', 'gap', 'roadmap', 'reason', 'beyond']) delete b[key];
   const [status, ...gaps] = mark.split(' ');
   b['status'] = status;
-  if (status === 'ready') b['evidence'] = ['features/arch/playbook-diagram.feature'];
+  if (status === 'ready') b['evidence'] = [MODEL_EVIDENCE];
   else b['gap'] = gaps;
 });
 
@@ -352,10 +370,10 @@ const BREAKS: Record<string, (c: PlaybookCopy) => void> = {
     (playbookJson(c)['figure'] as Json)['page'] = 'page nine';
   },
   'a brick that cites a page outside its practice': (c) => {
-    brick(c, 'auto-mode')['practice'] = { name: 'Auto mode', pages: 'p. 22' };
+    brick(c, 'fx-approve-next')['practice'] = { name: 'Auto mode', pages: 'p. 22' };
   },
   'a practice no brick cites': (c) => {
-    brick(c, 'auto-mode')['practice'] = { name: 'none', reason: 'a scenario took its practice away' };
+    brick(c, 'fx-approve-next')['practice'] = { name: 'none', reason: 'a scenario took its practice away' };
   },
   'a title past its room': (c) => {
     playbookJson(c)['title'] =

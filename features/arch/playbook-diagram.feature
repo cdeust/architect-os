@@ -15,6 +15,11 @@ Feature: the view of the playbook draws the standard's practices and dependencie
   blocks reads a status, so a brick that changes changes the block of its practice alone. A brick of no practice
   (none) is no node: the footnote counts them as beyond the playbook.
 
+  The equality of the committed view with its files, the edges of the figure, the honesty of the committed view and
+  its typography read the committed files of architect-os, whatever they hold. The scenarios that change a brick or
+  break a copy start from the synthetic model of features/fixtures/diagram-model/ (journal §227), which holds the
+  figure as playbook.json does and a few bricks of each status: none names a brick, a gap or a count of architect-os.
+
   Not shown by a scenario: that the figure was read right (journal §226 records the reading, at 300 dpi, of the PDF
   whose SHA-256 tools/watch/watch.json records), that the pages of each practice are those of the PDF, and how another
   renderer than Arial draws the widths. It is under features/arch, which the mutation profile leaves out; why is
@@ -83,46 +88,52 @@ Feature: the view of the playbook draws the standard's practices and dependencie
         | ready, ready                    | covered        | 2 of 2 ready | -              | -       |
         | ready, next                     | covered        | 1 of 2 ready | 1 next         | -       |
         | ready, n/a                      | covered        | 1 of 1 ready | 1 n/a          | -       |
-        | next, gap C-2, gap C-11 C-2     | partial        | 0 of 3 ready | 1 next         | C-2 C-11 |
-        | gap R-6, n/a                    | partial        | 0 of 1 ready | 1 n/a          | R-6     |
+        | next, gap Z-2, gap Z-11 Z-2     | partial        | 0 of 3 ready | 1 next         | Z-2 Z-11 |
+        | gap Z-6, n/a                    | partial        | 0 of 1 ready | 1 n/a          | Z-6     |
         | n/a, n/a                        | not applicable | -            | 2 n/a          | -       |
 
     Scenario: a practice no brick cites has no coverage at all
       Then no bricks give no coverage at all
 
     Scenario Outline: the brick <brick> turned <mark> changes the block of <practice> alone
-      Given the files of the playbook view, as committed
+      Given the files of the playbook view of the synthetic model
       When the brick "<brick>" is turned "<mark>" in the playbook copy
       Then the playbook view of the copy differs from the committed one in the block of "<practice>" alone
       And the block of "<practice>" in the playbook view of the copy is drawn "<coverage>", with "<words>"
 
       Examples:
-        | brick              | mark      | practice  | coverage | words        |
-        | claude-md-one-page | ready     | claude-md | covered  | 2 of 2 ready |
-        | patch-trial        | ready     | subagents | covered  | 6 of 7 ready |
-        | auto-mode          | gap R-11  | auto-mode | partial  | gap R-11     |
+        | brick           | mark    | practice         | coverage | words        |
+        | fx-merge-next   | ready   | claude-md        | covered  | 1 of 1 ready |
+        | fx-build-gap    | ready   | skills           | partial  | gap Z-2      |
+        | fx-learn-spare  | gap Z-1 | closing-the-loop | partial  | 1 of 2 ready |
+        | fx-check-na     | gap Z-1 | feedback-loop    | partial  | gap Z-1      |
 
     Scenario: the committed view says of each practice what its bricks give
       Given the files of the playbook view, as committed
       Then the reading of the committed playbook view against the bricks finds nothing
       And every block of the committed playbook view is framed in the colour of its coverage
 
+    Scenario: the view of the synthetic model says of each practice what its bricks give, a partial one with its gaps
+      Given the files of the playbook view of the synthetic model
+      Then the reading of the committed playbook view against the bricks finds nothing
+      And every block of the committed playbook view is framed in the colour of its coverage
+
     Scenario: a practice with a gap drawn covered is refused
-      Given the files of the playbook view, as committed
-      When the block of "plan-mode" in the committed playbook view is drawn covered
-      Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Plan mode is drawn covered, and its bricks make it partial"
-      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Plan mode says covered, and its bricks make it partial"
-      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Plan mode is framed #1a7f37, and its bricks make it partial"
+      Given the files of the playbook view of the synthetic model
+      When the block of "requirements-design" in the committed playbook view is drawn covered
+      Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design is drawn covered, and its bricks make it partial"
+      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design says covered, and its bricks make it partial"
+      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design is framed #1a7f37, and its bricks make it partial"
 
     Scenario: a block whose gaps were edited is refused
-      Given the files of the playbook view, as committed
-      When the gaps of "ci-cd" in the committed playbook view say "gap C-11"
-      Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: CI/CD names "gap C-11", and its bricks hold "gap C-5b C-11 R-6"'
+      Given the files of the playbook view of the synthetic model
+      When the gaps of "skills" in the committed playbook view say "gap Z-11"
+      Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: Skills names "gap Z-11", and its bricks hold "gap Z-2 Z-11"'
 
   Rule: a broken copy is refused, by its name
 
     Scenario Outline: a broken playbook view is refused: <defect>
-      Given the files of the playbook view, as committed
+      Given the files of the playbook view of the synthetic model
       When the playbook copy is broken with <defect>
       Then the playbook view is refused, including: <reason>
 
@@ -141,7 +152,7 @@ Feature: the view of the playbook draws the standard's practices and dependencie
         | two practices in one place                                   | playbook.json: Subagents takes row 2 of column 1, which Skills holds                                |
         | an edge that joins a practice drawn outside the graph        | playbook.json: edges[17] joins Auto mode, which the graph does not draw                             |
         | a figure page that is not a page                             | playbook.json: figure.page is not p. N                                                              |
-        | a brick that cites a page outside its practice               | bricks/auto-mode.json cites Auto mode at p. 22, outside its pages in playbook.json, p. 21           |
+        | a brick that cites a page outside its practice               | bricks/fx-approve-next.json cites Auto mode at p. 22, outside its pages in playbook.json, p. 21     |
         | a practice no brick cites                                    | PLAYBOOK_PRACTICE_WITHOUT_BRICK: no brick cites Auto mode, which cannot be drawn covered nor partial |
         | a title past its room                                        | playbook.json: the title does not fit its room                                                      |
         | a band title that holds the shape of a GitHub token          | docs/diagrams/playbook.svg: a text holds the shape of a credential, github-token                    |

@@ -29,6 +29,12 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   what the function gives from the merged files. Two that change one brick conflict, as they should: they state one
   fact twice. Shown with `git merge-file` on views the function produced; not shown: the merge of GitHub's server.
 
+  The first rule reads the committed files of architect-os, whatever they hold. Every scenario that breaks a copy, or
+  changes a brick or a step and reads what the views give, starts from the synthetic model of
+  features/fixtures/diagram-model/ (journal §227): a few bricks of each status on a frame of its own, loaded by
+  features/support/diagram-model.ts and drawn by the same generators. No scenario names a brick, a gap or a count of
+  architect-os, so a gap that closes or a brick that moves on main turns none of them red.
+
   Read by the reviewer of each change, and shown by no scenario: that the sentence of a brick is true. A ready brick
   proves that the scenarios it names exist, not that they show what it says.
 
@@ -41,13 +47,13 @@ Feature: the catalogue of the architecture is generated from one file per brick,
       Then the view "docs/diagrams/architecture.svg" they give is the committed one
 
     Scenario: the catalogue edited by hand is refused, with the command that regenerates it
-      Given the files of the views of the architecture, as committed
-      When the committed view "docs/diagrams/architecture.svg" has "One issuer of admission receipts" replaced by "Several issuers"
+      Given the files of the synthetic model of the views
+      When the committed view "docs/diagrams/architecture.svg" has "The core of ship" replaced by "Several issuers"
       Then the committed view "docs/diagrams/architecture.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
 
     Scenario: a brick changed without regenerating the views is refused
-      Given the files of the views of the architecture, as committed
-      When the brick "gate" says "Another sentence."
+      Given the files of the synthetic model of the views
+      When the brick "fx-ship-core" says "Another sentence."
       Then the committed view "docs/diagrams/architecture.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
 
     Scenario: the function the script calls writes the views, then changes nothing
@@ -93,44 +99,44 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   Rule: a broken copy of the frame or of a brick is refused, by its name
 
     Scenario Outline: a broken copy is refused: <defect>
-      Given the files of the views of the architecture, as committed
+      Given the files of the synthetic model of the views
       When the copy of the files is broken with <defect>
       Then the views are refused, including: <reason>
 
       Examples:
         | defect                                                 | reason                                                                                                       |
-        | a brick file that is not JSON                          | bricks/gate.json: is not JSON                                                                                |
-        | a brick with an unknown key                            | bricks/gate.json: the brick has an unknown key "colour"                                                      |
-        | a brick with an unknown status                         | bricks/gate.json: status is not one of ready, next, gap, n/a                                                 |
-        | a ready brick that names no scenario                   | bricks/gate.json: a brick marked ready gives no evidence                                                     |
-        | a ready brick whose scenario the tree does not hold    | bricks/gate.json: evidence names features/arch/absent.feature, which is not a .feature file of the tree     |
-        | a ready brick whose only proof is a pull request       | bricks/gate.json: evidence names https://github.com/cdeust/architect-os/pull/1, which is not a .feature file of the tree |
-        | a ready brick that also names a roadmap row            | bricks/gate.json: a brick marked ready gives roadmap, which belongs to next                                  |
-        | a next brick that names no roadmap row                 | bricks/disposable-worktrees.json: a brick marked next gives no roadmap                                       |
-        | a next brick naming a row the roadmap does not hold    | bricks/disposable-worktrees.json: roadmap names "Worktrees thrown away", which What comes next does not hold as a next row |
-        | a next row of the roadmap that no brick draws          | What comes next holds the next row "Disposable worktrees", which no brick names                              |
-        | a gap row of the roadmap that no brick draws           | What comes next holds the gap row C-11, which no brick names                                                 |
-        | a gap brick whose id is no gap row                     | bricks/delivery-identity.json: gap names C-99, which What comes next does not hold as a gap row              |
-        | an n/a brick without its reason                        | bricks/deploy-rollback.json: a brick marked n/a gives no reason                                              |
-        | a brick without its practice                           | bricks/gate.json: the brick has no key "practice"                                                            |
-        | a practice outside the closed list                     | bricks/gate.json: practice.name is not one of Capture intent, Requirements & design, Plan mode, Auto mode, CLAUDE.md, Skills, Subagents, Feedback loop, Evals, PR review, Hooks, CI/CD, Closing the loop, Claude on call, none |
-        | a practice whose pages are not a page                  | bricks/gate.json: practice.pages is not p. N or p. N-M                                                       |
-        | a practice none without its reason                     | bricks/gateway.json: practice is none and gives no reason                                                    |
-        | a practice with a sentence of the playbook             | bricks/gate.json: practice has an unknown key "quote"                                                        |
-        | a text that cites a page                               | bricks/gate.json: text cites a page of the playbook; a page belongs to practice                              |
-        | a beyond whose playbook is a sentence                  | bricks/gate.json: beyond.playbook is not an object                                                           |
-        | a beyond on a brick that is not ready                  | bricks/disposable-worktrees.json: beyond is said of a brick that is not ready                                |
-        | two bricks in one slot                                 | bricks/hosted-ci.json: slot 2 of gate-deliver is taken by bricks/deliver.json                                |
-        | a slot past the capacity of its card                   | bricks/gate.json: slot 99 is past the capacity of gate-deliver (12 slots)                                    |
-        | two beyond entries in one slot of the ledger           | bricks/plan-approval.json: beyond.slot 0 is taken by bricks/gate.json                                        |
-        | a component held by two bricks                         | tools/test-gate is held by bricks/gate.json and bricks/hosted-ci.json                                        |
-        | a component that is no component of the tree          | bricks/gate.json: components names plugins/architect-os, which is not a component of the tree               |
-        | a text past its room                                   | bricks/gate.json: the text does not fit its 4 lines                                                          |
-        | a title past its two lines                             | bricks/gate.json: the title does not fit its two lines                                                       |
-        | a count that changes with every pull request           | bricks/gate.json: text states a count that moves: "436 scenarios"                                            |
-        | a commit                                               | bricks/gate.json: text names a commit: 0297dcc7                                                              |
-        | a path the tree does not hold                          | bricks/gate.json: paths names tools/absent, which the tree does not hold                                     |
-        | an anchor the frame does not hold                      | bricks/gate.json: anchor is not one of intent-spec, approve-admit, build, check-review, gate-deliver, review-merge, reflect, foundation, platform |
+        | a brick file that is not JSON                          | bricks/fx-ship-core.json: is not JSON                                                                        |
+        | a brick with an unknown key                            | bricks/fx-ship-core.json: the brick has an unknown key "colour"                                              |
+        | a brick with an unknown status                         | bricks/fx-ship-core.json: status is not one of ready, next, gap, n/a                                         |
+        | a ready brick that names no scenario                   | bricks/fx-ship-core.json: a brick marked ready gives no evidence                                             |
+        | a ready brick whose scenario the tree does not hold    | bricks/fx-ship-core.json: evidence names features/arch/absent.feature, which is not a .feature file of the tree |
+        | a ready brick whose only proof is a pull request       | bricks/fx-ship-core.json: evidence names https://github.com/cdeust/architect-os/pull/1, which is not a .feature file of the tree |
+        | a ready brick that also names a roadmap row            | bricks/fx-ship-core.json: a brick marked ready gives roadmap, which belongs to next                          |
+        | a next brick that names no roadmap row                 | bricks/fx-approve-next.json: a brick marked next gives no roadmap                                            |
+        | a next brick naming a row the roadmap does not hold    | bricks/fx-approve-next.json: roadmap names "A row the roadmap lacks", which What comes next does not hold as a next row |
+        | a next row of the roadmap that no brick draws          | What comes next holds the next row "A sample next row", which no brick names                                 |
+        | a gap row of the roadmap that no brick draws           | What comes next holds the gap row Z-1, which no brick names                                                  |
+        | a gap brick whose id is no gap row                     | bricks/fx-learn-gap.json: gap names Z-99, which What comes next does not hold as a gap row                   |
+        | an n/a brick without its reason                        | bricks/fx-check-na.json: a brick marked n/a gives no reason                                                  |
+        | a brick without its practice                           | bricks/fx-ship-core.json: the brick has no key "practice"                                                    |
+        | a practice outside the closed list                     | bricks/fx-ship-core.json: practice.name is not one of Capture intent, Requirements & design, Plan mode, Auto mode, CLAUDE.md, Skills, Subagents, Feedback loop, Evals, PR review, Hooks, CI/CD, Closing the loop, Claude on call, none |
+        | a practice whose pages are not a page                  | bricks/fx-ship-core.json: practice.pages is not p. N or p. N-M                                               |
+        | a practice none without its reason                     | bricks/fx-serve-one.json: practice is none and gives no reason                                               |
+        | a practice with a sentence of the playbook             | bricks/fx-ship-core.json: practice has an unknown key "quote"                                                |
+        | a text that cites a page                               | bricks/fx-ship-core.json: text cites a page of the playbook; a page belongs to practice                      |
+        | a beyond whose playbook is a sentence                  | bricks/fx-ship-core.json: beyond.playbook is not an object                                                   |
+        | a beyond on a brick that is not ready                  | bricks/fx-approve-next.json: beyond is said of a brick that is not ready                                     |
+        | two bricks in one slot                                 | bricks/fx-ship-neighbour.json: slot 0 of ship is taken by bricks/fx-ship-core.json                           |
+        | a slot past the capacity of its card                   | bricks/fx-ship-core.json: slot 99 is past the capacity of ship (12 slots)                                    |
+        | two beyond entries in one slot of the ledger           | bricks/fx-ship-core.json: beyond.slot 0 is taken by bricks/fx-ask-core.json                                  |
+        | a component held by two bricks                         | tools/fx-ship is held by bricks/fx-ship-core.json and bricks/fx-ship-neighbour.json                         |
+        | a component that is no component of the tree          | bricks/fx-ship-core.json: components names plugins/fx, which is not a component of the tree                 |
+        | a text past its room                                   | bricks/fx-ship-core.json: the text does not fit its 4 lines                                                  |
+        | a title past its two lines                             | bricks/fx-ship-core.json: the title does not fit its two lines                                               |
+        | a count that changes with every pull request           | bricks/fx-ship-core.json: text states a count that moves: "436 scenarios"                                    |
+        | a commit                                               | bricks/fx-ship-core.json: text names a commit: 0297dcc7                                                      |
+        | a path the tree does not hold                          | bricks/fx-ship-core.json: paths names tools/absent, which the tree does not hold                             |
+        | an anchor the frame does not hold                      | bricks/fx-ship-core.json: anchor is not one of ask, approve, build, check, ship, merge, learn, ground, serve |
         | a frame without its ledger                             | frame.json: the frame holds exactly one ledger anchor                                                        |
         | a card whose command is no script                      | frame.json: anchors[4].commands names ship, which is no script of package.json                               |
         | a card whose owner the tree does not hold              | frame.json: anchors[4].owners names tools/absent, which the tree does not hold                               |
@@ -141,33 +147,33 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   Rule: two pull requests that change two different bricks, or two steps, merge, and the merge is what the files give
 
     Scenario Outline: <first> and <second> merge with no conflict, into what the merged files give
-      Given the files of the views of the architecture, as committed
+      Given the files of the synthetic model of the views
       When one branch makes <first> and another makes <second>, each regenerating the views
       Then git merges each view with no conflict
       And each merged view is what the merged files give
 
       Examples:
-        | first                                        | second                                             |
-        | a new sentence for the brick gate            | a new title for the brick hosted-ci, its neighbour |
-        | a new brick in a free slot of a card         | a new sentence for the brick product-owner-review  |
-        | the brick auto-mode removed                  | a new sentence for the brick claude-on-call        |
-        | the brick intent-committed marked ready      | the brick policy-skills marked ready               |
-        | the brick deliver marked gap C-11            | the brick gate-signed marked ready                 |
-        | the brick delivery-identity marked ready     | the brick durable-intent marked ready              |
-        | a new text for the step gate of E3           | a new text for the step review of E3               |
-        | a new text for the step pull-request of E1   | a new step in a new last row of E1                 |
-        | the brick review-md marked ready             | a new text for the step review of E3               |
-        | a new brick in a free slot of a card         | a new brick in the next free slot of that card     |
-        | the brick step-next removed                  | the brick error-base removed, its neighbour        |
+        | first                                        | second                                                     |
+        | a new sentence for the brick fx-ship-core    | a new title for the brick fx-ship-neighbour, its neighbour |
+        | a new brick in a free slot of a card         | a new sentence for the brick fx-merge-core                 |
+        | the brick fx-check-na removed                | a new sentence for the brick fx-learn-gap                  |
+        | the brick fx-ask-gap marked ready            | the brick fx-build-second marked ready                     |
+        | the brick fx-ship-core marked gap Z-1        | the brick fx-merge-next marked ready                       |
+        | the brick fx-learn-gap marked ready          | the brick fx-approve-next marked ready                     |
+        | a new text for the step gate of E2           | a new text for the step review of E2                       |
+        | a new text for the step deliver of E1        | a new step in a new last row of E1                         |
+        | the brick fx-merge-next marked ready         | a new text for the step review of E2                       |
+        | a new brick in a free slot of a card         | a new brick in the next free slot of that card             |
+        | the brick fx-learn-spare removed             | the brick fx-learn-core removed, its neighbour              |
 
     Scenario: two steps added in two neighbouring free rows of an explanation merge
-      Given the files of the views of the architecture, as committed
-      And the explanation "refused-pass" has two free rows at its end
-      When one branch makes a new step in the first free row of E4 and another makes another new step in the free row after it in E4, each regenerating the views
+      Given the files of the synthetic model of the views
+      And the explanation "merge" has two free rows at its end
+      When one branch makes a new step in the first free row of E2 and another makes another new step in the free row after it in E2, each regenerating the views
       Then git merges each view with no conflict
       And each merged view is what the merged files give
 
     Scenario: two changes to one brick conflict, as one fact stated twice
-      Given the files of the views of the architecture, as committed
-      When one branch makes a new sentence for the brick gate and another makes another sentence for the brick gate, each regenerating the views
+      Given the files of the synthetic model of the views
+      When one branch makes a new sentence for the brick fx-ship-core and another makes another sentence for the brick fx-ship-core, each regenerating the views
       Then git does not merge every view
