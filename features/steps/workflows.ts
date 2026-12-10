@@ -69,15 +69,26 @@ const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
 
 /**
  * How each entry of the gate calls the file that holds its jobs (docs/infrastructure.md, "The receipt of the gate").
- * First time of two (docs/design/journal/206.md): the file of the commit the run judges, so that the pull request
- * that brings gate-run.yml can run it. The second time writes here, and in gate.yml, the file of the default branch,
- * `cdeust/architect-os/.github/workflows/gate-run.yml@main`: the one reference of a workflow by a branch name, since a
- * commit SHA there would name a file that no later merge could change.
+ * Second time of three (docs/design/journal/218.md): the file of the default branch, whatever the commit the run
+ * judges holds under that name, so a pull request cannot change what the gate runs by editing its copy. The one
+ * reference of a workflow by a branch name: a commit SHA there would name a file that no later merge could change, and
+ * GitHub admits no `refs/heads/` prefix in this place ("Reuse workflows", docs.github.com, read on 9 December 2026).
+ * The first time (docs/design/journal/206.md) called `./.github/workflows/gate-run.yml`, the copy of the judged commit.
  */
-export const GATE_RUN_CALL = './.github/workflows/gate-run.yml';
+export const GATE_RUN_CALL = 'cdeust/architect-os/.github/workflows/gate-run.yml@main';
 
-/** The workflows a job may call: the jobs of the gate, from its two entries, and the lane, from those jobs. */
-const CALLED = [GATE_RUN_CALL, './.github/workflows/gate-lane.yml'];
+/** How gate-run.yml calls the lane: the file of its own commit, which is the default branch's when it is called there. */
+const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
+
+/**
+ * The workflow each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane
+ * from those jobs. A file that is not named calls no workflow.
+ */
+const CALLED: Record<string, string> = {
+  'gate.yml': GATE_RUN_CALL,
+  'gate-push.yml': GATE_RUN_CALL,
+  'gate-run.yml': GATE_LANE_CALL,
+};
 
 export function workflow(text: string): Workflow {
   return WorkflowSchema.parse(parse(text));
@@ -87,13 +98,13 @@ function steps(text: string): z.infer<typeof StepSchema>[] {
   return Object.values(workflow(text).jobs).flatMap((job) => job.steps);
 }
 
-function assertPinned(text: string): void {
+function assertPinned(text: string, file: string): void {
   for (const { uses } of steps(text)) {
     if (uses !== undefined) assert.match(uses, PINNED, `action not pinned by a 40-hex SHA: ${uses}`);
   }
   for (const { uses } of Object.values(workflow(text).jobs)) {
     if (uses !== undefined)
-      assert.ok(CALLED.includes(uses), `a job calls a workflow outside the closed list: ${uses}`);
+      assert.equal(uses, CALLED[file], `a job of ${file} calls a workflow outside the closed list: ${uses}`);
   }
 }
 
@@ -315,7 +326,7 @@ const REPORT = {
 
 /**
  * Whether a failure of the attestation is kept from the verdict of the gate, in the job `sign` of a gate-run.yml:
- * the two forms of the two times (docs/design/journal/206.md), and no other. Isolated, the step that attests may fail
+ * the two forms, of a receipt observed and of a receipt required (docs/design/journal/206.md), and no other. Isolated, the step that attests may fail
  * without failing the job, within its own time limit, and one more step reports it on the run. Required, the step
  * has neither key and nothing follows it: a run without a receipt is red at this job. Which form the tree must hold
  * is said by the resolver (RECEIPT_ENFORCED), and features/descriptive/gate-receipt.feature holds the two together.
@@ -622,7 +633,7 @@ function assertGateLane(text: string): void {
   assert.deepEqual(Object.keys(doc.jobs).sort(), ['mutation', 'replay']);
   assert.equal(doc.jobs['mutation']?.needs, undefined);
   assert.equal(doc.jobs['replay']?.needs, 'mutation');
-  assertPinned(text);
+  assertPinned(text, 'gate-lane.yml');
   assertNpmCiSafe(text);
   assertCheckoutWithoutCredentials(text);
   for (const [id, job] of Object.entries(doc.jobs)) {
@@ -715,7 +726,7 @@ const file = (world: Parameters<typeof stored>[0]): string =>
   basename(stored<Loaded>(world, 'workflow').path);
 
 Then('every action it uses is pinned by a commit SHA', function () {
-  assertPinned(text(this));
+  assertPinned(text(this), file(this));
 });
 
 Then('every npm ci in it has --ignore-scripts', function () {
@@ -1013,7 +1024,7 @@ Then('a line that does neither is not seen: {}', function (line: string) {
 Then('a workflow with an unpinned action is rejected', function () {
   const broken = text(this).replace(/(actions\/checkout)@[0-9a-f]{40}/, '$1@v6');
   assert.notEqual(broken, text(this));
-  assert.throws(() => assertPinned(broken));
+  assert.throws(() => assertPinned(broken, file(this)));
 });
 
 Then('a workflow with an npm ci without --ignore-scripts is rejected', function () {
@@ -1179,9 +1190,35 @@ const REPEAT = '        run: test "$VERDICT" = success\n';
 /** Each broken copy of an entry of the gate, as an edit of its text. */
 const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
   'that calls another file': first(CALL, '    uses: ./.github/workflows/gate-lane.yml\n'),
+  'that calls another file of the default branch': first(
+    CALL,
+    '    uses: cdeust/architect-os/.github/workflows/gate-lane.yml@main\n',
+  ),
   'that calls the file of another repository': first(
     CALL,
     '    uses: someone/else/.github/workflows/gate-run.yml@main\n',
+  ),
+  // The first time (docs/design/journal/206.md): the copy of gate-run.yml the judged commit holds.
+  'that calls the copy of the commit it judges': first(CALL, '    uses: ./.github/workflows/gate-run.yml\n'),
+  'that calls the file of another branch': first(
+    CALL,
+    '    uses: cdeust/architect-os/.github/workflows/gate-run.yml@feat/x\n',
+  ),
+  'that calls the file of one commit': first(
+    CALL,
+    `    uses: cdeust/architect-os/.github/workflows/gate-run.yml@${'0'.repeat(40)}\n`,
+  ),
+  'that calls the file of a tag': first(
+    CALL,
+    '    uses: cdeust/architect-os/.github/workflows/gate-run.yml@v1\n',
+  ),
+  'that names the default branch by its full reference': first(
+    CALL,
+    '    uses: cdeust/architect-os/.github/workflows/gate-run.yml@refs/heads/main\n',
+  ),
+  'that names the repository in other capitals': first(
+    CALL,
+    '    uses: Cdeust/Architect-OS/.github/workflows/gate-run.yml@main\n',
   ),
   'that gives the called file an input': afterFirst(CALL, '    with:\n      sha: abc\n'),
   'that gives the called file its secrets': afterFirst(CALL, '    secrets: inherit\n'),
@@ -1348,7 +1385,7 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
   'with a step after the report': (yaml) => yaml + "\n      - run: 'true'\n",
 };
 
-/** The same gate-run.yml in the form of the second time: the attestation fails the job, and nothing follows it. */
+/** The same gate-run.yml in the form of the third time: the attestation fails the job, and nothing follows it. */
 export function requiredAttestation(yaml: string): string {
   const isolation = '        id: attest\n        continue-on-error: true\n        timeout-minutes: 5\n';
   const report = yaml.indexOf('\n      - name: Report a receipt that was not attested\n');
@@ -1393,10 +1430,14 @@ Then('a copy of the jobs of the gate {} is rejected: {string}', function (kind: 
 });
 
 Then('a copy of the workflow whose job calls {string} is rejected', function (called: string) {
-  assertPinned(text(this));
+  assertPinned(text(this), file(this));
   const broken = text(this).replace(/^( {4}uses: ).+$/m, (_line, key: string) => key + called);
   assert.notEqual(broken, text(this));
-  assert.throws(() => assertPinned(broken), /a job calls a workflow outside the closed list/);
+  workflow(broken);
+  assert.throws(
+    () => assertPinned(broken, file(this)),
+    refusedWith(`a job of ${file(this)} calls a workflow outside the closed list: ${called}`),
+  );
 });
 
 const provision = 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"';

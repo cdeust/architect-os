@@ -758,14 +758,14 @@ legend = 17
 <!-- brick gate-signed -->
 <g id="brick-gate-signed" role="group" aria-label="The gate signs its result from main · next" data-status="next">
 <title>The gate signs its result from main · next</title>
-<desc>gate-run.yml signs a receipt of each run and the resolver reports who signed it; calling it from main, then requiring it, are next.</desc>
+<desc>The entries call gate-run.yml as main holds it; it signs each run and the resolver reports the signer. Second time done; requiring the receipt is next.</desc>
 <rect x="482" y="3896" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
 <rect x="496" y="3908" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
 <text x="523.5" y="3927" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 <text x="496" y="3958" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">The gate signs its result from main</text>
-<text x="496" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">gate-run.yml signs a receipt of each run and the</text>
-<text x="496" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">resolver reports who signed it; calling it from main,</text>
-<text x="496" y="4028" data-type-role="brick-text" font-size="17" fill="#57606a">then requiring it, are next.</text>
+<text x="496" y="3984" data-type-role="brick-text" font-size="17" fill="#57606a">The entries call gate-run.yml as main holds it; it signs</text>
+<text x="496" y="4006" data-type-role="brick-text" font-size="17" fill="#57606a">each run and the resolver reports the signer. Second</text>
+<text x="496" y="4028" data-type-role="brick-text" font-size="17" fill="#57606a">time done; requiring the receipt is next.</text>
 <text x="496" y="4078" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 5 -->

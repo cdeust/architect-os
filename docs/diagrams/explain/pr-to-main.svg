@@ -78,10 +78,10 @@ legend = 17
 </g>
 <!-- row 1 -->
 <!-- step gate -->
-<g id="step-gate" role="group" aria-label="2. The gate runs as the merge commit has it, in gate-run.yml: shards, plan, lanes, gate-linux, gate-macos, a receipt.">
+<g id="step-gate" role="group" aria-label="2. The entry and the scripts of the gate are the merge commit&apos;s; its jobs are gate-run.yml as main holds it, and sign a receipt.">
 <text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
-<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The gate runs as the merge commit has it, in gate-run.yml: shards,</text>
-<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">plan, lanes, gate-linux, gate-macos, a receipt.</text>
+<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The entry and the scripts of the gate are the merge commit&apos;s; its jobs</text>
+<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">are gate-run.yml as main holds it, and sign a receipt.</text>
 <desc>.github/workflows/gate.yml .github/workflows/gate-run.yml</desc>
 <text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">gate.yml · gate-run.yml</text>
 <rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>

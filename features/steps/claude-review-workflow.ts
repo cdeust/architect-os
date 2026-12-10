@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { Given, ROOT, Then, stored } from './helpers.js';
+import { GATE_ENTRIES, GATE_RUN_CALL } from './workflows.js';
 
 /**
  * The guards of the review job of `.github/workflows/claude-review.yml` (docs/infrastructure.md, "The Claude review"),
@@ -788,8 +789,14 @@ export function assertActions(file: string, text: string): number {
   );
   for (const [id, job] of Object.entries(doc.jobs)) {
     const called = job['uses'];
+    // One workflow is called by a repository and a reference: the jobs of the gate, as the default branch of this
+    // repository holds them, from the two entries of the gate alone (docs/design/journal/218.md). That file is
+    // gate-run.yml, which this rule reads under its own name.
+    const ofTheGate = called === GATE_RUN_CALL && GATE_ENTRIES[file] !== undefined;
     assert.ok(
-      called === undefined || (typeof called === 'string' && called.startsWith('./.github/workflows/')),
+      called === undefined ||
+        ofTheGate ||
+        (typeof called === 'string' && called.startsWith('./.github/workflows/')),
       `job ${id} calls a workflow of another repository, where an action would hide`,
     );
     for (const step of job.steps ?? []) {
@@ -1272,6 +1279,10 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
   'that calls a workflow of another repository': [
     (doc) =>
       void (doc.jobs['called'] = { uses: `octo/reviews/.github/workflows/review.yml@${'0'.repeat(40)}` }),
+    /calls a workflow of another repository/,
+  ],
+  'that calls the jobs of the gate as the default branch holds them': [
+    (doc) => void (doc.jobs['called'] = { uses: GATE_RUN_CALL }),
     /calls a workflow of another repository/,
   ],
   'with a local action before its first step': [

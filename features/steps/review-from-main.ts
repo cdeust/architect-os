@@ -320,8 +320,11 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
       ].join('\n'),
     ),
   'whose called workflow inherits every secret': (yaml) => {
-    const call = /^ {4}uses: \.\/\.github\/workflows\/[a-z-]+\.yml\n/m.exec(yaml);
-    assert.ok(call !== null, 'the committed file no longer calls a workflow of its own');
+    // The call of a workflow of this repository: by `./` (gate-run.yml calls its lane) or, from the two entries of the
+    // gate, by the repository and `@main` (docs/design/journal/218.md).
+    const call =
+      /^ {4}uses: (?:\.\/|cdeust\/architect-os\/)\.github\/workflows\/[a-z-]+\.yml(?:@main)?\n/m.exec(yaml);
+    assert.ok(call !== null, 'the committed file no longer calls a workflow of this repository');
     return at(yaml, call[0], `${call[0]}    secrets: inherit\n`);
   },
   'that gives the action a credential of the model from a variable': (yaml) =>
