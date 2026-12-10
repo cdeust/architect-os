@@ -246,10 +246,10 @@ legend = 17
 </g>
 <!-- marks 1 0 -->
 <!-- marker plan-spec policy-skills -->
-<g id="marker-plan-spec-policy-skills" role="group" aria-label="A target&apos;s policy skills · gap C-13" data-status="gap">
-<title>A target&apos;s policy skills · gap C-13</title>
-<rect x="596" y="314" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="642" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-13</text>
+<g id="marker-plan-spec-policy-skills" role="group" aria-label="A target&apos;s policy skills · next" data-status="next">
+<title>A target&apos;s policy skills · next</title>
+<rect x="596" y="314" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
+<text x="623.5" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
 </g>
 <!-- marks 1 1 -->
 <!-- marks 2 0 -->

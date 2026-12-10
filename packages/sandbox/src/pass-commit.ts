@@ -15,7 +15,7 @@
 // de la forme, jamais par la valeur. Les formes sont celles de `.github/claude-review/credential-shapes.json`, lues par
 // `credential-shapes.ts` : la liste n'a pas de seconde copie.
 import { findCredential, findCredentialInBytes } from './credential-shapes.js';
-import { quoted } from './refusal-brief.js';
+import { quoted } from './quoted.js';
 import { sha256 } from './step-record.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 

@@ -4,7 +4,7 @@
 // `hostGit` (tree-fingerprint.ts), avec les options et l'environnement fermés (git-closed.ts). Ce fichier ne lance
 // aucun processus lui-même. Lecteurs : l'admission (`committedSpecimenSources`), le registre des coûts (`step:cost`),
 // la porte de la base d'erreurs (features/steps/error-base-gate.ts) et, pour le commit de la destination d'une cible, la
-// politique de revue d'une étape (git-destination-tree.ts).
+// politique de revue et les skills de la cible d'une étape (git-destination-tree.ts).
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { hostGit } from './tree-fingerprint.js';
 
@@ -30,8 +30,9 @@ export interface CommittedTree {
 const WHAT = 'la lecture du commit';
 
 /**
- * L'arbre du commit `commit` de `root`, `HEAD` par défaut, sous `paths` (des constantes de l'appelant, jamais des
- * données) ; un chemin absent du commit ne donne aucune entrée. `commit` est `HEAD` ou une empreinte que l'appelant a
+ * L'arbre du commit `commit` de `root`, `HEAD` par défaut, sous `paths` (des constantes de l'appelant, ou des chemins
+ * qu'il dérive d'un nom de forme fermée sans magie de chemin de git, `skillNameSchema` de target-skills.ts ; jamais un
+ * chemin qu'une donnée écrit) ; un chemin absent du commit ne donne aucune entrée. `commit` est `HEAD` ou une empreinte que l'appelant a
  * résolue, jamais un nom qu'une donnée donne. Lève si git échoue : pas de dépôt, pas de commit, borne de `timeoutMs`
  * dépassée.
  */

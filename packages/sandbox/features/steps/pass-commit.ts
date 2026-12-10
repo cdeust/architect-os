@@ -417,6 +417,8 @@ async function play(world: SandboxWorld, name: string, build: (worktree: string)
     admit: (subject) => requireStepAdmission(admittedFixture(subject), subject),
     // A destination that holds no REVIEW.md: these passes are about the commit, not about the policy.
     reviewPolicy: () => readReviewPolicy(inMemoryDestinationTree({ commit: 'd'.repeat(40) })),
+    // A target that declares no skill: these passes are about the commit, not about the skills.
+    targetSkills: () => 'none',
     steps: stepsFolder(root),
     stage: () => assert.fail('no fresh inputs in these passes'),
     repository: gitPassRepository(root),

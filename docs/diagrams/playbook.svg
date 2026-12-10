@@ -175,16 +175,15 @@ legend = 17
 <text x="81.5" y="1033" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-6</text>
 </g>
 <!-- practice skills -->
-<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: partial, 1 of 2 ready, gap C-13" data-coverage="partial">
-<title>Skills, p. 25-26: partial, 1 of 2 ready, gap C-13</title>
-<rect x="390" y="342" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready" data-coverage="covered">
+<title>Skills, p. 25-26: covered, 2 of 3 ready</title>
+<rect x="390" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
 <text x="406" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Skills</text>
 <text x="406" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 25-26</text>
-<rect x="406" y="398" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
-<text x="442" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="488" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">1 of 2 ready</text>
-<rect x="406" y="430" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="452" y="449" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-13</text>
+<text x="632" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 next</text>
+<rect x="406" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="449" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="502" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 3 ready</text>
 </g>
 <!-- practice subagents -->
 <g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 5 of 7 ready" data-coverage="covered">
@@ -222,17 +221,15 @@ legend = 17
 <text x="468" y="887" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5a C-6</text>
 </g>
 <!-- practice requirements-design -->
-<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: partial, 3 of 8 ready, gap C-13" data-coverage="partial">
-<title>Requirements &amp; design, p. 15-17: partial, 3 of 8 ready, gap C-13</title>
-<rect x="756" y="342" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
+<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 3 of 8 ready" data-coverage="covered">
+<title>Requirements &amp; design, p. 15-17: covered, 3 of 8 ready</title>
+<rect x="756" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
 <text x="772" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Requirements &amp; design</text>
 <text x="772" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 15-17</text>
-<text x="998" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">4 next · 1 n/a</text>
-<rect x="772" y="398" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
-<text x="808" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="854" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 8 ready</text>
-<rect x="772" y="430" width="92" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="818" y="449" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-13</text>
+<text x="998" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">5 next · 1 n/a</text>
+<rect x="772" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
+<text x="815" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
+<text x="868" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 8 ready</text>
 </g>
 <!-- practice ci-cd -->
 <g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 3 of 11 ready, gap C-5b C-11 R-6" data-coverage="partial">

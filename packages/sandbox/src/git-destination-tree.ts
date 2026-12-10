@@ -10,21 +10,25 @@ import { readFileSync } from 'node:fs';
 import { committedTree } from './committed-tree.js';
 import { parseTargetRefs } from './delivery-target.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
-import { ReviewPolicyRefusal, reviewPolicyPath, type DestinationTree } from './review-policy.js';
+import { ReviewPolicyRefusal, type DestinationTree } from './review-policy.js';
 import type { AdmittedTarget } from './step-admission.js';
 import { hostGit } from './tree-fingerprint.js';
 
 // Stryker disable next-line StringLiteral: équivalent: ce texte n'entre que dans le message d'une erreur que `commit` rattrape pour rendre `undefined`.
 const WHAT = 'la lecture de la destination';
 
-/** Le distant et la destination d'une cible : deux noms que son schéma a admis (`refName`), jamais une option. */
+/**
+ * Le distant et la destination d'une cible : deux noms que son schéma a admis (`refName`), jamais une option ; et les
+ * skills qu'elle déclare, des noms de forme fermée (`skillNameSchema`), `"none"` sans déclaration (journal 222).
+ */
 export interface TargetRefs {
   readonly remote: string;
   readonly destination: string;
+  readonly skills: readonly string[] | 'none';
 }
 
 /**
- * Le distant et la destination de la cible que le reçu d'admission lie. Le reçu porte le chemin de la description, son
+ * Le distant, la destination et les skills de la cible que le reçu d'admission lie. Le reçu porte le chemin de la description, son
  * empreinte et sa destination, pas le nom du distant : la description est relue à ce chemin, refusée si ses octets ne
  * sont plus ceux du reçu, ou si sa destination n'est pas la sienne.
  */
@@ -36,7 +40,7 @@ export function admittedTargetRefs(target: AdmittedTarget): TargetRefs {
   // Une description qui n'est pas du JSON en UTF-8 strict se lit `undefined`, que le schéma refuse comme le reste.
   const parsed = parseTargetRefs(jsonOf(bytes));
   if (!parsed.ok || parsed.destination !== target.destination) throw refused;
-  return { remote: parsed.remote, destination: parsed.destination };
+  return { remote: parsed.remote, destination: parsed.destination, skills: parsed.skills };
 }
 
 function bytesAt(path: string): Buffer | undefined {
@@ -81,8 +85,7 @@ export function gitDestinationTree(
       }
       return undefined;
     },
-    entry(commit) {
-      const path = reviewPolicyPath();
+    entry(commit, path) {
       const tree = committedTree(root(), [path], timeoutMs, commit);
       if (tree.entries.length === 0) return undefined;
       const file = tree.entries.find((entry) => entry.path === path);

@@ -26,13 +26,45 @@ export type PolicyEntry =
 /**
  * Le port : l'arbre de la destination d'une cible, tel que le dépôt du worktree le tient. Deux adaptateurs, celui de git
  * (`git-destination-tree.ts`) et celui de la mémoire (`inMemoryDestinationTree`), tenus par un même contrat
- * (features/review-policy.feature).
+ * (features/review-policy.feature, features/target-skills.feature). Ses lecteurs : la politique de revue (ce fichier)
+ * et les skills de la cible (`target-skills.ts`, docs/design/journal/222.md).
  */
 export interface DestinationTree {
   /** Le commit que la destination nomme, 40 chiffres hexadécimaux ; `undefined` quand le dépôt ne la tient pas. */
   commit(): string | undefined;
-  /** L'entrée de l'arbre de ce commit au chemin de la politique ; `undefined` quand il n'en a pas. */
-  entry(commit: string): PolicyEntry | undefined;
+  /**
+   * L'entrée de l'arbre de ce commit à `path`, un chemin que l'hôte dérive (une constante, ou un nom de forme fermée) ;
+   * `undefined` quand il n'en a pas.
+   */
+  entry(commit: string, path: string): PolicyEntry | undefined;
+}
+
+/** Le commit de la destination, une empreinte de 40 chiffres hexadécimaux ; `undefined` sans destination ou sans empreinte. */
+export function destinationCommit(tree: DestinationTree): string | undefined {
+  // Une seule expression valide et nomme le commit : aucun, ou un texte qui n'est pas une empreinte, n'en donne pas.
+  return tree.commit()?.match(/^[0-9a-f]{40}$/)?.[0];
+}
+
+/**
+ * Le texte d'une entrée de l'arbre de la destination, ou la raison de ne pas le donner : une entrée qui n'est pas un
+ * fichier ordinaire, au-dessus de `maxBytes`, qui n'est pas de l'UTF-8 strict ou qui porte une forme de secret (le
+ * texte entre dans un brief que le port de l'état garde : refusé ici, avant toute session). `detail` nomme la forme.
+ */
+export function destinationText(
+  entry: PolicyEntry,
+  maxBytes: number,
+): { text: string } | { refused: string; detail?: string } {
+  if (!entry.regular) return { refused: 'NOT_A_FILE' };
+  if (entry.size > maxBytes) return { refused: 'TOO_LARGE' };
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.bytes());
+  } catch {
+    return { refused: 'NOT_UTF8' };
+  }
+  const shape = findCredential(text);
+  if (shape !== undefined) return { refused: 'CREDENTIAL', detail: shape };
+  return { text };
 }
 
 /** Ce que l'hôte a lu : le commit de la destination, et le texte de sa politique, `undefined` quand il n'en tient pas. */
@@ -51,35 +83,33 @@ export class ReviewPolicyRefusal extends Error {}
  * rien à ce chemin rend `text: undefined`.
  */
 export function readReviewPolicy(tree: DestinationTree): ReviewPolicy {
-  // Une seule expression valide et nomme le commit : aucun, ou un texte qui n'est pas une empreinte, n'en donne pas.
-  const commit = tree.commit()?.match(/^[0-9a-f]{40}$/)?.[0];
+  const commit = destinationCommit(tree);
   if (commit === undefined) throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_DESTINATION');
-  const entry = tree.entry(commit);
+  const entry = tree.entry(commit, reviewPolicyPath());
   if (entry === undefined) return { commit, text: undefined };
-  if (!entry.regular) throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_NOT_A_FILE');
-  if (entry.size > reviewPolicyMaxBytes()) throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_TOO_LARGE');
-  let text: string;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.bytes());
-  } catch {
-    throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_NOT_UTF8');
-  }
-  // Le bloc entre dans un brief que le port de l'état garde : une forme de secret y serait refusée après la
-  // construction, une fois ses sessions payées. Elle l'est ici, avant toute session.
-  const shape = findCredential(text);
-  if (shape !== undefined) throw new ReviewPolicyRefusal(`STEP_REVIEW_POLICY_CREDENTIAL: ${shape}`);
-  return { commit, text };
+  const read = destinationText(entry, reviewPolicyMaxBytes());
+  if ('refused' in read)
+    throw new ReviewPolicyRefusal(
+      `STEP_REVIEW_POLICY_${read.refused}${read.detail === undefined ? '' : `: ${read.detail}`}`,
+    );
+  return { commit, text: read.text };
 }
 
-/** L'adaptateur en mémoire : une destination absente, ou son commit et ce que son arbre tient au chemin de la politique. */
+/**
+ * L'adaptateur en mémoire : une destination absente, ou son commit et ce que son arbre tient, par chemin. Un chemin
+ * qu'il ne tient pas n'a pas d'entrée.
+ */
 export function inMemoryDestinationTree(
-  destination: { commit: string; entry?: { regular: boolean; bytes: Buffer } } | undefined,
+  destination:
+    { commit: string; files?: Readonly<Record<string, { regular: boolean; bytes: Buffer }>> } | undefined,
 ): DestinationTree {
   if (destination === undefined) return { commit: () => undefined, entry: () => undefined };
+  // Une Map : un chemin n'est jamais une propriété héritée d'un objet.
+  const files = new Map(Object.entries(destination.files ?? {}));
   return {
     commit: () => destination.commit,
-    entry: () => {
-      const entry = destination.entry;
+    entry: (_commit, path) => {
+      const entry = files.get(path);
       if (entry === undefined) return undefined;
       return entry.regular
         ? { regular: true, size: entry.bytes.length, bytes: () => entry.bytes }

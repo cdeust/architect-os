@@ -12,6 +12,7 @@
 // the reading of a description an operator wrote on the host, `parseHostDeliveryTarget`, whose schema holds no gate.
 import { z } from 'zod';
 import { checkSchema } from './step-file.js';
+import { skillNameSchema } from './target-skills.js';
 
 // The schemas are built inside functions: a schema at module level is evaluated once, when the file is loaded, and the
 // mutation run would replay the whole suite for each of its mutants.
@@ -114,11 +115,12 @@ function neither(issue: { readonly code?: string }): string | undefined {
 }
 
 /** What a description writes for each requirement; undefined where it writes none, or is no object down to there. */
-function writtenRequirements(raw: unknown): { checks: unknown; gate: unknown; ci: unknown } {
-  const { requires } = (raw ?? {}) as {
+function writtenRequirements(raw: unknown): { checks: unknown; gate: unknown; ci: unknown; skills: unknown } {
+  const { requires, skills } = (raw ?? {}) as {
     requires?: { step?: { checks?: unknown } | null; gate?: unknown; ci?: unknown } | null;
+    skills?: unknown;
   };
-  return { checks: requires?.step?.checks, gate: requires?.gate, ci: requires?.ci };
+  return { checks: requires?.step?.checks, gate: requires?.gate, ci: requires?.ci, skills };
 }
 
 function different(values: string[]): boolean {
@@ -195,6 +197,19 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       ci: requirement(written.ci, ciSchema()),
     }),
     appendOnly: z.array(path).max(8),
+    // The skills of the target, given to the build as data (docs/design/journal/222.md). Unlike the requirements
+    // above, the key may be left out: absent, it reads as `"none"`, so that no description written before it, and no
+    // receipt bound to one, is refused. A declaration is always written; a malformed value is refused by its path.
+    skills: requirement(
+      written.skills,
+      z
+        .array(skillNameSchema(), { error: neither })
+        .min(1)
+        .max(8)
+        .refine(different, 'the skills are all different'),
+    )
+      .optional()
+      .transform((skills) => skills ?? 'none'),
   });
   // The relationships between keys, judged only on a description whose keys each hold.
   const relationships = z
