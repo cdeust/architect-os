@@ -22,6 +22,7 @@
       "@architect-os/sandbox": ["./packages/sandbox/src/index.ts"],
       "@architect-os/sandbox/runtime-context": ["./packages/sandbox/src/runtime-context.ts"],
       "@architect-os/sandbox/state-journal": ["./packages/sandbox/src/state-journal.ts"],
+      "@architect-os/sandbox/private-text": ["./packages/sandbox/src/private-text.ts"],
       "@architect-os/sandbox/gate-receipt": ["./packages/sandbox/src/gate-receipt.ts"],
       "@architect-os/sandbox/git-worktree": ["./packages/sandbox/src/git-worktree.ts"],
       "@architect-os/sandbox/git-closed": ["./packages/sandbox/src/git-closed.ts"],
