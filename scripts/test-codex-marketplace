@@ -35,10 +35,13 @@ cat > "$scratch/expected" <<'FILES'
 ./skills/review-sdlc-evidence/SKILL.md
 ./skills/review-sdlc-evidence/agents/openai.yaml
 FILES
-(cd "$installed" && find . ! -type d -print | LC_ALL=C sort) > "$scratch/actual"
+(cd "$installed" && find . ! -type d -print) > "$scratch/unsorted"
+LC_ALL=C sort "$scratch/unsorted" > "$scratch/actual"
 cmp "$scratch/expected" "$scratch/actual"
 while IFS= read -r path; do
-  test -f "$installed/$path" && test ! -L "$installed/$path" && test ! -x "$installed/$path"
+  test -f "$installed/$path"
+  test ! -L "$installed/$path"
+  test ! -x "$installed/$path"
   cmp "$source/$path" "$installed/$path"
 done < "$scratch/expected"
 node --input-type=module - "$installed/plugin.json" <<'JS_CHECK'
