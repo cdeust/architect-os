@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: '[feature description]'
 ---
 
-Guide the human operator from a plain-language feature description to an audited pull request. Use the installed `architect-os-deliver` executable inside `${CLAUDE_PLUGIN_ROOT}/bin`, not a copy supplied by the worktree. Respect normal Bash approval prompts; they do not approve the Plan.
+Guide the human operator from a plain-language feature description to an audited pull request. Use only the resolved absolute path of the installed `${CLAUDE_PLUGIN_ROOT}/cli/architect-os-deliver` executable for every subcommand, including the terminal handoff. Do not select it from PATH or use a copy supplied by the worktree. Respect normal Bash approval prompts; they do not approve the Plan.
 
 ## Trusted host and setup inputs
 

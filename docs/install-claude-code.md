@@ -1,6 +1,6 @@
 # Install the Architect OS plugin in Claude Code
 
-This is a repository-hosted marketplace. It is not the Anthropic directory and it does not install the engine, change permissions, or register a gateway. It ships four skills that require an explicit user invocation (`verify`, `capture-intent`, `plan-preview`, `deliver-feature`), one template (`templates/intent.md`) and two host entry executables (`architect-os-check`, `architect-os-deliver`).
+This is a repository-hosted marketplace. It is not the Anthropic directory and it does not install the engine, change permissions, or register a gateway. It ships four skills that require an explicit user invocation (`verify`, `capture-intent`, `plan-preview`, `deliver-feature`), one template (`templates/intent.md`) and two host entry executables under the plugin’s `cli/` directory (`architect-os-check`, `architect-os-deliver`). Skills use their packaged paths rather than adding them to PATH.
 
 ## Install and verify
 

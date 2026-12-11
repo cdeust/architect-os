@@ -15,8 +15,8 @@ mkdir -p "$scratch/profile" "$scratch/unrelated" "$scratch/linked launcher"
 scratch=$(CDPATH='' cd -P -- "$scratch" && pwd -P)
 export CLAUDE_CONFIG_DIR="$scratch/profile" DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1
 cd "$scratch/unrelated"
-"$claude" plugin validate "$checkout/.claude-plugin/marketplace.json"
-"$claude" plugin validate "$checkout/plugins/architect-os/.claude-plugin/plugin.json"
+"$claude" plugin validate --strict "$checkout/.claude-plugin/marketplace.json"
+"$claude" plugin validate --strict --profile directory "$checkout/plugins/architect-os"
 "$claude" plugin marketplace add "$checkout"
 "$claude" plugin install architect-os@architect-os
 inventory=$("$claude" plugin details architect-os@architect-os)
@@ -30,8 +30,8 @@ installed=$("$claude" plugin list --json | node --input-type=module -e '
   if (found.length !== 1 || !found[0].installPath?.startsWith(process.env.CLAUDE_CONFIG_DIR + "/")) process.exit(1);
   console.log(found[0].installPath);
 ')
-check=$installed/bin/architect-os-check
-deliver=$installed/bin/architect-os-deliver
+check=$installed/cli/architect-os-check
+deliver=$installed/cli/architect-os-deliver
 test -x "$check"
 test -x "$deliver"
 
