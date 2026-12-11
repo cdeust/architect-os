@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { loadTiers, tiersPath } from '../../src/application/maintain.js';
+import { intentFormPath, loadTiers, tiersPath } from '../../src/application/maintain.js';
 import { FsFiles } from '../../src/infrastructure/fs-files.js';
 import { InMemoryFiles } from '../../src/infrastructure/in-memory-files.js';
+import { parseMaintainForm } from '../../src/infrastructure/maintain-form.js';
 import { parseTiers } from '../../src/infrastructure/maintain-schema.js';
 import { REPOSITORY, Then } from './support.js';
 
@@ -17,6 +18,41 @@ Then('the committed Maintain tiers load with operator triage as their ceiling', 
       { id: 'advisories', workflow: 'watch.yml', job: 'advisories', failure: 'queue' },
     ],
   );
+});
+
+Then('the committed Intent form is preserved by the Maintain loader', () => {
+  const form = JSON.parse(committed.read(intentFormPath())!);
+  assert.deepEqual(parseMaintainForm(form), { ok: true, value: form });
+});
+
+Then('Maintain refuses a form whose required sections are missing', () => {
+  const form = JSON.parse(committed.read(intentFormPath())!);
+  assert.deepEqual(parseMaintainForm({ ...form, sections: [] }), { ok: false });
+});
+
+Then('an unexpected form parser failure reaches the host', () => {
+  const unexpected = new Error('inaccessible form data');
+  const raw = new Proxy(
+    {},
+    {
+      get: () => {
+        throw unexpected;
+      },
+    },
+  );
+  assert.throws(
+    () => parseMaintainForm(raw),
+    (error) => error === unexpected,
+  );
+});
+
+Then('a detector configured to record has no diagnosis or intent', () => {
+  const config = JSON.parse(committed.read(tiersPath())!);
+  const detector = { id: 'report', workflow: 'watch.yml', job: 'report', failure: 'record' };
+  assert.deepEqual(parseTiers({ ...config, detectors: [detector] }), {
+    ok: true,
+    value: { detectors: [detector] },
+  });
 });
 
 Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
@@ -55,14 +91,41 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
     case 'an invalid detector ID':
       watch['id'] = '../watch';
       break;
+    case 'a detector ID with an invalid prefix':
+      watch['id'] = '0watch';
+      break;
+    case 'a detector ID with an invalid suffix':
+      watch['id'] = 'watch0';
+      break;
     case 'an invalid workflow name':
       watch['workflow'] = 'foreign/watch.yml';
+      break;
+    case 'a missing workflow stem':
+      watch['workflow'] = '.yml';
+      break;
+    case 'a workflow without the exact extension':
+      watch['workflow'] = 'watchxyml';
+      break;
+    case 'a workflow with a suffix':
+      watch['workflow'] = 'watch.yml.disabled';
+      break;
+    case 'an invalid job name':
+      watch['job'] = '0watch';
       break;
     case 'a multiline diagnosis':
       watch['diagnosis'] = 'A clear first line\nA second line';
       break;
     case 'markup in the intent title':
       advisories.intent['title'] = 'Advisory <details>';
+      break;
+    case 'an intent title without an initial letter':
+      advisories.intent['title'] = '0 Advisory';
+      break;
+    case 'an oversized intent title':
+      advisories.intent['title'] = 'A'.repeat(81);
+      break;
+    case 'embedded Markdown structure':
+      advisories.intent['title'] = 'Advisory # heading';
       break;
     case 'an evidence value of the wrong type':
       advisories.intent['evidence'] = null;

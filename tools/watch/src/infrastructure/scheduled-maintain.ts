@@ -23,14 +23,19 @@ export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports
   const findings = new Map<string, Finding>();
   for (const detector of ports.tiers.detectors) {
     if (detector.workflow !== 'watch.yml') continue;
-    const job = snapshot.jobs.get(detector.job);
-    if (typeof job === 'string' && RESULTS.some((result) => result === job)) {
-      results.set(detector.id, job as Result);
-    }
+    const observed = snapshot.jobs.get(detector.job);
+    const result = RESULTS.find((known) => known === observed);
+    if (result !== undefined) results.set(detector.id, result);
     if (detector.failure === 'queue' && detector.job === 'advisories') {
       const finding = parseAdvisoryReceipt(snapshot.advisoryReceipt, { run, attempt });
-      findings.set(detector.id, finding ?? 'unavailable');
-      if (finding === 'unavailable') ports.record('finding advisories unavailable; no intent');
+      switch (finding) {
+        case 'unavailable':
+          ports.record('finding advisories unavailable; no intent');
+          break;
+        case 'confirmed':
+          findings.set(detector.id, finding);
+          break;
+      }
     }
   }
   maintain({ ...ports, results, findings, facts: { run, day, attempt } });

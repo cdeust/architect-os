@@ -91,12 +91,16 @@ export function maintain(run: MaintainRun): void {
     run.record(
       `record ${detector.id} ${result} ${tier === 'queue' ? 'queue-eligible' : tier} ${run.facts.day} run ${run.facts.run}${attempt}`,
     );
-    if (tier === 'diagnose' && detector.failure === 'diagnose')
-      run.record(`diagnose ${detector.id} owed to the operator, read-only: ${detector.diagnosis}`);
-    if (detector.failure !== 'queue') continue;
-    if (result === 'failure' && finding !== 'confirmed')
-      run.record(`finding ${detector.id} not confirmed; no intent`);
-    if (tier === 'queue') scheduled.push(detector);
+    switch (detector.failure) {
+      case 'diagnose':
+        if (tier === 'diagnose')
+          run.record(`diagnose ${detector.id} owed to the operator, read-only: ${detector.diagnosis}`);
+        break;
+      case 'queue':
+        if (tier === 'queue') scheduled.push(detector);
+        else if (result === 'failure') run.record(`finding ${detector.id} not confirmed; no intent`);
+        break;
+    }
   }
 
   if (unknownResult !== undefined) throw new MaintainRefusal('MAINTAIN_DETECTOR_UNKNOWN', unknownResult);

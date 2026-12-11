@@ -3,6 +3,7 @@ import { applyScheduledWatch, type MaintainPorts, type ScheduledWatch } from './
 import type { AuditRun } from '../application/advisory-observation.js';
 
 const id = /^[1-9][0-9]{0,31}$/;
+const isId = (value: unknown): value is string => typeof value === 'string' && id.test(value);
 export interface ObservedSchedule {
   readonly workflow: string;
   readonly context: AuditRun;
@@ -32,11 +33,9 @@ const matches = (expected: AuditRun, actual: AuditRun): boolean =>
   expected.run === actual.run && expected.attempt === actual.attempt;
 
 const observedDay = (value: unknown): string | undefined => {
-  if (typeof value !== 'string' || value.length !== 10 || !/^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$/.test(value))
-    return undefined;
-  const time = Date.parse(`${value}T00:00:00.000Z`);
-  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== value) return undefined;
-  return value;
+  if (typeof value !== 'string' || value.length !== 10 || value.startsWith('0')) return undefined;
+  const midnight = `${value}T00:00:00.000Z`;
+  return new Date(midnight).toJSON() === midnight ? value : undefined;
 };
 
 export async function maintainCommand(
@@ -46,13 +45,7 @@ export async function maintainCommand(
   refuse: (message: string) => number,
 ): Promise<number> {
   const [run, attempt] = operands;
-  if (
-    operands.length !== 2 ||
-    run === undefined ||
-    attempt === undefined ||
-    !id.test(run) ||
-    !id.test(attempt)
-  )
+  if (operands.length !== 2 || !isId(run) || !isId(attempt))
     return refuse('usage: watch maintain <run> <attempt>');
   if (host === undefined) return refuse('MAINTAIN_HOST_UNAVAILABLE');
 

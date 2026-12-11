@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { parseAdvisoryReceipt, type AuditRun } from '../application/advisory-observation.js';
+import { jsonAt } from '../domain/register.js';
 import type { ScheduledWatchHost } from './maintain-command.js';
 
 interface DependencyObservation {
@@ -25,25 +27,17 @@ export interface WatchSchedulerPort {
 const matches = (expected: AuditRun, actual: AuditRun): boolean =>
   expected.run === actual.run && expected.attempt === actual.attempt;
 
+const observationClaims = z.strictObject({
+  workflow: z.literal('watch.yml'),
+  job: z.literal('advisories'),
+  observedUtcDay: z.string(),
+  receipt: z.string(),
+});
+
 function claims(text: string | undefined) {
   if (typeof text !== 'string' || Buffer.byteLength(text) > 1024) return undefined;
-  let v: unknown;
-  try {
-    v = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
-  const { workflow, job, observedUtcDay, receipt } = v as Record<string, unknown>;
-  if (
-    Object.keys(v).length !== 4 ||
-    workflow !== 'watch.yml' ||
-    job !== 'advisories' ||
-    typeof observedUtcDay !== 'string' ||
-    typeof receipt !== 'string'
-  )
-    return undefined;
-  return { workflow, job, observedUtcDay, receipt };
+  const parsed = observationClaims.safeParse(jsonAt(text));
+  return parsed.success ? parsed.data : undefined;
 }
 
 /** Consume scheduler-scoped dependency values; no forge access, parsing of filenames, or artifact side effects here. */

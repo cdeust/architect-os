@@ -12,6 +12,8 @@ export interface AuditRun {
 }
 const digitId = (value: string): boolean => typeof value === 'string' && /^[1-9][0-9]*$/.test(value);
 const validRun = (r: AuditRun): boolean => digitId(r.run) && digitId(r.attempt);
+const isExitCode = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 255;
 
 /** Canonical transport: only the specified completed process, run and attempt, exit status, and bounded enum. */
 const wire = (context: AuditRun, status: number | null, finding: Finding) =>
@@ -34,11 +36,10 @@ export async function collectAdvisoryReceipt(
   try {
     capture = await source.observeOnce();
   } catch {
-    capture = { kind: 'unavailable' };
+    return wire(context, null, 'unavailable');
   }
   if (capture.kind !== 'exited') return wire(context, null, 'unavailable');
-  const status =
-    Number.isInteger(capture.status) && capture.status >= 0 && capture.status <= 255 ? capture.status : null;
+  const status = isExitCode(capture.status) ? capture.status : null;
   return wire(context, status, advisoryFinding(status, capture.report));
 }
 
@@ -52,17 +53,14 @@ export function parseAdvisoryReceipt(
   if (input === wire(context, 1, 'confirmed')) return 'confirmed';
   if (input === wire(context, 0, 'clear')) return 'clear';
 
-  let status: unknown;
+  let document: { exitCode?: unknown };
   try {
-    status = (JSON.parse(input) as { exitCode?: unknown } | null)?.exitCode;
+    document = JSON.parse(input) ?? {};
   } catch {
     return undefined;
   }
-  if (
-    status !== null &&
-    (typeof status !== 'number' || !Number.isInteger(status) || status < 0 || status > 255)
-  )
-    return undefined;
+  const status = document.exitCode;
+  if (status !== null && !isExitCode(status)) return undefined;
   return input === wire(context, status, 'unavailable') ? 'unavailable' : undefined;
 }
 

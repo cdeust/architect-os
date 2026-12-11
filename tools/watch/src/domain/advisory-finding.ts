@@ -20,23 +20,19 @@ export function advisoryFinding(status: number | null, report: unknown): Finding
   )
     return 'unavailable';
   const counts = report.metadata.vulnerabilities;
-  const levels = ['info', 'low', 'moderate', 'high', 'critical'] as const;
-  const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
   const tally = { info: 0, low: 0, moderate: 0, high: 0, critical: 0 };
   for (const entry of Object.values(report.vulnerabilities)) {
     if (!record(entry) || typeof entry.severity !== 'string' || !Object.hasOwn(tally, entry.severity))
       return 'unavailable';
     tally[entry.severity as keyof typeof tally]++;
   }
-  let sum = 0,
-    qualified = false;
-  for (const level of levels) {
-    const n = counts[level];
-    if (!count(n) || tally[level] !== n) return 'unavailable';
+  let sum = 0;
+  for (const [level, n] of Object.entries(tally)) {
+    if (counts[level] !== n) return 'unavailable';
     sum += n;
-    if ((level === 'moderate' || level === 'high' || level === 'critical') && n > 0) qualified = true;
   }
-  if (!count(counts.total) || counts.total !== sum) return 'unavailable';
-  if (!qualified && status === 0) return 'clear';
-  return qualified && status === 1 ? 'confirmed' : 'unavailable';
+  if (counts.total !== sum) return 'unavailable';
+  const qualified = tally.moderate + tally.high + tally.critical > 0;
+  if (status === 1) return qualified ? 'confirmed' : 'unavailable';
+  return qualified ? 'unavailable' : 'clear';
 }

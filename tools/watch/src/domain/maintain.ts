@@ -101,15 +101,17 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
   for (const title of [...Object.keys(text.sections), text.evidence])
     if (!titles.has(title)) throw new MaintainRefusal('MAINTAIN_SECTION_UNKNOWN', title);
   // A form with no value it refuses to plan would let the queue hand over an intent the host plans as it is.
-  if (!form.fields.some(({ values }) => values?.some(({ accepted }) => !accepted)))
-    throw new MaintainRefusal('MAINTAIN_FORM_NO_HOLD');
+  const fields = form.fields.map((field) => ({
+    ...field,
+    hold: field.values?.find(({ accepted }) => !accepted)?.value,
+  }));
+  if (!fields.some(({ hold }) => hold !== undefined)) throw new MaintainRefusal('MAINTAIN_FORM_NO_HOLD');
 
   const lines = [`# ${form.heading}: ${text.title}`, ''];
-  for (const { label, required, values } of form.fields) {
+  for (const { label, required, values, hold } of fields) {
     if (values !== undefined && Object.hasOwn(text.fields, label))
       throw new MaintainRefusal('MAINTAIN_FIELD_CLOSED', label);
-    const value =
-      values === undefined ? own(text.fields, label) : values.find(({ accepted }) => !accepted)?.value;
+    const value = values === undefined ? own(text.fields, label) : hold;
     if (value !== undefined) lines.push(`${label}: ${value}`);
     else if (required) throw new MaintainRefusal('MAINTAIN_FIELD_MISSING', label);
   }

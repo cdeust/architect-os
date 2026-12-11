@@ -37,6 +37,63 @@ Then(
     assert.equal(tierOf(committed().detector, job, finding), tier);
   },
 );
+
+Then('the npm audit observation {string} gives {string}', (input: string, finding: Finding) => {
+  const counts = { info: 0, low: 1, moderate: 1, high: 0, critical: 0, total: 2 };
+  const entries = { small: { severity: 'low' }, material: { severity: 'moderate' } };
+  const report = { auditReportVersion: 2, vulnerabilities: entries, metadata: { vulnerabilities: counts } };
+  const cases: Record<string, { status: number | null; report: unknown }> = {
+    'empty audit': {
+      status: 0,
+      report: {
+        ...report,
+        vulnerabilities: {},
+        metadata: { vulnerabilities: { ...counts, low: 0, moderate: 0, total: 0 } },
+      },
+    },
+    'multiple entries': { status: 1, report },
+    'no process status': { status: null, report },
+    'null report': { status: 1, report: null },
+    'different version': { status: 1, report: { ...report, auditReportVersion: 1 } },
+    'npm error': { status: 1, report: { ...report, error: {} } },
+    'no metadata': { status: 1, report: { ...report, metadata: null } },
+    'malformed counts': { status: 1, report: { ...report, metadata: { vulnerabilities: [] } } },
+    'entries as a list': { status: 1, report: { ...report, vulnerabilities: Object.values(entries) } },
+    'entries as text': {
+      status: 0,
+      report: {
+        ...report,
+        vulnerabilities: '',
+        metadata: { vulnerabilities: { ...counts, low: 0, moderate: 0, total: 0 } },
+      },
+    },
+    'missing severity': { status: 1, report: { ...report, vulnerabilities: { ...entries, small: {} } } },
+    'severity as a list': {
+      status: 1,
+      report: { ...report, vulnerabilities: { ...entries, material: { severity: ['moderate'] } } },
+    },
+    'invalid entry': { status: 1, report: { ...report, vulnerabilities: { ...entries, small: null } } },
+    'missing count': {
+      status: 1,
+      report: { ...report, metadata: { vulnerabilities: { ...counts, high: undefined } } },
+    },
+    'count as a string': {
+      status: 1,
+      report: { ...report, metadata: { vulnerabilities: { ...counts, moderate: '1' } } },
+    },
+    'incorrect total': {
+      status: 1,
+      report: { ...report, metadata: { vulnerabilities: { ...counts, total: 1 } } },
+    },
+  };
+  const observation = cases[input];
+  assert.ok(observation, input);
+  let observed: Finding | undefined;
+  assert.doesNotThrow(() => {
+    observed = advisoryFinding(observation.status, observation.report);
+  });
+  assert.equal(observed, finding);
+});
 function replay(fixture: 'normal' | 'unknown' | 'refuse-second') {
   const { tiers, detector, form } = committed();
   const records: string[] = [],
@@ -121,8 +178,97 @@ Then(
 
 import {
   collectAdvisoryReceipt,
+  parseAdvisoryReceipt,
   readAdvisoryReceipt,
 } from '../../tools/watch/src/application/advisory-observation.js';
+
+Then('the advisory receipt {string} parses as {string}', (shape: string, expected: string) => {
+  const context = { run: '200', attempt: '2' };
+  const wire = (exitCode: unknown, finding: Finding = 'unavailable', source = context) =>
+    JSON.stringify({
+      version: 1,
+      detector: 'advisories',
+      ...source,
+      exitCode,
+      finding,
+    });
+  const oversized = { ...context, run: '1'.repeat(1024) };
+  const limit = { ...context, run: '1'.repeat(1024 - Buffer.byteLength(wire(null)) + context.run.length) };
+  const badRun = (run: string) => {
+    const source = { ...context, run };
+    return { input: wire(null, 'unavailable', source), source };
+  };
+  const cases: Record<string, { input?: string; source?: typeof context }> = {
+    confirmed: { input: wire(1, 'confirmed') },
+    clear: { input: wire(0, 'clear') },
+    'unavailable with exit': { input: wire(255) },
+    'unavailable without it': { input: wire(null) },
+    'no receipt': {},
+    'other run': { input: wire(null, 'unavailable', { ...context, run: '201' }) },
+    'other attempt': { input: wire(null, 'unavailable', { ...context, attempt: '1' }) },
+    'other detector': { input: wire(null).replace('"advisories"', '"tests"') },
+    'enclosing whitespace': { input: wire(null) + ' ' },
+    'malformed JSON': { input: '{' },
+    'null JSON': { input: 'null' },
+    'missing exit': { input: wire(undefined) },
+    'negative exit': { input: wire(-1) },
+    'fractional exit': { input: wire(0.5) },
+    'out-of-range exit': { input: wire(256) },
+    'exit as text': { input: wire('1') },
+    'too many bytes': { input: wire(null, 'unavailable', oversized), source: oversized },
+    'exactly at the limit': { input: wire(null, 'unavailable', limit), source: limit },
+    'invalid run': badRun('0'),
+    'run suffix': badRun('1a'),
+    'run prefix': badRun('a1'),
+    'numeric run': badRun(200 as unknown as string),
+    'invalid attempt': {
+      input: wire(null, 'unavailable', { ...context, attempt: '0' }),
+      source: { ...context, attempt: '0' },
+    },
+  };
+  const test = cases[shape];
+  assert.ok(test, shape);
+  let observed: Finding | undefined;
+  assert.doesNotThrow(() => {
+    observed = parseAdvisoryReceipt(test.input, test.source ?? context);
+  });
+  assert.equal(observed, expected === 'ignored' ? undefined : expected);
+});
+
+Then(
+  /^an audit capture of "([^"]+)" reports an unavailable finding with exit (null|[0-9]+)$/,
+  async (input: string, exit: string) => {
+    const context = { run: '200', attempt: '2' };
+    const statuses: Record<string, number> = {
+      'too high': 256,
+      negative: -1,
+      fractional: 0.5,
+      'last exit code': 255,
+    };
+    const source = {
+      observeOnce: async () => {
+        if (input === 'threw') throw new Error('npm audit failed before exit');
+        if (input === 'unavailable') return { kind: 'unavailable' as const };
+        if (input === 'incidental output') return { kind: 'unavailable' as const, status: 255, report: null };
+        const status = statuses[input];
+        assert.ok(status !== undefined, input);
+        return { kind: 'exited' as const, status, report: null };
+      },
+    };
+    let receipt: string | undefined;
+    await assert.doesNotReject(async () => {
+      receipt = await collectAdvisoryReceipt(source, context);
+    });
+    assert.ok(receipt);
+    assert.deepEqual(JSON.parse(receipt), {
+      version: 1,
+      detector: 'advisories',
+      ...context,
+      exitCode: JSON.parse(exit),
+      finding: 'unavailable',
+    });
+  },
+);
 
 Then('a single synthetic invocation hands only its scoped status and finding to Maintain', async () => {
   const context = { run: '200', attempt: '2' };
