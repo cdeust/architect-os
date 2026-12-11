@@ -58,6 +58,5 @@ function tiersSchema(): z.ZodType<Tiers> {
 
 export function parseTiers(raw: unknown): Parsed<Tiers> {
   const parsed = tiersSchema().safeParse(raw);
-  // Stryker disable next-line ObjectLiteral: équivalent: the only reader of a refusal tests `!parsed.ok` (readJson), so `{}` and `{ ok: false }` both refuse
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
 }

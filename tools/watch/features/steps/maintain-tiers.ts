@@ -72,5 +72,6 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
   }
   const repository = new InMemoryFiles();
   repository.write(tiersPath(), JSON.stringify(copy));
+  assert.deepEqual(parseTiers(copy), { ok: false });
   assert.throws(() => loadTiers(repository, parseTiers, noCredential), /MAINTAIN_FILE_REFUSED/);
 });
