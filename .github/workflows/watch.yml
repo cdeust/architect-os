@@ -46,6 +46,8 @@ jobs:
     name: advisories
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      advisory_observation: ${{ steps.advisory.outputs.advisory_observation }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -62,4 +64,14 @@ jobs:
           package-manager-cache: false
 
       - name: The advisories on the locked dependencies
-        run: ./aos -- npm audit --audit-level=moderate
+        id: advisory
+        shell: bash
+        run: |
+          ./aos -- bash -e -o pipefail <<'ADMITTED'
+          {
+            set +e
+            npm audit --audit-level=moderate --json
+            audit_status=$?
+            printf '\nARCHITECT_OS_AUDIT_EXIT=%s\n' "$audit_status"
+          } | node tools/watch/advisory-output.mjs
+          ADMITTED

@@ -94,6 +94,12 @@ Le registre et ses listes d'adresses restent dans la forme que l'outil écrit (h
 
 Elle prouve qu'à la date du run aucune source nommée n'a bougé depuis sa lecture. Elle ne prouve pas que la lecture a été bien faite, ni que le registre nomme toutes les pages dont un mécanisme dépend : une dépendance oubliée n'est vue par personne. L'index borne ce risque sans le fermer : toute page nouvelle est signalée, une page existante jamais reliée ne l'est pas.
 
+### Portée de Maintain (C-3)
+
+Le noyau testé classe les résultats des détecteurs et consigne leurs diagnostics avant toute écriture. Un job rouge ne suffit pas à lui seul : pour les dépendances, le rapport de la commande et son code de sortie doivent confirmer le même constat. Une écriture réussie donne un reçu ; une écriture refusée n’en donne pas. Le brouillon reste non accepté par Plan tant que l’opérateur ne le modifie pas. Le fichier Markdown se termine par un saut de ligne ; la représentation canonique acceptée par Spec n’en a pas.
+
+Le [journal §238](journal/238.md) décrit le constat typé livré par le job d’audit. C-3 reste un écart jusqu’à la vérification du passage entre les jobs hébergés, du dépôt du brouillon et de son tri par l’opérateur.
+
 ## 5. Menaces (STRIDE)
 
 L'outil lit du texte distant sur un runner et sur le poste du mainteneur. Ce texte n'est pas de confiance.

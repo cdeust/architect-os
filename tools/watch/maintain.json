@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "tiers": [
+    { "name": "record", "session": "none", "writes": "run-log" },
+    { "name": "diagnose", "session": "operator", "access": "read-only" },
+    { "name": "queue", "session": "none", "writes": "intent-held", "route": "operator-triage" }
+  ],
+  "detectors": [
+    {
+      "id": "watch-sources",
+      "workflow": "watch.yml",
+      "job": "watch",
+      "failure": "diagnose",
+      "diagnosis": "A source of tools/watch/watch.json moved or could not be read: run npm run watch -- check --keep with a folder outside the repository, read what changed, decide each entry and record the reading as docs/claude-code-watch.md says."
+    },
+    {
+      "id": "advisories",
+      "workflow": "watch.yml",
+      "job": "advisories",
+      "failure": "queue",
+      "intent": {
+        "title": "Clear the advisories published on the locked dependencies",
+        "fields": {
+          "Author": "architect-os maintain, the advisories job of the scheduled watch run"
+        },
+        "sections": {
+          "Problem": "npm audit reports an advisory of moderate severity or above on a dependency that package-lock.json locks, direct or not. Until it is cleared the scheduled watch run stays red and the platform ships the affected version.",
+          "Proposed outcome": "npm audit --audit-level=moderate passes on the committed lockfile, the dependency moved in the lockfile alone with npm audit fix --package-lock-only --ignore-scripts or to an exact pinned version, and the gate is green.",
+          "Affected users and systems": "package-lock.json, the package.json of the workspace that declares the dependency when its pin moves, and every component that loads the dependency.",
+          "Constraints": "Dependencies stay pinned to exact versions, installs stay without lifecycle scripts, and no advisory is ignored or allow-listed. Scope: low, unless the fixed version changes an API the code calls.",
+          "Open questions": "The named run only records the severity counts. In an approved checkout at that run commit, use the same lockfile and run npm audit --audit-level=moderate to identify the packages. Registry data may have changed; the rerun is not a copy of the historical report."
+        },
+        "evidence": "Problem"
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "dist", "rootDir": "." },
+  "compilerOptions": { "outDir": "dist", "rootDir": ".", "rewriteRelativeImportExtensions": true },
+  "references": [{ "path": "../../packages/contracts" }],
   "include": ["src", "features"]
 }

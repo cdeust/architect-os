@@ -1532,13 +1532,28 @@ function assertHostedAdmission(source: string, file: string): void {
         assert.match(payload, /^(?:npm|npx|node) [^\n;&|\x60<>]+$/, cmd);
       }
     }
-    if (id === 'advisories') assert.deepEqual(packages, [entry + 'npm audit --audit-level=moderate']);
+    if (id === 'advisories') {
+      assert.equal(packages.length, 1, id);
+      assert.ok(packages[0]?.startsWith(entry + "bash -e -o pipefail <<'ADMITTED'\n"));
+      assert.equal(packages[0]?.match(/^ {2}npm audit --audit-level=moderate --json$/gm)?.length, 1);
+      assert.ok(packages[0]?.endsWith('} | node tools/watch/advisory-output.mjs\nADMITTED'));
+    }
   }
 }
 
 Then('each hosted package job provisions its root before setup and admits its project commands', function () {
   const loaded = stored<Loaded>(this, 'workflow');
   assertHostedAdmission(loaded.text, loaded.path.split('/').at(-1) ?? '');
+});
+
+Then('the watch advisory capture preserves the one admitted audit and its exit status', function () {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--test', 'features/fixtures/watch/advisory-output.test.mjs'],
+    { cwd: ROOT, encoding: 'utf8' },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
 Then('a copy with {string} is refused by hosted admission policy', function (fault: string) {
@@ -1562,6 +1577,12 @@ Then('a copy with {string} is refused by hosted admission policy', function (fau
       break;
     case 'a raised severity':
       audit.run = audit.run.replace('moderate', 'high');
+      break;
+    case 'a bare audit interpreter':
+      audit.run = audit.run.replace(
+        '} | node tools/watch/advisory-output.mjs\nADMITTED',
+        '}\nADMITTED\nnode tools/watch/advisory-output.mjs',
+      );
       break;
     case 'a cached setup':
       setup.with['package-manager-cache'] = true;

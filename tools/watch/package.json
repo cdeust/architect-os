@@ -6,6 +6,7 @@
   "license": "MIT",
   "description": "La veille d'Anthropic : un registre commité des sources, comparé à ce qui est publié (docs/design/anthropic-watch.md).",
   "dependencies": {
+    "@architect-os/contracts": "0.1.0",
     "zod": "4.6.7"
   }
 }

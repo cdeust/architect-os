@@ -18,6 +18,9 @@ Feature: Hosted runtime admission
     Given the committed workflow "watch.yml"
     Then the hosted install leaves the lifecycle witness untouched
 
+  Scenario: the hosted advisory capture runs under one admission
+    Then the watch advisory capture preserves the one admitted audit and its exit status
+
   Scenario: Provider access stays inside the admitted retrieval steps
     Then every Gate download keeps its token scoped to an admitted retrieval step
 
