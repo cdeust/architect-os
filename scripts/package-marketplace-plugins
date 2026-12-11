@@ -1,0 +1,38 @@
+#!/bin/sh
+# Export the plugin trees from a reviewed commit, never from untracked local files.
+set -eu
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  printf '%s\n' 'Usage: sh scripts/package-marketplace-plugins OUTPUT_DIRECTORY [GIT_REF]' >&2
+  exit 2
+fi
+
+mkdir -p -- "$1"
+out=$(CDPATH='' cd -P -- "$1" && pwd -P)
+root=$(CDPATH='' cd -P -- "$(dirname -- "$0")/.." && pwd -P)
+ref=${2:-HEAD}
+commit=$(git -C "$root" rev-parse --verify --end-of-options "$ref^{commit}")
+mtime=$(git -C "$root" show -s --format=%ct "$commit")
+export TZ=UTC
+claude_zip="$out/architect-os-claude-code.zip"
+codex_zip="$out/architect-os-codex.zip"
+
+for path in "$claude_zip" "$codex_zip"; do
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    printf 'Refusing to overwrite %s\n' "$path" >&2
+    exit 2
+  fi
+done
+
+scratch=$(mktemp -d "$out/.architect-os-package.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+
+git -C "$root" archive --format=zip --mtime="@$mtime" --output="$scratch/claude.zip" "$commit:plugins/architect-os"
+git -C "$root" archive --format=zip --mtime="@$mtime" --output="$scratch/codex.zip" "$commit:plugins/architect-os-codex"
+ln -- "$scratch/claude.zip" "$claude_zip"
+if ! ln -- "$scratch/codex.zip" "$codex_zip"; then
+  rm -- "$claude_zip"
+  exit 1
+fi
+printf 'Packaged %s\n%s\n%s\n' "$commit" "$claude_zip" "$codex_zip"

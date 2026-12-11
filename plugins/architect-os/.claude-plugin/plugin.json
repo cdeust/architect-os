@@ -1,8 +1,12 @@
 {
   "name": "architect-os",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Verify a local Architect OS installation, capture an intent in its template, preview Plans, and deliver features to audited pull requests.",
-  "author": { "name": "ai-architect.tools" },
+  "author": {
+    "name": "ai-architect.tools"
+  },
   "repository": "https://github.com/cdeust/architect-os",
-  "license": "MIT"
+  "license": "MIT",
+  "homepage": "https://github.com/cdeust/architect-os",
+  "icon": "./assets/icon.png"
 }
