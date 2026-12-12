@@ -10,6 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
@@ -241,5 +242,147 @@ Then(
     );
     assert.deepEqual(r.limits, [600]);
     assert.equal(r.turns, 0);
+  },
+);
+
+const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+const corrected = [
+  '# Intent: Receipt export',
+  '',
+  'Author: Sam',
+  'Status: ready',
+  '',
+  '## Problem',
+  '',
+  'No export.',
+  '',
+  '## Proposed outcome',
+  '',
+  'Download the receipt.',
+  '',
+  '## Affected users and systems',
+  '',
+  'Help\tdesk.',
+  '',
+  '## Constraints',
+  '',
+  'Local only. No cloud.',
+].join('\n');
+
+async function intentRun(world: World, variant: string) {
+  const ctx = world.state['runtime fixture'] as { root: string; env: Record<string, string> };
+  mkdirSync(join(ctx.root, 'state'), { recursive: true, mode: 0o700 });
+  const plugin = pluginRoot(world);
+  if (variant === 'old producer') {
+    const old = readFileSync(plugin.bundle, 'utf8').replace('accepted_intent_v1:', 'unknown:');
+    writeFileSync(plugin.bundle, old);
+    plugin.request.bundle_sha256 = digest(old);
+  }
+  const path = join(plugin.root, 'intent.md');
+  const source = '<!-- private note -->\r\n' + corrected.replaceAll('\n', '\r\n') + '  \r\n';
+  const edit = () => writeFileSync(path, source.replace('Local only. No cloud.', 'Cloud only.'));
+  const saved = () => writeFileSync(path, source);
+  edit();
+  saved();
+  if (variant === 'changed before display') edit();
+  const feature_description = variant === 'changed request' ? 'Other' : corrected;
+  const source_sha256 = digest(source);
+  const intent_source = {
+    path:
+      variant === 'missing source' ? path + '.missing' : variant === 'relative source' ? 'intent.md' : path,
+    source_sha256,
+  };
+  writeFileSync(
+    plugin.requestFile,
+    JSON.stringify({ ...plugin.request, feature_description, intent_source }),
+  );
+  const directory = join(ctx.root, 'state', 'spec-planning', SESSION);
+  const start = join(directory, 'spec-started');
+  const journal = join(directory, '.host.json');
+  const run = async (mode: string) => {
+    const stream = Readable.from([variant === 'declined' ? 'stop\n' : 'accept\n']);
+    const stdin = Object.assign(stream, { isTTY: variant !== 'input redirected' });
+    let text = '';
+    const stderr = {
+      isTTY: variant !== 'output redirected',
+      write(value: string) {
+        text += value;
+        if (variant === 'changed during display') edit();
+      },
+    };
+    const answers = recordedAnswers([]);
+    let output = '';
+    const code = await runPlanSpec(
+      {
+        argv: ['node', 'plan-spec-cli.ts', mode, SESSION, plugin.root, plugin.requestFile],
+        execPath: process.execPath,
+        ...(mode === 'start' && variant !== 'terminal missing' ? { stdin } : {}),
+        stdout: {
+          write(value) {
+            output += value;
+          },
+        },
+        stderr,
+      },
+      () => answers,
+    );
+    assert.equal(answers.requests.length, 0);
+    return { text, output, code };
+  };
+  const prior = process.env;
+  try {
+    process.env = { ...prior, ...ctx.env };
+    const first = await run('start');
+    if (variant !== 'accept') {
+      assert.equal(first.code, 2, first.text);
+      assert.equal(first.output, '');
+      assert.equal(existsSync(start), false);
+      assert.equal(existsSync(journal), false);
+      return first.text;
+    }
+    const accepted_intent_v1 = { source_sha256, feature_sha256: digest(corrected) };
+    assert.equal(first.code, 1, first.text);
+    assert.equal(
+      first.text,
+      'Define input (not Plan approval):\n\n' +
+        corrected.replace('\t', '\\u{9}') +
+        '\n\nSource SHA-256: ' +
+        source_sha256 +
+        '\nDefine SHA-256: ' +
+        digest(corrected) +
+        '\nType accept to start Define with this revision, or stop to correct it: ',
+    );
+    const started = readFileSync(start, 'utf8');
+    assert.deepEqual(JSON.parse(started), {
+      accepted_intent_v1,
+      feature_description: corrected,
+      plan_step: 'delivery',
+      cortex_enabled: false,
+    });
+    assert.deepEqual(JSON.parse(readFileSync(journal, 'utf8')).accepted_intent_v1, accepted_intent_v1);
+    assert.deepEqual(await run('resume'), { code: 1, output: first.output, text: '' });
+    // Even an edit confined to omitted comments changes the reviewed revision.
+    writeFileSync(path, source.replace('private note', 'changed note'));
+    const changed = await run('resume');
+    assert.equal(changed.code, 2);
+    assert.match(changed.text, /SPEC_INTENT_CHANGED/);
+    assert.equal(readFileSync(start, 'utf8'), started);
+    return first.text;
+  } finally {
+    process.env = prior;
+  }
+}
+
+Then(
+  'the corrected private intent starts once, resumes unchanged and refuses a later edit',
+  async function (this: World) {
+    await intentRun(this, 'accept');
+  },
+);
+
+Then(
+  'the planning host refuses intent case {string} before start with {string}',
+  async function (this: World, variant: string, reason: string) {
+    assert.ok((await intentRun(this, variant)).endsWith('architect-os plan:spec: ' + reason + '\n'));
   },
 );

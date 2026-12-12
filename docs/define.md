@@ -16,6 +16,13 @@ The data feeds the [Plan command](plan.md). The operator supplies launcher polic
 
 ## Drive Spec planning
 
+For an intent, prepare the private request with `architect-os-deliver request --intent <absolute-file>`.
+Run `architect-os-deliver plan-start` yourself at a terminal. Read the Markdown shown for Define; type
+`accept` only if it reflects the requester's final correction. Otherwise stop and prepare new files.
+The host checks the original and the normalized description again after confirmation and on resume.
+The pinned Spec bundle must advertise and echo `accepted_intent_v1`; older bundles remain usable with plain
+text only. Do not silently downgrade an intent to plain text. See [the decision record](design/journal/240.md).
+
 From the root of a linked worktree, as `npm run review` and `npm run reflect` run:
 
 ```sh

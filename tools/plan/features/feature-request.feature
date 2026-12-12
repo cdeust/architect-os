@@ -58,6 +58,7 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | occupied request    | FEATURE_OUTPUT_REFUSED   |
       | occupied policy     | FEATURE_OUTPUT_REFUSED   |
       | identical paths     | FEATURE_OUTPUT_REFUSED   |
+      | intent with supplied source   | FEATURE_REQUEST_INVALID         |
       | intent without Problem        | INTENT_SECTION_MISSING: Problem |
       | intent and description        | FEATURE_REQUEST_INVALID         |
       | relative intent               | FEATURE_REQUEST_INVALID         |

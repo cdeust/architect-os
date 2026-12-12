@@ -5,6 +5,7 @@ import {
   specActionPage,
   specReceipt,
   specRunId,
+  type AcceptedIntent,
   type SpecAccount,
   type SpecHostAction,
   type SpecHostAnswer,
@@ -27,6 +28,7 @@ type ReadPage = (offset: { invocation_offset: number } | { content_offset: numbe
 
 export interface SpecHost extends SubscriptionModelDispatcher {
   checkStartup(): Promise<void>;
+  verifyIntent?(): Promise<AcceptedIntent>;
   call(tool: Tool, args: Record<string, unknown>): Promise<string>;
   load(): SpecHostJournal | undefined;
   save(state: SpecHostJournal): void;
@@ -357,20 +359,33 @@ export async function driveSpec(
   if (Boolean(existing) !== resume || (existing && existing.config_sha256 !== digest))
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
   const state: SpecHostJournal = existing ?? { version: 1, config_sha256: digest, history: [] };
+  if (!existing) await host.checkStartup();
+  const accepted = config.intent_source && (await host.verifyIntent?.());
+  if (
+    config.intent_source &&
+    (!accepted ||
+      accepted.source_sha256 !== config.intent_source.source_sha256 ||
+      accepted.feature_sha256 !== fileDigest(config.feature_description))
+  )
+    throw Error('SPEC_INTENT_CHANGED');
+  if (existing && !isDeepStrictEqual(existing.accepted_intent_v1, accepted))
+    throw Error('SPEC_INTENT_JOURNAL_MISMATCH');
   if (!existing) {
-    // Only an attempted start can leave a journal whose outcome is unknown.
-    await host.checkStartup();
+    // Only an accepted, attempted start can leave a journal whose outcome is unknown.
+    if (accepted) state.accepted_intent_v1 = accepted;
     host.save(state);
     const { feature_description, plan_step, prd_context, request_size } = config;
-    state.run_id = runId(
-      await host.call('start_pipeline', {
-        feature_description,
-        plan_step,
-        prd_context,
-        request_size,
-        cortex_enabled: false,
-      }),
-    );
+    const start = await host.call('start_pipeline', {
+      ...(accepted && { accepted_intent_v1: accepted }),
+      feature_description,
+      plan_step,
+      prd_context,
+      request_size,
+      cortex_enabled: false,
+    });
+    if (accepted && !isDeepStrictEqual(JSON.parse(start)?.state_summary?.accepted_intent_v1, accepted))
+      throw Error('SPEC_INTENT_ACK_MISMATCH');
+    state.run_id = runId(start);
     host.save(state);
   }
   if (!state.run_id) throw Error('SPEC_START_OUTCOME_UNKNOWN');

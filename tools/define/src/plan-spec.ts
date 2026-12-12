@@ -3,12 +3,12 @@ import { join, resolve } from 'node:path';
 import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
 import type { SubscriptionModelDispatcher } from './domain/dispatcher.js';
 import { planningDirectory, runSpecPlanning } from './planning.js';
+import type { IntentTerminal } from './infrastructure/intent-decision.js';
 
-interface PlanSpecProcess {
+interface PlanSpecProcess extends IntentTerminal {
   readonly argv: readonly string[];
   readonly execPath: string;
   readonly stdout: { write(text: string): unknown };
-  readonly stderr: { write(text: string): unknown };
 }
 
 const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json]';
@@ -51,6 +51,7 @@ export async function runPlanSpec(
       dispatcher(request.session_limit_seconds),
       mode === 'resume',
       answer,
+      proc,
     );
     if (outcome.status !== 'reviewed') {
       proc.stdout.write(`${JSON.stringify(outcome)}\n`);

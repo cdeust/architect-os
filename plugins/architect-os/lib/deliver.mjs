@@ -191,7 +191,11 @@ function handlePlanSpec(mode, flags) {
   if (answerFile !== undefined) {
     args.push(requireAbsolutePath(answerFile, 'Answer file path'));
   }
-  const result = runAos(launcher, worktree, 'plan:spec', args);
+  // The host (not the model) confirms a private intent before its first Define. A non-terminal
+  // caller still gets the named refusal; legacy text and resume require no confirmation.
+  const result = runAos(launcher, worktree, 'plan:spec', args, {
+    inherit: mode === 'start' && process.stdin.isTTY && process.stderr.isTTY,
+  });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   return result.status;

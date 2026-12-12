@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
+import childProcess, { type SpawnSyncOptions } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import {
   chmodSync,
   copyFileSync,
@@ -1288,3 +1290,47 @@ Then('the delivery adapter called no launcher', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   assert.equal(existsSync(ws.logFile) ? readFileSync(ws.logFile, 'utf8') : '', '');
 });
+
+Then(
+  'planning {string} with {string} input and {string} error stream uses {string} stdio',
+  function (mode: string, input: string, output: string, expected: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    // Observe the launcher's descriptor contract without ever starting a real operator session.
+    const launch = mock.method(childProcess, 'spawnSync', () => ({ status: 0 }));
+    const streams = [process.stdin, process.stderr] as const;
+    const original = streams.map((s) => Object.getOwnPropertyDescriptor(s, 'isTTY'));
+    try {
+      syncBuiltinESMExports();
+      streams.forEach((s, i) =>
+        Object.defineProperty(s, 'isTTY', { configurable: true, value: [input, output][i] === 'terminal' }),
+      );
+      const result = runDeliverBin(
+        [
+          'plan-' + mode,
+          '--launcher',
+          ws.launcher,
+          '--worktree',
+          ws.worktree,
+          '--session',
+          'sess-1',
+          '--spec-root',
+          ws.specRoot,
+          '--request',
+          ws.defineFile,
+        ],
+        ws.runtimeRoot,
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(launch.mock.callCount(), 1);
+      const opts = launch.mock.calls[0]!.arguments[2] as SpawnSyncOptions;
+      assert.deepEqual(opts.stdio, expected === 'inherit' ? 'inherit' : ['ignore', 'pipe', 'pipe']);
+    } finally {
+      launch.mock.restore();
+      syncBuiltinESMExports();
+      streams.forEach((s, i) => {
+        if (original[i]) Object.defineProperty(s, 'isTTY', original[i]!);
+        else Reflect.deleteProperty(s, 'isTTY');
+      });
+    }
+  },
+);

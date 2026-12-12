@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseIntentForm } from '@architect-os/contracts/forms';
-import { parseIntent } from '../../tools/plan/src/application/intent.js';
+import { parseIntent } from '@architect-os/contracts';
 import {
   collectAdvisoryReceipt,
   type AuditRun,

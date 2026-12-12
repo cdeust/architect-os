@@ -7,7 +7,7 @@ import { advisoryFinding } from '../../tools/watch/src/domain/advisory-finding.j
 import { tierOf, type Finding, type Result } from '../../tools/watch/src/domain/maintain.js';
 import { parseTiers } from '../../tools/watch/src/infrastructure/maintain-schema.js';
 import { parseMaintainForm } from '../../tools/watch/src/infrastructure/maintain-form.js';
-import { parseIntent, canonicalIntent } from '../../tools/plan/src/application/intent.js';
+import { parseIntent, canonicalIntent } from '@architect-os/contracts';
 
 const json = (url: string): unknown => JSON.parse(readFileSync(new URL(url, import.meta.url), 'utf8'));
 const committed = () => {
