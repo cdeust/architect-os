@@ -162,9 +162,11 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       return stopEarly("reçu d'admission absent ou refusé");
     }
     // Read inside the `try`: a git that cannot be run says so like a port that throws.
-    const described = isLauncherTargetPath(deps.launcher, receipt.target.path)
-      ? launcherTarget(deps.launcher, worktree, deps.git, host)
-      : hostTarget(receipt.target.path);
+    const readTarget = () =>
+      isLauncherTargetPath(deps.launcher, receipt.target.path)
+        ? launcherTarget(deps.launcher, worktree, deps.git, host)
+        : hostTarget(receipt.target.path);
+    const described = readTarget();
     if (!described.ok) return refuse(described.reason);
     const { target, sha256 } = described;
     // A target that requires an application is delivered with the token the host gives the client of the forge, by
@@ -185,7 +187,19 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress,
-      admissions,
+      // Preserve the historical target-drift rules without documents. Only a separate
+      // operator choice requires the original description to still match on each reread.
+      admissions: receipt.publication
+        ? {
+            receipt(step: string, digest: string) {
+              const stored = admissions.receipt(step, digest);
+              const current = readTarget();
+              if (!stored?.publication || !current.ok || current.sha256 !== stored.target.sha256)
+                return undefined;
+              return stored;
+            },
+          }
+        : admissions,
       parseRecord: parseStepRecord,
     };
     const result = await deliver({ ...options, targetSha256: sha256 }, target, config, ports);

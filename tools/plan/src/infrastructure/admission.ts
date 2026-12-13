@@ -15,6 +15,7 @@ import {
   readPlanApproval,
   writePlanApproval,
   type AdmissionRequest,
+  type PublicRequest,
   type IssuedAdmission,
   type NextAdmissionRequest,
   type ProofRequest,
@@ -29,7 +30,7 @@ import { insideCheckout } from './publish.js';
 export const leftBehind = (error: unknown): readonly string[] =>
   error instanceof AdmissionRefusal ? error.left : [];
 
-export type Issue = (request: AdmissionRequest) => IssuedAdmission;
+export type Issue = (request: AdmissionRequest | PublicRequest) => IssuedAdmission | Promise<IssuedAdmission>;
 /** L'émetteur du reçu d'une passe suivante écrite par `npm run step:next`. */
 export type IssueNext = (request: NextAdmissionRequest) => IssuedAdmission;
 /** L'émetteur du reçu étroit d'un spécimen de construction, par son identifiant. */

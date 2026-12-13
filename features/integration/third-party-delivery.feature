@@ -16,6 +16,7 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
     And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
     And the host delivers the step "delivery" to the bare remote and scripted forge client
     Then the third-party delivery succeeds without pushing main or a trial branch
+    And the private completion proof binds the delivered commit to every reviewed acceptance criterion
     And the review of the third-party Step received the REVIEW.md of the destination commit, not the one its build wrote
     And the record of the third-party Step keeps the destination commit and the hash of that REVIEW.md
     And the build of the third-party Step received the skill of the destination commit, and its record keeps its hash
@@ -24,3 +25,39 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
 
   Scenario: packaged normal binds the displayed specimen proof in automatic admission; unsupported fast stops before planning
     When the operator preflights packaged delivery routes on a committed launcher fixture with real held evidence
+
+  Scenario Outline: Only three separately consented extracts accompany the passing Step under <identity> in its one commit
+    Given an isolated Define plugin that returns delivery tickets
+    When the operator creates a third-party fixture repository with a bare remote and an external target description
+    And the fixture uses a private "<identity>" destination for explicitly selected extracts
+    And the host invokes the Define reader over stdio
+    And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
+    And the operator separately confirms only three excerpts on the fixture terminal
+    And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
+    And the host delivers the step "delivery" to the bare remote and scripted forge client
+    Then the third-party delivery succeeds without pushing main or a trial branch
+    And the private completion proof binds the delivered commit to every reviewed acceptance criterion
+    And the scripted forge receives a pull request from "aos/delivery" to "main" titled "Step delivery"
+
+    Examples:
+      | identity |
+      | operator |
+      | App      |
+
+  Scenario Outline: reject a stale <artifact> before recording a private receipt or advancing the branch
+    Given an isolated Define plugin that returns delivery tickets
+    When the operator creates a third-party fixture repository with a bare remote and an external target description
+    And the fixture uses a private "operator" destination for explicitly selected extracts
+    And the host invokes the Define reader over stdio
+    And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
+    And the operator separately confirms only three excerpts on the fixture terminal
+    And the fixture supplies a different serialization of "<artifact>" in the final tree
+    And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
+    Then the pass is refused before the private receipt or the branch advance
+
+    Examples:
+      | artifact    |
+      | intent.md   |
+      | spec.md     |
+      | plan.md     |
+      | record.json |

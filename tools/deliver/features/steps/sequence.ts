@@ -4,7 +4,7 @@ import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
 import { resumption } from '../../src/domain/intents.js';
-import type { CiRun, DeliveryIntent } from '../../src/domain/ports.js';
+import type { CiRun, DeliveryIntent, Audience } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
@@ -201,6 +201,96 @@ Given(
       admissions,
       parseRecord: parseStepRecord,
     } satisfies Scene;
+  },
+);
+
+Then(
+  'a publication with {string} is {string} before the next effect',
+  async function (change: string, result: string) {
+    const s = scene(this);
+    const repository = s.target.repository;
+    const options = { name: 'step', until: 'end' as const, targetSha256: s.targetSha256 };
+    // Reuse the standard delivery fixture, with its ordinary gate and CI.
+    const name = 'sample-delivery';
+    const app = change === 'App';
+    if (app) {
+      s.target.requires.identity = { app: name };
+      s.forge.acting = name + '[bot]';
+    } else s.repository.addresses = ['git@github.com:' + repository + '.git'];
+    const expected: Audience = {
+      target_sha256: s.targetSha256,
+      repository,
+      id: 27,
+      visibility: 'internal',
+      base: 'main',
+      work: WORK,
+      trial: TRIAL,
+    };
+    const files = { 'intent.md': 'Intent', 'spec.md': 'Specification', 'plan.md': 'Plan' };
+    const digests = { 'intent.md': '', 'spec.md': '', 'plan.md': '' };
+    for (const file of Object.keys(files) as (keyof typeof files)[]) {
+      const bytes = Buffer.from(files[file] + '\n');
+      digests[file] = createHash('sha256').update(bytes).digest('hex');
+      const key = s.commit + ' steps/step/' + file;
+      if (change !== 'absent ' + file)
+        s.repository.files.set(key, change === 'edited ' + file ? Buffer.from(files[file]) : bytes);
+    }
+    const updates: Record<string, Partial<Audience>> = {
+      target: { target_sha256: CHANGED_TARGET_SHA },
+      repository: { repository: 'example-owner/fresh' },
+      id: { id: 28 },
+      visibility: { visibility: 'private' },
+      base: { base: 'stable' },
+      work: { work: 'aos/future' },
+      trial: { trial: null },
+    };
+    const admission = s.admissions.receipt('step', DEFAULT_ADMISSION_DIGEST)!;
+    s.admissions.add(DEFAULT_ADMISSION_DIGEST, {
+      ...admission,
+      publication: { digests, audience: { ...expected, ...updates[change] } },
+    });
+    let count = 0;
+    const forge = s.forge;
+    forge.metadata = { id: 27, visibility: 'internal' };
+    const checks: Record<string, number> = {
+      'before trial': 2,
+      'before work': 4,
+      'before pull request': 5,
+      'before cleanup': 7,
+    };
+    const check = forge.canonicalName.bind(forge);
+    forge.canonicalName = (condition) => (++count === checks[change] ? undefined : check(condition));
+    const delivery = await deliver(options, s.target, s.config, { ...s, gate: () => s.gate });
+    assert.equal(s.journal.calls.filter((call) => call.startsWith('parents ')).length, 1);
+    const effects = s.journal.calls
+      .filter((c) => /^(push |pullRequest |delete )/.test(c))
+      .map((c) => c.split(' ')[0]);
+    if (result === 'delivered') {
+      assert.equal(delivery.outcome, 'delivered', JSON.stringify(delivery));
+      assert.deepEqual(effects, ['push', 'push', 'pullRequest', 'delete']);
+      assert.ok(!s.repository.remotes.has(TRIAL));
+      // A repeated delivery still binds the original branches, not a fresh local prefix.
+      for (const what of ['trialPrefix', 'workPrefix'] as const) {
+        const original = s.target[what];
+        s.target[what] = 'future/';
+        const before = s.journal.calls.length;
+        const replay = await deliver(options, s.target, s.config, { ...s, gate: () => s.gate });
+        assert.ok('reason' in replay && replay.reason === 'accord de publication non vérifié');
+        assert.equal(
+          s.journal.calls.slice(before).some((c) => /^(push |pullRequest |delete )/.test(c)),
+          false,
+        );
+        s.target[what] = original;
+      }
+    } else {
+      assert.equal(delivery.outcome, 'stopped', JSON.stringify(delivery));
+      assert.ok(
+        'reason' in delivery && delivery.reason === 'accord de publication non vérifié',
+        JSON.stringify(delivery),
+      );
+      assert.deepEqual(effects, result === 'none' ? [] : result.split(' '));
+    }
+    if (!app) assert.ok(!s.journal.calls.includes('identity'));
   },
 );
 

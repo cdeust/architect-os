@@ -80,7 +80,7 @@ Then(
   },
 );
 
-Then('the host keeps the exact completion proof of the refused pass {string}', function (name: string) {
+Then('the host keeps the exact completion proof of the pass {string}', function (name: string) {
   const { repository, published } = step(this);
   const { retained } = playedStep(this);
   const raw = readFileSync(join(retained, 'pass.commit.json'), 'utf8');
@@ -91,7 +91,49 @@ Then('the host keeps the exact completion proof of the refused pass {string}', f
   assert.equal(published.get(name)!['pass.commit.json'], undefined);
 });
 
-Then('the host has no private pass completion proof', function () {
+Given('the pass repository observes reads of the commit before branch advance', function () {
+  const repository = step(this).repository;
+  const blobs = repository.blobs.bind(repository);
+  this.state['commitReads'] = 0;
+  repository.blobs = (start, revision) => {
+    if (repository.commits.has(revision)) this.state['commitReads'] = Number(this.state['commitReads']) + 1;
+    return blobs(start, revision);
+  };
+});
+
+Then('the step verified blobs from the commit {int} times', function (n: number) {
+  assert.equal(this.state['commitReads'], n);
+});
+
+Given('the final tree stores a second newline in {string}', function (file: string) {
+  const repository = step(this).repository;
+  const snapshot = repository.snapshot.bind(repository);
+  repository.snapshot = () => {
+    const key = 'steps/demo/' + file;
+    const value = repository.files.get(key);
+    assert.ok(value);
+    repository.files.set(key, value + '\n');
+    return snapshot();
+  };
+});
+
+Given('the step repository refuses the atomic advance of its branch', function () {
+  step(this).repository.advance = () => false;
+});
+
+Then('the private pass completion proof was not overwritten', function () {
+  assert.equal(readFileSync(join(playedStep(this).retained, 'pass.commit.json'), 'utf8'), 'there before');
+});
+
+Then('the private pass completion proof names only an unpublished local commit', function () {
+  const { repository, published } = step(this);
+  const proof = JSON.parse(readFileSync(join(playedStep(this).retained, 'pass.commit.json'), 'utf8'));
+  assert.ok(repository.commits.has(proof.commit));
+  assert.ok(![...repository.branches.values()].includes(proof.commit));
+  assert.equal(proof.record_sha256, sha256(published.get('demo')!['record.json']!));
+});
+
+Then('the private pass completion proof was not created', function () {
   const { retained } = playedStep(this);
   assert.throws(() => readFileSync(join(retained, 'pass.commit.json')), { code: 'ENOENT' });
 });

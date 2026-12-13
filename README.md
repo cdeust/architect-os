@@ -76,7 +76,7 @@ The gateway and the Step loop are separate paths. The gateway authenticates MCP 
 
 When a target names policy skills, pass its description and worktree [before planning](docs/define.md#drive-spec-planning). Define, Plan and their reviewers get the same repository practices as data. The Plan shows the commit and digests; admission and Step recheck them. No skill grants a tool or replaces a check.
 
-After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional.
+After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. Approval does not publish private documents. [Sharing three operator-selected summaries](docs/plan.md#optional-share-three-summaries-with-the-pass) requires a separate terminal decision for this pass and audience.
 
 Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.
 

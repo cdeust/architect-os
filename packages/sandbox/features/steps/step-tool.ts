@@ -37,6 +37,7 @@ import {
   stepAdmissionAuthority,
 } from '../../src/step-admission.js';
 import { admittedFixture } from './admission-fixture.js';
+import { admittedPublicationFixture } from './step-admission.js';
 import { factsJsonSchema } from '../../src/scout-facts.js';
 import { stepRecordSchema } from '../../src/step-record.js';
 import { stepsFolder } from '../../src/steps-folder.js';
@@ -121,6 +122,7 @@ interface Step {
   /** How many times the Step read the skills of the target. */
   skillReads?: number;
   acceptedAdmission?: string;
+  extracts?: string;
   folder: string;
   outputs: { retained: string; streams: string };
   calls: Call[];
@@ -256,6 +258,14 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     stderr: '',
   } satisfies Step;
 }
+
+Given('the operator selects the three fixture extracts for this step', function () {
+  const directory = realpathSync.native(
+    mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'aos-step-excerpts-')),
+  );
+  this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+  step(this).extracts = directory;
+});
 
 Given('a step folder', function () {
   newStepFolder(this, 'demo');
@@ -681,6 +691,11 @@ const start = (s: Step, args: string): Promise<void> => {
         evidence.approved_sha256 = createHash('sha256')
           .update(JSON.stringify(evidence.payload))
           .digest('hex');
+      }
+      if (s.extracts) {
+        const admitted = admittedPublicationFixture(s.extracts, subject, evidence);
+        s.acceptedAdmission = admitted.digest;
+        return admitted;
       }
       s.acceptedAdmission = requireStepAdmission(evidence, subject);
       return s.acceptedAdmission;

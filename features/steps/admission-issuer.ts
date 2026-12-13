@@ -777,7 +777,9 @@ async function admitWithProductionHost(issued: Issued): Promise<{ admitted?: str
       },
       admit: (subject) => {
         try {
-          seen.admitted = deps.admit(subject);
+          const admitted = deps.admit(subject);
+          assert.ok(typeof admitted === 'string');
+          seen.admitted = admitted;
         } catch (error) {
           seen.refused = (error as Error).message;
         }
