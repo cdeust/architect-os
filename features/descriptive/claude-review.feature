@@ -159,6 +159,8 @@ Feature: The Claude review
       | claude.yml | with its permission mode in the equals spelling alone |
       | claude-review.yml | with its permission mode in the equals spelling alone |
       | claude-security-review.yml | with its permission mode in the equals spelling alone |
+      | claude.yml | without its built-in tool list |
+      | claude.yml | with a wider built-in tool list |
       | claude.yml | with a tool added to its arguments |
       | claude.yml | with an input the rule does not know |
       | claude.yml | with another secret as the credential of the action |

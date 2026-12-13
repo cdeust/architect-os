@@ -157,6 +157,7 @@ def proposal(raw):
     require(len(paths) == len({path.casefold() for path in paths}))
     return data["answer"], paths
 
+
 def edit(source, edits):
     """Match every original range once. Never feed an earlier replacement to a later match."""
     if source is None:
@@ -222,26 +223,34 @@ def publish(env, event, call):
     number, branch, head = target["issue"], target["branch"], target["head"]
     message = f"Apply the owner request in #{number} (Claude bot, run {target['run']})"
     checked("mcp__github_file_ops__commit_files", {"message": message, "files": list(paths)})
-    note = f"Proposed edits committed to `{branch}`." if paths else "No files changed."
+    note = f"Branch: `{branch}`." if paths else "No files changed."
     body = (f"### Claude bot · owner request\n\nSource: `{head}`. {note}\n\n"
             f"{review['span'](answer)}\n\nRun {target['run']}. This is not a review.")
     checked(comment.TRACKING, {"body": answer})
     checked(comment.TRACKING, {"body": body})
-    files = changes(call, head, paths) if paths else None
+    # CommittableBranch accepts an unqualified branchName, not the REST ref used when creating
+    # a branch. Prepare the complete request before creating anything, including for an issue.
+    if paths:
+        payload = {
+            "branch": {"repositoryNameWithOwner": target["repository"], "branchName": branch},
+            "expectedHeadOid": head,
+            "message": {"headline": message},
+            "fileChanges": changes(call, head, paths),
+        }
 
     # Check every mutable input again after reading files and before the first write.
     require(resolve(env, event, call) == target)
-    if files:
+    if paths:
         if not target["pr"]:
             ref = f"refs/heads/{branch}"
             created = call("/git/refs", {"ref": ref, "sha": head})
             require(created["ref"] == ref and created["object"]["sha"] == head)
-        payload = {
-            "branch": {"repositoryNameWithOwner": target["repository"], "refName": f"refs/heads/{branch}"},
-            "expectedHeadOid": head, "message": {"headline": message}, "fileChanges": files,
-        }
         response = call("graphql", {"query": COMMIT, "variables": {"input": payload}})
-        require(not response.get("errors") and SHA.fullmatch(response["data"]["createCommitOnBranch"]["commit"]["oid"]))
+        require(not response.get("errors"))
+        oid = response["data"]["createCommitOnBranch"]["commit"]["oid"]
+        require(SHA.fullmatch(oid) and oid != head)
+        body += f"\n\nCommit: `{oid}`."
+        checked(comment.TRACKING, {"body": body})
     call(f"/issues/{number}/comments", {"body": body})
 
 

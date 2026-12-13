@@ -794,6 +794,7 @@ export const ACTIONS: Record<
       claude_args: lines(
         '--strict-mcp-config',
         '--permission-mode default',
+        '--tools "Read,Grep,Glob"',
         '--allowedTools "Read,Grep,Glob"',
         MODEL,
         "--json-schema '${{ steps.schema.outputs.json }}'",
@@ -1276,6 +1277,14 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
   ],
   'with its permission mode in the equals spelling alone': [
     args((was) => was.replace(/--permission-mode (\S+)/, '--permission-mode=$1')),
+    NOT_THE_INPUTS,
+  ],
+  'without its built-in tool list': [
+    args((was) => was.replace('--tools "Read,Grep,Glob"\n', '')),
+    NOT_THE_INPUTS,
+  ],
+  'with a wider built-in tool list': [
+    args((was) => was.replace('--tools "', '--tools "Edit,')),
     NOT_THE_INPUTS,
   ],
   'with a tool added to its arguments': [

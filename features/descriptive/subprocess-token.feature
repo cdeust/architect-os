@@ -82,3 +82,6 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | source unchanged          | refused before writing |
       | independent ranges        | published as expected  |
       | issue assignment          | published as expected  |
+      | issue unknown destination | refused before writing |
+      | issue invalid change      | refused before writing |
+      | stale at commit           | refused before writing |

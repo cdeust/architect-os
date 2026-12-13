@@ -143,6 +143,7 @@ jobs:
           claude_args: |
             --strict-mcp-config
             --permission-mode default
+            --tools "Read,Grep,Glob"
             --allowedTools "Read,Grep,Glob"
             --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'

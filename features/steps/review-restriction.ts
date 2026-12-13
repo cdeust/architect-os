@@ -311,6 +311,7 @@ async function trial(
         '--strict-mcp-config',
         '--mcp-config',
         join(dir, 'mcp.json'),
+        ...(review === 'the @claude bot' ? ['--tools', session.tools] : []),
         '--allowedTools',
         options.tools === undefined ? session.tools : `${session.tools},${options.tools}`,
         '--permission-mode',

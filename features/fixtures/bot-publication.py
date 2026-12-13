@@ -22,6 +22,28 @@ REPLACE = {"path": FILE, "before": "two", "after": "deux"}
 PROPOSAL = {"answer": "The wording is clearer.", "changes": [REPLACE]}
 
 
+# Independent allow-list for the GitHub input fields this fixture supports. Keep it separate from
+# the application and its proposal schema. Source: docs.github.com/en/graphql/reference/git,
+# CommittableBranch (name pair alternative only), FileChanges and FileAddition; /commits,
+# CreateCommitOnBranchInput and CommitMessage. Unknown fields never reach the simulated mutation.
+def commit_input(body):
+    assert set(body) == {"query", "variables"}
+    assert "createCommitOnBranch(input: $input)" in body["query"]
+    assert set(body["variables"]) == {"input"}
+    value = body["variables"]["input"]
+    assert set(value) == {"branch", "expectedHeadOid", "message", "fileChanges"}
+    branch = value["branch"]
+    assert set(branch) == {"branchName", "repositoryNameWithOwner"}, "CommittableBranch fields"
+    assert not branch["branchName"].startswith("refs/"), "CommittableBranch needs an unqualified branch"
+    assert set(value["message"]) == {"headline"} and value["message"]["headline"]
+    assert set(value["fileChanges"]) == {"additions"}
+    assert value["fileChanges"]["additions"]
+    for change in value["fileChanges"]["additions"]:
+        assert set(change) == {"path", "contents"} and change["path"]
+        base64.b64decode(change["contents"], validate=True).decode("utf-8")
+    return value
+
+
 class Forge:
     def __init__(self, pr=True):
         self.issue = {
@@ -75,6 +97,15 @@ class Forge:
             path = cmd[2].removeprefix("repos/owner/test")
             if "--input" in cmd:
                 body = json.loads(kwargs["input"])
+                if path == "graphql":
+                    request = commit_input(body)
+                    assert request["branch"]["repositoryNameWithOwner"] == "owner/test"
+                    assert request["branch"]["branchName"] == self.branch
+                    assert request["expectedHeadOid"] == self.head
+                    if self.after_read == "stale at commit":
+                        return subprocess.CompletedProcess(cmd, 0, stdout=b'{"errors":[{"message":"head changed"}]}', stderr=b"")
+                if path == "/git/refs":
+                    assert body == {"ref": f"refs/heads/{self.branch}", "sha": self.head}
                 self.writes.append((path, body))
                 data = json.dumps({
                     "/git/refs": {"ref": f"refs/heads/{self.branch}", "object": {"sha": self.head}},
@@ -83,7 +114,7 @@ class Forge:
                 }[path]).encode()
             else:
                 data = json.dumps(self.routes[path]).encode()
-                if self.after_read and path.startswith("/git/blobs/"):
+                if callable(self.after_read) and path.startswith("/git/blobs/"):
                     self.after_read(self.routes)
         return subprocess.CompletedProcess(cmd, 0, stdout=data, stderr=b"")
 
@@ -114,6 +145,12 @@ def replay(label):
     tree = forge.routes[f"/git/trees/{TREE}?recursive=1"]
     if label in ("issue creation", "issue assignment"):
         edits[0] = {"path": "docs/new.md", "before": "", "after": "été\n"}
+    elif label == "issue unknown destination":
+        data["branch"] = "next"
+    elif label == "issue invalid change":
+        edits.append({"path": "docs/other.md", "before": "not present", "after": "one"})
+    elif label == "stale at commit":
+        forge.after_read = label
     elif label == "two replacements":
         edits.append({"path": FILE, "before": "one", "after": "un"})
     elif label == "source unchanged":
@@ -194,7 +231,7 @@ def replay(label):
     if label != "answer only":
         payload = forge.writes[-2][1]["variables"]["input"]
         assert payload["expectedHeadOid"] == forge.head
-        assert payload["branch"] == {"repositoryNameWithOwner": "owner/test", "refName": f"refs/heads/{forge.branch}"}
+        assert "run 55" in payload["message"]["headline"] and "#17" in payload["message"]["headline"]
         additions = payload["fileChanges"]["additions"]
         assert len(additions) == 1 and additions[0]["path"] == edits[0]["path"]
         expected = "été\n" if label.startswith("issue ") else "un\ndeux\nthree\n"
@@ -203,6 +240,7 @@ def replay(label):
         assert base64.b64decode(additions[0]["contents"]).decode() == expected
     body = forge.writes[-1][1]["body"]
     assert forge.head in body and "Claude bot" in body and "Run 55" in body
+    assert (NEW in body) == (label != "answer only")
     print("published as expected")
 
 
