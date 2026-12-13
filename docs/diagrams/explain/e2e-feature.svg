@@ -168,10 +168,10 @@ legend = 17
 </g>
 <!-- row 9 -->
 <!-- step build -->
-<g id="step-build" role="group" aria-label="10. One builder writes the worktree under the builder profile, or in an SBX VM; it cannot write the git directory.">
+<g id="step-build" role="group" aria-label="10. The builder writes the worktree, not Git metadata. The replay used the SRT profile. An SBX VM is the other option.">
 <text x="24" y="908" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">10</text>
-<text x="64" y="906" data-type-role="brick-text" font-size="17" fill="#1f2328">One builder writes the worktree under the builder profile, or in an</text>
-<text x="64" y="928" data-type-role="brick-text" font-size="17" fill="#1f2328">SBX VM; it cannot write the git directory.</text>
+<text x="64" y="906" data-type-role="brick-text" font-size="17" fill="#1f2328">The builder writes the worktree, not Git metadata. The replay used</text>
+<text x="64" y="928" data-type-role="brick-text" font-size="17" fill="#1f2328">the SRT profile. An SBX VM is the other option.</text>
 <desc>packages/sandbox/profiles/builder.json packages/sandbox/src/sbx-step.ts</desc>
 <text x="64" y="948" data-type-role="legend" font-size="17" fill="#6e7781">builder.json · sbx-step.ts</text>
 <rect x="909" y="913" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
@@ -306,19 +306,7 @@ legend = 17
 <!-- marks 8 0 -->
 <!-- marks 8 1 -->
 <!-- marks 9 0 -->
-<!-- marker build builder-srt -->
-<g id="marker-build-builder-srt" role="group" aria-label="Builder: Claude Code under srt · ready" data-status="ready">
-<title>Builder: Claude Code under srt · ready</title>
-<rect x="596" y="890" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-<text x="629" y="909" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
-</g>
 <!-- marks 9 1 -->
-<!-- marker build builder-sbx -->
-<g id="marker-build-builder-sbx" role="group" aria-label="Builder: Codex in a Docker SBX VM · ready" data-status="ready">
-<title>Builder: Codex in a Docker SBX VM · ready</title>
-<rect x="596" y="920" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-<text x="629" y="939" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
-</g>
 <!-- marks 10 0 -->
 <!-- marker checks checks -->
 <g id="marker-checks-checks" role="group" aria-label="Checks with no model · ready" data-status="ready">

@@ -118,9 +118,8 @@
       "lane": "host",
       "to": "sandbox",
       "kind": "call",
-      "text": "One builder writes the worktree under the builder profile, or in an SBX VM; it cannot write the git directory.",
-      "paths": ["packages/sandbox/profiles/builder.json", "packages/sandbox/src/sbx-step.ts"],
-      "bricks": ["builder-srt", "builder-sbx"]
+      "text": "The builder writes the worktree, not Git metadata. The replay used the SRT profile. An SBX VM is the other option.",
+      "paths": ["packages/sandbox/profiles/builder.json", "packages/sandbox/src/sbx-step.ts"]
     },
     {
       "id": "checks",
