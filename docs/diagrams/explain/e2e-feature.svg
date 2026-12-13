@@ -221,10 +221,10 @@ legend = 17
 </g>
 <!-- row 14 -->
 <!-- step deliver -->
-<g id="step-deliver" role="group" aria-label="15. The host pushes the work branch, never the destination, and sends the PR body rendered from Step records.">
+<g id="step-deliver" role="group" aria-label="15. The host pushes the work branch, never the destination. The PR names recorded tickets and files changed in the pass.">
 <text x="24" y="1268" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">15</text>
-<text x="64" y="1266" data-type-role="brick-text" font-size="17" fill="#1f2328">The host pushes the work branch, never the destination, and sends</text>
-<text x="64" y="1288" data-type-role="brick-text" font-size="17" fill="#1f2328">the PR body rendered from Step records.</text>
+<text x="64" y="1266" data-type-role="brick-text" font-size="17" fill="#1f2328">The host pushes the work branch, never the destination. The PR</text>
+<text x="64" y="1288" data-type-role="brick-text" font-size="17" fill="#1f2328">names recorded tickets and files changed in the pass.</text>
 <desc>tools/deliver/src/application/deliver.ts</desc>
 <text x="64" y="1308" data-type-role="legend" font-size="17" fill="#6e7781">deliver.ts</text>
 <rect x="909" y="1273" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
