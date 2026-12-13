@@ -341,14 +341,20 @@ function notEstablished(requires: Target['requires']): string[] {
   return ['', '### What this does not establish', '', ...items];
 }
 
+/** Preserve the exact path under decodeURIComponent, including spaces, literal percent signs and newlines. */
+function passPath(file: string): string {
+  const encoded = file.split('/').map(encodeURIComponent).join('/');
+  // Encode the first ASCII letter of closing words before inert() would insert a zero-width space.
+  return code(encoded.replace(keywords(), (word) => `%${word.charCodeAt(0).toString(16)}${word.slice(1)}`));
+}
+
 function passFiles(delivered: Delivered): string[] {
   if (!delivered.changedFiles?.length) return [];
   return [
     '',
     `### Files changed by this pass outside ${code(`steps/${delivered.name}/`)}`,
     '',
-    // Encode segments before Markdown: spaces, pipes, literal percent signs and newlines remain distinct.
-    ...delivered.changedFiles.map((file) => `- ${code(file.split('/').map(encodeURIComponent).join('/'))}`),
+    ...delivered.changedFiles.map((file) => `- ${passPath(file)}`),
   ];
 }
 

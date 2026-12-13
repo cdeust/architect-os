@@ -805,6 +805,18 @@ Given(
   },
 );
 
+Then('the listed pass paths decode exactly to:', function (expected: string) {
+  const body = scene(this).forge.requests[0]?.body;
+  assert.ok(body);
+  const list = body.split('### Files changed by this pass outside `steps/step/`\n\n')[1]?.split('\n\n')[0];
+  assert.ok(list);
+  const names = list.split('\n').map((line) => {
+    assert.match(line, /^- `[^`]+`$/);
+    return decodeURIComponent(line.slice(3, -1));
+  });
+  assert.deepEqual(names, expected.split('\n'));
+});
+
 Then('the delivery pull request body holds:', function (expected: string) {
   const { forge } = scene(this);
   assert.ok(forge.requests.length > 0);

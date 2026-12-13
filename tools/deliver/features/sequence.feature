@@ -1456,6 +1456,34 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery log holds no entry
 
+    Scenario: decoding the inert names recovers the exact Git paths, even for closing words
+      Given the delivery file "src/fix.ts" holds "fix" at "h1"
+      And the delivery file "docs/closed-issues.md" holds "closed" at "h1"
+      And the delivery file "src/%66ix.ts" holds "literal percent" at "h1"
+      And the delivery file "src/Resolve v2.ts" holds "capitalized" at "h1"
+      And the delivery file "docs/été 2026.md" holds "dates" at "h1"
+      And the delivery file "docs/unclosed.md" holds "ordinary substring" at "h1"
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the listed pass paths decode exactly to:
+        """
+        docs/closed-issues.md
+        docs/unclosed.md
+        docs/été 2026.md
+        src/%66ix.ts
+        src/Resolve v2.ts
+        src/fix.ts
+        """
+      And the delivery pull request body holds:
+        """
+        - `docs/%63losed-issues.md`
+        - `docs/unclosed.md`
+        - `docs/%C3%A9t%C3%A9%202026.md`
+        - `src/%2566ix.ts`
+        - `src/%52esolve%20v2.ts`
+        - `src/%66ix.ts`
+        """
+
   Rule: the doubles
 
     Scenario: a journal of a scenario that made no call is empty
