@@ -1,12 +1,12 @@
 {
   "anchor": "check-review",
   "slot": 8,
-  "title": "The verification from end to end",
+  "title": "Gated replay across two subjects",
   "status": "next",
-  "text": "An intention, a specification, the code and the gate, replayed on two subjects; scenarios of one replay pass on another.",
+  "text": "Repeat the loop with a gate three times on two subjects. Run scenarios from one replay against code from another. The local run (§244) had no target gate.",
   "practice": {
     "name": "Feedback loop",
     "pages": "p. 31-33"
   },
-  "roadmap": ["The verification from end to end"]
+  "roadmap": ["Gated replay across two subjects"]
 }

@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 6,
-  "title": "intent.md committed with the Step",
+  "title": "Shared intent, spec and plan files",
   "status": "gap",
-  "text": "The request stays in a private 0700 draft today; the host would publish steps/<name>/intent.md with the pass commit.",
+  "text": "Private approval is not publication. The pass should commit intent.md, spec.md and plan.md under steps/<name>/. The local delivery (§244) did not.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

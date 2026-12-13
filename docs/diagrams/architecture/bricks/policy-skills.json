@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 7,
-  "title": "A target's policy skills",
+  "title": "Spec to Step: one policy snapshot",
   "status": "ready",
-  "text": "Define, Plan and their reviewers get the same declared skills. A changed destination or skill requires a new Plan before admission and Build.",
+  "text": "Define, Plan and both reviews share one policy. On change, replan before admission. In §244 the Plan and the Step record match on commit and skill digest.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
