@@ -1,5 +1,10 @@
 import { closedGitOptions, hostConfiguredGitEnvironment } from '@architect-os/sandbox/git-closed';
-import { checkoutIsClean, containsGitlink, visibleNestedMarker } from '@architect-os/sandbox/git-worktree';
+import {
+  checkoutIsClean,
+  containsGitlink,
+  passChangedPaths,
+  visibleNestedMarker,
+} from '@architect-os/sandbox/git-worktree';
 import type { Repository } from '../domain/ports.js';
 import { closedEnvironment, runToEndBytes, type Finished, type HostEnvironment } from './host-process.js';
 
@@ -153,6 +158,12 @@ export class GitRepository implements Repository {
 
   parents(hash: string): readonly string[] {
     return this.run(['rev-list', '--parents', '-n', '1', hash]).out.toString().trim().split(' ').slice(1);
+  }
+
+  changedPaths(parent: string, hash: string): readonly string[] {
+    // Refuse to name a different path by substituting invalid bytes or dropping a leading BOM.
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    return passChangedPaths((args) => decoder.decode(this.run(args).out), parent, hash);
   }
 
   pushAddresses(): readonly string[] {

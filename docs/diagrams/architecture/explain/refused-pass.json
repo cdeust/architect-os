@@ -24,7 +24,7 @@
       "zone": "repository"
     }
   ],
-  "rows": 12,
+  "rows": 13,
   "steps": [
     {
       "id": "refused",
@@ -133,10 +133,23 @@
       "row": 11,
       "lane": "host",
       "kind": "note",
-      "text": "A red scheduled run of the watch or of the full mutation does not yet become a queued intent.",
-      "paths": [".github/workflows/watch.yml", ".github/workflows/mutation-full.yml"],
+      "text": "Watch needs both a failed advisories job and a confirmed receipt from this attempt. A source change calls for diagnosis.",
+      "paths": [
+        ".github/workflows/watch.yml",
+        "tools/watch/maintain.json",
+        "tools/watch/src/infrastructure/scheduled-needs.ts"
+      ]
+    },
+    {
+      "id": "triage",
+      "row": 12,
+      "lane": "host",
+      "to": "operator",
+      "kind": "return",
+      "text": "The host holds a draft. Plan refuses it before triage. No automatic PR. Hosted triage is still unproven.",
+      "paths": ["tools/watch/src/hosted.ts", "tools/watch/src/main.ts", "tools/plan/intent-form.json"],
       "bricks": ["run-to-intent"]
     }
   ],
-  "footer": "Drawn from explain/refused-pass.json; each step names the code it draws."
+  "footer": "Only Watch has this route. A failed full mutation run does not enter this queue."
 }

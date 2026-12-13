@@ -78,3 +78,20 @@ export function visibleNestedMarker(
 export function checkoutIsClean(root: string): boolean {
   return inspect(root, 'inspect-clean', [0, 1]).status === 0;
 }
+
+/** The exact delta of one pass, both when Step commits its tree and when Deliver names it.
+ * Each adapter keeps its own closed Git runner. A rename is two paths; no quoted or line-delimited names. */
+export function passChangedPaths(git: (args: string[]) => string, parent: string, tree: string): string[] {
+  return git([
+    'diff-tree',
+    '-r',
+    '-z',
+    '--name-only',
+    '--no-renames',
+    '--ignore-submodules=all',
+    parent,
+    tree,
+  ])
+    .split('\0')
+    .filter((path) => path !== '');
+}

@@ -1,5 +1,5 @@
 Feature: Record technology-watch outcomes before trying to hold an intent
-  The hosted queue is not active. These examples exercise decision, diagnostics, form and draft only.
+  These examples exercise decision, diagnostics, form and draft. The scheduled job is covered separately.
 
   Scenario Outline: An evaluator error cannot become a product finding
     Then a synthetic npm v2 report with severity "<item>", counted under "<count>", and exit <status> gives "<finding>"

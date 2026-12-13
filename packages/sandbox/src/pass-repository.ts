@@ -13,6 +13,7 @@ import {
   type PassHead,
   type PassRepository,
 } from './pass-commit.js';
+import { passChangedPaths } from './git-worktree.js';
 import { hostGit } from './tree-fingerprint.js';
 
 const WHAT = 'le commit de la passe';
@@ -52,18 +53,7 @@ export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassR
       };
     },
     changedPaths(commit, tree) {
-      // Des noms séparés par NUL, tels que git les écrit : aucun n'est cité ni échappé.
-      const listed = git([
-        'diff-tree',
-        '-r',
-        '-z',
-        '--name-only',
-        '--no-renames',
-        '--ignore-submodules=all',
-        commit,
-        tree,
-      ]);
-      return listed.split('\0').filter((path) => path !== '');
+      return passChangedPaths(git, commit, tree);
     },
     blobs(commit, tree): PassBlob[] {
       const call = [

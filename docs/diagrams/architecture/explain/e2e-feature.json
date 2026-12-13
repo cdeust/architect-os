@@ -165,7 +165,7 @@
       "lane": "host",
       "to": "github",
       "kind": "call",
-      "text": "The host pushes the work branch, never the destination, and sends the PR body rendered from Step records.",
+      "text": "The host pushes the work branch, never the destination. The PR names recorded tickets and files changed in the pass.",
       "paths": ["tools/deliver/src/application/deliver.ts"],
       "bricks": ["delivery-identity", "durable-intent"]
     },

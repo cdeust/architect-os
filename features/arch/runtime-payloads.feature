@@ -36,6 +36,7 @@ Feature: Repository commands require admission before their payload begins
       | packages/sandbox/src/reflect.ts      |
       | tools/evidence/src/cli.ts            |
       | tools/watch/src/cli.ts               |
+      | tools/watch/src/hosted.ts            |
       | tools/deliver/src/cli.ts             |
       | tools/plan/src/cli.ts                |
       | tools/define/src/cli.ts              |
