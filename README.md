@@ -92,6 +92,8 @@ Four questions, each answered step by step from the code it names. Every view is
 
 ![E4: a refused pass committed by the host, a read-only reflection, the errors base the host alone writes, the next brief and its receipt, and the stop after two relaunches.](docs/diagrams/explain/refused-pass.svg)
 
+Scheduled Watch is a separate path. A confirmed finding can queue a draft, not a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
+
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 
 The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. No coverage is written by hand; each block is computed from the brick files that cite the practice.

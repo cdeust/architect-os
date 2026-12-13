@@ -98,7 +98,11 @@ Elle prouve qu'à la date du run aucune source nommée n'a bougé depuis sa lect
 
 Le noyau testé classe les résultats des détecteurs et consigne leurs diagnostics avant toute écriture. Un job rouge ne suffit pas à lui seul : pour les dépendances, le rapport de la commande et son code de sortie doivent confirmer le même constat. Une écriture réussie donne un reçu ; une écriture refusée n’en donne pas. Le brouillon reste non accepté par Plan tant que l’opérateur ne le modifie pas. Le fichier Markdown se termine par un saut de ligne ; la représentation canonique acceptée par Spec n’en a pas.
 
-Le [journal §238](journal/238.md) décrit le constat typé livré par le job d’audit. C-3 reste un écart jusqu’à la vérification du passage entre les jobs hébergés, du dépôt du brouillon et de son tri par l’opérateur.
+Le [journal §238](journal/238.md) décrit le constat typé livré par le job d’audit. Le [§245](journal/245.md) raccorde son consommateur dans `watch.yml`. Le job `maintain` ne s’exécute qu’en cas d’échec sur le passage planifié de la branche principale, hors annulation. Il reçoit les résultats des deux jobs par [dépendances directes](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context). Si seule une source change, le diagnostic reste à lire, sans brouillon.
+
+**Tri manuel.** Ouvrir le run planifié de `cdeust/architect-os` sur `main`. Vérifier le workflow, le commit, le numéro du run et sa tentative avant de lire l’artefact `watch-intent-<run>-<tentative>`. Comparer ces identifiants au constat de `advisories.intent.md`. Aucune provenance ne se déduit du seul nom du fichier. Ne rien transmettre en cas de doute ou si le besoin est écarté.
+
+Si le besoin est retenu, relire et corriger le texte dans un nouveau fichier privé hors dépôt, passer son statut à `ready`, puis préparer [la requête d’intention](../define.md#drive-spec-planning). L’acceptation au terminal reste distincte. Ne pas modifier le reçu ni le brouillon d’origine. C-3 reste un écart jusqu’à la vérification du passage hébergé et du tri humain.
 
 ## 5. Menaces (STRIDE)
 
