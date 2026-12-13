@@ -999,6 +999,10 @@ When('the operator supplies explicit feature preparation settings', function () 
       'add-widget',
       '--feature',
       ' Add a navigation shortcut ',
+      '--target',
+      ws.target,
+      '--worktree',
+      ws.worktree,
       '--bundle-sha256',
       ws.bundleSha256,
       '--request-out',
@@ -1034,6 +1038,8 @@ Then('the launcher receives the exact feature, policy settings, and preset path'
   assert.equal(call.args.at(-2), join(ws.staging, 'chosen-models.json'));
   const authority = { account: 'design-account', billing: 'subscription', quota: 3 };
   assert.deepEqual(JSON.parse(call.args.at(-1)), {
+    target: ws.target,
+    worktree: ws.worktree,
     input: {
       bundle_sha256: ws.bundleSha256,
       feature_description: 'Add a navigation shortcut',
@@ -1263,6 +1269,8 @@ When('architect-os-deliver runs "request" with intent flags {string}', function 
   const intent = join(ws.staging, 'intent.md');
   const flags: Record<string, string[]> = {
     'intent only': ['--intent', intent],
+    'target only': ['--intent', intent, '--target', ws.target],
+    'worktree only': ['--intent', intent, '--worktree', ws.worktree],
     'intent and feature': ['--intent', intent, '--feature', 'Add widget'],
     'relative intent': ['--intent', 'intent.md'],
     neither: [],
@@ -1297,6 +1305,8 @@ Then('the launcher receives the intent path and no feature description', functio
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   const descriptor = JSON.parse(call.args.at(-1));
   assert.equal(descriptor.intent, join(ws.staging, 'intent.md'));
+  assert.ok(!Object.hasOwn(descriptor, 'target'));
+  assert.ok(!Object.hasOwn(descriptor, 'worktree'));
   assert.equal(Object.hasOwn(descriptor.input, 'feature_description'), false);
   assert.equal(descriptor.input.plan_step, 'add-widget');
 });

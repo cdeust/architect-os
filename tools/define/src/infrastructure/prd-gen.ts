@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import type { SpecPlanningConfig, SpecRoute } from '@architect-os/contracts';
+import {
+  planningProof,
+  specPolicyBudgetRefusal,
+  type SpecPlanningConfig,
+  type SpecRoute,
+} from '@architect-os/contracts';
+import { SpecPolicyBudgetRefusal } from '../application/drive-spec.js';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -64,6 +70,16 @@ export function prdGenSource(node: string, root: string, sha256: string): Define
 
 const routeEnv = ({ provider, model }: SpecRoute) => `${provider}/${model}`;
 
+function refusedPolicyBudget(text: string): boolean {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Opaque tool errors do not prove that the producer allocated no run.
+  }
+  return specPolicyBudgetRefusal.safeParse(body).success;
+}
+
 /** A separate MCP instance per host journal, using the installed distribution. */
 export async function withPlanningSpec<T>(
   node: string,
@@ -125,6 +141,8 @@ export async function withPlanningSpec<T>(
       Record<string, unknown> | undefined;
     if (config.intent_source && intent?.['type'] !== 'object')
       throw Error('SPEC_ACCEPTED_INTENT_UNAVAILABLE');
+    const policy = start?.inputSchema.properties?.['policy_skills'] as Record<string, unknown> | undefined;
+    if (planningProof(config) && policy?.['type'] !== 'object') throw Error('SPEC_POLICY_UNAVAILABLE');
   };
   let negotiation: Promise<void> | undefined;
   // Reuse the checked connection after driveSpec durably records the start intent.
@@ -141,7 +159,15 @@ export async function withPlanningSpec<T>(
         CallToolResultSchema,
       );
       const part = response.content[0]!;
-      if (response.isError || response.content.length !== 1 || part.type !== 'text') {
+      if (response.content.length !== 1 || part.type !== 'text') throw Error(`SPEC_TOOL_REFUSED: ${name}`);
+      if (response.isError) {
+        if (
+          name === 'start_pipeline' &&
+          planningProof(config) &&
+          response.structuredContent === undefined &&
+          refusedPolicyBudget(part.text)
+        )
+          throw new SpecPolicyBudgetRefusal();
         throw Error(`SPEC_TOOL_REFUSED: ${name}`);
       }
       return part.text;

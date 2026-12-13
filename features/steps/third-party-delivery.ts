@@ -24,6 +24,7 @@ import {
   preflightStepPolicy,
   productionAdmissionHost,
 } from '../../packages/sandbox/src/step-admission-issuer.js';
+import { readPlanningPolicy } from '../../packages/sandbox/src/planning-target.js';
 import { runFeatureRequest } from '../../tools/plan/src/feature-request.js';
 import { InMemoryStepStore } from '../../packages/sandbox/src/step-store.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
@@ -133,7 +134,14 @@ async function callPlan(
 When(
   'the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree',
   async function (this: ArchitectWorld) {
-    const root = makeTemp(this, 'aos-e2e-');
+    const fixture = this.state['policyFixture'] as ReturnType<typeof preparedTarget>;
+    const { root, targetPath, worktree } = fixture;
+    const planned = readPlanningPolicy(targetPath, worktree);
+    assert.deepEqual(planned.proof, {
+      target_sha256: fixture.targetSha256,
+      commit: fixture.baseCommit,
+      skills: [{ name: 'secure-api', sha256: sha256Text(DESTINATION_SKILL) }],
+    });
     const home = join(root, 'home');
     mkdirSync(home, { mode: 0o700 });
     const user = os.userInfo();
@@ -170,6 +178,7 @@ When(
       run_id: defineObj.handoff.run_id,
       define_sha256: sha256Text(defineText),
       proposal_sha256: sha256Text(`${JSON.stringify(proposal)}\n`),
+      policy_skills: planned.proof,
     };
     const planSha256 = sha256Text(`${JSON.stringify(binding)}\n`);
     const clear = { status: 'clear', citations: [] };
@@ -210,6 +219,32 @@ When(
     const prepared = await callPlan(['prepare', definePath, reviewedPlanPath, policyPath]);
     assert.equal(prepared.code, 0, prepared.stderr);
     const preview = JSON.parse(prepared.stdout) as { approval_sha256: string };
+    const displayed = await callPlan(['summary', definePath, reviewedPlanPath, policyPath]);
+    assert.equal(displayed.code, 0, displayed.stderr);
+    for (const value of [
+      fixture.baseCommit,
+      fixture.targetSha256,
+      'secure-api',
+      sha256Text(DESTINATION_SKILL),
+    ]) {
+      assert.ok(displayed.stdout.includes(value), value);
+    }
+    assert.match(displayed.stdout, /^\* policy_skills:\n  \* target_sha256:/m);
+    assert.ok(!displayed.stdout.includes('Every endpoint validates'));
+    // Equal proposal and Define bytes are not an approval for another commitment.
+    const other = { ...binding, policy_skills: { ...planned.proof, commit: 'e'.repeat(40) } };
+    const otherHash = sha256Text(JSON.stringify(other) + '\n');
+    const changed = {
+      ...reviewedPlan.reviewed_plan,
+      ...other,
+      plan_sha256: otherHash,
+      verdict: { ...reviewedPlan.reviewed_plan.verdict, plan_sha256: otherHash },
+    };
+    const second = join(root, 'other-plan.json');
+    writeFileSync(second, JSON.stringify({ ...reviewedPlan, reviewed_plan: changed }));
+    const revised = await callPlan(['prepare', definePath, second, policyPath]);
+    assert.equal(revised.code, 0, revised.stderr);
+    assert.notEqual(JSON.parse(revised.stdout).approval_sha256, preview.approval_sha256);
 
     // The issuer records the approval in the authority directory of the scenario home (journal, §172).
     const decisionPath = join(
@@ -241,7 +276,7 @@ When(
     assert.equal(materialized.code, 0, materialized.stderr);
 
     this.state['thirdPartyE2E'] = {
-      root,
+      ...fixture,
       home,
       definePath,
       reviewedPlanPath,
@@ -249,12 +284,6 @@ When(
       decisionPath,
       intakeFolder,
       acceptanceIds,
-      bare: '',
-      mainRepo: '',
-      worktree: '',
-      baseCommit: '',
-      targetPath: '',
-      targetSha256: '',
       launcher: '',
       receiptPath: '',
       approvedSha256: '',
@@ -272,69 +301,75 @@ When(
 When(
   'the operator creates a third-party fixture repository with a bare remote and an external target description',
   function (this: ArchitectWorld) {
-    const s = e2e(this);
-    const bare = join(s.root, 'remote.git');
-    const mainRepo = join(s.root, 'third-party');
-    const worktree = join(mainRepo, '.claude', 'worktrees', 'delivery');
-
-    mkdirSync(bare);
-    gitClean(bare, ['init', '--quiet', '--bare', '--initial-branch=main']);
-
-    mkdirSync(mainRepo);
-    gitClean(mainRepo, ['init', '--quiet', '--initial-branch=main']);
-    gitClean(mainRepo, ['remote', 'add', 'origin', bare]);
-    writeFileSync(
-      join(mainRepo, 'package.json'),
-      `${JSON.stringify({ name: 'example-third-party', version: '1.0.0', scripts: { test: 'node -e "process.exit(0)"' } }, null, 2)}\n`,
-    );
-    writeFileSync(join(mainRepo, 'index.js'), 'export const value = 1;\n');
-    // The review policy of the third-party repository, as its destination holds it.
-    writeFileSync(join(mainRepo, 'REVIEW.md'), DESTINATION_POLICY);
-    // The policy skill the target declares, as its destination holds it.
-    mkdirSync(join(mainRepo, '.claude', 'skills', 'secure-api'), { recursive: true });
-    writeFileSync(join(mainRepo, SKILL_PATH), DESTINATION_SKILL);
-    mkdirSync(join(mainRepo, 'reflection'), { recursive: true });
-    writeFileSync(
-      join(mainRepo, 'reflection', 'errors.json'),
-      `${JSON.stringify({ version: 1, reflected: [], provenance: [], entries: [] }, null, 2)}\n`,
-    );
-    gitClean(mainRepo, ['add', '-A']);
-    gitClean(mainRepo, ['commit', '--quiet', '-m', 'Initial third-party commit']);
-    gitClean(mainRepo, ['push', '--quiet', 'origin', 'main']);
-    const baseCommit = gitClean(mainRepo, ['rev-parse', 'HEAD']).trim();
-
-    gitClean(mainRepo, ['worktree', 'add', '--quiet', '-b', 'step/delivery', worktree, 'main']);
-    // Point origin to the canonical GitHub URL; deliver uses an offline git wrapper redirecting fetch/push to `bare`.
-    gitClean(worktree, ['remote', 'set-url', 'origin', `https://github.com/${TARGET_REPO}.git`]);
-
-    const targetPath = join(s.root, 'third-party-target.json');
-    const targetJson = `${JSON.stringify(
-      {
-        description: 'Offline third-party fixture target: pull request to main after the Step test check.',
-        repository: TARGET_REPO,
-        remote: 'origin',
-        destination: 'main',
-        workPrefix: 'aos/',
-        trialPrefix: 'aos-trial/',
-        pullRequestTitle: 'Step ${name}',
-        // No `identity`: a description written before the key existed is delivered as the operator's (journal §213).
-        requires: { step: { outcome: 'passed', checks: ['test'] }, gate: 'none', ci: 'none' },
-        appendOnly: [],
-        skills: ['secure-api'],
-      },
-      null,
-      2,
-    )}\n`;
-    writeFileSync(targetPath, targetJson);
-
-    s.bare = bare;
-    s.mainRepo = mainRepo;
-    s.worktree = realpathSync(worktree);
-    s.baseCommit = baseCommit;
-    s.targetPath = realpathSync(targetPath);
-    s.targetSha256 = sha256Text(targetJson);
+    this.state['policyFixture'] = preparedTarget(makeTemp(this, 'aos-e2e-'));
   },
 );
+
+function preparedTarget(root: string) {
+  const bare = join(root, 'remote.git');
+  const mainRepo = join(root, 'third-party');
+  const worktree = join(mainRepo, '.claude', 'worktrees', 'delivery');
+
+  mkdirSync(bare);
+  gitClean(bare, ['init', '--quiet', '--bare', '--initial-branch=main']);
+
+  mkdirSync(mainRepo);
+  gitClean(mainRepo, ['init', '--quiet', '--initial-branch=main']);
+  gitClean(mainRepo, ['remote', 'add', 'origin', bare]);
+  writeFileSync(
+    join(mainRepo, 'package.json'),
+    `${JSON.stringify({ name: 'example-third-party', version: '1.0.0', scripts: { test: 'node -e "process.exit(0)"' } }, null, 2)}\n`,
+  );
+  writeFileSync(join(mainRepo, 'index.js'), 'export const value = 1;\n');
+  // The review policy of the third-party repository, as its destination holds it.
+  writeFileSync(join(mainRepo, 'REVIEW.md'), DESTINATION_POLICY);
+  // The policy skill the target declares, as its destination holds it.
+  mkdirSync(join(mainRepo, '.claude', 'skills', 'secure-api'), { recursive: true });
+  writeFileSync(join(mainRepo, SKILL_PATH), DESTINATION_SKILL);
+  mkdirSync(join(mainRepo, 'reflection'), { recursive: true });
+  writeFileSync(
+    join(mainRepo, 'reflection', 'errors.json'),
+    `${JSON.stringify({ version: 1, reflected: [], provenance: [], entries: [] }, null, 2)}\n`,
+  );
+  gitClean(mainRepo, ['add', '-A']);
+  gitClean(mainRepo, ['commit', '--quiet', '-m', 'Initial third-party commit']);
+  gitClean(mainRepo, ['push', '--quiet', 'origin', 'main']);
+  const baseCommit = gitClean(mainRepo, ['rev-parse', 'HEAD']).trim();
+
+  gitClean(mainRepo, ['worktree', 'add', '--quiet', '-b', 'step/delivery', worktree, 'main']);
+  // Point origin to the canonical GitHub URL; deliver uses an offline git wrapper redirecting fetch/push to `bare`.
+  gitClean(worktree, ['remote', 'set-url', 'origin', `https://github.com/${TARGET_REPO}.git`]);
+
+  const targetPath = join(root, 'third-party-target.json');
+  const targetJson = `${JSON.stringify(
+    {
+      description: 'Offline third-party fixture target: pull request to main after the Step test check.',
+      repository: TARGET_REPO,
+      remote: 'origin',
+      destination: 'main',
+      workPrefix: 'aos/',
+      trialPrefix: 'aos-trial/',
+      pullRequestTitle: 'Step ${name}',
+      // No `identity`: a description written before the key existed is delivered as the operator's (journal §213).
+      requires: { step: { outcome: 'passed', checks: ['test'] }, gate: 'none', ci: 'none' },
+      appendOnly: [],
+      skills: ['secure-api'],
+    },
+    null,
+    2,
+  )}\n`;
+  writeFileSync(targetPath, targetJson);
+
+  return {
+    root,
+    bare,
+    mainRepo,
+    worktree: realpathSync(worktree),
+    baseCommit,
+    targetPath: realpathSync(targetPath),
+    targetSha256: sha256Text(targetJson),
+  };
+}
 
 function commitLauncherFixture(root: string): string {
   // Build a committed launcher checkout with identical sandbox/lock bytes so admission succeeds inside Stryker sandboxes.

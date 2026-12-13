@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
-import { parseStepPolicy } from '@architect-os/sandbox';
+import { parseStepPolicy, readPlanningPolicy } from '@architect-os/sandbox';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
@@ -69,7 +69,8 @@ export function runFeatureRequest(
   try {
     parsed = JSON.parse(descriptor);
     // Only the canonical reader below may derive the source pointer, never the descriptor.
-    if (parsed.input.intent_source !== undefined) return fail('FEATURE_REQUEST_INVALID');
+    if (parsed.input.intent_source !== undefined || parsed.input.policy_source !== undefined)
+      return fail('FEATURE_REQUEST_INVALID');
   } catch {
     return fail('FEATURE_REQUEST_INVALID');
   }
@@ -101,6 +102,20 @@ export function runFeatureRequest(
       return fail((error as Error).message);
     }
   }
+  let policy_source: ReturnType<typeof specPlanningConfig.parse>['policy_source'];
+  if (parsed.target !== undefined || parsed.worktree !== undefined) {
+    const { target, worktree } = parsed;
+    try {
+      const current = readPlanningPolicy(target, worktree);
+      policy_source = { path: target, worktree, proof: current.proof };
+    } catch (error) {
+      return fail(
+        error instanceof Error && error.message === 'SPEC_POLICY_TOO_LARGE'
+          ? error.message
+          : 'FEATURE_POLICY_INVALID',
+      );
+    }
+  }
   let request: ReturnType<typeof specPlanningConfig.parse>;
   let step: ReturnType<typeof parseStepPolicy>;
   try {
@@ -108,6 +123,7 @@ export function runFeatureRequest(
     request = specPlanningConfig.parse({
       ...input,
       ...described,
+      ...(policy_source && { policy_source }),
       drafter: { ...input.drafter, route: preset.planning.drafter },
       reviewer: { ...input.reviewer, route: preset.planning.reviewer },
     });

@@ -71,3 +71,19 @@ Feature: Host the pinned planning server over MCP stdio
   Scenario: A lost startup response is not retried
     Given a bound run for the runtime entry check
     Then native planning records the start intent before sending the request and refuses to replay it
+
+  Scenario Outline: Only an unambiguous budget refusal closes a policy start before any run
+    Then the policy budget reply "<reply>" leaves "<outcome>" on resume
+
+    Examples:
+      | reply            | outcome |
+      | exact            | known   |
+      | ordinary request | unknown |
+      | other refusal    | unknown |
+      | missing message  | unknown |
+      | run allocated    | unknown |
+      | plain text       | unknown |
+      | two parts        | unknown |
+      | structured       | unknown |
+      | non-error        | unknown |
+      | other tool       | unknown |

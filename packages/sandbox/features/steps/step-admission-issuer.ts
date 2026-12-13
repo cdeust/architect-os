@@ -46,6 +46,8 @@ import {
   specimensCommitted,
 } from '../../src/specimen-tool.js';
 import { parseStepFile } from '../../src/step-file.js';
+import { boundTargetSkills } from '../../src/git-destination-tree.js';
+import { readPlanningPolicy } from '../../src/planning-target.js';
 import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
@@ -1531,3 +1533,51 @@ Then(
     }
   },
 );
+
+const dateSkill = 'Use ISO 8601 for rendered dates.\r\n';
+const datePath = '.claude/skills/dates-iso/SKILL.md';
+function destination(item: Issuance, text: string) {
+  const skill = join(item.repo, datePath);
+  mkdirSync(dirname(skill), { recursive: true });
+  writeFileSync(skill, text);
+  commitAllInFixture(item.repo, 'Rendered date policy');
+  const commit = gitInFixture(item.repo, ['rev-parse', 'HEAD']).trim();
+  gitInFixture(item.repo, ['update-ref', 'refs/remotes/origin/main', commit]);
+  return commit;
+}
+Given('the admission uses the {string} target policy', function (change: string) {
+  const item = issuance(this);
+  const { target, plan } = item.request;
+  const raw = { ...JSON.parse(readFileSync(target, 'utf8')), skills: ['dates-iso'] };
+  writeFileSync(target, JSON.stringify(raw));
+  const commit = destination(item, dateSkill);
+  const received = readPlanningPolicy(target, item.worktree);
+  const target_sha256 = hash(JSON.stringify(raw));
+  const proof = { target_sha256, commit, skills: [{ name: 'dates-iso', sha256: hash(dateSkill) }] };
+  assert.deepEqual(received, {
+    proof,
+    snapshot: { target_sha256, commit, skills: [{ name: 'dates-iso', text: dateSkill }] },
+  });
+  if (change === 'legacy') return;
+  const { files_sha256, ...manifest } = plan.manifest;
+  Object.assign(plan, { manifest: { ...manifest, policy_skills: proof, files_sha256 } });
+  reapprove(item, {});
+  if (change === 'new revision') destination(item, 'Include UTC.\n');
+  if (change === 'reformatted target') writeFileSync(target, JSON.stringify(raw, null, 2));
+  if (change === 'undeclared') writeFileSync(target, JSON.stringify({ ...raw, skills: 'none' }));
+});
+
+Then('the Step checks the admitted policy again before presenting the Build data', function () {
+  const item = issuance(this);
+  const raw = readFileSync(item.issued!.path, 'utf8');
+  assert.ok(!raw.includes(dateSkill.trim()));
+  const { target, manifest } = JSON.parse(raw).payload;
+  const { policy_skills } = manifest;
+  const read = () => boundTargetSkills(() => item.worktree, target, policy_skills);
+  assert.deepEqual(read(), {
+    commit: policy_skills.commit,
+    skills: [{ name: 'dates-iso', text: dateSkill }],
+  });
+  destination(item, 'Include UTC.\n');
+  assert.throws(read, { message: 'STEP_TARGET_SKILL_CHANGED' });
+});

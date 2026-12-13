@@ -74,6 +74,8 @@ The offline integration scenarios cover Define to Step (`features/integration/de
 
 Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using the exact paired `define.json` written by the Spec planning host (`npm run plan:spec`, [Define](define.md#drive-spec-planning), which prints both paths). Plan verifies both reviews and the bound input bytes. With its approval recorded in the authority directory, `plan materialize` writes the folder as for a proposal. The folder starts nothing: Step refuses it until `npm run admit` has issued its receipt, which requires the specimen proof.
 
+When the target declares policy skills, use the [target-aware planning request](define.md#drive-spec-planning). Check its destination commit, skill names and SHA-256 digests in the Markdown preview. They are part of the approval, even when two revisions produce identical requirements and proposals. Admission refuses a missing or different binding (`ADMIT_POLICY_CHANGED`); Step checks again before any scout or Build. Prepare and approve a new Plan instead of reusing an older, unbound one. Targets without skills need no policy binding.
+
 ## Issue the Step admission receipt
 
 Only a reviewed Plan can be admitted. Run the issuer from the trusted launcher checkout, the one whose `aos` will start Step, with the same Plan sources, the materialized folder and the root of the clean linked worktree. The approval is read from the authority directory by the issuer, never from an argument. By default, the plugin runs the equivalent of:

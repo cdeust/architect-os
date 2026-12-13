@@ -112,6 +112,23 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     writeFileSync(intentPath, INTENT);
   }
   switch (variant) {
+    case 'worktree alone':
+      descriptor['worktree'] = root;
+      break;
+    case 'target alone':
+      descriptor['target'] = join(root, 'target.json');
+      break;
+    case 'invalid target':
+      descriptor['target'] = join(root, 'absent.json');
+      descriptor['worktree'] = root;
+      break;
+    case 'supplied policy':
+      descriptor.input['policy_source'] = {
+        path: '/private/fixture',
+        worktree: '/path',
+        proof: { target_sha256: pin, commit: 'a'.repeat(40), skills: [{ name: 'iso', sha256: pin }] },
+      };
+      break;
     case 'intent with supplied source':
       descriptor.input['intent_source'] = { path: intentPath, source_sha256: 'a'.repeat(64) };
       break;

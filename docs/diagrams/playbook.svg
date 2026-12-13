@@ -217,15 +217,15 @@ legend = 17
 <text x="502" y="855" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 8 ready</text>
 </g>
 <!-- practice requirements-design -->
-<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 3 of 8 ready" data-coverage="covered">
-<title>Requirements &amp; design, p. 15-17: covered, 3 of 8 ready</title>
+<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready" data-coverage="covered">
+<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready</title>
 <rect x="756" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
 <text x="772" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Requirements &amp; design</text>
 <text x="772" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 15-17</text>
-<text x="998" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">5 next · 1 n/a</text>
+<text x="998" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">4 next · 1 n/a</text>
 <rect x="772" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
 <text x="815" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="868" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 8 ready</text>
+<text x="868" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">4 of 8 ready</text>
 </g>
 <!-- practice ci-cd -->
 <g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 5 of 12 ready, gap C-5b" data-coverage="partial">

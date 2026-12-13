@@ -70,10 +70,10 @@ legend = 17
 <text x="24" y="1344" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/e2e-feature.json; each step names the code it draws, and its commands follow the cases of the plugin&apos;s deliver.mjs.</text>
 <!-- row 0 -->
 <!-- step request -->
-<g id="step-request" role="group" aria-label="1. Plain text or private Markdown. The operator accepts the exact intent before Define, not the Plan.">
+<g id="step-request" role="group" aria-label="1. Plain words or private Markdown. Name the target and worktree for policies; accept the exact draft before Define.">
 <text x="24" y="260" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">1</text>
-<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">Plain text or private Markdown. The operator accepts the exact intent</text>
-<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">before Define, not the Plan.</text>
+<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">Plain words or private Markdown. Name the target and worktree for</text>
+<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">policies; accept the exact draft before Define.</text>
 <desc>plugins/architect-os/lib/deliver.mjs tools/plan/src/feature-request.ts</desc>
 <text x="64" y="300" data-type-role="legend" font-size="17" fill="#6e7781">deliver.mjs · feature-request.ts</text>
 <rect x="777" y="265" width="10" height="10" rx="5" fill="#c15f3c" stroke="none"/>
@@ -81,21 +81,21 @@ legend = 17
 </g>
 <!-- row 1 -->
 <!-- step plan-spec -->
-<g id="step-plan-spec" role="group" aria-label="2. plan:spec drives the pinned Spec bundle, one read-only session per model request; the host verifies each paged Spec write.">
+<g id="step-plan-spec" role="group" aria-label="2. The host verifies each paged Spec write. The pinned bundle shares one skill snapshot across Define, Plan and reviews.">
 <text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
-<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">plan:spec drives the pinned Spec bundle, one read-only session per</text>
-<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">model request; the host verifies each paged Spec write.</text>
-<desc>tools/define/src/plan-spec.ts tools/define/src/infrastructure/prd-gen.ts</desc>
-<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">plan-spec.ts · prd-gen.ts</text>
+<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The host verifies each paged Spec write. The pinned bundle shares</text>
+<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">one skill snapshot across Define, Plan and reviews.</text>
+<desc>tools/define/src/plan-spec.ts tools/define/src/infrastructure/prd-gen.ts tools/define/src/application/drive-spec.ts</desc>
+<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">plan-spec.ts · prd-gen.ts · drive-spec.ts</text>
 <rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M920 342 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
 <!-- row 2 -->
 <!-- step model -->
-<g id="step-model" role="group" aria-label="3. A session reaches the model only through the host&apos;s auth proxy, with a token the host revokes at its end.">
+<g id="step-model" role="group" aria-label="3. One read-only session per model request uses only the host&apos;s auth proxy. The host revokes its token at session end.">
 <text x="24" y="404" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">3</text>
-<text x="64" y="402" data-type-role="brick-text" font-size="17" fill="#1f2328">A session reaches the model only through the host&apos;s auth proxy, with</text>
-<text x="64" y="424" data-type-role="brick-text" font-size="17" fill="#1f2328">a token the host revokes at its end.</text>
+<text x="64" y="402" data-type-role="brick-text" font-size="17" fill="#1f2328">One read-only session per model request uses only the host&apos;s auth</text>
+<text x="64" y="424" data-type-role="brick-text" font-size="17" fill="#1f2328">proxy. The host revokes its token at session end.</text>
 <desc>packages/sandbox/src/auth-proxy.ts</desc>
 <text x="64" y="444" data-type-role="legend" font-size="17" fill="#6e7781">auth-proxy.ts</text>
 <rect x="1041" y="409" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
@@ -103,10 +103,10 @@ legend = 17
 </g>
 <!-- row 3 -->
 <!-- step question -->
-<g id="step-question" role="group" aria-label="4. A question of Spec goes to the operator; plan:spec resumes with the answer, until reviewed-plan.json.">
+<g id="step-question" role="group" aria-label="4. The operator answers Spec. On resume, a changed target or skill revision requires a new request.">
 <text x="24" y="476" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">4</text>
-<text x="64" y="474" data-type-role="brick-text" font-size="17" fill="#1f2328">A question of Spec goes to the operator; plan:spec resumes with the</text>
-<text x="64" y="496" data-type-role="brick-text" font-size="17" fill="#1f2328">answer, until reviewed-plan.json.</text>
+<text x="64" y="474" data-type-role="brick-text" font-size="17" fill="#1f2328">The operator answers Spec. On resume, a changed target or skill</text>
+<text x="64" y="496" data-type-role="brick-text" font-size="17" fill="#1f2328">revision requires a new request.</text>
 <desc>tools/define/src/plan-spec.ts</desc>
 <text x="64" y="516" data-type-role="legend" font-size="17" fill="#6e7781">plan-spec.ts</text>
 <rect x="909" y="481" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
@@ -114,10 +114,10 @@ legend = 17
 </g>
 <!-- row 4 -->
 <!-- step summary -->
-<g id="step-summary" role="group" aria-label="5. plan summary renders the Plan as Markdown from its typed records alone.">
+<g id="step-summary" role="group" aria-label="5. plan summary renders Markdown from typed records, showing the destination commit and policy digests when present.">
 <text x="24" y="548" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">5</text>
-<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">plan summary renders the Plan as Markdown from its typed records</text>
-<text x="64" y="568" data-type-role="brick-text" font-size="17" fill="#1f2328">alone.</text>
+<text x="64" y="546" data-type-role="brick-text" font-size="17" fill="#1f2328">plan summary renders Markdown from typed records, showing the</text>
+<text x="64" y="568" data-type-role="brick-text" font-size="17" fill="#1f2328">destination commit and policy digests when present.</text>
 <desc>tools/plan/src/application/summary.ts</desc>
 <text x="64" y="588" data-type-role="legend" font-size="17" fill="#6e7781">summary.ts</text>
 <rect x="909" y="553" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
@@ -246,10 +246,10 @@ legend = 17
 </g>
 <!-- marks 1 0 -->
 <!-- marker plan-spec policy-skills -->
-<g id="marker-plan-spec-policy-skills" role="group" aria-label="A target&apos;s policy skills · next" data-status="next">
-<title>A target&apos;s policy skills · next</title>
-<rect x="596" y="314" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-<text x="623.5" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<g id="marker-plan-spec-policy-skills" role="group" aria-label="A target&apos;s policy skills · ready" data-status="ready">
+<title>A target&apos;s policy skills · ready</title>
+<rect x="596" y="314" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="629" y="333" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- marks 1 1 -->
 <!-- marks 2 0 -->

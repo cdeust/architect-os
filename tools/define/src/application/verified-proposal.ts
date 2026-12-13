@@ -57,6 +57,7 @@ export function reviewedProposal(
     run_id: runId,
     define_sha256: digest(define),
     proposal_sha256: digest(jsonFile(plan.proposal)),
+    ...(plan.policy_skills && { policy_skills: plan.policy_skills }),
   };
   if (
     handoff.run_id !== runId ||

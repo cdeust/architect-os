@@ -177,17 +177,16 @@ legend = 17
 </g>
 <!-- place intent-spec 7 -->
 <!-- brick policy-skills -->
-<g id="brick-policy-skills" role="group" aria-label="A target&apos;s policy skills · next" data-status="next">
-<title>A target&apos;s policy skills · next</title>
-<desc>A target declares them and the build gets them, read at the destination commit and hashed; the spec does not yet, plan:spec knowing no target before the admission.</desc>
-<rect x="482" y="704" width="432" height="196" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
-<rect x="496" y="716" width="55" height="26" rx="13" fill="#ddf4ff" stroke="#0969da"/>
-<text x="523.5" y="735" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<g id="brick-policy-skills" role="group" aria-label="A target&apos;s policy skills · ready" data-status="ready">
+<title>A target&apos;s policy skills · ready</title>
+<desc>Define, Plan and their reviewers get the same declared skills. A changed destination or skill requires a new Plan before admission and Build.</desc>
+<rect x="482" y="704" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
+<rect x="496" y="716" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="529" y="735" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="496" y="766" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">A target&apos;s policy skills</text>
-<text x="496" y="792" data-type-role="brick-text" font-size="17" fill="#57606a">A target declares them and the build gets them, read</text>
-<text x="496" y="814" data-type-role="brick-text" font-size="17" fill="#57606a">at the destination commit and hashed; the spec does</text>
-<text x="496" y="836" data-type-role="brick-text" font-size="17" fill="#57606a">not yet, plan:spec knowing no target before the</text>
-<text x="496" y="858" data-type-role="brick-text" font-size="17" fill="#57606a">admission.</text>
+<text x="496" y="792" data-type-role="brick-text" font-size="17" fill="#57606a">Define, Plan and their reviewers get the same</text>
+<text x="496" y="814" data-type-role="brick-text" font-size="17" fill="#57606a">declared skills. A changed destination or skill requires</text>
+<text x="496" y="836" data-type-role="brick-text" font-size="17" fill="#57606a">a new Plan before admission and Build.</text>
 <text x="496" y="886" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 8 -->

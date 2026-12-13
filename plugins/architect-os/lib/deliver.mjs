@@ -151,6 +151,12 @@ function handleRequest(flags, booleans) {
   // --request-size) is left out of it by JSON.stringify.
   const descriptor = {
     intent,
+    ...(flags.has('target') || flags.has('worktree')
+      ? {
+          target: requireAbsolutePath(flags.get('target'), 'Delivery target path'),
+          worktree: requireAbsolutePath(flags.get('worktree'), 'Worktree path'),
+        }
+      : {}),
     input: {
       bundle_sha256: bundleSha256,
       ...(intent === undefined ? { feature_description: feature } : {}),

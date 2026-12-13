@@ -6,6 +6,8 @@ import {
   specReceipt,
   specRunId,
   type AcceptedIntent,
+  planningProof,
+  type PolicySnapshot,
   type SpecAccount,
   type SpecHostAction,
   type SpecHostAnswer,
@@ -26,9 +28,22 @@ type Write = Extract<SpecHostAction, { kind: 'write_file' }>;
 type ShaPage = ReturnType<typeof specActionPage.parse>;
 type ReadPage = (offset: { invocation_offset: number } | { content_offset: number }) => Promise<ShaPage>;
 
+// A known, terminal pre-run refusal, unlike a lost start response.
+export class SpecPolicyBudgetRefusal extends Error {
+  constructor() {
+    super('SPEC_POLICY_TOO_LARGE: reduce the declared policy and start a new session');
+  }
+}
+
 export interface SpecHost extends SubscriptionModelDispatcher {
   checkStartup(): Promise<void>;
   verifyIntent?(): Promise<AcceptedIntent>;
+  readPolicy?(
+    path: string,
+    worktree: string,
+  ):
+    | { proof: NonNullable<SpecPlanningConfig['policy_source']>['proof']; snapshot?: PolicySnapshot }
+    | undefined;
   call(tool: Tool, args: Record<string, unknown>): Promise<string>;
   load(): SpecHostJournal | undefined;
   save(state: SpecHostJournal): void;
@@ -347,6 +362,21 @@ function retryableWrite(action: SpecHostAction, result: SpecHostResult | undefin
   return false;
 }
 
+// The host compares a fresh reading of the pinned target at every entry, even on a terminal resume.
+function checkedPolicy(host: SpecHost, source: NonNullable<SpecPlanningConfig['policy_source']>) {
+  if (!host.readPolicy) throw Error('SPEC_POLICY_UNAVAILABLE');
+  try {
+    const current = host.readPolicy(source.path, source.worktree);
+    if (current && isDeepStrictEqual(current.proof, source.proof)) {
+      if (source.proof.skills === 'none') return undefined;
+      if (current.snapshot) return current.snapshot;
+    }
+  } catch {
+    // A changed target, missing declaration or unreadable blob all require a new request.
+  }
+  throw Error('SPEC_POLICY_CHANGED');
+}
+
 export async function driveSpec(
   host: SpecHost,
   config: SpecPlanningConfig,
@@ -360,6 +390,14 @@ export async function driveSpec(
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
   const state: SpecHostJournal = existing ?? { version: 1, config_sha256: digest, history: [] };
   if (!existing) await host.checkStartup();
+  const proof = planningProof(config);
+  if (existing && !isDeepStrictEqual(existing.policy_skills, proof))
+    throw Error('SPEC_POLICY_JOURNAL_MISMATCH');
+  if (state.start_refusal) {
+    if (!proof || state.run_id || state.terminal || state.history.length)
+      throw Error('SPEC_POLICY_JOURNAL_MISMATCH');
+    throw new SpecPolicyBudgetRefusal();
+  }
   const accepted = config.intent_source && (await host.verifyIntent?.());
   if (
     config.intent_source &&
@@ -370,21 +408,36 @@ export async function driveSpec(
     throw Error('SPEC_INTENT_CHANGED');
   if (existing && !isDeepStrictEqual(existing.accepted_intent_v1, accepted))
     throw Error('SPEC_INTENT_JOURNAL_MISMATCH');
+  const policy_skills = config.policy_source && checkedPolicy(host, config.policy_source);
   if (!existing) {
     // Only an accepted, attempted start can leave a journal whose outcome is unknown.
     if (accepted) state.accepted_intent_v1 = accepted;
+    if (proof) state.policy_skills = proof;
     host.save(state);
     const { feature_description, plan_step, prd_context, request_size } = config;
-    const start = await host.call('start_pipeline', {
-      ...(accepted && { accepted_intent_v1: accepted }),
-      feature_description,
-      plan_step,
-      prd_context,
-      request_size,
-      cortex_enabled: false,
-    });
+    let start: string;
+    try {
+      start = await host.call('start_pipeline', {
+        ...(accepted && { accepted_intent_v1: accepted }),
+        ...(policy_skills && { policy_skills }),
+        feature_description,
+        plan_step,
+        prd_context,
+        request_size,
+        cortex_enabled: false,
+      });
+    } catch (error) {
+      // Only a positively identified refusal can supersede the durable start intent.
+      if (error instanceof SpecPolicyBudgetRefusal) {
+        state.start_refusal = 'plan_policy_too_large';
+        host.save(state);
+      }
+      throw error;
+    }
     if (accepted && !isDeepStrictEqual(JSON.parse(start)?.state_summary?.accepted_intent_v1, accepted))
       throw Error('SPEC_INTENT_ACK_MISMATCH');
+    if (!isDeepStrictEqual(JSON.parse(start)?.state_summary?.policy_skills, proof))
+      throw Error('SPEC_POLICY_ACK_MISMATCH');
     state.run_id = runId(start);
     host.save(state);
   }
@@ -439,6 +492,7 @@ export async function driveSpec(
       });
       const content = [{ type: 'text', text: proposal }];
       const { reviewed_plan: plan, define_review: scope } = parseReviewedPlanReply(content);
+      if (!isDeepStrictEqual(plan.policy_skills, proof)) throw Error('SPEC_POLICY_PLAN_MISMATCH');
       if (
         !matches(plan.drafter, config.drafter.route) ||
         !matches(plan.reviewer, config.reviewer.route) ||

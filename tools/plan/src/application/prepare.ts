@@ -45,6 +45,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs) {
       run_id: handoff.run_id,
       define_sha256: sha256(sources.define),
       proposal_sha256: sha256(JSON.stringify(candidate.proposal) + '\n'),
+      ...(candidate.policy_skills && { policy_skills: candidate.policy_skills }),
     };
     if (
       candidate.run_id !== binding.run_id ||
@@ -93,6 +94,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs) {
       ...(receipt ? { reviewed_plan: sha256(sources.proposal) } : {}),
       policy: sha256(sources.policy),
     },
+    ...(candidate?.policy_skills && { policy_skills: candidate.policy_skills }),
     files_sha256: Object.fromEntries(Object.entries(files).map(([name, text]) => [name, sha256(text)])),
   };
   return {

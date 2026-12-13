@@ -19,7 +19,7 @@
       "to": "host",
       "kind": "human",
       "command": "request",
-      "text": "Plain text or private Markdown. The operator accepts the exact intent before Define, not the Plan.",
+      "text": "Plain words or private Markdown. Name the target and worktree for policies; accept the exact draft before Define.",
       "paths": ["plugins/architect-os/lib/deliver.mjs", "tools/plan/src/feature-request.ts"],
       "bricks": ["intent-forms", "intent-committed"]
     },
@@ -30,8 +30,12 @@
       "to": "sandbox",
       "kind": "call",
       "command": "plan-start",
-      "text": "plan:spec drives the pinned Spec bundle, one read-only session per model request; the host verifies each paged Spec write.",
-      "paths": ["tools/define/src/plan-spec.ts", "tools/define/src/infrastructure/prd-gen.ts"],
+      "text": "The host verifies each paged Spec write. The pinned bundle shares one skill snapshot across Define, Plan and reviews.",
+      "paths": [
+        "tools/define/src/plan-spec.ts",
+        "tools/define/src/infrastructure/prd-gen.ts",
+        "tools/define/src/application/drive-spec.ts"
+      ],
       "bricks": ["policy-skills"]
     },
     {
@@ -40,7 +44,7 @@
       "lane": "sandbox",
       "to": "provider",
       "kind": "call",
-      "text": "A session reaches the model only through the host's auth proxy, with a token the host revokes at its end.",
+      "text": "One read-only session per model request uses only the host's auth proxy. The host revokes its token at session end.",
       "paths": ["packages/sandbox/src/auth-proxy.ts"]
     },
     {
@@ -50,7 +54,7 @@
       "to": "operator",
       "kind": "return",
       "command": "plan-resume",
-      "text": "A question of Spec goes to the operator; plan:spec resumes with the answer, until reviewed-plan.json.",
+      "text": "The operator answers Spec. On resume, a changed target or skill revision requires a new request.",
       "paths": ["tools/define/src/plan-spec.ts"]
     },
     {
@@ -60,7 +64,7 @@
       "to": "operator",
       "kind": "return",
       "command": "plan-summary",
-      "text": "plan summary renders the Plan as Markdown from its typed records alone.",
+      "text": "plan summary renders Markdown from typed records, showing the destination commit and policy digests when present.",
       "paths": ["tools/plan/src/application/summary.ts"]
     },
     {

@@ -659,6 +659,10 @@ Given('the previous private receipt has a UTF-8 byte order mark', function () {
 Given('the next-pass admission is altered by {string}', function (defect: string) {
   const item = nextIssuance(this);
   const actions: Record<string, () => void> = {
+    'the target was edited since the refused pass': () => {
+      const file = join(item.root, 'target.json');
+      writeFileSync(file, readFileSync(file, 'utf8') + '\n');
+    },
     'a tampered brief.md in the next folder': () => {
       writeFileSync(
         join(item.nextFolder, 'brief.md'),
