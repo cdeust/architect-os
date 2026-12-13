@@ -151,7 +151,7 @@ Then('the Spec host verifies the {string} terminal projection', async function (
   assert.equal(files.get('define.json'), define);
   const written = files.get('reviewed-plan.json')!;
   assert.deepEqual(JSON.parse(written), receipt);
-  assert.equal(written, json(JSON.parse(written)));
+  assert.equal(written, json(receipt));
   assert.deepEqual(host.load()?.terminal, {
     define_sha256: hash(define),
     reviewed_plan_sha256: hash(written),

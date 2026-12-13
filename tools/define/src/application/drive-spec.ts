@@ -57,8 +57,8 @@ const fileDigest = (value: string | Uint8Array) => createHash('sha256').update(v
 const matches = (a: SpecRoute, b: SpecRoute) => a.provider === b.provider && a.model === b.model;
 const accountKey = ({ route, account }: SpecAccount) => JSON.stringify([route.provider, account]);
 
-function runId(text: string) {
-  return specRunId.parse(JSON.parse(text)?.run_id);
+function runId(reply: { run_id?: unknown } | null) {
+  return specRunId.parse(reply?.run_id);
 }
 
 async function readWrite(request: ReadPage, first: ShaPage, write: Write): Promise<Write> {
@@ -434,11 +434,12 @@ export async function driveSpec(
       }
       throw error;
     }
-    if (accepted && !isDeepStrictEqual(JSON.parse(start)?.state_summary?.accepted_intent_v1, accepted))
+    const reply = JSON.parse(start);
+    const summary = reply?.state_summary;
+    if (accepted && !isDeepStrictEqual(summary?.accepted_intent_v1, accepted))
       throw Error('SPEC_INTENT_ACK_MISMATCH');
-    if (!isDeepStrictEqual(JSON.parse(start)?.state_summary?.policy_skills, proof))
-      throw Error('SPEC_POLICY_ACK_MISMATCH');
-    state.run_id = runId(start);
+    if (!isDeepStrictEqual(summary?.policy_skills, proof)) throw Error('SPEC_POLICY_ACK_MISMATCH');
+    state.run_id = runId(reply);
     host.save(state);
   }
   if (!state.run_id) throw Error('SPEC_START_OUTCOME_UNKNOWN');
@@ -490,8 +491,8 @@ export async function driveSpec(
         format: 'reviewed_plan_v1',
         plan_step: config.plan_step,
       });
-      const content = [{ type: 'text', text: proposal }];
-      const { reviewed_plan: plan, define_review: scope } = parseReviewedPlanReply(content);
+      const receipt = parseReviewedPlanReply([{ type: 'text', text: proposal }]);
+      const { reviewed_plan: plan, define_review: scope } = receipt;
       if (!isDeepStrictEqual(plan.policy_skills, proof)) throw Error('SPEC_POLICY_PLAN_MISMATCH');
       if (
         !matches(plan.drafter, config.drafter.route) ||
@@ -501,7 +502,7 @@ export async function driveSpec(
       ) {
         throw Error('SPEC_PROJECTION_ROUTE_MISMATCH');
       }
-      const reviewed = reviewedProposal(Buffer.from(define), run_id, config.plan_step, content);
+      const reviewed = reviewedProposal(Buffer.from(define), run_id, config.plan_step, receipt);
       host.writeArtifact('define.json', define);
       host.writeArtifact('reviewed-plan.json', reviewed);
       state.terminal = {
@@ -534,8 +535,8 @@ export async function driveSpec(
     host.save(state);
     entry.phase = 'submitting';
     host.save(state);
-    const submitted = runId(await host.call('submit_action_result', { run_id, result }));
-    if (submitted !== run_id) throw Error('SPEC_ACTION_RUN_MISMATCH');
+    const submitted = await host.call('submit_action_result', { run_id, result });
+    if (runId(JSON.parse(submitted)) !== run_id) throw Error('SPEC_ACTION_RUN_MISMATCH');
     entry.phase = 'acknowledged';
     host.save(state);
   }

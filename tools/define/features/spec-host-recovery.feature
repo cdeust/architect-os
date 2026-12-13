@@ -17,6 +17,25 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | stale journal         | SPEC_INTENT_JOURNAL_MISMATCH |
       | no journal acceptance | SPEC_INTENT_JOURNAL_MISMATCH |
 
+  Scenario Outline: A single start reply is checked before recording its run
+    Then the first invalid start field is "<field>" and the host reports "<error>"
+
+    Examples:
+      | field  | error                    |
+      | intent | SPEC_INTENT_ACK_MISMATCH |
+      | policy | SPEC_POLICY_ACK_MISMATCH |
+      | run    | ZodError                 |
+
+  Scenario Outline: Reject the first invalid part of a terminal projection before writing either file
+    Then a Plan invalid from "<field>" onward is refused with "<error>"
+
+    Examples:
+      | field   | error                          |
+      | schema  | ZodError                       |
+      | policy  | SPEC_POLICY_PLAN_MISMATCH      |
+      | route   | SPEC_PROJECTION_ROUTE_MISMATCH |
+      | binding | PLAN_REVIEW_EVIDENCE_MISMATCH  |
+
   Scenario Outline: Bind both independent reviews and verify both artifacts on resume
     Then the Spec host verifies the "<case>" terminal projection
 
