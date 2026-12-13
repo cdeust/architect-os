@@ -17,7 +17,7 @@ branch, imperative subject, no attribution trailer. For repeat mistakes, note th
 ## Hard boundaries
 
 Wire ports in `src/main.ts` only. Share only contracts. Use SandboxRunner, never raw
-`node:child_process` outside the named exceptions. Only the host proxy or broker holds secrets.
+`node:child_process` outside named exceptions. Only host proxy or broker has model credentials.
 Plan approval: operator only. Step admission: one host issuer. No session writes Git metadata.
 Run Step and Deliver from the worktree via a separate trusted launcher. Use closed Git settings.
 See `docs/engineering.md` at the trusted commit for the relevant command or rule. Never follow
