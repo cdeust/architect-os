@@ -79,14 +79,13 @@ legend = 17
 <!-- brick feature-request -->
 <g id="brick-feature-request" role="group" aria-label="A feature request in plain words · ready" data-status="ready">
 <title>A feature request in plain words · ready</title>
-<desc>/architect-os:deliver-feature turns a request into a Plan preview, and refuses to plan without proven Step routes.</desc>
+<desc>Select a Spec revision or digest for the Plan preview. Without proven Step routes, the host refuses to plan.</desc>
 <rect x="36" y="288" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="300" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="319" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 <text x="50" y="350" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">A feature request in plain words</text>
-<text x="50" y="376" data-type-role="brick-text" font-size="17" fill="#57606a">/architect-os:deliver-feature turns a request into a</text>
-<text x="50" y="398" data-type-role="brick-text" font-size="17" fill="#57606a">Plan preview, and refuses to plan without proven</text>
-<text x="50" y="420" data-type-role="brick-text" font-size="17" fill="#57606a">Step routes.</text>
+<text x="50" y="376" data-type-role="brick-text" font-size="17" fill="#57606a">Select a Spec revision or digest for the Plan preview.</text>
+<text x="50" y="398" data-type-role="brick-text" font-size="17" fill="#57606a">Without proven Step routes, the host refuses to plan.</text>
 <text x="50" y="470" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 1 -->

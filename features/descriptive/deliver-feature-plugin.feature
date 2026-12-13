@@ -71,10 +71,42 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the deliver tool exits with code 0
     And the launcher receives the exact feature, policy settings, and preset path
 
-  Scenario: architect-os-deliver request refuses when --bundle-sha256 is omitted
+  Scenario: a selected Spec revision resolves to the reviewed SHA-256 through the same feature request
+    Given a stubbed Architect OS deliver workspace
+    When the operator passes "request" the Spec pins "--spec-revision 7df94ea4253baf047260dcd6299187a891b7b033"
+    Then the deliver tool exits with code 0
+    And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
+    And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
+
+  Scenario Outline: a Spec revision cannot be inferred, combined or selected again after request
+    Given a stubbed Architect OS deliver workspace
+    When the operator passes "<operation>" the Spec pins "<pins>"
+    Then the deliver tool exits with code 2 and stderr containing "<reason>"
+    And the delivery adapter called no launcher
+    And no planning inputs were published by the delivery adapter
+
+    Examples:
+      | operation   | pins                                                                            | reason                |
+      | request     | --spec-revision main                                                            | SPEC_REVISION_UNKNOWN |
+      | request     | --spec-revision 7df94ea4                                                        | SPEC_REVISION_UNKNOWN |
+      | request     | --spec-revision 7df94ea4253baf047260dcd6299187a891b7b032                        | SPEC_REVISION_UNKNOWN |
+      | request     | --bundle-sha256 manual --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033 | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033 --bundle-sha256 manual | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision main --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033   | SPEC_PIN_CONFLICT     |
+      | request     | --bundle-sha256 manual --bundle-sha256 manual                                   | SPEC_PIN_CONFLICT     |
+      | plan-start  | --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033                        | SPEC_PIN_REQUEST_ONLY |
+      | plan-resume | --bundle-sha256 manual                                                          | SPEC_PIN_REQUEST_ONLY |
+
+  Scenario: architect-os-deliver request refuses when neither Spec revision nor bundle SHA-256 is selected
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" without "--bundle-sha256"
     Then the deliver tool exits with code 2 and stderr containing "BUNDLE_SHA256_REQUIRED"
+
+  Scenario: repeating an unrelated context does not create a second Spec pin
+    Given a stubbed Architect OS deliver workspace
+    When the operator repeats the same PRD context with one manual pin
+    Then the deliver tool exits with code 0
+    And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
 
   Scenario: architect-os-deliver propagates the host’s refusal of an unverified fast route
     Given a stubbed Architect OS deliver workspace

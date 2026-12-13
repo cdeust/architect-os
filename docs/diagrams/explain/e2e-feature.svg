@@ -70,10 +70,10 @@ legend = 17
 <text x="24" y="1344" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/e2e-feature.json; each step names the code it draws, and its commands follow the cases of the plugin&apos;s deliver.mjs.</text>
 <!-- row 0 -->
 <!-- step request -->
-<g id="step-request" role="group" aria-label="1. Plain words or private Markdown. Name the target and worktree for policies; accept the exact draft before Define.">
+<g id="step-request" role="group" aria-label="1. Pin Spec by revision or digest. Name target and worktree for policies. Accept the exact intent before Define.">
 <text x="24" y="260" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">1</text>
-<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">Plain words or private Markdown. Name the target and worktree for</text>
-<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">policies; accept the exact draft before Define.</text>
+<text x="64" y="258" data-type-role="brick-text" font-size="17" fill="#1f2328">Pin Spec by revision or digest. Name target and worktree for</text>
+<text x="64" y="280" data-type-role="brick-text" font-size="17" fill="#1f2328">policies. Accept the exact intent before Define.</text>
 <desc>plugins/architect-os/lib/deliver.mjs tools/plan/src/feature-request.ts</desc>
 <text x="64" y="300" data-type-role="legend" font-size="17" fill="#6e7781">deliver.mjs · feature-request.ts</text>
 <rect x="777" y="265" width="10" height="10" rx="5" fill="#c15f3c" stroke="none"/>

@@ -26,6 +26,8 @@ import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
+const REVIEWED_REVISION = '7df94ea4253baf047260dcd6299187a891b7b033';
+const REVIEWED_BUNDLE = 'be72832de0f7f352b12d3b7e10e46ee9ba6294de0215d0856666bcbabe725035';
 
 const PluginSkillSchema = z.strictObject({
   name: z.string().regex(/^[a-z][a-z0-9-]*$/),
@@ -394,6 +396,10 @@ Then('the plugin skill enforces the human-first delivery contract', function () 
   assert.match(text, /plan-summary/, 'skill must use plan-summary for human review');
   assert.match(text, /Approve|approve/, 'skill must ask for plain human approval');
   assert.match(text, /never hash/i, 'skill must forbid self-hashing the Spec bundle');
+  const guide = readFileSync(join(ROOT, 'docs/define.md'), 'utf8').split('\n');
+  assert.ok(text.includes(`--spec-revision ${REVIEWED_REVISION}`));
+  assert.ok(guide.includes(`SPEC_REVISION=${REVIEWED_REVISION}`));
+  assert.ok(guide.includes(`SPEC_SHA256=${REVIEWED_BUNDLE}`));
 });
 
 Then(
@@ -484,9 +490,12 @@ When('architect-os-deliver runs {string} against the symlinked launcher', functi
   );
 });
 
-When('architect-os-deliver runs {string} with default models', function (subcommand: string) {
-  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  this.state['deliverResult'] = runDeliverBin(
+function requestWithPins(
+  ws: DeliverWorkspace,
+  subcommand: string,
+  pins: readonly string[],
+): DeliverRunResult {
+  return runDeliverBin(
     [
       subcommand,
       '--launcher',
@@ -495,8 +504,7 @@ When('architect-os-deliver runs {string} with default models', function (subcomm
       'add-widget',
       '--feature',
       'Add widget support',
-      '--bundle-sha256',
-      ws.bundleSha256,
+      ...pins,
       '--request-out',
       ws.requestOut,
       '--policy-out',
@@ -504,6 +512,33 @@ When('architect-os-deliver runs {string} with default models', function (subcomm
     ],
     ws.runtimeRoot,
   );
+}
+
+When('the operator repeats the same PRD context with one manual pin', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  this.state['deliverResult'] = requestWithPins(ws, 'request', [
+    '--bundle-sha256',
+    ws.bundleSha256,
+    '--prd-context',
+    'feature',
+    '--prd-context',
+    'feature',
+  ]);
+});
+
+When('the operator passes {string} the Spec pins {string}', function (subcommand: string, pins: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  this.state['deliverWs'] = { ...ws, bundleSha256: REVIEWED_BUNDLE };
+  this.state['deliverResult'] = requestWithPins(
+    ws,
+    subcommand,
+    pins.split(' ').map((part) => (part === 'manual' ? REVIEWED_BUNDLE : part)),
+  );
+});
+
+When('architect-os-deliver runs {string} with default models', function (subcommand: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  this.state['deliverResult'] = requestWithPins(ws, subcommand, ['--bundle-sha256', ws.bundleSha256]);
 });
 
 When(
