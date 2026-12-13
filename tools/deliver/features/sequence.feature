@@ -29,7 +29,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         publication
         rangement
         """
-      And the delivery calls named "isClean, head, remoteHead, isAncestor, committedFile, committedEntries, verdict, gate" are:
+      And the delivery calls named "isClean, head, remoteHead, isAncestor, committedFile, committedEntries, changedPaths, verdict, gate" are:
         """
         isClean
         head
@@ -37,6 +37,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         remoteHead deliver/step
         committedFile h1 steps/step/step.json
         committedEntries h1 steps/step
+        changedPaths p0 h1
         verdict
         gate
         verdict
@@ -1357,6 +1358,56 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
 
   Rule: the pull request body includes verified check commands and sorted step files from the commit
 
+    Scenario: the delta names the actual paths from the admitted parent, not the contents or the plans
+      Given the delivery file "src/z add.js" holds "added bytes" at "h1"
+      And the delivery file "src/z%20add.js" holds "literal percent" at "h1"
+      And the delivery file "src/file|@#`.js" holds "punctuation" at "h1"
+      And the delivery commit "p1" records a link at "unrelated"
+      And the delivery file "steps/step-next/scope.jsx" holds "neighbour" at "h1"
+      And the delivery file "src/a.js" holds "earlier" at "p0"
+      And the delivery file "src/a.js" holds "changed bytes" at "h1"
+      And the delivery file "src/removed.js" holds "earlier" at "p0"
+      And the delivery file "src/unchanged.js" holds "unchanged" at "p0"
+      And the delivery file "src/unchanged.js" holds "unchanged" at "h1"
+      And the delivery commit "h1" records a link at "links/to-source"
+      And the delivery file "steps/step/brief.md" holds "TICKET-999" at "h1"
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery pull request body holds:
+        """
+        Brief of this step: [`steps/step/brief.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/brief.md).
+
+        ### Files changed by this pass outside `steps/step/`
+
+        - `links/to-source`
+        - `src/a.js`
+        - `src/file%7C%40%23%60.js`
+        - `src/removed.js`
+        - `src/z%20add.js`
+        - `src/z%2520add.js`
+        - `steps/step-next/scope.jsx`
+        """
+      And the body of the delivery pull request does not hold "unchanged.js"
+      And the body of the delivery pull request does not hold "unrelated"
+      And the body of the delivery pull request holds "of this commit and the change from its first parent."
+      And the body of the delivery pull request does not hold "changed bytes"
+      And the body of the delivery pull request does not hold "TICKET-999"
+      And the body of the delivery pull request does not hold "Tickets recorded by this step"
+
+    Scenario: only recorded ticket identifiers, in their original order, still no claim of a code change
+      Given the record of the step names tickets "TICKET-017, TICKET-003"
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery pull request body holds:
+        """
+        Brief of this step: [`steps/step/brief.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/brief.md).
+
+        Tickets recorded by this step: `TICKET-017`, `TICKET-003`.
+
+        ### Sessions
+        """
+      And the body of the delivery pull request does not hold "Files changed by this pass"
+
     Scenario: a committed step.json matching the record digest supplies check commands and step files are listed in order
       Given the commit holds a verified step.json with check command "npm run typecheck" for "types-deliver" and extra step files "steps/step/z.md, steps/step/brief.md"
       When I deliver "step" until "end"
@@ -1394,6 +1445,16 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
         Requirements changed after admission: admitted target SHA-256 `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`, applied target SHA-256 `fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210`.
         """
+
+    Scenario: even the encoded paths must fit before any push
+      Given the delivery commit adds 1000 paths with spaces
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "le corps de la pull request dépasse la limite de la forge"
+      And the delivery acts are:
+        """
+        fetch
+        """
+      And the delivery log holds no entry
 
   Rule: the doubles
 

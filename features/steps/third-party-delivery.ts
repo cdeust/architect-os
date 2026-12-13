@@ -783,6 +783,18 @@ Then(
       ),
       body,
     );
+    assert.ok(
+      body.includes('Tickets recorded by this step: `TICKET-002`, `TICKET-001`, `TICKET-003`.'),
+      body,
+    );
+    assert.ok(
+      body.includes(
+        '### Files changed by this pass outside `steps/delivery/`\n\n- `.claude/skills/secure-api/SKILL.md`\n- `REVIEW.md`\n- `feature.js`\n\n',
+      ),
+      body,
+    );
+    assert.doesNotMatch(body, /intent\.md|spec\.md|plan\.md|\.host\.json/);
+    assert.ok(body.includes('of this commit and the change from its first parent.'), body);
     assert.ok(body.includes('### Sessions'), body);
     assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
     assert.ok(body.includes('| `review (security)` | `claude-opus-5-5` | `high` |'), body);

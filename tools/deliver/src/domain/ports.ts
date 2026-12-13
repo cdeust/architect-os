@@ -110,6 +110,8 @@ export interface Repository {
   head(): string;
   /** The parent commit hashes of `hash`, in git order (first parent first); empty for a root commit. */
   parents(hash: string): readonly string[];
+  /** The changed paths from parent to commit, including removals and both sides of moves; never the checkout. */
+  changedPaths(parent: string, hash: string): readonly string[];
   /** The effective push addresses configured for the remote, after git's rewriting rules. */
   pushAddresses(): readonly string[];
   fetch(): void;

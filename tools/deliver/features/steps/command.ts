@@ -764,6 +764,7 @@ const delivered = (command: Command): Delivered => {
     },
     checkCommands: undefined,
     stepFiles: ['steps/step/record.json'],
+    changedFiles: ['h1.txt'],
   };
 };
 

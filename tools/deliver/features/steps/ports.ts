@@ -53,6 +53,8 @@ function inMemoryRepository(): RepositoryFixture {
   const commit: RepositoryFixture['commit'] = (label, parent) => {
     const hash = (hashes.size + 1).toString(16).padStart(40, '0');
     hashes.set(label, hash);
+    // As in gitFixture, each commit includes the file that gives it a distinct tree.
+    repository.files.set(`${hash} ${label}.txt`, Buffer.from(label + '\n'));
     if (parent === undefined) return;
     const from = hashOf(parent);
     repository.link(from, hash);
@@ -289,6 +291,17 @@ Then(
       .map((entry) => `${entry.path} ${entry.regular ? 'file' : 'other'}`)
       .sort();
     assert.deepEqual(entries, expected === '' ? [] : expected.split(', '));
+  },
+);
+
+Then(
+  'the delivery delta from {string} to {string} consists of {string}',
+  function (base: string, commit: string, paths: string) {
+    const { repository, hashOf } = repo(this);
+    assert.deepEqual(
+      [...repository.changedPaths(hashOf(base), hashOf(commit))].sort(),
+      paths ? paths.split(', ') : [],
+    );
   },
 );
 

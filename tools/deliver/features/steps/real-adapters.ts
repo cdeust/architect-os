@@ -161,6 +161,7 @@ const calls: Record<string, (repository: Repository) => unknown> = {
   deleteRemoteBranch: (repository) => repository.deleteRemoteBranch('main'),
   committedFile: (repository) => repository.committedFile('aaa', 'steps/a/record.json'),
   committedEntries: (repository) => repository.committedEntries('aaa', 'steps'),
+  changedPaths: (repository) => repository.changedPaths('aaa', 'bbb'),
 };
 
 const callOf = (name: string): ((repository: Repository) => unknown) => {
@@ -216,6 +217,16 @@ Then(
 
 const scriptOf = (world: DeliverWorld): string =>
   (world.state['portRepository'] as { script: string }).script;
+
+Then('the delivery delta retains a leading BOM and refuses ill-formed UTF-8', function () {
+  const script = scriptOf(this);
+  const delta = () => repositoryOf(this).changedPaths('parent', 'pass');
+  writeFileSync(script, '#!/bin/sh\n/bin/cat "$0.list"\n');
+  writeFileSync(script + '.list', '\ufeffnotes\0src/file\nname\0');
+  assert.deepEqual(delta(), ['\ufeffnotes', 'src/file\nname']);
+  writeFileSync(script + '.list', Buffer.from([0xff, 0]));
+  assert.throws(delta, TypeError);
+});
 
 Then('git was asked {string}', function (argv: string) {
   assert.equal(

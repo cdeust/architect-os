@@ -1,6 +1,6 @@
 // The title and the body of the pull request a delivery opens (docs/design/exigences-spec.md, §4, « Le corps »): rendered
-// by the host from the typed fields of `steps/<name>/record.json` of the delivered commit, and from nothing a session
-// wrote. Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
+// by the host from the typed Step record, verified commands, closed Git listings and the delivery requirements.
+// Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
 import { createHash } from 'node:crypto';
 import type { Target } from './target.js';
@@ -28,6 +28,8 @@ export interface StepRecordView {
   step: string;
   tree: { commit: string; tree: string; clean: boolean };
   inputs: Readonly<Record<string, string>>;
+  /** Ticket identifiers as recorded by Step, never inferred from the brief or from file contents. */
+  tickets?: readonly { readonly id: string }[];
   /** The departures the build declared: refused as a block (`valid` false), or each with the SHA-256 of its line. */
   claims?: { valid: boolean; given: readonly { id: string; sha256: string }[] } | undefined;
   /** The SHA-256 digest of the Step admission receipt that authorized this run. */
@@ -67,6 +69,8 @@ export interface Delivered {
   checkCommands?: Readonly<Record<string, readonly string[]>> | undefined;
   /** Paths the commit holds under `steps/<name>/`, sorted. */
   stepFiles: readonly string[];
+  /** Sorted paths outside this Step's dossier, from the admitted parent to this exact pass commit. */
+  changedFiles?: readonly string[];
 }
 
 // The patterns are built inside functions: a literal at module level is evaluated once, when the file loads, and the
@@ -337,6 +341,17 @@ function notEstablished(requires: Target['requires']): string[] {
   return ['', '### What this does not establish', '', ...items];
 }
 
+function passFiles(delivered: Delivered): string[] {
+  if (!delivered.changedFiles?.length) return [];
+  return [
+    '',
+    `### Files changed by this pass outside ${code(`steps/${delivered.name}/`)}`,
+    '',
+    // Encode segments before Markdown: spaces, pipes, literal percent signs and newlines remain distinct.
+    ...delivered.changedFiles.map((file) => `- ${code(file.split('/').map(encodeURIComponent).join('/'))}`),
+  ];
+}
+
 function addedStepFiles(delivered: Delivered): string[] {
   const head = ['', `### Files added under ${code(`steps/${delivered.name}/`)}`, ''];
   if (delivered.stepFiles.length === 0) return [...head, 'None.'];
@@ -366,18 +381,22 @@ function blobAddress(delivered: Delivered, file: string): string {
  * The body for a stranger: what opened the pull request, what was asked, the sessions and costs, departures, reviews,
  * checks with their verified commands, invented inputs when present, inputs and launcher digests, the tree the step saw,
  * the admission digest, what the delivery required (including any post-admission change), what this does not establish,
- * and the files added under `steps/<name>/`. Every value is in a code span and inert; the fixed text holds no keyword
+ * the tickets as recorded and the paths of this pass, with `steps/<name>/` listed separately. Every value is inert; the fixed text holds no keyword
  * that closes an issue.
  */
 export function pullRequestBody(record: StepRecordView, delivered: Delivered): string {
   return [
     `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `No model wrote this text: the host rendered it from typed fields of [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) of this commit alone.`,
+    `No model wrote this text: the host rendered it from typed fields of [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) of this commit${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
     '',
     '### What was asked',
     '',
     `Brief of this step: [${code(`steps/${delivered.name}/brief.md`)}](${blobAddress(delivered, 'brief.md')}).`,
+    ...(record.tickets
+      ? ['', 'Tickets recorded by this step: ' + record.tickets.map(({ id }) => code(id)).join(', ') + '.']
+      : []),
+    ...passFiles(delivered),
     ...sessions(record),
     ...departures(record),
     ...reviews(record),

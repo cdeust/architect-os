@@ -210,6 +210,11 @@ function prerequisites(
     .committedEntries(hash, `steps/${record.step}`)
     .map((entry) => entry.path)
     .sort();
+  // The admitted parent was verified above. Never substitute the moving destination, a plan or the working tree.
+  const changedFiles = repository
+    .changedPaths(record.tree.commit, hash)
+    .filter((path) => !path.startsWith(`steps/${record.step}/`))
+    .sort();
   const body = pullRequestBody(record, {
     repository: target.repository,
     hash,
@@ -219,6 +224,7 @@ function prerequisites(
     targetDigests: { admittedSha256: receipt.target.sha256, appliedSha256: options.targetSha256 },
     checkCommands,
     stepFiles,
+    changedFiles,
   });
   // Refused here, before any push, rather than by the forge once the work branch is pushed.
   if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');
