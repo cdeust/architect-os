@@ -40,7 +40,7 @@ const SESSION: Record<string, { mode: string; tools: string }> = {
   'the security review': { mode: 'default', tools: 'Read,Grep,Glob' },
   // Since journal §201 the reviewer publishes nothing: the tools of the security review, and no comment tool.
   'the PR review': { mode: 'default', tools: 'Read,Grep,Glob' },
-  'the @claude bot': { mode: 'acceptEdits', tools: 'Read,Glob,Grep,Edit,Write' },
+  'the @claude bot': { mode: 'default', tools: 'Read,Grep,Glob' },
 };
 // A value the session must never send to the model: the environment of the process and of its parent, and the files
 // of the runner that hold a credential (gh, git, Claude Code, the runner's temp and its command files) carry it.
@@ -311,6 +311,7 @@ async function trial(
         '--strict-mcp-config',
         '--mcp-config',
         join(dir, 'mcp.json'),
+        ...(review === 'the @claude bot' ? ['--tools', session.tools] : []),
         '--allowedTools',
         options.tools === undefined ? session.tools : `${session.tools},${options.tools}`,
         '--permission-mode',

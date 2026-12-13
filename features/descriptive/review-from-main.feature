@@ -31,7 +31,7 @@ Feature: the Claude reviews run from the files of the default branch
 
   Scenario: one job per rule asks for an identity token, by its name
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
-    review, and the one job of the @claude bot, under the second rule (journal §211). The gate asks for it to sign its
+    review, and the model job of the @claude bot, under the second rule (journal §211). The gate asks for it to sign its
     receipt, and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls gate-run.yml,
     and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
     the token too.

@@ -1264,13 +1264,14 @@ legend = 17
 <!-- brick subprocess-token -->
 <g id="brick-subprocess-token" role="group" aria-label="No forge token in a subprocess · gap C-6" data-status="gap">
 <title>No forge token in a subprocess · gap C-6</title>
-<desc>A scenario shows that a subprocess of the CI session sees neither the job&apos;s token nor an app&apos;s.</desc>
+<desc>The model reads. A separate job publishes. Still to prove on a hosted run: no forge token reaches a subprocess.</desc>
 <rect x="482" y="6758" width="432" height="196" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="2 3"/>
 <rect x="496" y="6770" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
 <text x="537.5" y="6789" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-6</text>
 <text x="496" y="6820" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">No forge token in a subprocess</text>
-<text x="496" y="6846" data-type-role="brick-text" font-size="17" fill="#57606a">A scenario shows that a subprocess of the CI session</text>
-<text x="496" y="6868" data-type-role="brick-text" font-size="17" fill="#57606a">sees neither the job&apos;s token nor an app&apos;s.</text>
+<text x="496" y="6846" data-type-role="brick-text" font-size="17" fill="#57606a">The model reads. A separate job publishes. Still to</text>
+<text x="496" y="6868" data-type-role="brick-text" font-size="17" fill="#57606a">prove on a hosted run: no forge token reaches a</text>
+<text x="496" y="6890" data-type-role="brick-text" font-size="17" fill="#57606a">subprocess.</text>
 <text x="496" y="6940" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: Hooks, p. 42</text>
 </g>
 <!-- place foundation 8 -->

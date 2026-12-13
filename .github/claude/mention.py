@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""The owner mention of claude.yml (journal §248). Both jobs run only this run's default-branch files.
+
+The model sees text and suggests literal edits. It chooses neither an API call nor a destination.
+Before writing, reconstruct the recipient from GitHub and compare the bound request, including the
+head. No checkout of proposed files; createCommitOnBranch checks the head again atomically.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+import tempfile
+from urllib.parse import quote
+
+HERE = Path(__file__).resolve().parent
+review = runpy.run_path(str(HERE.parent / "claude-review" / "publish.py"))
+guard = runpy.run_path(str(HERE / "bot-guard.py"))
+shared = review["shared"]
+comment = review["guard"]
+SHA = review["SHA"]
+MAX_BYTES = 96 * 1024  # One job output as one environment entry, below Linux's single-argument bound.
+MAX_FILE = 256 * 1024
+PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*")
+COMMIT = """mutation ($input: CreateCommitOnBranchInput!) {
+  createCommitOnBranch(input: $input) { commit { oid } }
+}"""
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("the owner request, target or proposal was refused")
+
+
+def api(path, body=None):
+    """Fixed endpoints and a JSON request on stdin. No branch, answer or file content as a command."""
+    route = path if path == "graphql" else f"repos/{os.environ['GITHUB_REPOSITORY']}{path}"
+    cmd = ["gh", "api", route]
+    if body is not None:
+        cmd.extend(["--input", "-"])
+    with tempfile.TemporaryDirectory() as home:
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "GH_CONFIG_DIR": home,
+            "GH_PROMPT_DISABLED": "1",
+        }
+        if "GH_TOKEN" in os.environ:
+            env["GH_TOKEN"] = os.environ["GH_TOKEN"]
+        result = subprocess.run(
+            cmd, input=json.dumps(body).encode() if body is not None else b"",
+            env=env, capture_output=True, timeout=30, check=True,
+        )
+    return json.loads(result.stdout)
+
+
+def resolve(env, event, call):
+    """The same closed recipient and request before spending and before writing."""
+    repo, sha = env["GITHUB_REPOSITORY"], env["GITHUB_SHA"]
+    run = int(env["GITHUB_RUN_ID"])
+    snapshot = event["repository"]
+    live = call("")
+    base = live["default_branch"]
+    require(live["id"] == snapshot["id"] and live["full_name"] == snapshot["full_name"] == repo)
+    require(base == snapshot["default_branch"] and env["GITHUB_REF"] == f"refs/heads/{base}")
+    require(SHA.fullmatch(sha) and call(f"/branches/{quote(base, safe='')}")["commit"]["sha"] == sha)
+
+    original = event["issue"]
+    number = int(original["number"])
+    issue = call(f"/issues/{number}")
+    require(issue["state"] == "open" and issue["id"] == original["id"] and issue["number"] == number)
+    require(issue["title"] == original["title"] and issue["body"] == original["body"])
+    if env["GITHUB_EVENT_NAME"] == "issue_comment":
+        require(event["action"] == "created")
+        request = event["comment"]
+        current = call(f"/issues/comments/{int(request['id'])}")
+        require(current["issue_url"] == issue["url"] and current["id"] == request["id"])
+        text = current["body"]
+    else:
+        require(env["GITHUB_EVENT_NAME"] == "issues" and event["action"] in ("opened", "assigned"))
+        request, current = original, issue
+        text = issue["title"] + "\n" + (issue["body"] or "")
+    require(int(env["GITHUB_ACTOR_ID"]) == live["owner"]["id"])
+    require(current["user"]["id"] == request["user"]["id"] == live["owner"]["id"])
+    require(request["author_association"] == current["author_association"] == "OWNER")
+    require(current["body"] == request["body"] and "@claude" in text.lower())
+
+    is_pr = "pull_request" in original
+    require(is_pr == ("pull_request" in issue))
+    if is_pr:
+        pr = call(f"/pulls/{number}")
+        require(pr["state"] == "open" and pr["base"]["ref"] == base)
+        require(pr["base"]["repo"]["id"] == pr["head"]["repo"]["id"] == live["id"])
+        branch, head = pr["head"]["ref"], pr["head"]["sha"]
+        require(SHA.fullmatch(head) and PATH.fullmatch(branch) and not branch.startswith("refs/"))
+        info = call(f"/branches/{quote(branch, safe='')}")
+        require(info["name"] == branch and info["protected"] is False and info["commit"]["sha"] == head)
+    else:
+        branch, head = f"claude/issue-{number}-{run}", sha
+    require(branch.casefold() != base.casefold())
+    return {
+        "repository": repo, "run": run, "event": current["id"], "issue": number, "base": sha,
+        "pr": is_pr, "branch": branch, "head": head, "request": text,
+        "context": {"title": original["title"], "body": original["body"]},
+    }
+
+
+def binding(target):
+    return hashlib.sha256(json.dumps(target, sort_keys=True).encode()).hexdigest()
+
+
+def prepare(env, target):
+    out = Path("review-input")
+    if target["pr"]:
+        reader = runpy.run_path(str(HERE.parents[1] / "scripts" / "ci_review_input.py"))
+        cuts = reader["write_input"](reader["gh_api"], {
+            "GH_REPO": target["repository"], "PR": str(target["issue"]),
+            "HEAD_SHA": target["head"], "HEAD_FILES": "1",
+        }, out)
+        require(not cuts)
+    else:
+        out.mkdir()
+    with (out / "request.json").open("x", encoding="utf-8") as handle:
+        json.dump(target, handle)
+    with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+        print(f"binding={binding(target)}", file=handle)
+
+
+def unique(items):
+    result = dict(items)
+    require(len(items) == len(result))
+    return result
+
+
+def proposal(raw):
+    require(0 < len(raw.encode()) <= MAX_BYTES)
+    data = json.loads(raw, object_pairs_hook=unique, parse_constant=shared._no_constant)
+    shared.check(data, json.loads((HERE / "proposal.schema.json").read_text(encoding="utf-8")))
+    require(comment.visible(data["answer"]).strip())
+    for text in guard["strings"](data):
+        text.encode("utf-8")
+        require(all(ord(char) >= 32 or char in "\n\r\t" for char in text))
+    paths = {}
+    patterns = comment.credential_shapes()
+    for change in data["changes"]:
+        path = change["path"]
+        require(PATH.fullmatch(path) and not path.endswith("."))
+        require(change["before"] != change["after"])
+        require(not any(pattern.search(comment.visible(change["after"])) for pattern in patterns))
+        paths.setdefault(path, []).append((change["before"], change["after"]))
+    require(len(paths) == len({path.casefold() for path in paths}))
+    return data["answer"], paths
+
+
+def edit(source, edits):
+    """Match every original range once. Never feed an earlier replacement to a later match."""
+    if source is None:
+        require(len(edits) == 1 and edits[0][0] == "")
+        return edits[0][1]
+    matches = []
+    for before, after in edits:
+        start = source.find(before)
+        require(before and start >= 0 and source.find(before, start + 1) == -1)
+        matches.append((start, start + len(before), after))
+    result, offset = "", 0
+    for start, end, after in sorted(matches):
+        require(start >= offset)
+        result += source[offset:start] + after
+        offset = end
+    result += source[offset:]
+    # A proposal may not silently remove a file.
+    require(result and result != source)
+    return result
+
+
+def changes(call, head, paths):
+    """Read the exact tree and literal blobs. Never materialise proposed paths or run their contents."""
+    commit = call(f"/git/commits/{head}")
+    tree_id = commit["tree"]["sha"]
+    require(commit["sha"] == head and SHA.fullmatch(tree_id))
+    tree = call(f"/git/trees/{tree_id}?recursive=1")
+    require(tree["sha"] == tree_id and tree["truncated"] is False)
+    entries = {item["path"].casefold(): item for item in tree["tree"]}
+    require(len(entries) == len(tree["tree"]))
+    additions = []
+    for path, edits in paths.items():
+        parent = path.rpartition("/")[0]
+        if parent:
+            directory = entries[parent.casefold()]
+            require(directory["type"] == "tree" and directory["path"] == parent)
+        entry = entries.get(path.casefold())
+        text = None
+        if entry is not None:
+            require(entry["path"] == path and entry["type"] == "blob" and entry["mode"] == "100644")
+            require(entry["size"] <= MAX_FILE and SHA.fullmatch(entry["sha"]))
+            blob = call(f"/git/blobs/{entry['sha']}")
+            require(blob["sha"] == entry["sha"] and blob["encoding"] == "base64")
+            raw = base64.b64decode(blob["content"].replace("\n", ""), validate=True)
+            require(len(raw) == entry["size"])
+            text = raw.decode("utf-8")
+        require(text is None or "\x00" not in text)
+        result = edit(text, edits)
+        require("\x00" not in result and len(result.encode()) <= MAX_FILE)
+        additions.append({"path": path, "contents": base64.b64encode(result.encode()).decode("ascii")})
+    return {"additions": additions}
+
+
+def checked(tool, payload):
+    call = {"tool_name": tool, "tool_input": payload}
+    require(guard["decide"](call) is None and comment.decide(call) is None)
+
+
+def publish(env, event, call):
+    answer, paths = proposal(env["PROPOSAL"])
+    target = resolve(env, event, call)
+    require(binding(target) == env["BINDING"])
+    number, branch, head = target["issue"], target["branch"], target["head"]
+    message = f"Apply the owner request in #{number} (Claude bot, run {target['run']})"
+    checked("mcp__github_file_ops__commit_files", {"message": message, "files": list(paths)})
+    note = f"Branch: `{branch}`." if paths else "No files changed."
+    body = (f"### Claude bot · owner request\n\nSource: `{head}`. {note}\n\n"
+            f"{review['span'](answer)}\n\nRun {target['run']}. This is not a review.")
+    checked(comment.TRACKING, {"body": answer})
+    checked(comment.TRACKING, {"body": body})
+    # CommittableBranch accepts an unqualified branchName, not the REST ref used when creating
+    # a branch. Prepare the complete request before creating anything, including for an issue.
+    if paths:
+        payload = {
+            "branch": {"repositoryNameWithOwner": target["repository"], "branchName": branch},
+            "expectedHeadOid": head,
+            "message": {"headline": message},
+            "fileChanges": changes(call, head, paths),
+        }
+
+    # Check every mutable input again after reading files and before the first write.
+    require(resolve(env, event, call) == target)
+    if paths:
+        if not target["pr"]:
+            ref = f"refs/heads/{branch}"
+            created = call("/git/refs", {"ref": ref, "sha": head})
+            require(created["ref"] == ref and created["object"]["sha"] == head)
+        response = call("graphql", {"query": COMMIT, "variables": {"input": payload}})
+        require(not response.get("errors"))
+        oid = response["data"]["createCommitOnBranch"]["commit"]["oid"]
+        require(SHA.fullmatch(oid) and oid != head)
+        body += f"\n\nCommit: `{oid}`."
+        checked(comment.TRACKING, {"body": body})
+    call(f"/issues/{number}/comments", {"body": body})
+
+
+def main(mode, env, call=api):
+    event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    if mode == "prepare":
+        prepare(env, resolve(env, event, call))
+    elif mode == "publish":
+        publish(env, event, call)
+    else:
+        raise ValueError("unknown mode")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1], os.environ)
+    except Exception:
+        # Never print an API response, request, model field or proposed file.
+        sys.exit("The owner request could not be processed. Check its target and proposal before rerunning.")
