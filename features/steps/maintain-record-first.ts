@@ -98,7 +98,7 @@ function replay(fixture: 'normal' | 'unknown' | 'refuse-second') {
   const { tiers, detector, form } = committed();
   const records: string[] = [],
     written: [string, string][] = [];
-  const detectors = [...tiers.detectors];
+  const detectors = tiers.detectors.filter((d) => d.workflow === 'watch.yml');
   if (fixture === 'refuse-second') detectors.push({ ...detector, id: 'second' });
   const results = new Map<string, Result>(detectors.map((d) => [d.id, 'failure']));
   const findings = new Map<string, Finding>(

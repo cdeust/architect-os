@@ -61,7 +61,7 @@ legend = 17
 <line x1="24" y1="956" x2="1376" y2="956" stroke="#f6f8fa"/>
 <line x1="24" y1="1028" x2="1376" y2="1028" stroke="#f6f8fa"/>
 <line x1="24" y1="1100" x2="1376" y2="1100" stroke="#f6f8fa"/>
-<text x="24" y="1200" data-type-role="legend" font-size="17" fill="#57606a">Only Watch has this route. A failed full mutation run does not enter this queue.</text>
+<text x="24" y="1200" data-type-role="legend" font-size="17" fill="#57606a">Source drift calls for diagnosis. A job failure alone never queues a draft.</text>
 <!-- row 0 -->
 <!-- step refused -->
 <g id="step-refused" role="group" aria-label="1. A check fails, or a review blocks: the step ends refused, with the reason it names.">
@@ -182,12 +182,12 @@ legend = 17
 </g>
 <!-- row 11 -->
 <!-- step scheduled -->
-<g id="step-scheduled" role="group" aria-label="12. Watch needs both a failed advisories job and a confirmed receipt from this attempt. A source change calls for diagnosis.">
+<g id="step-scheduled" role="group" aria-label="12. A failed scheduled job needs a confirmed advisory or a new replayed survivor with its report archive.">
 <text x="24" y="1052" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">12</text>
-<text x="64" y="1050" data-type-role="brick-text" font-size="17" fill="#1f2328">Watch needs both a failed advisories job and a confirmed receipt</text>
-<text x="64" y="1072" data-type-role="brick-text" font-size="17" fill="#1f2328">from this attempt. A source change calls for diagnosis.</text>
-<desc>.github/workflows/watch.yml tools/watch/maintain.json tools/watch/src/infrastructure/scheduled-needs.ts</desc>
-<text x="64" y="1092" data-type-role="legend" font-size="17" fill="#6e7781">watch.yml · maintain.json · scheduled-needs.ts</text>
+<text x="64" y="1050" data-type-role="brick-text" font-size="17" fill="#1f2328">A failed scheduled job needs a confirmed advisory or a new replayed</text>
+<text x="64" y="1072" data-type-role="brick-text" font-size="17" fill="#1f2328">survivor with its report archive.</text>
+<desc>.github/workflows/watch.yml .github/workflows/mutation-full.yml tools/watch/src/infrastructure/scheduled-needs.ts</desc>
+<text x="64" y="1092" data-type-role="legend" font-size="17" fill="#6e7781">watch.yml · mutation-full.yml · scheduled-needs.ts</text>
 <rect x="929.5" y="1050" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
 <!-- row 12 -->
@@ -196,8 +196,8 @@ legend = 17
 <text x="24" y="1124" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">13</text>
 <text x="64" y="1122" data-type-role="brick-text" font-size="17" fill="#1f2328">The host holds a draft. Plan refuses it before triage. No automatic</text>
 <text x="64" y="1144" data-type-role="brick-text" font-size="17" fill="#1f2328">PR. Hosted triage is still unproven.</text>
-<desc>tools/watch/src/hosted.ts tools/watch/src/main.ts tools/plan/intent-form.json</desc>
-<text x="64" y="1164" data-type-role="legend" font-size="17" fill="#6e7781">hosted.ts · main.ts · intent-form.json</text>
+<desc>tools/watch/maintain.json tools/watch/src/hosted.ts tools/watch/src/main.ts tools/plan/intent-form.json</desc>
+<text x="64" y="1164" data-type-role="legend" font-size="17" fill="#6e7781">maintain.json · hosted.ts · main.ts · intent-form.json</text>
 <rect x="958.5" y="1129" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M957.5 1134 H802.5" fill="none" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
 </g>

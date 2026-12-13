@@ -63,7 +63,18 @@ export class MaintainRefusal extends Error {
 }
 
 /** The facts of a run the writer may state: all typed, none read from what a detector printed. */
+export interface MutationEvidence {
+  readonly commit: string;
+  readonly artifact: string;
+  readonly archive: string;
+  readonly report: string;
+  readonly registry: string;
+  readonly replay: string;
+  readonly added: number;
+  readonly fingerprint: string;
+}
 export interface RunFacts {
+  readonly mutation?: MutationEvidence;
   readonly run: string;
   readonly day: string;
   /** Present for hosted attempts; older non-hosted replays carry only the run. */
@@ -117,7 +128,20 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
   }
 
   const attempt = facts.attempt === undefined ? '' : `, attempt ${facts.attempt}`;
-  const evidence = `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
+  const source = `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
+  const m = facts.mutation;
+  const evidence =
+    m === undefined
+      ? source
+      : [
+          source,
+          'Commit: ' + m.commit + '. New survivors: ' + m.added + '.',
+          'Report archive ' + m.artifact + ' (SHA-256): ' + m.archive,
+          'Mutation report SHA-256: ' + m.report,
+          'Replay SHA-256: ' + m.replay,
+          'Committed registry SHA-256: ' + m.registry,
+          'New identities SHA-256: ' + m.fingerprint,
+        ].join('\n\n');
   for (const { title, required } of form.sections) {
     const paragraphs = [own(text.sections, title), title === text.evidence ? evidence : undefined].filter(
       (paragraph) => paragraph !== undefined,

@@ -6,15 +6,38 @@ export function watchNeeds(env: Readonly<NodeJS.ProcessEnv>): WatchSchedulerPort
   if (
     env.GITHUB_ACTIONS !== 'true' ||
     env.GITHUB_REPOSITORY !== 'cdeust/architect-os' ||
-    env.GITHUB_WORKFLOW_REF !== 'cdeust/architect-os/.github/workflows/watch.yml@refs/heads/main' ||
     env.GITHUB_JOB !== 'maintain' ||
     env.GITHUB_EVENT_NAME !== 'schedule'
   )
     return undefined;
-  const workflow = 'watch.yml';
-  // needs may include an earlier result when only failed jobs rerun. Keep the two producer
-  // identities separate from the consumer's: scheduledHostFromNeeds requires an exact match.
+  // needs may include an earlier result when only failed jobs rerun. Keep each producer's own identity.
   const context = { run: env.GITHUB_RUN_ID!, attempt: env.GITHUB_RUN_ATTEMPT! };
+  if (env.GITHUB_WORKFLOW_REF === 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/main') {
+    const workflow = 'mutation-full.yml';
+    return {
+      readDirectDependencies: async () => ({
+        workflow,
+        context,
+        commit: env.GITHUB_SHA,
+        mutation: {
+          workflow,
+          job: 'mutation-full',
+          context: { run: env.AOS_MUTATION_RUN!, attempt: env.AOS_MUTATION_ATTEMPT! },
+          result: env.AOS_MUTATION_RESULT,
+          observation: env.AOS_MUTATION_OBSERVATION,
+          artifact: env.AOS_MUTATION_ARTIFACT,
+          archive: env.AOS_MUTATION_ARCHIVE,
+          replay: env.AOS_MUTATION_REPLAY,
+          compare: env.AOS_MUTATION_COMPARE,
+          exported: env.AOS_MUTATION_EXPORT,
+          uploaded: env.AOS_MUTATION_UPLOAD,
+        },
+      }),
+    };
+  }
+  if (env.GITHUB_WORKFLOW_REF !== 'cdeust/architect-os/.github/workflows/watch.yml@refs/heads/main')
+    return undefined;
+  const workflow = 'watch.yml';
   return {
     readDirectDependencies: async () => ({
       workflow,

@@ -16,6 +16,7 @@ Then('the committed Maintain tiers load with operator triage as their ceiling', 
     [
       { id: 'watch-sources', workflow: 'watch.yml', job: 'watch', failure: 'diagnose' },
       { id: 'advisories', workflow: 'watch.yml', job: 'advisories', failure: 'queue' },
+      { id: 'mutation-full', workflow: 'mutation-full.yml', job: 'mutation-full', failure: 'queue' },
     ],
   );
 });

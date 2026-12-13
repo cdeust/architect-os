@@ -1,8 +1,16 @@
 import { maintain, type MaintainRun } from '../application/maintain.js';
 import { parseAdvisoryReceipt, type AuditRun } from '../application/advisory-observation.js';
-import { RESULTS, type Result, type Finding } from '../domain/maintain.js';
+import {
+  RESULTS,
+  type Result,
+  type Finding,
+  type MutationEvidence,
+  MaintainRefusal,
+} from '../domain/maintain.js';
 
 export interface ScheduledWatch {
+  readonly workflow?: string;
+  readonly mutation?: MutationEvidence;
   /** Run and attempt supplied by the already scoped host, not by product stdout. */
   readonly context: AuditRun;
   /** Actual result of each job declared as a dependency in watch.yml. */
@@ -21,12 +29,17 @@ export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports
   const { run, attempt } = snapshot.context;
   const results = new Map<string, Result>();
   const findings = new Map<string, Finding>();
-  for (const detector of ports.tiers.detectors) {
-    if (detector.workflow !== 'watch.yml') continue;
+  const workflow = snapshot.workflow ?? 'watch.yml';
+  const detectors = ports.tiers.detectors.filter((d) => d.workflow === workflow);
+  if (!detectors.length) throw new MaintainRefusal('MAINTAIN_DETECTOR_MISSING', workflow);
+  const mutation = workflow === 'mutation-full.yml' ? snapshot.mutation : undefined;
+  for (const detector of detectors) {
     const observed = snapshot.jobs.get(detector.job);
     const result = RESULTS.find((known) => known === observed);
     if (result !== undefined) results.set(detector.id, result);
-    if (detector.failure === 'queue' && detector.job === 'advisories') {
+    if (mutation && detector.failure === 'queue' && detector.job === 'mutation-full')
+      findings.set(detector.id, 'confirmed');
+    if (workflow === 'watch.yml' && detector.failure === 'queue' && detector.job === 'advisories') {
       const finding = parseAdvisoryReceipt(snapshot.advisoryReceipt, { run, attempt });
       switch (finding) {
         case 'unavailable':
@@ -38,5 +51,5 @@ export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports
       }
     }
   }
-  maintain({ ...ports, results, findings, facts: { run, day, attempt } });
+  maintain({ ...ports, tiers: { detectors }, results, findings, facts: { run, day, attempt, mutation } });
 }

@@ -133,10 +133,10 @@
       "row": 11,
       "lane": "host",
       "kind": "note",
-      "text": "Watch needs both a failed advisories job and a confirmed receipt from this attempt. A source change calls for diagnosis.",
+      "text": "A failed scheduled job needs a confirmed advisory or a new replayed survivor with its report archive.",
       "paths": [
         ".github/workflows/watch.yml",
-        "tools/watch/maintain.json",
+        ".github/workflows/mutation-full.yml",
         "tools/watch/src/infrastructure/scheduled-needs.ts"
       ]
     },
@@ -147,9 +147,14 @@
       "to": "operator",
       "kind": "return",
       "text": "The host holds a draft. Plan refuses it before triage. No automatic PR. Hosted triage is still unproven.",
-      "paths": ["tools/watch/src/hosted.ts", "tools/watch/src/main.ts", "tools/plan/intent-form.json"],
+      "paths": [
+        "tools/watch/maintain.json",
+        "tools/watch/src/hosted.ts",
+        "tools/watch/src/main.ts",
+        "tools/plan/intent-form.json"
+      ],
       "bricks": ["run-to-intent"]
     }
   ],
-  "footer": "Only Watch has this route. A failed full mutation run does not enter this queue."
+  "footer": "Source drift calls for diagnosis. A job failure alone never queues a draft."
 }
