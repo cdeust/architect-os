@@ -82,6 +82,16 @@ export function policyDefects(text: string, around: Around): string[] {
   }
   if (!around.claude.includes(`\n## ${REFUSALS}\n`)) defects.push(`CLAUDE.md has no section "${REFUSALS}"`);
   if (!around.claude.includes(POINTER)) defects.push('CLAUDE.md does not point to REVIEW.md');
+  // The playbook names a page, not a byte limit. We check the source a session reads, not a viewport.
+  // We reserve the at sign in this one file: even a short instruction can import a whole manual.
+  const page = around.claude.replace(/\n$/, '').split('\n');
+  if (page.length > 54 || page.some((line) => line.length > 96 || line.includes('\t')))
+    defects.push('CLAUDE.md exceeds one page');
+  if (around.claude.includes('@')) defects.push('CLAUDE.md reserves the at sign to prevent imports');
+  if (!around.claude.includes('`docs/engineering.md`') || !around.exists('docs/engineering.md'))
+    defects.push('CLAUDE.md has lost its command and boundary reference');
+  const list = around.claude.split(`\n## ${REFUSALS}\n`)[1]?.split(/^## /m)[0] ?? '';
+  if (bullets(list).length < 16) defects.push('CLAUDE.md has fewer than sixteen refusal clauses');
   if (!/\bA Nit never blocks\b/.test(important)) defects.push('a Nit is not said never to block');
   const capped = /^Report at most (\d+) nits per review; summarize the rest as a count\.$/m.exec(cap)?.[1];
   if (capped === undefined) defects.push('the cap of the nits is not written in its sentence');
@@ -163,6 +173,22 @@ const BREAKS: Record<string, (w: World) => void> = {
     void (w.around.claude = w.around.claude.replace(`## ${REFUSALS}`, '## Review')),
   'a CLAUDE.md that no longer points to the policy': (w) =>
     void (w.around.claude = w.around.claude.replaceAll(POINTER, '`the policy`')),
+  'a CLAUDE.md longer than a page': (w) => void (w.around.claude += '\n'.repeat(55)),
+  'a CLAUDE.md with an overwide line': (w) => void (w.around.claude += 'x'.repeat(97)),
+  'a CLAUDE.md with a tab': (w) => void (w.around.claude = w.around.claude.replace(' ', '\t')),
+  'a CLAUDE.md that imports a second file': (w) => void (w.around.claude += '@README.md'),
+  'a CLAUDE.md that drops the reference path': (w) =>
+    void (w.around.claude = w.around.claude.replaceAll('`docs/engineering.md`', 'the reference')),
+  'a CLAUDE.md without its reference': (w) => {
+    const { exists } = w.around;
+    w.around.exists = (file) => file !== 'docs/engineering.md' && exists(file);
+  },
+  'a CLAUDE.md with an incomplete refusal list': (w) => {
+    const at = w.around.claude.indexOf(`\n## ${REFUSALS}\n`);
+    let count = 0;
+    const shortened = w.around.claude.slice(at).replace(/^- .*/gm, (line) => (++count > 15 ? '' : line));
+    w.around.claude = w.around.claude.slice(0, at) + shortened;
+  },
 };
 
 When('the copy of the review policy is broken with {}', function (defect: string) {

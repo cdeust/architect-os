@@ -8,7 +8,8 @@ Feature: the review policy of the repository is a file in the form of the playbo
   The file is never read in the tree under review: the CI review is given the copy of the default branch's commit
   (features/descriptive/review-from-main.feature), a Step the one of the destination commit
   (packages/sandbox/features/review-policy.feature). This feature holds its form, so that a pass, a rubric or a
-  section cannot leave it without the gate turning red.
+  section cannot leave it without the gate turning red. The root CLAUDE.md keeps the refusal list in one page
+  of plain source (54 rows of 96 columns, no tabs or imports). See docs/design/journal/246.md.
 
   Scenario: the committed policy loads, and each of its passes names a rubric that loads
     Given the committed review policy
@@ -40,3 +41,10 @@ Feature: the review policy of the repository is a file in the form of the playbo
       | a rubric removed from the launcher                    |
       | a CLAUDE.md without the section of the refusals       |
       | a CLAUDE.md that no longer points to the policy       |
+      | a CLAUDE.md longer than a page                        |
+      | a CLAUDE.md with an overwide line                     |
+      | a CLAUDE.md with a tab                                |
+      | a CLAUDE.md that imports a second file                |
+      | a CLAUDE.md that drops the reference path             |
+      | a CLAUDE.md without its reference                     |
+      | a CLAUDE.md with an incomplete refusal list           |

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1148" width="1400" height="1148" role="img" aria-labelledby="t d" font-family="Arial">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1220" width="1400" height="1220" role="img" aria-labelledby="t d" font-family="Arial">
 <!--
 Typography (SVG units)
 family = Arial
@@ -16,7 +16,7 @@ legend = 17
 <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c15f3c"/></marker>
 <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
 </defs>
-<rect x="0.5" y="0.5" width="1399" height="1147" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<rect x="0.5" y="0.5" width="1399" height="1219" rx="10" fill="#ffffff" stroke="#d0d7de"/>
 <text x="24" y="44" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">E4 · A refused pass, and how the next one learns from it</text>
 <text x="24" y="82" data-type-role="section-title" font-size="25" fill="#1f2328">When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it</text>
 <text x="24" y="112" data-type-role="section-title" font-size="25" fill="#1f2328">without trusting the session that failed?</text>
@@ -36,19 +36,19 @@ legend = 17
 <text x="739" y="149" data-type-role="legend" font-size="17" fill="#57606a">a refusal</text>
 <rect x="829" y="133" width="22" height="20" rx="4" fill="#ffffff" stroke="#1f2328"/>
 <text x="859" y="149" data-type-role="legend" font-size="17" fill="#57606a">a step inside one lane</text>
-<rect x="718" y="172" width="161" height="928" rx="6" fill="#fbeee8" stroke="none"/>
+<rect x="718" y="172" width="161" height="1000" rx="6" fill="#fbeee8" stroke="none"/>
 <text x="798.5" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Operator</text>
-<path d="M798.5 230 V1096" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
-<rect x="883" y="172" width="161" height="928" rx="6" fill="#eef1f4" stroke="none"/>
+<path d="M798.5 230 V1168" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="883" y="172" width="161" height="1000" rx="6" fill="#eef1f4" stroke="none"/>
 <text x="963.5" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Host</text>
-<path d="M963.5 230 V1096" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
-<rect x="1048" y="172" width="161" height="928" rx="6" fill="#fdf3e1" stroke="none"/>
+<path d="M963.5 230 V1168" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="1048" y="172" width="161" height="1000" rx="6" fill="#fdf3e1" stroke="none"/>
 <text x="1128.5" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Read-only</text>
 <text x="1128.5" y="222" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">session</text>
-<path d="M1128.5 230 V1096" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
-<rect x="1213" y="172" width="161" height="928" rx="6" fill="#f6f8fa" stroke="none"/>
+<path d="M1128.5 230 V1168" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<rect x="1213" y="172" width="161" height="1000" rx="6" fill="#f6f8fa" stroke="none"/>
 <text x="1293.5" y="198" data-type-role="brick-name" font-size="20" font-weight="600" text-anchor="middle" fill="#1f2328">Step branch</text>
-<path d="M1293.5 230 V1096" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
+<path d="M1293.5 230 V1168" fill="none" stroke="#d0d7de" stroke-width="1" stroke-dasharray="2 4"/>
 <line x1="24" y1="308" x2="1376" y2="308" stroke="#f6f8fa"/>
 <line x1="24" y1="380" x2="1376" y2="380" stroke="#f6f8fa"/>
 <line x1="24" y1="452" x2="1376" y2="452" stroke="#f6f8fa"/>
@@ -60,7 +60,8 @@ legend = 17
 <line x1="24" y1="884" x2="1376" y2="884" stroke="#f6f8fa"/>
 <line x1="24" y1="956" x2="1376" y2="956" stroke="#f6f8fa"/>
 <line x1="24" y1="1028" x2="1376" y2="1028" stroke="#f6f8fa"/>
-<text x="24" y="1128" data-type-role="legend" font-size="17" fill="#57606a">Drawn from explain/refused-pass.json; each step names the code it draws.</text>
+<line x1="24" y1="1100" x2="1376" y2="1100" stroke="#f6f8fa"/>
+<text x="24" y="1200" data-type-role="legend" font-size="17" fill="#57606a">Only Watch has this route. A failed full mutation run does not enter this queue.</text>
 <!-- row 0 -->
 <!-- step refused -->
 <g id="step-refused" role="group" aria-label="1. A check fails, or a review blocks: the step ends refused, with the reason it names.">
@@ -181,13 +182,24 @@ legend = 17
 </g>
 <!-- row 11 -->
 <!-- step scheduled -->
-<g id="step-scheduled" role="group" aria-label="12. A red scheduled run of the watch or of the full mutation does not yet become a queued intent.">
+<g id="step-scheduled" role="group" aria-label="12. Watch needs both a failed advisories job and a confirmed receipt from this attempt. A source change calls for diagnosis.">
 <text x="24" y="1052" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">12</text>
-<text x="64" y="1050" data-type-role="brick-text" font-size="17" fill="#1f2328">A red scheduled run of the watch or of the full mutation does not yet</text>
-<text x="64" y="1072" data-type-role="brick-text" font-size="17" fill="#1f2328">become a queued intent.</text>
-<desc>.github/workflows/watch.yml .github/workflows/mutation-full.yml</desc>
-<text x="64" y="1092" data-type-role="legend" font-size="17" fill="#6e7781">watch.yml · mutation-full.yml</text>
+<text x="64" y="1050" data-type-role="brick-text" font-size="17" fill="#1f2328">Watch needs both a failed advisories job and a confirmed receipt</text>
+<text x="64" y="1072" data-type-role="brick-text" font-size="17" fill="#1f2328">from this attempt. A source change calls for diagnosis.</text>
+<desc>.github/workflows/watch.yml tools/watch/maintain.json tools/watch/src/infrastructure/scheduled-needs.ts</desc>
+<text x="64" y="1092" data-type-role="legend" font-size="17" fill="#6e7781">watch.yml · maintain.json · scheduled-needs.ts</text>
 <rect x="929.5" y="1050" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
+</g>
+<!-- row 12 -->
+<!-- step triage -->
+<g id="step-triage" role="group" aria-label="13. The host holds a draft. Plan refuses it before triage. No automatic PR. Hosted triage is still unproven.">
+<text x="24" y="1124" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">13</text>
+<text x="64" y="1122" data-type-role="brick-text" font-size="17" fill="#1f2328">The host holds a draft. Plan refuses it before triage. No automatic</text>
+<text x="64" y="1144" data-type-role="brick-text" font-size="17" fill="#1f2328">PR. Hosted triage is still unproven.</text>
+<desc>tools/watch/src/hosted.ts tools/watch/src/main.ts tools/plan/intent-form.json</desc>
+<text x="64" y="1164" data-type-role="legend" font-size="17" fill="#6e7781">hosted.ts · main.ts · intent-form.json</text>
+<rect x="958.5" y="1129" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
+<path d="M957.5 1134 H802.5" fill="none" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
 </g>
 <!-- marks 0 0 -->
 <!-- marks 0 1 -->
@@ -218,11 +230,13 @@ legend = 17
 <!-- marks 10 0 -->
 <!-- marks 10 1 -->
 <!-- marks 11 0 -->
-<!-- marker scheduled run-to-intent -->
-<g id="marker-scheduled-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
-<title>A red scheduled run becomes an intent · gap C-3</title>
-<rect x="596" y="1034" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="637.5" y="1053" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-3</text>
-</g>
 <!-- marks 11 1 -->
+<!-- marks 12 0 -->
+<!-- marker triage run-to-intent -->
+<g id="marker-triage-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
+<title>A red scheduled run becomes an intent · gap C-3</title>
+<rect x="596" y="1106" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
+<text x="637.5" y="1125" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-3</text>
+</g>
+<!-- marks 12 1 -->
 </svg>

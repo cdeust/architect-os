@@ -1,15 +1,20 @@
 // The composition root of `npm run watch` (docs/design/anthropic-watch.md §3): the one place that builds objects. The
 // entry `cli.ts` only hands it the process.
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check } from './application/check.js';
 import { loadRegister } from './application/load.js';
+import { loadTiers } from './application/maintain.js';
 import { readSources } from './application/read.js';
 import type { Files } from './domain/ports.js';
 import { defaultLimits, FetchSources, type Limits } from './infrastructure/fetch-sources.js';
 import { FsFiles } from './infrastructure/fs-files.js';
 import { maintainCommand, type ScheduledWatchHost } from './infrastructure/maintain-command.js';
+import { watchNeeds } from './infrastructure/github-needs.js';
+import { parseTiers } from './infrastructure/maintain-schema.js';
+import { parseMaintainForm } from './infrastructure/maintain-form.js';
+import { scheduledHostFromNeeds } from './infrastructure/scheduled-needs.js';
 import { parseRegister } from './infrastructure/register-schema.js';
 
 const USAGE = 'usage: watch check [--keep <dossier>] | watch read <id> [<id>...] [--keep <dossier>]';
@@ -128,4 +133,40 @@ export function watchDependencies(proc: WatchProcess): WatchDependencies {
     clock: () => new Date(),
     limits: defaultLimits(),
   };
+}
+
+/** Only the admitted scheduled runner supplies a queue. The public CLI has no host, even with these labels. */
+export async function runScheduledWatch(
+  proc: WatchProcess & { readonly env: NodeJS.ProcessEnv },
+): Promise<number> {
+  const deps = watchDependencies(proc);
+  const { env } = proc;
+  const scheduler = watchNeeds(env);
+  if (!scheduler || deps.argv.length !== 0) {
+    deps.stderr.write('architect-os watch: MAINTAIN_HOST_UNAVAILABLE\n');
+    return 2;
+  }
+  try {
+    // The admitted run owns the fresh state directory. A second invocation cannot reuse its queue.
+    const folder = join(env.ARCHITECT_OS_RUN_DIR!, 'state', 'watch-intents');
+    const repository = new FsFiles(deps.root);
+    const { findCredential } = await import('@architect-os/sandbox');
+    const tiers = loadTiers(repository, parseTiers, findCredential);
+    mkdirSync(folder, 0o700);
+    const maintainHost = scheduledHostFromNeeds(scheduler, {
+      repository,
+      queue: new FsFiles(folder),
+      tiers,
+      parseForm: parseMaintainForm,
+    });
+    return await runWatch({
+      ...deps,
+      argv: ['maintain', env.GITHUB_RUN_ID!, env.GITHUB_RUN_ATTEMPT!],
+      maintainHost,
+    });
+  } catch {
+    // A configuration or queue failure must not expose host paths or contents in the job log.
+    deps.stderr.write('architect-os watch: MAINTAIN_HOST_ERROR\n');
+    return 3;
+  }
 }

@@ -21,7 +21,7 @@ export interface ObservedSchedule {
 /**
  * This port is supplied only by the host composition. Its label is checked for consistency, not for authenticity:
  * a deserialized object supplied by argv, a file in a checkout, or raw command output is not this port.
- * The current CLI process deliberately supplies no host port until an authenticated workflow binding is available.
+ * The ordinary CLI supplies no port; only the scheduled host entry binds the job's direct dependencies.
  */
 export interface ScheduledWatchHost {
   snapshot(requested: AuditRun): Promise<ObservedSchedule | undefined>;
