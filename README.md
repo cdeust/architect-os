@@ -66,7 +66,11 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ## How it works
 
-![architect-os on one page: what the operator types, then six stations from a sentence to a merged commit (intent and Spec, approve and admit, build, check and review, gate and deliver, review and merge), the return of a refused pass through reflect, what every station runs inside, and the MCP platform; each station shows the mark of its core brick and a chip for each brick of its card: green ready, amber a gap with its id, blue dashed next; a brick marked n/a draws none.](docs/diagrams/overview.svg)
+**Spec to local Git: verified.** In [the paired run (§244)](docs/design/journal/244.md), the UTC date rule in the reviewed Plan reached the delivered Step unchanged. The same test failed before the build and passed all three cases after it. The host pushed the work branch to a local Git repository and left `main` untouched.
+
+The plugin ZIP, Spec over MCP stdio, admission and SRT were real. The model replies, approval and forge were scripted. The target required the Step and its test but declared no gate or CI. The diagram shows the full workflow, including the GitHub stages this run did not exercise.
+
+![architect-os on one page: what the operator types, then six stations from a sentence to a merged commit; the local replay reached a work branch, not a merge (intent and Spec, approve and admit, build, check and review, gate and deliver, review and merge), the return of a refused pass through reflect, what every station runs inside, and the MCP platform; each station shows the mark of its core brick and a chip for each brick of its card: green ready, amber a gap with its id, blue dashed next; a brick marked n/a draws none.](docs/diagrams/overview.svg)
 
 The gateway and the Step loop are separate paths. The gateway authenticates MCP calls and routes them to modules or task workers; only the data process holds the database URL and only the broker holds its provider key, and it bounds each task token to a closed list of models, a ceiling of `max_tokens` and a number of requests. The Step host checks admission, starts isolated sessions, and retains the patch and verdicts. The builder can write the worktree, not Git metadata; reviewers cannot write the worktree, and they are held to the `REVIEW.md` the destination of the change holds, which the host reads in the destination commit and never in the tree under review. The build gets, the same way and as data, the skills the target declares, each `SKILL.md` hashed in the record ([journal §222](docs/design/journal/222.md)). Delivery binds the target description in the admission receipt and opens a pull request (never a direct push to the destination) with a host-rendered body for an external reader.
 
@@ -76,9 +80,9 @@ After you approve the Markdown Plan, the plugin asks the host to [admit the Step
 
 Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.
 
-### When an operator asks for a feature in plain words, what runs, in which order, on which side of which boundary, and where can it stop?
+### How does a feature reach GitHub, and where did the local replay stop?
 
-![E1: the commands of one feature, from the request to the pull request, over the operator, the host, the sessions in srt or SBX, GitHub and the model provider.](docs/diagrams/explain/e2e-feature.svg)
+![E1: the commands of one feature, from the request to delivery. The host applies the target’s declared gate and CI. The live path opens a GitHub pull request; the local replay sent its body to a scripted forge.](docs/diagrams/explain/e2e-feature.svg)
 
 ### Which process holds which credential, what crosses each boundary instead, and what can a session never see?
 
@@ -94,7 +98,7 @@ Four questions, each answered step by step from the code it names. Every view is
 
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 
-The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. No coverage is written by hand; each block is computed from the brick files that cite the practice.
+The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. Each block is computed from the brick files that cite the practice. The local replay verified the link between Spec and delivery. It did not commit the planning documents (C-2) or turn a failed scheduled run into an intent for triage (C-3).
 
 For contributors: [the one-page project instructions](CLAUDE.md) keep the build, test and review rules in view. Look up individual commands and boundary details in the [engineering reference](docs/engineering.md).
 

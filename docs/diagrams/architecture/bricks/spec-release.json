@@ -1,12 +1,12 @@
 {
   "anchor": "intent-spec",
   "slot": 8,
-  "title": "A published Spec release, a live self-run",
+  "title": "A Spec release and a gated self-run",
   "status": "next",
-  "text": "The first live run (clsx-aos-demo#1) pinned Spec's main branch; owed: a published release, and a live run on architect-os.",
+  "text": "Both the live demo (§162) and local replay (§244) pinned source builds. Still due: a published Spec release and live delivery on architect-os with gate and hosted CI.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
   },
-  "roadmap": ["The first real run, end to end"]
+  "roadmap": ["A Spec release and a gated self-run"]
 }
