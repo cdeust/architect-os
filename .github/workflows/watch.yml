@@ -21,6 +21,10 @@ jobs:
     name: watch
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Evaluated on the producer. A partial rerun can inherit these outputs from an earlier attempt.
+    outputs:
+      run: ${{ github.run_id }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -42,7 +46,7 @@ jobs:
       - name: The register against the sources
         run: ./aos -- npm run --silent watch -- check
 
-  # Consume only outputs from the two jobs of this invocation. The scheduler, not a local argument or
+  # Require both producers to identify this exact attempt. The scheduler, not a local argument or
   # an artifact downloaded from another run, supplies the evidence. No model or PR runs here.
   maintain:
     name: Hold a Watch intent for operator triage
@@ -74,6 +78,10 @@ jobs:
       - name: Record the two results and hold at most one draft
         id: hold
         env:
+          AOS_WATCH_RUN: ${{ needs.watch.outputs.run }}
+          AOS_WATCH_ATTEMPT: ${{ needs.watch.outputs.attempt }}
+          AOS_ADVISORIES_RUN: ${{ needs.advisories.outputs.run }}
+          AOS_ADVISORIES_ATTEMPT: ${{ needs.advisories.outputs.attempt }}
           AOS_WATCH_RESULT: ${{ needs.watch.result }}
           AOS_ADVISORIES_RESULT: ${{ needs.advisories.result }}
           AOS_ADVISORY_OBSERVATION: ${{ needs.advisories.outputs.advisory_observation }}
@@ -102,6 +110,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
+      run: ${{ github.run_id }}
+      attempt: ${{ github.run_attempt }}
       advisory_observation: ${{ steps.advisory.outputs.advisory_observation }}
     steps:
       - name: Checkout

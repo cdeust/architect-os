@@ -10,3 +10,6 @@ Feature: The scheduled Watch hands one inert draft to an operator
 
   Scenario: The host holds no draft outside the direct failed detector and confirmed receipt
     Then a wrong job or stale or unconfirmed observation cannot reach the hosted draft queue
+
+  Scenario: A partial rerun inherits an earlier Watch result, not a new Watch execution
+    Then an earlier Watch result is not credited to the attempt that reran only advisories

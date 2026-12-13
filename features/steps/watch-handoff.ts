@@ -13,7 +13,12 @@ const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
 const workflow = () => parse(read('.github/workflows/watch.yml'));
 const trigger =
   "${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'cdeust/architect-os' && (needs.watch.result == 'failure' || needs.advisories.result == 'failure') }}";
+const identity = { run: '${{ github.run_id }}', attempt: '${{ github.run_attempt }}' };
 const expected = {
+  AOS_WATCH_RUN: '${{ needs.watch.outputs.run }}',
+  AOS_WATCH_ATTEMPT: '${{ needs.watch.outputs.attempt }}',
+  AOS_ADVISORIES_RUN: '${{ needs.advisories.outputs.run }}',
+  AOS_ADVISORIES_ATTEMPT: '${{ needs.advisories.outputs.attempt }}',
   AOS_WATCH_RESULT: '${{ needs.watch.result }}',
   AOS_ADVISORIES_RESULT: '${{ needs.advisories.result }}',
   AOS_ADVISORY_OBSERVATION: '${{ needs.advisories.outputs.advisory_observation }}',
@@ -31,6 +36,11 @@ ADMITTED`;
 Then('the Watch handoff is a read-only dependency of the two detector jobs', () => {
   const { jobs, permissions } = workflow();
   assert.deepEqual(permissions, { contents: 'read' });
+  assert.deepEqual(jobs.watch.outputs, identity);
+  assert.deepEqual(jobs.advisories.outputs, {
+    ...identity,
+    advisory_observation: '${{ steps.advisory.outputs.advisory_observation }}',
+  });
   const job = jobs.maintain;
   assert.ok(job, 'missing hosted Watch handoff');
   assert.deepEqual(job.needs, ['watch', 'advisories']);
@@ -75,6 +85,10 @@ const scope = {
   GITHUB_JOB: 'maintain',
   GITHUB_RUN_ID: '400',
   GITHUB_RUN_ATTEMPT: '2',
+  AOS_WATCH_RUN: '400',
+  AOS_WATCH_ATTEMPT: '2',
+  AOS_ADVISORIES_RUN: '400',
+  AOS_ADVISORIES_ATTEMPT: '2',
   AOS_WATCH_RESULT: 'success',
   AOS_ADVISORIES_RESULT: 'failure',
   AOS_ADVISORY_OBSERVATION: observation(),
@@ -169,9 +183,21 @@ Then(
       [{ AOS_ADVISORIES_RESULT: 'cancelled' }, 0, /advisories cancelled record/],
       [{ AOS_ADVISORIES_RESULT: 'skipped' }, 0, /advisories skipped record/],
       [{ AOS_ADVISORY_OBSERVATION: observation('confirmed', '3') }, 2, /MAINTAIN_DATE_UNAVAILABLE/],
-      [{ GITHUB_RUN_ID: '401' }, 2, /MAINTAIN_DATE_UNAVAILABLE/],
-      [{ GITHUB_RUN_ATTEMPT: '3' }, 2, /MAINTAIN_DATE_UNAVAILABLE/],
+      [
+        { GITHUB_RUN_ID: '401', AOS_WATCH_RUN: '401', AOS_ADVISORIES_RUN: '401' },
+        2,
+        /MAINTAIN_DATE_UNAVAILABLE/,
+      ],
+      [
+        { GITHUB_RUN_ATTEMPT: '3', AOS_WATCH_ATTEMPT: '3', AOS_ADVISORIES_ATTEMPT: '3' },
+        2,
+        /MAINTAIN_DATE_UNAVAILABLE/,
+      ],
       [{ AOS_ADVISORY_OBSERVATION: '' }, 2, /MAINTAIN_DATE_UNAVAILABLE/],
+      [{ AOS_WATCH_RUN: '399' }, 2, /MAINTAIN_DETECTOR_MISSING: watch-sources/],
+      [{ AOS_WATCH_ATTEMPT: undefined }, 2, /MAINTAIN_DETECTOR_MISSING: watch-sources/],
+      [{ AOS_ADVISORIES_RUN: '399' }, 2, /MAINTAIN_DETECTOR_MISSING: advisories/],
+      [{ AOS_ADVISORIES_ATTEMPT: '1' }, 2, /MAINTAIN_DETECTOR_MISSING: advisories/],
       [{ AOS_WATCH_RESULT: undefined }, 2, /MAINTAIN_DETECTOR_MISSING: watch-sources/],
       [{ AOS_ADVISORY_OBSERVATION: observation('unavailable') }, 0, /finding advisories unavailable/],
       [
@@ -191,3 +217,30 @@ Then(
     }
   },
 );
+
+Then('an earlier Watch result is not credited to the attempt that reran only advisories', async function () {
+  const root = mkdtempSync(join(tmpdir(), 'watch-retry-'));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const run = async (changed: NodeJS.ProcessEnv) => {
+    const dir = mkdtempSync(join(root, 'attempt-'));
+    mkdirSync(join(dir, 'state'));
+    const outcome = await handoff(dir, changed);
+    return { ...outcome, files: readdirSync(join(dir, 'state', 'watch-intents')) };
+  };
+  const originalWatch = { AOS_WATCH_RUN: '400', AOS_WATCH_ATTEMPT: '1', AOS_WATCH_RESULT: 'success' };
+  const first = await run({
+    ...originalWatch,
+    GITHUB_RUN_ATTEMPT: '1',
+    AOS_ADVISORIES_ATTEMPT: '1',
+    AOS_ADVISORY_OBSERVATION: observation('confirmed', '1'),
+  });
+  assert.equal(first.code, 0);
+  assert.match(first.out, /record watch-sources success record 2026-12-10 run 400 attempt 1/);
+  assert.deepEqual(first.files, ['advisories.intent.md']);
+  const partial = await run(originalWatch);
+  assert.equal(partial.code, 2);
+  assert.match(partial.err, /MAINTAIN_DETECTOR_MISSING: watch-sources/);
+  assert.match(partial.out, /record watch-sources not-reported record 2026-12-10 run 400 attempt 2/);
+  assert.doesNotMatch(partial.out, /watch-sources success|queue advisories held/);
+  assert.deepEqual(partial.files, []);
+});
