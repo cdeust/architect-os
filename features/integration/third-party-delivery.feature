@@ -9,9 +9,9 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
 
   Scenario: Define, Plan, admit with a third-party target, Step and Deliver open an audited pull request offline
     Given an isolated Define plugin that returns delivery tickets
-    When the host invokes the Define reader over stdio
+    When the operator creates a third-party fixture repository with a bare remote and an external target description
+    And the host invokes the Define reader over stdio
     And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
-    And the operator creates a third-party fixture repository with a bare remote and an external target description
     And the operator admits the materialized Plan for the third-party target
     And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
     And the host delivers the step "delivery" to the bare remote and scripted forge client

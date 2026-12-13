@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { policyProof } from './policy-skills.js';
 
 export const specRoute = z.strictObject({
   provider: z.enum(['openai', 'google', 'anthropic']),
@@ -107,6 +108,13 @@ export const specPlanningConfig = z
     bundle_sha256: digest,
     feature_description: z.string().trim().min(1),
     intent_source: intentSource.optional(),
+    policy_source: z
+      .strictObject({
+        path: z.string().startsWith('/'),
+        worktree: z.string().startsWith('/'),
+        proof: z.union([policyProof, z.strictObject({ target_sha256: digest, skills: z.literal('none') })]),
+      })
+      .optional(),
     plan_step: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
     prd_context: z
       .enum(['proposal', 'feature', 'bug', 'incident', 'poc', 'mvp', 'release', 'cicd'])
@@ -137,6 +145,12 @@ export const specPlanningConfig = z
 export type SpecPlanningConfig = z.infer<typeof specPlanningConfig>;
 export type SpecAccount = z.infer<typeof authority>;
 
+// An explicitly empty declaration binds the target in the private request only.
+export function planningProof(config: SpecPlanningConfig) {
+  const proof = config.policy_source?.proof;
+  return proof && 'commit' in proof ? proof : undefined;
+}
+
 export const specHostAnswer = z.strictObject({
   run_id: specRunId,
   action_sha256: digest,
@@ -145,10 +159,18 @@ export const specHostAnswer = z.strictObject({
 });
 export type SpecHostAnswer = z.infer<typeof specHostAnswer>;
 
+// The producer refused this input before allocating a run. Do not retain or print its message.
+const refusalCode = z.literal('plan_policy_too_large');
+export const specPolicyBudgetRefusal = z.strictObject({
+  error: z.strictObject({ code: refusalCode, message: id }),
+});
+
 export const specHostJournal = z.strictObject({
   version: z.literal(1),
   config_sha256: digest,
   accepted_intent_v1: acceptedIntent.optional(),
+  policy_skills: policyProof.optional(),
+  start_refusal: refusalCode.optional(),
   run_id: specRunId.optional(),
   terminal: z
     .strictObject({

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { policyProof } from './policy-skills.js';
 
 /**
  * What a plan names of the repository and of its risks (Anthropic's AI-native SDLC playbook, p. 19-20: the plan names
@@ -201,6 +202,7 @@ const planReview = z
       run_id: z.string(),
       define_sha256: reviewSha,
       proposal_sha256: reviewSha,
+      policy_skills: policyProof.optional(),
       plan_sha256: reviewSha,
       proposal: exactPlan,
       drafter: planActor,

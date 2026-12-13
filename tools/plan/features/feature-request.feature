@@ -30,6 +30,10 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     Examples:
       | case                | reason                  |
       | fast                | ADMIT_SPECIMENS_NOT_HELD |
+      | supplied policy     | FEATURE_REQUEST_INVALID  |
+      | worktree alone      | FEATURE_POLICY_INVALID   |
+      | target alone        | FEATURE_POLICY_INVALID   |
+      | invalid target      | FEATURE_POLICY_INVALID   |
       | route read error    | FEATURE_ROUTE_UNVERIFIED |
       | prefixed route error| FEATURE_ROUTE_UNVERIFIED |
       | suffixed route error| FEATURE_ROUTE_UNVERIFIED |

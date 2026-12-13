@@ -2,11 +2,20 @@
   "anchor": "intent-spec",
   "slot": 7,
   "title": "A target's policy skills",
-  "status": "next",
-  "text": "A target declares them and the build gets them, read at the destination commit and hashed; the spec does not yet, plan:spec knowing no target before the admission.",
+  "status": "ready",
+  "text": "Define, Plan and their reviewers get the same declared skills. A changed destination or skill requires a new Plan before admission and Build.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
   },
-  "roadmap": ["A target's policy skills in the spec"]
+  "paths": [
+    "packages/sandbox/src/planning-target.ts",
+    "tools/define/src/application/drive-spec.ts",
+    "packages/sandbox/src/git-destination-tree.ts"
+  ],
+  "evidence": [
+    "features/integration/policy-planning.feature",
+    "tools/define/features/spec-host-recovery.feature",
+    "packages/sandbox/features/step-admission-issuer.feature"
+  ]
 }

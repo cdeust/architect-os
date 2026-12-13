@@ -419,3 +419,23 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a shared authority directory                | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
       | an authority inside the launcher checkout   | build-anchor  | ADMIT_AUTHORITY_UNSAFE      |
       | a failed link                               | build-anchor  | ADMIT_RECEIPT_WRITE_FAILED  |
+
+  Scenario: Admission and Step bind the exact target skill bytes approved in the Plan
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the admission uses the "approved" target policy
+    When the host issues the Step admission receipt
+    Then the Step authority reads the issued receipt and admits the exact subject
+    And the Step checks the admitted policy again before presenting the Build data
+
+  Scenario Outline: Approval does not travel to another policy
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the admission uses the "<case>" target policy
+    When the host issues the Step admission receipt
+    Then the issuer refuses with "ADMIT_POLICY_CHANGED" and writes no receipt
+
+    Examples:
+      | case               |
+      | legacy             |
+      | new revision       |
+      | reformatted target |
+      | undeclared         |

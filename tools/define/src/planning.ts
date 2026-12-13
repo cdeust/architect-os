@@ -1,3 +1,4 @@
+import { readPlanningPolicy } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
@@ -42,6 +43,7 @@ export async function runSpecPlanning(
             call,
             checkStartup,
             verifyIntent: () => confirmIntent(config, resume, terminal),
+            readPolicy: readPlanningPolicy,
             authorize: (account) => model.authorize(account),
             invoke: (invocation, account) => model.invoke(invocation, account),
           },

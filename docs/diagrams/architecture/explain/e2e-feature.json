@@ -19,7 +19,7 @@
       "to": "host",
       "kind": "human",
       "command": "request",
-      "text": "Plain text or private Markdown. The operator accepts the exact intent before Define, not the Plan.",
+      "text": "Plain words or private Markdown. Name the target and worktree for policies; accept the exact draft before Define.",
       "paths": ["plugins/architect-os/lib/deliver.mjs", "tools/plan/src/feature-request.ts"],
       "bricks": ["intent-forms", "intent-committed"]
     },
@@ -30,7 +30,7 @@
       "to": "sandbox",
       "kind": "call",
       "command": "plan-start",
-      "text": "plan:spec drives the pinned Spec bundle, one read-only session per model request; the host verifies each paged Spec write.",
+      "text": "plan:spec gives the pinned bundle the declared skills at one commit. Define, Plan and their reviewers use that snapshot.",
       "paths": ["tools/define/src/plan-spec.ts", "tools/define/src/infrastructure/prd-gen.ts"],
       "bricks": ["policy-skills"]
     },
@@ -50,7 +50,7 @@
       "to": "operator",
       "kind": "return",
       "command": "plan-resume",
-      "text": "A question of Spec goes to the operator; plan:spec resumes with the answer, until reviewed-plan.json.",
+      "text": "The operator answers Spec. On resume, a changed target or skill revision requires a new request.",
       "paths": ["tools/define/src/plan-spec.ts"]
     },
     {
@@ -60,7 +60,7 @@
       "to": "operator",
       "kind": "return",
       "command": "plan-summary",
-      "text": "plan summary renders the Plan as Markdown from its typed records alone.",
+      "text": "plan summary renders Markdown from typed records, showing the destination commit and policy digests when present.",
       "paths": ["tools/plan/src/application/summary.ts"]
     },
     {

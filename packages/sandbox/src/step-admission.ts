@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { planApprovalReceiptSchema } from '@architect-os/contracts';
+import { planApprovalReceiptSchema, policyProof } from '@architect-os/contracts';
 import { tmpdir } from 'node:os';
 import { apartByIdentity } from './place-identity.js';
 import { authorityFloor } from './authority-floor.js';
@@ -66,6 +66,7 @@ const manifest = z.strictObject({
   run_id: z.string(),
   step: z.string(),
   source_sha256: z.strictObject({ define: sha, proposal: sha, reviewed_plan: sha, policy: sha }),
+  policy_skills: policyProof.optional(),
   files_sha256: z.record(z.string(), sha),
 });
 const admittedTarget = z.strictObject({

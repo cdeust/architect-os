@@ -55,9 +55,8 @@ import {
   ReviewPolicyRefusal,
   type ReviewPolicy,
 } from './review-policy.js';
-import { admittedTargetRefs, gitDestinationTree } from './git-destination-tree.js';
+import { admittedTargetRefs, boundTargetSkills, gitDestinationTree } from './git-destination-tree.js';
 import {
-  readTargetSkills,
   recordedTargetSkills,
   renderTargetSkills,
   TargetSkillRefusal,
@@ -1519,6 +1518,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
   const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
   let snapshot: ReturnType<typeof freezeStepLauncher> | undefined;
   let target: AdmittedTarget | undefined;
+  let policy: ReturnType<typeof parseStepAdmissionPayload>['manifest']['policy_skills'];
   function admittedRoot() {
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
     return snapshot.dir;
@@ -1566,7 +1566,9 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
       const digest = requireStepAdmission(receipt, subject);
       snapshot = freezeStepLauncher(subject.launcher, root());
       // `requireStepAdmission` vient d'accepter ce reçu par le schéma même de cette lecture.
-      target = parseStepAdmissionPayload((receipt as { payload: unknown }).payload).target;
+      const payload = parseStepAdmissionPayload((receipt as { payload: unknown }).payload);
+      target = payload.target;
+      policy = payload.manifest.policy_skills;
       return digest;
     },
     reviewPolicy: () => {
@@ -1577,11 +1579,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     targetSkills: () => {
       const admitted = target;
       if (admitted === undefined) throw new Refusal('STEP_ADMISSION_REQUIRED');
-      const refs = admittedTargetRefs(admitted);
-      return readTargetSkills(
-        gitDestinationTree(root, () => refs),
-        refs.skills,
-      );
+      return boundTargetSkills(root, admitted, policy);
     },
     dispose: () => snapshot?.dispose(),
     steps: stepsFolder(root),

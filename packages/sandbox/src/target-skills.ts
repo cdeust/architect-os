@@ -6,19 +6,10 @@
 //
 // Une skill conseille, l'hôte vérifie : aucun code de l'hôte n'interprète son texte, aucune ne gagne un outil, un droit
 // ni une autorité. Les contrôles de l'étape, ses revues et `REVIEW.md` restent ce qui refuse.
-import { z } from 'zod';
+import { skillNameSchema } from '@architect-os/contracts';
+export { skillNameSchema };
 import { quoted } from './quoted.js';
 import { destinationCommit, destinationText, type DestinationTree } from './review-policy.js';
-
-/**
- * Le nom d'une skill qu'une cible déclare : 1 à 64 de a-z, 0-9 et -, sans - en tête. Ni `/`, ni `.`, ni `:`, ni `*`,
- * `?`, `[`, barre oblique inverse ou espace : aucun nom ne sort du dépôt ni ne porte une magie de chemin de git.
- */
-export function skillNameSchema() {
-  return z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'a skill name is 1 to 64 of a-z, 0-9 and -, not starting with -');
-}
 
 /** Le chemin que l'hôte lit pour une skill : il le dérive du nom, la description ne l'écrit jamais. */
 export const targetSkillPath = (name: string): string => `.claude/skills/${name}/SKILL.md`;
@@ -61,10 +52,19 @@ export function readTargetSkills(tree: DestinationTree, declared: readonly strin
 }
 
 /** Ce que `record.json` garde des skills lues : `"none"`, ou leur commit et l'empreinte de chacune ; jamais leur texte. */
+type SkillRecord = { commit: string; skills: { name: string; sha256: string }[] };
+export function recordedTargetSkills(
+  skills: Exclude<TargetSkills, 'none'>,
+  sha256: (text: string) => string,
+): SkillRecord;
 export function recordedTargetSkills(
   skills: TargetSkills,
   sha256: (text: string) => string,
-): 'none' | { commit: string; skills: { name: string; sha256: string }[] } {
+): 'none' | SkillRecord;
+export function recordedTargetSkills(
+  skills: TargetSkills,
+  sha256: (text: string) => string,
+): 'none' | SkillRecord {
   if (skills === 'none') return 'none';
   return {
     commit: skills.commit,

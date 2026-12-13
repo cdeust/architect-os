@@ -211,3 +211,30 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | part   |
       | prefix |
       | suffix |
+
+  Scenario: One target snapshot through the planning transaction
+    Then the policy bound to Define reaches a reviewed Plan and a terminal replay
+
+  Scenario Outline: No Plan proceeds on an inconsistent policy snapshot
+    Then the policy host rejects "<case>" as "<reason>"
+
+    Examples:
+      | case                   | reason                       |
+      | no reader              | SPEC_POLICY_UNAVAILABLE      |
+      | missing                | SPEC_POLICY_CHANGED          |
+      | unreadable             | SPEC_POLICY_CHANGED          |
+      | other revision         | SPEC_POLICY_CHANGED          |
+      | missing acknowledgment | SPEC_POLICY_ACK_MISMATCH     |
+      | null acknowledgment    | SPEC_POLICY_ACK_MISMATCH     |
+      | stale acknowledgment   | SPEC_POLICY_ACK_MISMATCH     |
+      | stale journal          | SPEC_POLICY_JOURNAL_MISMATCH |
+      | missing journal        | SPEC_POLICY_JOURNAL_MISMATCH |
+      | legacy plan            | SPEC_POLICY_PLAN_MISMATCH    |
+      | other plan             | SPEC_POLICY_PLAN_MISMATCH    |
+      | unbound plan           | PLAN_REVIEW_EVIDENCE_MISMATCH |
+
+  Scenario: The host receives a digest-only policy
+    Then the policy receipt preserves only distinct names and ordered byte digests
+
+  Scenario: An explicit target without skills is not an implicit request
+    Then an empty declaration keeps the old wire but cannot silently gain a policy on start or resume

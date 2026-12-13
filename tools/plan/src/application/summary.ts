@@ -90,7 +90,12 @@ function planContent(prepared: PreparedPlan): PlanContent {
     ),
     files: quotedItems(data.files),
     risks: quotedItems(data.risks),
-    policy: policyLines(policy, ''),
+    policy: [
+      ...policyLines(policy, ''),
+      ...(prepared.manifest.policy_skills
+        ? policyLines({ policy_skills: prepared.manifest.policy_skills }, '')
+        : []),
+    ],
     scout_questions:
       Object.keys(questions).length > 0
         ? items(Object.entries(questions).map(([file, text]) => ['### ' + file, '', literalBlock(text)]))

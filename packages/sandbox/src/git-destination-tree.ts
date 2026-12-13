@@ -6,6 +6,9 @@
 // aucun `merge-base`, aucun réseau : l'étape ne rafraîchit pas la référence, elle dit dans son enregistrement le commit
 // qu'elle a lu. Chaque appel passe par `hostGit`, options et environnement fermés (git-closed.ts).
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import type { PolicyProof } from '@architect-os/contracts';
+import { readTargetSkills, recordedTargetSkills, TargetSkillRefusal } from './target-skills.js';
 import { readFileSync } from 'node:fs';
 import { committedTree } from './committed-tree.js';
 import { parseTargetRefs } from './delivery-target.js';
@@ -94,4 +97,27 @@ export function gitDestinationTree(
       return { regular: true, size: file.size, bytes: () => tree.bytes([file])[0]! };
     },
   };
+}
+
+/** Read the same target bytes and destination tree for planning, admission and Step. */
+export function skillSnapshot(root: () => string, target: AdmittedTarget) {
+  const refs = admittedTargetRefs(target);
+  const skills = readTargetSkills(
+    gitDestinationTree(root, () => refs),
+    refs.skills,
+  );
+  if (skills === 'none') return { skills: 'none' as const };
+  const record = recordedTargetSkills(skills, (text) => createHash('sha256').update(text).digest('hex'));
+  const target_sha256 = target.sha256;
+  return { skills, proof: { target_sha256, ...record }, snapshot: { target_sha256, ...skills } };
+}
+
+export function boundTargetSkills(
+  root: () => string,
+  target: AdmittedTarget,
+  expected: PolicyProof | undefined,
+) {
+  const { skills, proof } = skillSnapshot(root, target);
+  if (!isDeepStrictEqual(proof, expected)) throw new TargetSkillRefusal('STEP_TARGET_SKILL_CHANGED');
+  return skills;
 }

@@ -193,10 +193,10 @@ legend = 17
 </g>
 <!-- place intent-spec 7 -->
 <!-- chip policy-skills -->
-<g id="chip-policy-skills" role="group" aria-label="A target&apos;s policy skills · next">
-<title>A target&apos;s policy skills · next</title>
-<rect x="102" y="460" width="56" height="24" rx="12" fill="#ddf4ff" stroke="#0969da" stroke-dasharray="5 4"/>
-<text x="130" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#0969da">next</text>
+<g id="chip-policy-skills" role="group" aria-label="A target&apos;s policy skills · ready">
+<title>A target&apos;s policy skills · ready</title>
+<rect x="102" y="460" width="56" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="130" y="478" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
 </g>
 <!-- place intent-spec 8 -->
 <!-- chip spec-release -->

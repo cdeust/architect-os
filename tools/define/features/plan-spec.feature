@@ -46,6 +46,9 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
 
     Examples:
       | case                       | code | message                                                                                        |
+      | an older producer          | 2    | SPEC_POLICY_UNAVAILABLE                                                                        |
+      | a string policy input      | 2    | SPEC_POLICY_UNAVAILABLE                                                                        |
+      | a missing policy target    | 2    | SPEC_POLICY_CHANGED                                                                            |
       | no argument                | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
       | an unknown mode            | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
       | an empty session name      | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |

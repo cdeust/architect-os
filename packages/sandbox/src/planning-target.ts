@@ -1,0 +1,122 @@
+// One target validator for the request, start/resume and admission. No gate leaves the parser.
+import { readFileSync, realpathSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { isAbsolute, join, resolve } from 'node:path';
+import { PKG } from './code-tool.js';
+import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
+import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
+import { within } from './place-identity.js';
+import { skillSnapshot } from './git-destination-tree.js';
+
+const LAUNCHER_TARGET_RELATIVE = 'tools/deliver/targets/architect-os.json';
+
+/**
+ * Le checkout du lanceur dont `launcherRoot` est le `packages/sandbox`, son chemin réel rendu par le système (la casse
+ * du disque comprise) : lève s'il n'existe pas.
+ */
+export const launcherCheckout = (launcherRoot: string) =>
+  realpathSync.native(resolve(launcherRoot, '..', '..'));
+
+export function committedLauncherTarget(
+  launcherRoot: string = PKG,
+): { path: string; bytes: Buffer } | undefined {
+  try {
+    const checkout = launcherCheckout(launcherRoot);
+    const path = join(checkout, LAUNCHER_TARGET_RELATIVE);
+    if (realpathSync.native(path) !== path) return undefined;
+    const disk = readFileSync(path);
+    const result = spawnSync(
+      'git',
+      [...closedGitOptions(), 'cat-file', 'blob', `HEAD:${LAUNCHER_TARGET_RELATIVE}`],
+      { cwd: checkout, env: machineIndependentGitEnvironment() },
+    );
+    return disk.equals(result.stdout) ? { path, bytes: result.stdout } : undefined;
+  } catch {
+    // Missing checkout or target file on disk: no committed launcher target.
+  }
+  return undefined;
+}
+
+/**
+ * `place` est dans le worktree `root`, jugé par identité (`within`) ; un lieu que le système ne lit pas y est tenu :
+ * l'appelant refuse. Une chaîne ne dit pas où est un lieu (un lien de firmware de macOS donne deux chemins réels au même
+ * répertoire, journal §172, décision 5).
+ */
+export function insideOrUnreadable(place: string, root: string): boolean {
+  try {
+    return within(place, root);
+  } catch {
+    return true;
+  }
+}
+
+export function targetDescription(
+  targetPath: string,
+  worktreeRoot: string,
+  launcherTarget: (() => { readonly path: string; readonly bytes: Buffer } | undefined) | undefined,
+  refuse: (code: string) => never,
+) {
+  if (!isAbsolute(targetPath)) return refuse('ADMIT_TARGET_INVALID');
+  let realTarget: string;
+  try {
+    realTarget = realpathSync.native(targetPath);
+  } catch {
+    return refuse('ADMIT_TARGET_INVALID');
+  }
+  if (insideOrUnreadable(realTarget, worktreeRoot)) {
+    return refuse('ADMIT_TARGET_INSIDE_WORKTREE');
+  }
+  let read: { bytes: Buffer; raw: unknown } | undefined;
+  try {
+    const bytes = readFileSync(realTarget);
+    read = { bytes, raw: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
+  } catch {
+    // Unreadable, non-UTF-8, or non-JSON target file.
+  }
+  if (!read) return refuse('ADMIT_TARGET_INVALID');
+  const { bytes, raw } = read;
+  const launcher = launcherTarget?.();
+  const isLauncherTarget =
+    launcher !== undefined && realTarget === launcher.path && bytes.equals(launcher.bytes);
+  const parsed = isLauncherTarget
+    ? parseLauncherTargetForAdmission(raw)
+    : (() => {
+        const hostParsed = parseDeliveryTarget(raw);
+        if (!hostParsed.ok) return hostParsed;
+        return {
+          ok: true as const,
+          target: {
+            repository: hostParsed.target.repository,
+            destination: hostParsed.target.destination,
+            checks: hostParsed.target.requires.step.checks,
+          },
+        };
+      })();
+  if (!parsed.ok) return refuse('ADMIT_TARGET_INVALID');
+  const { repository, destination, checks } = parsed.target;
+  return {
+    checks,
+    target: {
+      path: realTarget,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      repository,
+      destination,
+    },
+  };
+}
+
+// Resolve only declared skills, from a single destination commit. Paths stay with the host.
+export function readPlanningPolicy(path: string, worktree: string) {
+  if (!isAbsolute(worktree)) throw Error('SPEC_POLICY_SOURCE_INVALID');
+  const { target } = targetDescription(path, worktree, committedLauncherTarget, () => {
+    throw Error('SPEC_POLICY_SOURCE_INVALID');
+  });
+  const { proof, snapshot } = skillSnapshot(() => worktree, target);
+  if (!proof) return { proof: { target_sha256: target.sha256, skills: 'none' as const } };
+  if (snapshot.skills.some(({ text }) => !text.trim())) throw Error('SPEC_POLICY_SOURCE_INVALID');
+  // Lower bound on the compact invocation. Spec measures each actual prompt with its own instructions.
+  if (JSON.stringify({ prompt: JSON.stringify({ policy_skills: snapshot }) }).length > 50_000)
+    throw Error('SPEC_POLICY_TOO_LARGE');
+  return { proof, snapshot };
+}

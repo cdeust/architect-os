@@ -133,7 +133,29 @@ Then(
   },
 );
 
+function targetRequest(p: Plugin, version?: string) {
+  if (version) {
+    const source = readFileSync(p.bundle, 'utf8').replace(
+      'accepted_intent_v1:',
+      "policy_skills: { type: '" + version + "' }, accepted_intent_v1:",
+    );
+    writeFileSync(p.bundle, source);
+    p.request.bundle_sha256 = digest(source);
+  }
+  const proof = {
+    target_sha256: digest('target'),
+    commit: 'a'.repeat(40),
+    skills: [{ name: 'dates', sha256: digest('dates') }],
+  };
+  const policy_source = { path: join(p.root, 'missing.json'), worktree: p.root, proof };
+  writeFileSync(p.requestFile, JSON.stringify({ ...p.request, policy_source }));
+  return ['start', SESSION, p.root, p.requestFile];
+}
+
 const refusals: Record<string, (p: Plugin) => string[]> = {
+  'an older producer': (p) => targetRequest(p),
+  'a string policy input': (p) => targetRequest(p, 'string'),
+  'a missing policy target': (p) => targetRequest(p, 'object'),
   'no argument': () => [],
   'an unknown mode': (p) => ['begin', SESSION, p.root, p.requestFile],
   'an empty session name': (p) => ['start', '', p.root, p.requestFile],

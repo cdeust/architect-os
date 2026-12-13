@@ -43,6 +43,8 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Examples:
       | shape              | reason                                           |
       | intent and feature | FEATURE_OR_INTENT                                |
+      | target only        | Worktree path must be absolute.                  |
+      | worktree only      | Delivery target path must be absolute.           |
       | relative intent    | Intent file path must be absolute.               |
       | neither            | Feature description or intent file is required.  |
 

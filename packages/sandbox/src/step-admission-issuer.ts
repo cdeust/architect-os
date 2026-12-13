@@ -23,23 +23,27 @@ import {
   unlinkSync,
   writeSync,
 } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import {
   planApprovalDecisionSchema,
   planApprovalReceiptSchema,
   type PlanApprovalDecision,
   type PlanApprovalReceipt,
+  type PolicyProof,
 } from '@architect-os/contracts';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { accountHome } from './account-home.js';
 import { authorityFloor as floorOfAuthority, judgeable } from './authority-floor.js';
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { PKG } from './code-tool.js';
-import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
-import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
+import {
+  committedLauncherTarget,
+  insideOrUnreadable,
+  launcherCheckout,
+  targetDescription,
+} from './planning-target.js';
+import { boundTargetSkills } from './git-destination-tree.js';
 import { readPrivateText } from './private-text.js';
 import { nextPass, NextPassRefusal } from './refusal-brief.js';
-import { within } from './place-identity.js';
 import { provenSpecimens } from './specimen-provenance.js';
 import {
   launcherFilesOf,
@@ -85,6 +89,7 @@ export interface ApprovedPlan {
       readonly reviewed_plan: string;
       readonly policy: string;
     };
+    readonly policy_skills?: PolicyProof | undefined;
     readonly files_sha256: Readonly<Record<string, string>>;
   };
   readonly approval: PlanApprovalReceipt;
@@ -152,32 +157,6 @@ export interface AdmissionHost {
   readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
   /** L'environnement du processus hôte pour la vérification du dossier gardé d'une passe suivante. */
   readonly env?: NodeJS.ProcessEnv;
-}
-
-const LAUNCHER_TARGET_RELATIVE = 'tools/deliver/targets/architect-os.json';
-
-/**
- * Le checkout du lanceur dont `launcherRoot` est le `packages/sandbox`, son chemin réel rendu par le système (la casse
- * du disque comprise) : lève s'il n'existe pas.
- */
-const launcherCheckout = (launcherRoot: string) => realpathSync.native(resolve(launcherRoot, '..', '..'));
-
-function committedLauncherTarget(launcherRoot: string): { path: string; bytes: Buffer } | undefined {
-  try {
-    const checkout = launcherCheckout(launcherRoot);
-    const path = join(checkout, LAUNCHER_TARGET_RELATIVE);
-    if (realpathSync.native(path) !== path) return undefined;
-    const disk = readFileSync(path);
-    const result = spawnSync(
-      'git',
-      [...closedGitOptions(), 'cat-file', 'blob', `HEAD:${LAUNCHER_TARGET_RELATIVE}`],
-      { cwd: checkout, env: machineIndependentGitEnvironment() },
-    );
-    return disk.equals(result.stdout) ? { path, bytes: result.stdout } : undefined;
-  } catch {
-    // Missing checkout or target file on disk: no committed launcher target.
-  }
-  return undefined;
 }
 
 /** L'hôte de production, sur le lanceur de `root` (`packages/sandbox` de ce checkout par défaut). */
@@ -517,16 +496,11 @@ function seal(value: unknown): StepAdmissionAuthority {
   return { version: 1, approved_sha256: sha256(JSON.stringify(sealed)), payload: sealed };
 }
 
-/**
- * `place` est dans le worktree `root`, jugé par identité (`within`) ; un lieu que le système ne lit pas y est tenu :
- * l'appelant refuse. Une chaîne ne dit pas où est un lieu (un lien de firmware de macOS donne deux chemins réels au même
- * répertoire, journal §172, décision 5).
- */
-function insideOrUnreadable(place: string, root: string): boolean {
+function verifyPlannedSkills(root: string, target: AdmittedTarget, expected: PolicyProof | undefined) {
   try {
-    return within(place, root);
+    boundTargetSkills(() => root, target, expected);
   } catch {
-    return true;
+    refuse('ADMIT_POLICY_CHANGED');
   }
 }
 
@@ -541,54 +515,12 @@ function verifiedTarget(
   step: StepFile,
   host: AdmissionHost,
 ): AdmittedTarget {
-  if (!isAbsolute(targetPath)) return refuse('ADMIT_TARGET_INVALID');
-  let realTarget: string;
-  try {
-    realTarget = realpathSync.native(targetPath);
-  } catch {
-    return refuse('ADMIT_TARGET_INVALID');
-  }
-  if (insideOrUnreadable(realTarget, worktreeRoot)) {
-    return refuse('ADMIT_TARGET_INSIDE_WORKTREE');
-  }
-  let read: { bytes: Buffer; raw: unknown } | undefined;
-  try {
-    const bytes = readFileSync(realTarget);
-    read = { bytes, raw: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
-  } catch {
-    // Unreadable, non-UTF-8, or non-JSON target file.
-  }
-  if (!read) return refuse('ADMIT_TARGET_INVALID');
-  const { bytes, raw } = read;
-  const launcher = host.launcherTarget?.();
-  const isLauncherTarget =
-    launcher !== undefined && realTarget === launcher.path && bytes.equals(launcher.bytes);
-  const parsed = isLauncherTarget
-    ? parseLauncherTargetForAdmission(raw)
-    : (() => {
-        const hostParsed = parseDeliveryTarget(raw);
-        if (!hostParsed.ok) return hostParsed;
-        return {
-          ok: true as const,
-          target: {
-            repository: hostParsed.target.repository,
-            destination: hostParsed.target.destination,
-            checks: hostParsed.target.requires.step.checks,
-          },
-        };
-      })();
-  if (!parsed.ok) return refuse('ADMIT_TARGET_INVALID');
-  const { repository, destination, checks } = parsed.target;
+  const { target, checks } = targetDescription(targetPath, worktreeRoot, host.launcherTarget, refuse);
   if (checks !== 'none') {
     const available = new Set(step.checks.map((check) => check.name));
     if (!checks.every((name) => available.has(name))) return refuse('ADMIT_TARGET_CHECKS_MISSING');
   }
-  return {
-    path: realTarget,
-    sha256: createHash('sha256').update(bytes).digest('hex'),
-    repository,
-    destination,
-  };
+  return target;
 }
 
 /**
@@ -617,6 +549,7 @@ function verifiedStep(
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);
+  verifyPlannedSkills(root, target, plan.manifest.policy_skills);
   const launcher = readableLauncher(host, step);
   const subject: StepAdmissionSubject = {
     name,
@@ -847,6 +780,7 @@ export function issueNextStepAdmission(
   // Le reçu précédent a pu être scellé avant le §172 : son approbation n'est reconduite que si l'autorité la tient.
   requireRecordedApproval(previous.payload.approval, host, root);
   if (insideOrUnreadable(previous.payload.target.path, root)) refuse('ADMIT_TARGET_INSIDE_WORKTREE');
+  verifyPlannedSkills(root, previous.payload.target, previous.payload.manifest.policy_skills);
 
   if (request.published !== join(root, 'steps', previousName)) refuse('ADMIT_NEXT_RECORD_INVALID');
   const { text: recordText, record } = readPublishedRecord(request.published);
