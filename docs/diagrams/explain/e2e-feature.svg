@@ -81,21 +81,21 @@ legend = 17
 </g>
 <!-- row 1 -->
 <!-- step plan-spec -->
-<g id="step-plan-spec" role="group" aria-label="2. plan:spec gives the pinned bundle the declared skills at one commit. Define, Plan and their reviewers use that snapshot.">
+<g id="step-plan-spec" role="group" aria-label="2. The host verifies each paged Spec write. The pinned bundle shares one skill snapshot across Define, Plan and reviews.">
 <text x="24" y="332" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">2</text>
-<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">plan:spec gives the pinned bundle the declared skills at one commit.</text>
-<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">Define, Plan and their reviewers use that snapshot.</text>
-<desc>tools/define/src/plan-spec.ts tools/define/src/infrastructure/prd-gen.ts</desc>
-<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">plan-spec.ts · prd-gen.ts</text>
+<text x="64" y="330" data-type-role="brick-text" font-size="17" fill="#1f2328">The host verifies each paged Spec write. The pinned bundle shares</text>
+<text x="64" y="352" data-type-role="brick-text" font-size="17" fill="#1f2328">one skill snapshot across Define, Plan and reviews.</text>
+<desc>tools/define/src/plan-spec.ts tools/define/src/infrastructure/prd-gen.ts tools/define/src/application/drive-spec.ts</desc>
+<text x="64" y="372" data-type-role="legend" font-size="17" fill="#6e7781">plan-spec.ts · prd-gen.ts · drive-spec.ts</text>
 <rect x="909" y="337" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
 <path d="M920 342 H1042" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
 </g>
 <!-- row 2 -->
 <!-- step model -->
-<g id="step-model" role="group" aria-label="3. A session reaches the model only through the host&apos;s auth proxy, with a token the host revokes at its end.">
+<g id="step-model" role="group" aria-label="3. One read-only session per model request uses only the host&apos;s auth proxy. The host revokes its token at session end.">
 <text x="24" y="404" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">3</text>
-<text x="64" y="402" data-type-role="brick-text" font-size="17" fill="#1f2328">A session reaches the model only through the host&apos;s auth proxy, with</text>
-<text x="64" y="424" data-type-role="brick-text" font-size="17" fill="#1f2328">a token the host revokes at its end.</text>
+<text x="64" y="402" data-type-role="brick-text" font-size="17" fill="#1f2328">One read-only session per model request uses only the host&apos;s auth</text>
+<text x="64" y="424" data-type-role="brick-text" font-size="17" fill="#1f2328">proxy. The host revokes its token at session end.</text>
 <desc>packages/sandbox/src/auth-proxy.ts</desc>
 <text x="64" y="444" data-type-role="legend" font-size="17" fill="#6e7781">auth-proxy.ts</text>
 <rect x="1041" y="409" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>

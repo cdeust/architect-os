@@ -30,8 +30,12 @@
       "to": "sandbox",
       "kind": "call",
       "command": "plan-start",
-      "text": "plan:spec gives the pinned bundle the declared skills at one commit. Define, Plan and their reviewers use that snapshot.",
-      "paths": ["tools/define/src/plan-spec.ts", "tools/define/src/infrastructure/prd-gen.ts"],
+      "text": "The host verifies each paged Spec write. The pinned bundle shares one skill snapshot across Define, Plan and reviews.",
+      "paths": [
+        "tools/define/src/plan-spec.ts",
+        "tools/define/src/infrastructure/prd-gen.ts",
+        "tools/define/src/application/drive-spec.ts"
+      ],
       "bricks": ["policy-skills"]
     },
     {
@@ -40,7 +44,7 @@
       "lane": "sandbox",
       "to": "provider",
       "kind": "call",
-      "text": "A session reaches the model only through the host's auth proxy, with a token the host revokes at its end.",
+      "text": "One read-only session per model request uses only the host's auth proxy. The host revokes its token at session end.",
       "paths": ["packages/sandbox/src/auth-proxy.ts"]
     },
     {
