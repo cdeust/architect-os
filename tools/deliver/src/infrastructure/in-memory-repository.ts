@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Repository } from '../domain/ports.js';
 import type { Journal } from './in-memory-journal.js';
 
@@ -69,6 +70,24 @@ export class InMemoryRepository implements Repository {
   parents(hash: string): readonly string[] {
     this.journal.record('parents', hash);
     return [...this.parentsOf(hash)];
+  }
+
+  changedPaths(parent: string, hash: string): readonly string[] {
+    this.journal.record('changedPaths', parent, hash);
+    // A non-regular entry is present (null); a missing one is undefined.
+    const at = (commit: string) => {
+      const prefix = commit + ' ';
+      const entries = new Map<string, Uint8Array | null>();
+      for (const [key, bytes] of this.files)
+        if (key.startsWith(prefix)) entries.set(key.slice(prefix.length), bytes);
+      for (const key of this.others) if (key.startsWith(prefix)) entries.set(key.slice(prefix.length), null);
+      return entries;
+    };
+    const from = at(parent);
+    const to = at(hash);
+    return [...new Set([...from.keys(), ...to.keys()])].filter(
+      (path) => !isDeepStrictEqual(from.get(path), to.get(path)),
+    );
   }
 
   pushAddresses(): readonly string[] {

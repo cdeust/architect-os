@@ -135,6 +135,35 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | in-memory |
         | git       |
 
+    Scenario Outline: two named trees, not a later dirty checkout, give the exact paths of the pass
+      Given a delivery repository of the <adapter> adapter
+      And the delivery repository holds the commit "c1"
+      And the delivery repository holds the commit "c2" after "c1" that records "src/key name" as the text "before"
+      And the delivery repository holds the commit "c3" after "c2" that records "src/key name" as the text "after"
+      And the delivery repository holds the commit "c4" after "c3" that records a link at "links/to-key" to "../src/key name"
+      And the delivery repository is at the commit "c4"
+      When a file of the delivery worktree changes
+      Then the delivery delta from "c2" to "c3" consists of "c3.txt, src/key name"
+      And the delivery delta from "c3" to "c4" consists of "c4.txt, links/to-key"
+      And the delivery delta from "c4" to "c2" consists of "c3.txt, c4.txt, links/to-key, src/key name"
+      And the delivery delta from "c4" to "c4" consists of ""
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | git       |
+
+    Scenario: a mode-only change is part of the diff
+      Given a delivery repository of the git adapter
+      And the delivery repository holds the commit "c1"
+      And the delivery repository holds the commit "c2" after "c1" that records "src/tool" as the text "same"
+      And the delivery repository holds the commit "c3" after "c2" that records "src/tool" executable, as the text "same"
+      Then the delivery delta from "c2" to "c3" consists of "c3.txt, src/tool"
+
+    Scenario: preserve a leading UTF-8 BOM, refuse to silently replace bytes in a path
+      Given a delivery repository over a git that records what it is asked
+      Then the delivery delta retains a leading BOM and refuses ill-formed UTF-8
+
     Scenario Outline: a remote branch deleted is absent after a fetch
       Given a delivery repository of the <adapter> adapter
       And the delivery repository holds the commit "c1"
@@ -211,6 +240,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | deleteRemoteBranch | git push exited with code 128    |
         | committedFile      | git ls-tree exited with code 128 |
         | committedEntries   | git ls-tree exited with code 128 |
+        | changedPaths       | git diff-tree exited with code 128 |
 
     Scenario Outline: each method is one fixed git command, started with no file monitor, no hook and the terminal prompt switched off
       Given a delivery repository over a git that records what it is asked
@@ -228,6 +258,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | deleteRemoteBranch | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null push --quiet --recurse-submodules=no origin :refs/heads/main |
         | committedFile      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null ls-tree -r -z --full-tree aaa |
         | committedEntries   | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null ls-tree -r -z --full-tree aaa |
+        | changedPaths       | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null diff-tree -r -z --name-only --no-renames --ignore-submodules=all aaa bbb |
 
     Scenario: what a commit records at a path is read from the commit, whatever the checkout holds, and a link is no file
       Given a delivery repository of the git adapter

@@ -237,6 +237,17 @@ Given('the delivery target requires the step outcome {string}', function (outcom
   scene(this).target.requires.step.outcome = outcome;
 });
 
+Given('the record of the step names tickets {string}', function (ids: string) {
+  const { repository, commit, parent } = scene(this);
+  const tickets = ids.split(', ').map((id) => ({
+    id,
+    story_points: 1,
+    depends_on: [],
+    acceptance_ids: ['AC-1'],
+  }));
+  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify({ ...recordFor(parent), tickets })));
+});
+
 Given('the record of the step has outcome {string}', function (outcome: string) {
   const { repository, commit, parent } = scene(this);
   repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify({ ...recordFor(parent), outcome })));
@@ -551,6 +562,13 @@ Given(
   },
 );
 
+Given('the delivery commit adds {int} paths with spaces', function (count: number) {
+  const { repository, commit } = scene(this);
+  // 24 spaces take 72 characters once encoded. The raw names alone would fit.
+  for (let i = 0; i < count; i++)
+    repository.files.set(`${commit} src/a${' '.repeat(24)}${i}`, Buffer.from(''));
+});
+
 Given('the record of the step has {int} checks', function (count: number) {
   const { repository, commit, parent } = scene(this);
   const checks = Array.from({ length: count }, (_, i) => ({
@@ -786,6 +804,18 @@ Given(
     }
   },
 );
+
+Then('the listed pass paths decode exactly to:', function (expected: string) {
+  const body = scene(this).forge.requests[0]?.body;
+  assert.ok(body);
+  const list = body.split('### Files changed by this pass outside `steps/step/`\n\n')[1]?.split('\n\n')[0];
+  assert.ok(list);
+  const names = list.split('\n').map((line) => {
+    assert.match(line, /^- `[^`]+`$/);
+    return decodeURIComponent(line.slice(3, -1));
+  });
+  assert.deepEqual(names, expected.split('\n'));
+});
 
 Then('the delivery pull request body holds:', function (expected: string) {
   const { forge } = scene(this);
