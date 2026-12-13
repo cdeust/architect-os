@@ -39,7 +39,12 @@ function sourceFiles(directory: string, found: string[] = []): string[] {
 
 const definedCodes = (): string[] => {
   const codes = new Set<string>();
-  for (const file of sourceFiles('tools/plan/src')) {
+  for (const file of [
+    ...sourceFiles('tools/plan/src'),
+    'packages/contracts/src/intent.ts',
+    'packages/sandbox/src/intent-source.ts',
+    'tools/define/src/infrastructure/intent-decision.ts',
+  ]) {
     for (const match of readFileSync(join(ROOT, file), 'utf8').matchAll(/INTENT_[A-Z_]+/g))
       codes.add(match[0]);
   }

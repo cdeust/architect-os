@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
@@ -6,7 +7,7 @@ import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs } from './infrastructure/private-output.js';
-import { canonicalIntent, parseIntent } from './application/intent.js';
+import { canonicalIntent, parseIntent } from '@architect-os/contracts';
 
 interface RequestProcess {
   readonly argv: readonly string[];
@@ -67,14 +68,16 @@ export function runFeatureRequest(
   let parsed: ReturnType<typeof JSON.parse>;
   try {
     parsed = JSON.parse(descriptor);
+    // Only the canonical reader below may derive the source pointer, never the descriptor.
+    if (parsed.input.intent_source !== undefined) return fail('FEATURE_REQUEST_INVALID');
   } catch {
-    // Not JSON: `parsed` stays undefined, which names no intent, and the reading of `input` below refuses it as
-    // FEATURE_REQUEST_INVALID, as it refuses `null` or any descriptor without an object `input`.
+    return fail('FEATURE_REQUEST_INVALID');
   }
-  let described: { feature_description: string } | undefined;
-  if (parsed?.intent !== undefined) {
+  let described:
+    Pick<ReturnType<typeof specPlanningConfig.parse>, 'feature_description' | 'intent_source'> | undefined;
+  if (parsed.intent !== undefined) {
     const { intent } = parsed;
-    if (typeof intent !== 'string' || !isAbsolute(intent) || parsed.input?.feature_description !== undefined)
+    if (typeof intent !== 'string' || !isAbsolute(intent) || parsed.input.feature_description !== undefined)
       return fail('FEATURE_REQUEST_INVALID');
     let form: IntentForm;
     try {
@@ -89,9 +92,12 @@ export function runFeatureRequest(
       return fail(error instanceof IntentFileRefusal ? error.message : 'INTENT_FILE_REFUSED');
     }
     try {
-      described = { feature_description: canonicalIntent(form, parseIntent(form, text)) };
+      described = {
+        feature_description: canonicalIntent(form, parseIntent(form, text)),
+        intent_source: { path: intent, source_sha256: createHash('sha256').update(text).digest('hex') },
+      };
     } catch (error) {
-      // parseIntent throws only its named refusals (application/intent.ts).
+      // parseIntent throws only its named refusals (packages/contracts/src/intent.ts).
       return fail((error as Error).message);
     }
   }

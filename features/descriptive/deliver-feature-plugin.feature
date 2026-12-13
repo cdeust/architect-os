@@ -16,6 +16,18 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the plugin skill has valid frontmatter named "capture-intent" with manual invocation
     And the plugin skill helps capture an intent without deciding it
 
+  Scenario Outline: only an interactive plan start hands the real terminal to Define
+    Given a stubbed Architect OS deliver workspace
+    Then planning "<mode>" with "<input>" input and "<output>" error stream uses "<stdio>" stdio
+
+    Examples:
+      | mode   | input    | output   | stdio    |
+      | start  | terminal | terminal | inherit  |
+      | resume | terminal | terminal | captured |
+      | start  | pipe     | terminal | captured |
+      | start  | terminal | pipe     | captured |
+      | start  | pipe     | pipe     | captured |
+
   Scenario: architect-os-deliver request hands an intent file to the host instead of a description
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "request" with intent flags "intent only"

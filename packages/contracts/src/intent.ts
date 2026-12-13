@@ -1,4 +1,4 @@
-import type { IntentForm } from '@architect-os/contracts';
+import type { IntentForm } from './forms.js';
 
 // The intent of journal §191: a Markdown document in the form of `tools/plan/intent-form.json`. The host reads it,
 // refuses by name what the form requires and the document lacks, and gives Spec its canonical text. The skill of the

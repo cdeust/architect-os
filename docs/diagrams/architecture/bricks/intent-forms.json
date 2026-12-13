@@ -3,15 +3,20 @@
   "slot": 5,
   "title": "Intent and plan forms, a capture-intent skill",
   "status": "ready",
-  "text": "The host checks an intent against its form and shows the Plan in its form, both aligned on Spec's feature form; the skill advises, the host verifies.",
+  "text": "The requester corrects private Markdown. The operator accepts the exact Define input at the terminal; approving the Plan is a separate decision.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"
   },
   "paths": [
     "tools/plan/intent-form.json",
+    "tools/define/src/infrastructure/intent-decision.ts",
     "tools/plan/plan-form.json",
     "plugins/architect-os/skills/capture-intent/SKILL.md"
   ],
-  "evidence": ["tools/plan/features/intent-form.feature", "features/descriptive/intent-rules-once.feature"]
+  "evidence": [
+    "tools/plan/features/intent-form.feature",
+    "tools/define/features/plan-spec.feature",
+    "features/descriptive/intent-rules-once.feature"
+  ]
 }

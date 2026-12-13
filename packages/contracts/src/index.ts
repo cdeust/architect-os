@@ -11,5 +11,6 @@ export * from './define.js';
 export * from './plan.js';
 export * from './models.js';
 export * from './forms.js';
+export * from './intent.js';
 export * from './spec-pipeline.js';
 export { ticketsSchema } from './tickets.js';

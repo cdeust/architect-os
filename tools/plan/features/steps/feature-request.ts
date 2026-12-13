@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs, {
   chmodSync,
   existsSync,
@@ -111,6 +112,9 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     writeFileSync(intentPath, INTENT);
   }
   switch (variant) {
+    case 'intent with supplied source':
+      descriptor.input['intent_source'] = { path: intentPath, source_sha256: 'a'.repeat(64) };
+      break;
     case 'intent without Problem':
       writeFileSync(intentPath, INTENT.replace('## Problem\nThe heading is unreadable.\n', ''));
       break;
@@ -368,6 +372,12 @@ Then('Plan feature intake produces the normal binding in new private files', fun
   }
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
   if (state.intent) {
+    const path = join(state.root, 'intent.md');
+    assert.deepEqual(request.intent_source, {
+      path,
+      source_sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
+    });
+    delete request.intent_source;
     assert.equal(request.feature_description, CANONICAL);
     request.feature_description = feature;
   }

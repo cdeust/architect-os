@@ -8,7 +8,10 @@ function capabilitiesForTest() {
 function schemaForTest() {
   return {
     projection: { type: 'object', properties: { format: { type: 'string', enum: capabilitiesForTest() } } },
-    start: { type: 'object', properties: { cortex_enabled: { type: 'boolean' } } },
+    start: {
+      type: 'object',
+      properties: { cortex_enabled: { type: 'boolean' }, accepted_intent_v1: { type: 'object' } },
+    },
   };
 }
 
@@ -49,6 +52,10 @@ async function serve() {
         case 'start_pipeline':
           appendFileSync('spec-started', JSON.stringify(args) + '\n');
           body = { run_id };
+          if (args.accepted_intent_v1) {
+            body.state_summary = { accepted_intent_v1: args.accepted_intent_v1 };
+            appendFileSync('intent-accepted', 'yes');
+          }
           break;
         case 'get_pipeline_state': {
           const invocation = {
@@ -60,13 +67,14 @@ async function serve() {
             model_route: { provider: 'openai', model: 'fixture-author' },
             isolation: 'none',
           };
-          const action = submission
-            ? {
-                kind: 'done',
-                summary: '',
-                outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
-              }
-            : { kind: 'spawn_subagents', purpose: 'draft', batch_id: 'batch', invocations: [invocation] };
+          const action =
+            submission || require('node:fs').existsSync('intent-accepted')
+              ? {
+                  kind: 'done',
+                  summary: '',
+                  outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
+                }
+              : { kind: 'spawn_subagents', purpose: 'draft', batch_id: 'batch', invocations: [invocation] };
           body = { run_id, action, __page: { offset: 0, count: 1, total: 1, next_offset: null } };
           break;
         }

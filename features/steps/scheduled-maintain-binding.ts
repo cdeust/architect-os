@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Then } from '@cucumber/cucumber';
 import { parseIntentForm } from '@architect-os/contracts/forms';
-import { parseIntent } from '../../tools/plan/src/application/intent.js';
+import { parseIntent } from '@architect-os/contracts';
 import { parseMaintainForm } from '../../tools/watch/src/infrastructure/maintain-form.js';
 import { parseTiers } from '../../tools/watch/src/infrastructure/maintain-schema.js';
 import { collectAdvisoryReceipt } from '../../tools/watch/src/application/advisory-observation.js';

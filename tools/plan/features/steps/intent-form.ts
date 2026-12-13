@@ -4,12 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { After, Then, When, Given } from '@cucumber/cucumber';
 import type { IntentForm, PlanForm } from '@architect-os/contracts';
-import {
-  canonicalIntent,
-  IntentRefusal,
-  parseIntent,
-  renderIntentTemplate,
-} from '../../src/application/intent.js';
+import { canonicalIntent, IntentRefusal, parseIntent, renderIntentTemplate } from '@architect-os/contracts';
 import {
   defaultIntentFormPath,
   defaultPlanFormPath,

@@ -4,6 +4,7 @@ import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
 import { driveSpec } from './application/drive-spec.js';
 import type { SubscriptionModelDispatcher } from './domain/dispatcher.js';
 import { openPlanningJournal } from './infrastructure/planning-journal.js';
+import { confirmIntent, type IntentTerminal } from './infrastructure/intent-decision.js';
 import { withPlanningSpec } from './infrastructure/prd-gen.js';
 
 export type { SubscriptionModelDispatcher } from './domain/dispatcher.js';
@@ -20,6 +21,7 @@ export async function runSpecPlanning(
   model: SubscriptionModelDispatcher,
   resume: boolean,
   operatorAnswer?: unknown,
+  terminal: IntentTerminal = process,
 ) {
   if (!hasAdmittedRun(process.env)) throw Error('RUNTIME_ENTRY_REQUIRED');
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(session)) throw Error('SPEC_SESSION_INVALID');
@@ -39,6 +41,7 @@ export async function runSpecPlanning(
             ...journal,
             call,
             checkStartup,
+            verifyIntent: () => confirmIntent(config, resume, terminal),
             authorize: (account) => model.authorize(account),
             invoke: (invocation, account) => model.invoke(invocation, account),
           },

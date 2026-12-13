@@ -1,7 +1,7 @@
 import '../../scripts/require-run.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { renderIntentTemplate } from '../../tools/plan/src/application/intent.js';
+import { renderIntentTemplate } from '@architect-os/contracts';
 import { loadIntentForm, pluginIntentTemplatePath } from '../../tools/plan/src/infrastructure/forms.js';
 
 // `npm run intent:template`: writes plugins/architect-os/templates/intent.md whole, from tools/plan/intent-form.json,
