@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
@@ -79,9 +80,21 @@ function hooks(settings: Record<string, unknown>): string {
 }
 
 function servers(step: Record<string, unknown>, projectServers: boolean): string {
-  const args = String((step['with'] as Record<string, unknown> | undefined)?.['claude_args'] ?? '');
-  if (args.split(/\s+/).includes('--strict-mcp-config')) return 'none';
-  return projectServers ? "the action's and the project's" : "the action's, given the job's token";
+  // The pin installs its own servers separately from the project. Agent mode (non-empty prompt,
+  // no track_progress) and no use_commit_signing are necessary even with --strict-mcp-config.
+  const inputs = step['with'] as Record<string, unknown> | undefined;
+  const args = String(inputs?.['claude_args'] ?? '');
+  if (projectServers) return 'project server declaration present';
+  if (!args.split(/\s+/).includes('--strict-mcp-config')) return 'without strict MCP config';
+  if (
+    !inputs?.['prompt'] ||
+    inputs['track_progress'] ||
+    inputs['use_commit_signing'] ||
+    args.includes('mcp__github')
+  ) {
+    return 'action server requested';
+  }
+  return 'none';
 }
 
 /** Every job of every workflow that runs a model: its token and the subprocesses its session may start. */
@@ -172,6 +185,17 @@ const BREAKS: Record<string, (tree: Tree) => void> = {
     const inputs = step['with'] as Record<string, string>;
     inputs['claude_args'] = inputs['claude_args']!.replace('--strict-mcp-config\n', '');
   },
+  'whose bot can write on the forge': (tree) => {
+    permissionsOf(tree, 'claude.yml', 'claude')['contents'] = 'write';
+  },
+  'whose bot loads the commit server': (tree) => {
+    const action = modelStep(job(tree, 'claude.yml', 'claude'))!;
+    (action['with'] as Record<string, unknown>)['use_commit_signing'] = true;
+  },
+  'whose bot is in tag mode': (tree) => {
+    const action = modelStep(job(tree, 'claude.yml', 'claude'))!;
+    delete (action['with'] as Record<string, unknown>)['prompt'];
+  },
   'whose bot allows the shell': (tree) => {
     const deny = denyOf(tree, 'claude.yml');
     deny.splice(deny.indexOf('Bash'), 1);
@@ -217,3 +241,16 @@ Then('a tree {} is refused by the lists of the tokens of a model', function (kin
   }
   assert.notDeepEqual(after, before, `the lists do not see a tree ${kind}`);
 });
+
+Then(
+  'the bot proposes and publishes {string} and the outcome is {string}',
+  function (name: string, result: string) {
+    const replay = spawnSync('python3', ['-IB', join(ROOT, 'features/fixtures/bot-publication.py'), name], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'], TMPDIR: process.env['TMPDIR'] },
+      timeout: 10_000,
+    });
+    assert.equal(replay.status, 0, replay.stderr);
+    assert.equal(replay.stdout.trim(), result);
+  },
+);

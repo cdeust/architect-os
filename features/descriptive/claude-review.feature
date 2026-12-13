@@ -137,8 +137,11 @@ Feature: The Claude review
       | claude-security-review.yml | without a mode                                |
       | claude-security-review.yml | without its managed settings                  |
       | claude-security-review.yml | with managed settings from the default branch |
-      | claude.yml | with a prompt that is false |
-      | claude.yml | with a prompt, where none is written |
+      | claude.yml | with a prompt that is not a text |
+      | claude.yml | without its prompt |
+      | claude.yml | with an empty prompt |
+      | claude.yml | with commit signing in the model job |
+      | claude.yml | with progress tracking in the model job |
       | claude-review.yml | without its prompt |
       | claude-security-review.yml | without its prompt |
       | claude-review.yml | with a prompt that is not a text |
@@ -291,14 +294,13 @@ Feature: The Claude review
 
     Examples:
       | file                       | changes | prompts |
-      | claude.yml                 | 145     | 0       |
+      | claude.yml                 | 146     | 2       |
       | claude-review.yml          | 151     | 2       |
       | claude-security-review.yml | 161     | 2       |
 
-  Scenario: the job of the @claude bot writes with its own token, and its identity token is for the model alone
-    The action is given the token of the job, so it asks for no token of the Claude app (journal §211): the scopes
-    of the job are the three the action names for that token, and the bot commits through the API, without a shell.
-    Only the owner starts it: the condition of the job is held to the letter.
-    Then the job of the @claude bot holds the three scopes it writes with, reads the runs and asks for an identity token
+  Scenario: the bot reads the forge while a separate job publishes the validated data
+    Journal §248. The bot keeps only the existing exchange for the model. The publisher reads a bound proposal
+    from the preceding job and runs only control files of the default branch, never any proposed file.
+    Then only the publisher of the bot may write and only its reader asks for an identity token
     And the job of the @claude bot runs for a comment or an issue of the owner alone
     And the managed settings of the @claude bot deny the shell and the web and block writes outside the checkout

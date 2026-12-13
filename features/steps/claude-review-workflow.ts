@@ -786,16 +786,17 @@ export const ACTIONS: Record<
       install('claude-config/.github/claude', 'bot-guard.py', '0644'),
       'rm -rf claude-config',
     ),
-    prompt: false,
+    prompt: true,
     waits: WAITS,
     inputs: {
       ...BOT_FEDERATION,
       github_token: '${{ github.token }}',
-      use_commit_signing: true,
       claude_args: lines(
-        '--permission-mode acceptEdits',
-        '--allowedTools "Read,Glob,Grep,Edit,Write"',
+        '--strict-mcp-config',
+        '--permission-mode default',
+        '--allowedTools "Read,Grep,Glob"',
         MODEL,
+        "--json-schema '${{ steps.schema.outputs.json }}'",
       ),
     },
   },
@@ -1327,8 +1328,14 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
     (doc) => void ((shape(doc).action['with'] as Record<string, unknown>)['allowed_bots'] = '*'),
     NOT_THE_INPUTS,
   ],
-  'with a prompt that is false': [prompt(false), NOT_THE_INPUTS],
-  'with a prompt, where none is written': [prompt('x'), NOT_THE_INPUTS],
+  'with commit signing in the model job': [
+    (doc) => void ((shape(doc).action['with'] as Record<string, unknown>)['use_commit_signing'] = true),
+    NOT_THE_INPUTS,
+  ],
+  'with progress tracking in the model job': [
+    (doc) => void ((shape(doc).action['with'] as Record<string, unknown>)['track_progress'] = true),
+    NOT_THE_INPUTS,
+  ],
   'without its prompt': [prompt(undefined), NOT_THE_INPUTS],
   'with a prompt that is not a text': [prompt(false), /the prompt of the action is not a text/],
   'with an empty prompt': [prompt(''), /the prompt of the action is not a text/],
@@ -1645,26 +1652,68 @@ Then(
   },
 );
 
-Then(
-  'the job of the @claude bot holds the three scopes it writes with, reads the runs and asks for an identity token',
-  function () {
-    const doc = parse(readFileSync(join(ROOT, '.github/workflows/claude.yml'), 'utf8')) as {
-      jobs: Record<string, { permissions?: unknown }>;
-    };
-    assert.deepEqual(
-      Object.values(doc.jobs).map((job) => job.permissions),
-      [
-        {
-          contents: 'write',
-          'pull-requests': 'write',
-          issues: 'write',
-          actions: 'read',
-          'id-token': 'write',
+Then('only the publisher of the bot may write and only its reader asks for an identity token', function () {
+  const doc = parse(readFileSync(join(ROOT, '.github/workflows/claude.yml'), 'utf8')) as {
+    permissions?: unknown;
+    jobs: Record<string, { permissions?: unknown; outputs?: unknown; steps: StepT[] }>;
+  };
+  assert.deepEqual(doc.permissions, {});
+  assert.deepEqual(Object.keys(doc.jobs), ['claude', 'publish']);
+  const reader = doc.jobs['claude']!;
+  assert.deepEqual(reader.permissions, {
+    contents: 'read',
+    'pull-requests': 'read',
+    issues: 'read',
+    'id-token': 'write',
+  });
+  assert.deepEqual(reader.outputs, {
+    binding: '${{ steps.request.outputs.binding }}',
+    proposal: '${{ steps.claude.outputs.structured_output }}',
+  });
+  const steps = reader.steps;
+  const action = steps.findIndex((step) => step.id === 'claude');
+  assert.deepEqual(steps[action - 4], {
+    name: 'Bind the current owner request',
+    id: 'request',
+    env: { GH_TOKEN: '${{ github.token }}' },
+    run: 'python3 -I .github/claude/mention.py prepare',
+  });
+  assert.deepEqual(steps[action - 3], {
+    name: 'Read the shape of the proposal',
+    id: 'schema',
+    run: 'echo "json=$(jq -c . .github/claude/proposal.schema.json)" >> "$GITHUB_OUTPUT"',
+  });
+  const asked = String(steps[action]?.with?.['prompt']);
+  assert.ok(asked.includes('review-input/request.json') && !asked.includes('${{'));
+  assert.deepEqual(doc.jobs['publish'], {
+    needs: 'claude',
+    if: "needs.claude.result == 'success'",
+    'runs-on': 'ubuntu-24.04',
+    permissions: { contents: 'write', issues: 'write', 'pull-requests': 'read' },
+    steps: [
+      {
+        name: 'Checkout the publisher from the commit of this run',
+        uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+        with: {
+          ref: '${{ github.sha }}',
+          'fetch-depth': 1,
+          'persist-credentials': false,
+          'sparse-checkout': '.github/claude\n.github/claude-review\n.github/claude-security-review\n',
+          'sparse-checkout-cone-mode': false,
         },
-      ],
-    );
-  },
-);
+      },
+      {
+        name: 'Revalidate the request and publish the proposal',
+        env: {
+          BINDING: '${{ needs.claude.outputs.binding }}',
+          PROPOSAL: '${{ needs.claude.outputs.proposal }}',
+          GH_TOKEN: '${{ github.token }}',
+        },
+        run: 'python3 -I .github/claude/mention.py publish',
+      },
+    ],
+  });
+});
 
 /** Who starts the bot: the owner, in a comment or an issue that names it. Held to the letter, broken copies refused. */
 const OWNER_ALONE = [
@@ -1676,7 +1725,7 @@ function assertOwnerAlone(text: string): void {
   const doc = parse(text) as { jobs: Record<string, { if?: unknown }> };
   assert.deepEqual(
     Object.values(doc.jobs).map((job) => job.if),
-    [OWNER_ALONE],
+    [OWNER_ALONE, "needs.claude.result == 'success'"],
     'the bot is not started by the owner alone',
   );
 }
@@ -1700,12 +1749,8 @@ Then('the job of the @claude bot runs for a comment or an issue of the owner alo
   }
 });
 
-/**
- * .github/claude/managed-settings.json: the bot edits the files of its checkout and nothing else. No shell (its
- * commits go through the API, `use_commit_signing`), no web, and no write outside the working directory, in every
- * mode (`permissions.blockWritesOutsideWorkingDirectories`, Claude Code 2.1.314, docs/claude-code-watch.md).
- */
-const BOT_DENIED = ['Bash', 'WebFetch', 'WebSearch', 'NotebookEdit'];
+/** The bot can read and propose. The publisher, not the action, requests a signed commit (§248). */
+const BOT_DENIED = ['Bash', 'WebFetch', 'WebSearch', 'NotebookEdit', 'Write', 'Edit'];
 function assertBotSettings(settings: string): void {
   const permissions = (JSON.parse(settings) as { permissions?: Record<string, unknown> }).permissions ?? {};
   const deny = Array.isArray(permissions['deny']) ? (permissions['deny'] as unknown[]) : [];

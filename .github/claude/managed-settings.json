@@ -22,6 +22,8 @@
       "Bash",
       "WebFetch",
       "WebSearch",
+      "Write",
+      "Edit",
       "NotebookEdit",
       "Read(.git/**)",
       "Read(//proc/**)",

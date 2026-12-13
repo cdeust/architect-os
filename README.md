@@ -88,6 +88,8 @@ Four questions, each answered step by step from the code it names. Every view is
 
 ![E2: the credentials, held by the host authority and the host processes; what each session profile reaches, a session token, a task token or nothing; and the secrets of the GitHub workflows.](docs/diagrams/explain/credentials.svg)
 
+The [owner mention](docs/design/journal/248.md) splits proposal and publication. The model can only read the forge. A separate job checks the exact request, branch and head before writing. A hosted run still needs to confirm what subprocesses see.
+
 ### Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?
 
 ![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; it merges with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)

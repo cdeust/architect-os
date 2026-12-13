@@ -1,0 +1,216 @@
+"""Replay both claude.yml entry points against a closed, in-memory forge. No shell, network or credentials."""
+
+import base64
+import copy
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+PROGRAM = Path(__file__).resolve().parents[2] / ".github/claude/mention.py"
+BASE, HEAD, TREE, BLOB, NEW = (digit * 40 for digit in "12345")
+OWNER = {"id": 9, "login": "owner"}
+REPO = {"id": 1, "full_name": "owner/test", "default_branch": "main", "owner": OWNER}
+SOURCE = "one\ntwo\nthree\n"
+NUMBER = 17
+FILE = "docs/note.md"
+REPLACE = {"path": FILE, "before": "two", "after": "deux"}
+PROPOSAL = {"answer": "The wording is clearer.", "changes": [REPLACE]}
+
+
+class Forge:
+    def __init__(self, pr=True):
+        self.issue = {
+            "id": 34, "user": OWNER, "number": NUMBER, "url": "https://api.github.com/repos/owner/test/issues/17",
+            "state": "open", "title": "Notes", "body": "@claude change the wording", "author_association": "OWNER",
+        }
+        self.event = {"action": "opened", "repository": REPO, "issue": self.issue}
+        if pr:
+            self.issue["pull_request"] = {}
+            self.event.update(action="created", comment={
+                "id": 51, "issue_url": self.issue["url"], "user": OWNER, "author_association": "OWNER",
+                "body": "@claude use the French word for two",
+            })
+        self.head = HEAD if pr else BASE
+        self.branch = "feature/docs" if pr else "claude/issue-17-55"
+        self.routes = copy.deepcopy({
+            "": REPO,
+            "/issues/17": self.issue,
+            "/issues/comments/51": self.event.get("comment"),
+            "/pulls/17": {"state": "open", "base": {"ref": "main", "repo": REPO},
+                          "head": {"repo": REPO, "ref": self.branch, "sha": HEAD}},
+            "/branches/feature%2Fdocs": {"commit": {"sha": HEAD}, "protected": False, "name": self.branch},
+            "/branches/main": {"commit": {"sha": BASE}},
+            f"/git/commits/{self.head}": {"sha": self.head, "tree": {"sha": TREE}},
+            f"/git/trees/{TREE}?recursive=1": {"sha": TREE, "truncated": False, "tree": [
+                {"path": "docs", "type": "tree"},
+                {"path": FILE, "type": "blob", "mode": "100644", "sha": BLOB, "size": len(SOURCE)},
+            ]},
+            f"/git/blobs/{BLOB}": {"sha": BLOB, "encoding": "base64",
+                                   "content": base64.b64encode(SOURCE.encode()).decode()},
+        })
+        self.env = {
+            "GITHUB_EVENT_NAME": "issue_comment" if pr else "issues",
+            "GITHUB_ACTOR_ID": "9", "GITHUB_REPOSITORY": "owner/test", "GITHUB_SHA": BASE, "GITHUB_REF": "refs/heads/main",
+            "GITHUB_EVENT_PATH": "event.json", "GITHUB_OUTPUT": "out", "GITHUB_RUN_ID": "55",
+        }
+        self.writes = []
+        self.after_read = None
+
+    def request(self, cmd, **kwargs):
+        assert cmd[:2] == ["gh", "api"], cmd
+        if "--jq" in cmd:
+            if ".head.sha" in cmd:
+                data = HEAD.encode()
+            else:
+                data = json.dumps({"filename": FILE, "status": "modified"}).encode()
+        elif "-H" in cmd:
+            data = SOURCE.encode() if "Accept: application/vnd.github.raw" in cmd else b"diff"
+        else:
+            assert cmd[2] == "graphql" or cmd[2].startswith("repos/owner/test")
+            path = cmd[2].removeprefix("repos/owner/test")
+            if "--input" in cmd:
+                body = json.loads(kwargs["input"])
+                self.writes.append((path, body))
+                data = json.dumps({
+                    "/git/refs": {"ref": f"refs/heads/{self.branch}", "object": {"sha": self.head}},
+                    "graphql": {"data": {"createCommitOnBranch": {"commit": {"oid": NEW}}}},
+                    "/issues/17/comments": {"id": 9},
+                }[path]).encode()
+            else:
+                data = json.dumps(self.routes[path]).encode()
+                if self.after_read and path.startswith("/git/blobs/"):
+                    self.after_read(self.routes)
+        return subprocess.CompletedProcess(cmd, 0, stdout=data, stderr=b"")
+
+    def invoke(self, mode):
+        with patch.dict(os.environ, self.env, clear=True), patch.object(sys, "argv", [str(PROGRAM), mode]), \
+                patch("subprocess.run", self.request):
+            runpy.run_path(str(PROGRAM), run_name="__main__")
+
+    def start(self):
+        Path("event.json").write_text(json.dumps(self.event))
+        self.invoke("prepare")
+        assert self.writes == []
+        request = json.loads(Path("review-input/request.json").read_text())
+        assert request["branch"] == self.branch and request["head"] == self.head
+        if "pull_request" in self.issue:
+            assert Path("review-input/head/0001").read_text() == SOURCE
+        self.env["BINDING"] = Path("out").read_text().strip().removeprefix("binding=")
+        assert len(self.env["BINDING"]) == 64
+
+
+def replay(label):
+    forge = Forge(not label.startswith("issue "))
+    if label == "issue assignment":
+        forge.event["action"] = "assigned"
+    forge.start()
+    data = copy.deepcopy(PROPOSAL)
+    edits = data["changes"]
+    tree = forge.routes[f"/git/trees/{TREE}?recursive=1"]
+    if label in ("issue creation", "issue assignment"):
+        edits[0] = {"path": "docs/new.md", "before": "", "after": "été\n"}
+    elif label == "two replacements":
+        edits.append({"path": FILE, "before": "one", "after": "un"})
+    elif label == "source unchanged":
+        edits[0] = {"path": FILE, "before": "one", "after": "one"}
+    elif label == "answer only":
+        data["changes"] = []
+    elif label == "closed request":
+        forge.routes["/issues/17"]["state"] = "closed"
+    elif label == "changed audience":
+        forge.routes["/issues/comments/51"]["issue_url"] += "0"
+    elif label == "different owner":
+        forge.routes["/issues/comments/51"]["user"] = {"id": 10}
+    elif label == "different actor":
+        forge.env["GITHUB_ACTOR_ID"] = "33"
+    elif label == "changed title":
+        forge.routes["/issues/17"]["title"] = "A different request"
+    elif label == "file deletion":
+        edits[0] = {"path": FILE, "before": SOURCE, "after": ""}
+    elif label == "incomplete text":
+        data["answer"] = "Missing\x00end"
+    elif label == "independent ranges":
+        edits[0] = {"path": FILE, "before": "one", "after": "two"}
+        edits.append({"path": FILE, "before": "two", "after": "three"})
+    elif label == "edited request":
+        forge.routes["/issues/comments/51"]["body"] = "@claude new request"
+    elif label == "different run":
+        forge.env["GITHUB_RUN_ID"] = "56"
+    elif label == "non-default base":
+        forge.routes["/pulls/17"]["base"]["ref"] = "next"
+    elif label == "protected branch":
+        forge.routes["/branches/feature%2Fdocs"]["protected"] = True
+    elif label == "foreign repository":
+        forge.routes["/pulls/17"]["head"]["repo"] = {"id": 2}
+    elif label == "fresh default branch":
+        forge.routes["/branches/main"]["commit"]["sha"] = NEW
+    elif label == "head moved after reading":
+        def advance(routes):
+            routes["/pulls/17"]["head"]["sha"] = NEW
+            routes["/branches/feature%2Fdocs"]["commit"]["sha"] = NEW
+        forge.after_read = advance
+    elif label == "wrong binding":
+        forge.env["BINDING"] = "0" * 64
+    elif label == "unknown field":
+        data["branch"] = "next"
+    elif label == "ambiguous source":
+        edits[0]["before"] = "e"
+    elif label == "overlapping edits":
+        edits.append({"path": FILE, "before": "wo", "after": "change"})
+    elif label == "missing source":
+        edits[0]["before"] = "four"
+    elif label == "too many changes":
+        edits *= 13
+    elif label == "hidden control file":
+        edits[0] = {"path": ".github/new.md", "before": "", "after": "data"}
+    elif label == "executable file":
+        tree["tree"][1]["mode"] = "100755"
+    elif label == "incomplete tree":
+        tree["truncated"] = True
+    elif label == "review label":
+        data["answer"] = "Verdict: approve"
+    elif label == "empty answer":
+        data["answer"] = " "
+    elif label not in ("duplicate key", "missing result", "oversize"):
+        raise ValueError(label)
+    forge.env["PROPOSAL"] = {
+        "duplicate key": '{"answer":"first","answer":"second","changes":[]}',
+        "missing result": "", "oversize": " " * (96 * 1024) + json.dumps(data),
+    }.get(label, json.dumps(data))
+    try:
+        forge.invoke("publish")
+    except SystemExit as exc:
+        assert exc.code and not forge.writes and isinstance(exc.__context__, ValueError), repr(exc.__context__)
+        print("refused before writing")
+        return
+    routes = [path for path, _ in forge.writes]
+    assert routes == (["/git/refs"] if label.startswith("issue ") else []) + (
+        ["graphql"] if label != "answer only" else []) + ["/issues/17/comments"]
+    if label != "answer only":
+        payload = forge.writes[-2][1]["variables"]["input"]
+        assert payload["expectedHeadOid"] == forge.head
+        assert payload["branch"] == {"repositoryNameWithOwner": "owner/test", "refName": f"refs/heads/{forge.branch}"}
+        additions = payload["fileChanges"]["additions"]
+        assert len(additions) == 1 and additions[0]["path"] == edits[0]["path"]
+        expected = "été\n" if label.startswith("issue ") else "un\ndeux\nthree\n"
+        if label == "independent ranges":
+            expected = chr(10).join(("two", "three", "three", ""))
+        assert base64.b64decode(additions[0]["contents"]).decode() == expected
+    body = forge.writes[-1][1]["body"]
+    assert forge.head in body and "Claude bot" in body and "Run 55" in body
+    print("published as expected")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as work:
+        previous = Path.cwd()
+        try:
+            os.chdir(work)
+            replay(sys.argv[1])
+        finally:
+            os.chdir(previous)
