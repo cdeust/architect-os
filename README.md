@@ -96,6 +96,8 @@ Four questions, each answered step by step from the code it names. Every view is
 
 The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. No coverage is written by hand; each block is computed from the brick files that cite the practice.
 
+For contributors: [the one-page project instructions](CLAUDE.md) keep the build, test and review rules in view. Look up individual commands and boundary details in the [engineering reference](docs/engineering.md).
+
 ![The practices of Anthropic's AI-native SDLC playbook as its figure 3 links them, entry points at the left: each block covered when none of its bricks is a gap, partial with the gap ids when one is, or not applicable, with how many of its bricks are ready; Auto mode and Claude on call, which no dependency graph draws, in a band of their own.](docs/diagrams/playbook.svg)
 
 ## Full architecture
