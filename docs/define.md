@@ -6,13 +6,43 @@ After `./aos -- npm ci --ignore-scripts` and `./aos -- npm run typecheck`, run t
 ./aos -- npm run --silent define -- <run_id> <prd-gen-plugin-root> <bundle-sha256>
 ```
 
-The root is the directory that contains the plugin's bundled server, `mcp-server/index.js`. The operator selects that directory and gives the lowercase SHA-256 of that file, for example from `shasum -a 256 mcp-server/index.js` after installing a reviewed producer revision. Before each read, the adapter resolves the physical path of the bundle, refuses a symbolic link or a different digest with `SPEC_BUNDLE_MISMATCH` (exit 2) without starting anything, then starts the bundle itself with Node, as the planning host does (`withPlanningSpec`). It never starts the plugin's `bin/ensure-deps.mjs`, so a read installs nothing and reaches no registry: the operator provisions the bundle's runtime dependencies once, by launching the plugin as Claude Code does. Those dependencies under `mcp-server/node_modules` are not covered by the digest, on this path as on the planning path. The digest is checked on the bytes read just before the launch; Node then opens the same path, so whoever can write the plugin root between the two can still substitute the file, as on the planning path: the root must be writable only by the operator. The skill configuration `packages/skill/skill-config.json` is passed by path and is not covered by the digest either. The adapter passes only the bundle path and the skill configuration. The SDK inherits its standard environment allowlist so that prd-gen reads the checkpoints under the same user home as the host.
+The root is the directory that contains the plugin's bundled server, `mcp-server/index.js`. The operator selects that directory and gives the lowercase SHA-256 of that file, from an independently reviewed revision (see [Pin the Spec producer](#pin-the-spec-producer)). Before each read, the adapter resolves the physical path of the bundle, refuses a symbolic link or a different digest with `SPEC_BUNDLE_MISMATCH` (exit 2) without starting anything, then starts the bundle itself with Node, as the planning host does (`withPlanningSpec`). It never starts the plugin's `bin/ensure-deps.mjs`, so a read installs nothing and reaches no registry: the operator provisions the bundle's runtime dependencies once, using the staging step below. The marketplace launcher's separate `.prd-gen-runtime` cache does not supply this root. Those dependencies under `mcp-server/node_modules` are not covered by the digest, on this path as on the planning path. The digest is checked on the bytes read just before the launch; Node then opens the same path, so whoever can write the plugin root between the two can still substitute the file, as on the planning path: the root must be writable only by the operator. The skill configuration `packages/skill/skill-config.json` is passed by path and is not covered by the digest either. The adapter passes only the bundle path and the skill configuration. The SDK inherits its standard environment allowlist so that prd-gen reads the checkpoints under the same user home as the host.
 
 The reader requests `get_pipeline_state` in `define_handoff_v1` format. Exit 0 writes one JSON line with a `handoff` property. The consumer requires version 1, the requested run ID, unique requirement and criterion IDs, and complete acceptance coverage. Exit 2 reports invalid invocation, a bundle that does not match the pinned digest, rejected or invalid planning data, or a mismatched run. Exit 3 reports a failure opening or querying the MCP transport. Refusals leave stdout empty.
 
 The reader leaves the gate decision and saved checkpoint in prd-gen. The handoff holds requirements, acceptance criteria and an optional `tickets` array. Each ticket holds `id` (`TICKET-001` to `TICKET-999`), `story_points` (a positive safe Fibonacci integer), `depends_on` (distinct ticket IDs, possibly empty), and `acceptance_ids` (one or more distinct criterion IDs). All references must resolve within the handoff and the ticket graph must be acyclic. Unknown fields and invalid ticket data return `DEFINE_REPLY_INVALID`. Legacy v1 handoffs omit the field and remain readable.
 
 The data feeds the [Plan command](plan.md). The operator supplies launcher policy and approves any materialization separately. The named Spec checkout for this work returned MCP argument errors for both versioned projections ([SPEC-PLUG-PRODUCER.md](../SPEC-PLUG-PRODUCER.md)). Spec's `main` has since named `define_handoff_v1` and `verified_plan_v1` among the formats of `get_pipeline_state` (its pull request #408); this reader has not yet read a checkpoint from a bundle built from that `main`.
+
+## Pin the Spec producer
+
+Architect OS ships one reviewed source reference in the delivery plugin, **not** a bundled server or a default. [Spec #463](https://github.com/cdeust/ai-architect-mcp-spec/pull/463) merged at [`7df94ea4`](https://github.com/cdeust/ai-architect-mcp-spec/tree/7df94ea4253baf047260dcd6299187a891b7b033) with the same server bytes as the [§241 replay](design/journal/241.md). The [v0.9.0 release](https://github.com/cdeust/ai-architect-mcp-spec/releases/tag/v0.9.0) predates the reviewed Plan. Neither a plugin version nor a moving branch identifies the tested bytes.
+
+**Once, as the operator.** After [workstation setup](workstation.md), use a trusted installation directory outside the launcher and target checkouts, writable only by you. Run the following from that directory with Git, Bash, Node, npm and shasum installed. This explicit provisioning step fetches the exact commit, verifies its bundled server, then runs Spec's own staging script against its committed lockfile. It needs network access to GitHub and npm. Stop on any failure.
+
+```sh
+SPEC_REVISION=7df94ea4253baf047260dcd6299187a891b7b033
+SPEC_SHA256=be72832de0f7f352b12d3b7e10e46ee9ba6294de0215d0856666bcbabe725035
+SPEC_ROOT="$(pwd -P)/spec-$SPEC_REVISION"
+(
+  set -eu
+  umask 077
+  mkdir "$SPEC_ROOT" "$SPEC_ROOT-source"
+  cd "$SPEC_ROOT-source"
+  git init -q
+  git fetch --depth=1 --no-tags https://github.com/cdeust/ai-architect-mcp-spec.git "$SPEC_REVISION"
+  git checkout --detach FETCH_HEAD
+  test "$(git rev-parse HEAD)" = "$SPEC_REVISION"
+  printf '%s  mcp-server/index.js\n' "$SPEC_SHA256" | shasum -a 256 -c -
+  npm_config_ignore_scripts=true bash scripts/release/stage-mcpb.sh "$SPEC_ROOT"
+  cd "$SPEC_ROOT"
+  printf '%s  mcp-server/index.js\n' "$SPEC_SHA256" | shasum -a 256 -c -
+)
+```
+
+**When planning.** Give the installed `architect-os-deliver request` **one** option: `--spec-revision "$SPEC_REVISION"` for this pair, or the existing `--bundle-sha256 "$SPEC_SHA256"` for an independently pinned bundle. The plugin resolves the full revision once to the identical `bundle_sha256` in the request. It rejects an unknown revision (`SPEC_REVISION_UNKNOWN`), duplicate or combined pins (`SPEC_PIN_CONFLICT`) and reselection on later commands (`SPEC_PIN_REQUEST_ONLY`). Give `plan-start` and `plan-resume` the saved request and the same explicit `--spec-root "$SPEC_ROOT"`. No scan, download, automatic upgrade or replacement pin at execution time. For the lower-level `define` command, keep using the digest.
+
+A different digest stops before launch (`SPEC_BUNDLE_MISMATCH`). A matching but older bundle can still lack the required projections or inputs (`SPEC_REVIEWED_PROJECTION_UNAVAILABLE`, `SPEC_ACCEPTED_INTENT_UNAVAILABLE` or `SPEC_POLICY_UNAVAILABLE`). Install the compatible producer; never drop an intent or a policy to proceed. This is a staged source installation, not a new public release, marketplace installation or live model evaluation.
 
 ## Drive Spec planning
 
@@ -46,7 +76,7 @@ Exit 0 prints `{"status":"reviewed","run_id","step","define","reviewed_plan"}`: 
 
 Spec file writes stay in the private planning journal directory. The host starts at offset zero, reads continuation pages with `content_offset` in UTF-16 units, and refuses a changed action digest, path, content digest, or discontinuous page sequence before writing. It verifies the complete UTF-8 content digest, writes the artifact, reads its stored bytes back, and sends their byte length and SHA-256 in `file_written`. A saved receipt is checked against those same bytes before reuse. When a submission was interrupted and exactly the same digest-bearing write is still pending, the host revalidates and resubmits that receipt without rewriting the file. The legacy protocol and non-write results retain the refusal for an unknown submission outcome. An older pinned producer can still send one complete unpaged write without a digest; the host computes the receipt anyway. A refused page chain is not submitted or written; resume reads the pending action anew from offset zero.
 
-A producer whose plan names the files and the risks of its Step (`files` and `risks` of the reviewed plan, journal §230) is Spec's `main` since its pull request #456, merged at `c14b87d1`: its bundle `mcp-server/index.js` has the SHA-256 `4efaad5e7ad3e230338093da3ea751c7627ee85349901f0946ca7b1b841c3f94`, the bytes of the branch's final commit `bde2014e` (the first commit of the branch, `6592e674`, shipped `4a355ca8f28eda2fbdd31b6a58342945396bf03650aadd49ecbf53728ac5c6a2`, with the rules before their tightening). That is the SHA-256 to give on the command line for a bundle built from that `main`; recompute it from the bundle you install. One real run of `plan:spec` on subscription sessions used that bundle, and its drafter named two files and eight risks that reached the reviewed plan and the approval screen of `plan summary` unchanged (journal §233). The reader of this repository accepts both keys, and a bundle without them is read as before.
+**Historical files and risks evidence (§230, not the current planning pin).** Spec #456 merged at `c14b87d1`: its bundle `mcp-server/index.js` has the SHA-256 `4efaad5e7ad3e230338093da3ea751c7627ee85349901f0946ca7b1b841c3f94`, the bytes of the branch's final commit `bde2014e` (the first commit of the branch, `6592e674`, shipped `4a355ca8f28eda2fbdd31b6a58342945396bf03650aadd49ecbf53728ac5c6a2`, with the rules before their tightening). That revision predates accepted intents and policy skills. Use the [paired source pin](#pin-the-spec-producer) for those inputs. One real run of `plan:spec` on subscription sessions used that bundle, and its drafter named two files and eight risks that reached the reviewed plan and the approval screen of `plan summary` unchanged (journal §233). The reader of this repository accepts both keys, and a bundle without them is read as before.
 
 ## Recorded pilot
 

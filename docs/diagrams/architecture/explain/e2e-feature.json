@@ -19,7 +19,7 @@
       "to": "host",
       "kind": "human",
       "command": "request",
-      "text": "Plain words or private Markdown. Name the target and worktree for policies; accept the exact draft before Define.",
+      "text": "Pin Spec by revision or digest. Name target and worktree for policies. Accept the exact intent before Define.",
       "paths": ["plugins/architect-os/lib/deliver.mjs", "tools/plan/src/feature-request.ts"],
       "bricks": ["intent-forms", "intent-committed"]
     },

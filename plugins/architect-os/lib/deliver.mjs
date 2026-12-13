@@ -5,6 +5,11 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
+// The reviewed source pin ships inside this plugin. Neither the worktree nor the
+// installed producer supplies it. Only a request resolves it, never a resume.
+const SPEC_REVISION = '7df94ea4253baf047260dcd6299187a891b7b033';
+const SPEC_BUNDLE_SHA256 = 'be72832de0f7f352b12d3b7e10e46ee9ba6294de0215d0856666bcbabe725035';
+
 function fail(message, code = 2) {
   process.stderr.write(`architect-os-deliver: ${message}\n`);
   return code;
@@ -26,6 +31,9 @@ function parseFlags(argv) {
     const next = argv[i + 1];
     if (next === undefined || next.startsWith('--')) {
       return { ok: false, error: `missing value for --${name}` };
+    }
+    if ((name === 'bundle-sha256' || name === 'spec-revision') && flags.has(name)) {
+      return { ok: false, error: 'SPEC_PIN_CONFLICT' };
     }
     flags.set(name, next);
     i += 1;
@@ -73,6 +81,13 @@ function verifyLauncher(launcherArg) {
     throw new Error('Executable Architect OS launcher not found (symbolic links are not accepted).');
   }
   return { launcherDir: launcherReal, aosPath };
+}
+
+function requestBundleSha256(flags) {
+  if (!flags.has('spec-revision')) return requireBundleSha256(flags.get('bundle-sha256'));
+  if (flags.has('bundle-sha256')) throw new Error('SPEC_PIN_CONFLICT');
+  if (flags.get('spec-revision') !== SPEC_REVISION) throw new Error('SPEC_REVISION_UNKNOWN');
+  return requireBundleSha256(SPEC_BUNDLE_SHA256);
 }
 
 function requireBundleSha256(explicitSha) {
@@ -132,7 +147,7 @@ function handleRequest(flags, booleans) {
   const intent = intentFlag === undefined ? undefined : requireAbsolutePath(intentFlag, 'Intent file path');
   const feature = (flags.get('feature') ?? '').trim();
   if (intent === undefined && !feature) throw new Error('Feature description or intent file is required.');
-  const bundleSha256 = requireBundleSha256(flags.get('bundle-sha256'));
+  const bundleSha256 = requestBundleSha256(flags);
   const requestOut = requireAbsolutePath(flags.get('request-out'), 'Request output path');
   const policyOut = requireAbsolutePath(flags.get('policy-out'), 'Policy output path');
 
@@ -476,6 +491,9 @@ export function main(argv) {
   }
   const parsed = parseFlags(rest);
   if (!parsed.ok) return fail(parsed.error, 2);
+  if (subcommand !== 'request' && (parsed.flags.has('spec-revision') || parsed.flags.has('bundle-sha256'))) {
+    return fail('SPEC_PIN_REQUEST_ONLY');
+  }
 
   try {
     switch (subcommand) {
