@@ -1,0 +1,21 @@
+{
+  "anchor": "ship",
+  "slot": 0,
+  "title": "The core of ship",
+  "status": "ready",
+  "text": "A ready brick, with a component and a beyond.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "components": ["tools/fx-ship"],
+  "evidence": ["features/fixture/shown.feature"],
+  "beyond": {
+    "slot": 1,
+    "playbook": {
+      "name": "Hooks",
+      "pages": "p. 40"
+    },
+    "ours": "another ready brick holds more"
+  }
+}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,8 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
-import { mock } from 'node:test';
+import { dirname, join, relative, resolve } from 'node:path';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type {
   AdmissionRequest,
@@ -23,8 +23,12 @@ import type {
   NextAdmissionRequest,
   ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
+import { runEntry } from '../../../../packages/sandbox/features/fresh-entry.js';
 import { runAdmit } from '../../src/main.js';
+import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { launcherIssuers } from '../../src/infrastructure/admission.js';
+import { scenarioAuthority } from './authority-home.js';
+import { requirePrivateOutputs, requireSealedAncestors } from '../../src/infrastructure/private-output.js';
 
 const SANDBOX = join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'sandbox');
 
@@ -37,7 +41,6 @@ interface Sources {
   define: string;
   proposal: string;
   policy: string;
-  decision: string;
   preview: {
     approval_sha256: string;
     files: Record<string, string>;
@@ -53,7 +56,12 @@ interface Admission {
   specimens: string[];
   /** The Steps whose specimen proof the issuer was asked to derive. */
   proofs: ProofRequest[];
+  /** What happens on the host while the proof is derived. */
+  whileDeriving?: () => void;
+  refuseComparison?: boolean;
   failure?: () => never;
+  /** How many times the entry asked for the approval the authority holds. */
+  approvalReads: number;
   code?: number;
   out: string;
   err: string;
@@ -71,6 +79,7 @@ const admission = (world: World): Admission => {
     nextRequests: [],
     specimens: [],
     proofs: [],
+    approvalReads: 0,
     out: '',
     err: '',
   };
@@ -80,7 +89,7 @@ const admission = (world: World): Admission => {
 const calls = (state: Admission) =>
   state.requests.length + state.nextRequests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <decision> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> [--out <specimens-out>] | admit auto <define> <reviewed-plan> <policy> <decision> <step-folder> <worktree> <target> | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or auto is written ./proof or ./auto\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -121,6 +130,30 @@ Given('the issuer refuses with {string}', function (this: World, code: string) {
   };
 });
 
+/** What a refused writer of the authority left of what it created, from the deepest. */
+const LEFT_BEHIND = ['/host/.config/architect-os/step-admission', '/host/.config/architect-os'];
+
+Given(
+  'the writer of the authority refuses with {string}, leaving two created names',
+  function (this: World, code: string) {
+    admission(this).failure = () => {
+      throw new AdmissionRefusal(code, LEFT_BEHIND);
+    };
+  },
+);
+
+Then(
+  'admit exits with {int}, the diagnostic {string}, then the two names left behind',
+  function (this: World, code: number, diagnostic: string) {
+    const state = admission(this);
+    const left = LEFT_BEHIND.map((path) => `architect-os admit: left behind: ${path}\n`).join('');
+    assert.deepEqual(
+      { code: state.code, out: state.out, err: state.err, calls: calls(state) },
+      { code, out: '', err: `architect-os admit: ${diagnostic}\n${left}`, calls: 1 },
+    );
+  },
+);
+
 Given('the issuer fails with {string}', function (this: World, failure: string) {
   const thrown: Record<string, unknown> = {
     'an unnamed error': new Error('boom'),
@@ -135,23 +168,27 @@ Given('the issuer fails with {string}', function (this: World, failure: string) 
   };
 });
 
-/** The entry on these arguments, each issuer recording what it was asked and failing as the scenario set. */
+/** The approval the authority of the scenario holds for the preview, as `plan approve` recorded it. */
+const recordedApproval = (world: World) =>
+  join(scenarioAuthority(world), `approval.${sources(world).preview.approval_sha256}.json`);
+
+/**
+ * The entry on these arguments, each issuer recording what it was asked and failing as the scenario set; the approval
+ * is read and written by the production issuer, in the authority directory of the scenario home.
+ */
 function run(world: World, args: readonly string[]): void {
   const state = admission(world);
+  const production = launcherIssuers();
   state.code = runAdmit(
     {
       argv: [process.execPath, 'admit', ...args],
-      ...(world.state['evidenceRuntime'] === undefined
-        ? {}
-        : {
-            env: { ARCHITECT_OS_RUNTIME_ROOT: world.state['evidenceRuntime'] as string },
-          }),
       stdout: { write: (text) => (state.out += text) },
       stderr: { write: (text) => (state.err += text) },
     },
     {
       step: (request) => {
         state.requests.push(request);
+        if (state.refuseComparison) throw new Error('ADMIT_SPECIMENS_DISAGREE');
         if (state.failure) state.failure();
         return ISSUED;
       },
@@ -167,9 +204,16 @@ function run(world: World, args: readonly string[]): void {
       },
       proof: (request) => {
         state.proofs.push(request);
+        state.whileDeriving?.();
         if (state.failure) state.failure();
         return PROOF;
       },
+      // `admit` and its proof read no approval: the issuer alone does (journal, §172, decision 12).
+      approval: (approval_sha256) => {
+        state.approvalReads += 1;
+        return production.approval(approval_sha256);
+      },
+      approve: production.approve,
     },
   );
 }
@@ -184,12 +228,14 @@ function changedArguments(world: World, change: string): string[] {
     item.define,
     item.proposal,
     item.policy,
-    item.decision,
     specimens,
     folder,
     '/the/worktree',
     '/the/target.json',
   ];
+  const approval = recordedApproval(world);
+  const recorded = () => JSON.parse(readFileSync(approval, 'utf8'));
+  world.state['approvalAsRecorded'] = recorded();
   const set = (index: number, value: string) => (args[index] = value);
   const checkout = () => {
     const repo = join(item.root, 'checkout');
@@ -211,50 +257,59 @@ function changedArguments(world: World, change: string): string[] {
       writeFileSync(item.proposal, JSON.stringify(reviewed.reviewed_plan.proposal));
       break;
     }
-    case 'no decision':
-      set(3, join(item.root, 'absent-decision.json'));
+    case 'no approval in the authority':
+      rmSync(approval);
       break;
-    case 'a decision that is not JSON':
-      writeFileSync(item.decision, 'approve');
+    case 'an approval that is not JSON':
+      writeFileSync(approval, 'approve');
       break;
-    case 'a decision for another preview':
-      writeFileSync(
-        item.decision,
-        JSON.stringify({ version: 1, decision: 'approve', approval_sha256: 'a'.repeat(64) }),
-      );
+    case 'an approval for another preview':
+      writeFileSync(approval, JSON.stringify({ ...recorded(), approval_sha256: 'a'.repeat(64) }));
+      break;
+    case 'an approval of another document':
+      writeFileSync(approval, JSON.stringify({ ...recorded(), document_sha256: 'a'.repeat(64) }));
       break;
     case 'a rejected decision':
-      writeFileSync(
-        item.decision,
-        JSON.stringify({ version: 1, decision: 'reject', approval_sha256: item.preview.approval_sha256 }),
-      );
+      writeFileSync(approval, JSON.stringify({ ...recorded(), decision: 'reject' }));
       break;
+    case 'a version 1 approval': {
+      const { decision, approval_sha256 } = recorded();
+      writeFileSync(approval, JSON.stringify({ version: 1, decision, approval_sha256 }));
+      break;
+    }
+    case 'the path of a decision file': {
+      // What the operator was told to pass before §172, here a valid decision a session could have written.
+      const decision = join(item.root, 'decision.json');
+      writeFileSync(decision, JSON.stringify(recorded()));
+      args = [...args.slice(0, 3), decision, ...args.slice(3)];
+      break;
+    }
     case 'no specimens':
-      set(4, join(item.root, 'absent-specimens.json'));
+      set(3, join(item.root, 'absent-specimens.json'));
       break;
     case 'specimens that are not JSON':
       writeFileSync(specimens, '[');
       break;
     case 'a relative folder':
       // A relative path that would resolve, from this process, to the very folder Plan materialized.
-      set(5, relative(process.cwd(), folder));
+      set(4, relative(process.cwd(), folder));
       break;
     case 'a folder of another name': {
       const other = join(dirname(folder), 'other');
       renameSync(folder, other);
-      set(5, other);
+      set(4, other);
       break;
     }
     case 'a non-normalized folder':
-      set(5, dirname(folder) + '/./delivery');
+      set(4, dirname(folder) + '/./delivery');
       break;
     case 'an absent folder':
-      set(5, join(item.root, 'absent', 'delivery'));
+      set(4, join(item.root, 'absent', 'delivery'));
       break;
     case 'a folder inside a checkout': {
       const inside = join(checkout(), 'intake', 'delivery');
       renameSync(folder, inside);
-      set(5, inside);
+      set(4, inside);
       break;
     }
     case 'a folder linked into a checkout': {
@@ -262,17 +317,17 @@ function changedArguments(world: World, change: string): string[] {
       renameSync(folder, inside);
       mkdirSync(join(item.root, 'alias'));
       symlinkSync(inside, join(item.root, 'alias', 'delivery'));
-      set(5, join(item.root, 'alias', 'delivery'));
+      set(4, join(item.root, 'alias', 'delivery'));
       break;
     }
-    case 'seven arguments':
-      args = args.slice(0, 7);
+    case 'six arguments':
+      args = args.slice(0, 6);
       break;
     case 'nine arguments':
-      args = [...args, 'extra'];
+      args = [...args, 'extra', 'more'];
       break;
     case 'an empty argument':
-      set(7, '');
+      set(6, '');
       break;
     case 'the specimen form without a specimen':
       args = ['specimen'];
@@ -289,14 +344,30 @@ function changedArguments(world: World, change: string): string[] {
     case 'the specimen form':
       args = ['specimen', 'build-anchor'];
       break;
-    case 'the proof form with six inputs':
-      args = ['proof', ...args.slice(0, 6)];
+    case 'the proof form with five inputs':
+      args = ['proof', ...args.slice(0, 5)];
       break;
-    case 'the proof form with eight inputs':
-      args = ['proof', ...args];
+    case 'the proof form with an output and one more':
+      args = ['proof', ...args.slice(0, 3), ...args.slice(4), '--out', join(item.root, 'out.json'), 'extra'];
+      break;
+    case 'the proof form with an empty output':
+      args = ['proof', ...args.slice(0, 3), ...args.slice(4), '--out', ''];
+      break;
+    case 'nine arguments with the marker of the output':
+      args = [...args, '--out', join(item.root, 'out.json')];
+      break;
       break;
     case 'the proof form with an empty input':
-      args = ['proof', item.define, item.proposal, item.policy, item.decision, folder, '/the/worktree', ''];
+      args = ['proof', item.define, item.proposal, item.policy, folder, '/the/worktree', ''];
+      break;
+    case 'the auto form with five inputs':
+      args = ['auto', item.define, item.proposal, item.policy, folder, '/the/worktree'];
+      break;
+    case 'the auto form with an empty target':
+      args = ['auto', item.define, item.proposal, item.policy, folder, '/the/worktree', ''];
+      break;
+    case 'the auto form with an output':
+      args = ['auto', ...args.slice(0, 3), ...args.slice(4), '--out', join(item.root, 'out.json')];
       break;
     case 'the proof form alone':
       args = ['proof'];
@@ -329,82 +400,72 @@ When('the host runs admit with {string}', function (this: World, change: string)
   run(this, changedArguments(this, change));
 });
 
-When('the host runs admit proof with {string}', function (this: World, change: string) {
-  // The inputs of the Step form without the operator's specimens file, after the word that chooses the form.
-  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(this, change);
-  run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!]);
+Then(
+  'the issuer was asked once, with the approval computed from the sources of the preview, and the entry read no approval',
+  function (this: World) {
+    const state = admission(this);
+    // What `plan approve` recorded for this preview, read before the change of the scenario: both its digests come
+    // from the sources, and the entry computes them again without the authority.
+    const expected = this.state['approvalAsRecorded'];
+    assert.ok(expected);
+    const asked = [...state.requests, ...state.proofs];
+    assert.equal(calls(state), 1);
+    assert.equal(asked.length, 1);
+    assert.ok(asked[0]!.plan, 'the issuer must receive the reviewed Plan');
+    assert.deepEqual(asked[0]!.plan.approval, expected);
+    assert.equal(state.approvalReads, 0);
+    assert.equal(state.code, 0);
+  },
+);
+
+When(
+  /^the host runs admit (proof|auto) with "([^"]+)"$/,
+  function (this: World, form: string, change: string) {
+    // The inputs of the Step form without the operator's specimens file, after the word that chooses the form; the
+    // command line of before §172 keeps the path of the decision after the policy.
+    const args = changedArguments(this, change);
+    const [define, proposal, policy] = args;
+    const [folder, worktree, target] = args.slice(-3);
+    const decision = args.length === 8 ? [args[3]!] : [];
+    run(this, [form, define!, proposal!, policy!, ...decision, folder!, worktree!, target!]);
+  },
+);
+
+Given('the comparison at issuance refuses the newly derived proof', function (this: World) {
+  admission(this).refuseComparison = true;
 });
 
-When('the host runs automatic admission', function (this: World) {
-  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(
-    this,
-    'measured specimens',
-  );
-  run(this, ['auto', define!, proposal!, policy!, decision!, folder!, worktree!, target!]);
-});
-
-Then('the issuer receives the derived proof without reading an exported file', function (this: World) {
-  const state = admission(this);
-  assert.equal(state.proofs.length, 1);
-  assert.deepEqual(state.requests, [{ ...state.proofs[0], specimens: PROOF }]);
-  assert.equal(state.code, 0, state.err);
-});
-
-When('the host exports a proof to {string}', function (this: World, place: string) {
-  const item = sources(this);
-  const root = join(item.root, 'runtime');
-  const evidence = join(root, 'state', 'plan-evidence');
-  for (const dir of [root, join(root, 'state')]) mkdirSync(dir, { mode: 0o700 });
-  if (place !== 'missing evidence directory') mkdirSync(evidence, { mode: 0o700 });
-  const absolute = join(evidence, 'specimens.json');
-  this.state['evidenceRuntime'] = place === 'no runtime' ? undefined : root;
-  this.state['exportedSpecimens'] = place === 'outside evidence' ? join(item.root, 'export.json') : absolute;
-  const path =
-    place === 'relative' ? relative(process.cwd(), absolute) : (this.state['exportedSpecimens'] as string);
-  if (place === 'occupied') writeFileSync(absolute, 'operator notes', { mode: 0o600 });
-  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(
-    this,
-    'measured specimens',
-  );
-  run(this, ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!, '--out', path]);
-});
-
-When('the host runs an export with {string}', function (this: World, shape: string) {
-  const [define, proposal, policy, decision, , folder, worktree, target] = changedArguments(
-    this,
-    'measured specimens',
-  );
-  const args = ['proof', define!, proposal!, policy!, decision!, folder!, worktree!, target!];
-  const output = join(sources(this).root, 'proof-output.json');
-  if (shape === 'auto') args[0] = 'auto';
-  args.push(shape === 'unknown option' ? '--output' : '--out', output);
-  if (shape === 'extra positional') args.push('extra');
-  run(this, args);
-});
-
-Then('the proof is saved as a new private file without issuing', function (this: World) {
-  const state = admission(this);
-  const path = this.state['exportedSpecimens'] as string;
-  assert.equal(state.code, 0, state.err);
-  assert.equal(state.proofs.length, 1);
-  assert.equal(state.requests.length, 0);
-  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), PROOF);
-  assert.equal(readFileSync(path, 'utf8'), state.out);
-  assert.equal(statSync(path).mode & 0o7777, 0o600);
-});
-
-Then('the rejected export produced no file', function (this: World) {
-  assert.equal(existsSync(this.state['exportedSpecimens'] as string), false);
+Then('only the proof was requested', function (this: World) {
+  assert.equal(admission(this).proofs.length, 1);
+  assert.equal(calls(admission(this)), 1);
 });
 
 Then(
-  'the occupied export still holds the operator notes and no receipt was requested',
+  'the issuer received the same approved Step for proof and receipt, with that proof in memory',
   function (this: World) {
     const state = admission(this);
-    assert.equal(readFileSync(this.state['exportedSpecimens'] as string, 'utf8'), 'operator notes');
-    assert.equal(state.requests.length, 0);
+    const request = {
+      plan: approvedPlan(this),
+      folder: this.state['planFolder'],
+      worktree: '/the/worktree',
+      target: '/the/target.json',
+    };
+    assert.deepEqual(state.proofs, [request]);
+    assert.deepEqual(state.requests, [{ ...request, specimens: PROOF }]);
+    assert.equal(state.proofs[0]!.plan, state.requests[0]!.plan);
+    assert.equal(state.requests[0]!.specimens, PROOF);
+    assert.equal(state.approvalReads, 0);
+    assert.equal(calls(state), 2);
   },
 );
+
+Then('automatic admission reports only the refusal of the comparison', function (this: World) {
+  const { code, out, err } = admission(this);
+  assert.deepEqual(
+    { code, out, err },
+    { code: 2, out: '', err: 'architect-os admit: ADMIT_SPECIMENS_DISAGREE\n' },
+  );
+});
 
 When('the host runs admit next with {string}', function (this: World, change: string) {
   const item = sources(this);
@@ -515,13 +576,16 @@ Then(
   },
 );
 
-/** The Plan the entry hands to the issuer for the preview of the scenario: its manifest, approval and reviews. */
+/**
+ * The Plan the entry hands to the issuer for the preview of the scenario: its manifest, the approval the authority
+ * holds (journal, §172) and its reviews.
+ */
 function approvedPlan(world: World) {
-  const { manifest, approval_sha256, independent_reviews: reviews } = sources(world).preview;
+  const { manifest, independent_reviews: reviews } = sources(world).preview;
   const { define, proposal, reviewed_plan } = manifest.source_sha256;
   return {
     manifest,
-    approval: { version: 1, decision: 'approve', approval_sha256 },
+    approval: JSON.parse(readFileSync(recordedApproval(world), 'utf8')),
     define: { sha256: define, review: reviews.define },
     plan: {
       sha256: proposal,
@@ -595,22 +659,7 @@ Then('admit prints the issued receipt', function (this: World) {
 });
 
 When('the admit entry runs without arguments', async function (this: World) {
-  const argv = process.argv;
-  const exitCode = process.exitCode;
-  let err = '';
-  const write = mock.method(process.stderr, 'write', (chunk: string) => {
-    err += chunk;
-    return true;
-  });
-  process.argv = [process.execPath, 'admit-cli.ts'];
-  try {
-    await import('../../src/admit-cli.js');
-    this.state['admitEntry'] = { code: process.exitCode, err };
-  } finally {
-    write.mock.restore();
-    process.argv = argv;
-    process.exitCode = exitCode;
-  }
+  this.state['admitEntry'] = await runEntry(new URL('../../src/admit-cli.ts', import.meta.url), []);
 });
 
 Then('the admit entry printed its usage and set the exit code 2', function (this: World) {
@@ -690,4 +739,199 @@ Then('admit exits with 2, says {string} and prints nothing', function (this: Wor
     { code: state.code, out: state.out, err: state.err },
     { code: 2, out: '', err: `architect-os admit: ${code}\n` },
   );
+});
+
+/**
+ * Where the proof is kept, one change at a time: a directory of its own, private, in a physical temporary directory
+ * that no one else can write in, and the output a new name in it.
+ */
+function proofOutput(world: World, place: string): { output: string; created: string; foreign: boolean } {
+  const base = mkdtempSync(join(realpathSync(tmpdir()), 'proof-out-'));
+  world.cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+  const directory = join(base, 'private');
+  mkdirSync(directory, { mode: 0o700 });
+  chmodSync(directory, 0o700);
+  let output = join(directory, 'specimens.json');
+  let created = output;
+  let foreign = false;
+  switch (place) {
+    case 'a private directory':
+      break;
+    case 'a relative path':
+      output = './specimens.json';
+      created = resolve('specimens.json');
+      break;
+    case 'a dirty path':
+      output = `${directory}/./specimens.json`;
+      break;
+    case 'a public directory':
+      chmodSync(directory, 0o755);
+      break;
+    case 'a group directory':
+      chmodSync(directory, 0o770);
+      break;
+    case 'a setgid directory':
+      chmodSync(directory, 0o2700);
+      break;
+    case "another account's directory":
+      foreign = true;
+      break;
+    case 'a linked directory':
+      symlinkSync(directory, join(base, 'alias'), 'dir');
+      output = join(base, 'alias', 'specimens.json');
+      break;
+    case 'a linked ancestor':
+      mkdirSync(join(base, 'holder', 'inner'), { recursive: true, mode: 0o700 });
+      chmodSync(join(base, 'holder', 'inner'), 0o700);
+      symlinkSync(join(base, 'holder'), join(base, 'via'), 'dir');
+      output = join(base, 'via', 'inner', 'specimens.json');
+      created = join(base, 'holder', 'inner', 'specimens.json');
+      break;
+    case 'an absent directory':
+      output = created = join(base, 'absent', 'specimens.json');
+      break;
+    case 'a file parent':
+      writeFileSync(join(base, 'plain-file'), '');
+      output = created = join(base, 'plain-file', 'specimens.json');
+      break;
+    case 'an ancestor open to the group':
+      chmodSync(base, 0o770);
+      break;
+    case 'an ancestor open to everyone':
+      chmodSync(base, 0o707);
+      break;
+    case 'a distant ancestor open to the group':
+      mkdirSync(join(base, 'outer', 'middle', 'private'), { recursive: true, mode: 0o700 });
+      chmodSync(join(base, 'outer', 'middle', 'private'), 0o700);
+      chmodSync(join(base, 'outer'), 0o770);
+      output = created = join(base, 'outer', 'middle', 'private', 'specimens.json');
+      break;
+    case 'a sticky shared ancestor':
+      chmodSync(base, 0o1777);
+      break;
+    case 'a checkout directory':
+      mkdirSync(join(directory, '.git'));
+      break;
+    case 'a checkout descendant':
+      mkdirSync(join(base, '.git'));
+      break;
+    case 'a linked worktree':
+      writeFileSync(join(base, '.git'), 'gitdir: elsewhere\n');
+      break;
+    case 'an occupied output':
+      writeFileSync(output, 'operator notes', { mode: 0o600 });
+      break;
+    default:
+      assert.fail(place);
+  }
+  return { output, created, foreign };
+}
+
+When('the host runs admit proof keeping the proof in {string}', function (this: World, place: string) {
+  const [define, proposal, policy, , folder, worktree, target] = changedArguments(this, 'measured specimens');
+  const { output, created, foreign } = proofOutput(this, place);
+  this.state['proofOutput'] = created;
+  const args = ['proof', define!, proposal!, policy!, folder!, worktree!, target!, '--out', output];
+  if (!foreign) {
+    run(this, args);
+    // Where the place is one the host accepts, a refusal says which directory it did not like.
+    if (
+      (place === 'a private directory' || place === 'a sticky shared ancestor') &&
+      !admission(this).whileDeriving
+    ) {
+      let cause = 'the check accepts the place';
+      try {
+        requirePrivateOutputs('OUTPUT', [output]);
+      } catch (error) {
+        cause = (error as Error).message;
+      }
+      assert.equal(admission(this).code, 0, `the host refused ${place}: ${cause}`);
+    }
+    return;
+  }
+  // A test cannot give a directory to another account without privilege: the host reads it as an account that is not
+  // its owner.
+  const getuid = process.getuid!;
+  const owner = getuid();
+  process.getuid = () => owner + 1;
+  try {
+    run(this, args);
+  } finally {
+    process.getuid = getuid;
+  }
+});
+
+When(
+  'the host runs the proof form of before §172 that kept the proof in a private directory',
+  function (this: World) {
+    // The command line of §200: the path of a decision after the policy, the output ninth, without its marker.
+    const [define, proposal, policy, , folder, worktree, target] = changedArguments(
+      this,
+      'measured specimens',
+    );
+    const decision = join(sources(this).root, 'decision.json');
+    writeFileSync(decision, JSON.stringify(this.state['approvalAsRecorded']));
+    const { output, created } = proofOutput(this, 'a private directory');
+    this.state['proofOutput'] = created;
+    run(this, ['proof', define!, proposal!, policy!, decision, folder!, worktree!, target!, output]);
+  },
+);
+
+Then('no file was kept', function (this: World) {
+  assert.equal(existsSync(this.state['proofOutput'] as string), false);
+});
+
+Then(
+  'the kept file holds that line, mode 0600, and the issuer derived the proof once',
+  function (this: World) {
+    const state = admission(this);
+    const kept = this.state['proofOutput'] as string;
+    assert.equal(readFileSync(kept, 'utf8'), state.out);
+    assert.equal(statSync(kept).mode & 0o7777, 0o600);
+    assert.equal(state.proofs.length, 1);
+  },
+);
+
+Then('the occupied output keeps its bytes', function (this: World) {
+  assert.equal(readFileSync(this.state['proofOutput'] as string, 'utf8'), 'operator notes');
+});
+
+Then(
+  'the check of a private output refuses an ancestor of another account and accepts the same path for its own',
+  function (this: World) {
+    const base = mkdtempSync(join(realpathSync(tmpdir()), 'proof-out-'));
+    this.cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+    mkdirSync(join(base, 'private'), { mode: 0o700 });
+    chmodSync(join(base, 'private'), 0o700);
+    const path = join(base, 'private', 'specimens.json');
+    const account = process.getuid!();
+    requirePrivateOutputs('OUTPUT', [path], account);
+    // The refusal names the first ancestor the other account does not own, with its owner and its mode.
+    assert.throws(
+      () => requirePrivateOutputs('OUTPUT', [path], account + 1),
+      new Error(`unsafe ancestor of a private output: ${base} (owner ${account}, mode 700)`),
+    );
+  },
+);
+
+Then(
+  'the sealed ancestors of a private directory are every directory above it, the nearest first, up to the root',
+  function (this: World) {
+    const base = mkdtempSync(join(realpathSync(tmpdir()), 'proof-out-'));
+    this.cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+    const directory = join(base, 'private');
+    mkdirSync(directory, { mode: 0o700 });
+    const expected: string[] = [];
+    for (let above = dirname(directory); ; above = dirname(above)) {
+      expected.push(above);
+      if (dirname(above) === above) break;
+    }
+    assert.deepEqual(requireSealedAncestors(directory, process.getuid!()), expected);
+    assert.equal(expected[0], base);
+    assert.equal(expected.at(-1), '/');
+  },
+);
+
+Given('the directory of the proof is opened to everyone while the proof is derived', function (this: World) {
+  admission(this).whileDeriving = () => chmodSync(dirname(this.state['proofOutput'] as string), 0o755);
 });

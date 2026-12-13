@@ -58,6 +58,18 @@ function runScript(module: string, answers: Record<string, string>): Ran {
 const lines = (rows: object[]): string => rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
 const HEAD = 'a'.repeat(40);
 
+/** A run of the default branch's review file, as scripts/ci_review_runs.py asks GitHub for it: its title names the head. */
+const reviewRun = (id: number, changed: object = {}) => ({
+  id,
+  status: 'completed',
+  created_at: '2026-11-21T00:00:00Z',
+  event: 'workflow_run',
+  path: '.github/workflows/claude-review.yml',
+  head_branch: 'main',
+  display_title: `PR Review feature ${HEAD}`,
+  ...changed,
+});
+
 /** A pull request open, ready, of this repository, whose head has one review run, 41, in the state given. */
 function retryAnswers(
   run: object | null,
@@ -68,13 +80,20 @@ function retryAnswers(
 ): Record<string, string> {
   return {
     'repos/o/r/pulls?state=open&per_page=100': lines([
-      { number: 7, draft: false, head: HEAD, repo: 'o/r', author: 'someone', ...pull },
+      {
+        number: 7,
+        draft: false,
+        created_at: '2026-11-20T00:00:00Z',
+        head: HEAD,
+        repo: 'o/r',
+        author: 'someone',
+        ...pull,
+      },
     ]),
-    [`repos/o/r/actions/workflows/claude-review.yml/runs?event=pull_request&head_sha=${HEAD}&per_page=100`]:
-      lines([
-        ...(run === null ? [] : [{ id: 41, status: 'completed', head_sha: HEAD, repo: 'o/r', ...run }]),
-        ...others,
-      ]),
+    'repos/o/r/actions/workflows/claude-review.yml/runs': lines([
+      ...(run === null ? [] : [reviewRun(41, run)]),
+      ...others,
+    ]),
     'repos/o/r/actions/runs/41/jobs': lines([{ id: 51, conclusion: 'failure' }]),
     'repos/o/r/check-runs/51/annotations': lines(notes),
     [`repos/o/r/commits/${HEAD}/status`]: lines(wait === null ? [] : [wait]),
@@ -88,12 +107,22 @@ const failed = (attempt: number) => ({ conclusion: 'failure', run_attempt: attem
 
 const RETRY: Record<string, Record<string, string>> = {
   'its review failed on the rate limit at attempt 1': retryAnswers(failed(1), [LIMIT], null),
-  'its review failed on the rate limit, and a fork ran a newer review of the same commit': retryAnswers(
+  'its review failed on the rate limit, and a pull request event ran a newer run of the review file':
+    retryAnswers(failed(1), [LIMIT], null, {}, [
+      reviewRun(42, { conclusion: 'success', run_attempt: 1, event: 'pull_request' }),
+    ]),
+  'its review failed on the rate limit, and a newer review of another head succeeded': retryAnswers(
     failed(1),
     [LIMIT],
     null,
     {},
-    [{ id: 42, status: 'completed', conclusion: 'success', run_attempt: 1, head_sha: HEAD, repo: 'fork/r' }],
+    [
+      reviewRun(42, {
+        conclusion: 'success',
+        run_attempt: 1,
+        display_title: `PR Review feature ${'b'.repeat(40)}`,
+      }),
+    ],
   ),
   'its review failed on the rate limit at attempt 3': retryAnswers(failed(3), [LIMIT], {
     state: 'pending',
@@ -179,7 +208,16 @@ Then('the step names the retry reads are those claude-review.yml writes', functi
   };
   const script = readFileSync(join(ROOT, 'scripts/ci_review_retry.py'), 'utf8');
   const job = review.jobs.review;
-  assert.ok(script.includes(`REVIEW_JOB = "${job.name}"`), 'the retry reads another job');
+  // The name of the job comes from the one reader of the review runs, which the budget and the resolver share
+  // (features/descriptive/review-from-main.feature pins its table against the workflows).
+  assert.ok(
+    script.includes('REVIEW_JOB = runs_module.REVIEWS[REVIEW_FILE]["job"]'),
+    'the retry reads another job',
+  );
+  assert.ok(
+    readFileSync(join(ROOT, 'scripts/ci_review_runs.py'), 'utf8').includes(`"job": "${job.name}"`),
+    'the reader of the review runs names another job',
+  );
   const classify = job.steps.find((step) => step.name === 'Classify review failure')?.run ?? '';
   assert.ok(classify.includes('"rate_limit": "RATE_LIMIT"'), 'the review writes no category RATE_LIMIT');
   assert.ok(classify.includes('print(f"::notice title=Claude review failure::{category}")'));
@@ -209,7 +247,12 @@ function assertRetryWorkflow(text: string): void {
   );
   assert.ok(!text.includes('secrets.'), 'the retry uses a secret');
   const steps = doc.jobs['retry']?.steps ?? [];
-  assert.equal(steps[0]?.with?.['ref'], 'main', 'the retry runs a script that is not the one of main');
+  // A schedule runs from the default branch, whose last commit is the commit of the run (journal §201).
+  assert.equal(
+    steps[0]?.with?.['ref'],
+    '${{ github.sha }}',
+    'the retry runs a script that is not the one of the commit of its run',
+  );
   assert.equal(steps.at(-1)?.run, 'python3 -I scripts/ci_review_retry.py', 'the retry runs another command');
 }
 
@@ -222,7 +265,10 @@ const RETRY_BREAKS: Record<string, (yaml: string) => string> = {
   'with a write permission on the contents': (yaml) =>
     yaml.replace('      contents: read\n', '      contents: write\n'),
   'with a secret': (yaml) => yaml.replace('${{ github.token }}', '${{ secrets.PAT }}'),
-  'running the script of the pull request': (yaml) => yaml.replace('          ref: main\n', ''),
+  'running the script of the pull request': (yaml) =>
+    yaml.replace('          ref: ${{ github.sha }}\n', () => '          ref: refs/pull/7/head\n'),
+  'running the script of a branch by its name': (yaml) =>
+    yaml.replace('          ref: ${{ github.sha }}\n', () => '          ref: main\n'),
 };
 
 Then('a copy of the retry workflow {} is rejected', function (kind: string) {

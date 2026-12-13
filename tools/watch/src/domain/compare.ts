@@ -1,7 +1,7 @@
 // What `check` says of a source (docs/design/anthropic-watch.md §3): pure functions of what was observed and of what the
 // repository holds. Every string built here holds ids and paths of the register, versions, addresses, hashes and counts
 // only.
-import type { SeenChangelog, SeenIndex, SeenPage, SeenPin } from './observe.js';
+import type { SeenChangelog, SeenIndex, SeenPage, SeenPin, SeenPublication } from './observe.js';
 import type { Reason } from './ports.js';
 
 export type Finding =
@@ -58,16 +58,44 @@ export function comparePage(seen: SeenPage): Finding {
   return behind(`la page a changé depuis le ${read.on} ; à relire : ${mechanisms.join(', ')}`, true);
 }
 
+/** The addresses seen that the committed list lacks, and the committed ones that are no longer seen. */
+function difference(
+  seen: string[],
+  committed: string[],
+): { added: string[]; removed: string[]; lines: string[] } {
+  const added = seen.filter((address) => !committed.includes(address));
+  const removed = committed.filter((address) => !seen.includes(address));
+  return {
+    added,
+    removed,
+    lines: [...added.map((address) => `    + ${address}`), ...removed.map((address) => `    - ${address}`)],
+  };
+}
+
 /** An index: the addresses seen against the committed list, which is absent when the index was never read. */
 export function compareIndex(seen: SeenIndex, committed: string[] | undefined): Finding {
   if (committed === undefined) return behind('jamais lu');
-  const added = seen.addresses.filter((address) => !committed.includes(address));
-  const removed = committed.filter((address) => !seen.addresses.includes(address));
+  const { added, removed, lines } = difference(seen.addresses, committed);
   if (added.length === 0 && removed.length === 0) return { state: 'current' };
   return behind(
     `${count(added.length, 'page ajoutée', 'pages ajoutées')}, ${count(removed.length, 'retirée', 'retirées')}`,
     false,
-    [...added.map((address) => `    + ${address}`), ...removed.map((address) => `    - ${address}`)],
+    lines,
+  );
+}
+
+/**
+ * A publication: the addresses of the documents its page links to against the committed list, which is absent when the
+ * page was never read. The text of the page is not kept: it is never the same twice, and what moved is an address.
+ */
+export function comparePublication(seen: SeenPublication, committed: string[] | undefined): Finding {
+  if (committed === undefined) return behind('jamais lu');
+  const { added, removed, lines } = difference(seen.documents, committed);
+  if (added.length === 0 && removed.length === 0) return { state: 'current' };
+  return behind(
+    `${count(added.length, 'document ajouté', 'documents ajoutés')}, ${count(removed.length, 'retiré', 'retirés')} ; à relire : ${seen.source.mechanisms.join(', ')}`,
+    false,
+    lines,
   );
 }
 

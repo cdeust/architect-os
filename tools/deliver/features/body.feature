@@ -80,9 +80,11 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Gate of the host, green for this commit | `npm run gate` |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
         | Append-only paths | none declared |
+        | Identity of the delivery | `operator` |
 
         ### What this does not establish
 
+        - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
         - The admission receipt and session transcripts stay on the operator's host and are not published here.
@@ -170,9 +172,11 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Gate of the host, green for this commit | `npm run gate` |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
         | Append-only paths | none declared |
+        | Identity of the delivery | `operator` |
 
         ### What this does not establish
 
+        - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
         - The admission receipt and session transcripts stay on the operator's host and are not published here.
@@ -240,9 +244,11 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Gate of the host, green for this commit | `npm run gate` |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `gate`, jobs `gate-linux`, `gate-macos` |
         | Append-only paths | none declared |
+        | Identity of the delivery | `operator` |
 
         ### What this does not establish
 
+        - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
         - The admission receipt and session transcripts stay on the operator's host and are not published here.
@@ -453,7 +459,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
     Scenario: a target that requires a check of the step, and neither gate nor CI
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none"}'
+      And the delivery of that step required '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none","identity":"operator"}'
       When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
       Then the body of the pull request holds:
         """
@@ -466,11 +472,13 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Gate of the host, green for this commit | none declared |
         | Continuous integration, green for this commit before the work branch was pushed | none declared |
         | Append-only paths | none declared |
+        | Identity of the delivery | `operator` |
 
         ### What this does not establish
 
         - No continuous integration run was required or waited for by this delivery.
         - No host gate was required or run by this delivery.
+        - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
         - The admission receipt and session transcripts stay on the operator's host and are not published here.
@@ -480,7 +488,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
     Scenario: two checks of the step, append-only paths, a workflow with one job, and requirements changed after admission
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"outcome":"any","checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"],"attempts":3,"polls":40}}'
+      And the delivery of that step required '{"step":{"outcome":"any","checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"],"attempts":3,"polls":40},"identity":"operator"}'
       And the delivery of that step had append-only paths "docs/design/journal, packages/sandbox/specimens/results.jsonl"
       And the target description changed after admission from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
@@ -495,12 +503,14 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Gate of the host, green for this commit | none declared |
         | Continuous integration, green for this commit before the work branch was pushed | workflow `CI`, jobs `Node.js v18` |
         | Append-only paths | `docs/design/journal`, `packages/sandbox/specimens/results.jsonl` |
+        | Identity of the delivery | `operator` |
 
         Requirements changed after admission: admitted target SHA-256 `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, applied target SHA-256 `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`.
 
         ### What this does not establish
 
         - No host gate was required or run by this delivery.
+        - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
         - The admission receipt and session transcripts stay on the operator's host and are not published here.
@@ -508,7 +518,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
     Scenario: a requirement that holds a mention, a reference, a keyword and a cell separator is inert like a value of the record
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"],"attempts":1,"polls":1}}'
+      And the delivery of that step required '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"],"attempts":1,"polls":1},"identity":"operator"}'
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request mentions no one, names no issue and closes none
       And every row of the tables of the body has as many cells as its header

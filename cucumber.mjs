@@ -1,7 +1,10 @@
 // Cucumber configuration. Options: node_modules/@cucumber/cucumber/lib/configuration/types.d.ts.
 // tsx refuses to be a --loader (node_modules/tsx/dist/register-*.mjs), so it is registered here with its documented
 // ESM API (node_modules/tsx/package.json exports './esm/api'); cucumber imports the support code after this file.
-// tsx reads TSX_TSCONFIG_PATH: features/tsconfig.json carries the `paths` that map @architect-os/contracts to its sources.
+// tsx reads TSX_TSCONFIG_PATH: features/tsconfig.json carries, from tsconfig.base.json, the `paths` that map every
+// `@architect-os/<package>[/<subpath>]` a workspace exports to its source in this tree. Without one, Node resolves the
+// specifier through node_modules, which in the copy of the mutation tool is a link to the checkout: the scenario would
+// load a second, unmutated instance of the module (features/descriptive/workspace-specifiers.feature; journal, §172).
 import { gateReportPath } from './tools/test-gate/src/infrastructure/report-paths.ts';
 import { register } from 'tsx/esm/api';
 import { COMPONENTS, mutationPaths } from './cucumber-paths.mjs';
@@ -48,6 +51,10 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/arch/guard: dependency-cruiser in a child process on zz-fixture-* files it writes into the tree; no
 //   production line in process. Workers that collide on those files made it fail: the configuration runs one worker
 //   (stryker.config.mjs), and the collision is what happened when it ran several and would happen again if raised.
+// - features/arch/architecture-diagram, overview-diagram, explanation-diagrams, playbook-diagram and diagram-model: read
+//   the files of docs/diagrams/architecture/, the roadmap, the files of the tree their literal checks name, the views,
+//   and the synthetic model of features/fixtures/diagram-model/, and call functions of features/support, which is not
+//   production code; no production line in process.
 // - features/arch/closed-git-environment-text: reads the text of three production files that Stryker instruments, so on
 //   the copy it would judge another text; no production line in process.
 // - features/arch/no-container-command: reads the text of the files git tracks or would track, outside Markdown, any
@@ -71,6 +78,15 @@ export const mutation = withReport({ paths: mutationPaths }, 'reports/mutation/c
 // formats of the command line to those of the profile (lib/configuration/merge_configurations.js: ADDITIVE_ARRAYS), so
 // this profile has none: with the default ones, a replay would run the whole suite and overwrite reports/cucumber.ndjson.
 export const replay = { import: config.import, retry: 0, strict: true };
+
+// The files profile is used only by `npm run test:files` (scripts/test-files.mjs), which gives Cucumber the
+// files to run. It has no paths for the same reason as `replay` (the paths of the command line add to those of a
+// profile, so `cucumber-js <file>` under the default profile runs the whole suite) and no format: the script sets
+// the one format of every run itself (progress on stdout, no file, no publication) and never reads the profile's, so
+// no report is written whatever this profile says: reports/cucumber.ndjson stays as it was. The script refuses zero
+// paths, and never hands an argument to Cucumber as typed: it resolves each one to its scenarios first and lets only
+// those run.
+export const files = { import: config.import, retry: 0, strict: true };
 
 // The live profile is a command of the owner, `npm run broker:live`, never the gate nor `npm test`: its one scenario
 // spends on the real upstream with the owner's test key (T-04R), and gate.yml holds no secret (platform-v3-srt.md §7).

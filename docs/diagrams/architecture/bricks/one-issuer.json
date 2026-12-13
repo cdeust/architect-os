@@ -1,0 +1,30 @@
+{
+  "anchor": "approve-admit",
+  "slot": 1,
+  "title": "One issuer of admission receipts",
+  "status": "ready",
+  "text": "Only admit seals a receipt, never replacing one. It reads the host approval and checks committed replays against a proof held in memory by default or saved by admit proof.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
+  "paths": [
+    "packages/sandbox/src/step-admission-issuer.ts",
+    "tools/plan/src/main.ts",
+    "plugins/architect-os/lib/deliver.mjs"
+  ],
+  "evidence": [
+    "packages/sandbox/features/step-admission-issuer.feature",
+    "tools/plan/features/admit.feature",
+    "features/descriptive/deliver-feature-plugin.feature",
+    "features/integration/third-party-delivery.feature"
+  ],
+  "beyond": {
+    "slot": 1,
+    "playbook": {
+      "name": "Closing the loop",
+      "pages": "p. 48"
+    },
+    "ours": "one entry seals a receipt, and no consumer of a receipt may import it"
+  }
+}

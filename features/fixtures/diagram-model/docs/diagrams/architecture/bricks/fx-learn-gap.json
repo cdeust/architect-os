@@ -1,0 +1,12 @@
+{
+  "anchor": "learn",
+  "slot": 2,
+  "title": "A gap of learn",
+  "status": "gap",
+  "text": "A gap brick, the only one of its gap id.",
+  "practice": {
+    "name": "Claude on call",
+    "pages": "p. 51-52"
+  },
+  "gap": ["Z-1"]
+}

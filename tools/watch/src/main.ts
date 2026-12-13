@@ -9,6 +9,7 @@ import { readSources } from './application/read.js';
 import type { Files } from './domain/ports.js';
 import { defaultLimits, FetchSources, type Limits } from './infrastructure/fetch-sources.js';
 import { FsFiles } from './infrastructure/fs-files.js';
+import { maintainCommand, type ScheduledWatchHost } from './infrastructure/maintain-command.js';
 import { parseRegister } from './infrastructure/register-schema.js';
 
 const USAGE = 'usage: watch check [--keep <dossier>] | watch read <id> [<id>...] [--keep <dossier>]';
@@ -26,6 +27,7 @@ export interface WatchDependencies {
   readonly clock: () => Date;
   /** The time and size limits per source; a scenario gives small ones. */
   readonly limits: Limits;
+  readonly maintainHost?: ScheduledWatchHost;
 }
 
 /** The path made absolute, its deepest existing ancestor canonical (`/tmp` is a link on macOS). */
@@ -59,6 +61,8 @@ async function command(deps: WatchDependencies): Promise<number> {
     return 2;
   };
   const [name, ...operands] = deps.argv;
+  if (name === 'maintain')
+    return maintainCommand(operands, deps.maintainHost, (line) => deps.stdout.write(line + '\n'), refuse);
   if (name !== 'check' && name !== 'read') return refuse(USAGE);
 
   const ids: string[] = [];

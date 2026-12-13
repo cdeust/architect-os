@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type {
+  DeliveryIntent,
   AdmissionReceiptView,
   CiJob,
   DeliveryEntry,
   PullRequestResult,
   Stage,
 } from '../../src/domain/ports.js';
+import { secondSpelling } from '../../../../packages/sandbox/features/second-spelling.js';
 import { FileAdmissions } from '../../src/infrastructure/file-admissions.js';
 import { GitRepository } from '../../src/infrastructure/git-repository.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
@@ -97,6 +100,8 @@ function inMemoryRepository(): RepositoryFixture {
 function inMemoryForge(): ForgeFixture {
   const journal = new Journal();
   const forge = new InMemoryForge(journal, REPO);
+  // The account the gh double answers for, and the author of its pull requests.
+  forge.acting = 'cdeust';
   return {
     forge,
     hasRun: (hash, run) => forge.script(hash, TRIAL, [run]),
@@ -108,9 +113,14 @@ function inMemoryForge(): ForgeFixture {
       forge.remote.set(head, hash);
       forge.openDraft(head, DESTINATION);
     },
+    hasPullBy: (author, head, hash) => {
+      forge.remote.set(head, hash);
+      forge.openAs(author, head, DESTINATION);
+    },
     refusesPullRequests: () => void (forge.refusing = 'refused'),
     answersMerged: () => void (forge.refusing = 'merged'),
     setCanonicalName: (name) => void (forge.canonical = name),
+    setIdentity: (account) => void (forge.acting = account),
     reruns: () => journal.calls.filter((call) => call.startsWith('rerun ')),
   };
 }
@@ -146,7 +156,7 @@ function inMemoryClock(): InMemoryClockFixture {
 
 function inMemoryLog(): LogFixture {
   const log = new InMemoryLog(new Journal());
-  return { log, entries: () => log.entries };
+  return { log, entries: () => log.entries, reopened: () => log };
 }
 
 /** The fixture of the adapter a scenario names; the real ones own a directory, released with the scenario. */
@@ -343,6 +353,13 @@ Given(
 );
 
 Given(
+  'a pull request from {string} at the commit {string} was opened by {string} on the delivery forge',
+  function (head: string, hash: string, author: string) {
+    forgeOf(this).hasPullBy(author, head, hash);
+  },
+);
+
+Given(
   'the delivery forge sees the branch {string} at the commit {string}, and answers that the destination holds the commit',
   function (branch: string, hash: string) {
     forgeOf(this).hasBranch(branch, hash);
@@ -390,6 +407,16 @@ When(
 Then('the delivery forge refused the pull request because {string}', function (reason: string) {
   assert.deepEqual(this.state['portPulls'], [{ ok: false, reason }]);
 });
+
+Then(
+  'the in-memory delivery forge holds pull requests by the authors {string} and {string}',
+  function (first: string, second: string) {
+    assert.deepEqual(
+      (forgeOf(this).forge as InMemoryForge).pulls.map((pull) => pull.author),
+      [first, second],
+    );
+  },
+);
 
 Then('the delivery forge answered the pull requests {string}', function (expected: string) {
   assert.deepEqual(this.state['portPulls'], JSON.parse(expected));
@@ -550,6 +577,7 @@ const entry = (outcome: DeliveryEntry['outcome'], hash: string): DeliveryEntry =
     admittedSha256: 'a'.repeat(64),
     appliedSha256: 'a'.repeat(64),
     requirementsChanged: false,
+    identity: 'operator',
   },
   checks: ['test'],
   trial: 'sentinel/gate-1a-x',
@@ -583,6 +611,69 @@ Then('the delivery log holds, in order and whole, what was appended', function (
   assert.equal(read.length, 2);
   assert.deepEqual(read, this.state['portAppended']);
 });
+
+const COMMIT_OF_INTENTS = '0000000000000000000000000000000000000007';
+
+/** An intent of the contract: bound to a commit, a receipt and a target that the scenarios do not vary. */
+const intentOf = (step: string, effect: DeliveryIntent['effect']): DeliveryIntent => ({
+  step,
+  hash: COMMIT_OF_INTENTS,
+  admission: 'b'.repeat(64),
+  target: 'c'.repeat(64),
+  effect,
+});
+
+function record(world: DeliverWorld, intent: DeliveryIntent): void {
+  ((world.state['portIntended'] ??= []) as DeliveryIntent[]).push(intent);
+  logOf(world).log.intend(intent);
+}
+
+When(
+  'I record in the delivery log the intent to push {string} for the step {string}',
+  function (branch: string, step: string) {
+    record(this, intentOf(step, { kind: 'push', branch }));
+  },
+);
+
+When(
+  'I record in the delivery log the intent to open a pull request from {string} to {string} for the step {string}',
+  function (head: string, base: string, step: string) {
+    record(this, intentOf(step, { kind: 'pull request', head, base, body: 'd'.repeat(64) }));
+  },
+);
+
+When(
+  'I record in the delivery log the intent to delete {string} for the step {string}',
+  function (branch: string, step: string) {
+    record(this, intentOf(step, { kind: 'delete', branch }));
+  },
+);
+
+When(
+  'I append to the delivery log an entry {string} that names the step {string}',
+  function (outcome: string, step: string) {
+    logOf(this).log.append({
+      ...entry(outcome as DeliveryEntry['outcome'], COMMIT_OF_INTENTS),
+      ...(step === 'none' ? {} : { step }),
+    });
+  },
+);
+
+Then(
+  'the delivery log, opened again, holds for the step {string} the open intents {string}, each whole',
+  function (step: string, kinds: string) {
+    const open = logOf(this).reopened().interrupted(step);
+    assert.deepEqual(
+      open.map(({ effect }) => effect.kind),
+      kinds === '' ? [] : kinds.split(', '),
+    );
+    // Whole: each is one the scenario recorded, or, when it wrote the file itself, the one intent its text holds.
+    const recorded = (this.state['portIntended'] as DeliveryIntent[] | undefined) ?? [
+      intentOf('step', { kind: 'push', branch: 'sentinel/gate-1a-step' }),
+    ];
+    for (const intent of open) assert.ok(recorded.some((given) => isDeepStrictEqual(given, intent)));
+  },
+);
 
 // Progress
 
@@ -623,6 +714,16 @@ Given('the delivery forge reports canonical repository name {string}', function 
 
 Then('the delivery forge canonical name is {string}', function (expected: string) {
   assert.equal(forgeOf(this).forge.canonicalName(), expected === 'none' ? undefined : expected);
+});
+
+// Forge.identity
+
+Given('the delivery forge answers for the account {string}', function (account: string) {
+  forgeOf(this).setIdentity(account === 'none' ? undefined : account);
+});
+
+Then('the delivery forge identity is {string}', function (expected: string) {
+  assert.equal(forgeOf(this).forge.identity(), expected === 'none' ? undefined : expected);
 });
 
 // Admissions
@@ -702,9 +803,11 @@ function fileAdmissions(world: DeliverWorld): AdmissionsFixture {
   const root = realpathSync(temporaryDirectory(world));
   const worktree = join(root, 'worktree');
   const authority = join(root, 'authority');
+  const launcher = join(root, 'launcher');
   mkdirSync(worktree, { mode: 0o700 });
   mkdirSync(authority, { mode: 0o700 });
-  const admissions = new FileAdmissions(worktree, authority);
+  mkdirSync(launcher, { mode: 0o700 });
+  const admissions = new FileAdmissions(worktree, launcher, authority);
   return {
     admissions,
     addSealed(receipt) {
@@ -786,9 +889,11 @@ Then('file admissions refuses {string}', function (scenario: string) {
   const root = realpathSync(temporaryDirectory(this));
   const worktree = join(root, 'worktree');
   const authority = join(root, 'authority');
+  const launcher = join(root, 'launcher');
   mkdirSync(worktree, { mode: 0o700 });
   mkdirSync(authority, { mode: 0o700 });
-  const admissions = new FileAdmissions(worktree, authority);
+  mkdirSync(launcher, { mode: 0o700 });
+  const admissions = new FileAdmissions(worktree, launcher, authority);
   if (scenario === 'an invalid step name') {
     const receipt = sampleReceipt('INVALID_STEP');
     const payload = sealedPayload(receipt);
@@ -820,6 +925,50 @@ Then('file admissions refuses {string}', function (scenario: string) {
       { mode: 0o600 },
     );
     assert.equal(admissions.receipt('step', digest), undefined);
+  } else if (scenario === 'an authority inside the worktree, named by its second spelling') {
+    // A receipt a session could write in its worktree, sealed and named as Deliver asks: only the identity of the
+    // worktree, under another string, refuses the authority that holds it (journal, §172, decision 5).
+    const inside = join(worktree, 'authority');
+    mkdirSync(inside, { mode: 0o700 });
+    const receipt = sampleReceipt('step');
+    const payload = sealedPayload(receipt);
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(inside, `step-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    // Refused under the plain spelling of the worktree, as under the second; moved to the authority beside the
+    // worktree, the same receipt is read: what is refused is the place, not the receipt.
+    assert.equal(new FileAdmissions(worktree, launcher, inside).receipt('step', digest), undefined);
+    const spelled = secondSpelling(worktree);
+    try {
+      assert.equal(
+        new FileAdmissions(worktree, launcher, join(spelled.spelling, 'authority')).receipt('step', digest),
+        undefined,
+      );
+    } finally {
+      spelled.restore();
+    }
+    renameSync(join(inside, `step-${digest}.json`), join(authority, `step-${digest}.json`));
+    assert.deepEqual(admissions.receipt('step', digest), receipt);
+  } else if (scenario === 'an authority inside the checkout of the launcher') {
+    // A private directory holding a sealed receipt, apart from the worktree and inside the checkout of the launcher:
+    // the floor of the writers of the authority refuses that place, and so does its reader (journal, §172, decision 9).
+    const inside = join(launcher, 'authority');
+    mkdirSync(inside, { mode: 0o700 });
+    const receipt = sampleReceipt('step');
+    const payload = sealedPayload(receipt);
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(inside, `step-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    assert.equal(new FileAdmissions(worktree, launcher, inside).receipt('step', digest), undefined);
+    // The same receipt beside both is read: what is refused is the place, not the receipt.
+    renameSync(join(inside, `step-${digest}.json`), join(authority, `step-${digest}.json`));
+    assert.deepEqual(admissions.receipt('step', digest), receipt);
   } else {
     assert.fail(scenario);
   }

@@ -12,6 +12,23 @@ export {
   type HostDeliveryTarget,
 } from './launcher-delivery-target.js';
 
+/**
+ * The remote, the destination and the declared skills a target description names, whichever of its two readings
+ * admitted it: what the Step needs to find the destination commit of an admitted target and what to read there
+ * (git-destination-tree.ts, target-skills.ts). Nothing else of the description leaves this function, and never a gate
+ * command.
+ */
+export function parseTargetRefs(
+  raw: unknown,
+):
+  | { ok: true; remote: string; destination: string; skills: readonly string[] | 'none' }
+  | { ok: false; reason: string } {
+  const parsed = parseLauncherDeliveryTarget(raw);
+  if (!parsed.ok) return parsed;
+  const { remote, destination, skills } = parsed.target;
+  return { ok: true, remote, destination, skills };
+}
+
 /** What admission binds from the launcher's own committed target description: never its gate command. */
 export interface AdmittedTargetMetadata {
   readonly repository: string;

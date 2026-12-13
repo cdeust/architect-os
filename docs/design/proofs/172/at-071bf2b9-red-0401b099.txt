@@ -1,0 +1,76 @@
+Preparing worktree (detached HEAD 071bf2b9)
+the file system of the worktree folds case: yes
+    ✔ After # tools/define/features/steps/reader.ts:169
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:70
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
+
+32) Scenario: Every refusal is named and writes nothing: a launcher whose place cannot be read # packages/sandbox/features/step-admission-issuer.feature:254
+    ✔ Given an approved Step folder for a clean linked worktree with measured specimens # packages/sandbox/features/steps/step-admission-issuer.ts:90
+    ✔ And the issuance is changed by "a launcher whose place cannot be read" # packages/sandbox/features/steps/step-admission-issuer.ts:771
+    ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:814
+    ✖ Then the issuer refuses with "ADMIT_LAUNCHER_INSIDE_WORKTREE" and writes no receipt # packages/sandbox/features/steps/step-admission-issuer.ts:1091
+        AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+        + actual - expected
+
+        + "ENOTDIR: not a directory, lstat '/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rsVPU0M/tmp/aos-admit-Ua5GRy/launcher-under-file/packages/sandbox'"
+        - 'ADMIT_LAUNCHER_INSIDE_WORKTREE'
+
+            + expected - actual
+
+            -ENOTDIR: not a directory, lstat '/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rsVPU0M/tmp/aos-admit-Ua5GRy/launcher-under-file/packages/sandbox'
+            +ADMIT_LAUNCHER_INSIDE_WORKTREE
+
+            at ArchitectWorld.<anonymous> (/Volumes/Anthropic/anthropic-partnership/.dev-runtime/scratch/proof172-N315ew/proof-172-red-0401b099-743/packages/sandbox/features/steps/step-admission-issuer.ts:1093:10)
+    ✔ After # tools/plan/features/steps/plan.ts:145
+    ✔ After # tools/plan/features/steps/model-preset.ts:31
+    ✔ After # tools/plan/features/steps/human-plan.ts:142
+    ✔ After # tools/plan/features/steps/feature-request.ts:39
+    ✔ After # tools/define/features/steps/reader.ts:169
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:70
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
+
+293 scenarios (32 failed, 261 passed)
+1177 steps (32 failed, 3 skipped, 1142 passed)
+1m30.769s (executing steps: 1m29.806s)
+proof holds: the floor of 0401b099 resolves the place with the JavaScript realpath and creates at the path as typed
+observed failures:
+A created name replaced before the refusal is left where it is, and named with the created names above it
+A target inside the worktree named by a case variant of the worktree is refused where the disk puts it
+A writer refused after it created names of the authority leaves none of them behind: a created name of the authority moved away before the refusal
+A writer refused after it created names of the authority leaves none of them behind: a name of the authority that cannot be created midway
+A writer refused after it created names of the authority leaves none of them behind: an authority created for another owner
+An approval a session left in its worktree is never read through a case variant of that worktree
+An authority in another spelling is refused before the file system is asked anything: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority in another spelling is refused before the file system is asked anything: an authority named with a dot segment
+An authority in another spelling is refused before the file system is asked anything: an authority named with a double slash
+An authority in another spelling is refused before the file system is asked anything: an authority named with a final slash
+An authority named by a case variant of the launcher checkout is judged where the disk puts it
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: a host with no user identity
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority inside a launcher checkout of the scenario, named by its second spelling
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named through a link, then back by a dot-dot into the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a dot segment
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a double slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority named with a final slash
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the grandparent of the launcher checkout
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority under a linked parent
+Every refusal is named and writes nothing: a launcher whose place cannot be read
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a launcher whose place cannot be read
+Reading an approval is refused by name and creates nothing: a relative worktree
+Reading an approval is refused by name and creates nothing: an authority inside a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority inside the worktree, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority named through a link, then back by a dot-dot into the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the launcher checkout
+Reading an approval is refused by name and creates nothing: an authority that is the grandparent of the worktree
+Reading an approval is refused by name and creates nothing: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority whose parent is a file
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created

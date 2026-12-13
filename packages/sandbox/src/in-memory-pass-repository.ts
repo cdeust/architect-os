@@ -2,7 +2,7 @@
 // des branches, un `HEAD` et un index, sans git. Le contrat du port (pass-repository.feature) le joue à côté de
 // l'adaptateur git ; les scénarios de l'étape s'en servent comme dépôt de leur worktree.
 import { createHash } from 'node:crypto';
-import type { PassCommitRequest, PassHead, PassRepository } from './pass-commit.js';
+import type { PassBlob, PassCommitRequest, PassHead, PassRepository } from './pass-commit.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 
 type Files = ReadonlyMap<string, string>;
@@ -104,6 +104,17 @@ export class InMemoryPassRepository implements PassRepository {
     const after = this.trees.get(tree) as Files;
     const paths = new Set([...before.keys(), ...after.keys()]);
     return [...paths].filter((path) => before.get(path) !== after.get(path)).sort();
+  }
+
+  blobs(commit: string, tree: string): PassBlob[] {
+    const after = this.trees.get(tree) as Files;
+    return this.changedPaths(commit, tree)
+      .filter((path) => after.has(path))
+      .map((path) => {
+        // Sans encodage nommé, `Buffer.from` écrit une chaîne en UTF-8.
+        const bytes = Buffer.from(after.get(path) as string);
+        return { path, size: bytes.length, read: () => bytes };
+      });
   }
 
   writeCommit({ tree, parent, subject, body, seconds }: PassCommitRequest): string {

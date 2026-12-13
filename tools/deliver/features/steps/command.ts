@@ -1,3 +1,4 @@
+import { FileLog } from '../../src/infrastructure/file-log.js';
 import { gateRuntime } from './gate-runtime.js';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
 import assert from 'node:assert/strict';
@@ -23,6 +24,8 @@ import {
 } from '../../src/main.js';
 import { createHash } from 'node:crypto';
 import { pullRequestBody, type Delivered } from '../../src/domain/pull-request.js';
+import { httpsAddress } from '../../src/domain/requirements.js';
+import { tokenConfiguration } from '../../src/infrastructure/git-repository.js';
 import { runToEnd } from '../../src/infrastructure/host-process.js';
 import { stepRecord, stepRecordText } from './record-fixture.js';
 import { committedNames, hostOf, temporaryDirectory } from './fixtures.js';
@@ -38,8 +41,12 @@ import { COMMITTED_TARGET, holder } from './target.js';
 const FAKE_GATE = `${REPOSITORY}tools/deliver/fixtures/fake-gate.mjs`;
 const COMMITTED = `${REPOSITORY}tools/deliver/deliver.json`;
 const LOG = 'state/deliveries.jsonl';
+const LOG_TEMPLATE = '${state}/deliveries.jsonl';
 /** Where a launcher commits its target description. */
 const TARGET = 'tools/deliver/targets/architect-os.json';
+/** The two jobs the committed target requires: the verdict jobs of gate-run.yml, under the job that calls it. */
+const LINUX = 'gate / gate-linux';
+const MACOS = 'gate / gate-macos';
 
 interface Command {
   git: GitFixture;
@@ -143,6 +150,31 @@ function writeAdmissionReceipt(
   return approved_sha256;
 }
 
+/** The green run of the push entry the forge of the command answers for `h1`. */
+function planGreenRun(command: Command): void {
+  const { git } = command;
+  command.gh.hasRun(git.hashOf('h1'), {
+    id: 42,
+    completed: true,
+    // A run of the push entry as GitHub lists it: the jobs of gate-run.yml under the job that calls it, the job
+    // that signs the receipt, and the two jobs of the entry that repeat a verdict, which the delivery does not read.
+    jobs: [
+      LINUX,
+      MACOS,
+      'gate / gate-linux-cucumber-1',
+      'gate / gate-linux-cucumber-2',
+      'gate / gate-linux-plan',
+      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
+        'gate / gate-linux-lane-' + lane + ' / mutation',
+        'gate / gate-linux-lane-' + lane + ' / replay',
+      ]),
+      'gate / sign',
+      'gate-linux',
+      'gate-macos',
+    ].map((name) => ({ name, conclusion: 'success', hadRunner: true, failedStep: false })),
+  });
+}
+
 /** Re-writes the admission receipt and updates `steps/step/record.json` on a new `h1` pointing to `targetPath`. */
 function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: Buffer, repo = REPO): void {
   const { git } = command;
@@ -169,21 +201,7 @@ function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: 
   const committed = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
     requires: { ci: { workflow: string } };
   };
-  command.gh.hasRun(git.hashOf('h1'), {
-    id: 42,
-    completed: true,
-    jobs: [
-      'gate-linux',
-      'gate-macos',
-      'gate-linux-cucumber-1',
-      'gate-linux-cucumber-2',
-      'gate-linux-plan',
-      ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
-        'gate-linux-lane-' + lane + ' / mutation',
-        'gate-linux-lane-' + lane + ' / replay',
-      ]),
-    ].map((name) => ({ name, conclusion: 'success', hadRunner: true, failedStep: false })),
-  });
+  planGreenRun(command);
   assert.ok(committed.requires.ci.workflow);
 }
 
@@ -348,6 +366,11 @@ Given(
     command.gh.answers('runs', command.git.hashOf(commit), { exit: code, stdout: 'MARKER-9c2e' });
   },
 );
+
+Given('the forge of the delivery command answers the runs of {string} again', function (commit: string) {
+  assert.equal(commit, 'h1');
+  planGreenRun(commandOf(this));
+});
 
 Given(
   'the descriptive file of the delivery command has {string} set to {int}',
@@ -520,6 +543,7 @@ Given(
         step: { outcome: 'passed', checks: 'none' },
         gate: gateMode === 'declared' ? { command: ['npm', 'run', 'gate'] } : 'none',
         ci: 'none',
+        identity: 'operator',
       },
       appendOnly: [],
     };
@@ -536,6 +560,79 @@ Given('the remote of the delivery command points to {string}', function (url: st
 
 Given('the scripted forge of the delivery command reports canonical name {string}', function (name: string) {
   commandOf(this).gh.answers('repo', '', { stdout: JSON.stringify({ full_name: name }) });
+});
+
+Given(
+  'the scripted forge of the delivery command answers for the account {string}',
+  function (account: string) {
+    commandOf(this).gh.setIdentity(account);
+  },
+);
+
+/**
+ * Puts before the git of the command a program that records, for each call, how many configuration entries its
+ * environment gives it (`none` without any), then its arguments.
+ */
+Given('the git of the delivery command records the configuration its environment gives it', function () {
+  const command = commandOf(this);
+  const recorder = join(temporaryDirectory(this), 'git-recording');
+  writeFileSync(
+    recorder,
+    [
+      '#!/bin/sh',
+      `printf '%s %s\\n' "\${GIT_CONFIG_COUNT:-none}" "$*" >> "$0.count"`,
+      'i=0; entries=""',
+      'while [ "$i" -lt "${GIT_CONFIG_COUNT:-0}" ]; do',
+      '  eval "key=\\$GIT_CONFIG_KEY_$i; value=\\$GIT_CONFIG_VALUE_$i"',
+      '  entries="$entries$key=$value|"; i=$((i + 1))',
+      'done',
+      `printf '%s %s\\n' "$entries" "$*" >> "$0.entries"`,
+      `exec '${command.gitProgram}' "$@"`,
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+  command.gitProgram = recorder;
+});
+
+/** The count each recorded call received, for the calls that reach the remote (`remote`) or for every call. */
+function configurationCounts(world: DeliverWorld, scope: 'remote' | 'every'): string[] {
+  const calls = readFileSync(`${commandOf(world).gitProgram}.count`, 'utf8')
+    .trimEnd()
+    .split('\n');
+  const kept = scope === 'every' ? calls : calls.filter((call) => / (fetch|push) /.test(call));
+  assert.ok(kept.length > 0);
+  return kept.map((call) => call.slice(0, call.indexOf(' ')));
+}
+
+Then(
+  'every fetch and push of the git of the delivery command received {int} configuration entries from its environment',
+  function (count: number) {
+    for (const received of configurationCounts(this, 'remote')) assert.equal(received, String(count));
+  },
+);
+
+Then(
+  'every fetch and push of the git of the delivery command received the configuration of the token {string} for the https address of its target, entry by entry',
+  function (token: string) {
+    const expected = tokenConfiguration({ token, address: httpsAddress(REPO) });
+    const count = Number(expected['GIT_CONFIG_COUNT']);
+    assert.ok(count > 0);
+    let entries = '';
+    for (let index = 0; index < count; index += 1) {
+      entries += `${expected[`GIT_CONFIG_KEY_${index}`]}=${expected[`GIT_CONFIG_VALUE_${index}`]}|`;
+    }
+    const calls = readFileSync(`${commandOf(this).gitProgram}.entries`, 'utf8')
+      .trimEnd()
+      .split('\n')
+      .filter((call) => / (fetch|push) /.test(call));
+    assert.ok(calls.length > 0);
+    for (const call of calls) assert.equal(call.slice(0, entries.length + 1), `${entries} `);
+  },
+);
+
+Then('no call of the git of the delivery command received a configuration from its environment', function () {
+  for (const received of configurationCounts(this, 'every')) assert.equal(received, 'none');
 });
 
 Given('the launcher root of the delivery command does not exist', function () {
@@ -771,11 +868,33 @@ Then(
   },
 );
 
-Then('the log of the delivery command holds {int} lines', function (count: number) {
-  const path = join(commandOf(this).runtimeRoot, LOG);
+/** The lines of the log of the command, each read as JSON: its entries, and the intents recorded before each effect. */
+function logLines(world: DeliverWorld): Record<string, unknown>[] {
+  const path = join(commandOf(world).runtimeRoot, LOG);
   const lines = existsSync(path) ? readFileSync(path, 'utf8').split('\n').slice(0, -1) : [];
-  assert.equal(lines.length, count);
+  return lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+Then('the log of the delivery command holds {int} entries', function (count: number) {
+  assert.equal(logLines(this).filter((line) => 'outcome' in line).length, count);
 });
+
+Then('the log of the delivery command holds, in order, the intents {string}', function (expected: string) {
+  const intents = logLines(this).flatMap((line) => {
+    if (!('intent' in line)) return [];
+    const effect = line['intent'] as { kind: string; branch?: string; head?: string };
+    return [`${effect.kind} ${effect.branch ?? effect.head}`];
+  });
+  assert.deepEqual(intents, expected === '' ? [] : expected.split(', '));
+});
+
+Then(
+  'the log of the delivery command, opened again, holds {int} open intent(s) for the step {string}',
+  function (count: number, step: string) {
+    const log = new FileLog(LOG_TEMPLATE, commandOf(this).runtimeRoot);
+    assert.equal(log.interrupted(step).length, count);
+  },
+);
 
 // The entry point and the dependencies of a process.
 
@@ -965,9 +1084,9 @@ Then('the pre-push hook of the delivery command has run', function () {
 Given('the delivery command has its required producer only in the preceding attempt', function () {
   const { git, gh } = commandOf(this);
   changeTarget(commandOf(this), 'requires.ci.dependencies', {
-    'gate-linux': { producers: ['producer'], admissionStep: 'Require all producers' },
+    [LINUX]: { producers: ['producer'], admissionStep: 'Require all producers' },
   });
-  const jobs = ['gate-linux', 'gate-macos'].map((name) => ({
+  const jobs = [LINUX, MACOS].map((name) => ({
     name,
     conclusion: 'success' as const,
     hadRunner: true,
@@ -990,14 +1109,14 @@ Given(
   function (groups: string, pair: string, outcome: string) {
     const { git, gh } = commandOf(this);
     const planned = {
-      'gate-linux': {
+      [LINUX]: {
         producers: ['plan'],
         plannedProducers: { prefix: 'lane-', suffixes: ['-mutation', '-replay'] },
         admissionStep: 'Require all producers',
       },
     };
-    const fixed = { 'gate-macos': { producers: ['mac-preflight'], admissionStep: 'Check macOS' } };
-    const names = ['gate-linux', 'gate-macos', 'plan', 'lane-1-replay'];
+    const fixed = { [MACOS]: { producers: ['mac-preflight'], admissionStep: 'Check macOS' } };
+    const names = [LINUX, MACOS, 'plan', 'lane-1-replay'];
     const configurations = {
       'planned-only': planned,
       'fixed-first': { ...fixed, ...planned },
@@ -1005,7 +1124,7 @@ Given(
     };
     assert.ok(Object.hasOwn(configurations, groups), groups);
     const dependencies = configurations[groups as keyof typeof configurations];
-    if (Object.hasOwn(dependencies, 'gate-macos')) names.push('mac-preflight');
+    if (Object.hasOwn(dependencies, MACOS)) names.push('mac-preflight');
     changeTarget(commandOf(this), 'requires.ci.dependencies', dependencies);
     if (pair === 'complete') names.push('lane-1-mutation');
     const jobs = names.map((name) => ({

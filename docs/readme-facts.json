@@ -38,8 +38,8 @@
       "query": { "name": "profile-files" }
     },
     {
-      "phrase": "each of these 31 sources",
-      "count": "31",
+      "phrase": "each of these 40 sources",
+      "count": "40",
       "form": "digits",
       "query": { "name": "watch-sources" }
     },
@@ -50,8 +50,14 @@
       "query": { "name": "watch-sources", "kind": "index" }
     },
     {
-      "phrase": "the first reading of the 25 pages",
-      "count": "25",
+      "phrase": "the first reading of the 33 pages",
+      "count": "33",
+      "form": "digits",
+      "query": { "name": "watch-sources", "kind": "page" }
+    },
+    {
+      "phrase": "The first reading of the 33 pages",
+      "count": "33",
       "form": "digits",
       "query": { "name": "watch-sources", "kind": "page" }
     },

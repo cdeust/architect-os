@@ -1,0 +1,13 @@
+{
+  "anchor": "foundation",
+  "slot": 4,
+  "title": "CLAUDE.md, held by deterministic guards",
+  "status": "ready",
+  "text": "Layers and boundaries are checked by npm run arch; each descriptive file has a scenario that refuses its broken copy.",
+  "practice": {
+    "name": "CLAUDE.md",
+    "pages": "p. 23-24"
+  },
+  "paths": ["CLAUDE.md", ".dependency-cruiser.cjs"],
+  "evidence": ["features/arch/guard.feature"]
+}

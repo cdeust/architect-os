@@ -1,0 +1,13 @@
+{
+  "anchor": "foundation",
+  "slot": 3,
+  "title": "./aos admission",
+  "status": "ready",
+  "text": "A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance.",
+  "practice": {
+    "name": "none",
+    "reason": "the admission of a run, ours"
+  },
+  "components": ["tools/runtime"],
+  "evidence": ["tools/runtime/features/admit.feature", "tools/runtime/features/sweep.feature"]
+}

@@ -1,0 +1,838 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import {
+  ARCHITECTURE_DIR,
+  ArchitectureRefused,
+  COMMIT_HASH,
+  EXPLAIN_DIR,
+  MOVING_COUNT,
+  OVERVIEW_IMAGE,
+  REGENERATE,
+  ROADMAP_FILE,
+  architectureImages,
+  loadSources,
+  writeArchitectureImages,
+  type RoadmapRow,
+  type Sources,
+} from '../support/architecture-image.js';
+import { CREDENTIAL_SHAPES, PACKAGE_FILE } from '../support/architecture-files.js';
+import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
+import { LOOK, type Status } from '../support/svg-kit.js';
+import type { ArchitectWorld } from '../support/world.js';
+import { Given, ROOT, Then, When, stored } from './helpers.js';
+
+// The scenarios of features/arch/architecture-diagram.feature, overview-diagram.feature and
+// explanation-diagrams.feature: each view of docs/diagrams/ is what features/support/architecture-image.ts produces
+// from docs/diagrams/architecture/ and the roadmap, a broken copy of those files is refused by its name, and two
+// changes to two bricks or two steps merge into what the merged files give. Every scenario that breaks or changes a
+// copy starts from the synthetic model of features/fixtures/diagram-model/ (features/support/diagram-model.ts,
+// journal §227), whose views are what the generators give from it: no scenario names a brick, a gap or a count of
+// architect-os, so none goes red when one of them changes on main.
+
+type Json = Record<string, unknown>;
+
+interface Copy {
+  frame: Json;
+  bricks: Map<string, unknown>;
+  overview: Json;
+  explanations: Map<string, unknown>;
+  roadmap: RoadmapRow[];
+  kindOf: Sources['kindOf'];
+  readText: Sources['readText'];
+  listFiles: Sources['listFiles'];
+  /** The committed views, by path, or the text a scenario put in place of one. */
+  svgs: Map<string, string>;
+  /** overview.json as its files hold it, before any scenario changed the copy. */
+  committedOverview: Json;
+}
+
+function copyOf(sources: Sources | Copy, svgs: Map<string, string>): Copy {
+  const committedOverview = 'committedOverview' in sources ? sources.committedOverview : sources.overview;
+  return {
+    frame: structuredClone(sources.frame) as Json,
+    bricks: new Map([...sources.bricks].map(([name, value]) => [name, structuredClone(value)])),
+    overview: structuredClone(sources.overview) as Json,
+    explanations: new Map([...sources.explanations].map(([name, value]) => [name, structuredClone(value)])),
+    roadmap: sources.roadmap.map((row) => ({ ...row })),
+    kindOf: sources.kindOf,
+    readText: sources.readText,
+    listFiles: sources.listFiles,
+    svgs: new Map(svgs),
+    committedOverview: structuredClone(committedOverview) as Json,
+  };
+}
+
+const copy = (world: ArchitectWorld) => stored<Copy>(world, 'architectureCopy');
+
+function brick(c: Copy, id: string): Json {
+  const value = c.bricks.get(`${id}.json`);
+  assert.ok(value && typeof value === 'object', `no brick ${id}`);
+  return value as Json;
+}
+
+function explanation(c: Copy, id: string): Json {
+  const value = c.explanations.get(`${id}.json`);
+  assert.ok(value && typeof value === 'object', `no explanation ${id}`);
+  return value as Json;
+}
+
+function step(c: Copy, e: string, id: string): Json {
+  const found = (explanation(c, e)['steps'] as Json[]).find((s) => s['id'] === id);
+  assert.ok(found, `no step ${id} in ${e}`);
+  return found;
+}
+
+function station(c: Copy, i: number): Json {
+  return (c.overview['stations'] as Json[])[i]!;
+}
+
+/** The views the copy gives, or the reasons they are refused. */
+function generate(c: Copy): { svgs: Map<string, string> } | { reasons: string[] } {
+  try {
+    return { svgs: architectureImages(c) };
+  } catch (error) {
+    if (error instanceof ArchitectureRefused) return { reasons: error.reasons };
+    throw error;
+  }
+}
+
+function views(c: Copy): Map<string, string> {
+  const made = generate(c);
+  assert.ok('svgs' in made, `the views are refused:\n${'reasons' in made ? made.reasons.join('\n') : ''}`);
+  return made.svgs;
+}
+
+function committedViews(): Map<string, string> {
+  const svgs = new Map<string, string>();
+  for (const path of [
+    join('docs', 'diagrams', 'architecture.svg'),
+    OVERVIEW_IMAGE,
+    ...readdirSync(join(ROOT, EXPLAIN_DIR)).map((name) => join(EXPLAIN_DIR, name)),
+  ])
+    svgs.set(path, readFileSync(join(ROOT, path), 'utf8'));
+  return svgs;
+}
+
+const STALE = `the file is not what ${ARCHITECTURE_DIR}/ gives; regenerate with: ${REGENERATE}`;
+
+Given('the files of the views of the architecture, as committed', function () {
+  this.state['architectureCopy'] = copyOf(loadSources(ROOT), committedViews());
+});
+
+// The synthetic model: its views are those the generators give from its files, as a committed view is.
+Given('the files of the synthetic model of the views', function () {
+  const { sources } = loadSyntheticModel(ROOT);
+  this.state['architectureCopy'] = copyOf(sources, architectureImages(sources));
+});
+
+Then('the view {string} they give is the committed one', function (path: string) {
+  const c = copy(this);
+  assert.ok(c.svgs.has(path), `no committed view ${path}`);
+  assert.equal(views(c).get(path), c.svgs.get(path), STALE);
+});
+
+When(
+  'the committed view {string} has {string} replaced by {string}',
+  function (path: string, from: string, to: string) {
+    const c = copy(this);
+    const svg = c.svgs.get(path);
+    assert.ok(svg !== undefined && svg.includes(from), `the view ${path} does not say "${from}"`);
+    c.svgs.set(path, svg.replace(from, to));
+  },
+);
+
+When('the brick {string} says {string}', function (id: string, sentence: string) {
+  brick(copy(this), id)['text'] = sentence;
+});
+
+Then('the committed view {string} is refused, because {string}', function (path: string, reason: string) {
+  const c = copy(this);
+  assert.notEqual(views(c).get(path), c.svgs.get(path));
+  assert.equal(reason, STALE);
+});
+
+Then('the cards of the catalogue are, in order', function (table: { hashes(): Record<string, string>[] }) {
+  const cards = (copy(this).frame['anchors'] as Json[]).map((a) => ({
+    number: String(a['number']),
+    name: String(a['name']),
+    kind: String(a['kind']),
+  }));
+  assert.deepEqual(cards, table.hashes());
+});
+
+Then(
+  'no text of the committed view {string} names a commit or a count of scenarios, mutants, tests, commits or files',
+  function (path: string) {
+    const svg = copy(this).svgs.get(path);
+    assert.ok(svg, `no committed view ${path}`);
+    const texts = [...svg.matchAll(/>([^<>]+)</g)].map((m) => m[1]!);
+    assert.ok(texts.length > 0);
+    assert.deepEqual(
+      texts.filter((t) => COMMIT_HASH.test(t) || MOVING_COUNT.test(t)),
+      [],
+    );
+  },
+);
+
+// The script on a copy of what it reads: the files of the views, the roadmap, every path a brick or a step names,
+// and every file of the tree the literal checks read, recorded while the views are made from the tree.
+
+function snapshot(root: string, dir = root): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name);
+    const key = relative(root, path);
+    const stat = statSync(path, { bigint: true });
+    if (stat.isDirectory()) {
+      entries.set(`${key}/`, `directory ${stat.ino} ${stat.mtimeNs}`);
+      for (const [k, v] of snapshot(root, path)) entries.set(k, v);
+    } else
+      entries.set(
+        key,
+        `file ${stat.size} ${stat.ino} ${stat.mtimeNs} ${stat.ctimeNs} ${readFileSync(path, 'utf8')}`,
+      );
+  }
+  return entries;
+}
+
+Given('a temporary copy of the files of the views of the architecture', function () {
+  const root = mkdtempSync(join(tmpdir(), 'aos-architecture-diagram-'));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(join(ROOT, ARCHITECTURE_DIR), join(root, ARCHITECTURE_DIR), { recursive: true });
+  mkdirSync(join(root, dirname(ROADMAP_FILE)), { recursive: true });
+  copyFileSync(join(ROOT, ROADMAP_FILE), join(root, ROADMAP_FILE));
+  const sources = loadSources(ROOT);
+  const placeholder = (path: string) => {
+    const clean = path.replace(/\/$/, '');
+    if (lstatSync(join(ROOT, clean)).isDirectory()) mkdirSync(join(root, clean), { recursive: true });
+    else {
+      mkdirSync(join(root, dirname(clean)), { recursive: true });
+      writeFileSync(join(root, clean), '');
+    }
+  };
+  for (const value of sources.bricks.values()) {
+    const b = value as { paths?: string[]; evidence?: string[]; components?: string[] };
+    for (const path of [...(b.paths ?? []), ...(b.evidence ?? []), ...(b.components ?? [])])
+      placeholder(path);
+  }
+  for (const value of sources.explanations.values())
+    for (const s of (value as { steps: { paths: string[] }[] }).steps)
+      for (const path of s.paths) placeholder(path);
+  for (const a of (sources.frame as { anchors: { owners: string[] }[] }).anchors)
+    for (const path of a.owners) placeholder(path);
+  const read = new Set<string>();
+  architectureImages({
+    ...sources,
+    readText: (path) => {
+      read.add(path);
+      return sources.readText(path);
+    },
+  });
+  for (const path of read)
+    if (sources.kindOf(path) === 'file') {
+      mkdirSync(join(root, dirname(path)), { recursive: true });
+      copyFileSync(join(ROOT, path), join(root, path));
+    }
+  this.state['scriptRoot'] = root;
+  this.state['scriptSnapshots'] = [snapshot(root)];
+});
+
+When('the function of the architecture script is run on that copy, twice', function () {
+  const root = stored<string>(this, 'scriptRoot');
+  const snapshots = stored<Map<string, string>[]>(this, 'scriptSnapshots');
+  const wrote: string[][] = [];
+  for (let run = 0; run < 2; run += 1) {
+    wrote.push(writeArchitectureImages(root));
+    snapshots.push(snapshot(root));
+  }
+  this.state['scriptWrote'] = wrote;
+});
+
+Then(
+  'the first run wrote exactly these views, and created their folder',
+  function (table: { raw(): string[][] }) {
+    const expected = table.raw().map(([path]) => path!);
+    const [first] = stored<string[][]>(this, 'scriptWrote');
+    assert.deepEqual([...first!].sort(), [...expected].sort());
+    const [before, after] = stored<Map<string, string>[]>(this, 'scriptSnapshots');
+    const changed = [...new Set([...before!.keys(), ...after!.keys()])].filter(
+      (key) => before!.get(key) !== after!.get(key),
+    );
+    // The folder that receives a new file changes its own times; nothing else may change.
+    assert.deepEqual(changed.sort(), [...expected, 'docs/diagrams/', 'docs/diagrams/explain/'].sort());
+  },
+);
+
+Then('the second run wrote nothing and changed nothing', function () {
+  const [, second] = stored<string[][]>(this, 'scriptWrote');
+  assert.deepEqual(second, []);
+  const [, first, again] = stored<Map<string, string>[]>(this, 'scriptSnapshots');
+  assert.deepEqual([...again!], [...first!]);
+});
+
+// Marks of the overview.
+
+When('the brick {string} is marked gap {string} in the copy', function (id: string, gap: string) {
+  const b = brick(copy(this), id);
+  b['status'] = 'gap';
+  b['gap'] = [gap];
+  delete b['evidence'];
+  delete b['beyond'];
+});
+
+When('the brick {string} is marked ready in the copy', function (id: string) {
+  markReady(copy(this), id);
+});
+
+When('the brick {string} is marked n\\/a in the copy', function (id: string) {
+  const c = copy(this);
+  const b = brick(c, id);
+  dropRows(c, b, id);
+  b['status'] = 'n/a';
+  b['reason'] = 'out of scope';
+  delete b['evidence'];
+  delete b['gap'];
+  delete b['roadmap'];
+});
+
+/** A brick turned ready, as a pull request that builds it does: the roadmap row it alone named goes too. */
+function markReady(c: Copy, id: string): void {
+  const b = brick(c, id);
+  dropRows(c, b, id);
+  b['status'] = 'ready';
+  b['evidence'] = [MODEL_EVIDENCE];
+  delete b['gap'];
+  delete b['roadmap'];
+  delete b['reason'];
+}
+
+/** The roadmap rows that the brick alone named leave with its mark. */
+function dropRows(c: Copy, b: Json, id: string): void {
+  const others = [...c.bricks].filter(([name]) => name !== `${id}.json`).map(([, v]) => v as Json);
+  const held = (key: 'gap' | 'roadmap', value: string) =>
+    others.some((o) => Array.isArray(o[key]) && (o[key] as string[]).includes(value));
+  c.roadmap = c.roadmap.filter((row) =>
+    row.mark === 'gap'
+      ? !((b['gap'] as string[] | undefined) ?? []).includes(row.id) || held('gap', row.id)
+      : !((b['roadmap'] as string[] | undefined) ?? []).includes(row.label) || held('roadmap', row.label),
+  );
+}
+
+When('the brick {string} takes the slot {int} in the copy', function (id: string, slot: number) {
+  const c = copy(this);
+  const b = brick(c, id);
+  // The brick that held that slot, if any, takes the slot this one leaves.
+  for (const other of c.bricks.values()) {
+    const o = other as Json;
+    if (o !== b && o['anchor'] === b['anchor'] && o['slot'] === slot) o['slot'] = b['slot'];
+  }
+  b['slot'] = slot;
+});
+
+function overviewOf(world: ArchitectWorld): string {
+  return views(copy(world)).get(OVERVIEW_IMAGE)!;
+}
+
+Then('the overview the copy gives marks the brick {string} {string}', function (id: string, label: string) {
+  const group = new RegExp(`<g id="mark-${id}"[^>]*>[\\s\\S]*?</g>`).exec(overviewOf(this));
+  assert.ok(group, `no mark of ${id}`);
+  const word = /data-type-role="badge"[^>]*>([^<]+)</.exec(group[0]);
+  assert.equal(word?.[1], label);
+});
+
+Then('the copy of overview.json is as committed', function () {
+  const c = copy(this);
+  assert.deepEqual(c.overview, c.committedOverview);
+});
+
+Then('the overview the copy gives draws no chip for the brick {string}', function (id: string) {
+  assert.doesNotMatch(overviewOf(this), new RegExp(`id="chip-${id}"`));
+});
+
+/** The chip of a brick in an overview: its word, the wash and stroke of its rectangle, its dash; undefined when absent. */
+function chipOf(
+  svg: string,
+  id: string,
+): { word: string; fill: string; stroke: string; dash: string } | undefined {
+  const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?</g>`).exec(svg);
+  if (!group) return undefined;
+  const box = /<rect [^>]*fill="([^"]+)" stroke="([^"]+)"(?: stroke-dasharray="([^"]+)")?\/>/.exec(group[0]);
+  const word = /data-type-role="badge"[^>]*>([^<]+)</.exec(group[0]);
+  return { word: word?.[1] ?? '', fill: box?.[1] ?? '', stroke: box?.[2] ?? '', dash: box?.[3] ?? '' };
+}
+
+Then(
+  'the overview the copy gives draws the chip of {string} saying {string} in the look of {string}',
+  function (id: string, word: string, status: string) {
+    const look = LOOK[status as Status];
+    assert.ok(look, `no look ${status}`);
+    assert.deepEqual(chipOf(overviewOf(this), id), {
+      word,
+      fill: look.wash,
+      stroke: look.stroke,
+      dash: look.dash ?? '',
+    });
+  },
+);
+
+Then(
+  'the overview the copy gives draws one chip for every brick but an n\\/a one, in the look of its status',
+  function () {
+    const svg = overviewOf(this);
+    const all = [...copy(this).bricks].map(
+      ([name, value]) => [name.replace(/\.json$/, ''), value as Json] as const,
+    );
+    assert.ok(all.some(([, b]) => b['status'] === 'ready'));
+    for (const [id, b] of all) {
+      const status = b['status'] as Status;
+      const drawn = svg.split(`id="chip-${id}"`).length - 1;
+      if (status === 'n/a') {
+        assert.equal(drawn, 0, `the n/a brick ${id} draws a chip`);
+        continue;
+      }
+      assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} chips`);
+      const look = LOOK[status];
+      const word = status === 'gap' ? (b['gap'] as string[]).join(' ') : status;
+      assert.deepEqual(
+        chipOf(svg, id),
+        { word, fill: look.wash, stroke: look.stroke, dash: look.dash ?? '' },
+        id,
+      );
+    }
+  },
+);
+
+Then(
+  'the overview the copy gives draws the chip of {string} at {int}, {int}',
+  function (id: string, x: number, y: number) {
+    const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?<rect x="([\\d.]+)" y="([\\d.]+)"`).exec(
+      overviewOf(this),
+    );
+    assert.ok(group, `no chip of ${id}`);
+    assert.deepEqual([Number(group[1]), Number(group[2])], [x, y]);
+  },
+);
+
+// Broken copies.
+
+const LONG = 'A sentence long enough to pass the room of four lines of a slot, written again and again. ';
+const TOKEN = ['gh', 'p_', 'A'.repeat(24)].join('');
+
+const NEW_BRICK = {
+  anchor: 'learn',
+  slot: 10,
+  title: 'A brick added by a pull request',
+  status: 'n/a',
+  text: 'A brick in a free slot.',
+  practice: { name: 'none', reason: 'a scenario adds it' },
+  reason: 'a scenario adds it.',
+};
+
+const BREAKS: Record<string, (c: Copy) => void> = {
+  'a brick file that is not JSON': (c) => void c.bricks.set('fx-ship-core.json', '{ not json'),
+  'a brick with an unknown key': (c) => void (brick(c, 'fx-ship-core')['colour'] = 'red'),
+  'a brick with an unknown status': (c) => void (brick(c, 'fx-ship-core')['status'] = 'done'),
+  'a ready brick that names no scenario': (c) => void delete brick(c, 'fx-ship-core')['evidence'],
+  'a ready brick whose scenario the tree does not hold': (c) =>
+    void (brick(c, 'fx-ship-core')['evidence'] = ['features/arch/absent.feature']),
+  'a ready brick whose only proof is a pull request': (c) =>
+    void (brick(c, 'fx-ship-core')['evidence'] = ['https://github.com/cdeust/architect-os/pull/1']),
+  'a ready brick that also names a roadmap row': (c) =>
+    void (brick(c, 'fx-ship-core')['roadmap'] = ['A sample next row']),
+  'a next brick that names no roadmap row': (c) => void delete brick(c, 'fx-approve-next')['roadmap'],
+  'a next brick naming a row the roadmap does not hold': (c) =>
+    void (brick(c, 'fx-approve-next')['roadmap'] = ['A row the roadmap lacks']),
+  'a next row of the roadmap that no brick draws': (c) => void c.bricks.delete('fx-approve-next.json'),
+  'a gap row of the roadmap that no brick draws': (c) => void c.bricks.delete('fx-learn-gap.json'),
+  'a gap brick whose id is no gap row': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-99']),
+  'an n/a brick without its reason': (c) => void delete brick(c, 'fx-check-na')['reason'],
+  'a brick without its practice': (c) => void delete brick(c, 'fx-ship-core')['practice'],
+  'a practice outside the closed list': (c) =>
+    void ((brick(c, 'fx-ship-core')['practice'] as Json)['name'] = 'Shipping'),
+  'a practice whose pages are not a page': (c) =>
+    void ((brick(c, 'fx-ship-core')['practice'] as Json)['pages'] = 'page 44'),
+  'a practice none without its reason': (c) =>
+    void delete (brick(c, 'fx-serve-one')['practice'] as Json)['reason'],
+  'a practice with a sentence of the playbook': (c) =>
+    void ((brick(c, 'fx-ship-core')['practice'] as Json)['quote'] = 'a sentence copied from the playbook'),
+  'a text that cites a page': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'Every changed line is mutated (p. 32).'),
+  'a beyond whose playbook is a sentence': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['playbook'] =
+      'p. 32: a hook, or check the diff in review'),
+  'a beyond on a brick that is not ready': (c) =>
+    void (brick(c, 'fx-approve-next')['beyond'] = {
+      slot: 4,
+      playbook: { name: 'Subagents', pages: 'p. 28' },
+      ours: 'more',
+    }),
+  'two bricks in one slot': (c) =>
+    void (brick(c, 'fx-ship-neighbour')['slot'] = brick(c, 'fx-ship-core')['slot']),
+  'a slot past the capacity of its card': (c) => void (brick(c, 'fx-ship-core')['slot'] = 99),
+  'two beyond entries in one slot of the ledger': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = (brick(c, 'fx-ask-core')['beyond'] as Json)[
+      'slot'
+    ]),
+  'a component held by two bricks': (c) =>
+    void (brick(c, 'fx-ship-neighbour')['components'] = brick(c, 'fx-ship-core')['components']),
+  'a component that is no component of the tree': (c) =>
+    void (brick(c, 'fx-ship-core')['components'] = ['plugins/fx']),
+  'a text past its room': (c) => void (brick(c, 'fx-ship-core')['text'] = LONG.repeat(3).trim()),
+  'a title past its two lines': (c) => void (brick(c, 'fx-ship-core')['title'] = LONG.trim()),
+  'a count that changes with every pull request': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate counts 436 scenarios.'),
+  'a commit': (c) => void (brick(c, 'fx-ship-core')['text'] = 'The gate as it was at 0297dcc7.'),
+  'a path the tree does not hold': (c) => void (brick(c, 'fx-ship-core')['paths'] = ['tools/absent']),
+  'an anchor the frame does not hold': (c) => void (brick(c, 'fx-ship-core')['anchor'] = 'nowhere'),
+  'a frame without its ledger': (c) =>
+    void (c.frame['anchors'] as Json[])
+      .filter((a) => a['kind'] === 'ledger')
+      .forEach((a) => (a['kind'] = 'band')),
+  'a card whose command is no script': (c) =>
+    void ((c.frame['anchors'] as Json[])[4]!['commands'] = ['ship']),
+  'a card whose owner the tree does not hold': (c) =>
+    void ((c.frame['anchors'] as Json[])[4]!['owners'] = ['tools/absent']),
+  'a card numbered out of its order': (c) => void ((c.frame['anchors'] as Json[])[1]!['number'] = 5),
+  'a card of more than four rows of slots': (c) => void ((c.frame['anchors'] as Json[])[0]!['rows'] = 5),
+  'an anchor whose id is no identifier': (c) => void ((c.frame['anchors'] as Json[])[0]!['id'] = 'Ask card'),
+  'an anchor named twice': (c) => void ((c.frame['anchors'] as Json[])[1]!['id'] = 'ask'),
+  'a brick file whose name is no identifier': (c) =>
+    void c.bricks.set('Bad name.json', structuredClone(brick(c, 'fx-merge-core'))),
+  'the figure of the playbook typed back into the frame': (c) =>
+    void (c.frame['plays'] = [{ id: 'capture-intent', name: 'Capture intent' }]),
+  // overview.json
+  'a status typed into a station': (c) => void (station(c, 0)['status'] = 'gap'),
+  'a station whose core no brick file holds': (c) => void (station(c, 0)['core'] = 'absent'),
+  'a station whose core is a brick of another card': (c) => void (station(c, 0)['core'] = 'fx-ship-core'),
+  'the stations out of the order of the frame': (c) => {
+    const stations = c.overview['stations'] as Json[];
+    [stations[0], stations[2]] = [stations[2]!, stations[0]!];
+  },
+  'a station of four lines of its own': (c) =>
+    void (station(c, 2)['lines'] as string[]).push('a fourth line'),
+  'a reader that does not read a receipt': (c) =>
+    void ((c.overview['readers'] as Json)['files'] as Json[]).push({
+      path: 'packages/fx-kit/src/kit.ts',
+      station: 'build',
+      label: 'code',
+    }),
+  'a reader of a receipt left out': (c) => {
+    const readers = c.overview['readers'] as Json;
+    readers['files'] = (readers['files'] as Json[]).filter((f) => f['label'] !== 'deliver');
+  },
+  'a line that cites a page': (c) => void ((station(c, 1)['lines'] as string[])[0] = 'Plan mode, p. 19'),
+  'a line that holds the shape of a GitHub token': (c) =>
+    void ((station(c, 1)['lines'] as string[])[0] = TOKEN),
+  'a band label that holds the shape of a GitHub token': (c) =>
+    void (((c.overview['foundation'] as Json)['items'] as Json[])[0]!['label'] = TOKEN),
+  'a seventh station in the band': (c) =>
+    void (c.overview['stations'] as Json[]).push(structuredClone(station(c, 5))),
+  'a return drawn on another station than the seventh': (c) =>
+    void ((c.overview['reflect'] as Json)['anchor'] = 'merge'),
+  'a return of four lines': (c) =>
+    void ((c.overview['reflect'] as Json)['lines'] as string[]).push('two', 'three', 'four'),
+  'a band drawn on a station': (c) => void ((c.overview['foundation'] as Json)['anchor'] = 'ask'),
+  'a band item that is a brick of another card': (c) =>
+    void (((c.overview['foundation'] as Json)['items'] as Json[])[0]!['brick'] = 'fx-serve-one'),
+  'a band item named twice': (c) => {
+    const items = (c.overview['foundation'] as Json)['items'] as Json[];
+    items.push(structuredClone(items[0]!));
+  },
+  'a line past the room of a station': (c) =>
+    void ((station(c, 0)['lines'] as string[])[0] = 'a line far too long for the room of a station'),
+  'a band of six bricks of its card': (c) => {
+    // Four more bricks in the free slots of the card of the foundation, and the band drawing every brick of it.
+    const anchor = (c.overview['foundation'] as Json)['anchor'] as string;
+    const taken = new Set(
+      [...c.bricks.values()].filter((v) => (v as Json)['anchor'] === anchor).map((v) => (v as Json)['slot']),
+    );
+    const free = [...Array(12).keys()].filter((slot) => !taken.has(slot)).slice(0, 4);
+    free.forEach((slot, i) =>
+      c.bricks.set(`fx-band-${i}.json`, {
+        ...structuredClone(NEW_BRICK),
+        anchor,
+        slot,
+        title: `Band brick ${i}`,
+      }),
+    );
+    const items = [...c.bricks]
+      .filter(([, v]) => (v as Json)['anchor'] === anchor)
+      .map(([name]) => ({ brick: name.replace(/\.json$/, ''), label: 'item' }));
+    assert.equal(items.length, 6);
+    (c.overview['foundation'] as Json)['items'] = items;
+  },
+  // explain/
+  'an explanation file whose name is no identifier': (c) =>
+    void c.explanations.set('Walk again.json', structuredClone(explanation(c, 'walk'))),
+  'an explanation that is not JSON': (c) => void c.explanations.set('walk.json', '{ not json'),
+  'a mark typed into a step': (c) => void (step(c, 'merge', 'gate')['status'] = 'gap'),
+  'a step in a lane the explanation does not hold': (c) => void (step(c, 'walk', 'build')['lane'] = 'cloud'),
+  'two steps in one row': (c) => void (step(c, 'walk', 'checks')['row'] = step(c, 'walk', 'build')['row']),
+  'a step that goes from its lane to itself': (c) => void (step(c, 'walk', 'build')['to'] = 'host'),
+  'a step past the rows of its frame': (c) =>
+    void (step(c, 'merge', 'scheduled')['row'] = explanation(c, 'merge')['rows']),
+  'a step whose path the tree does not hold': (c) =>
+    void (step(c, 'walk', 'build')['paths'] = ['packages/fx-kit/src/absent.ts']),
+  'a step that names no path': (c) => void (step(c, 'walk', 'build')['paths'] = []),
+  'a step marking a brick no file holds': (c) => void (step(c, 'merge', 'gate')['bricks'] = ['absent']),
+  'a step text past its two lines': (c) => void (step(c, 'walk', 'build')['text'] = LONG.repeat(2).trim()),
+  'a step that holds the shape of a GitHub token': (c) =>
+    void (step(c, 'walk', 'build')['text'] = `The builder never sees ${TOKEN}.`),
+  'a command of E1 out of the order of its cases': (c) => {
+    step(c, 'walk', 'scouts')['command'] = 'deliver';
+    step(c, 'walk', 'deliver')['command'] = 'run-step';
+  },
+  'a command of E1 that its cases do not hold': (c) => void (step(c, 'walk', 'admit')['command'] = 'seal'),
+  'a job that its workflow does not hold': (c) =>
+    void ((step(c, 'merge', 'gate')['job'] as Json)['name'] = 'gate-windows'),
+  'required checks that the ruleset does not require': (c) =>
+    void ((explanation(c, 'merge')['requiredChecks'] as Json)['checks'] = ['gate-linux']),
+  'a profile drawn through another hop than its file': (c) =>
+    void ((step(c, 'walk', 'checker')['profile'] as Json)['hop'] = 'auth proxy'),
+  'an explanation taller than its cap': (c) => void (explanation(c, 'merge')['rows'] = 29),
+  'explanations numbered with a gap': (c) => void (explanation(c, 'merge')['number'] = 6),
+  'an explanation of one lane': (c) =>
+    void (explanation(c, 'walk')['lanes'] = [(explanation(c, 'walk')['lanes'] as Json[])[0]]),
+  'a lane named twice': (c) =>
+    void (explanation(c, 'merge')['lanes'] as Json[]).push(
+      structuredClone((explanation(c, 'merge')['lanes'] as Json[])[0]!),
+    ),
+  'a step whose id is no identifier': (c) => void (step(c, 'walk', 'build')['id'] = 'Build it'),
+  'a step to a lane the explanation does not hold': (c) => void (step(c, 'walk', 'build')['to'] = 'cloud'),
+  'a note with a lane to go to': (c) => void (step(c, 'merge', 'gate')['to'] = 'main'),
+  'a step that marks three bricks': (c) =>
+    void (step(c, 'merge', 'gate')['bricks'] = ['fx-ship-core', 'fx-merge-core', 'fx-learn-core']),
+  'a step named twice': (c) => void (step(c, 'walk', 'checks')['id'] = 'build'),
+  'a command in an explanation that names no file of cases': (c) =>
+    void (step(c, 'merge', 'gate')['command'] = 'deliver'),
+  'a step text that cites a page': (c) =>
+    void (step(c, 'walk', 'build')['text'] = 'The builder runs (p. 27).'),
+  'an explanation title past its room': (c) => void (explanation(c, 'walk')['title'] = LONG.repeat(2).trim()),
+  'a question past its two lines': (c) => void (explanation(c, 'walk')['question'] = LONG.repeat(4).trim()),
+  'a lane label past its two lines': (c) =>
+    void ((explanation(c, 'walk')['lanes'] as Json[])[0]!['label'] = LONG.trim()),
+  'a mark of a step past its room': (c) => {
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11'];
+    step(c, 'merge', 'gate')['bricks'] = ['fx-learn-gap'];
+  },
+  // The files of the tree the views read, and the room of the drawing.
+  'the shapes of a credential unreadable': (c) => {
+    const read = c.readText;
+    c.readText = (path) => (path === CREDENTIAL_SHAPES ? undefined : read(path));
+  },
+  'a package.json unreadable': (c) => {
+    const read = c.readText;
+    c.readText = (path) => (path === PACKAGE_FILE ? undefined : read(path));
+  },
+  'a beyond slot past the capacity of the ledger': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
+  'a chip past its room': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11']),
+  'a station of five lines of text': (c) =>
+    void (station(c, 1)['lines'] = ['one line', 'another line', 'a third line']),
+  'the practices of a station past their three lines': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
+      'Capture intent',
+      'Requirements & design',
+      'Plan mode',
+      'Auto mode',
+      'Subagents',
+      'Feedback loop',
+      'Closing the loop',
+    ].map((name) => ({ name, pages: 'p. 11-13' }))),
+  'a frame title past its room': (c) => void (c.frame['title'] = LONG.repeat(2).trim()),
+  'components that do not fit beside the badges': (c) => {
+    // Three more components of the tree, each a directory of its own, held by the brick alone.
+    const wide = [
+      'tools/fx-a-component-with-a-long-name',
+      'tools/fx-another-long-component',
+      'tools/fx-a-third-one',
+    ];
+    const kind = c.kindOf;
+    c.kindOf = (path) => (wide.includes(path) ? 'directory' : kind(path));
+    brick(c, 'fx-ship-core')['components'] = ['tools/fx-ship', ...wide];
+  },
+  'a beyond past its room in the ledger': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(6).trim()),
+  'a legend past its line': (c) => void ((c.frame['legend'] as Json)['ready'] = LONG.trim()),
+};
+
+When('the explanation {string} has two free rows at its end', function (id: string) {
+  const e = explanation(copy(this), id);
+  e['rows'] = (e['rows'] as number) + 2;
+});
+
+When('the copy of the files is broken with {}', function (defect: string) {
+  const change = BREAKS[defect];
+  assert.ok(change, `no defect named "${defect}"`);
+  change(copy(this));
+});
+
+Then('the views are refused, including: {}', function (reason: string) {
+  const made = generate(copy(this));
+  assert.ok('reasons' in made, 'the broken copy was not refused');
+  assert.ok(made.reasons.includes(reason), `"${reason}" is not among:\n${made.reasons.join('\n')}`);
+});
+
+// Two branches, one base: each regenerates the views, git merges each view.
+
+const CHANGES: Record<string, (c: Copy) => void> = {
+  'a new sentence for the brick fx-ship-core': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate refuses a mutant.'),
+  'another sentence for the brick fx-ship-core': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate replays verdicts.'),
+  'a new title for the brick fx-ship-neighbour, its neighbour': (c) =>
+    void (brick(c, 'fx-ship-neighbour')['title'] = 'The neighbour, in lanes'),
+  'a new brick in a free slot of a card': (c) =>
+    void c.bricks.set('added-brick.json', structuredClone(NEW_BRICK)),
+  'a new brick in the next free slot of that card': (c) =>
+    void c.bricks.set('other-brick.json', {
+      ...structuredClone(NEW_BRICK),
+      slot: 11,
+      title: 'Another brick',
+    }),
+  'the brick fx-learn-spare removed': (c) => void c.bricks.delete('fx-learn-spare.json'),
+  'the brick fx-learn-core removed, its neighbour': (c) => {
+    c.bricks.delete('fx-learn-core.json');
+    (c.overview['reflect'] as Json)['core'] = 'fx-learn-gap';
+  },
+  'a new step in the first free row of E2': (c) => {
+    const e = explanation(c, 'merge');
+    const row = (e['rows'] as number) - 2;
+    (e['steps'] as Json[]).push({
+      id: 'added-one',
+      row,
+      lane: 'host',
+      kind: 'note',
+      text: 'One more step.',
+      paths: ['tools/fx-ship/src/ship.ts'],
+    });
+  },
+  'another new step in the free row after it in E2': (c) => {
+    const e = explanation(c, 'merge');
+    const row = (e['rows'] as number) - 1;
+    (e['steps'] as Json[]).push({
+      id: 'added-two',
+      row,
+      lane: 'host',
+      kind: 'note',
+      text: 'Another step.',
+      paths: ['tools/fx-ship/src/ship.ts'],
+    });
+  },
+  'a new sentence for the brick fx-merge-core': (c) =>
+    void (brick(c, 'fx-merge-core')['text'] = 'The operator approves the Plan.'),
+  'the brick fx-check-na removed': (c) => void c.bricks.delete('fx-check-na.json'),
+  'a new sentence for the brick fx-learn-gap': (c) =>
+    void (brick(c, 'fx-learn-gap')['text'] = 'No incident channel.'),
+  'the brick fx-ask-gap marked ready': (c) => markReady(c, 'fx-ask-gap'),
+  'the brick fx-build-second marked ready': (c) => markReady(c, 'fx-build-second'),
+  'the brick fx-learn-gap marked ready': (c) => markReady(c, 'fx-learn-gap'),
+  'the brick fx-approve-next marked ready': (c) => markReady(c, 'fx-approve-next'),
+  'the brick fx-merge-next marked ready': (c) => markReady(c, 'fx-merge-next'),
+  'the brick fx-ship-core marked gap Z-1': (c) => {
+    const b = brick(c, 'fx-ship-core');
+    b['status'] = 'gap';
+    b['gap'] = ['Z-1'];
+    delete b['evidence'];
+    delete b['beyond'];
+  },
+  'a new text for the step gate of E2': (c) =>
+    void (step(c, 'merge', 'gate')['text'] = 'The gate runs from the pull request.'),
+  'a new text for the step review of E2': (c) =>
+    void (step(c, 'merge', 'review')['text'] = 'The Claude review runs from the pull request.'),
+  'a new text for the step deliver of E1': (c) =>
+    void (step(c, 'walk', 'deliver')['text'] = 'The operator reads the pull request.'),
+  'a new step in a new last row of E1': (c) => {
+    const e = explanation(c, 'walk');
+    const row = e['rows'] as number;
+    e['rows'] = row + 1;
+    (e['steps'] as Json[]).push({
+      id: 'added-step',
+      row,
+      lane: 'operator',
+      kind: 'note',
+      text: 'A step added by a pull request.',
+      paths: ['plugins/fx/lib/commands.mjs'],
+    });
+  },
+};
+
+interface Merge {
+  statuses: Map<string, number | null>;
+  merged: Map<string, string>;
+  both: Copy;
+}
+
+When(
+  'one branch makes {} and another makes {}, each regenerating the views',
+  function (first: string, second: string) {
+    const base = copy(this);
+    const [one, two] = [first, second].map((name) => {
+      const change = CHANGES[name];
+      assert.ok(change, `no change named "${name}"`);
+      return change;
+    });
+    const ours = copyOf(base, base.svgs);
+    one!(ours);
+    const theirs = copyOf(base, base.svgs);
+    two!(theirs);
+    const both = copyOf(base, base.svgs);
+    one!(both);
+    two!(both);
+    const dir = mkdtempSync(join(tmpdir(), 'aos-architecture-merge-'));
+    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const [b, o, t] = [views(base), views(ours), views(theirs)];
+    const statuses = new Map<string, number | null>();
+    const merged = new Map<string, string>();
+    for (const path of new Set([...b.keys(), ...o.keys(), ...t.keys()])) {
+      writeFileSync(join(dir, 'base.svg'), b.get(path) ?? '');
+      writeFileSync(join(dir, 'ours.svg'), o.get(path) ?? '');
+      writeFileSync(join(dir, 'theirs.svg'), t.get(path) ?? '');
+      const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+      assert.ifError(run.error);
+      statuses.set(path, run.status);
+      merged.set(path, run.stdout);
+    }
+    this.state['architectureMerge'] = { statuses, merged, both } satisfies Merge;
+  },
+);
+
+Then('git merges each view with no conflict', function () {
+  const { statuses } = stored<Merge>(this, 'architectureMerge');
+  assert.deepEqual(
+    [...statuses].filter(([, status]) => status !== 0),
+    [],
+  );
+});
+
+Then('each merged view is what the merged files give', function () {
+  const { merged, both } = stored<Merge>(this, 'architectureMerge');
+  const expected = views(both);
+  assert.deepEqual([...merged.keys()].sort(), [...expected.keys()].sort());
+  for (const [path, svg] of merged) assert.equal(svg, expected.get(path), path);
+});
+
+Then('git does not merge every view', function () {
+  const { statuses } = stored<Merge>(this, 'architectureMerge');
+  assert.ok(
+    [...statuses.values()].some((status) => status !== null && status > 0),
+    'git merged every view',
+  );
+});

@@ -126,6 +126,7 @@ export function fileLog(world: DeliverWorld): FileLogFixture {
     },
     parse,
     entries: () => text().split('\n').slice(0, -1).map(parse),
+    reopened: () => new FileLog('${state}/deliveries.jsonl', home),
   };
 }
 

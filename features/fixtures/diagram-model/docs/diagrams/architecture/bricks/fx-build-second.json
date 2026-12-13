@@ -1,0 +1,12 @@
+{
+  "anchor": "build",
+  "slot": 2,
+  "title": "A second gap of build",
+  "status": "gap",
+  "text": "A gap brick whose id another brick holds too.",
+  "practice": {
+    "name": "Skills",
+    "pages": "p. 25-26"
+  },
+  "gap": ["Z-2"]
+}

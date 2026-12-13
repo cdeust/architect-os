@@ -1,0 +1,12 @@
+{
+  "anchor": "check-review",
+  "slot": 7,
+  "title": "Mutation as a phase of the Step",
+  "status": "next",
+  "text": "Today the host plays the mutation by hand between two passes; the Step would play it and give survivors to the next brief.",
+  "practice": {
+    "name": "Feedback loop",
+    "pages": "p. 31-33"
+  },
+  "roadmap": ["Mutation as a phase of the step"]
+}

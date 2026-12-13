@@ -4,6 +4,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
 
   Scenario: The public code entry refuses even within a runtime allocation
     Then the standalone code entry writes only its required Step diagnostic
+    And the standalone code entry writes only its required Step diagnostic
 
   Scenario: The native Step host releases its admitted launcher
     Then an isolated Step host binds its fixture receipt and releases the snapshot

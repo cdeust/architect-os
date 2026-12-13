@@ -34,8 +34,10 @@ export function provenSpecimens(sources: SpecimenSources, routes: readonly Promp
       (status) => status.specimen === specimen && status.model === model && status.state === 'held',
     );
   return routes.map((route) => {
+    // Un spécimen retiré ne prouve plus rien : il mesurait ce que le produit ne prétend plus.
     const named = specimens.specimens.filter(
-      ({ tool, models }) => tool === route.tool && models.includes(route.model),
+      ({ tool, models, retired }) =>
+        tool === route.tool && models.includes(route.model) && retired === undefined,
     );
     // Un rejeu joue Claude Code, sans grille : une autre route n'a aucun rejeu qui la prouve.
     if (

@@ -12,6 +12,7 @@
 // the reading of a description an operator wrote on the host, `parseHostDeliveryTarget`, whose schema holds no gate.
 import { z } from 'zod';
 import { checkSchema } from './step-file.js';
+import { skillNameSchema } from './target-skills.js';
 
 // The schemas are built inside functions: a schema at module level is evaluated once, when the file is loaded, and the
 // mutation run would replay the whole suite for each of its mutants.
@@ -114,11 +115,58 @@ function neither(issue: { readonly code?: string }): string | undefined {
 }
 
 /** What a description writes for each requirement; undefined where it writes none, or is no object down to there. */
-function writtenRequirements(raw: unknown): { checks: unknown; gate: unknown; ci: unknown } {
-  const { requires } = (raw ?? {}) as {
-    requires?: { step?: { checks?: unknown } | null; gate?: unknown; ci?: unknown } | null;
+function writtenRequirements(raw: unknown): {
+  checks: unknown;
+  gate: unknown;
+  ci: unknown;
+  identity: unknown;
+  skills: unknown;
+} {
+  const { requires, skills } = (raw ?? {}) as {
+    requires?: {
+      step?: { checks?: unknown } | null;
+      gate?: unknown;
+      ci?: unknown;
+      identity?: unknown;
+    } | null;
+    skills?: unknown;
   };
-  return { checks: requires?.step?.checks, gate: requires?.gate, ci: requires?.ci };
+  return {
+    checks: requires?.step?.checks,
+    gate: requires?.gate,
+    ci: requires?.ci,
+    identity: requires?.identity,
+    skills,
+  };
+}
+
+/**
+ * The identity a delivery acts under on the forge (docs/design/journal/213.md): `"operator"`, the credential of the
+ * host, of which nothing is required, or the declaration of a GitHub App, by its name alone (no identifier, no key).
+ * The name is an operator's text: lower-case letters, digits and hyphens, so that it is inert wherever it is shown.
+ * One of the two keys a description may leave out, the skills of the target being the other, each on its own: a key
+ * left out is `"operator"`, what a delivery did before the key existed, so that a description written before it
+ * keeps its bytes, its SHA-256 and the receipts bound to it; the parse writes `"operator"` there, and every reader of
+ * a target finds the key. An application is never inferred: it is declared. A value of any other kind is judged as
+ * the declaration, so that a fault names its own key.
+ */
+function identityRequirement(written: unknown) {
+  if (written === undefined || written === 'operator') return z.literal('operator').default('operator');
+  const name = z
+    .string()
+    .regex(
+      /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/,
+      'the name of an application is 1 to 39 lower-case letters, digits or hyphens, and neither starts nor ends with a hyphen',
+    );
+  return z.strictObject(
+    { app: name },
+    {
+      error: (issue) =>
+        issue.code === 'invalid_type'
+          ? 'the identity is "operator" or the declaration of an application'
+          : undefined,
+    },
+  );
 }
 
 function different(values: string[]): boolean {
@@ -193,8 +241,23 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       // The gate: a command of the host, run in the delivered tree, outside any sandbox.
       gate: gate(written.gate),
       ci: requirement(written.ci, ciSchema()),
+      // The identity the delivery acts under on the forge: the operator's, or a GitHub App the forge must answer for.
+      identity: identityRequirement(written.identity),
     }),
     appendOnly: z.array(path).max(8),
+    // The skills of the target, given to the build as data (docs/design/journal/222.md). Like the identity above,
+    // and unlike the other requirements, the key may be left out: absent, it reads as `"none"`, so that no description written before it, and no
+    // receipt bound to one, is refused. A declaration is always written; a malformed value is refused by its path.
+    skills: requirement(
+      written.skills,
+      z
+        .array(skillNameSchema(), { error: neither })
+        .min(1)
+        .max(8)
+        .refine(different, 'the skills are all different'),
+    )
+      .optional()
+      .transform((skills) => skills ?? 'none'),
   });
   // The relationships between keys, judged only on a description whose keys each hold.
   const relationships = z

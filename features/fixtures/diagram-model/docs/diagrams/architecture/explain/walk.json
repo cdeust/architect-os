@@ -1,0 +1,98 @@
+{
+  "number": 1,
+  "title": "One walk through the model",
+  "question": "What runs, in which order, in the synthetic model?",
+  "commandsFrom": "plugins/fx/lib/commands.mjs",
+  "lanes": [
+    {
+      "id": "operator",
+      "label": "Operator",
+      "zone": "operator"
+    },
+    {
+      "id": "host",
+      "label": "Host",
+      "zone": "host"
+    },
+    {
+      "id": "sandbox",
+      "label": "Sessions",
+      "zone": "sandbox"
+    }
+  ],
+  "rows": 8,
+  "steps": [
+    {
+      "id": "request",
+      "row": 0,
+      "lane": "operator",
+      "to": "host",
+      "kind": "human",
+      "command": "request",
+      "text": "The operator asks.",
+      "paths": ["plugins/fx/lib/commands.mjs"],
+      "bricks": ["fx-ask-gap"]
+    },
+    {
+      "id": "admit",
+      "row": 1,
+      "lane": "host",
+      "kind": "note",
+      "command": "admit",
+      "text": "The host admits.",
+      "paths": ["tools/fx-ask/src/approve.ts"]
+    },
+    {
+      "id": "scouts",
+      "row": 2,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "command": "run-step",
+      "text": "The scouts run.",
+      "paths": ["tools/fx-ask/src/build-reader.ts"]
+    },
+    {
+      "id": "build",
+      "row": 3,
+      "lane": "host",
+      "to": "sandbox",
+      "kind": "call",
+      "text": "The builder runs.",
+      "paths": ["packages/fx-kit/src/kit.ts"]
+    },
+    {
+      "id": "checks",
+      "row": 4,
+      "lane": "sandbox",
+      "to": "host",
+      "kind": "return",
+      "text": "The checks answer.",
+      "paths": ["packages/fx-kit/src/kit.ts"]
+    },
+    {
+      "id": "checker",
+      "row": 5,
+      "lane": "sandbox",
+      "to": "host",
+      "kind": "call",
+      "text": "A checker reaches nothing.",
+      "paths": ["packages/sandbox/profiles/fx-checker.json"],
+      "profile": {
+        "name": "fx-checker",
+        "hop": "none"
+      }
+    },
+    {
+      "id": "deliver",
+      "row": 6,
+      "lane": "host",
+      "to": "operator",
+      "kind": "return",
+      "command": "deliver",
+      "text": "The host delivers.",
+      "paths": ["tools/fx-ship/src/ship.ts"]
+    }
+  ],
+  "footer": "Drawn from explain/walk.json of the synthetic model."
+}

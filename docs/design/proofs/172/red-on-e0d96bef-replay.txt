@@ -1,0 +1,90 @@
+Preparing worktree (detached HEAD e0d96bef)
+This Node.js version (v26.11.1) has not been tested with this version of Cucumber; it should work normally, but please raise an issue if you see anything unexpected.
+........F...........
+
+Failures:
+
+1) Scenario: A decision a session wrote never reaches the issuer: admit and its proof refuse the path by name and write no receipt # features/integration/plan-approval-authority.feature:12
+   ✔ Given a recorded delivery Plan input # tools/plan/features/steps/plan.ts:84
+   ✔ And the recorded proposal carries independent Define and Plan reviews # tools/plan/features/steps/plan.ts:575
+   ✔ When I prepare the Plan once # tools/plan/features/steps/plan.ts:310
+   ✔ Given the operator records an approval of the preview # tools/plan/features/steps/plan.ts:329
+   ✔ And I materialize the Plan # tools/plan/features/steps/plan.ts:375
+   ✔ And a launcher checkout whose specimens hold for the materialized Plan # features/steps/admission-issuer.ts:141
+   ✔ When a session writes, where it can write, a decision that approves the preview # features/steps/admission-issuer.ts:909
+   ✔ And the host runs npm run admit proof, then npm run admit, with the decision the session wrote # features/steps/admission-issuer.ts:912
+   ✖ Then both refuse with "ADMIT_DECISION_ARGUMENT_REFUSED", print nothing, and the authority directory holds no receipt # features/steps/admission-issuer.ts:925
+       AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+       + actual - expected
+
+         {
+       +   receipts: [
+       +     'delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json'
+       +   ],
+       -   receipts: [],
+           runs: [
+             {
+       +       code: 0,
+       +       err: '',
+       +       out: '[{"role":"build","model":{"provider":"anthropic","model":"operator-build"},"prompt_sha256":"abde701dc35dd1191b5b364713016377ea96b2aa5fdef9482704897c9d34c138","oracle_sha256":"5d08297f33fbca1baae78690b9b04e32d341bbc20452907302118bf97fa84d78","cases_sha256":"aa0acc49016f4b7296feca47b1b2a2222f3b1fb50536cd2447ac30d0a146abb7","results":[{"id":"build-anchor","input_sha256":"8ad6b29571ac3e3f761fd9a36a39f03ade3e17c7b52ac05bc6c51cc7e24b82d0","expected":{"verdict":"pass","findings":["B1","C1","U1"]},"observed":{"verdict":"pass","findings":["B1","C1","U1"]}}]}]\n'
+       -       code: 2,
+       -       err: 'architect-os admit: ADMIT_DECISION_ARGUMENT_REFUSED\n',
+       -       out: ''
+             },
+             {
+       +       code: 0,
+       +       err: '',
+       +       out: '{"status":"issued","step":"delivery","path":"<runtime-root>/run/r0nXsGQ/tmp/aos-admit-home-XvnFgn/.config/architect-os/step-admission/delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json","approved_sha256":"507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e"}\n'
+       -       code: 2,
+       -       err: 'architect-os admit: ADMIT_DECISION_ARGUMENT_REFUSED\n',
+       -       out: ''
+             }
+           ]
+         }
+
+           + expected - actual
+
+            {
+           -  "receipts": [
+           -    "delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json"
+           -  ]
+           +  "receipts": []
+              "runs": [
+                {
+           -      "code": 0
+           -      "err": ""
+           -      "out": "[{\"role\":\"build\",\"model\":{\"provider\":\"anthropic\",\"model\":\"operator-build\"},\"prompt_sha256\":\"abde701dc35dd1191b5b364713016377ea96b2aa5fdef9482704897c9d34c138\",\"oracle_sha256\":\"5d08297f33fbca1baae78690b9b04e32d341bbc20452907302118bf97fa84d78\",\"cases_sha256\":\"aa0acc49016f4b7296feca47b1b2a2222f3b1fb50536cd2447ac30d0a146abb7\",\"results\":[{\"id\":\"build-anchor\",\"input_sha256\":\"8ad6b29571ac3e3f761fd9a36a39f03ade3e17c7b52ac05bc6c51cc7e24b82d0\",\"expected\":{\"verdict\":\"pass\",\"findings\":[\"B1\",\"C1\",\"U1\"]},\"observed\":{\"verdict\":\"pass\",\"findings\":[\"B1\",\"C1\",\"U1\"]}}]}]\n"
+           +      "code": 2
+           +      "err": "architect-os admit: ADMIT_DECISION_ARGUMENT_REFUSED\n"
+           +      "out": ""
+                }
+                {
+           -      "code": 0
+           -      "err": ""
+           -      "out": "{\"status\":\"issued\",\"step\":\"delivery\",\"path\":\"<runtime-root>/run/r0nXsGQ/tmp/aos-admit-home-XvnFgn/.config/architect-os/step-admission/delivery-507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e.json\",\"approved_sha256\":\"507b30e7f69b72a2db981be8ae84386f7cffe525025d8081af41bd9a83413c5e\"}\n"
+           +      "code": 2
+           +      "err": "architect-os admit: ADMIT_DECISION_ARGUMENT_REFUSED\n"
+           +      "out": ""
+                }
+              ]
+            }
+
+           at ArchitectWorld.<anonymous> (<checkout>/.claude/worktrees/<proof worktree>/features/steps/admission-issuer.ts:931:12)
+   ✔ After # tools/plan/features/steps/plan.ts:144
+   ✔ After # tools/plan/features/steps/model-preset.ts:31
+   ✔ After # tools/plan/features/steps/human-plan.ts:132
+   ✔ After # tools/plan/features/steps/feature-request.ts:39
+   ✔ After # tools/define/features/steps/reader.ts:169
+   ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+   ✔ After # packages/sandbox/features/steps/builder.ts:402
+   ✔ After # features/steps/project-onboarding.ts:51
+   ✔ After # features/steps/deliver-feature-plugin.ts:69
+   ✔ After # features/steps/define-delivery-command.ts:63
+   ✔ After # features/support/postgres.ts:24
+
+1 scenario (1 failed)
+9 steps (1 failed, 8 passed)
+0m02.267s (executing steps: 0m01.960s)
+proof holds: e0d96bef seals a receipt on a decision a session wrote
+observed failures:
+A decision a session wrote never reaches the issuer: admit and its proof refuse the path by name and write no receipt

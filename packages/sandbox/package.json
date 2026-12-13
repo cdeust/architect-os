@@ -19,6 +19,10 @@
       "types": "./dist/src/state-journal.d.ts",
       "default": "./src/state-journal.ts"
     },
+    "./private-text": {
+      "types": "./dist/src/private-text.d.ts",
+      "default": "./src/private-text.ts"
+    },
     "./gate-receipt": {
       "types": "./dist/src/gate-receipt.d.ts",
       "default": "./src/gate-receipt.ts"

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir, userInfo } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
 import {
@@ -15,6 +15,7 @@ import {
   stepAdmissionAuthority,
   type StepAdmissionSubject,
 } from '../../src/step-admission.js';
+import { secondSpelling } from '../second-spelling.js';
 import { admittedFixture } from './admission-fixture.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -166,7 +167,7 @@ Then(
 Then("the Step authority is located in the operating-system user's configuration directory", function () {
   assert.equal(
     stepAdmissionAuthority(),
-    join(fs.realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission'),
+    join(fs.realpathSync.native(userInfo().homedir), '.config', 'architect-os', 'step-admission'),
   );
 });
 
@@ -214,6 +215,7 @@ Then('the Step authority reader refuses {string}', function (condition: string) 
   withReceipt((file, directory, worktree) => {
     let path: string | undefined = file;
     let candidate = worktree;
+    let restore = () => {};
     switch (condition) {
       case 'missing path':
         path = undefined;
@@ -226,6 +228,17 @@ Then('the Step authority reader refuses {string}', function (condition: string) 
         break;
       case 'worktree authority':
         candidate = directory;
+        break;
+      // The same directories under another string: only their identity puts the authority in the worktree.
+      case 'worktree authority, named by its second spelling':
+        ({ spelling: candidate, restore } = secondSpelling(directory));
+        break;
+      case 'authority inside the worktree, named by its second spelling':
+        ({ spelling: candidate, restore } = secondSpelling(dirname(directory)));
+        break;
+      case 'worktree under the authority':
+        candidate = join(directory, 'worktree');
+        fs.mkdirSync(candidate, { mode: 0o700 });
         break;
       case 'shared directory':
         fs.chmodSync(directory, 0o750);
@@ -252,14 +265,18 @@ Then('the Step authority reader refuses {string}', function (condition: string) 
       default:
         assert.fail(condition);
     }
-    assert.throws(
-      () => readStepAdmission(path, candidate, directory),
-      condition === 'invalid UTF-8'
-        ? TypeError
-        : condition === 'invalid JSON'
-          ? SyntaxError
-          : { message: 'STEP_ADMISSION_REQUIRED' },
-    );
+    try {
+      assert.throws(
+        () => readStepAdmission(path, candidate, directory),
+        condition === 'invalid UTF-8'
+          ? TypeError
+          : condition === 'invalid JSON'
+            ? SyntaxError
+            : { message: 'STEP_ADMISSION_REQUIRED' },
+      );
+    } finally {
+      restore();
+    }
   });
 });
 
@@ -344,11 +361,13 @@ Then(
   'Step authority refuses parent observation {string} before opening the receipt',
   function (observation: string) {
     withReceipt((file, directory, worktree) => {
-      const stat = fs.statSync;
-      const reported = mock.method(fs, 'statSync', (path: fs.PathLike) => {
-        const metadata = stat(path);
-        if (path === directory) {
-          if (observation === 'wrong owner') metadata.uid += 1;
+      // What the floor reads of the authority itself (`lstat`, never `stat`: no link is followed); the identity of a
+      // place is read apart, in `bigint`, and is left as the system gives it.
+      const stat = fs.lstatSync;
+      const reported = mock.method(fs, 'lstatSync', (path: fs.PathLike, options?: fs.StatOptions) => {
+        const metadata = stat(path, options);
+        if (path === directory && metadata !== undefined && options?.bigint !== true) {
+          if (observation === 'wrong owner') (metadata as fs.Stats).uid += 1;
           else if (observation === 'not directory') metadata.isDirectory = () => false;
           else assert.fail(observation);
         }
@@ -381,8 +400,21 @@ Then('the frozen launcher cleans its temporary directory after {string}', functi
           })
         : undefined;
     syncBuiltinESMExports();
+    const restores: (() => void)[] = [];
     try {
-      const parent = condition === 'copy inside worktree' ? fs.realpathSync(tmpdir()) : worktree;
+      const temporary = fs.realpathSync.native(tmpdir());
+      const spelled =
+        condition === 'copy inside worktree, named by its second spelling'
+          ? secondSpelling(temporary)
+          : undefined;
+      restores.push(spelled?.restore ?? (() => {}));
+      // An absent worktree cannot be read: nothing says the copy is apart from it.
+      const parent =
+        condition === 'copy inside worktree'
+          ? temporary
+          : condition === 'worktree that does not exist'
+            ? join(worktree, 'absent')
+            : (spelled?.spelling ?? worktree);
       const name = condition === 'noncanonical file name' ? 'prompts//build.md' : 'prompts/build.md';
       const files = { 'code.json': '{}', [name]: 'Build.' };
       assert.throws(
@@ -393,6 +425,7 @@ Then('the frozen launcher cleans its temporary directory after {string}', functi
       assert.equal(typeof dir, 'string');
       assert.equal(fs.existsSync(dir as string), false);
     } finally {
+      for (const restore of restores) restore();
       created.mock.restore();
       failed?.mock.restore();
       syncBuiltinESMExports();
@@ -545,9 +578,10 @@ Then(
   'Step authority rejects a changed canonical {string} before opening the receipt',
   function (location: string) {
     withReceipt((file, directory, worktree) => {
-      const realpath = fs.realpathSync;
+      // The reader resolves with the system's realpath, which gives the case of the disk (`realpathSync.native`).
+      const realpath = fs.realpathSync.native;
       const expected = location === 'directory' ? directory : file;
-      const observed = mock.method(fs, 'realpathSync', (path: fs.PathLike) =>
+      const observed = mock.method(fs.realpathSync, 'native', (path: fs.PathLike) =>
         path === expected ? expected + '-renamed' : realpath(path),
       );
       const opened = mock.method(fs, 'openSync');

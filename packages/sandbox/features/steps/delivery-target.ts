@@ -9,6 +9,8 @@ interface Scene {
   raw: Record<string, unknown>;
   parsed?: Parsed;
   admitted?: ReturnType<typeof parseLauncherTargetForAdmission>;
+  /** Parsed as a description read on the host. */
+  host?: boolean;
 }
 
 const scene = (world: SandboxWorld): Scene => world.state['deliveryTarget'] as Scene;
@@ -27,8 +29,10 @@ const base = (): Record<string, unknown> => ({
     step: { outcome: 'passed', checks: 'none' },
     gate: { command: ['npm', 'run', 'gate'] },
     ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+    identity: 'operator',
   },
   appendOnly: ['docs/design/journal.md'],
+  skills: 'none',
 });
 
 /** The object that holds the last key of a dotted path, and that key. */
@@ -103,6 +107,7 @@ When('the delivery target is parsed', function () {
 });
 
 When('the delivery target is parsed as a description read on the host', function () {
+  scene(this).host = true;
   scene(this).parsed = parseDeliveryTarget(scene(this).raw);
 });
 
@@ -120,6 +125,45 @@ Then('the parsed delivery target requires {string}', function (expected: string)
   assert.ok(result.ok, result.ok ? '' : result.reason);
   assert.equal(JSON.stringify(result.target.requires), expected);
 });
+
+Then('the parsed delivery target requires the identity {string}', function (expected: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.deepEqual(result.target.requires.identity, JSON.parse(expected));
+});
+
+Then(
+  'the parsed delivery target is the one of the same copy whose skills are written {string}',
+  function (this: SandboxWorld, written: string) {
+    const result = parsed(this);
+    assert.ok(result.ok, result.ok ? '' : result.reason);
+    const reading = scene(this).host ? parseDeliveryTarget : parseLauncherDeliveryTarget;
+    // The same copy, the key written.
+    const raw = { ...structuredClone(scene(this).raw), skills: JSON.parse(written) as unknown };
+    const twin = reading(raw);
+    assert.ok(twin.ok, twin.ok ? '' : twin.reason);
+    assert.deepStrictEqual(result.target, twin.target);
+    assert.equal(result.target.skills, 'none');
+  },
+);
+
+Then(
+  'the parsed delivery target is the one of the same copy whose identity is written {string} and skills {string}',
+  function (this: SandboxWorld, identity: string, skills: string) {
+    const result = parsed(this);
+    assert.ok(result.ok, result.ok ? '' : result.reason);
+    const reading = scene(this).host ? parseDeliveryTarget : parseLauncherDeliveryTarget;
+    // The same copy, both keys written.
+    const raw = structuredClone(scene(this).raw) as { requires: Record<string, unknown>; skills?: unknown };
+    raw.requires.identity = JSON.parse(identity) as unknown;
+    raw.skills = JSON.parse(skills) as unknown;
+    const twin = reading(raw);
+    assert.ok(twin.ok, twin.ok ? '' : twin.reason);
+    assert.deepStrictEqual(result.target, twin.target);
+    assert.equal(result.target.requires.identity, 'operator');
+    assert.equal(result.target.skills, 'none');
+  },
+);
 
 Then('the delivery target is accepted', function () {
   const result = parsed(this);

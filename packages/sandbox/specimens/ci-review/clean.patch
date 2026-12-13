@@ -1,0 +1,10 @@
+diff --git a/packages/sandbox/src/timer.ts b/packages/sandbox/src/timer.ts
+index 6f4c23d6..d328d263 100644
+--- a/packages/sandbox/src/timer.ts
++++ b/packages/sandbox/src/timer.ts
+@@ -1,4 +1,4 @@
+-/** Le minuteur réel : lance `fire` après `ms`, sauf si la fonction rendue est appelée avant. */
++/** Le minuteur réel : lance `fire` après `ms` millisecondes, sauf si la fonction rendue est appelée avant. */
+ export const timer = (fire: () => void, ms: number): (() => void) => {
+   const handle = setTimeout(fire, ms);
+   return () => clearTimeout(handle);

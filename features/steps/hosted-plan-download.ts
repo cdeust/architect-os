@@ -11,22 +11,23 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { providerFixture } from './hosted-download.js';
+import { CALLER, providerFixture } from './hosted-download.js';
 import { ROOT, Then } from './helpers.js';
 import type { ArchitectWorld } from '../support/world.js';
 
 type Row = { name: string };
 const lanesUpTo = (count: number) => JSON.stringify(Array.from({ length: count }, (_, i) => i + 1));
 const ofLane = (lane: number) => (name: string) =>
-  name === `gate-linux-lane-${lane} / mutation` ||
-  name === `gate-linux-lane-${lane} / replay` ||
+  name === `${CALLER}gate-linux-lane-${lane} / mutation` ||
+  name === `${CALLER}gate-linux-lane-${lane} / replay` ||
   new RegExp(`^gate-(mutation|replay)-linux-[0-9]+-${lane}$`).test(name);
 
-function runJudge(
+function runReader(
   world: ArchitectWorld,
   dir: string,
   provider: ReturnType<typeof providerFixture>,
   plan: string | null,
+  mutationLane?: number,
 ) {
   const root = join(dir, 'runtime');
   mkdirSync(root);
@@ -38,7 +39,8 @@ function runJudge(
   const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
   mkdirSync(reports, { recursive: true });
   if (plan !== null) writeFileSync(join(reports, 'mutation-lanes.json'), plan + '\n');
-  const result = spawnSync('/bin/sh', [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh')], {
+  const args = mutationLane === undefined ? [] : ['mutation', String(mutationLane)];
+  const result = spawnSync('/bin/sh', [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh'), ...args], {
     cwd: dir,
     encoding: 'utf8',
     env: { ...admitted, ...provider },
@@ -89,7 +91,7 @@ Then(
         case 'a lane job under a name no plan gives':
           edit(provider.JOBS, (rows) => [
             ...rows,
-            { ...rows[5]!, id: 30000, name: 'gate-linux-lane-01 / mutation' },
+            { ...rows[5]!, id: 30000, name: CALLER + 'gate-linux-lane-01 / mutation' },
           ]);
           break;
         case 'a lane artifact under a name no plan gives':
@@ -97,6 +99,25 @@ Then(
             ...rows,
             { ...rows[5]!, id: 30000, name: 'gate-replay-linux-2-x' },
           ]);
+          break;
+        // The producers are jobs of gate-run.yml, named under the job that calls it: the same jobs under another
+        // name are not the producers of the gate.
+        case 'a run whose producers are jobs of the entry itself':
+          edit(provider.JOBS, (rows) => rows.map((row) => ({ ...row, name: row.name.slice(CALLER.length) })));
+          break;
+        case 'a run whose producers are under another calling job':
+          edit(provider.JOBS, (rows) =>
+            rows.map((row) => ({ ...row, name: 'other / ' + row.name.slice(CALLER.length) })),
+          );
+          break;
+        case 'a run whose Cucumber producers alone are jobs of the entry itself':
+          edit(provider.JOBS, (rows) =>
+            rows.map((row) =>
+              row.name.startsWith(CALLER + 'gate-linux-cucumber-')
+                ? { ...row, name: row.name.slice(CALLER.length) }
+                : row,
+            ),
+          );
           break;
         case 'no plan':
           plan = null;
@@ -119,7 +140,7 @@ Then(
         default:
           throw new Error(situation);
       }
-      const { result, reports } = runJudge(this, dir, provider, plan);
+      const { result, reports } = runReader(this, dir, provider, plan);
       const lane = (kind: string, number: number) => join(reports, kind + '-shards', String(number));
       if (accepted) {
         assert.equal(result.status, 0, result.stderr);
@@ -144,12 +165,18 @@ Then(
 );
 
 Then(
-  'the judge sees {string} for {string} and {string} its evidence',
+  'the Gate reader sees {string} for {string} and {string} its evidence',
   function (situation: string, source: string, outcome: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-rest-pages-')));
     try {
       const provider = providerFixture(dir);
-      type Evidence = { id: number; name: string; run_attempt?: number };
+      type Evidence = {
+        id: number;
+        name: string;
+        run_attempt?: number;
+        status?: string;
+        conclusion?: string | null;
+      };
       const read = (file: string): Evidence[] => JSON.parse(readFileSync(file, 'utf8'));
       const jobs = read(provider.JOBS);
       const artifacts = read(provider.ARTIFACTS);
@@ -158,6 +185,8 @@ Then(
       writeFileSync(provider.ARTIFACTS, JSON.stringify(artifacts.filter(planned)));
       const key = source === 'run artifacts' ? 'artifacts' : 'jobs';
       const attempt = source === 'historical jobs' ? 1 : 2;
+      const mutationReader = source === 'current mutation lane jobs';
+      const targetName = CALLER + 'gate-linux-lane-1 / ' + (mutationReader ? 'mutation' : 'replay');
       const rows =
         key === 'artifacts'
           ? read(provider.ARTIFACTS)
@@ -179,11 +208,48 @@ Then(
         { total_count: rows.length, [key]: rows.slice(0, 100) },
         { total_count: rows.length, [key]: rows.slice(100) },
       ];
+      // What the collection answers on its first reads, when it settles after them.
+      let unsettled: { reads: number; pages: unknown } | null = null;
       switch (situation) {
         case 'complete pages':
           break;
+        case 'a total above its rows on the first three reads':
+          unsettled = { reads: 3, pages: pages.map((page) => ({ ...page, total_count: rows.length + 1 })) };
+          break;
+        case 'a producer still in progress on the first three reads': {
+          const lagging = rows.map((row) =>
+            row.name === targetName ? { ...row, status: 'in_progress', conclusion: null } : row,
+          );
+          unsettled = {
+            reads: 3,
+            pages: [
+              { total_count: lagging.length, [key]: lagging.slice(0, 100) },
+              { total_count: lagging.length, [key]: lagging.slice(100) },
+            ],
+          };
+          break;
+        }
+        case 'a producer still in progress on every read': {
+          const target = rows.find((row) => row.name === targetName)!;
+          target.status = 'in_progress';
+          target.conclusion = null;
+          break;
+        }
+        case 'a producer that completed in failure': {
+          const target = rows.find((row) => row.name === targetName)!;
+          target.status = 'completed';
+          target.conclusion = 'failure';
+          break;
+        }
+        case 'a repeated ID across pages on the first three reads':
+          unsettled = {
+            reads: 3,
+            pages: [pages[0], { ...pages[1], [key]: [rows[0], ...rows.slice(101)] }],
+          };
+          break;
         case 'an omitted outside-plan entry':
-          rows[100]!.name = key === 'jobs' ? 'gate-linux-lane-2 / mutation' : 'gate-mutation-linux-1-2';
+          rows[100]!.name =
+            key === 'jobs' ? CALLER + 'gate-linux-lane-2 / mutation' : 'gate-mutation-linux-1-2';
           pages.pop(); // The outside-plan entry occupied the missing last page.
           break;
         case 'a missing total':
@@ -207,15 +273,49 @@ Then(
         default:
           throw new Error(situation);
       }
-      writeFileSync(provider.PAGES, JSON.stringify({ [key === 'jobs' ? 'attempt-' + attempt : key]: pages }));
-      const { result, reports } = runJudge(this, dir, provider, '[1]');
-      if (outcome === 'downloads') {
+      const scope = key === 'jobs' ? 'attempt-' + attempt : key;
+      writeFileSync(
+        provider.PAGES,
+        JSON.stringify({
+          [scope]: pages,
+          ...(unsettled === null ? {} : { unsettled: { [scope]: unsettled } }),
+        }),
+      );
+      const { result, reports } = mutationReader
+        ? runReader(this, dir, provider, null, 1)
+        : runReader(this, dir, provider, '[1]');
+      // An inconsistent collection or a pending expected producer is read at most four times. A terminal
+      // failure is refused immediately; neither the terminal nor the exhausted outcome starts a download.
+      const fourth = outcome.endsWith(' on the fourth read');
+      assert.equal(
+        existsSync(provider.PAUSES) ? readFileSync(provider.PAUSES, 'utf8') : '',
+        fourth ? '3\n3\n3\n' : '',
+        result.stderr,
+      );
+      assert.equal(readFileSync(provider.PAGES + '.' + scope, 'utf8'), fourth ? '4' : '1');
+      if (outcome.startsWith('downloads')) {
         assert.equal(result.status, 0, result.stderr);
         assert.ok(existsSync(join(reports, 'mutation-shards/1/mutation-inventory.json')));
-        assert.ok(existsSync(join(reports, 'replay-shards/1/replay.json')));
+        assert.equal(existsSync(join(reports, 'replay-shards/1/replay.json')), !mutationReader);
+        if (mutationReader) {
+          const selected = artifacts.filter((row) => row.name === 'gate-mutation-linux-2-1');
+          assert.equal(selected.length, 1, 'the fixture must name one artifact for lane 1, attempt 2');
+          const downloaded = readFileSync(provider.CALLS, 'utf8')
+            .trimEnd()
+            .split('\n')
+            .flatMap((line) => (JSON.parse(line) as string[]).filter((arg) => arg.endsWith('/zip')));
+          assert.deepEqual(downloaded, [`repos/fixture/repo/actions/artifacts/${selected[0]!.id}/zip`]);
+        }
       } else {
         assert.notEqual(result.status, 0, source + ': ' + situation);
-        assert.match(result.stderr, new RegExp('(invalid pages for |incomplete or invalid )' + key));
+        if (situation === 'a producer still in progress on every read') {
+          const expected = 'producer still pending after four reads: ' + targetName;
+          assert.ok(result.stderr.split('\n').includes(expected), result.stderr);
+        } else if (situation === 'a producer that completed in failure') {
+          assert.ok(result.stderr.split('\n').includes('producer failed: ' + targetName), result.stderr);
+        } else {
+          assert.match(result.stderr, new RegExp('(invalid pages for |incomplete or invalid )' + key));
+        }
         assert.ok(!readFileSync(provider.CALLS, 'utf8').includes('/zip'));
         for (const kind of ['cucumber', 'mutation', 'replay'])
           assert.ok(!existsSync(join(reports, kind + '-shards')));

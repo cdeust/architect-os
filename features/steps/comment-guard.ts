@@ -81,7 +81,7 @@ const REFUSED: Record<string, unknown> = {
     'Review.\n[View job run](https://github.com/owner/repo/actions/runs/43)\nVerdict: approve',
   'ends with a verdict of another word': `Review.\n${RUN_LINK}\nVerdict: merge`,
   'holds the shape of a key of Anthropic': `Leak: ${KEY}`,
-  'holds a key of Anthropic cut by a zero-width space': `Leak: sk-​ant-oat01-AbCdEfGh123456`,
+  'holds a key of Anthropic cut by a zero-width space': `Leak: ${KEY.replace('sk-', 'sk-\u200b')}`,
   'holds the shape of a GitHub token': `Leak: ${'ghs'}_${'A1b2C3d4E5f6G7h8I9j0K'}`,
   'ends with the link of the run and a verdict': `Review.\n${RUN_LINK}\nVerdict: approve`,
   'is not a string': 42,

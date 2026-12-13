@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "heading": "Intent",
+  "title_prompt": "Required. A short name for the change.",
+  "fields": [
+    {
+      "label": "Author",
+      "required": true,
+      "prompt": "Required. Who asks for the change, and their team."
+    },
+    {
+      "label": "Status",
+      "required": true,
+      "prompt": "Required. Where the intent stands.",
+      "values": [
+        {
+          "value": "draft",
+          "accepted": false,
+          "prompt": "while the originator corrects it"
+        },
+        {
+          "value": "ready",
+          "accepted": true,
+          "prompt": "once the originator agrees it is right"
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "title": "Problem",
+      "required": true,
+      "prompt": "Required. What cannot be done today, who is blocked, and what it costs them.",
+      "spec": "Problem"
+    },
+    {
+      "title": "Proposed outcome",
+      "required": true,
+      "prompt": "Required. What better looks like once the change is made, as behaviour someone can check.",
+      "spec": "Proposed solution"
+    },
+    {
+      "title": "Affected users and systems",
+      "required": true,
+      "prompt": "Required. The people, teams, services and files the change touches."
+    },
+    {
+      "title": "Constraints",
+      "required": true,
+      "prompt": "Required. What must not change, what is out of scope, and how large the change is (critical, high, medium or low).",
+      "spec": "Scope assessment"
+    },
+    {
+      "title": "Alternatives considered",
+      "required": false,
+      "prompt": "Optional. What else was considered, and why this outcome is preferred.",
+      "spec": "Alternatives considered"
+    },
+    {
+      "title": "Open questions",
+      "required": false,
+      "prompt": "Optional. What is still undecided, and who can answer it."
+    }
+  ]
+}

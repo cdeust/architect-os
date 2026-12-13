@@ -1,0 +1,78 @@
+Preparing worktree (detached HEAD be296984)
+the file system of the worktree folds case: yes
+    ✔ After # tools/plan/features/steps/model-preset.ts:31
+    ✔ After # tools/plan/features/steps/human-plan.ts:142
+    ✔ After # tools/plan/features/steps/feature-request.ts:39
+    ✔ After # tools/define/features/steps/reader.ts:169
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:69
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
+
+34) Scenario: the home of the account is the place the system resolves, in the case the disk holds # modules/broker/features/broker-start.feature:92
+    ✖ Then the home of an account written in another case than the disk is given in the case of the disk # modules/broker/features/steps/broker-start.ts:405
+        AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+        + actual - expected
+
+        + '/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rxL63Qd/tmp/aos-broker-account-nZvvXk/homedir'
+        - '/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rxL63Qd/tmp/aos-broker-account-nZvvXk/HomeDir'
+
+            + expected - actual
+
+            -/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rxL63Qd/tmp/aos-broker-account-nZvvXk/homedir
+            +/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rxL63Qd/tmp/aos-broker-account-nZvvXk/HomeDir
+
+            at ArchitectWorld.<anonymous> (/private/tmp/claude-501/s/905272396623/scratchpad/fix215/proof/proof-172-red-f702e5ec-3699/modules/broker/features/steps/broker-start.ts:418:14)
+    ✔ After # tools/plan/features/steps/plan.ts:145
+    ✔ After # tools/plan/features/steps/model-preset.ts:31
+    ✔ After # tools/plan/features/steps/human-plan.ts:142
+    ✔ After # tools/plan/features/steps/feature-request.ts:39
+    ✔ After # tools/define/features/steps/reader.ts:169
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:69
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
+
+407 scenarios (34 failed, 373 passed)
+1496 steps (34 failed, 1 skipped, 1461 passed)
+0m06.313s (executing steps: 0m05.606s)
+proof holds: f702e5ec holds two floors for one directory, judges no directory above the authority, and reads an approval twice
+observed failures:
+A created name whose identity could not be read is never removed, and is named with the created name above it
+A parent the writer created, opened to the others before the created place is judged again, refuses the authority and is removed
+A recorded approval is not read from an authority below a directory the account does not hold: a grandparent of the authority opened to the others
+A recorded approval is not read from an authority below a directory the account does not hold: a parent of the authority of another account
+A recorded approval is not read from an authority below a directory the account does not hold: a parent of the authority opened to the group
+A recorded approval is not read from an authority below a directory the account does not hold: a parent of the authority opened to the others
+A recorded approval is not read from an authority below a directory the account does not hold: an absent authority directory below a directory the others can write
+An approval under the worktree the act judges is never opened: admit and its proof refuse the place of the authority, the approval changed to approve another document
+An approval under the worktree the act judges is never opened: admit and its proof refuse the place of the authority, the approval removed
+An authority to create below a directory the account does not hold is refused before anything is created: an authority below a directory of another account
+An authority to create below a directory the account does not hold is refused before anything is created: an authority below a directory the group can write
+An authority to create below a directory the account does not hold is refused before anything is created: an authority below a directory the others can write
+Refuse a parent that cannot act as a private authority directory
+Refuse a parent that cannot act as a private authority directory
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with a rejected decision
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with a version 1 approval
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with an approval for another preview
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with an approval of another document
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with an approval that is not JSON
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit proof with no approval in the authority
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with a rejected decision
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with a version 1 approval
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with an approval for another preview
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with an approval of another document
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with an approval that is not JSON
+The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: admit with no approval in the authority
+the home of the account is the place the system resolves, in the case the disk holds
+The home of the account is the place the system resolves, the one the floor of the authority judges by
+The reader of a receipt holds the authority to the floor of its writers: below a directory the group can write
+The reader of a receipt holds the authority to the floor of its writers: below a directory the others can write
+The reader of a receipt holds the authority to the floor of its writers: inside the launcher checkout
+The reader of a receipt holds the authority to the floor of its writers: that does not exist
+The reader of a receipt takes as its launcher the checkout this package is read from
+Without a user identity no owner is compared, and no name is created, whoever owns the directories above

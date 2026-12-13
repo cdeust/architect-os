@@ -30,9 +30,9 @@ Feature: Cucumber profiles
     Then its cucumber runner profile is "mutation"
     And its scratch and JSON reporter belong to the admitted run
 
-  Scenario: Stryker gives its first run an explicit bound
+  Scenario: Stryker stops its first run at the ceiling of a whole-suite run, which the replay limit guards
     Given the committed Stryker configuration
-    Then its first run has an explicit bound of 20 minutes
+    Then its first run is bounded at the 32 minutes of replay.limitMs of the committed gate.json
 
   Scenario: a default profile with tags is rejected
     Given the committed cucumber configuration

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
+import childProcess, { type SpawnSyncOptions } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import {
   chmodSync,
   copyFileSync,
@@ -135,27 +137,28 @@ if (scriptName === 'plan') {
     process.exit(7);
   }
   if (subArgs[0] === 'materialize') {
-    process.stdout.write(JSON.stringify({ status: 'materialized', folder: subArgs[5] }) + '\\n');
+    process.stdout.write(JSON.stringify({ status: 'materialized', folder: subArgs[4] }) + '\\n');
     process.exit(0);
   }
 }
 if (scriptName === 'admit') {
-  const automatic = subArgs[0] === 'auto';
-  if (subArgs[0] === 'proof' || automatic) {
-    if (mode === 'admit-proof-refuse') {
-      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_DISAGREE\\n');
+  if (subArgs[0] === 'auto' && mode === 'admit-auto-refuse') {
+    process.stderr.write('architect-os admit: ADMIT_SPECIMENS_DISAGREE\\n');
+    process.exit(2);
+  }
+  if (subArgs[0] === 'proof') {
+    const line = JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n';
+    // The host keeps the proof in the file named after its marker, new and private (the policy has its own scenarios in
+    // tools/plan).
+    try {
+      if (subArgs[7] === '--out') fs.writeFileSync(subArgs[8], line, { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_OUTPUT_REFUSED\\n');
       process.exit(2);
     }
-    if (!automatic) {
-      const out = subArgs[9];
-      if (subArgs[8] !== '--out') process.exit(3);
-      if (fs.existsSync(out)) {
-        process.stderr.write('architect-os admit: SPECIMENS_OUTPUT_EXISTS\\n');
-        process.exit(2);
-      }
-      fs.writeFileSync(out, JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n', { mode: 0o600, flag: 'wx' });
-      process.exit(0);
-    }
+    process.stdout.write(line);
+    process.exit(0);
   }
   if (subArgs[0] === 'next') {
     if (mode === 'relaunch-pass-2-null-receipt') { process.stdout.write('null\\n'); process.exit(0); }
@@ -176,20 +179,22 @@ if (scriptName === 'admit') {
     }) + '\\n');
     process.exit(0);
   }
-  // Normal admit: verify specimens file exists and is valid JSON
-  const specimensPath = subArgs[4];
-  if (!automatic && (fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
-    process.stderr.write('test fixture: expected private specimens file\\n');
-    process.exit(2);
-  }
-  const parsed = automatic ? { version: 1 } : JSON.parse(fs.readFileSync(specimensPath, 'utf8'));
-  if (!parsed || parsed.version !== 1) {
-    process.stderr.write('architect-os admit: ADMIT_SPECIMENS_REQUIRED\\n');
-    process.exit(2);
+  // The explicit export is handed back to the issuer. Auto has no specimens path.
+  if (subArgs[0] !== 'auto') {
+    const specimensPath = subArgs[3];
+    if ((fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
+      process.stderr.write('test fixture: expected private specimens file\\n');
+      process.exit(2);
+    }
+    const parsed = JSON.parse(fs.readFileSync(specimensPath, 'utf8'));
+    if (!parsed || parsed.version !== 1) {
+      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_REQUIRED\\n');
+      process.exit(2);
+    }
   }
   process.stdout.write(JSON.stringify({
     status: 'issued',
-    step: path.basename(subArgs[5]),
+    step: path.basename(subArgs[4]),
     path: '/tmp/issued-receipt.json',
     approved_sha256: 'a'.repeat(64),
   }) + '\\n');
@@ -297,7 +302,6 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   mkdirSync(symlinkLauncher, { recursive: true });
   mkdirSync(worktree, { recursive: true });
   mkdirSync(join(runtimeRoot, 'state', 'steps'), { recursive: true });
-  mkdirSync(join(runtimeRoot, 'state', 'plan-evidence'), { mode: 0o700 });
   mkdirSync(join(specRoot, 'mcp-server'), { recursive: true });
   mkdirSync(stepFolder, { recursive: true });
   chmodSync(staging, 0o700);
@@ -383,7 +387,8 @@ Then('the plugin skill enforces the human-first delivery contract', function () 
   assert.match(text, /architect-os-deliver/, 'skill must direct the agent to architect-os-deliver');
   assert.match(text, /raw JSON/i, 'skill must forbid showing raw JSON to the human');
   assert.match(text, /SHA-256/i, 'skill must forbid showing SHA-256 digests to the human');
-  assert.match(text, /decision\.json/, 'skill must mention hiding decision.json');
+  assert.match(text, /no decision file/i, 'skill must say there is no decision file to show, write or pass');
+  assert.doesNotMatch(text, /decision\.json/, 'skill must not name a decision file');
   assert.match(text, /specimens\.json/, 'skill must mention hiding specimens.json');
   assert.match(text, /ARCHITECT_OS_STEP_EVIDENCE/, 'skill must mention hiding ARCHITECT_OS_STEP_EVIDENCE');
   assert.match(text, /plan-summary/, 'skill must use plan-summary for human review');
@@ -412,9 +417,10 @@ Given('a stubbed Architect OS deliver workspace with a symlinked aos launcher', 
 
 Given(
   'a stubbed Architect OS deliver workspace where {string} refuses with {string}',
-  function (cmd: string, _code: string) {
-    assert.equal(cmd, 'admit proof');
-    this.state['deliverWs'] = createWorkspace('admit-proof-refuse');
+  function (cmd: string, code: string) {
+    assert.equal(cmd, 'admit auto');
+    assert.equal(code, 'ADMIT_SPECIMENS_DISAGREE');
+    this.state['deliverWs'] = createWorkspace('admit-auto-refuse');
   },
 );
 
@@ -652,8 +658,6 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
         ws.planFile,
         '--policy',
         ws.policyFile,
-        '--decision-out',
-        ws.decisionFile,
       ],
       ws.runtimeRoot,
     ),
@@ -668,8 +672,6 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
         ws.planFile,
         '--policy',
         ws.policyFile,
-        '--decision',
-        ws.decisionFile,
         '--step-folder',
         ws.stepFolder,
       ],
@@ -707,8 +709,6 @@ When('architect-os-deliver runs {string}', function (subcommand: string) {
         ws.planFile,
         '--policy',
         ws.policyFile,
-        '--decision',
-        ws.decisionFile,
         '--step-folder',
         ws.stepFolder,
         '--worktree',
@@ -860,29 +860,30 @@ Then(
   },
 );
 
-Then('admit delegated to the automatic host entry without an output file', function () {
+Then('the host received one automatic admission and the adapter printed only the receipt', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   const result = stored<DeliverRunResult>(this, 'deliverResult');
-  const payload = JSON.parse(result.stdout) as { status: string; path: string };
-  assert.equal(payload.status, 'issued');
-  assert.equal(payload.path, '/tmp/issued-receipt.json');
-  const lines = readFileSync(ws.logFile, 'utf8')
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line) as { args: string[] });
-  assert.equal(lines.length, 1);
-  assert.deepEqual(lines[0]!.args.slice(6), [
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), {
+    status: 'issued',
+    step: 'add-widget',
+    path: '/tmp/issued-receipt.json',
+    approved_sha256: 'a'.repeat(64),
+  });
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  assert.equal(call.cwd, ws.launcher);
+  assert.deepEqual(call.args.slice(6), [
     'admit',
     '--',
     'auto',
     ws.defineFile,
     ws.planFile,
     ws.policyFile,
-    ws.decisionFile,
     ws.stepFolder,
     ws.worktree,
     ws.target,
   ]);
+  assert.equal(existsSync(join(ws.staging, 'specimens.json')), false);
 });
 
 Then(
@@ -1070,8 +1071,6 @@ When(
           ws.planFile,
           '--policy',
           ws.policyFile,
-          '--decision-out',
-          ws.decisionFile,
         ],
         ws.runtimeRoot,
       );
@@ -1091,6 +1090,7 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
   if (expected === 'once') {
     assert.equal(result.status, 7);
     const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+    // No decision path: the issuer records the approval in the host authority directory (journal, §172).
     assert.deepEqual(call.args.slice(6), [
       'plan',
       '--',
@@ -1098,7 +1098,6 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
       ws.defineFile,
       ws.planFile,
       ws.policyFile,
-      ws.decisionFile,
     ]);
   } else {
     assert.equal(result.status, 2);
@@ -1109,7 +1108,7 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
 
 When('the operator names an occupied specimens output', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  const occupied = join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json');
+  const occupied = join(ws.staging, 'specimens.json');
   writeFileSync(occupied, 'operator notes', { mode: 0o600 });
   this.state['deliverResult'] = runDeliverBin(
     [
@@ -1122,8 +1121,6 @@ When('the operator names an occupied specimens output', function () {
       ws.planFile,
       '--policy',
       ws.policyFile,
-      '--decision',
-      ws.decisionFile,
       '--step-folder',
       ws.stepFolder,
       '--worktree',
@@ -1142,20 +1139,17 @@ function admitWithSpecimens(ws: DeliverWorkspace, specimens: string): DeliverRun
     [
       'admit',
       ...['--launcher', ws.launcher, '--define', ws.defineFile, '--plan', ws.planFile],
-      ...['--policy', ws.policyFile, '--decision', ws.decisionFile, '--step-folder', ws.stepFolder],
+      ...['--policy', ws.policyFile, '--step-folder', ws.stepFolder],
       ...['--worktree', ws.worktree, '--target', ws.target, '--specimens-out', specimens],
     ],
     ws.runtimeRoot,
   );
 }
 
-When('the operator names a new specimens output in the private evidence directory', function () {
+When('the operator names a new specimens output in the private staging directory', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  this.state['specimensOut'] = join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json');
-  this.state['deliverResult'] = admitWithSpecimens(
-    ws,
-    join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json'),
-  );
+  this.state['specimensOut'] = join(ws.staging, 'specimens.json');
+  this.state['deliverResult'] = admitWithSpecimens(ws, join(ws.staging, 'specimens.json'));
 });
 
 Then('the named specimens output holds the proof, mode 0600, and the receipt was issued on it', function () {
@@ -1171,40 +1165,187 @@ Then('the named specimens output holds the proof, mode 0600, and the receipt was
     .split('\n')
     .map((line) => JSON.parse(line) as { args: string[] });
   assert.equal(calls.length, 2);
+  const sources = [ws.defineFile, ws.planFile, ws.policyFile];
+  const step = [ws.stepFolder, ws.worktree, ws.target];
   assert.deepEqual(calls[0]!.args.slice(6), [
     'admit',
     '--',
     'proof',
-    ws.defineFile,
-    ws.planFile,
-    ws.policyFile,
-    ws.decisionFile,
-    ws.stepFolder,
-    ws.worktree,
-    ws.target,
+    ...sources,
+    ...step,
     '--out',
     specimens,
   ]);
-  assert.deepEqual(calls[1]!.args.slice(6), [
-    'admit',
-    '--',
-    ws.defineFile,
-    ws.planFile,
-    ws.policyFile,
-    ws.decisionFile,
-    specimens,
-    ws.stepFolder,
-    ws.worktree,
-    ws.target,
-  ]);
+  assert.deepEqual(calls[1]!.args.slice(6), ['admit', '--', ...sources, specimens, ...step]);
+});
+
+When('the operator names an empty specimens output', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  this.state['specimensOut'] = join(ws.staging, 'specimens.json');
+  this.state['deliverResult'] = admitWithSpecimens(ws, '');
+});
+
+When('the operator names a relative specimens output', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  // The name is read against the working directory: this case gives itself an empty one, so that it neither depends
+  // on what the caller holds nor leaves a file there.
+  const cwd = process.cwd();
+  const own = mkdtempSync(join(realpathSync(tmpdir()), 'relative-output-'));
+  this.state['specimensOut'] = join(own, 'specimens.json');
+  process.chdir(own);
+  try {
+    this.state['deliverResult'] = admitWithSpecimens(ws, './specimens.json');
+  } finally {
+    process.chdir(cwd);
+  }
+  rmSync(own, { recursive: true, force: true });
+});
+
+Then('no specimens file was created and the launcher was never called', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(stored<string>(this, 'specimensOut')), false);
+  assert.equal(existsSync(ws.logFile), false);
+});
+
+Then('automatic admission stopped at the first refusal without output', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'auto']);
+  assert.equal(stored<DeliverRunResult>(this, 'deliverResult').stdout, '');
 });
 
 Then('the operator notes remain unchanged and no receipt is issued', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  assert.equal(
-    readFileSync(join(ws.runtimeRoot, 'state', 'plan-evidence', 'specimens.json'), 'utf8'),
-    'operator notes',
-  );
+  assert.equal(readFileSync(join(ws.staging, 'specimens.json'), 'utf8'), 'operator notes');
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'proof']);
 });
+
+When('architect-os-deliver is given the path of a decision file for {string}', function (subcommand: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const sources = ['--define', ws.defineFile, '--plan', ws.planFile, '--policy', ws.policyFile];
+  const args: Record<string, string[]> = {
+    'plan-approve': ['--decision-out', ws.decisionFile],
+    'plan-materialize': ['--decision', ws.decisionFile, '--step-folder', ws.stepFolder],
+    admit: [
+      '--decision',
+      ws.decisionFile,
+      '--step-folder',
+      ws.stepFolder,
+      '--worktree',
+      ws.worktree,
+      '--target',
+      ws.target,
+    ],
+  };
+  this.state['deliverResult'] = runDeliverBin(
+    [subcommand, '--launcher', ws.launcher, ...sources, ...args[subcommand]!],
+    ws.runtimeRoot,
+  );
+});
+
+Then('the plugin skill helps capture an intent without deciding it', function () {
+  const text = stored<string>(this, 'pluginSkillText');
+  assert.match(
+    text,
+    /\$\{CLAUDE_PLUGIN_ROOT\}\/templates\/intent\.md/,
+    'skill must start from the shipped template',
+  );
+  assert.match(text, /AskUserQuestion/, 'skill must ask the originator, not answer for them');
+  assert.match(text, /0700/, 'skill must keep the draft in a private directory');
+  assert.match(text, /--intent/, 'skill must hand the file to the host');
+  assert.match(text, /refus/i, 'skill must leave the decision to the host refusal');
+  assert.match(text, /never commit/i, 'skill must not publish the draft');
+});
+
+When('architect-os-deliver runs "request" with intent flags {string}', function (shape: string) {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const intent = join(ws.staging, 'intent.md');
+  const flags: Record<string, string[]> = {
+    'intent only': ['--intent', intent],
+    'intent and feature': ['--intent', intent, '--feature', 'Add widget'],
+    'relative intent': ['--intent', 'intent.md'],
+    neither: [],
+  };
+  this.state['deliverResult'] = runDeliverBin(
+    [
+      'request',
+      '--launcher',
+      ws.launcher,
+      '--step',
+      'add-widget',
+      ...flags[shape]!,
+      '--bundle-sha256',
+      ws.bundleSha256,
+      '--request-out',
+      ws.requestOut,
+      '--policy-out',
+      ws.policyOut,
+    ],
+    ws.runtimeRoot,
+  );
+});
+
+Then('nothing was delegated to the launcher and the decision file is as it was', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(ws.logFile), false);
+  assert.equal(readFileSync(ws.decisionFile, 'utf8'), '{}');
+});
+
+Then('the launcher receives the intent path and no feature description', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  const descriptor = JSON.parse(call.args.at(-1));
+  assert.equal(descriptor.intent, join(ws.staging, 'intent.md'));
+  assert.equal(Object.hasOwn(descriptor.input, 'feature_description'), false);
+  assert.equal(descriptor.input.plan_step, 'add-widget');
+});
+
+Then('the delivery adapter called no launcher', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  assert.equal(existsSync(ws.logFile) ? readFileSync(ws.logFile, 'utf8') : '', '');
+});
+
+Then(
+  'planning {string} with {string} input and {string} error stream uses {string} stdio',
+  function (mode: string, input: string, output: string, expected: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    // Observe the launcher's descriptor contract without ever starting a real operator session.
+    const launch = mock.method(childProcess, 'spawnSync', () => ({ status: 0 }));
+    const streams = [process.stdin, process.stderr] as const;
+    const original = streams.map((s) => Object.getOwnPropertyDescriptor(s, 'isTTY'));
+    try {
+      syncBuiltinESMExports();
+      streams.forEach((s, i) =>
+        Object.defineProperty(s, 'isTTY', { configurable: true, value: [input, output][i] === 'terminal' }),
+      );
+      const result = runDeliverBin(
+        [
+          'plan-' + mode,
+          '--launcher',
+          ws.launcher,
+          '--worktree',
+          ws.worktree,
+          '--session',
+          'sess-1',
+          '--spec-root',
+          ws.specRoot,
+          '--request',
+          ws.defineFile,
+        ],
+        ws.runtimeRoot,
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(launch.mock.callCount(), 1);
+      const opts = launch.mock.calls[0]!.arguments[2] as SpawnSyncOptions;
+      assert.deepEqual(opts.stdio, expected === 'inherit' ? 'inherit' : ['ignore', 'pipe', 'pipe']);
+    } finally {
+      launch.mock.restore();
+      syncBuiltinESMExports();
+      streams.forEach((s, i) => {
+        if (original[i]) Object.defineProperty(s, 'isTTY', original[i]!);
+        else Reflect.deleteProperty(s, 'isTTY');
+      });
+    }
+  },
+);

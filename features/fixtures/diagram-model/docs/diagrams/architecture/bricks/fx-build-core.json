@@ -1,0 +1,13 @@
+{
+  "anchor": "build",
+  "slot": 0,
+  "title": "The core of build",
+  "status": "ready",
+  "text": "A ready brick holding a component.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
+  "components": ["packages/fx-kit"],
+  "evidence": ["features/fixture/shown.feature"]
+}

@@ -1,0 +1,13 @@
+{
+  "anchor": "gate-deliver",
+  "slot": 2,
+  "title": "Deliver: a pull request, never a merge",
+  "status": "ready",
+  "text": "The target is bound by the sealed receipt; CI on the same commit; the work branch pushed, a pull request opened.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "components": ["tools/deliver"],
+  "evidence": ["tools/deliver/features/sequence.feature", "features/integration/third-party-delivery.feature"]
+}

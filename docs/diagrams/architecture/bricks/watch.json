@@ -1,0 +1,13 @@
+{
+  "anchor": "reflect",
+  "slot": 3,
+  "title": "The watch of Anthropic",
+  "status": "ready",
+  "text": "The committed register records source readings. A weekly check reports changed or overdue sources; a reading is recorded separately.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
+  "components": ["tools/watch"],
+  "evidence": ["tools/watch/features/check.feature", "tools/watch/features/compare.feature"]
+}

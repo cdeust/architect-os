@@ -89,6 +89,9 @@ Feature: starting the broker, its process, its descriptive file
     Then it relays to "https://api.anthropic.com" on port 8084 the routes "^/v1/messages(/count_tokens)?(\?[^#]*)?$"
     And its key file is under the home of the account
 
+  Scenario: the home of the account is the place the system resolves, in the case the disk holds
+    Then the home of an account written in another case than the disk is given in the case of the disk
+
   Scenario: the key file of a serving broker is under the home of the account, never under HOME
     Given HOME is diverted to a folder holding a valid key file at the place a broker configuration names under the home variable
     When I serve the broker with that configuration over a pair of streams

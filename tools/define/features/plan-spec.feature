@@ -6,6 +6,27 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
   host itself wrote through the recovery harness of spec-host-recovery; a reviewed run from the start is proven against
   the real Spec bundle only (docs/define.md, Drive Spec planning).
 
+  Scenario: The operator corrects a material constraint and accepts only the resulting Define input
+    Given a bound run for the runtime entry check
+    Then the corrected private intent starts once, resumes unchanged and refuses a later edit
+
+  Scenario Outline: An unaccepted input never starts Define
+    Given a bound run for the runtime entry check
+    Then the planning host refuses intent case "<case>" before start with "<reason>"
+
+    Examples:
+      | case                   | reason                           |
+      | terminal missing       | SPEC_INTENT_TERMINAL_REQUIRED    |
+      | output redirected      | SPEC_INTENT_TERMINAL_REQUIRED    |
+      | input redirected       | SPEC_INTENT_TERMINAL_REQUIRED    |
+      | declined               | SPEC_INTENT_DECLINED             |
+      | old producer           | SPEC_ACCEPTED_INTENT_UNAVAILABLE |
+      | changed before display | SPEC_INTENT_CHANGED              |
+      | changed during display | SPEC_INTENT_CHANGED              |
+      | changed request        | SPEC_INTENT_CHANGED              |
+      | relative source        | SPEC_REQUEST_INVALID             |
+      | missing source         | SPEC_INTENT_CHANGED              |
+
   Scenario: A run that does not end reviewed prints the producer's outcome and exits 1
     Given a bound run for the runtime entry check
     When the operator runs plan:spec "start" on the stand-in request

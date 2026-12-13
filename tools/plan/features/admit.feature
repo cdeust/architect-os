@@ -1,10 +1,12 @@
 Feature: npm run admit issues the Step admission receipt only for an approved, independently reviewed Plan
   The issuing entry (journal, §125) re-derives the manifest from the three sources, requires a reviewed Plan, the
-  operator's decision on that exact preview and a specimen proof, keeps the Step folder outside every checkout, then
-  hands the evidence to the issuer of the sandbox package, which verifies the folder, the tree, the launcher and the
-  specimens before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
+  approval the operator must have typed on that exact preview, computed from the sources and never read here nor taken
+  from a path of the caller (journal, §172), and a specimen proof, keeps the Step folder outside every checkout, then
+  hands the evidence to the issuer of the sandbox package, which alone reads the approval in the host authority
+  directory once per verification, apart from the worktree it judges, and verifies the folder, the tree, the launcher and the specimens
+  before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
   specimens file, goes through the same refusals, and prints the proof the issuer derives, which is that file: it asks
-  the issuer for no receipt.
+  the issuer for no receipt. The auto form (§242) hands this proof back to the issuer in memory.
 
   Background:
     Given a recorded delivery Plan input
@@ -22,10 +24,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no decision                     | ADMIT_NOT_APPROVED           |
-      | a decision that is not JSON     | ADMIT_NOT_APPROVED           |
-      | a decision for another preview  | ADMIT_NOT_APPROVED           |
-      | a rejected decision             | ADMIT_NOT_APPROVED           |
+      | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | no specimens                    | ADMIT_SPECIMENS_REQUIRED     |
       | specimens that are not JSON     | ADMIT_SPECIMENS_REQUIRED     |
       | a relative folder               | ADMIT_FOLDER_INVALID         |
@@ -34,6 +33,25 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an absent folder                | ADMIT_FOLDER_INVALID         |
       | a folder inside a checkout      | ADMIT_FOLDER_INVALID         |
       | a folder linked into a checkout | ADMIT_FOLDER_INVALID         |
+
+  Scenario Outline: The entry never reads the authority: the issuer is handed the approval the operator must have typed, whatever the authority holds: <form> with <change>
+    When the host runs <form> with "<change>"
+    Then the issuer was asked once, with the approval computed from the sources of the preview, and the entry read no approval
+
+    Examples:
+      | form        | change                          |
+      | admit       | no approval in the authority    |
+      | admit       | an approval that is not JSON    |
+      | admit       | an approval for another preview |
+      | admit       | an approval of another document |
+      | admit       | a rejected decision             |
+      | admit       | a version 1 approval            |
+      | admit proof | no approval in the authority    |
+      | admit proof | an approval that is not JSON    |
+      | admit proof | an approval for another preview |
+      | admit proof | an approval of another document |
+      | admit proof | a rejected decision             |
+      | admit proof | a version 1 approval            |
 
   Scenario: The issuer receives the approved Plan with both independent reviews, and admit prints its receipt
     When the host runs admit with "measured specimens"
@@ -49,16 +67,41 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an invalid Define               | ADMIT_INPUT_INVALID          |
       | a missing policy                | ADMIT_INPUT_INVALID          |
       | an unreviewed proposal          | ADMIT_REVIEWED_PLAN_REQUIRED |
-      | no decision                     | ADMIT_NOT_APPROVED           |
-      | a decision that is not JSON     | ADMIT_NOT_APPROVED           |
-      | a decision for another preview  | ADMIT_NOT_APPROVED           |
-      | a rejected decision             | ADMIT_NOT_APPROVED           |
+      | the path of a decision file     | ADMIT_DECISION_ARGUMENT_REFUSED |
       | a relative folder               | ADMIT_FOLDER_INVALID         |
       | a folder of another name        | ADMIT_FOLDER_INVALID         |
       | a non-normalized folder         | ADMIT_FOLDER_INVALID         |
       | an absent folder                | ADMIT_FOLDER_INVALID         |
       | a folder inside a checkout      | ADMIT_FOLDER_INVALID         |
       | a folder linked into a checkout | ADMIT_FOLDER_INVALID         |
+
+  Scenario: admission in memory passes the very proof derived to the same issuer, without reading a specimens file
+    When the host runs admit auto with "specimens that are not JSON"
+    Then the issuer received the same approved Step for proof and receipt, with that proof in memory
+    And admit prints the issued receipt
+
+  Scenario: a refusal of automatic proof is final, without an issuance or fallback to disk
+    Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
+    When the host runs admit auto with "measured specimens"
+    Then admit exits with 2 and the diagnostic "ADMIT_SPECIMENS_NOT_HELD"
+    And only the proof was requested
+
+  Scenario: automatic admission does not publish an intermediate proof when the final comparison refuses
+    Given the comparison at issuance refuses the newly derived proof
+    When the host runs admit auto with "measured specimens"
+    Then the issuer received the same approved Step for proof and receipt, with that proof in memory
+    And automatic admission reports only the refusal of the comparison
+
+  Scenario Outline: admission in memory requires the same reviewed Plan and folder: <change>
+    When the host runs admit auto with "<change>"
+    Then admit refuses with "<code>" before the issuer
+
+    Examples:
+      | change                      | code                            |
+      | an invalid Define           | ADMIT_INPUT_INVALID             |
+      | an unreviewed proposal      | ADMIT_REVIEWED_PLAN_REQUIRED    |
+      | a relative folder           | ADMIT_FOLDER_INVALID            |
+      | the path of a decision file | ADMIT_DECISION_ARGUMENT_REFUSED |
 
   Scenario: admit proof asks the issuer for the proof of the approved Plan and for no receipt, and prints that proof alone
     When the host runs admit proof with "measured specimens"
@@ -69,41 +112,61 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit proof with "no specimens"
     Then admit prints the proof alone, in one line that reads back as the specimens file
 
-  Scenario: Automatic admission passes the proof directly to the verifier
-    When the host runs automatic admission
-    Then the issuer receives the derived proof without reading an exported file
-    And admit prints the issued receipt
+  Scenario: admit proof keeps the proof it prints in a new private file that the host writes
+    When the host runs admit proof keeping the proof in "a private directory"
+    Then admit prints the proof alone, in one line that reads back as the specimens file
+    And the kept file holds that line, mode 0600, and the issuer derived the proof once
 
-  Scenario: A named proof in the authorized evidence directory is saved by the host
-    When the host exports a proof to "evidence"
-    Then the proof is saved as a new private file without issuing
-
-  Scenario Outline: The host refuses an unauthorized proof destination before requesting the proof
-    When the host exports a proof to "<destination>"
-    Then admit refuses with "<reason>" before the issuer
-    And the rejected export produced no file
+  Scenario Outline: admit proof keeps its proof only in a private host directory that nobody else can change: <place>
+    When the host runs admit proof keeping the proof in "<place>"
+    Then admit refuses with "<code>" before the issuer
+    And no file was kept
 
     Examples:
-      | destination      | reason                                 |
-      | outside evidence | SPECIMENS_OUTPUT_OUTSIDE_EVIDENCE_ROOT |
-      | relative         | SPECIMENS_OUTPUT_ABSOLUTE_REQUIRED     |
-      | no runtime                 | SPECIMENS_OUTPUT_RUNTIME_REQUIRED      |
-      | missing evidence directory | SPECIMENS_OUTPUT_DIRECTORY_UNSAFE      |
+      | place                        | code                                    |
+      | a relative path              | ADMIT_SPECIMENS_OUTPUT_ABSOLUTE_REQUIRED |
+      | a dirty path                 | ADMIT_SPECIMENS_OUTPUT_CANONICAL_REQUIRED |
+      | a public directory           | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a group directory            | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a setgid directory           | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | another account's directory  | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a linked directory           | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a linked ancestor            | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | an absent directory          | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a file parent                | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | an ancestor open to the group | ADMIT_SPECIMENS_OUTPUT_REFUSED         |
+      | a distant ancestor open to the group | ADMIT_SPECIMENS_OUTPUT_REFUSED |
+      | an ancestor open to everyone | ADMIT_SPECIMENS_OUTPUT_REFUSED          |
+      | a checkout directory         | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
+      | a checkout descendant        | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
+      | a linked worktree            | ADMIT_SPECIMENS_OUTPUT_INSIDE_CHECKOUT  |
 
-  Scenario Outline: An export option belongs to the proof form and must be exact
-    When the host runs an export with "<shape>"
-    Then admit prints its usage before the issuer
+  Scenario: The proof form of before §172 that kept the proof, a decision after the policy and the output ninth, is refused by name and keeps nothing
+    When the host runs the proof form of before §172 that kept the proof in a private directory
+    Then admit refuses with "ADMIT_DECISION_ARGUMENT_REFUSED" before the issuer
+    And no file was kept
 
-    Examples:
-      | shape            |
-      | auto             |
-      | unknown option   |
-      | extra positional |
+  Scenario: A sticky directory that every account may write in, as /tmp is, does not close the private directory in it
+    When the host runs admit proof keeping the proof in "a sticky shared ancestor"
+    Then admit prints the proof alone, in one line that reads back as the specimens file
+    And the kept file holds that line, mode 0600, and the issuer derived the proof once
 
-  Scenario: An occupied proof destination is never replaced
-    When the host exports a proof to "occupied"
-    Then admit exits with 2 and the diagnostic "SPECIMENS_OUTPUT_EXISTS"
-    And the occupied export still holds the operator notes and no receipt was requested
+  Scenario: A directory opened while the proof is derived is checked again before the file is written
+    Given the directory of the proof is opened to everyone while the proof is derived
+    When the host runs admit proof keeping the proof in "a private directory"
+    Then admit exits with 2, says "ADMIT_SPECIMENS_OUTPUT_REFUSED" and prints nothing
+    And no file was kept
+
+  Scenario: An occupied output is never replaced and nothing is printed
+    When the host runs admit proof keeping the proof in "an occupied output"
+    Then admit exits with 2, says "ADMIT_SPECIMENS_OUTPUT_REFUSED" and prints nothing
+    And the occupied output keeps its bytes
+
+  Scenario: A directory above the private one that belongs to neither the account nor the superuser closes it
+    Then the check of a private output refuses an ancestor of another account and accepts the same path for its own
+
+  Scenario: The ancestors that the access lists are read for are all the directories above the private one
+    Then the sealed ancestors of a private directory are every directory above it, the nearest first, up to the root
 
   Scenario: A refusal of the proof keeps its name and prints no proof
     Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
@@ -126,6 +189,11 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     When the host runs admit with "measured specimens"
     Then admit exits with 2 and the diagnostic "ADMIT_TREE_DIRTY"
 
+  Scenario: A refusal of the writer of the authority keeps its name, then names each name it created and left behind
+    Given the writer of the authority refuses with "ADMIT_AUTHORITY_UNSAFE", leaving two created names
+    When the host runs admit with "measured specimens"
+    Then admit exits with 2, the diagnostic "ADMIT_AUTHORITY_UNSAFE", then the two names left behind
+
   Scenario Outline: An unexpected failure attests nothing: <failure>
     Given the issuer fails with "<failure>"
     When the host runs admit with "measured specimens"
@@ -146,17 +214,22 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
 
     Examples:
       | shape                                    |
-      | seven arguments                          |
+      | six arguments                            |
       | nine arguments                           |
       | an empty argument                        |
       | the specimen form without a specimen     |
       | the specimen form with an empty specimen |
       | the specimen form with two specimens     |
       | two arguments of another form            |
+      | the auto form with five inputs            |
+      | the auto form with an empty target        |
+      | the auto form with an output              |
       | the proof form alone                     |
       | the proof form with one input            |
-      | the proof form with six inputs           |
-      | the proof form with eight inputs         |
+      | the proof form with five inputs          |
+      | the proof form with an output and one more |
+      | the proof form with an empty output      |
+      | nine arguments with the marker of the output |
       | the proof form with an empty input       |
       | the next form alone                      |
       | the next form with four inputs           |
@@ -214,5 +287,7 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     Then admit exits with 3 and the diagnostic "ADMIT_UNEXPECTED_ERROR"
 
   Scenario: The admit entry only hands the process to runAdmit
+    When the admit entry runs without arguments
+    Then the admit entry printed its usage and set the exit code 2
     When the admit entry runs without arguments
     Then the admit entry printed its usage and set the exit code 2

@@ -1,0 +1,12 @@
+{
+  "anchor": "review-merge",
+  "slot": 1,
+  "title": "The verdict, a required check",
+  "status": "gap",
+  "text": "Posted by the owner's GitHub App in a run from main, so a merge by hand is bounded too.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "gap": ["C-5b"]
+}

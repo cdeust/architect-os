@@ -78,6 +78,17 @@ export function stream(
   return events.map((line) => JSON.stringify(line)).join('\n') + '\n';
 }
 
+/** The same stream, its result naming these models in its usage, the cost shared between them. */
+export function servedBy(text: string, models: readonly string[]): string {
+  const [assistant, result] = text
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const share = result.total_cost_usd / models.length;
+  result.modelUsage = Object.fromEntries(models.map((model) => [model, { costUSD: share }]));
+  return [assistant, result].map((line) => JSON.stringify(line)).join('\n') + '\n';
+}
+
 export const finding = (file: string, line: number) => ({
   level: 'correctness',
   file,
@@ -93,6 +104,22 @@ export const verdict = (decision: string, findings: unknown[], status = 'unmet')
   not_checked: [],
   criteria: [{ id: 'AC-1', status, evidence: [], reason: 'r' }],
   claims: [],
+});
+
+/** An answer of the CI review, of the shape of review.schema.json: a blocker on the first line of each expected one. */
+export const ciAnswer = (expected: {
+  verdict: string;
+  blockers: readonly { file: string; lines: readonly number[] }[];
+}) => ({
+  verdict: expected.verdict,
+  summary: 's',
+  blockers: expected.blockers.map(({ file, lines: [line] }) => ({
+    file,
+    line,
+    title: 't',
+    description: 'd',
+  })),
+  notes: [],
 });
 
 /** The file the committed review and fresh specimens change, as their change writes it. */
@@ -148,6 +175,9 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
       sources: { [READ_CITED]: READ_CITED_TEXT },
     },
   };
+  // The CI review answers with the verdict it is expected to give, a blocker on the first line of each defect.
+  if (specimen.tool === 'ci-review.json')
+    kinds['ci-review.json'] = { structured: ciAnswer(specimen.expected), sources: {} };
   const { structured, sources } = kinds[specimen.tool]!;
   const binding = bind(specimen);
   const build = specimen.tool === 'code.json';
@@ -161,8 +191,11 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
     replayedAt,
     exitCode: 0,
     stopped: false,
-    // Served by the model the replay names, and by it alone.
-    stream: stream(structured, 0.5, 99_000, model),
+    // Served by the model the replay names, and by it alone; a CI review, by the models it names as served.
+    stream:
+      specimen.tool === 'ci-review.json'
+        ? servedBy(stream(structured, 0.5, 99_000, model), specimen.served)
+        : stream(structured, 0.5, 99_000, model),
     sources,
     checks: [],
     commands: build ? { C1: { exitCode: 0, stopped: false } } : {},
@@ -258,7 +291,11 @@ export function writeHeldSpecimens(held: HeldSpecimens, root: string): void {
  */
 export function provenProof(step: StepFile, specimens: readonly Specimen[]) {
   const proof = (role: string, tool: string, model: string) => {
-    const named = specimens.filter((specimen) => specimen.tool === tool && specimen.models.includes(model));
+    // A retired specimen proves no role (journal §223).
+    const named = specimens.filter(
+      (specimen) =>
+        specimen.tool === tool && specimen.models.includes(model) && specimen.retired === undefined,
+    );
     const cases = named.map((specimen) =>
       specimenCase(specimen, {
         brief: committed(specimen.brief),
@@ -284,4 +321,20 @@ export function provenProof(step: StepFile, specimens: readonly Specimen[]) {
     ...step.reviews.map(({ name, model }) => proof('review:' + name, 'review.json', model)),
     ...(step.freshInputs?.enabled ? [proof('fresh', 'fresh.json', step.freshInputs.model)] : []),
   ];
+}
+
+/**
+ * The files of the repository, outside `packages/sandbox`, that the committed specimens bind (`repository/<path>` among
+ * the launcher files a replay reads, as the CI review binds `REVIEW.md` and its settings): a launcher checkout holds
+ * them, and a fixture of one copies them, derived here so that a specimen binding another file is never left out
+ * (journal §223).
+ */
+export function repositoryFilesOfSpecimens(): string[] {
+  const { specimens } = specimensFileSchema().parse(JSON.parse(committed('specimens.json')));
+  const files = specimens.flatMap((specimen) =>
+    Object.keys(launcherFilesOf(specimen, launcher))
+      .filter((key) => key.startsWith('repository/'))
+      .map((key) => key.slice('repository/'.length)),
+  );
+  return [...new Set(files)].sort();
 }

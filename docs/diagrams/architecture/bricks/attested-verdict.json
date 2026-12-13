@@ -1,0 +1,12 @@
+{
+  "anchor": "review-merge",
+  "slot": 2,
+  "title": "The verdict as an attested receipt",
+  "status": "next",
+  "text": "First time done: main's review workflow signs the verdict and its tally, and the resolver reports what it verified; requiring it is next.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
+  "roadmap": ["The review verdict receipt, required"]
+}

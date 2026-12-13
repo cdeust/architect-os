@@ -1,0 +1,12 @@
+{
+  "anchor": "reflect",
+  "slot": 6,
+  "title": "A red scheduled run becomes an intent",
+  "status": "gap",
+  "text": "Watch emits typed advisory evidence. The hosted handoff to an operator-triaged intent is pending (journal §238).",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
+  "gap": ["C-3"]
+}

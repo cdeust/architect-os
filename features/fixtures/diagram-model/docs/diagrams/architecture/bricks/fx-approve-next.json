@@ -1,0 +1,12 @@
+{
+  "anchor": "approve",
+  "slot": 1,
+  "title": "A next of approve",
+  "status": "next",
+  "text": "A next brick, the only one of its practice.",
+  "practice": {
+    "name": "Auto mode",
+    "pages": "p. 21"
+  },
+  "roadmap": ["A sample next row"]
+}

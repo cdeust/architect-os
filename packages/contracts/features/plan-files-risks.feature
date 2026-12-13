@@ -1,0 +1,190 @@
+Feature: The files and the risks a plan proposal names, read as written and refused by name
+
+  Both readers of a proposal, the reviewed Plan's (`exactPlan`) and the operator's or verified one
+  (`parsePlanProposal`), hold one rule, the producer's: what they accept they return byte for byte, in the
+  producer's key order, and what they refuse they name.
+
+  Scenario Outline: a proposal that names files and risks is read as written by the <reader>
+    Then the "<reader>" returns the proposal with "<lists>" byte for byte
+
+    Examples:
+      | reader                 | lists             |
+      | reviewed Plan reader   | files and risks   |
+      | reviewed Plan reader   | empty lists       |
+      | reviewed Plan reader   | files alone       |
+      | reviewed Plan reader   | risks alone       |
+      | operator proposal reader | files and risks |
+      | operator proposal reader | empty lists     |
+
+  Scenario Outline: a proposal without files nor risks keeps its bytes and its digest under the <reader>
+    Then the "<reader>" returns the proposal without either key, whose digest is the pinned one
+
+    Examples:
+      | reader                   |
+      | reviewed Plan reader     |
+      | operator proposal reader |
+
+  Scenario: a proposal whose risks come before its files is returned in the producer's order, so its digest moves
+    Then a proposal with its risks written before its files is returned files first, with another digest
+
+  Scenario Outline: a path of files the producer allows is accepted by both readers: <path>
+    Then both proposal readers accept the files entry "<path>"
+
+    Examples:
+      | path                 |
+      | src/a.ts             |
+      | .github/workflows/x  |
+      | .gitignore           |
+      | a/.gitkeep/b         |
+      | pages/[id].tsx       |
+      | src/*.test.ts        |
+      | a?b                  |
+      | a b/c                |
+      | a~b/c-d              |
+      | git/x.git            |
+      | .github/x.yml        |
+      | a.git/x              |
+      | x.gitattributes      |
+      | .git~                |
+      | .git~a               |
+      | .gitx                |
+      | a/.git~1x            |
+      | longest path         |
+
+  Scenario Outline: a path of files is refused by name by both readers: <entry>
+    Then both proposal readers refuse the files entry "<entry>" with "<error>"
+
+    Examples:
+      | entry               | error                         |
+      | path too long       | PLAN_FILE_TOO_LONG            |
+      | ../outside          | PLAN_FILE_PARENT_SEGMENT      |
+      | a/../b              | PLAN_FILE_PARENT_SEGMENT      |
+      | /etc/passwd         | PLAN_FILE_ABSOLUTE            |
+      | ~/x                 | PLAN_FILE_HOME_PREFIX         |
+      | a\\b                | PLAN_FILE_BACKSLASH           |
+      | C:/x                | PLAN_FILE_COLON               |
+      | :(top)x             | PLAN_FILE_COLON               |
+      | :!x                 | PLAN_FILE_COLON               |
+      | a/b:c               | PLAN_FILE_COLON               |
+      | -rf                 | PLAN_FILE_OPTION_SEGMENT      |
+      | a/--force           | PLAN_FILE_OPTION_SEGMENT      |
+      | .git/config         | PLAN_FILE_GIT_SEGMENT         |
+      | a/.GIT/hooks/x      | PLAN_FILE_GIT_SEGMENT         |
+      | a/.Git              | PLAN_FILE_GIT_SEGMENT         |
+      | .git./x             | PLAN_FILE_GIT_SEGMENT         |
+      | a/.GIT~1/x          | PLAN_FILE_GIT_SEGMENT         |
+      | .git~12             | PLAN_FILE_GIT_SEGMENT         |
+      | a/.git ./b          | PLAN_FILE_GIT_SEGMENT         |
+      | a/.Git.. /b         | PLAN_FILE_GIT_SEGMENT         |
+      | ./a                 | PLAN_FILE_DOT_SEGMENT         |
+      | a/./b               | PLAN_FILE_DOT_SEGMENT         |
+      | a//b                | PLAN_FILE_EMPTY_SEGMENT       |
+      | a/                  | PLAN_FILE_EMPTY_SEGMENT       |
+      | empty path          | PLAN_FILE_EMPTY_SEGMENT       |
+      | leading blank       | PLAN_FILE_BLANK_EDGE          |
+      | trailing blank      | PLAN_FILE_BLANK_EDGE          |
+      | blank path          | PLAN_FILE_BLANK_EDGE          |
+      | NUL byte            | PLAN_FILE_NOT_PRINTABLE_ASCII |
+      | newline             | PLAN_FILE_NOT_PRINTABLE_ASCII |
+      | unit separator      | PLAN_FILE_NOT_PRINTABLE_ASCII |
+      | delete character    | PLAN_FILE_NOT_PRINTABLE_ASCII |
+      | non-ASCII letter    | PLAN_FILE_NOT_PRINTABLE_ASCII |
+      | right-to-left mark  | PLAN_FILE_NOT_PRINTABLE_ASCII |
+      | Cyrillic look-alike | PLAN_FILE_NOT_PRINTABLE_ASCII |
+
+  Scenario Outline: a list of files is refused by name by both readers: <list>
+    Then both proposal readers refuse the files list "<list>" with "<error>"
+
+    Examples:
+      | list                     | error               |
+      | 65 files                 | PLAN_FILES_TOO_MANY |
+      | the same path twice      | PLAN_FILE_DUPLICATE |
+      | two cases of one path    | PLAN_FILE_DUPLICATE |
+      | a text                   | PLAN_FILES_NOT_LIST |
+      | a number entry           | PLAN_FILE_NOT_TEXT  |
+      | a null entry             | PLAN_FILE_NOT_TEXT  |
+
+  Scenario: sixty-four distinct files are accepted by both readers
+    Then both proposal readers accept the files list "64 files"
+
+  Scenario Outline: a risk the producer allows is accepted by both readers: <risk>
+    Then both proposal readers accept the risk "<risk>"
+
+    Examples:
+      | risk                     |
+      | plain sentence           |
+      | longest risk             |
+      | combining mark           |
+      | emoji                    |
+      | markdown and HTML        |
+      | approval prompt imitated |
+      | inner no-break space     |
+      | warning sign in text     |
+      | digits only              |
+
+  Scenario Outline: a risk is refused by name by both readers: <risk>
+    Then both proposal readers refuse the risk "<risk>" with "<error>"
+
+    Examples:
+      | risk                  | error                         |
+      | risk too long         | PLAN_RISK_TOO_LONG            |
+      | line feed             | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | carriage return       | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | ANSI escape           | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | C1 control            | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | right-to-left override | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | zero-width space      | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | lone surrogate        | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | private use           | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | noncharacter          | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | line separator        | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | paragraph separator   | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | Hangul filler         | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | letter and filler     | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | choseong filler       | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | jungseong filler      | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | halfwidth filler      | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | grapheme joiner       | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | Mongolian separator   | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | variation selector 1  | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | emoji selector        | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | variation selector 17 | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | blank Braille         | PLAN_RISK_FORBIDDEN_CHARACTER |
+      | empty risk            | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | blank risk            | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | punctuation only      | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | combining marks only  | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+
+  Scenario Outline: a list of risks is refused by name by both readers: <list>
+    Then both proposal readers refuse the risks list "<list>" with "<error>"
+
+    Examples:
+      | list           | error               |
+      | 17 risks       | PLAN_RISKS_TOO_MANY |
+      | a text         | PLAN_RISKS_NOT_LIST |
+      | a number entry | PLAN_RISK_NOT_TEXT  |
+
+  Scenario: sixteen risks are accepted by both readers
+    Then both proposal readers accept the risks list "16 risks"
+
+  Scenario: a key no schema declares is refused by name by both readers
+    Then both proposal readers refuse a proposal with an unknown key with "PLAN_PROPOSAL_UNKNOWN_KEY"
+
+  Scenario Outline: the name of a refusal is read from a reader's error only: <error>
+    Then the named refusal of "<error>" is "<name>"
+
+    Examples:
+      | error                          | name                      |
+      | PLAN_FILE_TOO_LONG             | PLAN_FILE_TOO_LONG        |
+      | PLAN_FILES_TOO_MANY            | PLAN_FILES_TOO_MANY       |
+      | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
+      | PLAN_RISKS_TOO_MANY            | PLAN_RISKS_TOO_MANY       |
+      | PLAN_PROPOSAL_UNKNOWN_KEY      | PLAN_PROPOSAL_UNKNOWN_KEY |
+      | unnamed then PLAN_RISK_TOO_LONG | PLAN_RISK_TOO_LONG       |
+      | PLAN_INPUT_INVALID             | none                      |
+      | PLAN_FILE_                     | none                      |
+      | PLAN_FILE_lower                | none                      |
+      | see PLAN_FILE_TOO_LONG         | none                      |
+      | PLAN_FILE_TOO_LONG later       | none                      |
+      | not a reader error             | none                      |
+      | a proposal that is no object   | none                      |

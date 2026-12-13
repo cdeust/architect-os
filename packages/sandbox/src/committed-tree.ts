@@ -1,9 +1,10 @@
-// Ce que le commit `HEAD` d'un dépôt enregistre sous des chemins donnés, lu dans son magasin d'objets et jamais sur le
+// Ce qu'un commit d'un dépôt, `HEAD` par défaut, enregistre sous des chemins donnés, lu dans son magasin d'objets et jamais sur le
 // disque ni dans l'index (journal §148) : une seule liste de l'arbre du commit (`ls-tree`), un seul processus git, donc
 // un seul instantané ; puis les blobs par leur empreinte, tous par un seul `cat-file --batch`. Chaque appel passe par
 // `hostGit` (tree-fingerprint.ts), avec les options et l'environnement fermés (git-closed.ts). Ce fichier ne lance
-// aucun processus lui-même. Lecteurs : l'admission (`committedSpecimenSources`), le registre des coûts (`step:cost`)
-// et la porte de la base d'erreurs (features/steps/error-base-gate.ts).
+// aucun processus lui-même. Lecteurs : l'admission (`committedSpecimenSources`), le registre des coûts (`step:cost`),
+// la porte de la base d'erreurs (features/steps/error-base-gate.ts) et, pour le commit de la destination d'une cible, la
+// politique de revue et les skills de la cible d'une étape (git-destination-tree.ts).
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { hostGit } from './tree-fingerprint.js';
 
@@ -29,10 +30,18 @@ export interface CommittedTree {
 const WHAT = 'la lecture du commit';
 
 /**
- * L'arbre du commit `HEAD` de `root` sous `paths` (des constantes de l'appelant, jamais des données) ; un chemin absent
- * du commit ne donne aucune entrée. Lève si git échoue : pas de dépôt, pas de commit, borne de `timeoutMs` dépassée.
+ * L'arbre du commit `commit` de `root`, `HEAD` par défaut, sous `paths` (des constantes de l'appelant, ou des chemins
+ * qu'il dérive d'un nom de forme fermée sans magie de chemin de git, `skillNameSchema` de target-skills.ts ; jamais un
+ * chemin qu'une donnée écrit) ; un chemin absent du commit ne donne aucune entrée. `commit` est `HEAD` ou une empreinte que l'appelant a
+ * résolue, jamais un nom qu'une donnée donne. Lève si git échoue : pas de dépôt, pas de commit, borne de `timeoutMs`
+ * dépassée.
  */
-export function committedTree(root: string, paths: readonly string[], timeoutMs = 60_000): CommittedTree {
+export function committedTree(
+  root: string,
+  paths: readonly string[],
+  timeoutMs = 60_000,
+  commit = 'HEAD',
+): CommittedTree {
   const environment = machineIndependentGitEnvironment();
   // Une entrée par chemin : son mode, sa taille sans remplissage, son objet, une tabulation, son chemin (relatif au
   // dossier courant, ce que fait `ls-tree` sans `--full-name`). `-z` : aucun chemin n'est cité.
@@ -40,7 +49,7 @@ export function committedTree(root: string, paths: readonly string[], timeoutMs 
   const listing = hostGit(
     WHAT,
     root,
-    ['ls-tree', '-r', '-z', format, 'HEAD', '--', ...paths],
+    ['ls-tree', '-r', '-z', format, commit, '--', ...paths],
     environment,
     timeoutMs,
   ).toString();

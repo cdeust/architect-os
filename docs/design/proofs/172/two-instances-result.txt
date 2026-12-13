@@ -1,0 +1,18 @@
+Preparing worktree (detached HEAD 649fdbd7)
+[Survived] ArrayDeclaration
+packages/sandbox/src/step-admission-issuer.ts:205:40
+-       readonly left: readonly string[] = [],
++       readonly left: readonly string[] = ["Stryker was here"],
+Tests ran:
+    Feature: npm run admit derives the specimen proof from the replays committed in the launcher, and nothing else -- Scenario Outline: An attack on the provenance of the specimens is refused by name: <attack> [Example L45]
+    Feature: npm run admit derives the specimen proof from the replays committed in the launcher, and nothing else -- Scenario Outline: npm run admit proof refuses by name what the derivation refuses, and prints no proof: <attack> [Example L109]
+--------------------------|------------------|----------|-----------|------------|----------|----------|
+                          | % Mutation score |          |           |            |          |          |
+File                      |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+--------------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files                 | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
+ step-admission-issuer.ts | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
+--------------------------|--------|---------|----------|-----------|------------|----------|----------|
+proof holds: the tool calls the mutant a survivor while a name loads the file of the checkout, and kills it once the name stays in the copy
+observed failures:
+in the tree: 2 of the 2 rows red, left behind printed: yes; before: 0|1|0; at the anchor: 1|0|0

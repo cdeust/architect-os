@@ -1,0 +1,16 @@
+{
+  "anchor": "gate-deliver",
+  "slot": 6,
+  "title": "A durable intent before the effect",
+  "status": "ready",
+  "text": "The delivery records each remote write before it makes it; the next run resumes or refuses what an interrupted one left.",
+  "practice": {
+    "name": "CI/CD",
+    "pages": "p. 44-46"
+  },
+  "evidence": [
+    "tools/deliver/features/intents.feature",
+    "tools/deliver/features/ports.feature",
+    "packages/sandbox/features/state-journal.feature"
+  ]
+}

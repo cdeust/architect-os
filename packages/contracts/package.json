@@ -5,6 +5,10 @@
   "type": "module",
   "license": "MIT",
   "exports": {
+    "./forms": {
+      "types": "./dist/src/forms.d.ts",
+      "default": "./src/forms.ts"
+    },
     ".": {
       "types": "./dist/src/index.d.ts",
       "default": "./dist/src/index.js"

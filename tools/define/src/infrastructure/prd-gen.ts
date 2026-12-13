@@ -121,6 +121,10 @@ export async function withPlanningSpec<T>(
     const start = tools.find((tool) => tool.name === 'start_pipeline');
     const cortex = start?.inputSchema.properties?.['cortex_enabled'] as Record<string, unknown> | undefined;
     if (cortex?.['type'] !== 'boolean') throw Error('SPEC_OPTIONAL_CORTEX_UNAVAILABLE');
+    const intent = start?.inputSchema.properties?.['accepted_intent_v1'] as
+      Record<string, unknown> | undefined;
+    if (config.intent_source && intent?.['type'] !== 'object')
+      throw Error('SPEC_ACCEPTED_INTENT_UNAVAILABLE');
   };
   let negotiation: Promise<void> | undefined;
   // Reuse the checked connection after driveSpec durably records the start intent.

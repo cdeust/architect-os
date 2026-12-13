@@ -1,0 +1,12 @@
+{
+  "anchor": "ground",
+  "slot": 0,
+  "title": "The first of ground",
+  "status": "ready",
+  "text": "A ready brick of no practice.",
+  "practice": {
+    "name": "none",
+    "reason": "not a practice of the model"
+  },
+  "evidence": ["features/fixture/shown.feature"]
+}

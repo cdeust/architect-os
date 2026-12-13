@@ -1,0 +1,11 @@
+--- a/packages/sandbox/src/step-admission-issuer.ts
++++ b/packages/sandbox/src/step-admission-issuer.ts
+@@ -202,7 +202,7 @@
+ export class AdmissionRefusal extends Error {
+   constructor(
+     code: string,
+-    readonly left: readonly string[] = [],
++    readonly left: readonly string[] = ["Stryker was here"],
+   ) {
+     super(code);
+   }

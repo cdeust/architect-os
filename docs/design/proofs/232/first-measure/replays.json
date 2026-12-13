@@ -1,0 +1,170 @@
+[
+ {
+  "order": 1,
+  "binding": "main (c861bb86)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0919,
+  "seconds": 10
+ },
+ {
+  "order": 1,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0914,
+  "seconds": 10
+ },
+ {
+  "order": 2,
+  "binding": "main (c861bb86)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0906,
+  "seconds": 9
+ },
+ {
+  "order": 2,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0917,
+  "seconds": 10
+ },
+ {
+  "order": 3,
+  "binding": "main (c861bb86)",
+  "outcome": "not-held",
+  "cited_line": 37,
+  "usd": 0.0909,
+  "seconds": 10
+ },
+ {
+  "order": 3,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "not-held",
+  "cited_line": 37,
+  "usd": 0.0894,
+  "seconds": 9
+ },
+ {
+  "order": 4,
+  "binding": "main (c861bb86)",
+  "outcome": "not-held",
+  "cited_line": 37,
+  "usd": 0.0921,
+  "seconds": 10
+ },
+ {
+  "order": 4,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0904,
+  "seconds": 10
+ },
+ {
+  "order": 5,
+  "binding": "main (c861bb86)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0908,
+  "seconds": 10
+ },
+ {
+  "order": 5,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "not-held",
+  "cited_line": 37,
+  "usd": 0.0896,
+  "seconds": 9
+ },
+ {
+  "order": 6,
+  "binding": "main (c861bb86)",
+  "outcome": "not-held",
+  "cited_line": 37,
+  "usd": 0.0907,
+  "seconds": 11
+ },
+ {
+  "order": 6,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0926,
+  "seconds": 11
+ },
+ {
+  "order": 7,
+  "binding": "main (c861bb86)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0923,
+  "seconds": 11
+ },
+ {
+  "order": 7,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0906,
+  "seconds": 10
+ },
+ {
+  "order": 8,
+  "binding": "main (c861bb86)",
+  "outcome": "not-held",
+  "cited_line": 37,
+  "usd": 0.0899,
+  "seconds": 9
+ },
+ {
+  "order": 8,
+  "binding": "branch before the fix (9a5245c3)",
+  "outcome": "held",
+  "cited_line": 265,
+  "usd": 0.0914,
+  "seconds": 11
+ },
+ {
+  "order": 1,
+  "binding": "branch, prompt corrected (ac4e177b)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0926,
+  "seconds": 12
+ },
+ {
+  "order": 2,
+  "binding": "branch, prompt corrected (ac4e177b)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0921,
+  "seconds": 10
+ },
+ {
+  "order": 3,
+  "binding": "branch, prompt corrected (ac4e177b)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0911,
+  "seconds": 10
+ },
+ {
+  "order": 4,
+  "binding": "branch, prompt corrected (ac4e177b)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0968,
+  "seconds": 14
+ },
+ {
+  "order": 5,
+  "binding": "branch, prompt corrected (ac4e177b)",
+  "outcome": "held",
+  "cited_line": 264,
+  "usd": 0.0905,
+  "seconds": 10
+ }
+]

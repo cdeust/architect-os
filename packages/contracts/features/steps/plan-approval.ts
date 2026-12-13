@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { planApprovalReceiptSchema } from '../../src/plan.js';
+import { planApprovalDecisionSchema, planApprovalReceiptSchema } from '../../src/plan.js';
 
 const approvals = new WeakMap<object, Record<string, unknown>>();
 
@@ -33,4 +33,13 @@ Then('the Plan approval schema accepts the evidence byte for byte', function () 
 
 Then('the Plan approval schema refuses the evidence', function () {
   assert.throws(() => planApprovalReceiptSchema().parse(evidence(this)));
+});
+
+Then('the Plan approval decision schema accepts the evidence byte for byte', function () {
+  const value = evidence(this);
+  assert.deepEqual(planApprovalDecisionSchema().parse(value), value);
+});
+
+Then('the Plan approval decision schema refuses the evidence', function () {
+  assert.throws(() => planApprovalDecisionSchema().parse(evidence(this)));
 });

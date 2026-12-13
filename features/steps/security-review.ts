@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
-import { ACTIONS, WAITS, WAITS_AFTER_CREDENTIAL, runsTheAction } from './claude-review-workflow.js';
+import {
+  ACTIONS,
+  SECURITY_WAITS,
+  WAITS,
+  WAITS_AFTER_CREDENTIAL,
+  runsTheAction,
+} from './claude-review-workflow.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { committedMainRuleset, requiredChecks } from './ruleset-main.js';
 
@@ -23,8 +29,8 @@ const SCHEMA = `${REVIEW_DIR}/findings.schema.json`;
 const PUBLISHER = `${REVIEW_DIR}/publish.py`;
 const INSTRUCTIONS = [`${REVIEW_DIR}/scan-instructions.txt`, `${REVIEW_DIR}/false-positive-filtering.txt`];
 const PRESENT = "steps.credential.outputs.present == 'true'";
-/** The bound of the diff the reviewer reads (operational: 1 MiB). */
-const MAX_DIFF_BYTES = 1048576;
+/** The bound of the diff the reviewer reads (operational: 4 MiB). */
+const MAX_DIFF_BYTES = 4 * 1024 * 1024;
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
 const EXPRESSION = /\$\{\{(.*?)\}\}/g;
 const SECRET = /\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
@@ -40,34 +46,83 @@ const StepSchema = z.strictObject({
   env: z.record(z.string(), z.string()).optional(),
 });
 type Step = z.infer<typeof StepSchema>;
+const RUN = '${{ github.sha }}';
+const EVENT_HEAD = '${{ github.event.workflow_run.head_sha }}';
+const ADMITTED = "needs.budget.outputs.skip == 'false'";
+/**
+ * The first job, to the letter: from the default branch's commit, it finds the pull request of the head commit of the
+ * event by the API and counts its reviews under this file's cap (scripts/ci_review_budget.py, journal §201).
+ */
+const BUDGET = {
+  name: 'Claude security review budget',
+  'runs-on': 'ubuntu-24.04',
+  'timeout-minutes': 5,
+  permissions: { contents: 'read', actions: 'read', 'pull-requests': 'read' },
+  outputs: { pr: '${{ steps.count.outputs.pr }}', skip: '${{ steps.count.outputs.skip }}' },
+  steps: [
+    {
+      name: "Checkout the default branch's commit of this run",
+      uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+      with: { ref: RUN, 'fetch-depth': 1, 'persist-credentials': false },
+    },
+    {
+      name: 'Count the reviews this PR already received',
+      id: 'count',
+      env: {
+        GH_TOKEN: '${{ github.token }}',
+        GH_REPO: '${{ github.repository }}',
+        REVIEW_FILE: 'claude-security-review.yml',
+        HEAD_SHA: EVENT_HEAD,
+        RUN_ID: '${{ github.run_id }}',
+      },
+      run: 'python3 -I scripts/ci_review_budget.py',
+    },
+  ],
+};
 const ReviewSchema = z.strictObject({
   name: z.literal('Claude security review'),
+  // The title binds a run to what it reviews; scripts/ci_review_runs.py reads it.
+  'run-name': z.literal(
+    'Claude security review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}',
+  ),
+  // One event, which GitHub serves from the default branch with the default branch's files.
   on: z.strictObject({
-    pull_request: z.strictObject({
-      types: z.tuple([z.literal('opened'), z.literal('reopened'), z.literal('ready_for_review')]),
+    workflow_run: z.strictObject({
+      workflows: z.tuple([z.literal('Claude review request')]),
+      types: z.tuple([z.literal('completed')]),
     }),
   }),
   permissions: z.strictObject({}),
   concurrency: z.strictObject({
-    group: z.literal('claude-security-review-${{ github.event.pull_request.number }}'),
+    group: z.literal(
+      'claude-security-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
+    ),
     'cancel-in-progress': z.literal(false),
   }),
   jobs: z.strictObject({
+    budget: z.looseObject({ if: z.string() }),
     'security-review': z.strictObject({
       name: z.literal('Claude security review'),
-      if: z.string(),
+      needs: z.literal('budget'),
+      if: z.literal(ADMITTED),
       'runs-on': z.literal('ubuntu-24.04'),
       'timeout-minutes': z.number().int().positive().max(60),
-      permissions: z.strictObject({ contents: z.literal('read'), 'pull-requests': z.literal('read') }),
+      // The identity token is for the model alone; the token of the job reads.
+      permissions: z.strictObject({
+        contents: z.literal('read'),
+        'pull-requests': z.literal('read'),
+        'id-token': z.literal('write'),
+      }),
       outputs: z.strictObject({
         present: z.literal('${{ steps.credential.outputs.present }}'),
         findings: z.literal('${{ steps.engine.outputs.structured_output }}'),
+        refused: z.literal('${{ steps.diff.outputs.refused }}'),
       }),
       steps: z.array(StepSchema),
     }),
     publish: z.strictObject({
       name: z.literal('Publish the security review'),
-      needs: z.literal('security-review'),
+      needs: z.tuple([z.literal('budget'), z.literal('security-review')]),
       if: z.literal("always() && needs.security-review.outputs.present == 'true'"),
       'runs-on': z.literal('ubuntu-24.04'),
       'timeout-minutes': z.number().int().positive().max(10),
@@ -76,6 +131,14 @@ const ReviewSchema = z.strictObject({
     }),
   }),
 });
+/** The identifiers of the federation rule of the reviews: they give no access, and the secret store masks them. */
+const RULE = 'CLAUDE_REVIEW_FEDERATION_RULE_ID';
+const FEDERATION = [
+  'ANTHROPIC_ORGANIZATION_ID',
+  RULE,
+  'CLAUDE_REVIEW_SERVICE_ACCOUNT_ID',
+  'CLAUDE_REVIEW_WORKSPACE_ID',
+];
 
 /** The sparse checkout of the review files at the commit of the run: that directory alone, no cone. */
 const REVIEW_FILES = {
@@ -117,7 +180,9 @@ function strings(value: unknown): string[] {
 export function assertSecurityReview(text: string): void {
   const doc = ReviewSchema.parse(parse(text));
   const job = doc.jobs['security-review'];
-  assert.equal(job.if, trustRule(), 'the job keeps the trust rule of claude-review.yml');
+  const { if: sieve, ...budget } = doc.jobs.budget;
+  assert.equal(sieve, trustRule(), 'the budget keeps the trust rule of claude-review.yml');
+  assert.deepEqual(budget, BUDGET, 'the budget job is not the one written for this file');
   const steps = job.steps;
 
   for (const step of steps) {
@@ -129,7 +194,7 @@ export function assertSecurityReview(text: string): void {
   const isCheckout = (step: Step): boolean => step.uses?.startsWith('actions/checkout@') === true;
   const checkouts = steps.flatMap((step, at) => (isCheckout(step) ? [at] : []));
   assert.deepEqual(checkouts, [0, 1], 'two checkouts, first');
-  assert.deepEqual(steps[0]?.with, { ref: 'main', 'fetch-depth': 1, 'persist-credentials': false });
+  assert.deepEqual(steps[0]?.with, { ref: RUN, 'fetch-depth': 1, 'persist-credentials': false });
   assert.deepEqual(steps[1]?.with, REVIEW_FILES);
 
   const credential = stepIndex(steps, 'looks for the credential', (step) => step.id === 'credential');
@@ -159,6 +224,7 @@ export function assertSecurityReview(text: string): void {
   const names = Object.values(guard?.env ?? {}).flatMap(secretsIn);
   assert.equal(names.length, 1, 'the guard looks for one secret');
   const [secret] = names;
+  assert.equal(secret, RULE, 'the guard looks for the rule of the reviews');
   assert.deepEqual(guard?.env, { PRESENT: `\${{ secrets.${secret} != '' }}` });
 
   assert.equal(steps[restrict]?.run, ACTIONS['claude-security-review.yml']?.run);
@@ -166,19 +232,20 @@ export function assertSecurityReview(text: string): void {
     assert.equal(steps[at]?.if, PRESENT, `${steps[at]?.name} waits for the credential`);
   assert.equal(
     steps[engine]?.if,
-    WAITS_AFTER_CREDENTIAL,
-    'the engine waits for the credential, its settings and its proof',
+    SECURITY_WAITS,
+    'the engine waits for the credential, its settings, its proof and an input its writer did not refuse',
   );
 
+  // Written by the script of the default branch, from the head commit of the event and the pull request the budget
+  // found: no value a pull request writes, and no secret (features/descriptive/review-input.feature holds its bound).
   const diffStep = steps[diff];
   assert.deepEqual(diffStep?.env, {
     GH_TOKEN: '${{ github.token }}',
-    PR: '${{ github.event.pull_request.number }}',
-    MAX_DIFF_BYTES: String(MAX_DIFF_BYTES),
+    GH_REPO: '${{ github.repository }}',
+    PR: '${{ needs.budget.outputs.pr }}',
+    HEAD_SHA: EVENT_HEAD,
   });
-  for (const line of ['head -c "$MAX_DIFF_BYTES"', '# TRUNCATED', 'review-input/pr.diff']) {
-    assert.ok((diffStep?.run ?? '').includes(line), `the diff step lacks: ${line}`);
-  }
+  assert.equal(diffStep?.run, 'python3 -I scripts/ci_review_input.py');
 
   const reviewer = steps[engine];
   const inputs = Object.values(reviewer?.with ?? {}).map(String);
@@ -204,7 +271,11 @@ export function assertSecurityReview(text: string): void {
   const everySecret = values.flatMap((value) =>
     [...value.matchAll(EXPRESSION)].flatMap((match) => secretsIn(match[1] ?? '')),
   );
-  assert.deepEqual(everySecret, [secret, secret], 'one secret, named by the guard and given to the engine');
+  assert.deepEqual(
+    everySecret.sort(),
+    [RULE, ...FEDERATION].sort(),
+    'the four identifiers of the rule, given to the engine, and the rule the guard looked for: no other secret',
+  );
   for (const value of values) {
     assert.ok(!/\bsecrets\b/.test(value.replace(EXPRESSION, '')), `a secret outside an expression: ${value}`);
   }
@@ -228,7 +299,8 @@ function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): vo
   assert.deepEqual(post?.env, {
     FINDINGS: '${{ needs.security-review.outputs.findings }}',
     GH_TOKEN: '${{ github.token }}',
-    PR: '${{ github.event.pull_request.number }}',
+    PR: '${{ needs.budget.outputs.pr }}',
+    INPUT_REFUSED: '${{ needs.security-review.outputs.refused }}',
     RUN_URL: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}',
   });
 }
@@ -248,8 +320,11 @@ function assertClaudeCodeAction(engine: Step): void {
   assert.equal(engine.uses, reviewPin, 'the engine is the action pinned by claude-review.yml');
   assert.deepEqual(Object.keys(inputs).sort(), [
     'allowed_bots',
+    'anthropic_federation_rule_id',
+    'anthropic_organization_id',
+    'anthropic_service_account_id',
+    'anthropic_workspace_id',
     'claude_args',
-    'claude_code_oauth_token',
     'github_token',
     'prompt',
   ]);
@@ -266,6 +341,12 @@ const at = (yaml: string, find: string, replace: string): string => {
   return yaml.replace(find, () => replace);
 };
 const without = (yaml: string, find: string): string => at(yaml, find, '');
+/** A change made in the job of the model alone, after the budget job. */
+const inModelJob = (yaml: string, find: string, replace: string): string => {
+  const job = yaml.indexOf('\n  security-review:\n');
+  assert.ok(job >= 0, 'no job security-review');
+  return yaml.slice(0, job) + at(yaml.slice(job), find, replace);
+};
 const stepBlock = (yaml: string, name: string): string => {
   const start = yaml.indexOf(`      - name: ${name}\n`);
   assert.ok(start >= 0, `no step named ${name}`);
@@ -275,17 +356,37 @@ const stepBlock = (yaml: string, name: string): string => {
 };
 
 const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
-  'triggered by pull_request_target': (yaml) => at(yaml, '  pull_request:\n', '  pull_request_target:\n'),
+  'triggered by pull_request_target': (yaml) => at(yaml, '  workflow_run:\n', '  pull_request_target:\n'),
   'with one more trigger': (yaml) => at(yaml, 'on:\n', 'on:\n  workflow_dispatch:\n'),
-  'reviewing every push': (yaml) =>
-    at(yaml, '[opened, reopened, ready_for_review]', '[opened, synchronize, reopened, ready_for_review]'),
+  'triggered by a pull request event': (yaml) =>
+    at(
+      yaml,
+      '  workflow_run:\n    workflows: [Claude review request]\n    types: [completed]\n',
+      '  pull_request:\n    types: [opened, reopened, ready_for_review]\n',
+    ),
+  'started by another workflow than the request': (yaml) =>
+    at(yaml, '    workflows: [Claude review request]\n', '    workflows: [gate]\n'),
+  'whose title does not name the head': (yaml) =>
+    at(yaml, ' ${{ github.event.workflow_run.head_sha }}\n\non:', '\n\non:'),
   'that cancels a review in progress': (yaml) =>
     at(yaml, 'cancel-in-progress: false', 'cancel-in-progress: true'),
   'with a permission for the whole workflow': (yaml) => at(yaml, 'permissions: {}', 'permissions: write-all'),
   'without the fork condition': (yaml) =>
-    at(yaml, '      github.event.pull_request.head.repo.full_name == github.repository\n', '      true\n'),
-  'that runs on drafts': (yaml) => without(yaml, '      && !github.event.pull_request.draft\n'),
-  'that runs for Dependabot': (yaml) => without(yaml, "\n      && github.actor != 'dependabot[bot]'"),
+    without(yaml, '\n      && github.event.workflow_run.head_repository.full_name == github.repository'),
+  'whose model job runs whatever the budget says': (yaml) =>
+    at(yaml, `    if: ${ADMITTED}\n`, "    if: needs.budget.outputs.skip != 'true'\n"),
+  'whose budget counts under the cap of the other review': (yaml) =>
+    at(
+      yaml,
+      '          REVIEW_FILE: claude-security-review.yml\n',
+      '          REVIEW_FILE: claude-review.yml\n',
+    ),
+  'whose budget takes the head from the pull request of the request': (yaml) =>
+    at(
+      yaml,
+      `          HEAD_SHA: ${EVENT_HEAD}\n          RUN_ID`,
+      '          HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}\n          RUN_ID',
+    ),
   'with broader contents': (yaml) => at(yaml, '      contents: read #', '      contents: write #'),
   'with the identity token': (yaml) =>
     at(yaml, '      pull-requests: write #', '      id-token: write\n      pull-requests: write #'),
@@ -295,7 +396,9 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with an action on a branch': (yaml) =>
     at(yaml, 'claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c', 'claude-code-action@main'),
   'that checks out the head of the PR': (yaml) =>
-    at(yaml, '          ref: main\n', '          ref: ${{ github.event.pull_request.head.sha }}\n'),
+    inModelJob(yaml, `          ref: ${RUN}\n`, `          ref: ${EVENT_HEAD}\n`),
+  'that checks out a branch by its name': (yaml) =>
+    inModelJob(yaml, `          ref: ${RUN}\n`, '          ref: main\n'),
   'that keeps the checkout credentials': (yaml) =>
     at(yaml, '          persist-credentials: false\n', '          persist-credentials: true\n'),
   'that checks out the review files in cone mode': (yaml) =>
@@ -306,18 +409,14 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'without the credential guard on the engine': (yaml) => {
     const doc = parse(yaml) as { jobs: Record<string, { steps: Step[] }> };
     const engine = doc.jobs['security-review']?.steps.find((step) => step.id === 'engine');
-    assert.equal(
-      engine?.if,
-      WAITS_AFTER_CREDENTIAL,
-      'the committed engine no longer waits for the credential',
-    );
-    engine.if = WAITS;
+    assert.equal(engine?.if, SECURITY_WAITS, 'the committed engine no longer waits for the credential');
+    engine.if = `${WAITS} && steps.diff.outputs.refused == 'false'`;
     return stringify(doc);
   },
   'without its skip notice': (yaml) => without(yaml, stepBlock(yaml, 'Say the review was skipped')),
   'without the restriction': (yaml) =>
     without(yaml, stepBlock(yaml, 'Restrict Claude Code to reading the checkout')),
-  'with the restriction from the default branch': (yaml) =>
+  'with the restriction taken from the working directory': (yaml) =>
     at(
       yaml,
       ' review-config/.github/claude-security-review/managed-settings.json',
@@ -334,8 +433,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with an event expression in a command': (yaml) =>
     at(
       yaml,
-      '          mkdir -p review-input\n',
-      '          mkdir -p review-input\n          echo "${{ github.event.pull_request.title }}"\n',
+      '        run: python3 -I scripts/ci_review_input.py\n',
+      '        run: python3 -I scripts/ci_review_input.py "${{ github.event.workflow_run.head_branch }}"\n',
     ),
   'with a secret in the environment of a step': (yaml) =>
     at(
@@ -352,17 +451,23 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with a secret for the diff': (yaml) =>
     at(
       yaml,
-      '          GH_TOKEN: ${{ github.token }}\n',
-      '          GH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+      '          GH_REPO: ${{ github.repository }}\n          PR:',
+      '          GH_REPO: ${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}\n          PR:',
     ),
-  'without the bound of the diff': (yaml) =>
-    at(yaml, "MAX_DIFF_BYTES: '1048576'", "MAX_DIFF_BYTES: '999999999999'"),
-  'without the cut of a long diff': (yaml) =>
+  'that writes the diff with commands of its own': (yaml) =>
     at(
       yaml,
-      '              head -c "$MAX_DIFF_BYTES" review-input/whole.diff\n',
-      '              cat review-input/whole.diff\n',
+      '        run: python3 -I scripts/ci_review_input.py\n',
+      '        run: gh pr diff "$PR" > review-input/pr.diff\n',
     ),
+  'on the subscription token': (yaml) =>
+    at(
+      yaml,
+      '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n',
+      '          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+    ),
+  'without the identity token of its run': (yaml) =>
+    without(yaml, '      id-token: write # the exchange for the token of the model\n'),
   'with a step that may fail silently': (yaml) =>
     at(yaml, '        id: diff\n', '        id: diff\n        continue-on-error: true\n'),
   'that tracks progress': (yaml) =>
@@ -422,14 +527,18 @@ Then('neither the merge resolver nor the ruleset of main names the security revi
   assert.deepEqual(requiredChecks(committedMainRuleset()), ['gate-linux', 'gate-macos']);
 });
 
-Then('the merge resolver reads a verdict only from a comment of claude[bot]', function () {
+Then('the merge resolver reads no comment', function () {
   const resolver = readFileSync(join(ROOT, '.github/workflows/pipeline-after-merge.yml'), 'utf8');
-  // claude[bot] by its login, id and type (features/descriptive/workflows.feature runs the resolver on accounts that
-  // resemble it): a comment of the security review, posted by another identity, is never read.
-  assert.ok(resolver.includes('CLAUDE = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}\n'));
-  assert.ok(
-    resolver.includes('                  if not _is(user, CLAUDE):\n                      continue\n'),
+  // The verdict is the step of a review run of the default branch's file (features/descriptive/workflows.feature runs
+  // the resolver on runs that resemble one): a comment, of the security review or of anyone, is never read.
+  const calls = [...resolver.matchAll(/\{prefix\}\/[^"]*/g)].map((match) => match[0]);
+  assert.ok(calls.length > 0, 'no call of the resolver was found');
+  assert.deepEqual(
+    calls.filter((call) => /comments|reviews/.test(call)),
+    [],
+    'the resolver reads comments or reviews',
   );
+  assert.ok(!resolver.includes('Verdict:'), 'the resolver reads a verdict line');
 });
 
 /**
@@ -868,6 +977,24 @@ Then(
     );
     assert.ok(!posted.body.includes('"file"'), 'the refused answer is posted');
     assert.match(posted.summary, /^The output of the review was refused: /);
+  },
+);
+
+Then(
+  'the publisher posts the fixed refusal of an input that carries terminal control bytes, and no finding',
+  function () {
+    const posted = publishPost({
+      PR: '141',
+      INPUT_REFUSED: 'true',
+      FINDINGS: JSON.stringify({ findings: [FINDING] }),
+    });
+    assert.equal(posted.status, 0);
+    assert.equal(posted.calls.length, 1);
+    assert.equal(
+      posted.body,
+      '### Claude security review\n\nreview input refused: the pull request carries terminal control bytes; strip them; no review was made.\n',
+    );
+    assert.match(posted.summary, /^review input refused: /);
   },
 );
 

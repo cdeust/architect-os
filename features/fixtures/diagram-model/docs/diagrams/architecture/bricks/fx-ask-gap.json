@@ -1,0 +1,12 @@
+{
+  "anchor": "ask",
+  "slot": 1,
+  "title": "A gap of ask",
+  "status": "gap",
+  "text": "A gap brick whose id another brick holds too.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 15-17"
+  },
+  "gap": ["Z-2"]
+}

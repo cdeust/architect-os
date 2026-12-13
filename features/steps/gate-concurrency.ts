@@ -25,6 +25,8 @@ const WORKFLOWS = '.github/workflows';
 const DELIVER = 'tools/deliver/targets/architect-os.json';
 const PULL_REQUEST_ENTRY = 'gate.yml';
 const PUSH_ENTRY = 'gate-push.yml';
+/** The file that holds the jobs of the gate, which both entries call; it calls the lane workflow. */
+const RUN = 'gate-run.yml';
 const LANE = 'gate-lane.yml';
 const RESOLVER = 'pipeline-after-merge.yml';
 
@@ -107,9 +109,10 @@ function assertGateEntries(gate: Gate): void {
   assert.ok(isMapping(entry['on']), `the triggers of ${PULL_REQUEST_ENTRY} are not a mapping`);
   GATE_ENTRIES[PULL_REQUEST_ENTRY]!(entry['on'], PULL_REQUEST_ENTRY);
 
-  // The push entry and the lane workflow: no key at all. GitHub warns that a called workflow whose group has the
-  // value of its caller's cancels the caller.
+  // The push entry, the jobs of the gate and the lane workflow: no key at all. GitHub warns that a called workflow
+  // whose group has the value of its caller's cancels the caller.
   assertNoConcurrencyKey(gate, PUSH_ENTRY);
+  assertNoConcurrencyKey(gate, RUN);
   assertNoConcurrencyKey(gate, LANE);
 
   // The push entry is written from the pull-request entry from its line `jobs:` on; what comes before is written by
@@ -150,7 +153,8 @@ function assertGateEntries(gate: Gate): void {
   const push = document(gate, PUSH_ENTRY);
   assert.ok(entry['name'] === 'gate', `${PULL_REQUEST_ENTRY} is not named gate`);
   assert.ok(push['name'] === 'gate-push', `${PUSH_ENTRY} is not named gate-push`);
-  for (const [id, job] of jobsOf(push)) {
+  // The two verdict jobs are jobs of gate-run.yml, whichever entry calls it.
+  for (const [id, job] of jobsOf(document(gate, RUN))) {
     if (id !== 'gate-linux' && id !== 'gate-macos') continue;
     const steps = Array.isArray(job['steps']) ? (job['steps'] as Mapping[]) : [];
     const run = steps.find((step) => step['name'] === BASE_STEP)?.['run'];
@@ -172,8 +176,8 @@ function assertGateEntries(gate: Gate): void {
     `${RESOLVER} does not read the pull-request entry`,
   );
 
-  // Both entries report gate-linux and gate-macos as jobs of their own run: the push entry is written whole from
-  // the pull-request entry (features/support/gate-push-entry.ts), and the committed file is what that writes.
+  // Both entries call the same jobs and report gate-linux and gate-macos as jobs of their own run (each repeats the
+  // verdict of the called job of that name): the push entry is written whole from the pull-request entry (features/support/gate-push-entry.ts), and the committed file is what that writes.
   let produced: string | undefined;
   try {
     produced = pushEntry(gate.workflows[PULL_REQUEST_ENTRY] ?? '');
@@ -251,7 +255,10 @@ const FAULTS: Record<string, (root: string) => void> = {
   ),
   'gate.yml widens its permissions': edits(
     PULL_REQUEST_ENTRY,
-    swap('  actions: read\n', '  actions: write\n'),
+    swap(
+      '\npermissions:\n  contents: read\n  actions: read\n',
+      '\npermissions:\n  contents: read\n  actions: write\n',
+    ),
   ),
   // The group of the pull-request entry.
   'gate.yml has one group for all pull requests': edits(PULL_REQUEST_ENTRY, group('gate-pr')),
@@ -303,17 +310,17 @@ const FAULTS: Record<string, (root: string) => void> = {
   'gate-push.yml declares a group': edits(
     PUSH_ENTRY,
     before(
-      'permissions:\n',
-      'concurrency:\n  group: push-${{ github.run_id }}\n  cancel-in-progress: false\n\n',
+      '\npermissions:\n',
+      '\nconcurrency:\n  group: push-${{ github.run_id }}\n  cancel-in-progress: false\n',
     ),
   ),
   'gate-push.yml declares a group in the string form': edits(
     PUSH_ENTRY,
-    before('permissions:\n', 'concurrency: push-${{ github.run_id }}\n\n'),
+    before('\npermissions:\n', '\nconcurrency: push-${{ github.run_id }}\n'),
   ),
   'gate-push.yml declares an empty concurrency key': edits(
     PUSH_ENTRY,
-    before('permissions:\n', 'concurrency:\n\n'),
+    before('\npermissions:\n', '\nconcurrency:\n'),
   ),
   'a job of the two entries declares a group': (root) => {
     // In both files, so that the jobs stay the same bytes and the refusal is the one of the key.
@@ -328,6 +335,14 @@ const FAULTS: Record<string, (root: string) => void> = {
   'a job of gate-push.yml declares a group': edits(
     PUSH_ENTRY,
     after('  gate-linux:\n', '    concurrency:\n      group: linux-${{ github.run_id }}\n'),
+  ),
+  'gate-run.yml declares a group': edits(
+    RUN,
+    before('\npermissions:\n', '\nconcurrency:\n  group: run-${{ github.run_id }}\n'),
+  ),
+  'the signing job of gate-run.yml declares a group': edits(
+    RUN,
+    after('  sign:\n', '    concurrency: sign-${{ github.run_id }}\n'),
   ),
   'gate-lane.yml declares a group': edits(
     LANE,
@@ -368,10 +383,10 @@ const FAULTS: Record<string, (root: string) => void> = {
   ),
   // The jobs of the two entries.
   'one byte of the jobs of gate.yml changes': edits(PULL_REQUEST_ENTRY, (text) =>
-    text.replace(/fetch-depth: 2\n(?![^]*fetch-depth: 2\n)/, () => 'fetch-depth: 3\n'),
+    text.replace(/timeout-minutes: 5\n(?![^]*timeout-minutes: 5\n)/, () => 'timeout-minutes: 6\n'),
   ),
   'one byte of the jobs of gate-push.yml changes': edits(PUSH_ENTRY, (text) =>
-    text.replace(/fetch-depth: 2\n(?![^]*fetch-depth: 2\n)/, () => 'fetch-depth: 3\n'),
+    text.replace(/timeout-minutes: 5\n(?![^]*timeout-minutes: 5\n)/, () => 'timeout-minutes: 6\n'),
   ),
   'gate-push.yml ends with one more line': edits(PUSH_ENTRY, (text) => text + '\n'),
   'one character of a comment of the head of gate-push.yml changes': edits(
@@ -385,16 +400,13 @@ const FAULTS: Record<string, (root: string) => void> = {
     [text, '  extra:', '    runs-on: ubuntu-24.04', '    steps:', "      - run: 'true'", ''].join('\n'),
   ),
   // The readers.
-  'both entries fetch the base outside the gate retrieval script': (root) => {
-    for (const file of [PULL_REQUEST_ENTRY, PUSH_ENTRY]) {
-      rewrite(root, workflowFile(file), (text) => text.replaceAll('fetch-gate-base.sh', 'other.sh'));
-    }
-  },
-  'only gate-macos requests the Linux base': (root) => {
-    for (const file of [PULL_REQUEST_ENTRY, PUSH_ENTRY]) {
-      rewrite(root, workflowFile(file), swap(baseCommand('gate-macos'), baseCommand('gate-linux')));
-    }
-  },
+  'the jobs of the gate fetch the base outside the gate retrieval script': edits(RUN, (text) =>
+    text.replaceAll('fetch-gate-base.sh', 'other.sh'),
+  ),
+  'only gate-macos requests the Linux base': edits(
+    RUN,
+    swap(baseCommand('gate-macos'), baseCommand('gate-linux')),
+  ),
   'the delivery waits for the pull-request entry': (root) =>
     rewrite(root, DELIVER, swap('"workflow": "gate-push"', '"workflow": "gate"')),
   'the push entry takes the name of the pull-request entry': edits(
@@ -403,7 +415,7 @@ const FAULTS: Record<string, (root: string) => void> = {
   ),
   'the pull-request entry takes another name': edits(
     PULL_REQUEST_ENTRY,
-    swap('name: gate\n', 'name: gate-pull-request\n'),
+    swap('\nname: gate\n', '\nname: gate-pull-request\n'),
   ),
   'the resolver is woken by the push entry too': edits(
     RESOLVER,
@@ -500,7 +512,10 @@ Then(
       // No file yet, a stale file, then the file it wrote.
       assert.equal(writePushEntry(root), true);
       assert.equal(produced(), committed);
-      writeFileSync(join(directory, PUSH_ENTRY), committed.replace('fetch-depth: 2', 'fetch-depth: 3'));
+      writeFileSync(
+        join(directory, PUSH_ENTRY),
+        committed.replace('timeout-minutes: 5', 'timeout-minutes: 6'),
+      );
       assert.equal(writePushEntry(root), true);
       assert.equal(produced(), committed);
       assert.equal(writePushEntry(root), false);

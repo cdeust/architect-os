@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { mock } from 'node:test';
 import { once } from 'node:events';
 import { connect, createServer } from 'node:net';
-import { tmpdir, userInfo } from 'node:os';
+import os, { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -388,9 +398,31 @@ Then(
 
 Then('its key file is under the home of the account', function () {
   const config = loadBrokerConfig(BROKER_JSON, accountHome());
-  assert.ok(config.keyFile.startsWith(`${realpathSync(userInfo().homedir)}/`), config.keyFile);
+  assert.ok(config.keyFile.startsWith(`${realpathSync.native(userInfo().homedir)}/`), config.keyFile);
   assert.ok(!config.keyFile.includes('${home}'));
 });
+
+Then(
+  'the home of an account written in another case than the disk is given in the case of the disk',
+  function () {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'aos-broker-account-')));
+    const home = join(root, 'HomeDir');
+    mkdirSync(home, { mode: 0o700 });
+    // Where the file system folds case, the account database may write the home in another case than the disk does;
+    // where it keeps case, that name is another directory, and the home is written as the disk holds it.
+    const written = existsSync(join(root, 'homedir')) ? join(root, 'homedir') : home;
+    const user = os.userInfo();
+    const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: written }));
+    syncBuiltinESMExports();
+    try {
+      assert.equal(accountHome(), home);
+    } finally {
+      info.mock.restore();
+      syncBuiltinESMExports();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 // `${home}` of the broker that serves: HOME diverted to a folder holding a valid key file at the configured place; a
 // broker that followed HOME would start, the broker of the account refuses, naming the place under the account's home.
@@ -420,7 +452,7 @@ Given(
 Then('the broker refused to start, naming the key file under the home of the account', async function () {
   const s = scenario(this);
   assert.equal(await s.served, 1);
-  const expected = join(realpathSync(userInfo().homedir), s.divertedKey);
+  const expected = join(realpathSync.native(userInfo().homedir), s.divertedKey);
   assert.ok(s.stderr.includes(expected), s.stderr);
   assert.ok(!s.stderr.includes(process.env['HOME']!), s.stderr);
 });

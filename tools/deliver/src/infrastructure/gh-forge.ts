@@ -80,6 +80,8 @@ function pullSchema() {
       repo: z.object({ full_name: z.string() }).nullable(),
     }),
     base: z.object({ ref: z.string() }),
+    // The account the forge attributes the pull request to.
+    user: z.object({ login: z.string() }),
   });
 }
 
@@ -117,6 +119,20 @@ export class GhForge implements Forge {
     const answer = this.start('repository', [`repos/${this.repository}`], true);
     if (answer.status !== 0) return undefined;
     return this.parse('repository', answer.out, z.object({ full_name: z.string() })).full_name;
+  }
+
+  /**
+   * `viewer.login` of the GraphQL API: the account of the credential the client holds. Undefined when the forge
+   * refuses the question; an answer of another shape throws, like every other.
+   */
+  identity(): string | undefined {
+    const answer = this.start('identity', ['graphql', '-f', 'query=query { viewer { login } }'], true);
+    if (answer.status !== 0) return undefined;
+    return this.parse(
+      'identity',
+      answer.out,
+      z.object({ data: z.object({ viewer: z.object({ login: z.string() }) }) }),
+    ).data.viewer.login;
   }
 
   run(
@@ -280,7 +296,7 @@ export class GhForge implements Forge {
     if (pull.head.sha !== request.hash) {
       return { ok: false, reason: "la tête de la branche de travail n'est pas le commit livré" };
     }
-    return { ok: true, number: pull.number, url: pull.html_url, created };
+    return { ok: true, number: pull.number, url: pull.html_url, created, author: pull.user.login };
   }
 
   /** Runs `api <args>`; its output is read as JSON and checked by `schema`. */

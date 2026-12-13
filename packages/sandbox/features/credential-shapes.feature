@@ -50,7 +50,35 @@ Feature: the shapes of a credential the repository recognises, in one file read 
       | a digit of another script in a prefix | sk-ant-oat\u0661\u0662-abc     |
       | a prefix in capitals                 | SK-ANT-abcdefgh                      |
 
-  Rule: a broken copy of the file is refused by each of its two readers
+  Rule: the bytes of a file are read twice, whatever its encoding: as UTF-8, and byte for byte without the NUL bytes
+
+    `findCredentialInBytes` is the reading of a file the host is about to commit (src/pass-commit.ts) and of every
+    file of the repository (features/repository/no-credential-shape.feature). No file is left unread as binary.
+
+    Scenario Outline: the bytes of a file hold a credential, and it is named: <case>
+      Then the bytes of "<file>" hold the credential "<name>"
+
+      Examples:
+        | case                                           | file                                                    | name              |
+        | a key in a text of UTF-8                       | utf8: key = sk-ant\u002dapi03-abcdefgh                  | anthropic-api-key |
+        | a key cut by a zero width space, in UTF-8      | utf8: sk-ant-\u200babcdefgh                             | anthropic-key     |
+        | a key in UTF-16, little end first              | utf16le: key = sk-ant\u002dapi03-abcdefgh               | anthropic-api-key |
+        | a key in UTF-16, big end first                 | utf16be: key = sk-ant\u002dapi03-abcdefgh               | anthropic-api-key |
+        | a key between bytes that are not UTF-8         | hex: 00fffe80 then sk-ant\u002dapi03-abcdefgh then 00c3 | anthropic-api-key |
+        | a key cut by a soft hyphen of Latin-1          | hex: 736b2d616e742d ad then abcdefgh then 0a             | anthropic-key     |
+        | a token of GitHub cut by NUL bytes             | hex: 6768 00 705f then abcdefghij0123456789 then 00      | github-token      |
+
+    Scenario Outline: the bytes of a file hold no credential: <case>
+      Then the bytes of "<file>" hold no credential
+
+      Examples:
+        | case                              | file                                        |
+        | an empty file                     | utf8:                                       |
+        | prose                             | utf8: the key is in the vault               |
+        | a key cut by a line break         | hex: 736b2d616e742d 0a then abcdefgh then 0a |
+        | a key cut by a byte that is no NUL | hex: 736b2d616e742d 01 then abcdefgh then 0a |
+        | a key one character short in UTF-16 | utf16le: sk-ant-abcdefg                   |
+
 
     Scenario Outline: the <reader> reads the committed copy
       Given a copy of the committed credential shapes with the change "nothing"

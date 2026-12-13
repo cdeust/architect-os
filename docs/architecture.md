@@ -30,8 +30,9 @@ operator-selected plugin's bundle, only when its SHA-256 equals the digest the o
 ## Plan at the host
 
 The [Plan reader](plan.md) validates Define data, the proposed acceptance coverage and the independent Step policy.
-Its preview binds those inputs and the prospective files to one digest. A matching operator decision enables
-materialization into a fresh intake folder outside Git checkouts. Step still owns sessions, checks and the `steps/` archive.
+Its preview binds those inputs and the prospective files to one digest. The operator's approval, typed at the terminal and recorded by the
+issuer module in the host authority directory under that digest, enables materialization into a fresh intake folder
+outside Git checkouts; no command reads a decision from a path a session could write. Step still owns sessions, checks and the `steps/` archive.
 
 ## Layers inside a component
 

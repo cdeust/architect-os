@@ -1,0 +1,12 @@
+{
+  "anchor": "check",
+  "slot": 0,
+  "title": "The core of check",
+  "status": "ready",
+  "text": "A ready brick.",
+  "practice": {
+    "name": "Evals",
+    "pages": "p. 34-35"
+  },
+  "evidence": ["features/fixture/shown.feature"]
+}

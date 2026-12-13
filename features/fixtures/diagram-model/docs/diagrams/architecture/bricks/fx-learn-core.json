@@ -1,0 +1,13 @@
+{
+  "anchor": "learn",
+  "slot": 0,
+  "title": "The core of learn",
+  "status": "ready",
+  "text": "A ready brick.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-51"
+  },
+  "components": ["tools/fx-learn"],
+  "evidence": ["features/fixture/shown.feature"]
+}

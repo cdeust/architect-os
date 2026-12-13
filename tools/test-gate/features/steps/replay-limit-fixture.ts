@@ -10,7 +10,11 @@ const PROVENANCE = {
   refresh: 'fixture',
 };
 
-/** A file of replay-limit.json for the fixtures: the numbers given, the ratio 0.8, one scenario measured at `maxRunMs`. */
+/**
+ * A file of replay-limit.json for the fixtures: the numbers given, the ratio 0.8, and the hard bound of the committed
+ * file. With its defaults (100 ms measured on 1000 scenarios) a run of a fixture suite is bounded at one minute, the
+ * least bound, or at `limitMs` when that is less.
+ */
 export function replayLimitFixture(limitMs: number, maxRunMs = 100, scenarios = 1000): string {
   return JSON.stringify({
     description: 'fixture',
@@ -18,6 +22,7 @@ export function replayLimitFixture(limitMs: number, maxRunMs = 100, scenarios = 
     limitMs,
     alarmRatio: 0.8,
     measured: { maxRunMs, scenarios },
+    hardBound: { lotTimeoutMinutes: 360, reserveMinutes: 30, worstCaseRuns: 10, worstCaseExtraMs: 20_000 },
     provenance: PROVENANCE,
   });
 }

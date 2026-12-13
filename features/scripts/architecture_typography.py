@@ -1,4 +1,4 @@
-"""Check the typography of the hand-drawn README diagram.
+"""Check the typography of the README diagrams.
 
 One font family, declared once on the root element, and at most five sizes. Every
 text names its role with `data-type-role`; the scale is declared in a comment
@@ -30,7 +30,7 @@ def check_typography(root):
         role = node.get("data-type-role")
         assert role in sizes, f"missing or unknown type role for {node.text!r}"
         assert node.get("font-size") == sizes[role], f"{node.text!r}: {role} requires {sizes[role]}"
-        if node.text in {"ready", "next"}:
+        if node.text in {"ready", "next", "n/a"} or (node.text or "").startswith("gap "):
             assert role == "badge", f"status {node.text!r} must use the badge role"
         used.add(role)
     assert used == set(ROLES), f"unused typography roles: {sorted(set(ROLES) - used)}"

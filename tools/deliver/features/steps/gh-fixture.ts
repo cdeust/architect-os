@@ -39,6 +39,7 @@ export interface GhForgeFixture extends ForgeFixture {
 
 const keys: Record<string, (subject: string) => string> = {
   repo: () => `repos/${REPO}`,
+  identity: () => 'graphql -f query=query { viewer { login } }',
   runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=100`,
   jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`,
   run: (id) => `repos/${REPO}/actions/runs/${id}`,
@@ -65,13 +66,14 @@ const runsText = (workflow: string, hash: string, id: number, status: string): s
   });
 
 /** A pull request as the forge gives it. */
-export const pullText = (number: number, head: string, sha: string, draft = false) => ({
+export const pullText = (number: number, head: string, sha: string, draft = false, author = 'cdeust') => ({
   number,
   html_url: `https://github.com/${REPO}/pull/${number}`,
   state: 'open',
   draft,
   head: { ref: head, sha, repo: { full_name: REPO } },
   base: { ref: DESTINATION },
+  user: { login: author },
 });
 
 const jobText = (job: CiJob) => ({
@@ -92,6 +94,8 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
   const planned: Record<string, Answer> = {
     [`repos/${REPO}`]: { stdout: JSON.stringify({ full_name: REPO }) },
     [`repos/${REPO}/actions/runs`]: { stdout: JSON.stringify({ workflow_runs: [] }) },
+    // The account the forge answers for: the author of the pull requests the double opens.
+    [keyOf('identity', '')]: { stdout: JSON.stringify({ data: { viewer: { login: 'cdeust' } } }) },
   };
   const write = (): void => writeFileSync(file, JSON.stringify(planned));
   write();
@@ -206,6 +210,12 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
       pulls.set(head, [...(pulls.get(head) ?? []), pullText(number, head, hash, true)]);
       listPulls(head);
     },
+    hasPullBy(author: string, head: string, hash: string) {
+      this.hasBranch(head, hash);
+      const number = [...pulls.values()].flat().length + 1;
+      pulls.set(head, [...(pulls.get(head) ?? []), pullText(number, head, hash, false, author)]);
+      listPulls(head);
+    },
     refusesPullRequests() {
       answers('open', '', { exit: 1, stdout: 'MARKER-9c2e' });
     },
@@ -226,6 +236,15 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         'repo',
         '',
         name === undefined ? { exit: 1, stdout: '{}' } : { stdout: JSON.stringify({ full_name: name }) },
+      );
+    },
+    setIdentity(account) {
+      answers(
+        'identity',
+        '',
+        account === undefined
+          ? { exit: 1, stdout: '{}' }
+          : { stdout: JSON.stringify({ data: { viewer: { login: account } } }) },
       );
     },
     created: () => asked().filter((line) => line.startsWith(`api ${keyOf('open', '')}`)),

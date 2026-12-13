@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { canaryViolations } from '../domain/canary.js';
 import { inPerimeter } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayEntry } from '../domain/replay.js';
-import { limitAlarm } from '../domain/replay-limit.js';
+import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
 import { jobOf, parseGateConfig, ReplayRecordSchema } from './config.js';
 import { changedFiles, CONFIG_PATH, mutationScope, type Output } from './gate.js';
 import { GitRepository } from './git.js';
@@ -161,7 +161,8 @@ export async function runHostedGate(
         cases,
         workspace,
         new CucumberRunner(root, replay.profile, work),
-        replay.limitMs,
+        // The bound of a run follows the scenarios of the lot's report, the count its judge reads, under the ceiling.
+        runLimitMs(limit, tests.size),
         {
           discoverRuntimeErrors: true,
           onTiming: ({ file, id, status }, elapsedMs) => {

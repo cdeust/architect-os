@@ -8,13 +8,24 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed target description is loaded
       Then the target description is accepted
       And the accepted target description asks for a pull request on "cdeust/architect-os" to "main" from a branch under "deliver/", titled "Deliver the step ${name}", by the remote "origin"
-      And the accepted target description requires the gate "npm run gate" and the jobs "gate-linux, gate-macos" of the workflow "gate-push"
+      And the accepted target description requires the gate "npm run gate" and the jobs "gate / gate-linux, gate / gate-macos" of the workflow "gate-push"
       And the accepted target description asks its workflow 90 times at most and runs a job left without a runner 6 times at most
       And the committed target description names the section of its design
 
     Scenario: the committed file writes each of its three requirements: no check of the step, its gate, its CI
       When the committed target description is loaded
       Then the accepted target description requires no check of the step, and declares a gate and a CI
+
+    Scenario: the committed file writes the identity it is delivered under: the operator's, until the host issues the token of an application
+      When the committed target description is loaded
+      Then the accepted target description requires the identity '"operator"'
+
+    Scenario: a copy of the committed file that leaves its identity out is accepted as the operator's: the same target as the committed file
+      When the committed target description is loaded
+      And the target description field "requires.identity" is removed
+      And the target description is parsed
+      Then the target description is accepted
+      And the accepted target description requires the identity '"operator"'
 
     Scenario: a broken copy of the committed file is refused with the reason of the schema
       When the committed target description is loaded
@@ -72,8 +83,8 @@ Feature: The target description of this repository, tools/deliver/targets/archit
     Scenario: the committed Linux and macOS checks ignore an unrelated job but reserve the complete Linux lane prefix
       When the committed target description is loaded
       Then the target description is accepted
-      And the accepted target description judges the names "gate-linux, gate-macos, gate-linux-cucumber-1, gate-linux-cucumber-2, gate-linux-plan, gate-linux-lane-1 / mutation, gate-linux-lane-1 / replay, custom" with "custom" failing as "green"
-      And the accepted target description judges the names "gate-linux, gate-macos, gate-linux-cucumber-1, gate-linux-cucumber-2, gate-linux-plan, gate-linux-lane-1 / mutation, gate-linux-lane-1 / replay, gate-linux-lane-custom, custom" with "custom" failing as "failed"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / gate-linux-lane-custom, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "failed"
 
     Scenario: the committed aggregate binds the Linux producers and the family of its planned lanes to its admission step
       When the committed target description is loaded
@@ -85,7 +96,7 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed example of a third-party target description is loaded, as read on the host
       Then the target description is accepted
       And the accepted target description asks for a pull request on "example-owner/example-repository" to "main" from a branch under "aos/", titled "Step ${name}", by the remote "origin"
-      And the accepted target description requires, written out, '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none"}'
+      And the accepted target description requires, written out, '{"step":{"outcome":"passed","checks":["test"]},"gate":"none","ci":"none","identity":"operator"}'
       And the accepted target description keeps no append-only file
       And the committed example names the section of its design
 

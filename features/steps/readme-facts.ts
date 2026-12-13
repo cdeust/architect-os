@@ -172,7 +172,7 @@ const CHANGES: Record<string, (w: World) => void> = {
       'the indexes bound that risk',
     )),
   'the tree holds a sixth profile file': (w) => void w.tree.profiles.push('gate.json'),
-  'the register holds a thirty-second source': (w) => void w.tree.sources.push({ kind: 'page' }),
+  'the register holds one source more': (w) => void w.tree.sources.push({ kind: 'page' }),
   'the register holds a third index': (w) => void w.tree.sources.push({ kind: 'index' }),
 };
 

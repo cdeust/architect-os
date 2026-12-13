@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import type { DeliverConfig } from '../domain/config.js';
 import { onlyAppended } from '../domain/append-only.js';
 import { ciState } from '../domain/ci.js';
+import { resumption } from '../domain/intents.js';
 import { planPublication } from '../domain/plan.js';
 import type {
   Admissions,
@@ -15,6 +16,7 @@ import type {
   Clock,
   DeliveryEntry,
   DeliveryLog,
+  Effect,
   Forge,
   Gate,
   Phase,
@@ -23,7 +25,13 @@ import type {
   Reason,
   Repository,
 } from '../domain/ports.js';
-import { checksHeld, outcomeHeld, remoteMatchesRepository } from '../domain/requirements.js';
+import {
+  applicationAccount,
+  checksHeld,
+  outcomeHeld,
+  remoteIsHttps,
+  remoteMatchesRepository,
+} from '../domain/requirements.js';
 import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
 import {
   bodyFits,
@@ -87,6 +95,8 @@ interface Started {
   body: string;
   /** The run the delivery waits for; undefined when the target declares no CI. */
   ci: Awaited | undefined;
+  /** Records an effect, bound to this delivery, before it is attempted (docs/design/journal/214.md). */
+  intend: (effect: Effect) => void;
 }
 
 /** The CI a target declares, the trial branch whose push starts its run, and what the delivery asked of it. */
@@ -137,9 +147,9 @@ function recordOf(
 function prerequisites(
   options: DeliverOptions,
   target: Target,
-  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord'>,
+  ports: Pick<DeliverPorts, 'repository' | 'forge' | 'admissions' | 'parseRecord' | 'log'>,
 ): Start {
-  const { repository, forge, admissions, parseRecord } = ports;
+  const { repository, forge, admissions, parseRecord, log } = ports;
   if (repository.holdsNestedRepository()) return refuse("dépôt imbriqué dans l'arbre");
   if (!repository.isClean()) return refuse('arbre non propre');
   const hash = repository.head();
@@ -164,18 +174,29 @@ function prerequisites(
   if (receipt.target.repository !== target.repository || receipt.target.destination !== target.destination) {
     return refuse("la cible n'est pas celle du reçu d'admission");
   }
-  const { step, ci } = target.requires;
+  const { step, ci, identity } = target.requires;
   if (!outcomeHeld(record.outcome, step.outcome)) {
     return refuse("l'étape n'a pas l'issue exigée");
   }
   if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
     return refuse("un contrôle exigé manque ou n'a pas passé");
   }
-  if (!remoteMatchesRepository(repository.pushAddresses(), target.repository)) {
+  const addresses = repository.pushAddresses();
+  if (!remoteMatchesRepository(addresses, target.repository)) {
     return refuse('le distant ne désigne pas le dépôt de la cible');
   }
   if (forge.canonicalName() !== target.repository) {
     return refuse('la forge ne connaît pas le dépôt de la cible sous ce nom');
+  }
+  // An application is required before any push: of git, which a token authenticates over https alone, and of the
+  // forge. The operator's identity requires nothing, and the forge is not asked who it answers for.
+  if (identity !== 'operator') {
+    if (!remoteIsHttps(addresses, target.repository)) {
+      return refuse("sous une application, le distant n'est pas l'adresse https du dépôt de la cible");
+    }
+    if (forge.identity() !== applicationAccount(identity.app)) {
+      return refuse("la forge n'agit pas sous l'identité que la cible exige");
+    }
   }
   repository.fetch();
   const work = repository.remoteHead(branches.work);
@@ -204,15 +225,35 @@ function prerequisites(
   // Without a declared CI nothing waits for a run: no trial branch is pushed, and the entry says none is declared.
   const awaited: Awaited | undefined =
     ci === 'none' ? undefined : { requirement: ci, trial: branches.trial, asked: { attempts: 0, polls: 0 } };
+  // What an interrupted delivery of this step was about to do, read before any effect: resumed, superseded, or
+  // refused when a branch it left is one this commit cannot take over.
+  const admission = record.admission_sha256;
+  const left = resumption(
+    log.interrupted(options.name),
+    { hash, admission, target: options.targetSha256 },
+    (branch) => repository.remoteHead(branch),
+    (ancestor) => repository.isAncestor(ancestor, hash),
+  );
+  if (left.refused !== false) {
+    return refuse(
+      left.refused === 'branch'
+        ? 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
+        : 'une livraison interrompue de ce commit visait une autre cible',
+    );
+  }
   const entry: DeliveryEntry = {
     outcome: 'delivered',
     hash,
+    step: options.name,
+    ...(left.resumed === 0 ? {} : { resumed: left.resumed }),
+    ...(left.superseded === 0 ? {} : { superseded: left.superseded }),
     target: {
       repository: target.repository,
       destination: target.destination,
       admittedSha256: receipt.target.sha256,
       appliedSha256: options.targetSha256,
       requirementsChanged: receipt.target.sha256 !== options.targetSha256,
+      identity,
     },
     checks: step.checks === 'none' ? 'none declared' : step.checks,
     ...(awaited === undefined ? { ci: 'none declared' } : { trial: awaited.trial, ci: awaited.asked }),
@@ -228,11 +269,14 @@ function prerequisites(
     title: pullRequestTitle(target.pullRequestTitle, record.step),
     body,
     ci: awaited,
+    intend: (effect) =>
+      log.intend({ step: options.name, hash, admission, target: options.targetSha256, effect }),
   };
 }
 
 /** Phase 2. */
-function pushTrial(hash: string, trial: string, repository: Repository): Stop | undefined {
+function pushTrial(hash: string, trial: string, start: Started, repository: Repository): Stop | undefined {
+  start.intend({ kind: 'push', branch: trial });
   if (repository.push(hash, trial) === 'refused') {
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
   }
@@ -348,19 +392,17 @@ async function publish(
     return { phase: 'publication', reason: 'une branche distante a bougé' };
   }
   if (start.push) {
+    start.intend({ kind: 'push', branch: start.work });
     if (repository.push(entry.hash, start.work) === 'refused') {
       return { phase: 'publication', reason: 'push refusé' };
     }
     entry.published.push(start.work);
   }
+  const body = createHash('sha256').update(start.body).digest('hex');
+  start.intend({ kind: 'pull request', head: start.work, base: target.destination, body });
   const opened = await openPullRequest(entry, start, target, config, ports);
   if (!opened.ok) return { phase: 'publication', reason: opened.reason };
-  entry.pullRequest = {
-    number: opened.number,
-    url: opened.url,
-    created: opened.created,
-    body: createHash('sha256').update(start.body).digest('hex'),
-  };
+  entry.pullRequest = { number: opened.number, url: opened.url, created: opened.created, body };
   return undefined;
 }
 
@@ -388,6 +430,11 @@ async function openPullRequest(
     await ports.clock.sleep(config.pollSeconds);
     opened = ports.forge.openPullRequest(request);
   }
+  // A pull request found open is taken up, by a resumed delivery among others, only when the forge says it is the
+  // account that opened it; when the forge does not say whom it answers for, nothing shows it is.
+  if (opened.ok && !opened.created && opened.author !== ports.forge.identity()) {
+    return { ok: false, reason: 'une pull request de cette tête est ouverte par un autre compte' };
+  }
   return opened;
 }
 
@@ -408,7 +455,7 @@ async function play(
   const { gate } = target.requires;
   if (ci !== undefined) {
     progress.phase("branche d'essai");
-    const trial = pushTrial(entry.hash, ci.trial, repository);
+    const trial = pushTrial(entry.hash, ci.trial, start, repository);
     if (trial !== undefined) return trial;
   }
   if (gate === 'none') entry.gate = 'none declared';
@@ -431,6 +478,8 @@ async function play(
   if (refused !== undefined) return refused;
   if (ci !== undefined) {
     progress.phase('rangement');
+    // The branch deleted is the one this run recorded the push of, in phase 2: its ownership is in the log.
+    start.intend({ kind: 'delete', branch: ci.trial });
     repository.deleteRemoteBranch(ci.trial);
   }
   return undefined;

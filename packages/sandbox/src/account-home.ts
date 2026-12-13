@@ -6,12 +6,16 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 
 /**
- * Le home du compte courant tel que la base des comptes le donne (`userInfo`, l'entrée passwd), chemin réel : jamais
- * `HOME`, qu'un appelant, une session comprise, peut poser. Les refus de srt et les lectures de l'hôte se placent ainsi
- * sous le même dossier, quel que soit l'environnement du lanceur.
+ * Le home du compte courant tel que la base des comptes le donne (`userInfo`, l'entrée passwd), son lieu réel tel que
+ * le système le rend (`realpathSync.native` : liens suivis, casse du disque) : jamais `HOME`, qu'un appelant, une
+ * session comprise, peut poser. Les refus de srt et les lectures de l'hôte se placent ainsi sous le même dossier, quel
+ * que soit l'environnement du lanceur. La résolution est celle du plancher du répertoire d'autorité
+ * (`authority-floor.ts`), qui exige d'un lieu qu'il soit son propre lieu réel par elle : résolu autrement (le
+ * `realpathSync` de JavaScript garde la casse tapée), un home que la base des comptes écrit dans une autre casse que le
+ * disque ferait refuser toute autorité (journal, §172, décision 13).
  */
 export function accountHome(): string {
-  return realpathSync(userInfo().homedir);
+  return realpathSync.native(userInfo().homedir);
 }
 
 /**

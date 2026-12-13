@@ -124,8 +124,14 @@ function handleRequest(flags, booleans) {
   if (!step || !STEP_NAME_RE.test(step)) {
     throw new Error('Step name must match ^[a-z][a-z0-9-]{0,31}$.');
   }
+  // The feature is a description (--feature) or an intent file in the form of tools/plan/intent-form.json (--intent),
+  // never both. The host reads the intent and refuses by name what the form requires and it lacks (journal, §191).
+  const intentFlag = flags.get('intent');
+  if (intentFlag !== undefined && flags.has('feature'))
+    throw new Error('FEATURE_OR_INTENT: give --feature or --intent, not both.');
+  const intent = intentFlag === undefined ? undefined : requireAbsolutePath(intentFlag, 'Intent file path');
   const feature = (flags.get('feature') ?? '').trim();
-  if (!feature) throw new Error('Feature description is required.');
+  if (intent === undefined && !feature) throw new Error('Feature description or intent file is required.');
   const bundleSha256 = requireBundleSha256(flags.get('bundle-sha256'));
   const requestOut = requireAbsolutePath(flags.get('request-out'), 'Request output path');
   const policyOut = requireAbsolutePath(flags.get('policy-out'), 'Policy output path');
@@ -141,10 +147,13 @@ function handleRequest(flags, booleans) {
   const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
 
   const authority = { account, billing: 'subscription', quota };
+  // The descriptor is sent as JSON: a key whose value is undefined (`intent` without --intent, `request_size` without
+  // --request-size) is left out of it by JSON.stringify.
   const descriptor = {
+    intent,
     input: {
       bundle_sha256: bundleSha256,
-      feature_description: feature,
+      ...(intent === undefined ? { feature_description: feature } : {}),
       plan_step: step,
       prd_context: prdContext,
       request_size: requestSize,
@@ -181,13 +190,24 @@ function handlePlanSpec(mode, flags) {
   if (answerFile !== undefined) {
     args.push(requireAbsolutePath(answerFile, 'Answer file path'));
   }
-  const result = runAos(launcher, worktree, 'plan:spec', args);
+  // The host (not the model) confirms a private intent before its first Define. A non-terminal
+  // caller still gets the named refusal; legacy text and resume require no confirmation.
+  const result = runAos(launcher, worktree, 'plan:spec', args, {
+    inherit: mode === 'start' && process.stdin.isTTY && process.stderr.isTTY,
+  });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   return result.status;
 }
 
+// The approval of a Plan is recorded by the host issuer in its authority directory and read there (journal, §172): a
+// decision path is never taken, and an old command line that still passes one is refused by name, not ignored.
+function decisionArgument(flags) {
+  return flags.has('decision') || flags.has('decision-out');
+}
+
 function handlePlan(action, flags) {
+  if (decisionArgument(flags)) return fail('PLAN_DECISION_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const defineFile = requireAbsolutePath(flags.get('define'), 'Define file path');
   const planFile = requireAbsolutePath(flags.get('plan'), 'Plan file path');
@@ -195,13 +215,11 @@ function handlePlan(action, flags) {
   const args = [action, defineFile, planFile, policyFile];
 
   if (action === 'approve') {
-    args.push(requireAbsolutePath(flags.get('decision-out'), 'Decision output path'));
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('PLAN_APPROVAL_TERMINAL_REQUIRED');
     const result = runAos(launcher, launcher.launcherDir, 'plan', args, { inherit: true });
     return result.status;
   }
   if (action === 'materialize') {
-    args.push(requireAbsolutePath(flags.get('decision'), 'Decision file path'));
     args.push(requireAbsolutePath(flags.get('step-folder'), 'Step folder path'));
   }
   const result = runAos(launcher, launcher.launcherDir, 'plan', args);
@@ -211,37 +229,39 @@ function handlePlan(action, flags) {
 }
 
 function handleAdmit(flags) {
+  if (decisionArgument(flags)) return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const defineFile = requireAbsolutePath(flags.get('define'), 'Define file path');
   const planFile = requireAbsolutePath(flags.get('plan'), 'Plan file path');
   const policyFile = requireAbsolutePath(flags.get('policy'), 'Policy file path');
-  const decisionFile = requireAbsolutePath(flags.get('decision'), 'Decision file path');
   const stepFolder = requireAbsolutePath(flags.get('step-folder'), 'Step folder path');
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const targetFile = requireAbsolutePath(flags.get('target'), 'Delivery target path');
   const explicitSpecimens = flags.get('specimens-out');
 
-  const inputs = [defineFile, planFile, policyFile, decisionFile, stepFolder, worktree, targetFile];
+  const sources = [defineFile, planFile, policyFile];
+  const step = [stepFolder, worktree, targetFile];
+  // By default the host derives and compares the proof in memory. Only an explicit export
+  // requires a second call: the host writes the file and checks that very file at issuance.
+  let args = ['auto', ...sources, ...step];
   if (explicitSpecimens !== undefined) {
+    const path = requireAbsolutePath(explicitSpecimens, 'Specimens output path');
     const proof = runAos(launcher, launcher.launcherDir, 'admit', [
       'proof',
-      ...inputs,
+      ...sources,
+      ...step,
       '--out',
-      explicitSpecimens,
+      path,
     ]);
     if (proof.status !== 0) {
       process.stderr.write(proof.stderr);
       return proof.status;
     }
+    args = [...sources, path, ...step];
   }
-
-  const args =
-    explicitSpecimens === undefined
-      ? ['auto', ...inputs]
-      : [...inputs.slice(0, 4), explicitSpecimens, ...inputs.slice(4)];
   const issued = runAos(launcher, launcher.launcherDir, 'admit', args);
-  if (issued.stdout) process.stdout.write(issued.stdout);
-  if (issued.stderr) process.stderr.write(issued.stderr);
+  process.stdout.write(issued.stdout);
+  process.stderr.write(issued.stderr);
   return issued.status;
 }
 

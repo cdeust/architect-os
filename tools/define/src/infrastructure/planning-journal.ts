@@ -2,13 +2,11 @@ import { randomUUID } from 'node:crypto';
 import {
   closeSync,
   constants,
-  fstatSync,
   fsyncSync,
   lstatSync,
   linkSync,
   mkdirSync,
   openSync,
-  readFileSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -17,6 +15,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { specHostJournal, type SpecHostJournal } from '@architect-os/contracts';
+import { ownedPrivately, readBoundedFile } from '@architect-os/sandbox/private-text';
 
 const hasCode = (error: unknown, code: string) =>
   error instanceof Error && 'code' in error && error.code === code;
@@ -40,17 +39,13 @@ function syncDirectory(path: string) {
   }
 }
 
+/**
+ * A file of the journal, through the host's one bounded reader. Spec's contract caps neither an artifact nor the
+ * journal (`spec-pipeline.ts`), so no byte bound is invented here: the read stops at the size announced when the file
+ * is opened, and a file that grows or shrinks meanwhile is refused (journal, §191).
+ */
 function readPrivate(path: string): Buffer {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.uid !== process.getuid!() || (stat.mode & 0o077) !== 0) {
-      throw Error('SPEC_JOURNAL_FILE_UNSAFE');
-    }
-    return readFileSync(fd);
-  } finally {
-    closeSync(fd);
-  }
+  return readBoundedFile(path, Infinity, 'SPEC_JOURNAL_FILE_UNSAFE', ownedPrivately(process.getuid!()));
 }
 
 function persist(path: string, content: string, exclusive: boolean) {

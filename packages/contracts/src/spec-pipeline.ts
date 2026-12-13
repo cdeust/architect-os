@@ -96,10 +96,17 @@ const authority = z.strictObject({
   billing: z.literal('subscription'),
   quota: z.number().int().positive().safe(),
 });
+/** Private input pointer, not evidence of acceptance. Never sent to Spec or any model. */
+const intentSource = z.strictObject({ path: z.string().startsWith('/'), source_sha256: digest });
+/** Only these two digests of the operator's decision cross the Spec boundary. */
+const acceptedIntent = z.strictObject({ source_sha256: digest, feature_sha256: digest });
+export type AcceptedIntent = z.infer<typeof acceptedIntent>;
+
 export const specPlanningConfig = z
   .strictObject({
     bundle_sha256: digest,
     feature_description: z.string().trim().min(1),
+    intent_source: intentSource.optional(),
     plan_step: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
     prd_context: z
       .enum(['proposal', 'feature', 'bug', 'incident', 'poc', 'mvp', 'release', 'cicd'])
@@ -141,6 +148,7 @@ export type SpecHostAnswer = z.infer<typeof specHostAnswer>;
 export const specHostJournal = z.strictObject({
   version: z.literal(1),
   config_sha256: digest,
+  accepted_intent_v1: acceptedIntent.optional(),
   run_id: specRunId.optional(),
   terminal: z
     .strictObject({

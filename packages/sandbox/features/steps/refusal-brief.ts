@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { nextPass, quoted, SECTION_MAX_BYTES, NextPassRefusal } from '../../src/refusal-brief.js';
+import { nextPass, SECTION_MAX_BYTES, NextPassRefusal } from '../../src/refusal-brief.js';
+import { quoted } from '../../src/quoted.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { sha256 } from '../../src/step-record.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';

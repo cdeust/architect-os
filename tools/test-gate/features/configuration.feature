@@ -25,7 +25,7 @@ Feature: Test gate configuration and command line
           "profile": "replay",
           "record": "reports/mutation/replay.json",
           "work": "reports/replay",
-          "limitMs": 900000
+          "limitMs": 1920000
         }
       }
       """

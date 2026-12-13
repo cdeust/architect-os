@@ -1,0 +1,12 @@
+{
+  "anchor": "intent-spec",
+  "slot": 11,
+  "title": "The evidence desk, S.3 and S.4",
+  "status": "next",
+  "text": "Full texts fetched by the host, and the desk as a module of the platform.",
+  "practice": {
+    "name": "Requirements & design",
+    "pages": "p. 15-17"
+  },
+  "roadmap": ["The evidence desk, S.3 and S.4"]
+}

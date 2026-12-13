@@ -1,6 +1,6 @@
 Feature: Human-piloted deliver-feature plugin skill and unified architect-os-deliver tool
-  Internal host primitives (plan:spec, plan prepare/materialize, admit proof, admit, admit next,
-  step, step:next, deliver, specimens.json, decision.json, ARCHITECT_OS_STEP_EVIDENCE) stay hidden
+  Internal host primitives (plan:spec, plan prepare/materialize, admit proof, admit auto, admit, admit next,
+  step, step:next, deliver, specimens.json, ARCHITECT_OS_STEP_EVIDENCE) stay hidden
   behind the plugins/architect-os/ deliver-feature skill and architect-os-deliver executable.
 
   Scenario: deliver-feature skill exists with valid frontmatter and human-first contract
@@ -10,6 +10,41 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
 
   Scenario: a broken copy of deliver-feature skill frontmatter is rejected
     Then a plugin skill copy with missing manual invocation or unknown frontmatter field is rejected
+
+  Scenario: capture-intent skill exists with valid frontmatter and leaves the decision to the host
+    Given the committed plugin skill "plugins/architect-os/skills/capture-intent/SKILL.md"
+    Then the plugin skill has valid frontmatter named "capture-intent" with manual invocation
+    And the plugin skill helps capture an intent without deciding it
+
+  Scenario Outline: only an interactive plan start hands the real terminal to Define
+    Given a stubbed Architect OS deliver workspace
+    Then planning "<mode>" with "<input>" input and "<output>" error stream uses "<stdio>" stdio
+
+    Examples:
+      | mode   | input    | output   | stdio    |
+      | start  | terminal | terminal | inherit  |
+      | resume | terminal | terminal | captured |
+      | start  | pipe     | terminal | captured |
+      | start  | terminal | pipe     | captured |
+      | start  | pipe     | pipe     | captured |
+
+  Scenario: architect-os-deliver request hands an intent file to the host instead of a description
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with intent flags "intent only"
+    Then the deliver tool exits with code 0
+    And the launcher receives the intent path and no feature description
+
+  Scenario Outline: architect-os-deliver request takes a description or an intent file, never both nor neither
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver runs "request" with intent flags "<shape>"
+    Then the deliver tool exits with code 2 and stderr containing "<reason>"
+    And the delivery adapter called no launcher
+
+    Examples:
+      | shape              | reason                                           |
+      | intent and feature | FEATURE_OR_INTENT                                |
+      | relative intent    | Intent file path must be absolute.               |
+      | neither            | Feature description or intent file is required.  |
 
   Scenario: architect-os-deliver refuses a relative launcher path
     Given a stubbed Architect OS deliver workspace
@@ -66,28 +101,53 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | terminal | stream   | never      |
       | stream   | terminal | never      |
 
-  Scenario: architect-os-deliver admit delegates ordinary admission without persisting an intermediate proof
+  Scenario Outline: the path of a decision file is refused by name and nothing is delegated: <subcommand>
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver is given the path of a decision file for "<subcommand>"
+    Then the deliver tool exits with code 2 and stderr containing "<code>"
+    And nothing was delegated to the launcher and the decision file is as it was
+
+    Examples:
+      | subcommand       | code                            |
+      | plan-approve     | PLAN_DECISION_ARGUMENT_REFUSED  |
+      | plan-materialize | PLAN_DECISION_ARGUMENT_REFUSED  |
+      | admit            | ADMIT_DECISION_ARGUMENT_REFUSED |
+
+  Scenario: architect-os-deliver delegates admission once without an intermediate proof file
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "admit"
     Then the deliver tool exits with code 0
-    And admit delegated to the automatic host entry without an output file
+    And the host received one automatic admission and the adapter printed only the receipt
 
   Scenario: an existing file chosen for the specimens output is not replaced
     Given a stubbed Architect OS deliver workspace
     When the operator names an occupied specimens output
-    Then the deliver tool exits with code 2 and stderr containing "SPECIMENS_OUTPUT_EXISTS"
+    Then the deliver tool exits with code 2 and stderr containing "ADMIT_SPECIMENS_OUTPUT_REFUSED"
     And the operator notes remain unchanged and no receipt is issued
 
   Scenario: a specimens output the operator names in a private directory receives the proof the receipt is issued on
     Given a stubbed Architect OS deliver workspace
-    When the operator names a new specimens output in the private evidence directory
+    When the operator names a new specimens output in the private staging directory
     Then the deliver tool exits with code 0
     And the named specimens output holds the proof, mode 0600, and the receipt was issued on it
 
-  Scenario: architect-os-deliver admit propagates refusal when proof fails
-    Given a stubbed Architect OS deliver workspace where "admit proof" refuses with "ADMIT_SPECIMENS_DISAGREE"
+  Scenario: a specimens output the operator names must be absolute, and the adapter then calls nothing
+    Given a stubbed Architect OS deliver workspace
+    When the operator names a relative specimens output
+    Then the deliver tool exits with code 2 and stderr containing "Specimens output path must be absolute"
+    And no specimens file was created and the launcher was never called
+
+  Scenario: an empty explicit output cannot fall back to automatic admission
+    Given a stubbed Architect OS deliver workspace
+    When the operator names an empty specimens output
+    Then the deliver tool exits with code 2 and stderr containing "Specimens output path must be absolute"
+    And no specimens file was created and the launcher was never called
+
+  Scenario: architect-os-deliver admit propagates refusal when automatic admission fails
+    Given a stubbed Architect OS deliver workspace where "admit auto" refuses with "ADMIT_SPECIMENS_DISAGREE"
     When architect-os-deliver runs "admit"
     Then the deliver tool exits with code 2 and stderr containing "ADMIT_SPECIMENS_DISAGREE"
+    And automatic admission stopped at the first refusal without output
 
   Scenario: architect-os-deliver run-step automatically relaunches via step:next and admit next on refusal
     Given a stubbed Architect OS deliver workspace where pass 1 is refused and pass 2 passes

@@ -49,7 +49,8 @@ export const GateConfigSchema = z.strictObject({
     .optional(),
   /**
    * Rule 7: `test-gate replay` runs `cucumber-js --profile <profile>` in the root, writes its runs under `work` and the
-   * record `check` reads at `record`. `limitMs` stops a run that does not end (a Timeout mutant has its own limit).
+   * record `check` reads at `record`. `limitMs` is the ceiling of the bound that stops a run that does not end: the
+   * bound follows the scenarios of the suite under it (replay-limit.ts; a Timeout mutant has its own limit).
    */
   replay: z
     .strictObject({

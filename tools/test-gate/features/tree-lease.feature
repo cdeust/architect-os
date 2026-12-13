@@ -64,3 +64,4 @@ Feature: The Gate host invokes the installed native lease protocol
 
   Scenario: Both public Gate entrypoints propagate the lease result
     Then both public Gate entries propagate the native lease status and arguments
+    And both public Gate entries propagate the native lease status and arguments

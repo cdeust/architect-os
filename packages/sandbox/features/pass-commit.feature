@@ -121,6 +121,54 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       When I commit the pass "p1"
       Then the pass is committed
 
+    Scenario Outline: a shape of a credential in <where> is refused by name, and no commit is written
+      Given the in-memory pass repository has a key of the Console in <where>
+      When I commit the pass "p1"
+      Then the pass is refused with the code "<code>" and the line: <line>
+      And the branch "step/demo" of the in-memory pass repository is at the start
+      And the in-memory pass repository holds its first commit alone
+      And the index of the in-memory pass repository is the tree of its first commit
+
+      Examples:
+        | where                                  | code            | line                                                                  |
+        | the work of the pass                   | PASS_CREDENTIAL | PASS_CREDENTIAL: "src/key.ts" contient la forme anthropic-api-key     |
+        | the brief of the published folder      | PASS_CREDENTIAL | PASS_CREDENTIAL: "steps/p1/brief.md" contient la forme anthropic-api-key |
+        | the name of a file                     | PASS_CREDENTIAL | PASS_CREDENTIAL: un chemin de la passe porte la forme anthropic-api-key |
+        | a file whose name holds a format character and a backtick | PASS_CREDENTIAL | PASS_CREDENTIAL: "a\\u200b\\u0060.txt" contient la forme anthropic-api-key |
+
+    Scenario Outline: a file of <bytes> bytes without a key is <verdict>
+      Given the in-memory pass repository has "big.txt" of <bytes> bytes
+      When I commit the pass "p1"
+      Then <verdict>
+
+      Examples:
+        | bytes   | verdict                                                                                                           |
+        | 4194304 | the pass is committed                                                                                             |
+        | 4194305 | the pass is refused with the code "PASS_UNSCANNED_FILE" and the line: PASS_UNSCANNED_FILE: "big.txt" dépasse 4194304 octets |
+
+    Scenario: a file above the bound is refused without being read
+      Given the in-memory pass repository has "big.txt" of 4194305 bytes
+      And the in-memory pass repository counts the blobs it is asked to read
+      When I commit the pass "p1"
+      Then the pass is refused with the code "PASS_UNSCANNED_FILE" and the line: PASS_UNSCANNED_FILE: "big.txt" dépasse 4194304 octets
+      And the in-memory pass repository was asked to read no blob of "big.txt"
+
+    Scenario: a key in a file the start commit holds, which the pass does not touch, is not the work of the pass
+      Given a pass repository in memory whose first commit holds a key of the Console in "old.txt"
+      And the pass "p1" is admitted
+      And the in-memory pass repository has "a.txt" changed
+      And the in-memory pass repository holds the published folder of the pass "p1"
+      When I commit the pass "p1"
+      Then the pass is committed
+
+    Scenario: a pass that removes the file that held a key is committed
+      Given a pass repository in memory whose first commit holds a key of the Console in "old.txt"
+      And the pass "p1" is admitted
+      And the in-memory pass repository has lost "old.txt"
+      And the in-memory pass repository holds the published folder of the pass "p1"
+      When I commit the pass "p1"
+      Then the pass is committed
+
     Scenario Outline: a file hidden by an ignore rule the start commit does not record is refused: <how>
       Given <how>
       When I commit the pass "p1"
@@ -200,6 +248,57 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       When the pass "p1" is played, its build writing "left.tmp" with "hidden\n" and "src/a.ts"
       Then the pass "p1" exits with 2 and the stderr "architect-os step: PASS_UNRECORDED_IGNORE"
       And the work branch "step/series" is still at its first commit
+
+  Rule: no shape of a credential enters the commit of a pass: the host reads the blobs it is about to commit, and refuses by name
+
+    The shapes are those of .github/claude-review/credential-shapes.json, the one list. The host reads each path the
+    tree of the pass adds or changes, from the object store, never from the disk: a link is the text of its target.
+    Each blob is read twice: as UTF-8, and byte for byte with the NUL bytes removed. A blob above 4194304 bytes is not
+    read, and refuses the pass. The refusal names the file and the shape, never the value (journal, section 216).
+
+    Scenario Outline: a build that leaves <leak> is refused by name, and nothing is committed
+      Given a throwaway linked worktree on the branch "step/series" for the passes
+      When the pass "p1" is played, its build leaving "<leak>"
+      Then the pass "p1" exits with 2 and its only line on stderr is: architect-os step: <refusal>
+      And the work branch "step/series" is still at its first commit
+      And the index of the worktree of the passes is still the tree of its first commit
+
+      Examples:
+        | leak                                           | refusal                                                                  |
+        | a key in a new source file                     | PASS_CREDENTIAL: "src/config.ts" contient la forme anthropic-api-key     |
+        | a key in a file named as an image              | PASS_CREDENTIAL: "docs/logo.png" contient la forme anthropic-api-key     |
+        | a key appended to a tracked file               | PASS_CREDENTIAL: "README.md" contient la forme anthropic-api-key         |
+        | a key as the target of a link                  | PASS_CREDENTIAL: "src/link" contient la forme anthropic-api-key          |
+        | a key among bytes that are no text             | PASS_CREDENTIAL: "data/blob.bin" contient la forme anthropic-api-key     |
+        | a key in UTF-16                                | PASS_CREDENTIAL: "notes.txt" contient la forme anthropic-api-key         |
+        | a key cut by a zero width space                | PASS_CREDENTIAL: "notes.txt" contient la forme anthropic-api-key         |
+        | a key in the name of a file                    | PASS_CREDENTIAL: un chemin de la passe porte la forme github-token       |
+        | a key at the end of a file of exactly the bound | PASS_CREDENTIAL: "big.txt" contient la forme anthropic-api-key          |
+        | a file one byte over the bound                 | PASS_UNSCANNED_FILE: "big.txt" dépasse 4194304 octets                    |
+        | a file whose name breaks a line, with a key    | PASS_CREDENTIAL: "a\\nb.txt" contient la forme anthropic-api-key         |
+
+    Scenario Outline: control: a build that leaves <work> is committed
+      Given a throwaway linked worktree on the branch "step/series" for the passes
+      When the pass "p1" is played, its build leaving "<work>"
+      Then the pass "p1" exits with 0
+      And no file of the pass commit of "p1" holds the key of the build
+
+      Examples:
+        | work                                                  |
+        | a file of exactly the bound without a key             |
+        | a link to a file outside the worktree that holds a key |
+        | a key in a file a recorded rule ignores               |
+
+    Scenario: limit: a key cut by a line break is not a shape, and the pass is committed
+      Given a throwaway linked worktree on the branch "step/series" for the passes
+      When the pass "p1" is played, its build leaving "a key cut by a line break"
+      Then the pass "p1" exits with 0
+
+    Scenario: a pass that removes a file and leaves no key is committed
+      Given a throwaway linked worktree on the branch "step/series" for the passes
+      When the pass "p1" is played, its build leaving "a tracked file removed"
+      Then the pass "p1" exits with 0
+      And the tree of the pass commit of "p1" has no "README.md"
 
   Rule: a build that rewrites what only the host writes is refused on real git, independently of the sandbox barriers
 
@@ -308,7 +407,7 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
 
   Rule: git is started with the closed options and environment, and the commit adds only its identity and date
 
-    Scenario: the seven calls of a pass commit are argv with the closed options, and only commit-tree receives the identity
+    Scenario: the ten calls of a pass commit are argv with the closed options, and only commit-tree receives the identity
       Given a fake git for the pass commit that records its calls
       When the host commits the pass "demo" through the fake git
       Then the fake git of the pass commit was called, in this order, with:
@@ -316,11 +415,80 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | rev-parse --verify HEAD^{commit}                                                                                                                      |
         | diff-tree -r -z --name-only --no-renames --ignore-submodules=all cccccccccccccccccccccccccccccccccccccccc cccccccccccccccccccccccccccccccccccccccc |
         | ls-files -z --others --ignored --exclude-standard --directory |
+        | diff-tree -r -z --raw --no-abbrev --no-renames --ignore-submodules=all cccccccccccccccccccccccccccccccccccccccc cccccccccccccccccccccccccccccccccccccccc |
+        | cat-file --batch-check |
+        | cat-file blob cccccccccccccccccccccccccccccccccccccccc |
         | commit-tree --no-gpg-sign -p cccccccccccccccccccccccccccccccccccccccc -m Record the pass demo of the loop -m record.json sha256 ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356 cccccccccccccccccccccccccccccccccccccccc |
         | update-ref refs/heads/step/demo cccccccccccccccccccccccccccccccccccccccc cccccccccccccccccccccccccccccccccccccccc                                     |
         | read-tree --reset cccccccccccccccccccccccccccccccccccccccc                                                                                            |
       And each call of the fake git of the pass commit came after the closed options of the host
       And each call of the fake git of the pass commit received the closed environment, and commit-tree alone the identity of the host at the date 1763458200
+      And the fake git of the pass commit gave cat-file the bytes "cccccccccccccccccccccccccccccccccccccccc\n" on its input
+
+    Scenario: the blobs of a pass are those of the entries git writes, a removed path left out, each asked for by its whole hash
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit lists the entries "A:a.txt:1 D:gone.txt:2 M:b.txt:3 T:c.txt:4"
+      And the fake git of the pass commit answers the call "cat-file --batch-check" with the bytes "1111111111111111111111111111111111111111 blob 0\n3333333333333333333333333333333333333333 blob 3\n4444444444444444444444444444444444444444 blob 4194304\n"
+      When the host commits the pass "demo" through the fake git
+      Then the fake git of the pass commit gave cat-file the bytes "1111111111111111111111111111111111111111\n3333333333333333333333333333333333333333\n4444444444444444444444444444444444444444\n" on its input
+      And the fake git of the pass commit was asked for the blobs "1111111111111111111111111111111111111111 3333333333333333333333333333333333333333 4444444444444444444444444444444444444444"
+
+    Scenario: a pass that brings no blob asks for no size, and is committed
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit lists the entries "D:gone.txt:2"
+      When the host commits the pass "demo" through the fake git
+      Then the fake git of the pass commit was asked for no size and for no blob
+
+    Scenario: a blob git says is above the bound refuses the pass, and is never asked for
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit answers the call "cat-file --batch-check" with the bytes "cccccccccccccccccccccccccccccccccccccccc blob 4194305\n"
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with "PASS_UNSCANNED_FILE"
+      And the fake git of the pass commit was asked for the blobs ""
+
+    Scenario Outline: entries of the tree that are not what git writes fail the pass commit: <case>
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit answers the call "diff-tree -r -z --raw --no-abbrev --no-renames --ignore-submodules=all cccccccccccccccccccccccccccccccccccccccc cccccccccccccccccccccccccccccccccccccccc" with the bytes "<bytes>"
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit throws "le commit de la passe a échoué : git diff-tree -r -z --raw --no-abbrev --no-renames --ignore-submodules=all cccccccccccccccccccccccccccccccccccccccc cccccccccccccccccccccccccccccccccccccccc"
+
+      Examples:
+        | case                      | bytes                                                                                                                      |
+        | no NUL at the end         | :000000 100644 0000000000000000000000000000000000000000 cccccccccccccccccccccccccccccccccccccccc A\0a.txt                  |
+        | an entry without its path | :000000 100644 0000000000000000000000000000000000000000 cccccccccccccccccccccccccccccccccccccccc A\0                       |
+        | a path without its entry  | a.txt\0b.txt\0                                                                                                            |
+        | a short hash              | :000000 100644 0000000 ccccccc A\0a.txt\0                                                                                 |
+        | a status in small letters | :000000 100644 0000000000000000000000000000000000000000 cccccccccccccccccccccccccccccccccccccccc a\0a.txt\0               |
+        | a status of two letters   | :000000 100644 0000000000000000000000000000000000000000 cccccccccccccccccccccccccccccccccccccccc AA\0a.txt\0              |
+        | a text before the entry   | x:000000 100644 0000000000000000000000000000000000000000 cccccccccccccccccccccccccccccccccccccccc A\0a.txt\0              |
+        | a mode of five digits     | :00000 100644 0000000000000000000000000000000000000000 cccccccccccccccccccccccccccccccccccccccc A\0a.txt\0                |
+        | a mode that is no octal   | :000000 100648 0000000000000000000000000000000000000000 cccccccccccccccccccccccccccccccccccccccc A\0a.txt\0               |
+
+    Scenario Outline: a size that is not that of the blob asked for fails the pass commit: <case>
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit answers the call "cat-file --batch-check" with the bytes "<bytes>"
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit throws "le commit de la passe a échoué : git cat-file --batch-check"
+
+      Examples:
+        | case                    | bytes                                                |
+        | an absent object        | cccccccccccccccccccccccccccccccccccccccc missing\n   |
+        | a commit                | cccccccccccccccccccccccccccccccccccccccc commit 3\n  |
+        | another blob            | dddddddddddddddddddddddddddddddddddddddd blob 3\n    |
+        | a size with a zero first | cccccccccccccccccccccccccccccccccccccccc blob 03\n  |
+        | a size with a sign      | cccccccccccccccccccccccccccccccccccccccc blob -3\n   |
+        | a text before the hash  | xcccccccccccccccccccccccccccccccccccccccc blob 3\n   |
+        | a text after the size   | cccccccccccccccccccccccccccccccccccccccc blob 3x\n   |
+        | no line                 |                                                      |
+        | no line feed at the end | cccccccccccccccccccccccccccccccccccccccc blob 3      |
+        | a line more than asked  | cccccccccccccccccccccccccccccccccccccccc blob 3\ncccccccccccccccccccccccccccccccccccccccc blob 3\n |
+
+    Scenario: a blob that cannot be read fails the pass commit with the fixed message
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit fails the call "cat-file blob cccccccccccccccccccccccccccccccccccccccc" with a marker
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit throws "le commit de la passe a échoué : git cat-file blob cccccccccccccccccccccccccccccccccccccccc"
+      And the pass commit error does not contain "MARKER"
 
     Scenario Outline: a call of the pass commit that fails throws the fixed message, which carries nothing git printed: <call>
       Given a fake git for the pass commit that records its calls

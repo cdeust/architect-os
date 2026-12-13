@@ -1,0 +1,37 @@
+{
+  "description": "Revue de la CI rejouée sur un spécimen (docs/design/journal/223.md) : la session de `.github/workflows/claude-review.yml` (`/review-pr` et ses agents, la politique REVIEW.md, le diff donné sous review-input/), sous le profil reviewer, même proxy d'authentification que la revue d'une étape. Sans `--bare` : comme dans la CI, Claude Code charge CLAUDE.md, `.claude/commands` et `.claude/agents` de son dossier de travail, l'arbre de la base où l'hôte les a posés depuis le checkout du lanceur. Le prompt du workflow est le brief, donné comme message ; le prompt système du lanceur est vide : le lanceur n'ajoute rien à la session de la CI, et ce que l'action y ajouterait n'est pas rejoué (journal, §223, non prouvé). Aucun secret dans la sandbox.",
+  "profile": "reviewer",
+  "command": ["claude", "--settings", "${config}/settings.json", "--strict-mcp-config"],
+  "launcherPromptFile": "prompts/ci-review.md",
+  "authProxy": {
+    "upstream": "https://api.anthropic.com",
+    "routes": ["^/v1/messages(/count_tokens)?(\\?[^#]*)?$"],
+    "betas": ["oauth-2025-04-20"],
+    "policy": {
+      "bodyFields": [
+        "context_management",
+        "max_tokens",
+        "messages",
+        "metadata",
+        "model",
+        "output_config",
+        "stop_sequences",
+        "stream",
+        "system",
+        "temperature",
+        "thinking",
+        "tool_choice",
+        "tools"
+      ],
+      "maxBodyBytes": 67108864
+    },
+    "credentialCommand": [
+      "/usr/bin/security",
+      "find-generic-password",
+      "-s",
+      "Claude Code-credentials",
+      "-w"
+    ],
+    "usageLog": "${state}/usage.jsonl"
+  }
+}

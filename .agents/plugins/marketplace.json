@@ -1,0 +1,20 @@
+{
+  "name": "architect-os",
+  "interface": {
+    "displayName": "Architect OS"
+  },
+  "plugins": [
+    {
+      "name": "architect-os",
+      "source": {
+        "source": "local",
+        "path": "./plugins/architect-os-codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

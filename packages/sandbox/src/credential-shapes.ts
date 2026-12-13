@@ -1,6 +1,7 @@
 // Les formes de secrets que le dépôt reconnaît. Un seul fichier descriptif, `.github/claude-review/credential-shapes.json`,
 // les écrit ; ce module en est le lecteur TypeScript (la passe qui suit un refus, `refusal-brief.ts` ; le magasin des
-// étapes, `step-store.ts`, `step-tool.ts` ; la garde du dépôt, `features/steps/no-credential-shape.ts`), et la garde des
+// étapes, `step-store.ts`, `step-tool.ts` ; le commit d'une passe, `pass-commit.ts`, et la garde du dépôt,
+// `features/steps/no-credential-shape.ts`, par `findCredentialInBytes`), et la garde des
 // commentaires de la revue CI (`.github/claude-review/comment-guard.py`) en est le lecteur Python. Le fichier vit sous
 // `.github/claude-review/` parce que la revue CI n'extrait que ce dossier, au commit du run, et l'installe à côté de la
 // garde (`.github/workflows/claude-review.yml`). Sources des formes : les préfixes des clés et des jetons OAuth de la
@@ -77,4 +78,21 @@ export function findCredential(
 ): string | undefined {
   const visible = text.replace(/\p{Cf}/gu, '').normalize('NFKC');
   return shapes.find(({ pattern }) => pattern.test(visible))?.name;
+}
+
+/**
+ * Le nom de la première forme que portent les octets d'un fichier, quel que soit son encodage, ou `undefined`. Deux
+ * lectures, toutes deux totales (aucun fichier n'est « binaire, donc non lu ») : en UTF-8, un octet invalide devenant
+ * U+FFFD, pour ce qu'un texte donne à lire (un caractère de largeur nulle ne coupe pas une clé) ; puis octet par octet
+ * (Latin-1), les octets NUL retirés, pour une clé écrite en UTF-16 ou en UTF-32, ou posée parmi des octets qui ne sont
+ * pas du texte. Une forme est de l'ASCII : aucune des deux lectures ne dépend de la machine.
+ */
+export function findCredentialInBytes(
+  bytes: Uint8Array,
+  shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
+): string | undefined {
+  return (
+    findCredential(new TextDecoder('utf-8').decode(bytes), shapes) ??
+    findCredential(Buffer.from(bytes).toString('latin1').replaceAll('\0', ''), shapes)
+  );
 }

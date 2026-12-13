@@ -1,0 +1,28 @@
+diff --git a/tsconfig.base.json b/tsconfig.base.json
+index 6220c554..57b5ab0d 100644
+--- a/tsconfig.base.json
++++ b/tsconfig.base.json
+@@ -19,22 +19,7 @@
+     "sourceMap": false,
+     "paths": {
+       "@architect-os/contracts": ["./packages/contracts/src/index.ts"],
+-      "@architect-os/sandbox": ["./packages/sandbox/src/index.ts"],
+-      "@architect-os/sandbox/runtime-context": ["./packages/sandbox/src/runtime-context.ts"],
+-      "@architect-os/sandbox/state-journal": ["./packages/sandbox/src/state-journal.ts"],
+-      "@architect-os/sandbox/gate-receipt": ["./packages/sandbox/src/gate-receipt.ts"],
+-      "@architect-os/sandbox/git-worktree": ["./packages/sandbox/src/git-worktree.ts"],
+-      "@architect-os/sandbox/git-closed": ["./packages/sandbox/src/git-closed.ts"],
+-      "@architect-os/sandbox/step-record": ["./packages/sandbox/src/step-record.ts"],
+-      "@architect-os/sandbox/delivery-target": ["./packages/sandbox/src/delivery-target.ts"],
+-      "@architect-os/sandbox/launcher-delivery-target": [
+-        "./packages/sandbox/src/launcher-delivery-target.ts"
+-      ],
+-      "@architect-os/sandbox/gate-reports": ["./packages/sandbox/src/gate-reports.ts"],
+-      "@architect-os/sandbox/step-admission": ["./packages/sandbox/src/step-admission.ts"],
+-      "@architect-os/sandbox/step-admission-issuer": ["./packages/sandbox/src/step-admission-issuer.ts"],
+-      "@architect-os/sandbox/step-tool": ["./packages/sandbox/src/step-tool.ts"],
+-      "@architect-os/sandbox/measure": ["./packages/sandbox/src/measure.ts"]
++      "@architect-os/sandbox": ["./packages/sandbox/src/index.ts"]
+     }
+   }
+ }

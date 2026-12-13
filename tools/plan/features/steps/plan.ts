@@ -20,9 +20,11 @@ import { runPlan } from '../../src/main.js';
 import { preparePlan } from '../../src/application/prepare.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import { publishStepInputs } from '../../src/infrastructure/publish.js';
+import { scenarioAuthority, scenarioHome } from './authority-home.js';
 
 interface World {
   state: Record<string, unknown>;
+  cleanups: (() => Promise<void> | void)[];
 }
 interface TextResult {
   code: number;
@@ -47,7 +49,6 @@ interface Scenario {
   define: string;
   proposal: string;
   policy: string;
-  decision: string;
   folder: string;
   result?: TextResult;
   preview?: Preview;
@@ -62,11 +63,12 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const load = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const json = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value));
 
-async function launch(args: readonly string[]): Promise<TextResult> {
+async function launch(args: readonly string[], answer?: string): Promise<TextResult> {
   let out = '';
   let err = '';
   const code = await runPlan({
     argv: [process.execPath, 'plan', ...args],
+    ...(answer === undefined ? {} : { readLine: () => answer }),
     stdout: {
       write: (text) => {
         out += text;
@@ -88,7 +90,6 @@ Given('a recorded delivery Plan input', function (this: World) {
     define: join(root, 'define.json'),
     proposal: join(root, 'proposal.json'),
     policy: join(root, 'policy.json'),
-    decision: join(root, 'decision.json'),
     folder: join(root, 'delivery'),
   };
   scenarios.set(this, item);
@@ -323,39 +324,62 @@ Then('the Plan digest is stable and no Step folder exists', function (this: Worl
   assert.equal(existsSync(item.folder), false);
 });
 
-function approve(item: Scenario) {
-  json(item.decision, { version: 1, decision: 'approve', approval_sha256: item.preview?.approval_sha256 });
+/**
+ * The operator approves the displayed Plan as `plan approve` asks, typing `answer`: on `approve` the issuer records the
+ * decision in the authority directory of the scenario home (journal, §172).
+ */
+async function approve(world: World, item: Scenario, answer = 'approve'): Promise<TextResult> {
+  scenarioHome(world);
+  const result = await launch(['approve', item.define, item.proposal, item.policy], answer);
+  if (answer === 'approve') assert.equal(result.code, 0, result.err);
+  return result;
 }
-When('the operator records an approval of the preview', function (this: World) {
-  approve(scenario(this));
+When('the operator records an approval of the preview', async function (this: World) {
+  await approve(this, scenario(this));
 });
+
+/** The approval the authority of the scenario holds for the preview, changed by `edit` in place, as it is. */
+function changeRecorded(world: World, item: Scenario, edit: (decision: Record<string, unknown>) => unknown) {
+  const path = join(scenarioAuthority(world), `approval.${item.preview!.approval_sha256}.json`);
+  const decision = load(path);
+  const changed = edit(decision) ?? decision;
+  writeFileSync(path, JSON.stringify(changed));
+}
 
 When('the Plan decision is {string}', async function (this: World, kind: string) {
   const item = scenario(this);
+  scenarioHome(this);
   if (kind === 'missing') return;
   if (kind === 'changed question') {
     scout(item);
     await prepare(item);
-    approve(item);
+    await approve(this, item);
     const policy = load(item.policy);
     policy.scout_questions.history = 'Another host question.';
     json(item.policy, policy);
     return;
   }
-  approve(item);
-  const decision = load(item.decision);
+  if (kind === 'rejected') {
+    assert.deepEqual((await approve(this, item, 'reject')).code, 2);
+    return;
+  }
+  await approve(this, item);
   switch (kind) {
-    case 'rejected':
-      decision.decision = 'reject';
+    case 'another approval digest':
+      changeRecorded(this, item, (decision) => void (decision.approval_sha256 = '0'.repeat(64)));
       break;
-    case 'wrong digest':
-      decision.approval_sha256 = '0'.repeat(64);
+    case 'another document':
+      changeRecorded(this, item, (decision) => void (decision.document_sha256 = hash('another Markdown')));
       break;
-    case 'unknown version':
-      decision.version = 2;
+    case 'version 1':
+      changeRecorded(this, item, ({ decision, approval_sha256 }) => ({
+        version: 1,
+        decision,
+        approval_sha256,
+      }));
       break;
     case 'injected command':
-      decision.argv = ['git', 'push'];
+      changeRecorded(this, item, (decision) => void (decision.argv = ['git', 'push']));
       break;
     case 'changed Define':
       writeFileSync(item.define, readFileSync(item.define, 'utf8') + '\n');
@@ -369,19 +393,23 @@ When('the Plan decision is {string}', async function (this: World, kind: string)
     default:
       throw Error(kind);
   }
-  json(item.decision, decision);
+});
+
+When('I materialize the Plan with the path of a decision file', async function (this: World) {
+  const item = scenario(this);
+  const decision = join(item.root, 'decision.json');
+  json(decision, {
+    version: 2,
+    decision: 'approve',
+    approval_sha256: item.preview!.approval_sha256,
+    document_sha256: hash('a document'),
+  });
+  item.result = await launch(['materialize', item.define, item.proposal, item.policy, decision, item.folder]);
 });
 
 When('I materialize the Plan', async function (this: World) {
   const item = scenario(this);
-  item.result = await launch([
-    'materialize',
-    item.define,
-    item.proposal,
-    item.policy,
-    item.decision,
-    item.folder,
-  ]);
+  item.result = await launch(['materialize', item.define, item.proposal, item.policy, item.folder]);
   this.state['planFolder'] = item.folder;
   this.state['planManifest'] = item.preview?.manifest;
   this.state['planSources'] = {
@@ -389,7 +417,6 @@ When('I materialize the Plan', async function (this: World) {
     define: item.define,
     proposal: item.proposal,
     policy: item.policy,
-    decision: item.decision,
     preview: item.preview,
   };
 });
@@ -497,8 +524,10 @@ When('I call Plan with an invalid {string} invocation', async function (this: Wo
     proposal: ['prepare', x.define, '', x.policy],
     policy: ['prepare', x.define, x.proposal],
     prepare: ['prepare', x.define, x.proposal, x.policy, 'extra'],
-    'unknown materialize': ['unknown', x.define, x.proposal, x.policy, x.decision, x.folder],
-    materialize: ['materialize', x.define, x.proposal, x.policy, x.decision],
+    'unknown materialize': ['unknown', x.define, x.proposal, x.policy, x.folder],
+    materialize: ['materialize', x.define, x.proposal, x.policy],
+    'materialize with three more': ['materialize', x.define, x.proposal, x.policy, x.folder, 'a', 'b'],
+    'approve with two more': ['approve', x.define, x.proposal, x.policy, 'a', 'b'],
   };
   x.result = await launch(args[mode]!);
 });
@@ -538,14 +567,7 @@ When('I simulate a failed write of the approved Step policy', async function (th
   const mkdir = mock.method(fs, 'mkdirSync');
   syncBuiltinESMExports();
   try {
-    item.result = await launch([
-      'materialize',
-      item.define,
-      item.proposal,
-      item.policy,
-      item.decision,
-      item.folder,
-    ]);
+    item.result = await launch(['materialize', item.define, item.proposal, item.policy, item.folder]);
     const claim = mkdir.mock.calls[0]?.arguments;
     assert.equal(claim?.[0], item.folder);
     assert.deepEqual(claim?.[1], { mode: 0o700 });

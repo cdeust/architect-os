@@ -1,7 +1,7 @@
 Feature: GitHub workflows
   Every workflow pins its actions by commit SHA, installs without lifecycle scripts and checks out without
   credentials; every workflow file found in the directory runs each job on an image named with its version; the two entries of the gate, gate.yml for pull requests and gate-push.yml for pushes
-  (docs/design/platform-v3-srt.md §7), have the narrow trigger, permission and secret rules of the CI gate; broker-live.yml (T-04R) is the only one that reaches the real upstream: it stores no credential, exchanges the identity token of its run for a short-lived access token, runs on main only, and takes the four identifiers of the owner's rule from the secret store so that the public log of a run masks them. The Examples
+  (docs/design/platform-v3-srt.md §7), have the narrow trigger, permission and secret rules of the CI gate, call gate-run.yml, which holds its jobs and signs the receipt of the run, and keep one job per required check; broker-live.yml (T-04R) is the only one that reaches the real upstream: it stores no credential, exchanges the identity token of its run for a short-lived access token, runs on main only, and takes the four identifiers of the owner's rule from the secret store so that the public log of a run masks them. The Examples
   list the committed workflows: a new file in .github/workflows adds its row.
 
   Scenario Outline: workflow <file> pins its actions, installs without scripts and checks out without credentials
@@ -20,6 +20,7 @@ Feature: GitHub workflows
       | claude.yml                 |
       | gate.yml                   |
       | gate-push.yml              |
+      | gate-run.yml               |
       | gate-lane.yml              |
       | mutation-full.yml          |
       | pipeline-after-merge.yml   |
@@ -31,28 +32,166 @@ Feature: GitHub workflows
     Then it satisfies the native lane workflow rules
     And Gate jobs reject explicit secrets and permissions
 
-  Scenario: gate.yml follows the rules of the CI gate
-    Given the committed workflow "gate.yml"
+  Scenario: gate-run.yml, which holds the jobs of the gate, follows the rules of the CI gate
+    Given the committed workflow "gate-run.yml"
     Then it satisfies the gate workflow rules
     And Gate jobs reject explicit secrets and permissions
 
-  Scenario: gate-push.yml, the push entry, follows the rules of the CI gate
+  Scenario: gate.yml, the pull-request entry, follows the rules of an entry of the CI gate
+    Given the committed workflow "gate.yml"
+    Then it satisfies the gate workflow rules
+
+  Scenario: gate-push.yml, the push entry, follows the rules of an entry of the CI gate
     Given the committed workflow "gate-push.yml"
     Then it satisfies the gate workflow rules
-    And Gate jobs reject explicit secrets and permissions
+
+  # An entry holds the call of gate-run.yml, as the default branch holds it (docs/design/journal/218.md: a pull request
+  # cannot change what the gate runs by editing its copy; the call of the first time, of the copy of the judged commit,
+  # is refused, and so is every other reference, repository or file), and one job per required check: a job of a called workflow reports as
+  # `<caller job> / <job>`, and the ruleset of main requires gate-linux and gate-macos. A required job that is skipped
+  # counts as passed, so each of the two always runs, and is green only for the word success.
+  Scenario Outline: a copy of <file> <kind> is rejected: "<refusal>"
+    Given the committed workflow "<file>"
+    Then a copy of the entry of the gate <kind> is rejected: "<refusal>"
+
+    Examples:
+      | file          | kind                                                 | refusal                                                                              |
+      | gate.yml      | that calls another file                              | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of another repository            | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls another file of the default branch        | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the copy of the commit it judges          | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of another branch                | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of one commit                    | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that calls the file of a tag                         | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that names the default branch by its full reference  | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that names the repository in other capitals          | the job gate of gate.yml does not call gate-run.yml                                  |
+      | gate.yml      | that gives the called file an input                  | the job gate of gate.yml gives gate-run.yml an input or a secret                     |
+      | gate.yml      | that gives the called file its secrets               | the job gate of gate.yml gives gate-run.yml an input or a secret                     |
+      | gate.yml      | whose call is conditional                            | the job gate of gate.yml is conditional, waits for another job or is a matrix        |
+      | gate.yml      | whose call is a matrix                               | the job gate of gate.yml is conditional, waits for another job or is a matrix        |
+      | gate.yml      | whose call holds one more right                      | the job gate of gate.yml does not hold exactly the rights of the gate and of its receipt |
+      | gate.yml      | whose call may not ask for the identity token        | the job gate of gate.yml does not hold exactly the rights of the gate and of its receipt |
+      | gate.yml      | whose call takes another name                        | the job gate of gate.yml has another name                                            |
+      | gate.yml      | with a job of its own beside the call                | the jobs of gate.yml are not the call of the gate and its two verdicts               |
+      | gate.yml      | without the job of one required check                | the jobs of gate.yml are not the call of the gate and its two verdicts               |
+      | gate.yml      | whose Linux verdict is skipped with the call         | the job gate-linux of gate.yml does not always run                                   |
+      | gate.yml      | whose macOS verdict runs only when the call succeeds | the job gate-macos of gate.yml does not always run                                   |
+      | gate.yml      | whose Linux verdict does not wait for the call       | the job gate-linux of gate.yml does not wait for the called gate alone               |
+      | gate.yml      | whose Linux verdict reads the macOS result           | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
+      | gate.yml      | whose macOS verdict is written in the file           | the job gate-macos of gate.yml does not repeat the macos verdict of the called gate  |
+      | gate.yml      | whose Linux verdict accepts every result but failure | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
+      | gate.yml      | whose Linux verdict has a second step                | the job gate-linux of gate.yml does not repeat the linux verdict of the called gate  |
+      | gate.yml      | whose Linux verdict may fail unseen                  | gate.yml must not let a job or a step fail unseen                                    |
+      | gate-push.yml | that calls another file                              | the job gate of gate-push.yml does not call gate-run.yml                             |
+      | gate-push.yml | that calls the copy of the commit it judges          | the job gate of gate-push.yml does not call gate-run.yml                             |
+      | gate-push.yml | whose Linux verdict is skipped with the call         | the job gate-linux of gate-push.yml does not always run                              |
+
+  Scenario Outline: the <check> verdict of <file> is <outcome> when the called gate says "<result>"
+    Given the committed workflow "<file>"
+    Then its job "<check>", given the result "<result>" of the called gate, exits "<outcome>"
+
+    Examples:
+      | file          | check      | result    | outcome |
+      | gate.yml      | gate-linux | success   | green   |
+      | gate.yml      | gate-linux | failure   | red     |
+      | gate.yml      | gate-linux | cancelled | red     |
+      | gate.yml      | gate-linux | skipped   | red     |
+      | gate.yml      | gate-linux |           | red     |
+      | gate.yml      | gate-macos | success   | green   |
+      | gate.yml      | gate-macos | skipped   | red     |
+      | gate.yml      | gate-macos |           | red     |
+      | gate-push.yml | gate-linux | success   | green   |
+      | gate-push.yml | gate-macos |           | red     |
+
+  # The job that signs the receipt is the only one with the identity token of the run. It runs no file of the judged
+  # tree: what it signs is what GitHub records of the run of this file.
+  Scenario Outline: a copy of gate-run.yml <kind> is rejected: "<refusal>"
+    Given the committed workflow "gate-run.yml"
+    Then a copy of the jobs of the gate <kind> is rejected: "<refusal>"
+
+    Examples:
+      | kind                                                       | refusal                                                                                                     |
+      | that takes an input from its caller                        | gate-run.yml takes an input or a secret from its caller                                                     |
+      | that takes a secret from its caller                        | gate-run.yml takes an input or a secret from its caller                                                     |
+      | that is also triggered by pull_request                     | gate-run.yml is triggered by workflow_call alone                                                            |
+      | that gives its caller a result written in the file         | gate-run.yml does not give its caller the results of its two verdict jobs                                   |
+      | that gives its caller the result of another job            | gate-run.yml does not give its caller the results of its two verdict jobs                                   |
+      | whose refusal of a dispatch reads an input                 | gate-run.yml reads an input                                                                                 |
+      | without the job that signs the receipt                     | the jobs of gate-run.yml are not the five jobs of the gate and the job that signs its receipt               |
+      | where a job that judges may ask for the identity token     | the identity token of the run is named outside the permissions of the job sign                              |
+      | where every job may ask for the identity token             | the permissions of gate-run.yml are not contents: read and actions: read                                    |
+      | whose signing job holds one more right                     | the job sign does not hold exactly the identity token of the run and the right to record an attestation     |
+      | whose signing job needs one verdict job only               | the job sign does not need the two verdict jobs                                                             |
+      | whose signing job runs only when the verdicts are green    | the job sign does not run for every run that is not cancelled                                               |
+      | whose signing job checks out the judged tree               | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure |
+      | whose signing job downloads an artifact                    | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure |
+      | whose receipt is written from a result written in the file | the receipt is not written from the results of the two verdict jobs and the head of the pull request        |
+      | whose receipt reads the result of the plan job             | the receipt is not written from the results of the two verdict jobs and the head of the pull request        |
+      | whose receipt is written by a file of the judged tree      | the receipt is not written by the script of the job sign                                                    |
+      | whose receipt is attested by an action named by a tag      | the receipt is not attested by the pinned action                                                            |
+      | whose attestation has another subject                      | the attestation is not that of the receipt, as subject and as predicate, under its type                     |
+      | whose attestation has another type                         | the attestation is not that of the receipt, as subject and as predicate, under its type                     |
+      | whose attestation is conditional                           | a step of the job sign is an action it does not name, or has a condition                                    |
+      | whose signing job may fail unseen                          | gate-run.yml must not let a job or a step fail unseen                                                       |
+      | whose receipt may fail to be written unseen                | gate-run.yml must not let a job or a step fail unseen                                                       |
+      | whose attestation may fail unseen by an expression         | gate-run.yml must not let a job or a step fail unseen                                                       |
+      | whose attestation may fail and nothing reports it          | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure |
+      | whose attestation has no time limit of its own             | the attestation is not the step attest, bounded to five minutes, while its failure is isolated              |
+      | whose report of a failed attestation is conditional        | a step of the job sign is an action it does not name, or has a condition                                    |
+      | whose report reads another outcome                         | the job sign does not report an attestation that failed                                                     |
+      | whose report fails the job                                 | the job sign does not report an attestation that failed                                                     |
+      | with a step after the report                               | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure |
+
+  # While the receipt is observed (docs/design/journal/206.md; the second time of three, docs/design/journal/218.md),
+  # the verdict of the gate does not depend on the signing service. The step that attests may fail without failing the job, and the step after it says so on
+  # the run: every outcome but success is a warning, and the step itself never fails. The third time removes both
+  # (features/descriptive/gate-receipt.feature holds that form against the resolver).
+  Scenario Outline: the job sign, after an attestation whose outcome is "<outcome>", stays green and prints "<printed>"
+    Given the committed workflow "gate-run.yml"
+    Then the step of its job sign that reports the attestation, given the outcome "<outcome>", exits 0 and prints "<printed>"
+
+    Examples:
+      | outcome   | printed                                                                                                                                                            |
+      | success   |                                                                                                                                                                    |
+      | failure   | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: failure); observed, not required: the verdict of the gate does not depend on it   |
+      | cancelled | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: cancelled); observed, not required: the verdict of the gate does not depend on it |
+      | skipped   | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: skipped); observed, not required: the verdict of the gate does not depend on it   |
+      |           | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: none); observed, not required: the verdict of the gate does not depend on it      |
+
+  Scenario: gate-run.yml in the form of the third time, where a failed attestation fails the job sign, keeps every other rule of the gate
+    Given the committed workflow "gate-run.yml"
+    Then the jobs of the gate still satisfy the gate rules once the attestation fails the job
 
   Scenario: broker-live.yml stores no credential, asks for the identity token of its run, keeps it to main, and names nothing the log would print
     Given the committed workflow "broker-live.yml"
     Then it satisfies the live workflow rules
-    And no other workflow exchanges an identity token at Anthropic or names the federation rule
+
+  Scenario: the workflows that exchange an identity token at Anthropic, and the identifiers each names, are a closed table
+    The broker has its rule; the two reviews share another, which accepts their two files on the default branch alone
+    (journal §185, §5); the @claude bot has a third, which accepts claude.yml there for a comment or an issue
+    (journal §211). The organization is the same. No other workflow names an identifier of a rule, asks the
+    runner for the token itself or calls the exchange.
+    Then the workflows that exchange an identity token at Anthropic name exactly these identifiers:
+      | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID                   |
+      | claude-review.yml          | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
+      | claude-security-review.yml | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
+      | claude.yml                 | ANTHROPIC_ORGANIZATION_ID CLAUDE_BOT_FEDERATION_RULE_ID CLAUDE_BOT_SERVICE_ACCOUNT_ID CLAUDE_BOT_WORKSPACE_ID |
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
-    The two of the Claude Code action need the token for the action's own GitHub access. One of them runs in the context
-    of main: what keeps its token from the broker's rule is the workflow_ref claim the owner pinned on that rule.
+    The two reviews need the token for the model, under their rule, and the @claude bot under its own (journal §211):
+    each action is given the token of its job, so none exchanges the identity token for a token of the Claude app.
+    What keeps the token of one file from the rule of another is the workflow_ref claim the owner pinned on each.
+    The three of the gate name it for the receipt of a run: each entry gives it to the one job that calls gate-run.yml,
+    and gate-run.yml gives it to its job sign alone, which runs no file of the judged tree. The certificate it obtains
+    names gate-run.yml and the reference it was called at; it exchanges nothing at Anthropic.
     Then the workflows that ask for the identity token of a run are exactly:
-      | broker-live.yml   |
-      | claude-review.yml |
-      | claude.yml        |
+      | broker-live.yml            |
+      | claude-review.yml          |
+      | claude-security-review.yml |
+      | claude.yml                 |
+      | gate.yml                   |
+      | gate-push.yml              |
+      | gate-run.yml               |
 
   Scenario Outline: a line that exchanges an identity token or names the rule is seen: <line>
     Then a line that exchanges an identity token or names the rule is seen: <line>
@@ -64,6 +203,8 @@ Feature: GitHub workflows
       | ORG: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}     |
       | ACCOUNT: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }} |
       | SPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}      |
+      | RULE: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }} |
+      | anthropic_workspace_id: ${{ vars.ANYTHING_WORKSPACE_ID }} |
       | curl https://api.anthropic.com/v1/oauth/token     |
 
   Scenario Outline: a line that does neither is not seen: <line>
@@ -95,45 +236,62 @@ Feature: GitHub workflows
       | with a traced run line                             |
 
   Scenario: a workflow with an unpinned action is rejected
-    Given the committed workflow "gate.yml"
+    Given the committed workflow "gate-run.yml"
     Then a workflow with an unpinned action is rejected
 
   Scenario: a workflow with an npm ci without --ignore-scripts is rejected
-    Given the committed workflow "gate.yml"
+    Given the committed workflow "gate-run.yml"
     Then a workflow with an npm ci without --ignore-scripts is rejected
 
   Scenario: a workflow with a checkout that keeps its credentials is rejected
-    Given the committed workflow "gate.yml"
+    Given the committed workflow "gate-run.yml"
     Then a workflow with a checkout that keeps its credentials is rejected
+
+  Scenario Outline: a copy of <file> whose job calls <called> is rejected
+    A job calls a workflow of a list closed by file: the jobs of the gate, as the default branch holds them, from the
+    two entries and from them alone; the lane, of the same commit, from those jobs and from them alone.
+    Given the committed workflow "<file>"
+    Then a copy of the workflow whose job calls "<called>" is rejected
+
+    Examples:
+      | file          | called                                                     |
+      | gate.yml      | ./.github/workflows/other.yml                              |
+      | gate.yml      | ./.github/workflows/gate-run.yml                           |
+      | gate.yml      | ./.github/workflows/gate-lane.yml                          |
+      | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@feat/x  |
+      | gate.yml      | someone/else/.github/workflows/gate-run.yml@main           |
+      | gate-push.yml | ./.github/workflows/gate-run.yml                           |
+      | gate-push.yml | ./.github/workflows/gate-lane.yml                          |
+      | gate-run.yml  | ./.github/workflows/other.yml                              |
+      | gate-run.yml  | ./.github/workflows/gate-run.yml                           |
+      | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
+      | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-lane.yml@feat/x |
 
   Scenario Outline: the lanes of <workflow> are the plan its plan job derives, and its judge derives that plan again
     Given the committed workflow "<workflow>"
     Then a gate workflow that starts or judges lanes outside the plan it derives is rejected
 
     Examples:
-      | workflow      |
-      | gate.yml      |
-      | gate-push.yml |
+      | workflow     |
+      | gate-run.yml |
 
   Scenario Outline: the Linux verdict of <workflow> is <outcome> at its admission when cucumber is <cucumber>, the plan <plan> and the lanes <lanes>
     Given the committed workflow "<workflow>"
     Then its Linux admission step, given the results "<cucumber>", "<plan>" and "<lanes>", exits "<outcome>"
 
     Examples:
-      | workflow      | cucumber | plan      | lanes     | outcome |
-      | gate.yml      | success  | success   | success   | green   |
-      | gate-push.yml | success  | success   | success   | green   |
-      | gate.yml      | success  | failure   | skipped   | red     |
-      | gate.yml      | success  | cancelled | skipped   | red     |
-      | gate.yml      | success  | skipped   | skipped   | red     |
-      | gate.yml      | success  | cancelled | cancelled | red     |
-      | gate.yml      | success  | success   | skipped   | red     |
-      | gate.yml      | success  | success   | failure   | red     |
-      | gate.yml      | success  | success   | cancelled | red     |
-      | gate.yml      | success  | failure   | success   | red     |
-      | gate.yml      | failure  | success   | success   | red     |
-      | gate.yml      | success  |           |           | red     |
-      | gate-push.yml | success  | cancelled | skipped   | red     |
+      | workflow     | cucumber | plan      | lanes     | outcome |
+      | gate-run.yml | success  | success   | success   | green   |
+      | gate-run.yml | success  | failure   | skipped   | red     |
+      | gate-run.yml | success  | cancelled | skipped   | red     |
+      | gate-run.yml | success  | skipped   | skipped   | red     |
+      | gate-run.yml | success  | cancelled | cancelled | red     |
+      | gate-run.yml | success  | success   | skipped   | red     |
+      | gate-run.yml | success  | success   | failure   | red     |
+      | gate-run.yml | success  | success   | cancelled | red     |
+      | gate-run.yml | success  | failure   | success   | red     |
+      | gate-run.yml | failure  | success   | success   | red     |
+      | gate-run.yml | success  |           |           | red     |
 
   Scenario: every job of every workflow file runs on an image named with its version
     The files are found in their directory: a new workflow needs no row here to be judged.
@@ -160,6 +318,8 @@ Feature: GitHub workflows
       | gate.yml                 | on a label taken from an input                  |
       | gate.yml                 | on a list of labels                             |
       | gate.yml                 | without a runner                                |
+      | gate-run.yml             | on ubuntu-latest                                |
+      | gate-run.yml             | on macos-latest                                 |
       | bench-sandbox.yml        | with a floating label in its matrix             |
       | bench-sandbox.yml        | with a label added by the include of its matrix |
 
@@ -168,25 +328,31 @@ Feature: GitHub workflows
     Then a gate workflow triggered by pull_request_target is rejected
 
   Scenario: a gate workflow that uses a secret is rejected
-    Given the committed workflow "gate.yml"
+    Given the committed workflow "gate-run.yml"
     Then a gate workflow that uses a secret is rejected
 
   Scenario: a gate workflow with a cache is rejected
-    Given the committed workflow "gate.yml"
+    Given the committed workflow "gate-run.yml"
     Then a gate workflow with a cache is rejected
 
-  Scenario: a gate workflow with broader permissions is rejected
-    Given the committed workflow "gate.yml"
+  Scenario Outline: a copy of <file> with broader permissions is rejected
+    Given the committed workflow "<file>"
     Then a gate workflow with broader permissions is rejected
 
-  Scenario: a copy of the push entry of the gate with an unpinned action, an npm ci that runs scripts, a checkout that keeps its credentials, a secret, a cache or broader permissions is rejected
-    Given the committed workflow "gate-push.yml"
-    Then a workflow with an unpinned action is rejected
-    And a workflow with an npm ci without --ignore-scripts is rejected
-    And a workflow with a checkout that keeps its credentials is rejected
-    And a gate workflow that uses a secret is rejected
-    And a gate workflow with a cache is rejected
-    And a gate workflow with broader permissions is rejected
+    Examples:
+      | file          |
+      | gate.yml      |
+      | gate-push.yml |
+      | gate-run.yml  |
+
+  Scenario Outline: a copy of <file> that names a secret is rejected
+    Given the committed workflow "<file>"
+    Then a copy of the entry of the gate that names a secret is rejected: "<file> must not use a secret"
+
+    Examples:
+      | file          |
+      | gate.yml      |
+      | gate-push.yml |
 
   Scenario Outline: a push entry of the gate <kind> is rejected
     Given the committed workflow "gate-push.yml"
@@ -208,20 +374,21 @@ Feature: GitHub workflows
   # The resolver merges with GITHUB_TOKEN, which starts no push run; it dispatches gate-push.yml on main with the merge
   # commit (pipeline-after-merge.yml, job test). GitHub gives a dispatched run the head of main when it starts, so each
   # job of the gate refuses unless that head is the commit named: a green check is never given to another commit.
+  # The jobs are those of gate-run.yml, which reads the commit named from the event of the run.
   Scenario Outline: a copy of <file> <kind> is rejected
     Given the committed workflow "<file>"
     Then a copy of the gate <kind> is rejected
 
     Examples:
-      | file          | kind                                                     |
-      | gate.yml      | without the refusal of a dispatch in one job             |
-      | gate-push.yml | without the refusal of a dispatch in one job             |
-      | gate-push.yml | whose refusal of a dispatch does not compare the commit  |
-      | gate-push.yml | whose refusal of a dispatch accepts another branch       |
-      | gate-push.yml | whose refusal of a dispatch is skipped                   |
+      | file         | kind                                                     |
+      | gate-run.yml | without the refusal of a dispatch in one job             |
+      | gate-run.yml | whose refusal of a dispatch does not compare the commit  |
+      | gate-run.yml | whose refusal of a dispatch accepts another branch       |
+      | gate-run.yml | whose refusal of a dispatch is skipped                   |
+      | gate-run.yml | whose refusal of a dispatch reads another input          |
 
-  Scenario Outline: the refusal of a dispatch of gate-push.yml, for <event> on <ref> naming <named> while the head is <head>, ends <outcome>
-    Given the committed workflow "gate-push.yml"
+  Scenario Outline: the refusal of a dispatch of the jobs gate-push.yml calls, for <event> on <ref> naming <named> while the head is <head>, ends <outcome>
+    Given the committed workflow "gate-run.yml"
     Then its refusal of a dispatch, for the event "<event>" on "<ref>" naming "<named>" at "<head>", ends "<outcome>"
 
     Examples:
@@ -243,7 +410,8 @@ Feature: GitHub workflows
       | refusal                                                  |
       | merge held: Pipeline has not succeeded on this head      |
       | merge held: no Claude review ran on this head            |
-      | merge held: Claude has not posted a verdict on this head |
+      | merge held: Claude has given no verdict on this head     |
+      | merge held: the review that woke the resolver is not a completed run of the default branch's file |
       | merge held: Claude review verdict is block               |
       | PR head advanced after testing                           |
 
@@ -282,7 +450,9 @@ Feature: GitHub workflows
       | {"state": "open"}                                               | PR draft state is not a boolean        |
       | {"state": "open", "draft": null}                                | PR draft state is not a boolean        |
       | {"state": "open", "draft": "true"}                              | PR draft state is not a boolean        |
-      | {"state": "open", "draft": false}                               | the scenario answers no call of GitHub |
+      | {"state": "open", "draft": false, "created_at": "2026-12-01T09:00:00Z"} | the scenario answers no call of GitHub |
+      | {"state": "open", "draft": false}                               | invalid PR creation date               |
+      | {"state": "open", "draft": false, "created_at": "2026&x=1"}     | invalid PR creation date               |
       | {"state": "open", "draft": false, "labels": [{"name": "hold"}]} | PR label holds merge                   |
 
   Scenario: the waits proven are every held merge the resolver of pipeline-after-merge.yml can raise
@@ -290,7 +460,8 @@ Feature: GitHub workflows
     Then the held merges its resolver can raise are:
       | merge held: Pipeline has not succeeded on this head      |
       | merge held: no Claude review ran on this head            |
-      | merge held: Claude has not posted a verdict on this head |
+      | merge held: Claude has given no verdict on this head     |
+      | merge held: the review that woke the resolver is not a completed run of the default branch's file |
       | merge held: Claude review verdict is block               |
       | merge held: PR is a draft                                |
 
@@ -298,9 +469,10 @@ Feature: GitHub workflows
     Given the committed workflow "pipeline-after-merge.yml"
     Then its jobs after the resolver run on what the resolver wrote, and on nothing else
 
-  # The merge rule of main: the gate green and the Claude verdict of the exact head, Claude known by its account id and
-  # type, not by a login an account can resemble. No Codex verdict is read: Codex binds no approval to a commit
-  # (docs/infrastructure.md, "The Codex verdict").
+  # The merge rule of main: the gate green and the Claude verdict of the exact head. The verdict is read from the review
+  # run of the default branch's file (its path, the event workflow_run, the branch main, a title that names the head),
+  # in the step its publisher ended in success: no comment, whoever writes it, is a verdict (journal §201). No Codex
+  # verdict is read: Codex binds no approval to a commit (docs/infrastructure.md, "The Codex verdict").
   Scenario Outline: the resolver of pipeline-after-merge.yml holds the merge when <situation>
     Given the committed workflow "pipeline-after-merge.yml"
     When its resolver meets a pull request where "<situation>"
@@ -308,11 +480,16 @@ Feature: GitHub workflows
     And the resolver merges nothing
 
     Examples:
-      | situation                                                              | notice                                                   |
-      | Claude blocks this head                                                | merge held: Claude review verdict is block               |
-      | an account named claude[bot] with another id approves this head        | merge held: Claude has not posted a verdict on this head |
-      | a user named claude[bot] approves this head                            | merge held: Claude has not posted a verdict on this head |
-      | Claude approves in a run of an older head                              | merge held: no Claude review ran on this head            |
+      | situation                                                                       | notice                                               |
+      | Claude blocks this head                                                         | merge held: Claude review verdict is block           |
+      | Claude approved this head, then blocks it in a later review                     | merge held: Claude review verdict is block           |
+      | Claude approves in a run of an older head                                       | merge held: no Claude review ran on this head        |
+      | a run of the review file started by a pull request event approves this head     | merge held: no Claude review ran on this head        |
+      | a run of the review file on another branch approves this head                   | merge held: no Claude review ran on this head        |
+      | a run of another workflow file with the title of a review approves this head    | merge held: no Claude review ran on this head        |
+      | a review run of this head ends both steps of the verdict in success             | merge held: Claude has given no verdict on this head |
+      | the review of this head published no verdict                                    | merge held: Claude has given no verdict on this head |
+      | another job of the review run of this head ends the step of approval in success | merge held: Claude has given no verdict on this head |
 
   Scenario: the resolver of pipeline-after-merge.yml merges with the head pinned, and asks for the test of the merge commit
     Given the committed workflow "pipeline-after-merge.yml"
@@ -328,9 +505,66 @@ Feature: GitHub workflows
     Then a copy of its resolver "<kind>" does not end as the committed one does
 
     Examples:
-      | kind                                    |
-      | that reads Claude by its login alone    |
-      | that reads Claude without its type      |
+      | kind                                               |
+      | that reads a review run whatever its event         |
+      | that reads a review run whatever its branch        |
+      | that reads a review run whatever its file          |
+      | that reads the step of approval in any job         |
+      | that takes the first verdict instead of the latest |
+
+  # What wakes the resolver (docs/design/journal/209.md). GitHub gives a run of a file that has a `run-name` that
+  # text as its name: a review run is named by its title, never `PR Review`. The condition of the job and the reader
+  # of the source run tell a review run by the event that started it; its file, its branch and its title are then
+  # checked on the run read again by its number.
+  Scenario Outline: the job resolve of pipeline-after-merge.yml, on <run>, runs: <runs>
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then its job resolve, on <run>, runs: "<runs>"
+
+    Examples:
+      | run                                                | runs  |
+      | a successful run of the gate on a pull request     | true  |
+      | a successful run of the review, named by its title | true  |
+      | a failed run of the gate on a pull request         | false |
+      | a failed run of the review, named by its title     | false |
+      | a successful run started by a push                 | false |
+
+  Scenario: no condition of pipeline-after-merge.yml reads the name or the title of a run
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then no condition of its jobs reads the name or the title of a run
+
+  Scenario Outline: a copy of pipeline-after-merge.yml whose job resolve <kind> is rejected
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of pipeline-after-merge.yml whose job resolve <kind> is refused by the rule of the names
+
+    Examples:
+      | kind                            |
+      | tells a review run by its name  |
+      | tells a review run by its title |
+
+  Scenario: a copy of pipeline-after-merge.yml that tells a review run by its name skips every review
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of pipeline-after-merge.yml whose job resolve tells a review run by its name skips it
+
+  Scenario Outline: the resolver of pipeline-after-merge.yml woken by <woken> reads its source
+    Given the committed workflow "pipeline-after-merge.yml"
+    When its resolver is woken by "<woken>"
+    Then the resolver reads as its source: "<source>"
+
+    Examples:
+      | woken                                         | source                                                                                            |
+      | the gate run of a pull request                | [31, false]                                                                                       |
+      | a review run named by its title               | [31, true]                                                                                        |
+      | a review run whose event carries no title     | [31, true]                                                                                        |
+      | a run of another file started by workflow_run | merge held: the review that woke the resolver is not a completed run of the default branch's file |
+
+  Scenario Outline: a copy of the resolver of pipeline-after-merge.yml <kind> reads another source
+    Given the committed workflow "pipeline-after-merge.yml"
+    Then a copy of its resolver "<kind>" does not read the source the committed one reads
+
+    Examples:
+      | kind                                          |
+      | that tells a review run by its name           |
+      | that reads the title of a review in the event |
 
   # A merge made with GITHUB_TOKEN starts no push run: the resolver asks for the test of the merge commit unless a run
   # of the push entry, pushed or dispatched, already judges it; the job test dispatches gate-push.yml on main.
@@ -371,13 +605,21 @@ Feature: GitHub workflows
     Given the committed workflow "pipeline-after-merge.yml"
     Then a copy whose resolver waits for nothing fails when refused "merge held: Pipeline has not succeeded on this head"
 
-  Scenario: the prompt of claude-review.yml ends the tracking comment with the link of the review run, then the verdict
+  Scenario: the reviewer of claude-review.yml returns its verdict, and the job that publishes ends with the steps of the verdict
     Given the committed workflow "claude-review.yml"
-    Then its prompt ends the tracking comment with the link of the run, then the verdict
+    Then its reviewer returns the verdict, and the job that publishes ends with the two steps of the verdict
 
-  Scenario: a claude-review.yml without the link of the run is rejected
+  Scenario Outline: a claude-review.yml <kind> is rejected
     Given the committed workflow "claude-review.yml"
-    Then a review workflow without the link of the run is rejected
+    Then a review workflow <kind> is rejected by the rule of the verdict
+
+    Examples:
+      | kind                                                     |
+      | whose step of approval runs whatever the publisher wrote |
+      | whose step of approval reads the answer of the reviewer  |
+      | with a step after the steps of the verdict               |
+      | whose reviewer is given the comment tool                 |
+      | whose prompt asks for a verdict in a comment             |
 
   Scenario Outline: every hosted package job admits its own project commands in <file>
     Given the committed workflow "<file>"
@@ -387,6 +629,7 @@ Feature: GitHub workflows
       | file              |
       | gate.yml          |
       | gate-push.yml     |
+      | gate-run.yml      |
       | gate-lane.yml     |
       | mutation-full.yml |
       | broker-live.yml   |
@@ -412,6 +655,7 @@ Feature: GitHub workflows
       | a late marker           |
       | a bare audit            |
       | a raised severity       |
+      | a bare audit interpreter |
       | a cached setup          |
       | a bare operational Node |
       | an unguarded npx        |
@@ -427,8 +671,7 @@ Feature: GitHub workflows
 
     Examples:
       | file          |
-      | gate.yml      |
-      | gate-push.yml |
+      | gate-run.yml  |
       | gate-lane.yml |
 
   Scenario: Linux host installers run before each real server probe

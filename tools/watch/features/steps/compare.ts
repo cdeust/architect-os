@@ -5,6 +5,7 @@ import {
   compareIndex,
   comparePage,
   comparePin,
+  comparePublication,
   exitCode,
   render,
   renderUnreadable,
@@ -19,7 +20,7 @@ interface Scene {
   source: Source;
   /** What the manifests of a pin pin. */
   pins: { path: string; version: string }[];
-  /** The committed addresses of an index; undefined when its list is absent. */
+  /** The committed addresses of an index or of a publication; undefined when its list is absent. */
   committed: string[] | undefined;
   finding?: Finding | Unreadable;
   lines?: string[];
@@ -84,6 +85,31 @@ Given('a watch index never read', function () {
   } satisfies Scene;
 });
 
+/** The page of a publication, with the list of the documents it links to committed or not (`never`). */
+const publication = (mechanisms: string, committed: string[] | undefined): Scene => ({
+  source: {
+    id: 'p',
+    kind: 'publication',
+    url: 'https://claude.com/resources/articles/p',
+    documents: 'p.txt',
+    mechanisms: list(mechanisms),
+    relies: 'x',
+  },
+  pins: [],
+  committed,
+});
+
+Given(
+  'a watch publication of the mechanisms {string} committing {string}',
+  function (mechanisms: string, committed: string) {
+    this.state['compare'] = publication(mechanisms, list(committed)) satisfies Scene;
+  },
+);
+
+Given('a watch publication of the mechanisms {string} never read', function (mechanisms: string) {
+  this.state['compare'] = publication(mechanisms, undefined) satisfies Scene;
+});
+
 When('the watch source is compared with the published version {string}', function (version: string) {
   const current = scene(this);
   compared(current, JSON.stringify({ version }));
@@ -107,6 +133,8 @@ function compareSeen(seen: Seen, current: Scene): Finding {
       return comparePage(seen);
     case 'index':
       return compareIndex(seen, current.committed);
+    case 'publication':
+      return comparePublication(seen, current.committed);
   }
 }
 

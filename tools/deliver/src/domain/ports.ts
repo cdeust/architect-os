@@ -25,9 +25,13 @@ export type Reason =
   | "la cible n'est pas celle du reçu d'admission"
   | 'le distant ne désigne pas le dépôt de la cible'
   | 'la forge ne connaît pas le dépôt de la cible sous ce nom'
+  | "sous une application, le distant n'est pas l'adresse https du dépôt de la cible"
+  | "la forge n'agit pas sous l'identité que la cible exige"
   | "l'étape n'a pas l'issue exigée"
   | "un contrôle exigé manque ou n'a pas passé"
   | 'le corps de la pull request dépasse la limite de la forge'
+  | 'une livraison interrompue de ce nom a laissé une branche à un commit que celui-ci ne prolonge pas'
+  | 'une livraison interrompue de ce commit visait une autre cible'
   | "push de la branche d'essai refusé"
   | 'porte rouge'
   | 'le verdict de la porte ne nomme pas ce commit'
@@ -45,7 +49,8 @@ export type PullRequestRefusal =
   | "la tête de la branche de travail n'est pas le commit livré"
   | 'une pull request en brouillon est ouverte pour cette tête'
   | 'la destination contient déjà le commit livré'
-  | 'la forge a refusé la pull request';
+  | 'la forge a refusé la pull request'
+  | 'une pull request de cette tête est ouverte par un autre compte';
 
 /** What `Forge.openPullRequest` is asked: every value comes from the target description, the commit or the host. */
 export interface PullRequestRequest {
@@ -59,8 +64,14 @@ export interface PullRequestRequest {
   body: string;
 }
 
+/**
+ * `author`: the account the forge attributes the pull request to. The delivery takes up an open pull request only when
+ * it is the account the forge answers for (`Forge.identity`): one opened by another carries a title and a body the
+ * host did not render (docs/design/journal/214.md).
+ */
 export type PullRequestResult =
-  { ok: true; number: number; url: string; created: boolean } | { ok: false; reason: PullRequestRefusal };
+  | { ok: true; number: number; url: string; created: boolean; author: string }
+  | { ok: false; reason: PullRequestRefusal };
 
 export interface CiJob {
   name: string;
@@ -128,6 +139,11 @@ export interface Forge {
    */
   canonicalName(): string | undefined;
   /**
+   * The account the forge attributes the acts of this credential to (for a GitHub App, `<app>[bot]`), or undefined
+   * when the forge does not say. Asked only when the target requires an application (docs/design/journal/213.md).
+   */
+  identity(): string | undefined;
+  /**
    * The run of `workflow` started by the push of `hash` to `branch`: no run of another event or of another branch, even
    * at the same commit. 'all' reads the effective jobs of every numbered attempt when a family has no fixed membership.
    */
@@ -140,8 +156,8 @@ export interface Forge {
   rerunFailed(id: number): void;
   /**
    * Opens a pull request from `head` to `base`, never as a draft, and never merges it. The open pull request of the same
-   * head and base is given back, not doubled (`created` false). Nothing is opened when the forge does not see `head`
-   * at `hash`.
+   * head and base is given back, not doubled (`created` false), with the account that opened it (`author`). Nothing
+   * is opened when the forge does not see `head` at `hash`.
    */
   openPullRequest(request: PullRequestRequest): PullRequestResult;
 }
@@ -199,12 +215,49 @@ export interface DeliveryTargetEntry {
   admittedSha256: string;
   appliedSha256: string;
   requirementsChanged: boolean;
+  /** The identity the target required the delivery to act under: `'operator'`, or the application the forge answered for. */
+  identity: 'operator' | { app: string };
+}
+
+/** A write on the remote or on the forge that a delivery is about to make (docs/design/journal/214.md). */
+export type Effect =
+  | { kind: 'push'; branch: string }
+  /** `body`: the SHA-256 of the body the pull request is asked with. */
+  | { kind: 'pull request'; head: string; base: string; body: string }
+  | { kind: 'delete'; branch: string };
+
+/**
+ * What a delivery records before an effect: the effect, and what binds it. It says what the delivery is about to do,
+ * never that it did it.
+ */
+export interface DeliveryIntent {
+  /** The step delivered: the name of the delivery. */
+  step: string;
+  /** The commit delivered. */
+  hash: string;
+  /** The SHA-256 of the sealed admission receipt the record of the commit names. */
+  admission: string;
+  /** The SHA-256 of the target description applied. */
+  target: string;
+  effect: Effect;
 }
 
 /** What a run that got past the preconditions leaves. */
 export interface DeliveryEntry {
   outcome: 'delivered' | 'ready' | 'stopped';
   hash: string;
+  /**
+   * The step delivered. An entry closes every intent of its step recorded before it; one written before the entries
+   * named their step has none, and closes nothing.
+   */
+  step?: string;
+  /**
+   * How many distinct effects interrupted deliveries of this commit had left open intents for: replayed. An effect
+   * recorded again by each of several interrupted runs counts once.
+   */
+  resumed?: number;
+  /** How many distinct effects interrupted deliveries of another commit had left open, that held nothing back. */
+  superseded?: number;
   /** The target identity, both target-description digests (admitted vs applied), and whether requirements changed. */
   target: DeliveryTargetEntry;
   /**
@@ -229,7 +282,18 @@ export interface DeliveryEntry {
 }
 
 export interface DeliveryLog {
+  /**
+   * Records, durably, an effect the delivery is about to have, before it is attempted. Throws when it cannot be
+   * recorded: the effect is then not attempted.
+   */
+  intend(intent: DeliveryIntent): void;
+  /** Records the entry of a run, which closes every intent of its step recorded before it. */
   append(entry: DeliveryEntry): void;
+  /**
+   * The intents of `step` that no entry of that step follows, oldest first: what an interrupted delivery was about to
+   * do. Throws when the log cannot be read whole: a line that is neither an intent nor an entry is never skipped.
+   */
+  interrupted(step: string): readonly DeliveryIntent[];
 }
 
 export interface Progress {

@@ -4,6 +4,7 @@ import {
   compareIndex,
   comparePage,
   comparePin,
+  comparePublication,
   exitCode,
   render,
   renderUnreadable,
@@ -13,7 +14,7 @@ import {
 import { observe, type Seen } from '../domain/observe.js';
 import type { Files, Reason, Sources } from '../domain/ports.js';
 import type { Register, Source } from '../domain/register.js';
-import { addressOf, committedOf, pinsOf } from './gather.js';
+import { addressOf, committedOf, documentsCommittedOf, pinsOf } from './gather.js';
 
 export interface CheckDependencies {
   readonly sources: Sources;
@@ -43,6 +44,8 @@ function compareSeen(seen: Seen, repository: Files): Finding {
       return comparePage(seen);
     case 'index':
       return compareIndex(seen, committedOf(seen.source, repository));
+    case 'publication':
+      return comparePublication(seen, documentsCommittedOf(seen.source, repository));
   }
 }
 

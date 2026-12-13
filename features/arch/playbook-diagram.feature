@@ -1,0 +1,182 @@
+Feature: the view of the playbook draws the standard's practices and dependencies, and our coverage of each from the bricks
+  docs/diagrams/playbook.svg is architect-os in the structure of the standard it aligns to (journal §226): the
+  practices of Anthropic's AI-native SDLC playbook as nodes, the dependencies its figure 3 draws between them (p. 9)
+  as arrows, solid when a practice is required before another, dashed when it only helps. Entry points, the practices
+  nothing is required before, are at the left; each other practice stands at the depth its required predecessors give
+  it. The practices the playbook names and no dependency graph draws (Auto mode, Claude on call) stand in a band of
+  their own, with no arrow. It is generated from docs/diagrams/architecture/playbook.json and the brick files by
+  features/support/playbook-image.ts, by the same command as the other views.
+
+  Status has one source. playbook.json holds the practices, their pages, rows and entry flags and the edges, and no
+  status: a status or a coverage typed in it is an unknown key. The coverage of each practice is computed from the
+  bricks that cite it: covered when no brick is a gap (some may be next), partial when one is (its gap ids on the
+  block), not applicable when every brick is n/a; an n/a brick is left out of the ready count. A practice no brick
+  cites is refused rather than drawn in a colour. Each practice is one block of the image, and nothing outside the
+  blocks reads a status, so a brick that changes changes the block of its practice alone. A brick of no practice
+  (none) is no node: the footnote counts them as beyond the playbook.
+
+  The equality of the committed view with its files, the edges of the figure, the honesty of the committed view and
+  its typography read the committed files of architect-os, whatever they hold. The scenarios that change a brick or
+  break a copy start from the synthetic model of features/fixtures/diagram-model/ (journal §227), which holds the
+  figure as playbook.json does and a few bricks of each status: none names a brick, a gap or a count of architect-os.
+
+  Not shown by a scenario: that the figure was read right (journal §226 records the reading, at 300 dpi, of the PDF
+  whose SHA-256 tools/watch/watch.json records), that the pages of each practice are those of the PDF, and how another
+  renderer than Arial draws the widths. It is under features/arch, which the mutation profile leaves out; why is
+  written in cucumber.mjs.
+
+  Rule: the committed view is exactly what its files give
+
+    Scenario: the committed playbook view is what the committed files give
+      Given the files of the playbook view, as committed
+      Then the playbook view they give is the committed one
+      And the playbook view, made twice from the same files, is the same text
+
+    Scenario: the playbook view edited by hand is refused, with the command that regenerates it
+      Given the files of the playbook view, as committed
+      When the committed playbook view has "Hooks" replaced by "Gates"
+      Then the committed playbook view is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
+
+    Scenario: the function the script calls writes the playbook view, then changes nothing
+      Given a temporary copy of the files of the views of the architecture
+      When the function of the playbook script is run on that copy, twice
+      Then the first run wrote the playbook view alone, as committed, and the second nothing
+
+    Scenario: the committed playbook view holds the declared typography, and states no commit and no count that moves
+      Then the committed playbook view holds the declared typography
+      And the typography check refuses the playbook view with a status word outside a badge
+      And no text of the committed playbook view names a commit or a count that moves
+
+  Rule: the nodes and edges are those of the playbook, read in its figure 3 on p. 9
+
+    Scenario: the edges are exactly those figure 3 draws
+      Given the files of the playbook view, as committed
+      Then the edges of the playbook view are those figure 3 of the playbook draws on p. 9
+        | from                  | to                    | kind     |
+        | Capture intent        | Requirements & design | requires |
+        | Capture intent        | Closing the loop      | requires |
+        | Skills                | Requirements & design | requires |
+        | CLAUDE.md             | Skills                | requires |
+        | CLAUDE.md             | Subagents             | requires |
+        | CLAUDE.md             | Evals                 | requires |
+        | CLAUDE.md             | PR review             | requires |
+        | Feedback loop         | Evals                 | requires |
+        | PR review             | CI/CD                 | requires |
+        | PR review             | Closing the loop      | requires |
+        | Hooks                 | CI/CD                 | requires |
+        | Hooks                 | Closing the loop      | requires |
+        | CI/CD                 | Closing the loop      | requires |
+        | Skills                | PR review             | helps    |
+        | Feedback loop         | Subagents             | helps    |
+        | Requirements & design | Plan mode             | helps    |
+        | CLAUDE.md             | Plan mode             | helps    |
+      And the entry points of the playbook view are "Capture intent, CLAUDE.md, Plan mode, Feedback loop, Hooks"
+      And the playbook view draws outside its graph "Auto mode, Claude on call"
+
+    Scenario: every practice a brick cites is a node, or none, and none is no node
+      Given the files of the playbook view, as committed
+      Then every practice a brick cites is a node of the playbook view, or none
+      And the footnote of the committed playbook view counts the bricks that cite no practice
+
+  Rule: the coverage of a practice is computed from its bricks, and nothing else
+
+    Scenario Outline: bricks marked <marks> make a practice <coverage>
+      Then bricks marked "<marks>" give the coverage "<coverage>", the words "<ready>" and "<others>", and the gaps "<gaps>"
+
+      Examples:
+        | marks                           | coverage       | ready        | others         | gaps    |
+        | ready, ready                    | covered        | 2 of 2 ready | -              | -       |
+        | ready, next                     | covered        | 1 of 2 ready | 1 next         | -       |
+        | ready, n/a                      | covered        | 1 of 1 ready | 1 n/a          | -       |
+        | next, gap Z-2, gap Z-11 Z-2     | partial        | 0 of 3 ready | 1 next         | Z-2 Z-11 |
+        | gap Z-6, n/a                    | partial        | 0 of 1 ready | 1 n/a          | Z-6     |
+        | n/a, n/a                        | not applicable | -            | 2 n/a          | -       |
+
+    Scenario: a practice no brick cites has no coverage at all
+      Then no bricks give no coverage at all
+
+    Scenario Outline: the brick <brick> turned <mark> changes the block of <practice> alone
+      Given the files of the playbook view of the synthetic model
+      When the brick "<brick>" is turned "<mark>" in the playbook copy
+      Then the playbook view of the copy differs from the committed one in the block of "<practice>" alone
+      And the block of "<practice>" in the playbook view of the copy is drawn "<coverage>", with "<words>"
+
+      Examples:
+        | brick           | mark    | practice         | coverage | words        |
+        | fx-merge-next   | ready   | claude-md        | covered  | 1 of 1 ready |
+        | fx-build-gap    | ready   | skills           | partial  | gap Z-2      |
+        | fx-learn-spare  | gap Z-1 | closing-the-loop | partial  | 1 of 2 ready |
+        | fx-check-na     | gap Z-1 | feedback-loop    | partial  | gap Z-1      |
+
+    Scenario: the committed view says of each practice what its bricks give
+      Given the files of the playbook view, as committed
+      Then the reading of the committed playbook view against the bricks finds nothing
+      And every block of the committed playbook view is framed in the colour of its coverage
+
+    Scenario: the view of the synthetic model says of each practice what its bricks give, a partial one with its gaps
+      Given the files of the playbook view of the synthetic model
+      Then the reading of the committed playbook view against the bricks finds nothing
+      And every block of the committed playbook view is framed in the colour of its coverage
+
+    Scenario: a practice with a gap drawn covered is refused
+      Given the files of the playbook view of the synthetic model
+      When the block of "requirements-design" in the committed playbook view is drawn covered
+      Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design is drawn covered, and its bricks make it partial"
+      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design says covered, and its bricks make it partial"
+      And the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Requirements & design is framed #1a7f37, and its bricks make it partial"
+
+    Scenario: a view without the block of a practice is refused
+      Given the files of the playbook view of the synthetic model
+      When the block of "evals" in the committed playbook view is removed
+      Then the reading of the playbook view against the bricks refuses it, because "docs/diagrams/playbook.svg: Evals has no block"
+
+    Scenario: a block whose gaps were edited is refused
+      Given the files of the playbook view of the synthetic model
+      When the gaps of "skills" in the committed playbook view say "gap Z-11"
+      Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: Skills names "gap Z-11", and its bricks hold "gap Z-2 Z-11"'
+
+  Rule: a broken copy is refused, by its name
+
+    Scenario Outline: a broken playbook view is refused: <defect>
+      Given the files of the playbook view of the synthetic model
+      When the playbook copy is broken with <defect>
+      Then the playbook view is refused, including: <reason>
+
+      Examples:
+        | defect                                                       | reason                                                                                              |
+        | a file that is not JSON                                      | playbook.json: the playbook is not an object                                                        |
+        | an unknown practice                                          | playbook.json: practices[0].name is not one of Capture intent                                       |
+        | an edge to a missing node                                    | playbook.json: edges[0].to names absent, which is no practice                                       |
+        | an edge of a third kind                                      | playbook.json: edges[0].kind is not one of requires, helps                                          |
+        | a cycle                                                      | playbook.json: the edges make a cycle: capture-intent -> closing-the-loop -> capture-intent         |
+        | a status typed into a practice                               | playbook.json: practices[0] has an unknown key "status"                                             |
+        | a coverage typed into a practice                             | playbook.json: practices[0] has an unknown key "coverage"                                           |
+        | an entry point with a required predecessor                   | playbook.json: Plan mode is marked entry, and claude-md is required before it                       |
+        | a practice not marked entry that nothing is required before  | playbook.json: Hooks is not marked entry, and nothing is required before it                         |
+        | a practice of the closed list left out                       | playbook.json: the practice Auto mode of the closed list is no node                                 |
+        | two practices in one place                                   | playbook.json: Subagents takes row 2 of column 1, which Skills holds                                |
+        | an edge that joins a practice drawn outside the graph        | playbook.json: edges[17] joins Auto mode, which the graph does not draw                             |
+        | a figure page that is not a page                             | playbook.json: figure.page is not p. N                                                              |
+        | a brick that cites a page outside its practice               | bricks/fx-approve-next.json cites Auto mode at p. 22, outside its pages in playbook.json, p. 21     |
+        | a practice no brick cites                                    | PLAYBOOK_PRACTICE_WITHOUT_BRICK: no brick cites Auto mode, which cannot be drawn covered nor partial |
+        | a title past its room                                        | playbook.json: the title does not fit its room                                                      |
+        | a practice whose id is no identifier                         | playbook.json: practices[0].id is not an identifier                                                 |
+        | a practice whose pages are not a page                        | playbook.json: practices[0].pages is not p. N or p. N-M                                             |
+        | a practice whose entry is not true or false                  | playbook.json: practices[0].entry is not true or false                                              |
+        | two practices of one id                                      | playbook.json: practices[1].id capture-intent is taken by another practice                          |
+        | a practice drawn twice                                       | playbook.json: practices[1] draws Capture intent twice                                              |
+        | an edge from a practice to itself                            | playbook.json: edges[0] goes from capture-intent to itself                                          |
+        | an edge drawn twice                                          | playbook.json: edges[17] joins capture-intent to requirements-design twice                          |
+        | a practice outside the graph marked entry                    | playbook.json: Auto mode is drawn outside the graph and marked entry                                |
+        | pages past the room of a block                               | playbook.json: the pages and the count of next and n/a bricks of Capture intent does not fit its block (228 units, 226 at most) |
+        | gaps past the room of their pill                             | playbook.json: the gaps of Skills do not fit their pill (319 units, 226 at most)                    |
+        | a graph deeper than its columns                              | playbook.json: the graph is 12 practices deep, and 4 columns fit                                    |
+        | more practices outside the graph than its band holds         | playbook.json: 14 practices outside the graph, 1 fit its band                                       |
+        | an arrow drawn across a block, its row taken                 | PLAYBOOK_EDGE_CROSSES_NODE: the edge capture-intent -> closing-the-loop crosses the block of CLAUDE.md |
+        | an edge with no row free across its columns                  | playbook.json: the edge capture-intent -> closing-the-loop finds no row free across its columns |
+        | more edges along one row than its lanes hold                 | playbook.json: the edge plan-mode -> pr-review finds no free lane in row 3 |
+        | more turns in one gutter than its lanes hold                 | playbook.json: the edge claude-md -> subagents finds no free lane in its gutter |
+        | a band title that holds the shape of a GitHub token          | docs/diagrams/playbook.svg: a text holds the shape of a credential, github-token                    |
+
+    Scenario: an arrow across a block, or on another arrow, is refused by name
+      Then an arrow drawn across a block is refused as "PLAYBOOK_EDGE_CROSSES_NODE: the edge a -> b crosses the block of Skills", and two arrows on one line as "PLAYBOOK_EDGES_OVERLAP: the edges a -> b and c -> d run on each other"

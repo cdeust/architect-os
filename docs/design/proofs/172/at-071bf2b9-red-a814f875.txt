@@ -1,0 +1,58 @@
+Preparing worktree (detached HEAD 071bf2b9)
+the file system of the worktree folds case: yes
+    ✔ After # tools/define/features/steps/reader.ts:169
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:70
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
+
+14) Scenario: Every refusal is named and writes nothing: a launcher whose place cannot be read # packages/sandbox/features/step-admission-issuer.feature:254
+    ✔ Given an approved Step folder for a clean linked worktree with measured specimens # packages/sandbox/features/steps/step-admission-issuer.ts:90
+    ✔ And the issuance is changed by "a launcher whose place cannot be read" # packages/sandbox/features/steps/step-admission-issuer.ts:771
+    ✔ When the host issues the Step admission receipt # packages/sandbox/features/steps/step-admission-issuer.ts:814
+    ✖ Then the issuer refuses with "ADMIT_LAUNCHER_INSIDE_WORKTREE" and writes no receipt # packages/sandbox/features/steps/step-admission-issuer.ts:1091
+        AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+        + actual - expected
+
+        + "ENOTDIR: not a directory, realpath '/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rLy8EsK/tmp/aos-admit-Cfi8mk/launcher-under-file/packages/sandbox'"
+        - 'ADMIT_LAUNCHER_INSIDE_WORKTREE'
+
+            + expected - actual
+
+            -ENOTDIR: not a directory, realpath '/Volumes/Anthropic/.c/disk-hygiene-ng5801gr/run/rLy8EsK/tmp/aos-admit-Cfi8mk/launcher-under-file/packages/sandbox'
+            +ADMIT_LAUNCHER_INSIDE_WORKTREE
+
+            at ArchitectWorld.<anonymous> (/Volumes/Anthropic/anthropic-partnership/.dev-runtime/scratch/proof172-N315ew/proof-172-red-a814f875-39237/packages/sandbox/features/steps/step-admission-issuer.ts:1093:10)
+    ✔ After # tools/plan/features/steps/plan.ts:145
+    ✔ After # tools/plan/features/steps/model-preset.ts:31
+    ✔ After # tools/plan/features/steps/human-plan.ts:142
+    ✔ After # tools/plan/features/steps/feature-request.ts:39
+    ✔ After # tools/define/features/steps/reader.ts:169
+    ✔ After # packages/sandbox/features/steps/step-cost.ts:343
+    ✔ After # packages/sandbox/features/steps/builder.ts:402
+    ✔ After # features/steps/project-onboarding.ts:51
+    ✔ After # features/steps/deliver-feature-plugin.ts:70
+    ✔ After # features/steps/define-delivery-command.ts:63
+    ✔ After # features/support/postgres.ts:24
+
+293 scenarios (14 failed, 279 passed)
+1177 steps (14 failed, 3 skipped, 1160 passed)
+1m36.316s (executing steps: 1m35.418s)
+proof holds: the floor of a814f875 compares the strings of real paths, which a firmlink gives one directory two of
+observed failures:
+A created name replaced before the refusal is left where it is, and named with the created names above it
+A writer refused after it created names of the authority leaves none of them behind: a created name of the authority moved away before the refusal
+A writer refused after it created names of the authority leaves none of them behind: a name of the authority that cannot be created midway
+A writer refused after it created names of the authority leaves none of them behind: an authority created for another owner
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: a host with no user identity
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority inside a launcher checkout of the scenario, named by its second spelling
+An authority the floor refuses by its spelling or its place is refused before anything is created anywhere: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+Every refusal is named and writes nothing: a launcher whose place cannot be read
+Every refusal of the proof is named, gives no proof and creates nothing in the authority directory: a launcher whose place cannot be read
+Reading an approval is refused by name and creates nothing: an authority inside a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority inside the worktree, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority that is the parent of a launcher checkout of the scenario, named by its second spelling
+Reading an approval is refused by name and creates nothing: an authority that is the parent of the worktree, named by its second spelling
+Recording an approval is refused by name and records nothing: a name of the authority replaced by a link while it is created

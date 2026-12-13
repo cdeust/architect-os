@@ -1,0 +1,69 @@
+{
+  "number": 2,
+  "title": "From a pull request of the model to main",
+  "question": "What runs on the forge of the synthetic model?",
+  "requiredChecks": {
+    "ruleset": "ci/fx-ruleset.json",
+    "checks": ["gate-linux", "gate-macos"]
+  },
+  "lanes": [
+    {
+      "id": "host",
+      "label": "Host",
+      "zone": "host"
+    },
+    {
+      "id": "pr",
+      "label": "Pull request",
+      "zone": "github"
+    },
+    {
+      "id": "main",
+      "label": "main",
+      "zone": "repository"
+    }
+  ],
+  "rows": 6,
+  "steps": [
+    {
+      "id": "open",
+      "row": 0,
+      "lane": "host",
+      "to": "pr",
+      "kind": "call",
+      "text": "The host opens the pull request.",
+      "paths": ["tools/fx-ship/src/ship.ts"]
+    },
+    {
+      "id": "gate",
+      "row": 1,
+      "lane": "pr",
+      "kind": "note",
+      "text": "The gate runs.",
+      "paths": ["ci/fx-gate.yml"],
+      "job": {
+        "workflow": "ci/fx-gate.yml",
+        "name": "gate-linux"
+      },
+      "bricks": ["fx-ship-core"]
+    },
+    {
+      "id": "review",
+      "row": 2,
+      "lane": "pr",
+      "kind": "note",
+      "text": "The review runs.",
+      "paths": ["ci/fx-gate.yml"]
+    },
+    {
+      "id": "scheduled",
+      "row": 3,
+      "lane": "pr",
+      "to": "main",
+      "kind": "call",
+      "text": "The merge lands on main.",
+      "paths": ["ci/fx-ruleset.json"]
+    }
+  ],
+  "footer": "Drawn from explain/merge.json of the synthetic model."
+}

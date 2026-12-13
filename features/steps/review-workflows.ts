@@ -4,12 +4,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
+import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
+import { RECEIPT_PREDICATE } from './workflows.js';
 
 /**
  * The two workflows copied from cdeust/Cortex, as far as this repository proves them: the resolver of
  * pipeline-after-merge.yml (a merge that waits is not a failure of the default branch, Cortex ADR-1128) and the
- * prompt of claude-review.yml (a verdict is read only from a comment that links the review run, Cortex ADR-1130).
+ * prompt of claude-review.yml. Since journal §201 the verdict is read from the review run of the default branch's file,
+ * never from a comment (Cortex ADR-1130 bound it to the run; the run itself now carries it).
  */
 interface Loaded {
   path: string;
@@ -26,7 +29,7 @@ interface Ended {
 const text = (world: Parameters<typeof stored>[0]): string => stored<Loaded>(world, 'workflow').text;
 
 /** The resolver exactly as the workflow embeds it: the body of its first Python heredoc, without its indentation. */
-function resolverSource(workflow: string): string {
+export function resolverSource(workflow: string): string {
   const body = workflow.split("          python3 - <<'PY'\n")[1]?.split('\n          PY')[0];
   assert.notEqual(body, undefined, 'no resolver heredoc in the workflow');
   return (body as string)
@@ -53,6 +56,7 @@ function runResolver(
   pullRequest = '',
   answers: Record<string, unknown> = {},
   calls?: string[],
+  payload: object = {},
 ): Ended {
   const dir = mkdtempSync(join(tmpdir(), 'after-merge-'));
   try {
@@ -61,7 +65,7 @@ function runResolver(
     const event = join(dir, 'event.json');
     const output = join(dir, 'output');
     const source = join(dir, 'resolver.py');
-    writeFileSync(event, '{}');
+    writeFileSync(event, JSON.stringify(payload));
     writeFileSync(output, '');
     writeFileSync(source, resolverSource(workflow));
     const run = spawnSync('python3', ['-c', driver, source], {
@@ -236,10 +240,18 @@ When('its resolver meets the pull request {string}', function (pullRequest: stri
   this.state['resolver'] = { refusal: '', ended: runResolver(text(this), '', PR_DRIVER, pullRequest) };
 });
 
+/**
+ * What the resolver says of the receipt of the review run that decides, when the scenario answers no verification
+ * (journal, §219): it reads that run only once a verdict was given, so only a held merge on a block says it.
+ */
+const RECEIPT_UNANSWERED =
+  '::notice title=Review receipt::refused (the scenario answers no gh attestation verify); observed, not required\n';
+
 Then('the resolver of that pull request waits with the notice {string}', function (notice: string) {
+  const read = notice === 'merge held: Claude review verdict is block' ? RECEIPT_UNANSWERED : '';
   assert.deepEqual(ended(this).ended, {
     code: 0,
-    out: `::notice title=Merge not made::${notice}\n`,
+    out: `${read}::notice title=Merge not made::${notice}\n`,
     err: '',
     outputs: '',
   });
@@ -257,32 +269,94 @@ Then('a copy whose resolver waits for nothing fails when refused {string}', func
   assert.equal(runResolver(broken, refusal).code, 1);
 });
 
-const VERDICT = 'End the tracking comment with exactly two lines:';
-const RUN_LINK =
-  '"[View job run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"';
-const VERDICT_WORDS = 'then "Verdict: approve" or "Verdict: block"';
+const VERDICT = 'Return "verdict": "approve" when no Blocker is open, "block" otherwise.';
+const FROM_THE_RUN = 'The resolver reads the verdict from this run, never from a comment (ADR-1130).';
+const NO_TOOL = 'You have no tool to post anything: return your review as the structured output';
+const VERDICT_STEPS = [
+  '      - name: Verdict approve',
+  "        if: steps.publish.outputs.verdict == 'approve'",
+  "        run: 'true'",
+  '      - name: Verdict block',
+  "        if: steps.publish.outputs.verdict == 'block'",
+  "        run: 'true'",
+  '',
+].join('\n');
 
 /**
- * The prompt asks for the link of the run, then the verdict, as the last two lines of the tracking comment: the only
- * comment that may carry a verdict, since the guard of the comments (.github/claude-review/comment-guard.py) refuses
- * one anywhere else, and the one the resolver reads (ADR-1130).
+ * The reviewer returns its verdict and posts nothing; the job that publishes ends with the two steps of the verdict,
+ * each on the value the publisher wrote, and after them only the step that reads the fields of the receipt, which may
+ * not fail the job while the receipt is observed: the step GitHub marks in success is what the resolver reads
+ * (docs/design/journal/201.md, 219.md). The job `attest` comes last, and holds no step of a verdict.
  */
-function assertVerdictLinksItsRun(workflow: string): void {
+function assertVerdictIsOfTheRun(workflow: string): void {
   const verdict = workflow.indexOf(VERDICT);
   assert.notEqual(verdict, -1, 'no verdict instruction in the prompt');
-  const link = workflow.indexOf(RUN_LINK, verdict);
-  assert.ok(link > verdict, 'no run link in the verdict instruction');
-  assert.ok(workflow.indexOf(VERDICT_WORDS, link) > link, 'the verdict does not follow the run link');
+  assert.ok(
+    workflow.indexOf(FROM_THE_RUN, verdict) > verdict,
+    'the prompt does not say where the verdict is read',
+  );
+  assert.ok(workflow.includes(NO_TOOL), 'the prompt does not say the reviewer posts nothing');
+  const doc = parse(workflow) as {
+    jobs: Record<string, { steps?: { name?: string; 'continue-on-error'?: unknown }[] }>;
+  };
+  const steps = doc.jobs['publish']?.steps ?? [];
+  const names = steps.map((step) => step.name);
+  assert.deepEqual(
+    names.slice(names.indexOf('Verdict approve')),
+    ['Verdict approve', 'Verdict block', 'Read the fields of the receipt'],
+    'the job that publishes does not end with the two steps of the verdict, then the fields of the receipt',
+  );
+  assert.equal(
+    steps.at(-1)?.['continue-on-error'],
+    true,
+    'the fields of the receipt may fail the verdict job',
+  );
+  assert.ok(
+    workflow.includes(VERDICT_STEPS),
+    'the two steps of the verdict are not as the resolver reads them',
+  );
+  assert.equal(Object.keys(doc.jobs).at(-1), 'attest', 'the job that signs the receipt is not the last');
+  assert.ok(
+    !/update_claude_comment|create_inline_comment/.test(workflow),
+    'the reviewer is given a comment tool',
+  );
 }
 
-Then('its prompt ends the tracking comment with the link of the run, then the verdict', function () {
-  assertVerdictLinksItsRun(text(this));
-});
+Then(
+  'its reviewer returns the verdict, and the job that publishes ends with the two steps of the verdict',
+  function () {
+    assertVerdictIsOfTheRun(text(this));
+  },
+);
 
-Then('a review workflow without the link of the run is rejected', function () {
-  const broken = text(this).replace(RUN_LINK, '');
+const VERDICT_BREAKS: Record<string, (yaml: string) => string> = {
+  'whose step of approval runs whatever the publisher wrote': (yaml) =>
+    yaml.replace("        if: steps.publish.outputs.verdict == 'approve'\n", ''),
+  'whose step of approval reads the answer of the reviewer': (yaml) =>
+    yaml.replace(
+      "        if: steps.publish.outputs.verdict == 'approve'\n",
+      "        if: contains(needs.review.outputs.review, 'approve')\n",
+    ),
+  // At the end of the job that publishes, which the job `attest` follows (journal §219).
+  'with a step after the steps of the verdict': (yaml) =>
+    yaml.replace(
+      '\n  # The receipt of the verdict, signed',
+      "      - name: Verdict approve\n        run: 'true'\n\n  # The receipt of the verdict, signed",
+    ),
+  'whose reviewer is given the comment tool': (yaml) =>
+    yaml.replace(
+      '--allowedTools "Read,Grep,Glob"',
+      '--allowedTools "Read,Grep,Glob,mcp__github_comment__update_claude_comment"',
+    ),
+  'whose prompt asks for a verdict in a comment': (yaml) => yaml.replace(FROM_THE_RUN, ''),
+};
+
+Then('a review workflow {} is rejected by the rule of the verdict', function (kind: string) {
+  const breakIt = VERDICT_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken review workflow named "${kind}"`);
+  const broken = breakIt(text(this));
   assert.notEqual(broken, text(this));
-  assert.throws(() => assertVerdictLinksItsRun(broken));
+  assert.throws(() => assertVerdictIsOfTheRun(broken));
 });
 
 /**
@@ -307,6 +381,11 @@ const SCRIPTED_DRIVER = [
   '            raise ns["PostMergeError"]("the scenario answers no " + key)',
   '        return answers[key]',
   'ns["GitHub"] = Scripted',
+  // The receipt of the review is verified by a program of the host: the scenario answers none, so no call leaves the
+  // host (journal, §217); the resolver, observing, says it refused and decides on the step of the verdict.
+  'def verify(*_):',
+  '    raise ns["PostMergeError"]("the scenario answers no gh attestation verify")',
+  'ns["gh_attestation_verify"] = verify',
   'ns["_source_run"] = lambda *_: {"head_sha": "1" * 40}',
   'ns["_pull_request"] = lambda *_: (7, json.loads(os.environ["PULL_REQUEST"]))',
   'sys.exit(ns["main"]())',
@@ -316,35 +395,57 @@ const HEAD = '1'.repeat(40);
 const OLDER = '2'.repeat(40);
 const MERGED = '3'.repeat(40);
 const page = (path: string) => `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=1`;
+const CREATED = '2026-12-01T09:00:00Z';
 const OPEN_PR = {
   number: 7,
   state: 'open',
   draft: false,
   title: 'a change',
   labels: [],
+  created_at: CREATED,
   user: { login: 'someone', type: 'User' },
   head: { sha: HEAD, repo: { full_name: 'o/r' } },
   base: { ref: 'main', repo: { full_name: 'o/r' } },
 };
 const MERGED_PR = { ...OPEN_PR, state: 'closed', merged: true, merge_commit_sha: MERGED };
-const CLAUDE = { login: 'claude[bot]', id: 209825114, type: 'Bot' };
-const verdict = (user: object, run: number, word: string) => ({
-  user,
-  updated_at: '2026-12-01T10:00:00Z',
-  body: `Review.\n[View job run](https://github.com/o/r/actions/runs/${run})\nVerdict: ${word}\n`,
+/** A run of the default branch's review file, as GitHub lists it: its title names what it reviewed. */
+const reviewRun = (id: number, head = HEAD, changed: object = {}) => ({
+  id,
+  path: '.github/workflows/claude-review.yml',
+  event: 'workflow_run',
+  head_branch: 'main',
+  head_sha: '9'.repeat(40),
+  display_title: `PR Review feature ${head}`,
+  conclusion: 'success',
+  run_attempt: 1,
+  ...changed,
+});
+/** The jobs of a review run whose publisher ended the named steps in success. */
+const verdictJobs = (steps: string[], job = 'Claude review verdict') => ({
+  jobs: [
+    { name: 'Claude review', steps: [{ name: 'PR Review', conclusion: 'success' }] },
+    {
+      name: job,
+      steps: [
+        { name: 'Publish the review', conclusion: 'success' },
+        ...['Verdict approve', 'Verdict block'].map((name) => ({
+          name,
+          conclusion: steps.includes(name) ? 'success' : 'skipped',
+        })),
+      ],
+    },
+  ],
 });
 
-/** The answers of GitHub for a pull request whose head has one review run, 11, and the comments and reviews given. */
-function reviewed(comments: object[], reviews: object[], runHead = HEAD): Record<string, unknown> {
+/** The answers of GitHub for a pull request with the review runs given, each with the jobs given, and no comment read. */
+function reviewed(runs: [object & { id: number }, object][]): Record<string, unknown> {
   return {
-    [page(`/actions/workflows/claude-review.yml/runs?head_sha=${HEAD}`)]: {
-      workflow_runs: [{ id: 11, head_sha: runHead, conclusion: 'success' }],
+    [page(
+      `/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D${CREATED}`,
+    )]: {
+      workflow_runs: runs.map(([run]) => run),
     },
-    [page('/actions/runs/11/jobs')]: {
-      jobs: [{ name: 'Claude review', steps: [{ name: 'PR Review', conclusion: 'success' }] }],
-    },
-    [page('/issues/7/comments')]: comments,
-    [page('/pulls/7/reviews')]: reviews,
+    ...Object.fromEntries(runs.map(([run, jobs]) => [page(`/actions/runs/${run.id}/jobs`), jobs])),
     [page('/pulls/7/commits')]: [],
     'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
     'GET /repos/o/r/pulls/7': { ...OPEN_PR, merged: true, merge_commit_sha: MERGED },
@@ -365,23 +466,68 @@ const mainRun = (
 const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> }> = {
   'Claude approves this head': {
     pr: OPEN_PR,
-    answers: reviewed([verdict(CLAUDE, 11, 'approve')], []),
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve'])]]),
   },
   'Claude blocks this head': {
     pr: OPEN_PR,
-    answers: reviewed([verdict(CLAUDE, 11, 'block')], []),
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict block'])]]),
   },
-  'an account named claude[bot] with another id approves this head': {
+  'Claude approved this head, then blocks it in a later review': {
     pr: OPEN_PR,
-    answers: reviewed([verdict({ ...CLAUDE, id: 1 }, 11, 'approve')], []),
-  },
-  'a user named claude[bot] approves this head': {
-    pr: OPEN_PR,
-    answers: reviewed([verdict({ ...CLAUDE, type: 'User' }, 11, 'approve')], []),
+    answers: reviewed([
+      [reviewRun(11), verdictJobs(['Verdict approve'])],
+      [reviewRun(12), verdictJobs(['Verdict block'])],
+    ]),
   },
   'Claude approves in a run of an older head': {
     pr: OPEN_PR,
-    answers: reviewed([verdict(CLAUDE, 11, 'approve')], [], OLDER),
+    answers: reviewed([[reviewRun(11, OLDER), verdictJobs(['Verdict approve'])]]),
+  },
+  'a run of the review file started by a pull request event approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11, HEAD, { event: 'pull_request' }), verdictJobs(['Verdict approve'])]]),
+  },
+  'a run of the review file on another branch approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11, HEAD, { head_branch: 'feature' }), verdictJobs(['Verdict approve'])]]),
+  },
+  'a run of another workflow file with the title of a review approves this head': {
+    pr: OPEN_PR,
+    answers: reviewed([
+      [reviewRun(11, HEAD, { path: '.github/workflows/other.yml' }), verdictJobs(['Verdict approve'])],
+    ]),
+  },
+  'a review run of this head ends both steps of the verdict in success': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve', 'Verdict block'])]]),
+  },
+  'the review of this head published no verdict': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11), verdictJobs([])]]),
+  },
+  'another job of the review run of this head ends the step of approval in success': {
+    pr: OPEN_PR,
+    answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve'], 'Claude review')]]),
+  },
+  // The low-risk path of Cortex (ADR-1126), removed in journal §219: such a pull request merged without a review.
+  'Dependabot updates uv.lock, minor, in one signed commit, and no review ran': {
+    pr: { ...OPEN_PR, user: { login: 'dependabot[bot]', type: 'Bot' } },
+    answers: {
+      ...reviewed([]),
+      [page('/pulls/7/commits')]: [
+        {
+          author: { login: 'dependabot[bot]' },
+          committer: { login: 'web-flow' },
+          commit: {
+            verification: { verified: true },
+            message:
+              'Bump x\n\n---\nupdated-dependencies:\n- dependency-name: x\n' +
+              '  update-type: version-update:semver-minor\n',
+          },
+        },
+      ],
+      [page('/pulls/7/files')]: [{ filename: 'uv.lock' }],
+    },
   },
   'a merged pull request whose commit no gate run judged': {
     pr: MERGED_PR,
@@ -460,18 +606,343 @@ Then(
   },
 );
 
-const RESOLVER_BREAKS: Record<string, [(yaml: string) => string, string]> = {
-  'that reads Claude by its login alone': [
-    (yaml) => yaml.replace('if not _is(user, CLAUDE):', 'if user.get("login") != "claude[bot]":'),
-    'an account named claude[bot] with another id approves this head',
+/**
+ * What wakes the resolver (docs/design/journal/209.md). GitHub gives a run of a workflow file that has a `run-name`
+ * that text as its `name`: the name of a review run is its title, so a condition or a script that compares it with
+ * `PR Review` never holds. The runs below are shaped like those GitHub answered on 9 December 2026 (a review run:
+ * 48354215820; a gate run: 48342824438).
+ */
+const REVIEW_RUN_NAME = `PR Review feature ${HEAD}`;
+const WAKING_RUNS: Record<string, Record<string, unknown>> = {
+  'a successful run of the gate on a pull request': {
+    name: 'gate',
+    event: 'pull_request',
+    conclusion: 'success',
+  },
+  'a successful run of the review, named by its title': {
+    name: REVIEW_RUN_NAME,
+    display_title: REVIEW_RUN_NAME,
+    event: 'workflow_run',
+    conclusion: 'success',
+  },
+  'a failed run of the gate on a pull request': {
+    name: 'gate',
+    event: 'pull_request',
+    conclusion: 'failure',
+  },
+  'a failed run of the review, named by its title': {
+    name: REVIEW_RUN_NAME,
+    display_title: REVIEW_RUN_NAME,
+    event: 'workflow_run',
+    conclusion: 'failure',
+  },
+  'a successful run started by a push': { name: 'gate', event: 'push', conclusion: 'success' },
+};
+
+interface Jobs {
+  jobs: Record<string, { if?: string; steps?: { if?: string }[] }>;
+}
+
+/** Every condition of the workflow, of a job or of a step, with the job it belongs to. */
+function conditions(workflow: string): [string, string][] {
+  return Object.entries((parse(workflow) as Jobs).jobs).flatMap(([name, job]) =>
+    [job.if, ...(job.steps ?? []).map((step) => step.if)]
+      .filter((condition): condition is string => typeof condition === 'string')
+      .map((condition): [string, string] => [name, condition]),
+  );
+}
+
+const CONTEXT = /github\.[a-z_]+(?:\.[a-z_]+)*/g;
+const CONDITION = /^(?:github\.[a-z_]+(?:\.[a-z_]+)*|'[A-Za-z_ ]*'|==|&&|\|\||[()]|\s+)+$/;
+
+/**
+ * The condition of the job resolve, decided as GitHub decides it on a completed run: comparisons of a path of the
+ * `github` context with a text, joined by `&&`, `||` and brackets; any other word is refused, not guessed.
+ */
+function wakes(workflow: string, run: Record<string, unknown>): boolean {
+  const condition = (parse(workflow) as Jobs).jobs['resolve']?.if;
+  assert.ok(typeof condition === 'string', 'the job resolve has no condition');
+  assert.match(
+    condition,
+    CONDITION,
+    'the condition of the job resolve holds a word this scenario cannot decide',
+  );
+  const github = { event_name: 'workflow_run', event: { workflow_run: run } };
+  const read = (path: string): unknown =>
+    path
+      .split('.')
+      .slice(1)
+      .reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], github);
+  const decided = condition
+    .replaceAll('==', '===')
+    .replace(CONTEXT, (path) => JSON.stringify(read(path) ?? null));
+  return new Function(`return (${decided});`)() === true;
+}
+
+Then('its job resolve, on {}, runs: {string}', function (run: string, wanted: string) {
+  const given = WAKING_RUNS[run];
+  assert.ok(given !== undefined, `no run named "${run}"`);
+  assert.equal(String(wakes(text(this), given)), wanted);
+});
+
+/** No condition tells a run by what its workflow file may rewrite: its name and its title are its `run-name`. */
+function assertNoConditionReadsARunName(workflow: string): void {
+  const found = conditions(workflow);
+  assert.ok(
+    found.some(([job]) => job === 'resolve'),
+    'the job resolve has no condition',
+  );
+  for (const [job, condition] of found)
+    assert.ok(
+      !/workflow_run\s*(?:\.\s*(?:name|display_title)\b|\[)/.test(condition),
+      `a condition of the job ${job} reads the name or the title of a run: ${condition}`,
+    );
+}
+
+Then('no condition of its jobs reads the name or the title of a run', function () {
+  assertNoConditionReadsARunName(text(this));
+});
+
+const NAME_TEST = " && github.event.workflow_run.name == 'PR Review'";
+const WAKE_BREAKS: Record<string, (yaml: string) => string> = {
+  'tells a review run by its name': (yaml) =>
+    yaml.replace(
+      "        || github.event.workflow_run.event == 'workflow_run')\n",
+      `        || (github.event.workflow_run.event == 'workflow_run'${NAME_TEST}))\n`,
+    ),
+  'tells a review run by its title': (yaml) =>
+    yaml.replace(
+      "        || github.event.workflow_run.event == 'workflow_run')\n",
+      "        || startsWith(github.event.workflow_run.display_title, 'PR Review '))\n",
+    ),
+};
+
+Then(
+  'a copy of pipeline-after-merge.yml whose job resolve {} is refused by the rule of the names',
+  function (kind: string) {
+    const breakIt = WAKE_BREAKS[kind];
+    assert.ok(breakIt !== undefined, `no broken condition named "${kind}"`);
+    const broken = breakIt(text(this));
+    assert.notEqual(broken, text(this));
+    assert.doesNotThrow(() => assertNoConditionReadsARunName(text(this)));
+    assert.throws(() => assertNoConditionReadsARunName(broken), /reads the name or the title of a run/);
+  },
+);
+
+Then(
+  'a copy of pipeline-after-merge.yml whose job resolve tells a review run by its name skips it',
+  function () {
+    const review = WAKING_RUNS['a successful run of the review, named by its title']!;
+    const broken = WAKE_BREAKS['tells a review run by its name']!(text(this));
+    assert.equal(wakes(text(this), review), true);
+    assert.equal(wakes(broken, review), false);
+  },
+);
+
+/**
+ * Runs the reader of the source run of the resolver, the real one, on the event given and a client of GitHub that
+ * answers each call from a table; it prints the run the resolver would merge on, or the refusal, and apart from it
+ * what the resolver wrote on its output meanwhile. The reader ends by verifying the receipt of the gate run it read
+ * (journal, §206): the table answers that verification too (`VERIFY`), so the reader never starts the program `gh`
+ * of the host, and what it reads depends on no machine and on no network.
+ */
+const VERIFY = 'gh attestation verify';
+const SOURCE_DRIVER = [
+  'import contextlib, io, json, os, sys',
+  'ns = {"__name__": "resolver_scenario"}',
+  'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
+  'answers = json.loads(os.environ["ANSWERS"])',
+  'def verify(_path, _identity):',
+  `    if "${VERIFY}" not in answers:`,
+  `        raise ns["PostMergeError"]("the scenario answers no ${VERIFY}")`,
+  `    return answers["${VERIFY}"]`,
+  'ns["gh_attestation_verify"] = verify',
+  'class Scripted:',
+  '    records = ns["GitHub"].records',
+  '    def request(self, method, path, body=None):',
+  '        key = method + " " + path',
+  '        if key not in answers:',
+  '            raise ns["PostMergeError"]("the scenario answers no " + key)',
+  '        return answers[key]',
+  'event = json.loads(open(os.environ["GITHUB_EVENT_PATH"]).read())',
+  'said = io.StringIO()',
+  'try:',
+  '    with contextlib.redirect_stdout(said):',
+  '        run = ns["_source_run"](event, "o/r", Scripted())',
+  '    source = json.dumps([run["id"], run["woken_by_review"]])',
+  'except ns["PostMergeError"] as refusal:',
+  '    source = str(refusal)',
+  'print(json.dumps({"source": source, "said": said.getvalue()}))',
+].join('\n');
+
+const GATE_RUN = {
+  id: 31,
+  run_attempt: 1,
+  name: 'gate',
+  path: '.github/workflows/gate.yml',
+  event: 'pull_request',
+  status: 'completed',
+  conclusion: 'success',
+  head_branch: 'feature',
+  head_sha: HEAD,
+  head_repository: { full_name: 'o/r' },
+};
+/** The review run as the API of GitHub answers it: its name is its title. */
+const REVIEW_RUN = {
+  ...reviewRun(21),
+  name: REVIEW_RUN_NAME,
+  run_attempt: 1,
+  status: 'completed',
+  head_repository: { full_name: 'o/r' },
+};
+const gateJob = (id: number, name: string) => ({
+  id,
+  name,
+  run_id: GATE_RUN.id,
+  run_attempt: 1,
+  head_sha: HEAD,
+  status: 'completed',
+  conclusion: 'success',
+});
+/**
+ * One verified attestation as `gh attestation verify --format json` gives it, as far as the resolver reads it: the
+ * type and the predicate of its statement, the file that signed it and the attempt of the run it was signed in.
+ */
+export const verifiedAttestation = (
+  type: string,
+  predicate: unknown,
+  signer: string,
+  invocation: string,
+): unknown => ({
+  verificationResult: {
+    statement: { predicateType: type, predicate },
+    signature: { certificate: { subjectAlternativeName: signer, runInvocationURI: invocation } },
+  },
+});
+/** The receipt of the gate run above: its two verdict jobs green, signed in it by gate-run.yml of main. */
+const GATE_RECEIPT = verifiedAttestation(
+  RECEIPT_PREDICATE,
+  {
+    repository: 'o/r',
+    event: GATE_RUN.event,
+    head_sha: HEAD,
+    run_id: GATE_RUN.id,
+    run_attempt: GATE_RUN.run_attempt,
+    jobs: { 'gate-linux': 'success', 'gate-macos': 'success' },
+  },
+  'https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main',
+  `https://github.com/o/r/actions/runs/${GATE_RUN.id}/attempts/${GATE_RUN.run_attempt}`,
+);
+/** What the resolver says of that receipt, before the words that tell whether a merge needs it. */
+const RECEIPT_VERIFIED = `::notice title=Gate receipt::receipt of run ${GATE_RUN.id} attempt ${GATE_RUN.run_attempt} verified`;
+const SOURCE_ANSWERS: Record<string, unknown> = {
+  [VERIFY]: [GATE_RECEIPT],
+  'GET /repos/o/r/actions/runs/21': REVIEW_RUN,
+  'GET /repos/o/r/actions/runs/31': GATE_RUN,
+  [page(`/actions/workflows/gate.yml/runs?head_sha=${HEAD}&event=pull_request&status=success`)]: {
+    workflow_runs: [GATE_RUN],
+  },
+  [page('/actions/runs/31/jobs?filter=all')]: { jobs: [gateJob(1, 'gate-linux'), gateJob(2, 'gate-macos')] },
+};
+const { display_title: _title, ...REVIEW_EVENT_WITHOUT_TITLE } = REVIEW_RUN;
+const WAKING_EVENTS: Record<string, { run: object; answers?: Record<string, unknown> }> = {
+  'the gate run of a pull request': { run: GATE_RUN },
+  'a review run named by its title': { run: REVIEW_RUN },
+  'a review run whose event carries no title': { run: REVIEW_EVENT_WITHOUT_TITLE },
+  'a run of another file started by workflow_run': {
+    run: REVIEW_RUN,
+    answers: {
+      ...SOURCE_ANSWERS,
+      'GET /repos/o/r/actions/runs/21': { ...REVIEW_RUN, path: '.github/workflows/other.yml' },
+    },
+  },
+};
+
+function sourceOf(workflow: string, woken: string): string {
+  const given = WAKING_EVENTS[woken];
+  assert.ok(given !== undefined, `no waking event named "${woken}"`);
+  const event = { repository: { full_name: 'o/r' }, workflow_run: given.run };
+  const result = runResolver(
+    workflow,
+    '',
+    SOURCE_DRIVER,
+    '',
+    given.answers ?? SOURCE_ANSWERS,
+    undefined,
+    event,
+  );
+  assert.equal(result.code, 0, result.err);
+  const { source, said } = JSON.parse(result.out) as { source: string; said: string };
+  // A run is read only with its receipt verified, and the resolver says so in one line; a refusal says nothing.
+  if (source.startsWith('[')) {
+    assert.match(said, /^[^\n]*\n$/, 'the resolver wrote more than the line of the receipt');
+    assert.ok(said.startsWith(RECEIPT_VERIFIED), `the receipt of the source run is not verified: ${said}`);
+  } else {
+    assert.equal(said, '');
+  }
+  return source;
+}
+
+When('its resolver is woken by {string}', function (woken: string) {
+  this.state['source'] = sourceOf(text(this), woken);
+});
+
+Then('the resolver reads as its source: {string}', function (wanted: string) {
+  assert.equal(stored<string>(this, 'source'), wanted);
+});
+
+const SOURCE_BREAKS: Record<string, [(yaml: string) => string, string]> = {
+  'that tells a review run by its name': [
+    (yaml) => yaml.replace('source.get("event") == REVIEW_EVENT', 'source.get("name") == "PR Review"'),
+    'a review run named by its title',
   ],
-  'that reads Claude without its type': [
+  'that reads the title of a review in the event': [
     (yaml) =>
       yaml.replace(
-        'CLAUDE = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}',
-        'CLAUDE = {"login": "claude[bot]", "id": 209825114}',
+        'source = _pipeline_of_review(review, repository, api)',
+        'source = _pipeline_of_review(source, repository, api)',
       ),
-    'a user named claude[bot] approves this head',
+    'a review run whose event carries no title',
+  ],
+};
+
+Then(
+  'a copy of its resolver {string} does not read the source the committed one reads',
+  function (kind: string) {
+    const entry = SOURCE_BREAKS[kind];
+    assert.ok(entry !== undefined, `no broken resolver named "${kind}"`);
+    const [breakIt, woken] = entry;
+    const broken = breakIt(text(this));
+    assert.notEqual(broken, text(this));
+    assert.equal(sourceOf(text(this), woken), '[31, true]');
+    assert.notEqual(sourceOf(broken, woken), '[31, true]');
+  },
+);
+
+const RESOLVER_BREAKS: Record<string, [(yaml: string) => string, string]> = {
+  'that reads a review run whatever its event': [
+    (yaml) => yaml.replace('                  or run.get("event") != REVIEW_EVENT\n', ''),
+    'a run of the review file started by a pull request event approves this head',
+  ],
+  'that reads a review run whatever its branch': [
+    (yaml) => yaml.replace('                  or run.get("head_branch") != REVIEW_BRANCH\n', ''),
+    'a run of the review file on another branch approves this head',
+  ],
+  'that reads a review run whatever its file': [
+    (yaml) =>
+      yaml.replace(
+        '                  run.get("path") != REVIEW_PATH\n                  or run.get("event")',
+        '                  run.get("event")',
+      ),
+    'a run of another workflow file with the title of a review approves this head',
+  ],
+  'that reads the step of approval in any job': [
+    (yaml) => yaml.replace('                  if job.get("name") == VERDICT_JOB\n', ''),
+    'another job of the review run of this head ends the step of approval in success',
+  ],
+  'that takes the first verdict instead of the latest': [
+    (yaml) => yaml.replace('latest, verdict = max(verdicts)', 'latest, verdict = min(verdicts)'),
+    'Claude approved this head, then blocks it in a later review',
   ],
 };
 

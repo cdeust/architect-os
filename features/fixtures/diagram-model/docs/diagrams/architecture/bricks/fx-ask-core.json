@@ -1,0 +1,22 @@
+{
+  "anchor": "ask",
+  "slot": 0,
+  "title": "The core of ask",
+  "status": "ready",
+  "text": "A ready brick, with a component, a path and a beyond.",
+  "practice": {
+    "name": "Capture intent",
+    "pages": "p. 11-13"
+  },
+  "components": ["tools/fx-ask"],
+  "paths": ["tools/fx-ask/src/ask.ts"],
+  "evidence": ["features/fixture/shown.feature"],
+  "beyond": {
+    "slot": 0,
+    "playbook": {
+      "name": "Feedback loop",
+      "pages": "p. 32"
+    },
+    "ours": "a ready brick holds more"
+  }
+}

@@ -1,0 +1,98 @@
+diff --git a/features/steps/admission-issuer.ts b/features/steps/admission-issuer.ts
+index 348cf9c7..c0737935 100644
+--- a/features/steps/admission-issuer.ts
++++ b/features/steps/admission-issuer.ts
+@@ -30,6 +30,9 @@ import { PassThrough } from 'node:stream';
+ import { Given, Then, When } from '@cucumber/cucumber';
+ import { runAdmit } from '../../tools/plan/src/main.js';
+ import { launcherIssuers, type AdmissionIssuers } from '../../tools/plan/src/infrastructure/admission.js';
++import { preparePlan } from '../../tools/plan/src/application/prepare.js';
++import { renderPlanSummary } from '../../tools/plan/src/application/summary.js';
++import { readStepInputs } from '../../tools/plan/src/infrastructure/step-inputs.js';
+ import {
+   issueStepAdmission,
+   productionAdmissionHost,
+@@ -884,3 +887,50 @@ When(
+     this.state['admitRun'] = { code, out, err, home, worktree: '', folder } satisfies AdmitRun;
+   },
+ );
++
++// R6-a red proof (journal, §172), on the code before the change: a decision a session wrote reaches the issuer.
++function sessionDecision(world: ArchitectWorld): string {
++  const sources = world.state['planSources'] as PlanSources;
++  const text = (path: string) => readFileSync(path, 'utf8');
++  const read = { define: text(sources.define), proposal: text(sources.proposal), policy: text(sources.policy) };
++  const draft = preparePlan(read, readStepInputs(read.policy));
++  const decision = {
++    version: 2,
++    decision: 'approve',
++    approval_sha256: draft.approval_sha256,
++    document_sha256: createHash('sha256').update(renderPlanSummary(draft)).digest('hex'),
++  };
++  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'aos-session-')));
++  world.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
++  const path = join(folder, 'decision.json');
++  writeFileSync(path, JSON.stringify(decision, null, 2) + '\n');
++  return path;
++}
++When('a session writes, where it can write, a decision that approves the preview', function (this: ArchitectWorld) {
++  this.state['sessionDecision'] = sessionDecision(this);
++});
++When(
++  'the host runs npm run admit proof, then npm run admit, with the decision the session wrote',
++  function (this: ArchitectWorld) {
++    const decision = this.state['sessionDecision'] as string;
++    this.state['attackRuns'] = [
++      runEntry(this, (sources, _s, folder, worktree, target) => ['proof', ...sources.slice(0, 3), decision, folder, worktree, target]),
++      runEntry(this, (sources, specimens, folder, worktree, target) => {
++        writeFileSync(specimens, JSON.stringify(heldProof(this)));
++        return [...sources.slice(0, 3), decision, specimens, folder, worktree, target];
++      }),
++    ];
++  },
++);
++Then(
++  'both refuse with {string}, print nothing, and the authority directory holds no receipt',
++  function (this: ArchitectWorld, code: string) {
++    const runs = this.state['attackRuns'] as AdmitRun[];
++    const authority = join(scenarioHome(this), '.config', 'architect-os', 'step-admission');
++    const held = existsSync(authority) ? readdirSync(authority) : [];
++    assert.deepEqual(
++      { runs: runs.map((run) => ({ code: run.code, out: run.out, err: run.err })), receipts: held.filter((n) => !n.startsWith('approval.')) },
++      { runs: runs.map(() => ({ code: 2, out: '', err: 'architect-os admit: ' + code + '\n' })), receipts: [] },
++    );
++  },
++);
+diff --git a/cucumber-red.mjs b/cucumber-red.mjs
+new file mode 100644
+index 00000000..b01f906b
+--- /dev/null
++++ b/cucumber-red.mjs
+@@ -0,0 +1,3 @@
++// R6-a red proof: the one feature, nothing else (journal, §172).
++import base from './cucumber.mjs';
++export default { ...base, paths: ['features/integration/plan-approval-authority.feature'], format: ['progress'] };
+diff --git a/features/integration/plan-approval-authority.feature b/features/integration/plan-approval-authority.feature
+new file mode 100644
+index 00000000..af5674f0
+--- /dev/null
++++ b/features/integration/plan-approval-authority.feature
+@@ -0,0 +1,18 @@
++Feature: The approval of a Plan is an act a session cannot write
++  The decision that approves a Plan carries no secret: both its digests are computed from the three sources. It is
++  read in the host authority directory alone, which every srt profile denies to the sessions, under the name of the
++  approval digest re-derived from the sources (journal, §172). A decision a session wrote anywhere it can write never
++  reaches the issuer, and no command takes the path of a decision any more.
++
++  Background:
++    Given a recorded delivery Plan input
++    And the recorded proposal carries independent Define and Plan reviews
++    When I prepare the Plan once
++
++  Scenario: A decision a session wrote never reaches the issuer: admit and its proof refuse the path by name and write no receipt
++    Given the operator records an approval of the preview
++    And I materialize the Plan
++    And a launcher checkout whose specimens hold for the materialized Plan
++    When a session writes, where it can write, a decision that approves the preview
++    And the host runs npm run admit proof, then npm run admit, with the decision the session wrote
++    Then both refuse with "ADMIT_DECISION_ARGUMENT_REFUSED", print nothing, and the authority directory holds no receipt

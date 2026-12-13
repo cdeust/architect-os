@@ -1,5 +1,22 @@
 Feature: Recover a Spec host transaction from its durable artifacts
 
+  Scenario: The host binds the accepted revision and both terminal artifacts to one run
+    Then an accepted intent has one private chain to the terminal Plan, not a public acceptance field
+
+  Scenario Outline: No Plan proceeds on an inconsistent acceptance
+    Then the host rejects "<case>" in the accepted intent chain with "<reason>"
+
+    Examples:
+      | case                  | reason                       |
+      | no verifier           | SPEC_INTENT_CHANGED          |
+      | other source          | SPEC_INTENT_CHANGED          |
+      | other input           | SPEC_INTENT_CHANGED          |
+      | no acknowledgment     | SPEC_INTENT_ACK_MISMATCH     |
+      | null acknowledgment   | SPEC_INTENT_ACK_MISMATCH     |
+      | stale acknowledgment  | SPEC_INTENT_ACK_MISMATCH     |
+      | stale journal         | SPEC_INTENT_JOURNAL_MISMATCH |
+      | no journal acceptance | SPEC_INTENT_JOURNAL_MISMATCH |
+
   Scenario Outline: Bind both independent reviews and verify both artifacts on resume
     Then the Spec host verifies the "<case>" terminal projection
 

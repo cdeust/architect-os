@@ -1,0 +1,45 @@
+[Survived] StringLiteral
+packages/sandbox/src/step-admission-issuer.ts:351:47
+-     const checkout = resolve(host.launcherRoot, '..', '..');
++     const checkout = resolve(host.launcherRoot, "", '..');
+Tests ran:
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario: The approval typed at the terminal is recorded once, private, under its digest, and read back as recorded
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario: A second approval of the same Plan is refused by name, and the first is left intact
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario Outline: Recording an approval is refused by name and records nothing: <change> [Example L30]
+  and 256 more tests!
+
+
+[Survived] StringLiteral
+packages/sandbox/src/step-admission-issuer.ts:351:53
+-     const checkout = resolve(host.launcherRoot, '..', '..');
++     const checkout = resolve(host.launcherRoot, '..', "");
+Tests ran:
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario: The approval typed at the terminal is recorded once, private, under its digest, and read back as recorded
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario: A second approval of the same Plan is refused by name, and the first is left intact
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario Outline: Recording an approval is refused by name and records nothing: <change> [Example L30]
+  and 256 more tests!
+
+
+[Survived] ConditionalExpression
+packages/sandbox/src/step-admission-issuer.ts:385:5
+-       uid === undefined ||
++       false ||
+Tests ran:
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario: The approval typed at the terminal is recorded once, private, under its digest, and read back as recorded
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario Outline: Reading an approval is refused by name and creates nothing: <change> [Example L45]
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario Outline: Reading an approval is refused by name and creates nothing: <change> [Example L50]
+  and 221 more tests!
+
+
+[Survived] StringLiteral
+packages/sandbox/src/step-admission-issuer.ts:394:71
+-       text = readPrivateText(approvalPath(root, approval_sha256), uid!, 'ADMIT_APPROVAL_INVALID');
++       text = readPrivateText(approvalPath(root, approval_sha256), uid!, "");
+Tests ran:
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario: The approval typed at the terminal is recorded once, private, under its digest, and read back as recorded
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario Outline: Reading an approval is refused by name and creates nothing: <change> [Example L45]
+    Feature: The issuer records the approval of a Plan in the host authority directory, and is its only reader -- Scenario Outline: Reading an approval is refused by name and creates nothing: <change> [Example L55]
+  and 208 more tests!
+
+
+Ran 22.92 tests per mutant on average.

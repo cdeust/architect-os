@@ -1,0 +1,12 @@
+{
+  "anchor": "ship",
+  "slot": 1,
+  "title": "The neighbour of the core of ship",
+  "status": "ready",
+  "text": "A ready brick beside the core.",
+  "practice": {
+    "name": "Hooks",
+    "pages": "p. 40-43"
+  },
+  "evidence": ["features/fixture/shown.feature"]
+}

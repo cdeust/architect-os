@@ -1,0 +1,12 @@
+{
+  "anchor": "merge",
+  "slot": 0,
+  "title": "The core of merge",
+  "status": "ready",
+  "text": "A ready brick.",
+  "practice": {
+    "name": "PR review",
+    "pages": "p. 37-39"
+  },
+  "evidence": ["features/fixture/shown.feature"]
+}

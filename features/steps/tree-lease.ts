@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readGateReceipt } from '@architect-os/sandbox/gate-receipt';
+import { runEntry } from '../../packages/sandbox/features/fresh-entry.js';
 import { repository } from '../../tools/test-gate/features/steps/repository.js';
 import { publishCheckedGate, runLocked } from '../../tools/test-gate/src/infrastructure/locked-command.js';
 import { HOSTED_COSTS } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
@@ -343,8 +344,6 @@ Then(
 );
 
 Then('both public Gate entries propagate the native lease status and arguments', async function () {
-  const previousArgs = process.argv,
-    previousCode = process.exitCode;
   const calls: { args: string[] }[] = [];
   const capture = mock.method(childProcess, 'spawnSync', (_program: string, args: string[]) => {
     calls.push({ args });
@@ -356,12 +355,8 @@ Then('both public Gate entries propagate the native lease status and arguments',
       ['main', 'local'],
       ['hosted', 'hosted'],
     ] as const) {
-      process.exitCode = undefined;
-      process.argv = ['node', 'gate-cli', 'inventory', '11'];
       const url = new URL('../../tools/test-gate/src/' + entry + '.ts', import.meta.url);
-      url.searchParams.set('fixture', String(Date.now()));
-      await import(url.href);
-      assert.equal(process.exitCode, 17);
+      assert.equal((await runEntry(url, ['inventory', '11'])).code, 17);
       const args = calls.at(-1)!.args;
       assert.ok(args.includes('exec'));
       assert.ok(args.some((arg) => arg.includes('await runLocked("' + mode + '"')));
@@ -370,8 +365,6 @@ Then('both public Gate entries propagate the native lease status and arguments',
   } finally {
     capture.mock.restore();
     syncBuiltinESMExports();
-    process.argv = previousArgs;
-    process.exitCode = previousCode;
   }
 });
 

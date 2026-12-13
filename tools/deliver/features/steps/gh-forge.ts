@@ -91,6 +91,14 @@ When('I ask the gh forge for the canonical name', function () {
   attempt(this, () => ghOf(this).forge.canonicalName());
 });
 
+When('I ask the gh forge for the identity', function () {
+  attempt(this, () => ghOf(this).forge.identity());
+});
+
+Then('the gh forge was last asked {string}', function (argv: string) {
+  assert.equal(ghOf(this).asked().at(-1), argv);
+});
+
 When('I ask the gh forge for a pull request from {string}', function (head: string) {
   attempt(this, () => {
     this.state['ghPull'] = ghOf(this).forge.openPullRequest({
