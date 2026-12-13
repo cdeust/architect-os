@@ -1,5 +1,5 @@
 Feature: Human-piloted deliver-feature plugin skill and unified architect-os-deliver tool
-  Internal host primitives (plan:spec, plan prepare/materialize, admit proof, admit, admit next,
+  Internal host primitives (plan:spec, plan prepare/materialize, admit proof, admit auto, admit, admit next,
   step, step:next, deliver, specimens.json, ARCHITECT_OS_STEP_EVIDENCE) stay hidden
   behind the plugins/architect-os/ deliver-feature skill and architect-os-deliver executable.
 
@@ -113,11 +113,11 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | plan-materialize | PLAN_DECISION_ARGUMENT_REFUSED  |
       | admit            | ADMIT_DECISION_ARGUMENT_REFUSED |
 
-  Scenario: architect-os-deliver admit runs admit proof then admit in one call
+  Scenario: architect-os-deliver delegates admission once without an intermediate proof file
     Given a stubbed Architect OS deliver workspace
     When architect-os-deliver runs "admit"
     Then the deliver tool exits with code 0
-    And the admit command ran proof before issuing the receipt
+    And the host received one automatic admission and the adapter printed only the receipt
 
   Scenario: an existing file chosen for the specimens output is not replaced
     Given a stubbed Architect OS deliver workspace
@@ -137,10 +137,17 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the deliver tool exits with code 2 and stderr containing "Specimens output path must be absolute"
     And no specimens file was created and the launcher was never called
 
-  Scenario: architect-os-deliver admit propagates refusal when proof fails
-    Given a stubbed Architect OS deliver workspace where "admit proof" refuses with "ADMIT_SPECIMENS_DISAGREE"
+  Scenario: an empty explicit output cannot fall back to automatic admission
+    Given a stubbed Architect OS deliver workspace
+    When the operator names an empty specimens output
+    Then the deliver tool exits with code 2 and stderr containing "Specimens output path must be absolute"
+    And no specimens file was created and the launcher was never called
+
+  Scenario: architect-os-deliver admit propagates refusal when automatic admission fails
+    Given a stubbed Architect OS deliver workspace where "admit auto" refuses with "ADMIT_SPECIMENS_DISAGREE"
     When architect-os-deliver runs "admit"
     Then the deliver tool exits with code 2 and stderr containing "ADMIT_SPECIMENS_DISAGREE"
+    And automatic admission stopped at the first refusal without output
 
   Scenario: architect-os-deliver run-step automatically relaunches via step:next and admit next on refusal
     Given a stubbed Architect OS deliver workspace where pass 1 is refused and pass 2 passes

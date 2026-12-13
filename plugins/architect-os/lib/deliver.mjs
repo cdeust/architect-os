@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { accessSync, constants, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -240,51 +239,30 @@ function handleAdmit(flags) {
   const targetFile = requireAbsolutePath(flags.get('target'), 'Delivery target path');
   const explicitSpecimens = flags.get('specimens-out');
 
-  let tempDir = null;
-  // The host writes the proof (`admit proof <inputs> --out <output>`) and refuses where a session or another account could
-  // replace it; the adapter holds no policy of its own. Without a name from the operator the file is kept in a
-  // directory made here, by its physical path, and removed with it.
-  const specimensPath = explicitSpecimens
-    ? requireAbsolutePath(explicitSpecimens, 'Specimens output path')
-    : (() => {
-        tempDir = mkdtempSync(join(realpathSync(tmpdir()), 'aos-specimens-'));
-        return join(tempDir, 'specimens.json');
-      })();
-
-  try {
+  const sources = [defineFile, planFile, policyFile];
+  const step = [stepFolder, worktree, targetFile];
+  // By default the host derives and compares the proof in memory. Only an explicit export
+  // requires a second call: the host writes the file and checks that very file at issuance.
+  let args = ['auto', ...sources, ...step];
+  if (explicitSpecimens !== undefined) {
+    const path = requireAbsolutePath(explicitSpecimens, 'Specimens output path');
     const proof = runAos(launcher, launcher.launcherDir, 'admit', [
       'proof',
-      defineFile,
-      planFile,
-      policyFile,
-      stepFolder,
-      worktree,
-      targetFile,
+      ...sources,
+      ...step,
       '--out',
-      specimensPath,
+      path,
     ]);
     if (proof.status !== 0) {
-      if (proof.stderr) process.stderr.write(proof.stderr);
+      process.stderr.write(proof.stderr);
       return proof.status;
     }
-
-    const issued = runAos(launcher, launcher.launcherDir, 'admit', [
-      defineFile,
-      planFile,
-      policyFile,
-      specimensPath,
-      stepFolder,
-      worktree,
-      targetFile,
-    ]);
-    if (issued.stdout) process.stdout.write(issued.stdout);
-    if (issued.stderr) process.stderr.write(issued.stderr);
-    return issued.status;
-  } finally {
-    if (tempDir !== null) {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    args = [...sources, path, ...step];
   }
+  const issued = runAos(launcher, launcher.launcherDir, 'admit', args);
+  process.stdout.write(issued.stdout);
+  process.stderr.write(issued.stderr);
+  return issued.status;
 }
 
 function nextStepName(baseStep, passNumber) {

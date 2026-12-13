@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -142,11 +142,11 @@ if (scriptName === 'plan') {
   }
 }
 if (scriptName === 'admit') {
+  if (subArgs[0] === 'auto' && mode === 'admit-auto-refuse') {
+    process.stderr.write('architect-os admit: ADMIT_SPECIMENS_DISAGREE\\n');
+    process.exit(2);
+  }
   if (subArgs[0] === 'proof') {
-    if (mode === 'admit-proof-refuse') {
-      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_DISAGREE\\n');
-      process.exit(2);
-    }
     const line = JSON.stringify({ version: 1, specimens: { build: 'ok' } }) + '\\n';
     // The host keeps the proof in the file named after its marker, new and private (the policy has its own scenarios in
     // tools/plan).
@@ -179,16 +179,18 @@ if (scriptName === 'admit') {
     }) + '\\n');
     process.exit(0);
   }
-  // Normal admit: verify specimens file exists and is valid JSON
-  const specimensPath = subArgs[3];
-  if ((fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
-    process.stderr.write('test fixture: expected private specimens file\\n');
-    process.exit(2);
-  }
-  const parsed = JSON.parse(fs.readFileSync(specimensPath, 'utf8'));
-  if (!parsed || parsed.version !== 1) {
-    process.stderr.write('architect-os admit: ADMIT_SPECIMENS_REQUIRED\\n');
-    process.exit(2);
+  // The explicit export is handed back to the issuer. Auto has no specimens path.
+  if (subArgs[0] !== 'auto') {
+    const specimensPath = subArgs[3];
+    if ((fs.statSync(specimensPath).mode & 0o777) !== 0o600) {
+      process.stderr.write('test fixture: expected private specimens file\\n');
+      process.exit(2);
+    }
+    const parsed = JSON.parse(fs.readFileSync(specimensPath, 'utf8'));
+    if (!parsed || parsed.version !== 1) {
+      process.stderr.write('architect-os admit: ADMIT_SPECIMENS_REQUIRED\\n');
+      process.exit(2);
+    }
   }
   process.stdout.write(JSON.stringify({
     status: 'issued',
@@ -415,9 +417,10 @@ Given('a stubbed Architect OS deliver workspace with a symlinked aos launcher', 
 
 Given(
   'a stubbed Architect OS deliver workspace where {string} refuses with {string}',
-  function (cmd: string, _code: string) {
-    assert.equal(cmd, 'admit proof');
-    this.state['deliverWs'] = createWorkspace('admit-proof-refuse');
+  function (cmd: string, code: string) {
+    assert.equal(cmd, 'admit auto');
+    assert.equal(code, 'ADMIT_SPECIMENS_DISAGREE');
+    this.state['deliverWs'] = createWorkspace('admit-auto-refuse');
   },
 );
 
@@ -857,32 +860,30 @@ Then(
   },
 );
 
-Then('the admit command ran proof before issuing the receipt', function () {
+Then('the host received one automatic admission and the adapter printed only the receipt', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   const result = stored<DeliverRunResult>(this, 'deliverResult');
-  const payload = JSON.parse(result.stdout) as { status: string; path: string };
-  assert.equal(payload.status, 'issued');
-  assert.equal(payload.path, '/tmp/issued-receipt.json');
-  const lines = readFileSync(ws.logFile, 'utf8')
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line) as { args: string[] });
-  assert.equal(lines.length, 2);
-  assert.ok(lines[0]!.args.includes('proof'), 'first call must be admit proof');
-  assert.ok(!lines[1]!.args.includes('proof'), 'second call must be admit');
-  // Neither takes a decision: both read the approval in the host authority directory (journal, §172). No name from
-  // the operator: the proof is kept, after its marker, where the adapter made a directory of its own, by its physical
-  // path, and that directory is gone with the call. The same path is what the receipt is issued on.
-  const sources = [ws.defineFile, ws.planFile, ws.policyFile];
-  const step = [ws.stepFolder, ws.worktree, ws.target];
-  const kept = lines[0]!.args.at(-1)!;
-  assert.deepEqual(lines[0]!.args.slice(-9), ['proof', ...sources, ...step, '--out', kept]);
-  assert.deepEqual(lines[1]!.args.slice(-7), [...sources, kept, ...step]);
-  assert.equal(lines[1]!.args.length, lines[0]!.args.length - 2);
-  assert.equal(basename(kept), 'specimens.json');
-  assert.match(basename(dirname(kept)), /^aos-specimens-/);
-  assert.equal(realpathSync(dirname(dirname(kept))), dirname(dirname(kept)));
-  assert.equal(existsSync(dirname(kept)), false);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), {
+    status: 'issued',
+    step: 'add-widget',
+    path: '/tmp/issued-receipt.json',
+    approved_sha256: 'a'.repeat(64),
+  });
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  assert.equal(call.cwd, ws.launcher);
+  assert.deepEqual(call.args.slice(6), [
+    'admit',
+    '--',
+    'auto',
+    ws.defineFile,
+    ws.planFile,
+    ws.policyFile,
+    ws.stepFolder,
+    ws.worktree,
+    ws.target,
+  ]);
+  assert.equal(existsSync(join(ws.staging, 'specimens.json')), false);
 });
 
 Then(
@@ -1164,17 +1165,24 @@ Then('the named specimens output holds the proof, mode 0600, and the receipt was
     .split('\n')
     .map((line) => JSON.parse(line) as { args: string[] });
   assert.equal(calls.length, 2);
-  // `admit -- <define> <plan> <policy> <specimens> …`: no decision between the policy and the specimens (journal, §172).
-  assert.deepEqual(calls[1]!.args.slice(6, 12), [
+  const sources = [ws.defineFile, ws.planFile, ws.policyFile];
+  const step = [ws.stepFolder, ws.worktree, ws.target];
+  assert.deepEqual(calls[0]!.args.slice(6), [
     'admit',
     '--',
-    ws.defineFile,
-    ws.planFile,
-    ws.policyFile,
+    'proof',
+    ...sources,
+    ...step,
+    '--out',
     specimens,
   ]);
-  // The host that derives the proof is given the path after its marker and writes it: the adapter writes nothing.
-  assert.deepEqual(calls[0]!.args.slice(-2), ['--out', specimens]);
+  assert.deepEqual(calls[1]!.args.slice(6), ['admit', '--', ...sources, specimens, ...step]);
+});
+
+When('the operator names an empty specimens output', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  this.state['specimensOut'] = join(ws.staging, 'specimens.json');
+  this.state['deliverResult'] = admitWithSpecimens(ws, '');
 });
 
 When('the operator names a relative specimens output', function () {
@@ -1197,6 +1205,13 @@ Then('no specimens file was created and the launcher was never called', function
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   assert.equal(existsSync(stored<string>(this, 'specimensOut')), false);
   assert.equal(existsSync(ws.logFile), false);
+});
+
+Then('automatic admission stopped at the first refusal without output', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
+  assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'auto']);
+  assert.equal(stored<DeliverRunResult>(this, 'deliverResult').stdout, '');
 });
 
 Then('the operator notes remain unchanged and no receipt is issued', function () {

@@ -58,6 +58,7 @@ interface Admission {
   proofs: ProofRequest[];
   /** What happens on the host while the proof is derived. */
   whileDeriving?: () => void;
+  refuseComparison?: boolean;
   failure?: () => never;
   /** How many times the entry asked for the approval the authority holds. */
   approvalReads: number;
@@ -88,7 +89,7 @@ const admission = (world: World): Admission => {
 const calls = (state: Admission) =>
   state.requests.length + state.nextRequests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next, and a target named --out ./--out\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -187,6 +188,7 @@ function run(world: World, args: readonly string[]): void {
     {
       step: (request) => {
         state.requests.push(request);
+        if (state.refuseComparison) throw new Error('ADMIT_SPECIMENS_DISAGREE');
         if (state.failure) state.failure();
         return ISSUED;
       },
@@ -358,6 +360,15 @@ function changedArguments(world: World, change: string): string[] {
     case 'the proof form with an empty input':
       args = ['proof', item.define, item.proposal, item.policy, folder, '/the/worktree', ''];
       break;
+    case 'the auto form with five inputs':
+      args = ['auto', item.define, item.proposal, item.policy, folder, '/the/worktree'];
+      break;
+    case 'the auto form with an empty target':
+      args = ['auto', item.define, item.proposal, item.policy, folder, '/the/worktree', ''];
+      break;
+    case 'the auto form with an output':
+      args = ['auto', ...args.slice(0, 3), ...args.slice(4), '--out', join(item.root, 'out.json')];
+      break;
     case 'the proof form alone':
       args = ['proof'];
       break;
@@ -399,23 +410,61 @@ Then(
     assert.ok(expected);
     const asked = [...state.requests, ...state.proofs];
     assert.equal(calls(state), 1);
-    assert.deepEqual(
-      asked.map(({ plan }) => plan.approval),
-      [expected],
-    );
+    assert.equal(asked.length, 1);
+    assert.ok(asked[0]!.plan, 'the issuer must receive the reviewed Plan');
+    assert.deepEqual(asked[0]!.plan.approval, expected);
     assert.equal(state.approvalReads, 0);
     assert.equal(state.code, 0);
   },
 );
 
-When('the host runs admit proof with {string}', function (this: World, change: string) {
-  // The inputs of the Step form without the operator's specimens file, after the word that chooses the form; the
-  // command line of before §172 keeps the path of the decision after the policy.
-  const args = changedArguments(this, change);
-  const [define, proposal, policy] = args;
-  const [folder, worktree, target] = args.slice(-3);
-  const decision = args.length === 8 ? [args[3]!] : [];
-  run(this, ['proof', define!, proposal!, policy!, ...decision, folder!, worktree!, target!]);
+When(
+  /^the host runs admit (proof|auto) with "([^"]+)"$/,
+  function (this: World, form: string, change: string) {
+    // The inputs of the Step form without the operator's specimens file, after the word that chooses the form; the
+    // command line of before §172 keeps the path of the decision after the policy.
+    const args = changedArguments(this, change);
+    const [define, proposal, policy] = args;
+    const [folder, worktree, target] = args.slice(-3);
+    const decision = args.length === 8 ? [args[3]!] : [];
+    run(this, [form, define!, proposal!, policy!, ...decision, folder!, worktree!, target!]);
+  },
+);
+
+Given('the comparison at issuance refuses the newly derived proof', function (this: World) {
+  admission(this).refuseComparison = true;
+});
+
+Then('only the proof was requested', function (this: World) {
+  assert.equal(admission(this).proofs.length, 1);
+  assert.equal(calls(admission(this)), 1);
+});
+
+Then(
+  'the issuer received the same approved Step for proof and receipt, with that proof in memory',
+  function (this: World) {
+    const state = admission(this);
+    const request = {
+      plan: approvedPlan(this),
+      folder: this.state['planFolder'],
+      worktree: '/the/worktree',
+      target: '/the/target.json',
+    };
+    assert.deepEqual(state.proofs, [request]);
+    assert.deepEqual(state.requests, [{ ...request, specimens: PROOF }]);
+    assert.equal(state.proofs[0]!.plan, state.requests[0]!.plan);
+    assert.equal(state.requests[0]!.specimens, PROOF);
+    assert.equal(state.approvalReads, 0);
+    assert.equal(calls(state), 2);
+  },
+);
+
+Then('automatic admission reports only the refusal of the comparison', function (this: World) {
+  const { code, out, err } = admission(this);
+  assert.deepEqual(
+    { code, out, err },
+    { code: 2, out: '', err: 'architect-os admit: ADMIT_SPECIMENS_DISAGREE\n' },
+  );
 });
 
 When('the host runs admit next with {string}', function (this: World, change: string) {

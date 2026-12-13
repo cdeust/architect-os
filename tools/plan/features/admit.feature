@@ -3,10 +3,10 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
   approval the operator must have typed on that exact preview, computed from the sources and never read here nor taken
   from a path of the caller (journal, §172), and a specimen proof, keeps the Step folder outside every checkout, then
   hands the evidence to the issuer of the sandbox package, which alone reads the approval in the host authority
-  directory, once, apart from the worktree it judges, and verifies the folder, the tree, the launcher and the specimens
+  directory once per verification, apart from the worktree it judges, and verifies the folder, the tree, the launcher and the specimens
   before writing a receipt. The proof form (journal, §151) takes the same inputs without the operator's
   specimens file, goes through the same refusals, and prints the proof the issuer derives, which is that file: it asks
-  the issuer for no receipt.
+  the issuer for no receipt. The auto form (§242) hands this proof back to the issuer in memory.
 
   Background:
     Given a recorded delivery Plan input
@@ -74,6 +74,34 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | an absent folder                | ADMIT_FOLDER_INVALID         |
       | a folder inside a checkout      | ADMIT_FOLDER_INVALID         |
       | a folder linked into a checkout | ADMIT_FOLDER_INVALID         |
+
+  Scenario: admission in memory passes the very proof derived to the same issuer, without reading a specimens file
+    When the host runs admit auto with "specimens that are not JSON"
+    Then the issuer received the same approved Step for proof and receipt, with that proof in memory
+    And admit prints the issued receipt
+
+  Scenario: a refusal of automatic proof is final, without an issuance or fallback to disk
+    Given the issuer refuses with "ADMIT_SPECIMENS_NOT_HELD"
+    When the host runs admit auto with "measured specimens"
+    Then admit exits with 2 and the diagnostic "ADMIT_SPECIMENS_NOT_HELD"
+    And only the proof was requested
+
+  Scenario: automatic admission does not publish an intermediate proof when the final comparison refuses
+    Given the comparison at issuance refuses the newly derived proof
+    When the host runs admit auto with "measured specimens"
+    Then the issuer received the same approved Step for proof and receipt, with that proof in memory
+    And automatic admission reports only the refusal of the comparison
+
+  Scenario Outline: admission in memory requires the same reviewed Plan and folder: <change>
+    When the host runs admit auto with "<change>"
+    Then admit refuses with "<code>" before the issuer
+
+    Examples:
+      | change                      | code                            |
+      | an invalid Define           | ADMIT_INPUT_INVALID             |
+      | an unreviewed proposal      | ADMIT_REVIEWED_PLAN_REQUIRED    |
+      | a relative folder           | ADMIT_FOLDER_INVALID            |
+      | the path of a decision file | ADMIT_DECISION_ARGUMENT_REFUSED |
 
   Scenario: admit proof asks the issuer for the proof of the approved Plan and for no receipt, and prints that proof alone
     When the host runs admit proof with "measured specimens"
@@ -193,6 +221,9 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
       | the specimen form with an empty specimen |
       | the specimen form with two specimens     |
       | two arguments of another form            |
+      | the auto form with five inputs            |
+      | the auto form with an empty target        |
+      | the auto form with an output              |
       | the proof form alone                     |
       | the proof form with one input            |
       | the proof form with five inputs          |

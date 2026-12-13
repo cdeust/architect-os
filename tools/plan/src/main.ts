@@ -16,9 +16,7 @@ import {
   leftBehind,
   productionIssuers,
   type AdmissionIssuers,
-  type Issue,
   type IssueNext,
-  type Prove,
 } from './infrastructure/admission.js';
 import { readApprovalLine } from './infrastructure/decision.js';
 import { loadPlanForm } from './infrastructure/forms.js';
@@ -154,7 +152,7 @@ export async function runPlan(
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named proof or next is written ./proof or ./next, and a target named --out ./--out';
+  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out';
 
 const SPECIMENS_OUTPUT = 'ADMIT_SPECIMENS_OUTPUT';
 
@@ -182,7 +180,7 @@ function keepSpecimensOutput(path: string, line: string): void {
 
 /**
  * Le Plan revu, re-dérivé de ses trois sources et rendu dans la forme du Plan du lanceur (journal, §191), avec l'approbation que l'opérateur doit avoir tapée sur lui. Rien n'est
- * lu de l'autorité ici : l'émetteur y lit l'approbation, une fois, hors du worktree que l'acte juge (journal, §172,
+ * lu de l'autorité ici : l'émetteur y lit l'approbation une fois par vérification, hors du worktree que l'acte juge (journal, §172,
  * décision 12).
  */
 function approvedPlan(define: string, proposal: string, policy: string, readForm: () => PlanForm) {
@@ -202,49 +200,30 @@ function approvedPlan(define: string, proposal: string, policy: string, readForm
   return approvedReviewedPlan(draft, form);
 }
 
-/** Le reçu d'une étape : le Plan revu et approuvé re-dérivé de ses sources, puis l'émetteur. */
-function admitStep(args: readonly string[], issue: Issue, readForm: () => PlanForm): Record<string, unknown> {
-  const [define, proposal, policy, specimens, folder, worktree, target] = args as [
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
-  const plan = approvedPlan(define, proposal, policy, readForm);
-  let declared: unknown;
+function savedProof(path: string): unknown {
   try {
-    declared = JSON.parse(readText(specimens));
+    return JSON.parse(readText(path));
   } catch {
     throw new Error('ADMIT_SPECIMENS_REQUIRED');
   }
-  const issued = issue({
-    plan,
-    specimens: declared,
-    folder: admissionFolder(folder, plan.manifest.step),
-    worktree,
-    target,
-  });
-  return { status: 'issued', step: plan.manifest.step, ...issued };
 }
 
 /**
- * La preuve de spécimens d'une étape, telle que l'émetteur la dérive et la comparera au fichier de l'opérateur : les
- * entrées de l'émission moins ce fichier, les mêmes contrôles avant la dérivation, et aucun reçu émis.
+ * Un seul Plan et une seule demande pour les trois formes. La forme manuelle lit le fichier avant de juger
+ * le dossier, comme au §172. La forme proof s'arrête à la dérivation. La forme auto garde cette même preuve
+ * en mémoire : à l'émission, l'émetteur la redérive et la compare comme celle du fichier (§242).
  */
-function stepProof(args: readonly string[], prove: Prove, readForm: () => PlanForm): ReturnType<Prove> {
-  const [define, proposal, policy, folder, worktree, target] = args as [
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
-  const plan = approvedPlan(define, proposal, policy, readForm);
-  return prove({ plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target });
+function admitStep(args: readonly string[], issuers: AdmissionIssuers, readForm: () => PlanForm): unknown {
+  const manual = args[0] !== 'proof' && args[0] !== 'auto';
+  const [define, proposal, policy] = manual ? args : args.slice(1);
+  const plan = approvedPlan(define!, proposal!, policy!, readForm);
+  const saved = manual ? savedProof(args[3]!) : undefined;
+  const [folder, worktree, target] = args.slice(4) as [string, string, string, ...string[]];
+  const request = { plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target };
+  const specimens = manual ? saved : issuers.proof(request);
+  if (args[0] === 'proof') return specimens;
+  const issued = issuers.step({ ...request, specimens });
+  return { status: 'issued', step: plan.manifest.step, ...issued };
 }
 
 /** Le reçu d'une passe suivante écrite par `npm run step:next` après un refus. */
@@ -273,7 +252,7 @@ function admitNext(args: readonly string[], issueNext: IssueNext): Record<string
  * `admit specimen <spécimen>`, le reçu étroit du spécimen de la construction (journal, §140), ou, par `admit proof`,
  * imprime, sans émettre de reçu, la preuve de spécimens à laquelle l'émission compare le fichier de l'opérateur (journal,
  * §151) : sa sortie standard, gardée dans un fichier, est ce fichier. Le premier mot choisit la forme : un Define nommé
- * `proof` s'écrit `./proof`, et l'usage le dit. L'approbation du Plan est lue dans le répertoire d'autorité, jamais
+ * `proof` ou `auto` s'écrit `./proof` ou `./auto`. L'approbation du Plan est lue dans le répertoire d'autorité, jamais
  * prise d'un argument : la forme d'avant le §172, qui nommait le fichier de la décision, est refusée par son nom
  * (`ADMIT_DECISION_ARGUMENT_REFUSED`), comme celle du §200 qui gardait la preuve en neuvième argument : la sortie de
  * la preuve se nomme après `--out`, jamais par son rang seul. Une entrée distincte de `npm run step`, qui ne l'appelle jamais. Code de sortie :
@@ -299,7 +278,7 @@ export function runAdmit(
     return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
   const specimen = args.length === 2 && args[0] === 'specimen';
   const next = args.length === 6 && args[0] === 'next';
-  // Seven arguments are the Step form, or the proof form after `proof`; after `next`, never the Step form.
+  // Seven arguments select the manual Step, proof or auto form, never the next pass.
   const step = args.length === 7 && args[0] !== 'next';
   if (!(specimen || next || step || proofOut) || args.some((arg) => arg === '')) return fail(ADMIT_USAGE);
   // The output of the proof form: a new file the host writes where no session writes (`requirePrivateOutputs`).
@@ -311,9 +290,7 @@ export function runAdmit(
       ? { status: 'issued', specimen: args[1], ...issuers.specimen(args[1]!) }
       : next
         ? admitNext(args.slice(1), issuers.next)
-        : args[0] === 'proof'
-          ? stepProof(args.slice(1), issuers.proof, readForm)
-          : admitStep(args, issuers.step, readForm);
+        : admitStep(args, issuers, readForm);
     const line = `${JSON.stringify(printed)}\n`;
     if (output !== undefined) keepSpecimensOutput(output, line);
     proc.stdout.write(line);

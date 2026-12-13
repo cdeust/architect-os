@@ -954,6 +954,28 @@ When(
         ['review:acceptance', 'claude-opus-5-5', undefined],
       ],
     );
+    // The usual plugin route must bind exactly the proof the manual route displays. The authority
+    // starts with just the approval; auto prints one receipt, no intermediate proof.
+    assert.deepEqual(readdirSync(authority), [recorded]);
+    let issued = '';
+    let diagnostic = '';
+    const status = runAdmit(
+      {
+        argv: ['node', 'admit', 'auto', ...plan, folder, worktree, target],
+        stdout: { write: (s: string) => (issued += s) },
+        stderr: { write: (s: string) => (diagnostic += s) },
+      },
+      launcherIssuers(join(launcher, 'packages', 'sandbox')),
+    );
+    assert.equal(status, 0, diagnostic);
+    assert.equal(diagnostic, '');
+    const result = JSON.parse(issued);
+    assert.equal(result.status, 'issued');
+    assert.equal(result.step, 'check-heading');
+    const receipt = JSON.parse(readFileSync(result.path, 'utf8'));
+    assert.deepEqual(receipt.payload.specimens, JSON.parse(proof));
+    assert.deepEqual(receipt.payload.approval, JSON.parse(readFileSync(join(authority, recorded!), 'utf8')));
+    assert.equal(existsSync(join(root, 'specimens.json')), false);
     const fast = run('fast');
     assert.equal(fast.code, 2);
     assert.match(fast.stderr, /ADMIT_SPECIMENS_NOT_HELD/u);
