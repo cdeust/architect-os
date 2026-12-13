@@ -150,15 +150,17 @@ function observeFullComparison(
   comparison: Extract<ReturnType<typeof computeDebt>, { summary: string }>,
 ): void {
   const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: commit, GITHUB_OUTPUT: output } = env;
+  const runNumber = z.string().regex(/^[1-9][0-9]{0,31}$/);
+  const revision = z.string().regex(/^[0-9a-f]{40}$/);
   if (
     env.AOS_FULL_REPLAY !== 'success' ||
     !output ||
     env.GITHUB_ACTIONS !== 'true' ||
     env.GITHUB_REPOSITORY !== 'cdeust/architect-os' ||
     env.GITHUB_WORKFLOW_REF !== 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/main' ||
-    !/^[1-9][0-9]{0,31}$/.test(run ?? '') ||
-    !/^[1-9][0-9]{0,31}$/.test(attempt ?? '') ||
-    !/^[0-9a-f]{40}$/.test(commit ?? '') ||
+    !runNumber.safeParse(run).success ||
+    !runNumber.safeParse(attempt).success ||
+    !revision.safeParse(commit).success ||
     commit !== git.commits().head
   )
     return;

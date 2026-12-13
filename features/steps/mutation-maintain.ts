@@ -11,6 +11,7 @@ import {
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { mock } from 'node:test';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { parseIntent } from '@architect-os/contracts';
@@ -18,10 +19,15 @@ import { parseIntentForm } from '@architect-os/contracts/forms';
 import { parseGateConfig } from '../../tools/test-gate/src/infrastructure/config.js';
 import { CONFIG_PATH, runGate } from '../../tools/test-gate/src/infrastructure/gate.js';
 import { repository } from '../../tools/test-gate/features/steps/repository.js';
-import { compareDebt } from '../../tools/test-gate/src/infrastructure/debt.js';
+import { compareDebt, generateDebt } from '../../tools/test-gate/src/infrastructure/debt.js';
 import type { Workspace } from '../../tools/test-gate/src/infrastructure/workspace.js';
 import type { GitRepository } from '../../tools/test-gate/src/infrastructure/git.js';
+import { newSurvivors, debtEntries } from '../../tools/test-gate/src/domain/debt.js';
+import { parseMutationReport } from '../../tools/test-gate/src/infrastructure/mutation-report.js';
+import { scheduledHostFromNeeds } from '../../tools/watch/src/infrastructure/scheduled-needs.js';
+import { watchNeeds } from '../../tools/watch/src/infrastructure/github-needs.js';
 import { runScheduledWatch } from '../../tools/watch/src/main.js';
+import { witness as maintainWitness } from './maintain-schedule-contract.js';
 import { ROOT, Then } from './helpers.js';
 
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
@@ -44,7 +50,7 @@ const make = (name = 'normal', override: NodeJS.ProcessEnv = {}) => {
   const config = parseGateConfig(read('tools/test-gate/gate.json'));
   assert.ok(!('failure' in config) && config.canary && config.replay);
   const c = config.canary;
-  const source = 'const n = 2;\n';
+  const source = name === 'lexical' ? ' 2;       2;\n' : 'const n = 2;\n';
   const base = {
     id: '7',
     mutatorName: 'NumberLiteral',
@@ -79,6 +85,13 @@ const make = (name = 'normal', override: NodeJS.ProcessEnv = {}) => {
       status:
         name === 'mixed' ? 'NoCoverage' : ['Pending', 'CompileError'].includes(name) ? name : 'Survived',
     });
+  if (name === 'lexical')
+    mutants.push({
+      ...base,
+      id: '8',
+      location: { start: { line: 1, column: 2 }, end: { line: 1, column: 3 } },
+    });
+  if (name === 'empty canary') canary.mutants.length = 0;
   const files = { [file]: { source, mutants }, [c.file]: canary };
   const mutate = [...config.production.include, c.file, ...config.production.exclude.map((g) => '!' + g)];
   const report = JSON.stringify({
@@ -149,16 +162,27 @@ const make = (name = 'normal', override: NodeJS.ProcessEnv = {}) => {
         : (map.get(path) ?? null),
     write: (p: string, v: string) => map.set(p, v),
     replace: (p: string, v: string) => map.set(p, v),
-    append: (p: string, v: string) => map.set(p, (map.get(p) ?? '') + v),
-    remove: (p: string) => map.delete(p),
+    append: (p: string, v: string) => {
+      if (name === 'output unavailable') throw new Error('test: step output unavailable');
+      map.set(p, (map.get(p) ?? '') + v);
+    },
+    remove: (p: string) => {
+      if (p === 'reports/mutation-observation.json' && !map.has(p))
+        throw new Error('no receipt to invalidate');
+      map.delete(p);
+    },
   } as unknown as Workspace;
+  // Distinct commits may have byte-identical registries: agreement of the files
+  // cannot establish that the checkout itself is at the producer's commit.
+  const requested = override['GITHUB_SHA'] ?? commit;
+  const head = name === 'matching head' ? requested : commit;
   const git = {
-    commits: () => ({ head: commit }),
+    commits: () => ({ head }),
     show: (ref: string, p: string) =>
       p === config.debt
-        ? ref === commit && name === 'changed registry'
-          ? '{}'
-          : registry
+        ? ref === 'HEAD' || (ref === requested && name !== 'changed registry')
+          ? registry
+          : '{}'
         : p === file
           ? name === 'changed source'
             ? 'other'
@@ -167,12 +191,19 @@ const make = (name = 'normal', override: NodeJS.ProcessEnv = {}) => {
             ? 'other'
             : canary.source,
   } as unknown as GitRepository;
-  const result = compareDebt(config, workspace, git, { ...scope, ...override });
+  const settings = {
+    ...config,
+    canary: name === 'no canary' ? undefined : name === 'empty canary' ? { ...c, functions: {} } : c,
+    replay: name === 'no replay' ? undefined : config.replay,
+  };
+  const result = compareDebt(settings, workspace, git, { ...scope, ...override });
+  // Ineligible observations are not output-channel errors.
+  if (name !== 'output unavailable') assert.ok(!('observationUnavailable' in result), name);
   const line = map.get(scope.GITHUB_OUTPUT);
   const body = map.get('reports/mutation-observation.json');
   assert.equal(line, body ? 'mutation_observation_sha256=' + hash(body) + '\n' : undefined);
   const wire = body?.trimEnd();
-  return { result, map, wire, report, replay, registry, config, files };
+  return { result, map, wire, report, replay, registry, config, files, workspace };
 };
 
 Then(
@@ -186,7 +217,8 @@ Then(
     assert.equal(observation.registry, hash(sample.registry));
     assert.equal(observation.replay, hash(sample.replay));
     assert.equal(observation.added, 1);
-    const identity = (n: number) => file + ':1:11-1:12 NumberLiteral "2" -> "' + n + '"';
+    const identity = (n: number, column = 11) =>
+      file + ':1:' + column + '-1:' + (column + 1) + ' NumberLiteral "2" -> "' + n + '"';
     assert.equal(observation.fingerprint, hash(JSON.stringify([identity(1)])));
     const older = JSON.parse(make('older').wire!);
     assert.equal(older.added, 1);
@@ -194,9 +226,15 @@ Then(
     const two = JSON.parse(make('two').wire!);
     assert.equal(two.added, 2);
     assert.equal(two.fingerprint, hash(JSON.stringify([identity(1), identity(3)])));
+    // Numeric source order (2, 11) differs from lexical identity order (11, 2).
+    const lexical = JSON.parse(make('lexical').wire!);
+    assert.equal(lexical.fingerprint, hash(JSON.stringify([identity(1), identity(1, 2)])));
     assert.doesNotMatch(sample.wire, /math\.ts|const n/);
     assert.equal(sample.map.get('reports/mutation-observation.json'), sample.wire + '\n');
     for (const name of [
+      'no canary',
+      'empty canary',
+      'no replay',
       'no coverage',
       'retired',
       'registered',
@@ -234,9 +272,64 @@ Then(
   },
 );
 
+Then('only newly survived identities with an aligned unique history are returned', () => {
+  const report = parseMutationReport(make('two').report);
+  assert.ok(!('failure' in report));
+  const computed = debtEntries(report).filter((e) => e.file === file);
+  const [first, second] = computed;
+  assert.ok(first && second);
+  const prior = { survivors: [first] };
+  assert.deepEqual(newSurvivors(report, prior, computed), [second]);
+  assert.deepEqual(newSurvivors(report, { survivors: [first, first] }, computed), []);
+  // A position in the computed register alone is no proof if it cannot be aligned to the source.
+  const stale = { ...first, original: '4' };
+  assert.deepEqual(newSurvivors(report, { survivors: [stale] }, [stale, second]), []);
+  const mixed = parseMutationReport(make('mixed').report);
+  assert.ok(!('failure' in mixed));
+  assert.deepEqual(newSurvivors(mixed, { survivors: [] }, computed), []);
+});
+
+Then('the comparison binds its commit and identifiers without changing the ordinary debt command', () => {
+  // JSON.parse would coerce null into a value. Never decode a missing replay
+  // or consult one when the producer already reported an unfinished comparison.
+  for (const name of ['normal', 'missing replay', 'Pending', 'CompileError']) {
+    const parse = mock.method(JSON, 'parse');
+    try {
+      const { replay } = make(name);
+      const inputs: unknown[] = parse.mock.calls.map((call) => call.arguments[0]);
+      assert.ok(!inputs.some((input) => input === null), name);
+      assert.equal(inputs.filter((input) => input === replay).length, name === 'normal' ? 1 : 0, name);
+    } finally {
+      parse.mock.restore();
+    }
+  }
+  const { config, workspace } = make();
+  assert.deepEqual(generateDebt(config, workspace), {
+    summary: 'registre de dette écrit : tools/test-gate/mutation-debt.json\n- tools : 1\n- total : 1\n',
+  });
+  assert.deepEqual(generateDebt(config, workspace), {
+    failure:
+      'le registre ne peut que rétrécir : on ne le régénère pas (tools/test-gate/mutation-debt.json existe déjà)',
+  });
+  for (const key of ['GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT']) {
+    for (const value of ['x23', '23x', '2x3', '0', '01', '2'.repeat(33)])
+      assert.equal(make('normal', { [key]: value }).wire, undefined, key + ': ' + value);
+    assert.ok(make('normal', { [key]: '2'.repeat(32) }).wire);
+  }
+  for (const value of [commit + 'a', 'x' + commit, commit + 'x', 'a'.repeat(39), 'z'.repeat(40)])
+    assert.equal(make('matching head', { GITHUB_SHA: value }).wire, undefined);
+  assert.equal(make('normal', { AOS_FULL_REPLAY: 'failure' }).wire, undefined);
+});
+
 Then(
   'an unavailable comparison channel preserves the registry refusal and withholds the handoff',
   async function () {
+    const unavailableOutput = make('output unavailable');
+    assert.deepEqual(unavailableOutput.result, {
+      failure: 'registre de dette différent du rapport complet',
+      observationUnavailable: true,
+    });
+    assert.equal(unavailableOutput.wire, undefined);
     const box = repository(this);
     const { config, registry, files, report, replay } = make();
     box.write(CONFIG_PATH, read(CONFIG_PATH));
@@ -338,17 +431,15 @@ Then('only the same finished job and uploaded reports yield one held mutation in
   ]);
   assert.match(held.text, /Detected by mutation-full\.yml, job mutation-full, run 500, attempt 4/);
   assert.doesNotMatch(held.text, /math\.ts|const n/);
-  for (const field of [
-    claims.commit,
-    claims.report,
-    claims.registry,
-    claims.replay,
-    claims.fingerprint,
-    inputs.AOS_MUTATION_ARCHIVE,
-    'archive 115',
-    'New survivors: 1.',
-  ])
-    assert.ok(held.text.includes(field), field);
+  const evidence = [
+    'Commit: ' + claims.commit + '. New survivors: 1.',
+    'Report archive 115 (SHA-256): ' + inputs.AOS_MUTATION_ARCHIVE,
+    'Mutation report SHA-256: ' + claims.report,
+    'Replay SHA-256: ' + claims.replay,
+    'Committed registry SHA-256: ' + claims.registry,
+    'New identities SHA-256: ' + claims.fingerprint,
+  ].join('\n\n');
+  assert.ok(held.text.includes(evidence));
   const form = parseIntentForm(JSON.parse(read('tools/plan/intent-form.json')));
   assert.throws(() => parseIntent(form, held.text), /INTENT_FIELD_VALUE_NOT_ACCEPTED: Status/);
   assert.ok(parseIntent(form, held.text.replace('Status: draft', 'Status: ready')));
@@ -397,6 +488,56 @@ Then('only the same finished job and uploaded reports yield one held mutation in
     await reject({ AOS_MUTATION_OBSERVATION: JSON.stringify({ ...claims, [key]: value }) });
   await reject({ AOS_MUTATION_OBSERVATION: ' '.repeat(1025) + producer.wire });
 });
+Then('the full observation is bound to its producer before date or queue decisions', async () => {
+  const { wire } = make();
+  assert.ok(wire);
+  const claims = JSON.parse(wire);
+  const context = { run: '500', attempt: '4' };
+  const { ports } = maintainWitness();
+  const bind = async (changes: NodeJS.ProcessEnv) => {
+    const needs = watchNeeds({ ...source, AOS_MUTATION_OBSERVATION: wire, ...changes });
+    assert.ok(needs);
+    const snapshot = await scheduledHostFromNeeds(needs, ports).snapshot(context);
+    assert.ok(snapshot);
+    return snapshot;
+  };
+  const observed = await bind({});
+  assert.ok(observed.mutation);
+  const absent = { ...observed, observedUtcDay: '', mutation: undefined };
+  assert.deepEqual(await bind({ AOS_MUTATION_ATTEMPT: '3' }), { ...absent, jobs: new Map() });
+  for (const result of ['success', 'cancelled', 'skipped'])
+    assert.deepEqual(await bind({ AOS_MUTATION_RESULT: result }), {
+      ...absent,
+      jobs: new Map([['mutation-full', result]]),
+    });
+  for (const artifact of ['x115', '115x', '1'.repeat(33)])
+    assert.deepEqual(await bind({ AOS_MUTATION_ARTIFACT: artifact }), absent);
+  for (const extra of ['before', 'after']) {
+    const extend = (s: string) => (extra === 'before' ? 'x' + s : s + 'x');
+    const sha = extend(commit);
+    assert.deepEqual(
+      await bind({
+        GITHUB_SHA: sha,
+        AOS_MUTATION_OBSERVATION: JSON.stringify({ ...claims, commit: sha }),
+      }),
+      absent,
+    );
+    assert.deepEqual(await bind({ AOS_MUTATION_ARCHIVE: extend(source.AOS_MUTATION_ARCHIVE) }), absent);
+  }
+  assert.deepEqual(await bind({ AOS_MUTATION_OBSERVATION: wire + ' ' }), absent);
+  // The adapter bounds transport bytes; calendar validation belongs to maintainCommand.
+  const day = claims.observedUtcDay + 'é' + 'x'.repeat(1024 - Buffer.byteLength(wire) - 2);
+  const bounded = JSON.stringify({ ...claims, observedUtcDay: day });
+  assert.equal(Buffer.byteLength(bounded), 1024);
+  assert.deepEqual(await bind({ AOS_MUTATION_OBSERVATION: bounded }), { ...observed, observedUtcDay: day });
+  assert.deepEqual(
+    await bind({
+      AOS_MUTATION_OBSERVATION: JSON.stringify({ ...claims, observedUtcDay: day + 'x' }),
+    }),
+    absent,
+  );
+});
+
 Then('only the unchanged files in the scheduled report export retain their observation', async () => {
   const producer = make();
   assert.ok(producer.wire);
