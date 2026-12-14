@@ -56,6 +56,56 @@ function policy(change: string) {
 }
 
 Then(
+  'the first invalid start field is {string} and the host reports {string}',
+  async (field: string, error: string) => {
+    const { config, host, files, starts } = policy('nominal');
+    const source_sha256 = digest(config.feature_description + '\n');
+    config.intent_source = { path: '/private/intent.md', source_sha256 };
+    const intent = { source_sha256, feature_sha256: digest(config.feature_description) };
+    host.verifyIntent = async () => intent;
+    const start = host.call;
+    host.call = async (tool, { accepted_intent_v1, ...args }) => {
+      assert.equal(tool, 'start_pipeline');
+      assert.deepEqual(accepted_intent_v1, intent);
+      const reply = JSON.parse(await start(tool, args));
+      if (field !== 'intent') reply.state_summary.accepted_intent_v1 = intent;
+      if (field !== 'run') reply.state_summary.policy_skills = newer;
+      reply.run_id = 'bad';
+      return JSON.stringify(reply);
+    };
+    await assert.rejects(
+      driveSpec(host, config, false),
+      field === 'run' ? { name: error } : { message: error },
+    );
+    assert.equal(host.load()?.run_id, undefined);
+    assert.equal(files.size, 0);
+    await assert.rejects(driveSpec(host, config, true), { message: 'SPEC_START_OUTCOME_UNKNOWN' });
+    assert.equal(starts(), 1);
+  },
+);
+
+Then('a Plan invalid from {string} onward is refused with {string}', async (field: string, error: string) => {
+  const { config, host, files } = policy('unbound plan');
+  const call = host.call;
+  host.call = async (tool, args) => {
+    const raw = await call(tool, args);
+    if (args['format'] !== 'reviewed_plan_v1') return raw;
+    const receipt = JSON.parse(raw);
+    const plan = receipt.reviewed_plan;
+    if (field !== 'binding') plan.drafter.model = 'different';
+    if (field === 'schema' || field === 'policy') plan.policy_skills = newer;
+    if (field === 'schema') plan.extra = true;
+    return JSON.stringify(receipt);
+  };
+  await assert.rejects(
+    driveSpec(host, config, false),
+    field === 'schema' ? { name: error } : { message: error },
+  );
+  assert.equal(files.size, 0);
+  assert.equal(host.load()?.terminal, undefined);
+});
+
+Then(
   'an empty declaration keeps the old wire but cannot silently gain a policy on start or resume',
   async () => {
     const { config, host } = fixture();

@@ -1,4 +1,4 @@
-import { parseVerifiedPlanReply } from '@architect-os/contracts';
+import { parseReviewedPlanReply, parseVerifiedPlanReply } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -62,7 +62,7 @@ Then('the verified proposal with {string} yields {string}', async function (chan
       'bundle',
     ].includes(change)
   )
-    assert.throws(consume);
+    assert.throws(consume, change === 'unknown field' ? { name: 'ZodError' } : { message: '' });
   const drafter = { provider: 'openai', model: 'fixture-author' };
   const reviewer = { provider: 'google', model: 'fixture-reviewer' };
   const axis = { status: 'clear', citations: [] };
@@ -87,7 +87,7 @@ Then('the verified proposal with {string} yields {string}', async function (chan
       Buffer.from(define + (change === 'define bytes' ? '\n' : '')),
       run,
       change === 'step' ? 'different' : 'audit',
-      [{ type: 'text', text: file(reviewed) }],
+      parseReviewedPlanReply([{ type: 'text', text: file(reviewed) }]),
     );
   if (outcome === 'accept') assert.equal(consumeReviewed(), file(reviewed));
   else if (
@@ -238,6 +238,7 @@ Then('the projection rejects malformed or prefixed Define bytes even with a matc
         axes: { scope_creep: axis, missing_edge_case: axis },
       },
     };
-    assert.throws(() => reviewedProposal(bytes, 'id', 'x', [{ type: 'text', text: file(receipt) }]));
+    const parsed = parseReviewedPlanReply([{ type: 'text', text: file(receipt) }]);
+    assert.throws(() => reviewedProposal(bytes, 'id', 'x', parsed));
   }
 });
