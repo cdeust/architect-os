@@ -1,4 +1,4 @@
-import { MaintainRefusal } from '../domain/maintain.js';
+import { MaintainRefusal, type MutationEvidence } from '../domain/maintain.js';
 import { applyScheduledWatch, type MaintainPorts, type ScheduledWatch } from './scheduled-maintain.js';
 import type { AuditRun } from '../application/advisory-observation.js';
 
@@ -10,6 +10,7 @@ export interface ObservedSchedule {
   /** UTC calendar day of the observed run attempt, never the consumer's processing time. */
   readonly observedUtcDay: string;
   readonly jobs: ScheduledWatch['jobs'];
+  readonly mutation?: MutationEvidence;
   readonly advisory?: {
     readonly workflow: string;
     readonly job: string;
@@ -51,24 +52,31 @@ export async function maintainCommand(
 
   const expected = { run, attempt };
   const observed = await host.snapshot({ ...expected });
-  if (observed === undefined || observed.workflow !== 'watch.yml' || !matches(expected, observed.context)) {
+  if (
+    observed === undefined ||
+    !['watch.yml', 'mutation-full.yml'].includes(observed.workflow) ||
+    !matches(expected, observed.context)
+  ) {
     record('record watch.yml provenance unavailable; no intent');
     return refuse('MAINTAIN_SNAPSHOT_UNAVAILABLE');
   }
 
   const day = observedDay(observed.observedUtcDay);
-  if (day === undefined) record('record watch.yml observation date unavailable; no intent');
+  if (day === undefined) record('record ' + observed.workflow + ' observation date unavailable; no intent');
   const source = observed.advisory;
   const fromAdvisories =
     source !== undefined &&
     source.workflow === observed.workflow &&
     source.job === 'advisories' &&
     matches(expected, source.context);
-  if (!fromAdvisories) record('record advisories provenance unavailable; no intent');
+  if (observed.workflow === 'watch.yml' && !fromAdvisories)
+    record('record advisories provenance unavailable; no intent');
   try {
     applyScheduledWatch(
       {
         context: expected,
+        workflow: observed.workflow,
+        mutation: day === undefined ? undefined : observed.mutation,
         jobs: observed.jobs,
         advisoryReceipt: fromAdvisories && day !== undefined ? source.receipt : undefined,
       },

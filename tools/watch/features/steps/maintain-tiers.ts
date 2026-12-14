@@ -16,6 +16,7 @@ Then('the committed Maintain tiers load with operator triage as their ceiling', 
     [
       { id: 'watch-sources', workflow: 'watch.yml', job: 'watch', failure: 'diagnose' },
       { id: 'advisories', workflow: 'watch.yml', job: 'advisories', failure: 'queue' },
+      { id: 'mutation-full', workflow: 'mutation-full.yml', job: 'mutation-full', failure: 'queue' },
     ],
   );
 });
@@ -61,8 +62,8 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
   type Entry = Record<string, unknown> & { intent?: Record<string, unknown> };
   const copy = JSON.parse(text) as { version: number; tiers: Entry[]; detectors: Entry[] };
   const [record, diagnose, queue] = copy.tiers;
-  const [watch, advisories] = copy.detectors;
-  assert.ok(record && diagnose && queue && watch && advisories?.intent);
+  const [watch, advisories, full] = copy.detectors;
+  assert.ok(record && diagnose && queue && watch && advisories?.intent && full);
   switch (fault) {
     case 'another version':
       copy.version += 1;
@@ -87,6 +88,26 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
       break;
     case 'a duplicate producer job':
       advisories['job'] = watch['job'];
+      break;
+    case 'an alias of the full detector':
+      full['id'] = 'other';
+      break;
+    case 'another full job':
+      full['job'] = 'other';
+      break;
+    case 'record-only full mutation':
+      copy.detectors[2] = {
+        id: 'mutation-full',
+        workflow: 'mutation-full.yml',
+        job: 'mutation-full',
+        failure: 'record',
+      };
+      break;
+    case 'a reserved ID on Watch':
+    case 'a reserved job on Watch':
+      // Omit the full detector: uniqueness must not be the reason for the refusal.
+      copy.detectors.pop();
+      advisories[fault === 'a reserved ID on Watch' ? 'id' : 'job'] = 'mutation-full';
       break;
     case 'an invalid detector ID':
       watch['id'] = '../watch';

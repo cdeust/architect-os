@@ -5,7 +5,9 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
   destination and the scripted build rewrites it: the production host reads the policy of the review in the destination
   commit, through git, so the Step is reviewed under the policy it did not write (docs/design/journal/210.md). Its target
   declares the policy skill secure-api, which the build rewrites too: the host gives the build the skill of the
-  destination commit, as data, and records its hash (docs/design/journal/222.md).
+  destination commit, as data, and records its hash (docs/design/journal/222.md). The producer's terminal replies
+  are scripted. The real planning host writes both inputs; a new lease verifies them without another producer or
+  model call before Plan consumes them.
 
   Scenario: Define, Plan, admit with a third-party target, Step and Deliver open an audited pull request offline
     Given an isolated Define plugin that returns delivery tickets
@@ -72,3 +74,14 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
       | spec.md     |
       | plan.md     |
       | record.json |
+
+  Scenario Outline: A different Define route cannot supply a Plan to an otherwise valid delivery
+    Given an isolated Define plugin that returns delivery tickets
+    When the operator creates a third-party fixture repository with a bare remote and an external target description
+    And the host invokes the Define reader over stdio
+    Then planning rejects the unconfigured "<role>" before writing either input for delivery
+
+    Examples:
+      | role          |
+      | Define author |
+      | Define review |

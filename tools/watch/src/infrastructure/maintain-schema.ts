@@ -32,7 +32,7 @@ function tiersSchema(): z.ZodType<Tiers> {
       route: z.literal('operator-triage'),
     }),
   ]);
-  const job = { id: id(), workflow: z.string().regex(/^[a-z]+\.yml$/), job: id() };
+  const job = { id: id(), workflow: z.enum(['watch.yml', 'mutation-full.yml']), job: id() };
   const detector = z.discriminatedUnion('failure', [
     z.strictObject({ ...job, failure: z.literal('record') }),
     z.strictObject({ ...job, failure: z.literal('diagnose'), diagnosis: line(300) }),
@@ -52,6 +52,13 @@ function tiersSchema(): z.ZodType<Tiers> {
     .refine(({ detectors }) => new Set(detectors.map((d) => d.id)).size === detectors.length)
     .refine(
       ({ detectors }) => new Set(detectors.map((d) => `${d.workflow} ${d.job}`)).size === detectors.length,
+    )
+    .refine(({ detectors }) =>
+      detectors.every((d) =>
+        d.workflow === 'mutation-full.yml'
+          ? d.failure === 'queue' && d.id === 'mutation-full' && d.job === 'mutation-full'
+          : d.id !== 'mutation-full' && d.job !== 'mutation-full',
+      ),
     )
     .transform(({ detectors }) => ({ detectors }));
 }

@@ -23,6 +23,11 @@ Feature: The committed Maintain tiers constrain what a detector may do
       | no detectors                        |
       | a duplicate detector ID             |
       | a duplicate producer job            |
+      | an alias of the full detector        |
+      | another full job                     |
+      | record-only full mutation            |
+      | a reserved ID on Watch               |
+      | a reserved job on Watch              |
       | an invalid detector ID              |
       | a detector ID with an invalid prefix |
       | a detector ID with an invalid suffix |

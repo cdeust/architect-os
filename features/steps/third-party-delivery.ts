@@ -20,6 +20,12 @@ import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { Then, When } from '@cucumber/cucumber';
+import { driveSpec } from '../../tools/define/src/application/drive-spec.js';
+import { openPlanningJournal } from '../../tools/define/src/infrastructure/planning-journal.js';
+import {
+  fixture as specFixture,
+  passedProducer,
+} from '../../tools/define/features/steps/spec-host-recovery.js';
 import { ClaudeBuilder } from '../../packages/sandbox/src/builder.js';
 import {
   preflightStepPolicy,
@@ -134,17 +140,112 @@ async function callPlan(
   return { code, stdout, stderr };
 }
 
+const planningDirectory = (root: string) => join(root, 'planning');
+
+// Only the replies are scripted. Plan must use the two files written by the Spec host
+// and verified on a second lease, never a receipt our test writes in its place.
+async function projectDelivery(world: ArchitectWorld, change: string) {
+  const fixture = world.state['policyFixture'] as ReturnType<typeof preparedTarget>;
+  const { root, targetPath, worktree } = fixture;
+  const planned = readPlanningPolicy(targetPath, worktree);
+  assert.deepEqual(planned.proof, {
+    target_sha256: fixture.targetSha256,
+    commit: fixture.baseCommit,
+    skills: [{ name: 'secure-api', sha256: sha256Text(DESTINATION_SKILL) }],
+  });
+  assert.ok(planned.snapshot);
+  const defineResult = world.state['defineResult'] as
+    { code: number; stdout: string; stderr: string } | undefined;
+  assert.ok(
+    defineResult !== undefined && defineResult.code === 0,
+    defineResult?.stderr ?? 'Define result missing',
+  );
+  const defineText = defineResult.stdout;
+  assert.ok(defineText.length > 0, 'Define stdout must be present');
+  const defineObj = JSON.parse(defineText) as {
+    handoff: { run_id: string; acceptance: { id: string }[] };
+  };
+  const acceptanceIds = defineObj.handoff.acceptance.map((ac) => ac.id);
+
+  const proposal = {
+    step: 'delivery',
+    objective: 'Add the requested third-party helper and prove it offline.',
+    verification: 'Run the test check and deliver a pull request to the target repository.',
+    acceptance_ids: acceptanceIds,
+  };
+
+  const { host, config } = specFixture();
+  config.feature_description = proposal.objective;
+  config.plan_step = proposal.step;
+  config.policy_source = { path: targetPath, worktree, proof: planned.proof };
+  const { run_id } = defineObj.handoff;
+  const {
+    call,
+    binding,
+    receipt: reviewedPlan,
+  } = passedProducer(config, change, {
+    run_id,
+    define: defineText,
+    proposal,
+    proof: planned.proof,
+    snapshot: planned.snapshot,
+  });
+  const directory = planningDirectory(root);
+  const definePath = join(directory, 'define.json');
+  const reviewedPlanPath = join(directory, 'reviewed-plan.json');
+  const calls: string[] = [];
+  for (const resume of [false, true]) {
+    const journal = openPlanningJournal(directory);
+    try {
+      const outcome = await driveSpec(
+        {
+          ...host,
+          ...journal,
+          readPolicy: readPlanningPolicy,
+          async call(tool, args) {
+            calls.push(tool === 'start_pipeline' ? tool : String(args.format));
+            return call(tool, args);
+          },
+        },
+        config,
+        resume,
+      );
+      assert.deepEqual(outcome, { status: 'reviewed', run_id, step: 'delivery' });
+      assert.deepEqual(calls, ['start_pipeline', 'action', 'define_handoff_v1', 'reviewed_plan_v1']);
+      assert.deepEqual(journal.load()?.terminal, {
+        define_sha256: sha256Text(defineText),
+        reviewed_plan_sha256: sha256Text(readFileSync(reviewedPlanPath, 'utf8')),
+      });
+    } finally {
+      journal.release();
+    }
+  }
+  assert.equal(readFileSync(definePath, 'utf8'), defineText);
+  return { fixture, planned, acceptanceIds, binding, reviewedPlan, definePath, reviewedPlanPath };
+}
+
+Then(
+  'planning rejects the unconfigured {string} before writing either input for delivery',
+  async function (this: ArchitectWorld, role: string) {
+    const { root } = this.state['policyFixture'] as ReturnType<typeof preparedTarget>;
+    await assert.rejects(projectDelivery(this, role), { message: 'SPEC_PROJECTION_ROUTE_MISMATCH' });
+    const journal = openPlanningJournal(planningDirectory(root));
+    try {
+      assert.equal(journal.load()?.terminal, undefined);
+      for (const name of ['define.json', 'reviewed-plan.json'])
+        assert.equal(existsSync(join(journal.home, name)), false);
+    } finally {
+      journal.release();
+    }
+  },
+);
+
 When(
   'the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree',
   async function (this: ArchitectWorld) {
-    const fixture = this.state['policyFixture'] as ReturnType<typeof preparedTarget>;
-    const { root, targetPath, worktree } = fixture;
-    const planned = readPlanningPolicy(targetPath, worktree);
-    assert.deepEqual(planned.proof, {
-      target_sha256: fixture.targetSha256,
-      commit: fixture.baseCommit,
-      skills: [{ name: 'secure-api', sha256: sha256Text(DESTINATION_SKILL) }],
-    });
+    const { fixture, planned, acceptanceIds, binding, reviewedPlan, definePath, reviewedPlanPath } =
+      await projectDelivery(this, 'reviewed');
+    const { root } = fixture;
     const home = join(root, 'home');
     mkdirSync(home, { mode: 0o700 });
     const user = os.userInfo();
@@ -154,57 +255,6 @@ When(
       mocked.mock.restore();
       syncBuiltinESMExports();
     });
-
-    const defineResult = this.state['defineResult'] as
-      { code: number; stdout: string; stderr: string } | undefined;
-    assert.ok(
-      defineResult !== undefined && defineResult.code === 0,
-      defineResult?.stderr ?? 'Define result missing',
-    );
-    const defineText = defineResult.stdout;
-    assert.ok(defineText.length > 0, 'Define stdout must be present');
-    const defineObj = JSON.parse(defineText) as {
-      handoff: { run_id: string; acceptance: { id: string }[] };
-    };
-    const acceptanceIds = defineObj.handoff.acceptance.map((ac) => ac.id);
-    const definePath = join(root, 'define.json');
-    writeFileSync(definePath, defineText);
-
-    const proposal = {
-      step: 'delivery',
-      objective: 'Add the requested third-party helper and prove it offline.',
-      verification: 'Run the test check and deliver a pull request to the target repository.',
-      acceptance_ids: acceptanceIds,
-    };
-    const binding = {
-      version: 1,
-      run_id: defineObj.handoff.run_id,
-      define_sha256: sha256Text(defineText),
-      proposal_sha256: sha256Text(`${JSON.stringify(proposal)}\n`),
-      policy_skills: planned.proof,
-    };
-    const planSha256 = sha256Text(`${JSON.stringify(binding)}\n`);
-    const clear = { status: 'clear', citations: [] };
-    const reviewedPlan = {
-      reviewed_plan: {
-        ...binding,
-        plan_sha256: planSha256,
-        proposal,
-        drafter: { provider: 'openai', model: 'fixture-drafter' },
-        reviewer: { provider: 'google', model: 'fixture-reviewer' },
-        verdict: { plan_sha256: planSha256, status: 'clear', findings: [] },
-      },
-      define_review: {
-        version: 1,
-        define_sha256: binding.define_sha256,
-        input_sha256: sha256Text('Define fixture'),
-        drafter: { provider: 'anthropic', model: 'define-author' },
-        reviewer: { provider: 'openai', model: 'define-reviewer' },
-        axes: { scope_creep: clear, missing_edge_case: clear },
-      },
-    };
-    const reviewedPlanPath = join(root, 'reviewed-plan.json');
-    writeFileSync(reviewedPlanPath, `${JSON.stringify(reviewedPlan, null, 2)}\n`);
 
     const policy = {
       step: {
