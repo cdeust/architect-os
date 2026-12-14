@@ -9,6 +9,7 @@ Feature: The publication selection covers the trial, work branch and pull reques
     Examples:
       | change              | effects               |
       | operator            | delivered             |
+      | no trial            | delivered             |
       | App                 | delivered             |
       | target              | none                  |
       | repository          | none                  |
@@ -27,3 +28,17 @@ Feature: The publication selection covers the trial, work branch and pull reques
       | before work         | push                  |
       | before pull request | push push             |
       | before cleanup      | push push pullRequest |
+      | missing metadata    | none                  |
+      | receipt target      | none                  |
+      | second parent       | none                  |
+      | refused Step        | none                  |
+      | unchanged intent    | none                  |
+      | incomplete listing  | none                  |
+      | receipt gone        | none                  |
+      | selection gone      | none                  |
+      | receipt moved       | none                  |
+      | before retry        | push                  |
+      | retry               | delivered             |
+      | before fetch        | push                  |
+      | before create       | push push pullRequest |
+      | before poll         | push push pullRequest |

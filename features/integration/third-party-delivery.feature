@@ -44,6 +44,17 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
       | operator |
       | App      |
 
+  Scenario: A selection that changed since consent stops Step before it starts any session
+    Given an isolated Define plugin that returns delivery tickets
+    When the operator creates a third-party fixture repository with a bare remote and an external target description
+    And the fixture uses a private "operator" destination for explicitly selected extracts
+    And the host invokes the Define reader over stdio
+    And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
+    And the operator separately confirms only three excerpts on the fixture terminal
+    And the operator revises one selected summary after admission
+    And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
+    Then Step refuses the changed selection before any session, publication or branch advance
+
   Scenario Outline: reject a stale <artifact> before recording a private receipt or advancing the branch
     Given an isolated Define plugin that returns delivery tickets
     When the operator creates a third-party fixture repository with a bare remote and an external target description

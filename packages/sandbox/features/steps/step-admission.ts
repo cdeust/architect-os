@@ -247,9 +247,11 @@ export function admittedPublicationFixture(
   );
   for (const [name, text] of Object.entries(files))
     fs.writeFileSync(join(directory, name.replace('.md', '.public.md')), text, { mode: 0o600, flag: 'wx' });
+  const sealed = envelope({ ...payload, publication: consent });
   return {
-    digest: requireStepAdmission(envelope({ ...payload, publication: consent }), original),
+    digest: requireStepAdmission(sealed, original),
     publication: consent,
+    sealed,
   };
 }
 

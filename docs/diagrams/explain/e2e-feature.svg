@@ -147,20 +147,20 @@ legend = 17
 </g>
 <!-- row 7 -->
 <!-- step admit -->
-<g id="step-admit" role="group" aria-label="8. admit checks approval and proof held in memory. A separate choice binds three summaries and their audience.">
+<g id="step-admit" role="group" aria-label="8. admit checks proof before preview. A separate choice binds three summaries and their audience.">
 <text x="24" y="764" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">8</text>
-<text x="64" y="762" data-type-role="brick-text" font-size="17" fill="#1f2328">admit checks approval and proof held in memory. A separate choice</text>
-<text x="64" y="784" data-type-role="brick-text" font-size="17" fill="#1f2328">binds three summaries and their audience.</text>
+<text x="64" y="762" data-type-role="brick-text" font-size="17" fill="#1f2328">admit checks proof before preview. A separate choice binds three</text>
+<text x="64" y="784" data-type-role="brick-text" font-size="17" fill="#1f2328">summaries and their audience.</text>
 <desc>packages/sandbox/src/step-admission-issuer.ts tools/plan/src/infrastructure/admission.ts tools/plan/src/main.ts</desc>
 <text x="64" y="804" data-type-role="legend" font-size="17" fill="#6e7781">step-admission-issuer.ts · admission.ts · main.ts</text>
 <rect x="880" y="762" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
 <!-- row 8 -->
 <!-- step scouts -->
-<g id="step-scouts" role="group" aria-label="9. step checks the receipt and reads the errors base; scouts answer under the reviewer profile, each citation checked.">
+<g id="step-scouts" role="group" aria-label="9. step checks receipt and selected summaries before launch. Scouts read past errors; the host checks citations.">
 <text x="24" y="836" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">9</text>
-<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">step checks the receipt and reads the errors base; scouts answer</text>
-<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">under the reviewer profile, each citation checked.</text>
+<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">step checks receipt and selected summaries before launch. Scouts</text>
+<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">read past errors; the host checks citations.</text>
 <desc>packages/sandbox/src/step-tool.ts packages/sandbox/profiles/reviewer.json</desc>
 <text x="64" y="876" data-type-role="legend" font-size="17" fill="#6e7781">step-tool.ts · reviewer.json</text>
 <rect x="909" y="841" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>

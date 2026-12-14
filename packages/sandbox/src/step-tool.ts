@@ -1000,8 +1000,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     let admission_sha256: string;
     try {
       const admitted = deps.admit({ name, worktree, tree, inputs, step, launcher });
-      admission_sha256 = typeof admitted === 'string' ? admitted : admitted.digest;
-      if (typeof admitted !== 'string') publication = admitted.publication;
+      if (typeof admitted === 'string') admission_sha256 = admitted;
+      else {
+        admission_sha256 = admitted.digest;
+        publication = admitted.publication;
+      }
     } catch (error) {
       // Un reçu de spécimen est refusé par son nom ; tout autre refus de l'admission reste STEP_ADMISSION_REQUIRED.
       const kind = error instanceof Error && error.message === 'STEP_ADMISSION_SPECIMEN_KIND';
@@ -1260,7 +1263,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const published = {
       ...inputs,
       'record.json': recordText,
-      ...(documents && admittedExtracts(documents, process.getuid?.())),
+      ...(documents && admittedExtracts(documents, process.getuid!())),
     };
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
@@ -1579,12 +1582,13 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
       // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());
       const digest = requireStepAdmission(receipt, subject);
-      snapshot = freezeStepLauncher(subject.launcher, root());
       // `requireStepAdmission` vient d'accepter ce reçu par le schéma même de cette lecture.
       const payload = parseStepAdmissionPayload((receipt as { payload: unknown }).payload);
-      target = payload.target;
       const publication = payload.publication;
-      if (publication) admittedExtracts(publication, process.getuid?.());
+      if (publication) admittedExtracts(publication, process.getuid!());
+      // Commit host state only once every input of this admission holds.
+      snapshot = freezeStepLauncher(subject.launcher, root());
+      target = payload.target;
       policy = payload.manifest.policy_skills;
       return publication ? { digest, publication } : digest;
     },

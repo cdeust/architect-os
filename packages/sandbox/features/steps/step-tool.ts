@@ -695,7 +695,7 @@ const start = (s: Step, args: string): Promise<void> => {
       if (s.extracts) {
         const admitted = admittedPublicationFixture(s.extracts, subject, evidence);
         s.acceptedAdmission = admitted.digest;
-        return admitted;
+        return { digest: admitted.digest, publication: admitted.publication };
       }
       s.acceptedAdmission = requireStepAdmission(evidence, subject);
       return s.acceptedAdmission;
@@ -1505,6 +1505,28 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       launcher: launcherFiles(deps.readLauncher, step),
     };
     const witness = admittedFixture(subject);
+    // A selection refused at intake must not have materialized any launcher or
+    // installed a target. Use the same private reader and subject as the control.
+    const directory = mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'host-extracts-'));
+    this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+    const { sealed, publication, digest } = admittedPublicationFixture(directory, subject, witness);
+    writeFileSync(receipt, JSON.stringify(sealed), { mode: 0o600 });
+    const sharing = stepDependencies(proc);
+    try {
+      assert.deepEqual(sharing.admit(subject), { digest, publication });
+    } finally {
+      sharing.dispose!();
+    }
+    writeFileSync(join(directory, 'plan.public.md'), 'A later revision.\n');
+    const withdrawn = stepDependencies(proc);
+    const before = new Set(readdirSync(tmpdir()));
+    try {
+      assert.throws(() => withdrawn.admit(subject), { message: 'DOCUMENT_CHANGED' });
+      assert.deepEqual(new Set(readdirSync(tmpdir())), before);
+      assert.throws(() => withdrawn.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
+    } finally {
+      withdrawn.dispose!();
+    }
     writeFileSync(receipt, JSON.stringify(witness), { mode: 0o600 });
     const original = new Set(readdirSync(tmpdir()));
     assert.equal(deps.admit(subject), witness.approved_sha256);

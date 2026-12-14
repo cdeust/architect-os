@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -535,6 +536,7 @@ When(
     s.approvedSha256 = receipt.approved_sha256;
     const sealed = JSON.parse(readFileSync(s.receiptPath, 'utf8'));
     assert.equal(sealed.payload.publication.audience.id, 457);
+    this.state['summaryFolder'] = directory;
   },
 );
 
@@ -594,6 +596,24 @@ When('the operator admits the materialized Plan for the third-party target', fun
   s.receiptPath = issued.path;
   s.approvedSha256 = issued.approved_sha256;
 });
+
+When('the operator revises one selected summary after admission', function (this: ArchitectWorld) {
+  const directory = this.state['summaryFolder'] as string;
+  writeFileSync(join(directory, 'plan.public.md'), 'A subsequent revision.\n');
+  this.state['revised'] = true;
+});
+
+Then(
+  'Step refuses the changed selection before any session, publication or branch advance',
+  function (this: ArchitectWorld) {
+    const s = e2e(this);
+    assert.equal(this.state['passRefusal'], 'architect-os step: STEP_ADMISSION_REQUIRED');
+    assert.equal(this.state['sessions'], 0);
+    assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), s.baseCommit);
+    assert.equal(existsSync(join(s.worktree, 'steps', 'delivery')), false);
+    assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
+  },
+);
 
 When(
   'the fixture supplies a different serialization of {string} in the final tree',
@@ -704,7 +724,9 @@ When(
       }),
     ].join('\n');
 
+    let sessions = 0;
     const scriptedSession: typeof deps.session = async (tool, _argv, _brief, _limit, onOutput) => {
+      sessions++;
       if (tool === 'code.json') {
         writeFileSync(join(s.worktree, 'feature.js'), 'export const delivered = true;\n');
         s.buildBrief = _brief;
@@ -747,7 +769,8 @@ When(
         builder: new ClaudeBuilder(scriptedSession),
         check: async () => ({ exitCode: 0, stopped: false, output: 'ok\n', cut: false }),
       });
-      if (reserialized) {
+      if (reserialized || this.state['revised']) {
+        this.state['sessions'] = sessions;
         assert.equal(code, 2);
         assert.equal(stdoutBuf.join(''), '');
         this.state['passRefusal'] = stderrBuf.join('').trim();
@@ -859,7 +882,7 @@ When(
 
     let stdout = '';
     let stderr = '';
-    const dispatch = () =>
+    const dispatch = (onProgress?: (text: string) => void) =>
       runDeliver({
         argv: [name],
         cwd: s.worktree,
@@ -871,7 +894,12 @@ When(
           ARCHITECT_OS_RUNTIME_ROOT: process.env['ARCHITECT_OS_RUNTIME_ROOT'],
         },
         stdout: { write: (text: string) => (stdout += text) },
-        stderr: { write: (text: string) => (stderr += text) },
+        stderr: {
+          write: (text: string) => {
+            stderr += text;
+            onProgress?.(text);
+          },
+        },
         git: gitProgram,
         gh: { program: process.execPath, prefix: [FAKE_GH, ghAnswersFile] },
         setTimer: setTimeout,
@@ -885,13 +913,15 @@ When(
       const snapshot = () => gitClean(s.bare, ['for-each-ref', '--format=%(refname):%(objectname)']);
       const before = snapshot();
       const unchanged = () => assert.equal(snapshot(), before);
-      const refuse = async (updates: Record<string, unknown>) => {
+      const refuse = async (updates: Record<string, unknown>, onProgress?: (text: string) => void) => {
         writeFileSync(ghAnswersFile, JSON.stringify({ ...answers, ...updates }));
         stdout = stderr = '';
-        const code = await dispatch();
+        const code = await dispatch(onProgress);
         assert.equal(code, 1, stderr);
-        assert.equal(JSON.parse(stdout).phase, 'préalables');
+        const result = JSON.parse(stdout);
+        assert.equal(result.phase, 'préalables');
         unchanged();
+        return result.reason;
       };
       for (const drift of [{ id: 458 }, { visibility: 'public' }, { full_name: 'example-owner/renamed' }]) {
         await refuse({ ['repos/' + TARGET_REPO]: { stdout: JSON.stringify({ ...audience, ...drift }) } });
@@ -902,9 +932,29 @@ When(
             stdout: JSON.stringify({ data: { viewer: { login: 'other-fixture[bot]' } } }),
           },
         });
-      writeFileSync(s.targetPath, original + '\n');
+      // The CLI has selected the admitted target; withdraw evidence before the
+      // application reads it again. A lost selection must never fall back to ordinary delivery.
+      const missing = "reçu d'admission absent ou refusé";
+      const held = s.receiptPath + '.held';
       try {
-        await refuse({});
+        assert.equal(
+          await refuse({}, (line) => {
+            if (line === 'préalables\n') renameSync(s.receiptPath, held);
+          }),
+          missing,
+        );
+      } finally {
+        if (existsSync(held)) renameSync(held, s.receiptPath);
+      }
+      try {
+        assert.equal(
+          await refuse({}, (line) => {
+            if (line === 'préalables\n') writeFileSync(s.targetPath, '{');
+          }),
+          missing,
+        );
+        writeFileSync(s.targetPath, original + '\n');
+        assert.equal(await refuse({}), missing);
       } finally {
         writeFileSync(s.targetPath, original);
       }

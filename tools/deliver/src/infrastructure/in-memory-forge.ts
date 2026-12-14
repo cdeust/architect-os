@@ -69,7 +69,7 @@ export class InMemoryForge implements Forge {
     this.journal.record('canonicalName');
     if (
       condition &&
-      (this.metadata?.id !== condition.id || this.metadata?.visibility !== condition.visibility)
+      (this.metadata?.id !== condition.id || this.metadata.visibility !== condition.visibility)
     )
       return undefined;
     return this.canonical;

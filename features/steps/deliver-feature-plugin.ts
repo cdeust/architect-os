@@ -1202,13 +1202,27 @@ Then(
       syncBuiltinESMExports();
       for (const flags of [
         ['admit', ...common, ...selected, '--specimens-out', join(ws.staging, 'proof.json')],
-        ['run-step', ...common, ...selected],
+        ['run-step', ...common, '--share-documents', ws.staging],
+        ['run-step', ...common, '--share-condition', request],
         ['admit', ...common, '--share-documents', ws.staging],
-        ['admit', ...common, '--share-condition', request],
-        ['admit', ...common, ...selected, ...selected],
+        ['admit', ...common, ...selected, '--share-documents', ws.staging],
         ['admit', ...common, ...selected, '--share-condition', request],
       ]) {
-        assert.equal(runDeliverBin(flags, ws.runtimeRoot).status, 2);
+        assert.deepEqual(runDeliverBin(flags, ws.runtimeRoot), {
+          status: 2,
+          stdout: '',
+          stderr: 'architect-os-deliver: ADMIT_PUBLICATION_ARGUMENT\n',
+        });
+      }
+      for (const withDirectory of [[], ['--share-documents', 'relative']]) {
+        assert.deepEqual(
+          runDeliverBin(['admit', ...common, '--share-condition', request, ...withDirectory], ws.runtimeRoot),
+          {
+            status: 2,
+            stdout: '',
+            stderr: 'architect-os-deliver: Public extracts folder must be absolute.\n',
+          },
+        );
       }
       assert.equal(launch.mock.callCount(), 0);
       assert.equal(runDeliverBin(['admit', ...common, ...selected], ws.runtimeRoot).status, 2);

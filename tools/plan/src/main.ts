@@ -330,7 +330,7 @@ export async function runAdmissionCommand(proc: PlanProcess, issuers: AdmissionI
     )
       throw Error('ADMIT_PUBLICATION_ARGUMENT');
     if (!proc.stdin?.isTTY || !proc.stderr.isTTY) throw Error('ADMIT_PUBLICATION_TERMINAL');
-    const prepared = stepRequest(args.slice(0, 7), issuers, loadPlanForm);
+    const prepared = stepRequest(args, issuers, loadPlanForm);
     const issued = await issuers.step({
       ...prepared,
       sharing: {
