@@ -9,6 +9,8 @@ import {
   specActionPage,
   specHostJournal,
   specPlanningConfig,
+  type PolicyProof,
+  type PolicySnapshot,
   type SpecHostJournal,
   type SpecHostResult,
 } from '@architect-os/contracts';
@@ -70,24 +72,42 @@ export function fixture() {
   };
   return { host, files, config };
 }
-/**
- * A producer that has passed: its start, its done action, and the Define and reviewed Plan it serves for the step
- * `audit`, the reviewer's or the drafter's model of one role changed when `change` names it.
- */
-export function passedProducer(config: { feature_description: string }, change: string) {
-  const handoff = {
-    version: 1,
-    run_id: run,
-    requirements: [{ id: 'FR-1', text: 'Bind.' }],
-    acceptance: [{ id: 'AC-1', text: 'Verify.', requirement_ids: ['FR-1'] }],
+// Script only the producer. The delivery fixture supplies its own stdio handoff and committed target;
+// recovery scenarios use the small audit request. Both go through the same terminal exchange.
+export function passedProducer(
+  config: { feature_description: string },
+  change: string,
+  target?: {
+    run_id: string;
+    define: string;
+    proposal: { step: string; objective: string; verification: string; acceptance_ids: string[] };
+    proof: PolicyProof;
+    snapshot: PolicySnapshot;
+  },
+) {
+  const run_id = target?.run_id ?? run;
+  const define =
+    target?.define ??
+    json({
+      handoff: {
+        version: 1,
+        run_id,
+        requirements: [{ id: 'FR-1', text: 'Bind.' }],
+        acceptance: [{ id: 'AC-1', text: 'Verify.', requirement_ids: ['FR-1'] }],
+      },
+    });
+  const proposal = target?.proposal ?? {
+    step: 'audit',
+    objective: 'Bind.',
+    verification: 'Verify.',
+    acceptance_ids: ['AC-1'],
   };
-  const define = json({ handoff });
-  const proposal = { step: 'audit', objective: 'Bind.', verification: 'Verify.', acceptance_ids: ['AC-1'] };
   const binding = {
     version: 1,
-    run_id: run,
+    run_id,
     define_sha256: hash(define),
     proposal_sha256: hash(json(proposal)),
+    ...(target && { policy_skills: target.proof }),
   };
   const digest = hash(json(binding));
   const axis = { status: 'clear', citations: [] };
@@ -115,26 +135,31 @@ export function passedProducer(config: { feature_description: string }, change: 
     if (tool === 'start_pipeline') {
       assert.deepEqual(args, {
         feature_description: config.feature_description,
-        plan_step: 'audit',
+        plan_step: proposal.step,
         prd_context: undefined,
         request_size: undefined,
         cortex_enabled: false,
+        ...(target && { policy_skills: target.snapshot }),
       });
-      return json({ run_id: run });
+      return json({ run_id, ...(target && { state_summary: { policy_skills: target.proof } }) });
     }
     assert.equal(tool, 'get_pipeline_state');
     if (args['format'] === 'action') {
-      assert.deepEqual(args, { run_id: run, format: 'action', invocation_offset: 0 });
-      return json(page({ kind: 'done', summary: 'complete', outcome: { status: 'passed', reasons: [] } }));
+      assert.deepEqual(args, { run_id, format: 'action', invocation_offset: 0 });
+      return json({
+        ...page({ kind: 'done', summary: 'complete', outcome: { status: 'passed', reasons: [] } }),
+        run_id,
+      });
     }
     if (args['format'] === 'define_handoff_v1') {
-      assert.deepEqual(args, { run_id: run, format: 'define_handoff_v1' });
-      return define.trimEnd();
+      assert.deepEqual(args, { run_id, format: 'define_handoff_v1' });
+      assert.ok(define.endsWith('\n'));
+      return define.slice(0, -1);
     }
-    assert.deepEqual(args, { run_id: run, format: 'reviewed_plan_v1', plan_step: 'audit' });
+    assert.deepEqual(args, { run_id, format: 'reviewed_plan_v1', plan_step: proposal.step });
     return JSON.stringify(receipt);
   };
-  return { call, define, receipt };
+  return { call, define, receipt, binding };
 }
 
 Then('the Spec host verifies the {string} terminal projection', async function (change: string) {

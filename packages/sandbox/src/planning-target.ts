@@ -97,6 +97,8 @@ export function targetDescription(
   const { repository, destination, checks } = parsed.target;
   return {
     checks,
+    // Bound a later local stability check to the very bytes read here, without expanding the sealed target.
+    targetBytes: bytes.byteLength,
     target: {
       path: realTarget,
       sha256: createHash('sha256').update(bytes).digest('hex'),

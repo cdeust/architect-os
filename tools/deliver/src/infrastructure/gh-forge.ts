@@ -115,10 +115,20 @@ export class GhForge implements Forge {
     private readonly host: HostEnvironment,
   ) {}
 
-  canonicalName(): string | undefined {
+  canonicalName(condition?: Parameters<Forge['canonicalName']>[0]): string | undefined {
     const answer = this.start('repository', [`repos/${this.repository}`], true);
     if (answer.status !== 0) return undefined;
-    return this.parse('repository', answer.out, z.object({ full_name: z.string() })).full_name;
+    const repository = z.object({ full_name: z.string() });
+    if (!condition) return this.parse('repository', answer.out, repository).full_name;
+    const info = this.parse(
+      'repository',
+      answer.out,
+      repository.extend({
+        id: idSchema().optional(),
+        visibility: z.enum(['public', 'private', 'internal']).optional(),
+      }),
+    );
+    return info.id === condition.id && info.visibility === condition.visibility ? info.full_name : undefined;
   }
 
   /**
@@ -257,6 +267,8 @@ export class GhForge implements Forge {
       )
       .sort((a, b) => a.number - b.number)[0];
     if (open !== undefined) return this.opened(open, request, false);
+    if (request.beforeCreate && !request.beforeCreate())
+      return { ok: false, reason: 'accord de publication non vérifié' };
     const created = this.start(
       'pull request',
       [

@@ -20,6 +20,7 @@ Feature: a review gives a status for each acceptance criterion of the Step, and 
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 0
+      And the host keeps the exact completion proof of the pass "demo"
       And the session 2 got exactly the brief:
         """
         Build the thing.
@@ -36,10 +37,38 @@ Feature: a review gives a status for each acceptance criterion of the Step, and 
         [{"name":"quality","verdict":"accept","findings":0,"criteria":[{"id":"AC-001","status":"met"},{"id":"AC-002","status":"met"}]}]
         """
 
+    Scenario Outline: a passed review cannot advance the branch when <refusal>
+      Given a step folder
+      And the step folder holds a step.json with a build, a review and the acceptance "AC-001"
+      And the build session writes the fixture "session.jsonl"
+      And the worktree of the step holds the file "src/a.ts":
+        """
+        export const a = 1;
+        """
+      And the review session gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[],"not_checked":[],"criteria":[{"id":"AC-001","status":"met","evidence":[{"file":"src/a.ts","line":1,"quote":"export const a = 1;"}],"reason":"a is exported"}],"claims":[]}
+        """
+      And <condition>
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: <refusal>"
+      And the step stdout is empty
+      And the work branch of the step is still at its start commit
+      And the private pass completion proof <result>
+
+      Examples:
+        | refusal                  | condition                                                                 | result                                 |
+        | PASS_PROOF_WRITE_REFUSED | the retained folder of the step already holds the file "pass.commit.json" | was not overwritten                    |
+        | PASS_PROOF_WRITE_REFUSED | the final tree stores a second newline in "record.json"                   | was not created                        |
+        | PASS_BRANCH_MOVED        | the step repository refuses the atomic advance of its branch              | names only an unpublished local commit |
+
     Scenario: with a check, the reviews receive the criteria first, then the checks played by the host
       Given a step folder
       And the step folder holds a step.json with a build, a review, the check "types" and the acceptance "AC-001"
       And the build session writes the fixture "session.jsonl"
+      And the operator selects the three fixture extracts for this step
+      And the pass repository observes reads of the commit before branch advance
       And the check 1 prints "ok"
       And the review session gives the structured verdict:
         """
@@ -47,6 +76,9 @@ Feature: a review gives a status for each acceptance criterion of the Step, and 
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
+      And the published files are exactly "brief.md record.json step.json"
+      And the host keeps the exact completion proof of the pass "demo"
+      And the step verified blobs from the commit 1 times
       And the session 2 got exactly the brief:
         """
         Build the thing.

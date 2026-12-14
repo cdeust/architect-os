@@ -106,7 +106,9 @@ export class InMemoryPassRepository implements PassRepository {
     return [...paths].filter((path) => before.get(path) !== after.get(path)).sort();
   }
 
-  blobs(commit: string, tree: string): PassBlob[] {
+  blobs(commit: string, revision: string): PassBlob[] {
+    // Comme git diff-tree : l'arbre de fin ou le commit de passe qui le désigne avant l'avance.
+    const tree = this.commits.get(revision)?.tree ?? revision;
     const after = this.trees.get(tree) as Files;
     return this.changedPaths(commit, tree)
       .filter((path) => after.has(path))

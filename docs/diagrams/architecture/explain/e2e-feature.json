@@ -94,7 +94,7 @@
       "lane": "host",
       "kind": "note",
       "command": "admit",
-      "text": "admit: the issuer checks approval, re-derives the proof held in memory and seals a receipt only on a match.",
+      "text": "admit checks proof before preview. A separate choice binds three summaries and their audience.",
       "paths": [
         "packages/sandbox/src/step-admission-issuer.ts",
         "tools/plan/src/infrastructure/admission.ts",
@@ -109,7 +109,7 @@
       "to": "sandbox",
       "kind": "call",
       "command": "run-step",
-      "text": "step checks the receipt and reads the errors base; scouts answer under the reviewer profile, each citation checked.",
+      "text": "step checks receipt and selected summaries before launch. Scouts read past errors; the host checks citations.",
       "paths": ["packages/sandbox/src/step-tool.ts", "packages/sandbox/profiles/reviewer.json"]
     },
     {
@@ -146,8 +146,8 @@
       "row": 12,
       "lane": "host",
       "kind": "note",
-      "text": "The host commits the Step record with the pass, even on refusal. A refused pass goes to E4, not to Deliver.",
-      "paths": ["packages/sandbox/src/pass-commit.ts"],
+      "text": "Pass + consent for summaries. The host privately binds criteria to the commit. Refusals go to E4, not Deliver.",
+      "paths": ["packages/sandbox/src/pass-commit.ts", "packages/sandbox/src/step-tool.ts"],
       "bricks": ["pass-credential-shapes"]
     },
     {
@@ -156,7 +156,7 @@
       "lane": "host",
       "kind": "note",
       "command": "deliver",
-      "text": "The sealed target sets the checks. Only CI needs a trial branch. If a required gate or CI fails, publication stops.",
+      "text": "Deliver rechecks shared bytes and audience. Only CI needs a trial branch. A failed gate or CI stops publication.",
       "paths": ["tools/deliver/src/application/deliver.ts"]
     },
     {

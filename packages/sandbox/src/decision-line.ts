@@ -1,4 +1,4 @@
-// One bounded terminal line, shared by two separate decisions: accept an intent and approve a Plan.
+// One bounded terminal line for distinct decisions: accept an intent, approve a Plan or share summaries.
 import type { Readable } from 'node:stream';
 
 export async function readApprovalLine(input: Readable): Promise<string | null> {

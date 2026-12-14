@@ -4,7 +4,7 @@ import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
 import { resumption } from '../../src/domain/intents.js';
-import type { CiRun, DeliveryIntent } from '../../src/domain/ports.js';
+import type { CiRun, DeliveryIntent, Audience } from '../../src/domain/ports.js';
 import { pullRequestBody } from '../../src/domain/pull-request.js';
 import { InMemoryAdmissions } from '../../src/infrastructure/in-memory-admissions.js';
 import { InMemoryClock } from '../../src/infrastructure/in-memory-clock.js';
@@ -201,6 +201,190 @@ Given(
       admissions,
       parseRecord: parseStepRecord,
     } satisfies Scene;
+  },
+);
+
+Then(
+  'a publication with {string} is {string} before the next effect',
+  async function (change: string, result: string) {
+    const s = scene(this);
+    const repository = s.target.repository;
+    const options = { name: 'step', until: 'end' as const, targetSha256: s.targetSha256 };
+    // Reuse the standard delivery fixture, with its ordinary gate and CI.
+    const name = 'sample-delivery';
+    const app = change === 'App';
+    const trialRequired = change !== 'no trial';
+    if (!trialRequired) s.target.requires.ci = 'none';
+    if (app) {
+      s.target.requires.identity = { app: name };
+      s.forge.acting = name + '[bot]';
+    } else s.repository.addresses = ['git@github.com:' + repository + '.git'];
+    const expected: Audience = {
+      target_sha256: s.targetSha256,
+      repository,
+      id: 27,
+      visibility: 'internal',
+      base: 'main',
+      work: WORK,
+      trial: trialRequired ? TRIAL : null,
+    };
+    const files = { 'intent.md': 'Intent', 'spec.md': 'Specification', 'plan.md': 'Plan' };
+    const digests = { 'intent.md': '', 'spec.md': '', 'plan.md': '' };
+    for (const file of Object.keys(files) as (keyof typeof files)[]) {
+      const bytes = Buffer.from(files[file] + '\n');
+      digests[file] = createHash('sha256').update(bytes).digest('hex');
+      const key = s.commit + ' steps/step/' + file;
+      if (change !== 'absent ' + file)
+        s.repository.files.set(key, change === 'edited ' + file ? Buffer.from(files[file]) : bytes);
+    }
+    const updates: Record<string, Partial<Audience>> = {
+      target: { target_sha256: CHANGED_TARGET_SHA },
+      repository: { repository: 'example-owner/fresh' },
+      id: { id: 28 },
+      visibility: { visibility: 'private' },
+      base: { base: 'stable' },
+      work: { work: 'aos/future' },
+      trial: { trial: null },
+    };
+    const admission = s.admissions.receipt('step', DEFAULT_ADMISSION_DIGEST)!;
+    const published = {
+      ...admission,
+      publication: { digests, audience: { ...expected, ...updates[change] } },
+    };
+    const otherTarget = { ...published, target: { ...admission.target, sha256: CHANGED_TARGET_SHA } };
+    s.admissions.add(DEFAULT_ADMISSION_DIGEST, change === 'receipt target' ? otherTarget : published);
+    const { forge, repository: git, progress } = s;
+    forge.metadata = change === 'missing metadata' ? undefined : { id: 27, visibility: 'internal' };
+    if (change === 'second parent') git.link(hex('p1'), s.commit);
+    if (change === 'refused Step') {
+      s.target.requires.step.outcome = 'any';
+      git.files.set(
+        s.commit + ' ' + RECORD,
+        Buffer.from(JSON.stringify({ ...recordFor(s.parent), outcome: 'refused' })),
+      );
+    }
+    if (change === 'unchanged intent')
+      git.files.set(s.parent + ' steps/step/intent.md', git.files.get(s.commit + ' steps/step/intent.md')!);
+    if (change === 'incomplete listing') {
+      const list = git.committedEntries.bind(git);
+      git.committedEntries = (hash, path) =>
+        list(hash, path).filter((entry) => entry.path !== 'steps/step/spec.md');
+    }
+
+    // Vary the observable state at a port boundary, not after an assumed number of authorization reads.
+    const phase = progress.phase.bind(progress);
+    progress.phase = (stage) => {
+      phase(stage);
+      if (stage === "branche d'essai") {
+        if (change === 'before trial') forge.metadata = undefined;
+        if (change === 'receipt gone') s.admissions.receipt = () => undefined;
+        if (change === 'selection gone') s.admissions.add(DEFAULT_ADMISSION_DIGEST, admission);
+        if (change === 'receipt moved') s.admissions.add(DEFAULT_ADMISSION_DIGEST, otherTarget);
+      }
+      if (stage === 'publication' && change === 'before fetch') forge.metadata = undefined;
+      if (stage === 'rangement' && change === 'before cleanup') forge.metadata = undefined;
+    };
+    if (change === 'before work') {
+      const fetch = git.fetch.bind(git);
+      git.fetch = () => {
+        fetch();
+        if (progress.phases.at(-1) === 'publication') forge.metadata = undefined;
+      };
+    }
+    if (change === 'before pull request') {
+      const push = git.push.bind(git);
+      git.push = (hash, branch) => {
+        const result = push(hash, branch);
+        if (branch === WORK) forge.metadata = undefined;
+        return result;
+      };
+    }
+    if (change === 'before create') {
+      const open = forge.openPullRequest.bind(forge);
+      forge.openPullRequest = (request) => {
+        forge.metadata = undefined;
+        return open(request);
+      };
+    }
+    if (change === 'before poll') {
+      forge.staleReads = 1;
+      const sleep = s.clock.sleep.bind(s.clock);
+      s.clock.sleep = async (seconds) => {
+        await sleep(seconds);
+        forge.metadata = undefined;
+      };
+    }
+    if (change === 'before retry' || change === 'retry') {
+      forge.script(s.commit, TRIAL, [ciRun('no-runner'), ciRun('green')]);
+      const run = forge.run.bind(forge);
+      forge.run = (...args) => {
+        const answer = run(...args);
+        if (change === 'before retry') forge.metadata = undefined;
+        return answer;
+      };
+    }
+    const delivery = await deliver(options, s.target, s.config, { ...s, gate: () => s.gate });
+    assert.equal(s.journal.calls.filter((call) => call.startsWith('parents ')).length, 1);
+    const effects = s.journal.calls
+      .filter((c) => /^(push |pullRequest |delete )/.test(c))
+      .map((c) => c.split(' ')[0]);
+    const calls = s.journal.calls;
+    assert.deepEqual(
+      calls.filter((c) => c.startsWith('rerun ')),
+      change === 'retry' ? ['rerun 42'] : [],
+    );
+    assert.equal(forge.pulls.length, Number(result === 'delivered' || change === 'before cleanup'));
+    if (change === 'before fetch') assert.equal(calls.filter((c) => c === 'fetch').length, 1);
+    if (change === 'before poll') {
+      assert.equal(s.clock.slept, s.config.pollSeconds);
+      assert.equal(progress.phases.at(-1), 'publication');
+      assert.ok(!('pullRequest' in delivery));
+    }
+    if (result === 'delivered') {
+      assert.equal(delivery.outcome, 'delivered', JSON.stringify(delivery));
+      assert.deepEqual(
+        effects,
+        trialRequired ? ['push', 'push', 'pullRequest', 'delete'] : ['push', 'pullRequest'],
+      );
+      assert.equal(
+        calls.some((call) => call.startsWith('ci ')),
+        trialRequired,
+      );
+      assert.ok(!s.repository.remotes.has(TRIAL));
+      // A repeated delivery still binds the original branches, not a fresh local prefix.
+      for (const what of ['trialPrefix', 'workPrefix'] as const) {
+        if (!trialRequired && what === 'trialPrefix') continue;
+        const original = s.target[what];
+        s.target[what] = 'future/';
+        const before = s.journal.calls.length;
+        const replay = await deliver(options, s.target, s.config, { ...s, gate: () => s.gate });
+        assert.ok('reason' in replay && replay.reason === 'accord de publication non vérifié');
+        assert.equal(
+          s.journal.calls.slice(before).some((c) => /^(push |pullRequest |delete )/.test(c)),
+          false,
+        );
+        s.target[what] = original;
+      }
+    } else {
+      assert.equal(delivery.outcome, 'stopped', JSON.stringify(delivery));
+      assert.ok(
+        'reason' in delivery && delivery.reason === 'accord de publication non vérifié',
+        JSON.stringify(delivery),
+      );
+      const trial = ['before trial', 'receipt gone', 'selection gone', 'receipt moved'];
+      const expectedPhase = trial.includes(change)
+        ? "branche d'essai"
+        : change === 'before retry'
+          ? 'CI'
+          : result === 'none'
+            ? 'préalables'
+            : 'publication';
+      assert.equal(delivery.phase, expectedPhase);
+      assert.deepEqual(effects, result === 'none' ? [] : result.split(' '));
+      assert.equal(git.remotes.has(TRIAL), effects.includes('push'));
+      assert.equal(git.remotes.has(WORK), effects[1] === 'push');
+    }
+    if (!app) assert.ok(!s.journal.calls.includes('identity'));
   },
 );
 

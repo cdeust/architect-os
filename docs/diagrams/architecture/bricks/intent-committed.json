@@ -3,7 +3,7 @@
   "slot": 6,
   "title": "Shared intent, spec and plan files",
   "status": "gap",
-  "text": "Private approval is not publication. The pass should commit intent.md, spec.md and plan.md under steps/<name>/. The local delivery (§244) did not.",
+  "text": "Separate consent for intent.md, spec.md and plan.md under steps/<name>/. Local fixture only, not the §244 run or a live publication.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

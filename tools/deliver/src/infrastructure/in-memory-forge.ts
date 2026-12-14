@@ -64,8 +64,14 @@ export class InMemoryForge implements Forge {
     this.canonical = repository;
   }
 
-  canonicalName(): string | undefined {
+  metadata: Parameters<Forge['canonicalName']>[0];
+  canonicalName(condition?: Parameters<Forge['canonicalName']>[0]): string | undefined {
     this.journal.record('canonicalName');
+    if (
+      condition &&
+      (this.metadata?.id !== condition.id || this.metadata.visibility !== condition.visibility)
+    )
+      return undefined;
     return this.canonical;
   }
 
@@ -156,6 +162,8 @@ export class InMemoryForge implements Forge {
     if (open !== undefined) {
       return { ok: true, number: open.number, url: this.address(open), created: false, author: open.author };
     }
+    if (request.beforeCreate && !request.beforeCreate())
+      return { ok: false, reason: 'accord de publication non vérifié' };
     if (this.refusing === 'refused') return { ok: false, reason: 'la forge a refusé la pull request' };
     if (this.refusing === 'merged')
       return { ok: false, reason: 'la destination contient déjà le commit livré' };

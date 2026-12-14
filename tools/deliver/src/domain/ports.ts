@@ -45,6 +45,7 @@ export type Reason =
 
 /** Why the forge opened no pull request: a closed list (docs/design/exigences-spec.md, §4). */
 export type PullRequestRefusal =
+  | 'accord de publication non vérifié'
   | 'la forge ne voit pas la branche de travail'
   | "la tête de la branche de travail n'est pas le commit livré"
   | 'une pull request en brouillon est ouverte pour cette tête'
@@ -62,6 +63,8 @@ export interface PullRequestRequest {
   hash: string;
   title: string;
   body: string;
+  /** Recheck after the search for an existing PR and immediately before creation. */
+  beforeCreate?: () => boolean;
 }
 
 /**
@@ -134,12 +137,22 @@ export interface Repository {
   deleteRemoteBranch(branch: string): void;
 }
 
+export interface Audience {
+  readonly target_sha256: string;
+  readonly repository: string;
+  readonly id: number;
+  readonly visibility: 'public' | 'private' | 'internal';
+  readonly base: string;
+  readonly work: string;
+  readonly trial: string | null;
+}
+
 export interface Forge {
   /**
    * The canonical `owner/name` the forge knows this repository under, or undefined when the forge does not know it
-   * (or the credential cannot see it).
+   * (or the credential cannot see it). With an explicit sharing condition the same response must also match both fields.
    */
-  canonicalName(): string | undefined;
+  canonicalName(condition?: Pick<Audience, 'id' | 'visibility'>): string | undefined;
   /**
    * The account the forge attributes the acts of this credential to (for a GitHub App, `<app>[bot]`), or undefined
    * when the forge does not say. Asked only when the target requires an application (docs/design/journal/213.md).
@@ -191,6 +204,10 @@ export interface CiProgress {
 
 /** What a delivery reads from a sealed Step admission receipt. */
 export interface AdmissionReceiptView {
+  readonly publication?: {
+    readonly digests: Readonly<Record<'intent.md' | 'spec.md' | 'plan.md', string>>;
+    readonly audience: Audience;
+  };
   readonly step: string;
   readonly worktree: { readonly commit: string; readonly tree: string };
   readonly target: {

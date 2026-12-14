@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { isAbsolute, basename } from 'node:path';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
 import { planProposalRefusal, type PlanForm } from '@architect-os/contracts';
@@ -28,7 +28,7 @@ interface PlanProcess {
   readonly argv: readonly string[];
   readonly stdin?: Readable & { readonly isTTY?: boolean };
   readonly stdout: { write(text: string): unknown; readonly isTTY?: boolean };
-  readonly stderr: { write(text: string): unknown };
+  readonly stderr: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly readLine?: () => string | null | Promise<string | null>;
 }
 
@@ -213,7 +213,7 @@ function savedProof(path: string): unknown {
  * le dossier, comme au §172. La forme proof s'arrête à la dérivation. La forme auto garde cette même preuve
  * en mémoire : à l'émission, l'émetteur la redérive et la compare comme celle du fichier (§242).
  */
-function admitStep(args: readonly string[], issuers: AdmissionIssuers, readForm: () => PlanForm): unknown {
+function stepRequest(args: readonly string[], issuers: AdmissionIssuers, readForm: () => PlanForm) {
   const manual = args[0] !== 'proof' && args[0] !== 'auto';
   const [define, proposal, policy] = manual ? args : args.slice(1);
   const plan = approvedPlan(define!, proposal!, policy!, readForm);
@@ -221,8 +221,15 @@ function admitStep(args: readonly string[], issuers: AdmissionIssuers, readForm:
   const [folder, worktree, target] = args.slice(4) as [string, string, string, ...string[]];
   const request = { plan, folder: admissionFolder(folder, plan.manifest.step), worktree, target };
   const specimens = manual ? saved : issuers.proof(request);
-  if (args[0] === 'proof') return specimens;
-  const issued = issuers.step({ ...request, specimens });
+  return { ...request, specimens };
+}
+
+function admitStep(args: readonly string[], issuers: AdmissionIssuers, readForm: () => PlanForm): unknown {
+  const request = stepRequest(args, issuers, readForm);
+  if (args[0] === 'proof') return request.specimens;
+  const { plan } = request;
+  const issued = issuers.step(request);
+  if (issued instanceof Promise) throw Error('ADMIT_UNEXPECTED_ERROR');
   return { status: 'issued', step: plan.manifest.step, ...issued };
 }
 
@@ -264,11 +271,7 @@ export function runAdmit(
   readForm: () => PlanForm = loadPlanForm,
 ): number {
   const args = proc.argv.slice(2);
-  const fail = (message: string, code = 2, left: readonly string[] = []): number => {
-    proc.stderr.write(`architect-os admit: ${message}\n`);
-    for (const path of left) proc.stderr.write(`architect-os admit: left behind: ${path}\n`);
-    return code;
-  };
+  const fail = (message: string) => failAdmit(proc, message);
   // The forms of before §172 named the file of the decision: the Step and proof forms, eight arguments, and the proof
   // form that kept its output, nine with `proof` first and no `--out` before the output. Refused by name, never read,
   // before any path is looked at. The output of the proof form is told by its marker, never by its rank alone: without
@@ -296,9 +299,52 @@ export function runAdmit(
     proc.stdout.write(line);
     return 0;
   } catch (error) {
-    // Only a named refusal keeps its name; anything else attests nothing.
-    if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message))
-      return fail(error.message, 2, leftBehind(error));
-    return fail('ADMIT_UNEXPECTED_ERROR', 3);
+    return failedAdmission(proc, error);
+  }
+}
+
+function failAdmit(proc: PlanProcess, message: string, code = 2, left: readonly string[] = []): number {
+  proc.stderr.write(`architect-os admit: ${message}\n`);
+  for (const path of left) proc.stderr.write(`architect-os admit: left behind: ${path}\n`);
+  return code;
+}
+
+function failedAdmission(proc: PlanProcess, error: unknown) {
+  // Retain every original named refusal and any incomplete output, but not raw exception text.
+  if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message))
+    return failAdmit(proc, error.message, 2, leftBehind(error));
+  return failAdmit(proc, 'ADMIT_UNEXPECTED_ERROR', 3);
+}
+
+/** Admission with a separate terminal opt-in. No file or CLI flag can supply a decision. */
+export async function runAdmissionCommand(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers) {
+  const args = proc.argv.slice(2);
+  if (!args.includes('--share-documents')) return runAdmit(proc, issuers);
+  try {
+    if (
+      args.length !== 10 ||
+      !isAbsolute(args[9]!) ||
+      args[0] !== 'auto' ||
+      args[7] !== '--share-documents' ||
+      args.some((arg) => !arg)
+    )
+      throw Error('ADMIT_PUBLICATION_ARGUMENT');
+    if (!proc.stdin?.isTTY || !proc.stderr.isTTY) throw Error('ADMIT_PUBLICATION_TERMINAL');
+    const prepared = stepRequest(args, issuers, loadPlanForm);
+    const issued = await issuers.step({
+      ...prepared,
+      sharing: {
+        condition: args[8]!,
+        directory: args[9]!,
+        stdin: proc.stdin,
+        stderr: proc.stderr,
+      },
+    });
+    proc.stdout.write(
+      JSON.stringify({ status: 'issued', step: prepared.plan.manifest.step, ...issued }) + '\n',
+    );
+    return 0;
+  } catch (error) {
+    return failedAdmission(proc, error);
   }
 }

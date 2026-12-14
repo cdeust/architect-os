@@ -144,6 +144,7 @@ Feature: the sweep of a root retires only what the runtime made and recorded (do
       Given the memory root holds the record of the end of "rended1" at "2026-11-01T00:00:00.000Z"
       And the memory root holds the file "state/steps/rended1/demo/brief.md" reading "x"
       And the memory root holds the file "state/runs/rended1.retired/tmp/out.log" reading "x"
+      And the memory root holds the file "state/steps/rended1/demo/pass.commit.json" reading "proof"
       When the root is swept
       Then the sweep retired the step states "rended1"
       And the memory root holds no "state/steps/rended1"

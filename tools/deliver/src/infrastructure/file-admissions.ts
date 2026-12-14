@@ -30,8 +30,9 @@ export class FileAdmissions implements Admissions {
     if (sealed === undefined || sealed.approved_sha256 !== digest || sealed.payload.step !== step) {
       return undefined;
     }
-    const { worktree, target } = sealed.payload;
+    const { worktree, target, publication } = sealed.payload;
     return {
+      ...(publication && { publication: { digests: publication.digests, audience: publication.audience } }),
       step: sealed.payload.step,
       worktree: { commit: worktree.commit, tree: worktree.tree },
       target,

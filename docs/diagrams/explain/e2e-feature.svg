@@ -147,20 +147,20 @@ legend = 17
 </g>
 <!-- row 7 -->
 <!-- step admit -->
-<g id="step-admit" role="group" aria-label="8. admit: the issuer checks approval, re-derives the proof held in memory and seals a receipt only on a match.">
+<g id="step-admit" role="group" aria-label="8. admit checks proof before preview. A separate choice binds three summaries and their audience.">
 <text x="24" y="764" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">8</text>
-<text x="64" y="762" data-type-role="brick-text" font-size="17" fill="#1f2328">admit: the issuer checks approval, re-derives the proof held in</text>
-<text x="64" y="784" data-type-role="brick-text" font-size="17" fill="#1f2328">memory and seals a receipt only on a match.</text>
+<text x="64" y="762" data-type-role="brick-text" font-size="17" fill="#1f2328">admit checks proof before preview. A separate choice binds three</text>
+<text x="64" y="784" data-type-role="brick-text" font-size="17" fill="#1f2328">summaries and their audience.</text>
 <desc>packages/sandbox/src/step-admission-issuer.ts tools/plan/src/infrastructure/admission.ts tools/plan/src/main.ts</desc>
 <text x="64" y="804" data-type-role="legend" font-size="17" fill="#6e7781">step-admission-issuer.ts · admission.ts · main.ts</text>
 <rect x="880" y="762" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
 <!-- row 8 -->
 <!-- step scouts -->
-<g id="step-scouts" role="group" aria-label="9. step checks the receipt and reads the errors base; scouts answer under the reviewer profile, each citation checked.">
+<g id="step-scouts" role="group" aria-label="9. step checks receipt and selected summaries before launch. Scouts read past errors; the host checks citations.">
 <text x="24" y="836" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">9</text>
-<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">step checks the receipt and reads the errors base; scouts answer</text>
-<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">under the reviewer profile, each citation checked.</text>
+<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">step checks receipt and selected summaries before launch. Scouts</text>
+<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">read past errors; the host checks citations.</text>
 <desc>packages/sandbox/src/step-tool.ts packages/sandbox/profiles/reviewer.json</desc>
 <text x="64" y="876" data-type-role="legend" font-size="17" fill="#6e7781">step-tool.ts · reviewer.json</text>
 <rect x="909" y="841" width="10" height="10" rx="5" fill="#1f2328" stroke="none"/>
@@ -201,20 +201,20 @@ legend = 17
 </g>
 <!-- row 12 -->
 <!-- step pass-commit -->
-<g id="step-pass-commit" role="group" aria-label="13. The host commits the Step record with the pass, even on refusal. A refused pass goes to E4, not to Deliver.">
+<g id="step-pass-commit" role="group" aria-label="13. Pass + consent for summaries. The host privately binds criteria to the commit. Refusals go to E4, not Deliver.">
 <text x="24" y="1124" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">13</text>
-<text x="64" y="1122" data-type-role="brick-text" font-size="17" fill="#1f2328">The host commits the Step record with the pass, even on refusal. A</text>
-<text x="64" y="1144" data-type-role="brick-text" font-size="17" fill="#1f2328">refused pass goes to E4, not to Deliver.</text>
-<desc>packages/sandbox/src/pass-commit.ts</desc>
-<text x="64" y="1164" data-type-role="legend" font-size="17" fill="#6e7781">pass-commit.ts</text>
+<text x="64" y="1122" data-type-role="brick-text" font-size="17" fill="#1f2328">Pass + consent for summaries. The host privately binds criteria to</text>
+<text x="64" y="1144" data-type-role="brick-text" font-size="17" fill="#1f2328">the commit. Refusals go to E4, not Deliver.</text>
+<desc>packages/sandbox/src/pass-commit.ts packages/sandbox/src/step-tool.ts</desc>
+<text x="64" y="1164" data-type-role="legend" font-size="17" fill="#6e7781">pass-commit.ts · step-tool.ts</text>
 <rect x="880" y="1122" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>
 </g>
 <!-- row 13 -->
 <!-- step delivery-policy -->
-<g id="step-delivery-policy" role="group" aria-label="14. The sealed target sets the checks. Only CI needs a trial branch. If a required gate or CI fails, publication stops.">
+<g id="step-delivery-policy" role="group" aria-label="14. Deliver rechecks shared bytes and audience. Only CI needs a trial branch. A failed gate or CI stops publication.">
 <text x="24" y="1196" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">14</text>
-<text x="64" y="1194" data-type-role="brick-text" font-size="17" fill="#1f2328">The sealed target sets the checks. Only CI needs a trial branch. If a</text>
-<text x="64" y="1216" data-type-role="brick-text" font-size="17" fill="#1f2328">required gate or CI fails, publication stops.</text>
+<text x="64" y="1194" data-type-role="brick-text" font-size="17" fill="#1f2328">Deliver rechecks shared bytes and audience. Only CI needs a trial</text>
+<text x="64" y="1216" data-type-role="brick-text" font-size="17" fill="#1f2328">branch. A failed gate or CI stops publication.</text>
 <desc>tools/deliver/src/application/deliver.ts</desc>
 <text x="64" y="1236" data-type-role="legend" font-size="17" fill="#6e7781">deliver.ts</text>
 <rect x="880" y="1194" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>

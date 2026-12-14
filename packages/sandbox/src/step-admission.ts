@@ -8,6 +8,7 @@ import { apartByIdentity } from './place-identity.js';
 import { authorityFloor } from './authority-floor.js';
 import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
+import { byDocument, readExtracts } from './publication.js';
 import { parseTool } from './tool.js';
 import { rubricDimension, rubricFile } from './review-rubric.js';
 import { sha256 as admissionDigest } from './step-record.js';
@@ -93,6 +94,7 @@ const payload = z.strictObject({
   specimens: specimenProofs,
   target: admittedTarget,
   relaunch: relaunch.optional(),
+  publication: z.lazy(consentSchema).optional(),
 });
 const authority = z.strictObject({
   version: z.literal(1),
@@ -145,7 +147,7 @@ export function requireSpecimenAdmission(value: unknown, subject: SpecimenAdmiss
 const specimenKind = (value: unknown) =>
   (value as { kind?: unknown } | null | undefined)?.kind === 'specimen';
 
-function digestFiles(files: Readonly<Record<string, string>>) {
+export function digestFiles(files: Readonly<Record<string, string>>) {
   return Object.fromEntries(
     Object.keys(files)
       .sort()
@@ -240,14 +242,71 @@ export type AdmittedTarget = z.infer<typeof admittedTarget>;
 export type Specimens = z.infer<typeof promptProof>[];
 export type ReviewIndependence = z.infer<typeof independence>;
 
+// Do not instantiate publication schemas on the default, non-sharing path.
+export function selectedDocuments() {
+  const ref = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/);
+  const audienceSchema = z.strictObject({
+    target_sha256: sha,
+    repository: admittedTarget.shape.repository,
+    id: z.number().int().positive(),
+    visibility: z.enum(['private', 'public', 'internal']),
+    base: ref,
+    work: ref,
+    trial: ref.nullable(),
+  });
+  return z.strictObject({
+    version: z.literal(1),
+    directory: z.string().min(1),
+    audience: audienceSchema,
+    digests: z.strictObject(byDocument(() => sha)),
+  });
+}
+export type SelectedDocuments = z.infer<ReturnType<typeof selectedDocuments>>;
+export function consentSchema() {
+  return selectedDocuments().extend({ consent_sha256: sha });
+}
+export type Consent = z.infer<ReturnType<typeof consentSchema>>;
+
+// Admission and Step compare the same extracts, at distinct instants.
+// The owner of all file-table equality is sameFileDigests, including for public summaries.
+export function admittedExtracts(consent: Consent, uid: number | undefined) {
+  const files = readExtracts(consent.directory, uid);
+  if (!sameFileDigests(digestFiles(files), consent.digests)) throw Error('DOCUMENT_CHANGED');
+  return files;
+}
+
+/** Commit to the verified pre-consent admission, then to the selected bytes and audience. */
+export function publicationDigest(subject: AdmissionPayload, documents: SelectedDocuments): string {
+  const { publication: _excluded, ...privateSubject } = subject;
+  return admissionDigest(JSON.stringify({ subject: privateSubject, documents }));
+}
+
+export function publicationMatches(proof: AdmissionPayload): boolean {
+  if (!proof.publication) return true;
+  const { consent_sha256, ...selected } = proof.publication;
+  const { audience } = selected;
+  return (
+    proof.approval.version === 2 &&
+    !proof.relaunch &&
+    audience.target_sha256 === proof.target.sha256 &&
+    audience.repository === proof.target.repository &&
+    audience.base === proof.target.destination &&
+    consent_sha256 === publicationDigest(proof, selected)
+  );
+}
+
+// The issuer, Step and Deliver share the same receipt seal. Their refusal contracts differ.
+function sealMatches({ approved_sha256, payload }: StepAdmissionAuthority): boolean {
+  return approved_sha256 === admissionDigest(JSON.stringify(payload)) && publicationMatches(payload);
+}
+
 /**
  * Parses and verifies the seal of a Step admission receipt (never a specimen receipt).
  * Returns the parsed receipt if valid and its `approved_sha256` matches its payload, or `undefined` otherwise.
  */
 export function parseSealedStepAdmission(value: unknown): StepAdmissionAuthority | undefined {
   const parsed = authority.safeParse(value);
-  if (!parsed.success) return undefined;
-  if (parsed.data.approved_sha256 !== admissionDigest(JSON.stringify(parsed.data.payload))) return undefined;
+  if (!parsed.success || !sealMatches(parsed.data)) return undefined;
   return parsed.data;
 }
 
@@ -331,10 +390,11 @@ function planningMatchesReceipt(proof: AdmissionPayload, subject: StepAdmissionS
 /** Revalidates exact planning, approval and specimen evidence before an implementation side effect. */
 export function requireStepAdmission(value: unknown, subject: StepAdmissionSubject): string {
   if (specimenKind(value)) throw new Error('STEP_ADMISSION_SPECIMEN_KIND');
-  const { approved_sha256, payload: proof } = authority.parse(value);
+  const receipt = authority.parse(value);
+  const { approved_sha256, payload: proof } = receipt;
   const hashes = digestFiles(subject.inputs);
   if (
-    approved_sha256 !== admissionDigest(JSON.stringify(proof)) ||
+    !sealMatches(receipt) ||
     proof.step !== subject.name ||
     proof.worktree.root !== subject.worktree ||
     !manifestApprovesStep(proof, subject, hashes) ||

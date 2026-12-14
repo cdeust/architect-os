@@ -13,6 +13,7 @@
     { "path": "../tools/evidence" },
     { "path": "../tools/watch" },
     { "path": "../tools/test-gate" },
+    { "path": "../tools/define" },
     { "path": "../tools/plan" },
     { "path": "../tools/deliver" }
   ]

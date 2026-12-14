@@ -15,6 +15,10 @@ Feature: npm run admit issues the Step admission receipt only for an approved, i
     And the operator records an approval of the preview
     And I materialize the Plan
 
+  Scenario: Only a complete, separate terminal selection reaches the issuer in auto mode
+    Then the publication command validates both terminals and arguments before deriving the proof
+    And the synchronous admission never reports an unresolved receipt as issued
+
   Scenario Outline: Every refusal before the issuer is named: <change>
     When the host runs admit with "<change>"
     Then admit refuses with "<code>" before the issuer
