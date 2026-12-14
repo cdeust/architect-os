@@ -38,7 +38,7 @@ const snapshot = {
 
 const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8');
 
-function witness() {
+export function witness() {
   const parsed = parseTiers(JSON.parse(read('../../tools/watch/maintain.json')));
   assert.ok(parsed.ok);
   const records: string[] = [];
@@ -354,4 +354,54 @@ Then('scheduling records known results and reads findings only for the configure
   );
   assert.deepEqual(result.records, ['record advisories not-reported record 2024-02-29 run 400 attempt 2']);
   assert.equal(result.files.size, 0);
+});
+
+Then('only the full mutation queue receives the full finding and its evidence', () => {
+  const { ports, files, records } = witness();
+  const full = ports.tiers.detectors.find((d) => d.job === 'mutation-full');
+  const advisory = ports.tiers.detectors.find((d) => d.job === 'advisories');
+  assert.ok(full?.failure === 'queue' && advisory?.failure === 'queue');
+  const mutation = {
+    commit: 'a'.repeat(40),
+    artifact: '115',
+    archive: 'b'.repeat(64),
+    report: 'c'.repeat(64),
+    registry: 'd'.repeat(64),
+    replay: 'e'.repeat(64),
+    added: 1,
+    fingerprint: 'f'.repeat(64),
+  };
+  // Exercise the scheduler port separately from the committed tiers reader. A caller with
+  // two observations must not cross-attribute one detector's evidence to the other.
+  const apply = (detector: Detector, withMutation: boolean) => {
+    records.length = 0;
+    files.clear();
+    applyScheduledWatch(
+      {
+        context,
+        workflow: detector.workflow,
+        jobs: new Map([[detector.job, 'failure']]),
+        advisoryReceipt: receipt,
+        mutation: withMutation ? mutation : undefined,
+      },
+      day,
+      { ...ports, tiers: { detectors: [detector] } },
+    );
+  };
+  apply(advisory, true);
+  assert.equal(files.size, 1);
+  assert.doesNotMatch(files.get('advisories.intent.md')!, /Commit:|SHA-256|New survivors:/);
+  apply({ ...full, failure: 'record' }, true);
+  assert.deepEqual(records, ['record mutation-full failure record 2024-02-29 run 400 attempt 2']);
+  for (const [job, withMutation] of [
+    ['other', true],
+    ['advisories', false],
+  ] as const) {
+    apply({ ...full, job }, withMutation);
+    assert.deepEqual(records, [
+      'record mutation-full failure record 2024-02-29 run 400 attempt 2',
+      'finding mutation-full not confirmed; no intent',
+    ]);
+    assert.equal(files.size, 0);
+  }
 });

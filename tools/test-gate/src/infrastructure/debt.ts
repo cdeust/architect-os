@@ -1,5 +1,7 @@
 import {
   debtEntries,
+  debtIdentity,
+  newSurvivors,
   realign,
   renderGenerated,
   renderRealigned,
@@ -9,7 +11,10 @@ import {
 import { isProduction } from '../domain/layout.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { z } from 'zod';
-import type { GateConfig } from './config.js';
+import { parseReplayRecord, type GateConfig } from './config.js';
+import { canaryViolations } from '../domain/canary.js';
+import { replayViolations } from '../domain/replay.js';
+import { sha256 } from './replay.js';
 import type { GitRepository } from './git.js';
 import { jsonText, parseJson } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
@@ -76,6 +81,12 @@ export function readDebt(
  * refuses: the registry can only shrink, so it is never regenerated.
  */
 export function generateDebt(config: GateConfig, workspace: Workspace): { summary: string } | ReadFailure {
+  const computed = computeDebt(config, workspace);
+  if ('failure' in computed) return computed;
+  return { summary: computed.summary };
+}
+
+function computeDebt(config: GateConfig, workspace: Workspace) {
   if (workspace.exists(config.debt)) {
     return {
       failure: `le registre ne peut que rétrécir : on ne le régénère pas (${config.debt} existe déjà)`,
@@ -87,25 +98,125 @@ export function generateDebt(config: GateConfig, workspace: Workspace): { summar
   // Production files only: the canary of rule 7 is mutated in the same run and keeps its survivors on purpose.
   const survivors = debtEntries(report).filter((entry) => isProduction(config, entry.file));
   workspace.write(config.debt, jsonText({ survivors }));
-  return { summary: renderGenerated(config.debt, survivors) };
+  return { summary: renderGenerated(config.debt, survivors), report, source: text!, survivors };
 }
+
+const observationPath = 'reports/mutation-observation.json';
 
 /** Compare the committed registry with the native report without changing the checkout. */
 export function compareDebt(
   config: GateConfig,
   workspace: Workspace,
   git: GitRepository,
-): { summary: string } | ReadFailure {
+  env: Readonly<NodeJS.ProcessEnv> = {},
+): ({ summary: string } | ReadFailure) & { observationUnavailable?: true } {
   const committed = 'reports/mutation-debt.committed.json';
   const computed = 'reports/mutation-debt.computed.json';
   workspace.remove(committed);
   workspace.remove(computed);
   const text = git.show('HEAD', config.debt);
   workspace.write(committed, text);
-  const result = generateDebt({ ...config, debt: computed }, workspace);
-  if ('failure' in result) return result;
-  if (workspace.read(computed) !== text) return { failure: 'registre de dette différent du rapport complet' };
-  return result;
+  const result = computeDebt({ ...config, debt: computed }, workspace);
+  const different = !('failure' in result) && workspace.read(computed) !== text;
+  const verdict =
+    'failure' in result
+      ? result
+      : different
+        ? { failure: 'registre de dette différent du rapport complet' }
+        : { summary: result.summary };
+  // Only the scheduled producer requests the side channel. Never replace the comparison's
+  // result with a diagnostic about optional evidence. Discard a previous receipt before
+  // qualifying the new one; no fingerprint is written if invalidation fails.
+  if (env.AOS_FULL_REPLAY && env.GITHUB_JOB === 'mutation-full' && env.GITHUB_EVENT_NAME === 'schedule') {
+    try {
+      if (workspace.read(observationPath) !== null) workspace.remove(observationPath);
+      if (different) observeFullComparison(config, workspace, git, env, text, result);
+    } catch {
+      return { ...verdict, observationUnavailable: true };
+    }
+  }
+  return verdict;
+}
+
+// An observation is possible only on the already red branch. Record the very bytes compared,
+// never a reparsed log or the PR Gate's projected report. The later consumer still needs the
+// terminal job result and the artifact uploaded after this step.
+function observeFullComparison(
+  config: GateConfig,
+  workspace: Workspace,
+  git: GitRepository,
+  env: Readonly<NodeJS.ProcessEnv>,
+  registry: string,
+  comparison: Extract<ReturnType<typeof computeDebt>, { summary: string }>,
+): void {
+  const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: commit, GITHUB_OUTPUT: output } = env;
+  const runNumber = z.string().regex(/^[1-9][0-9]{0,31}$/);
+  const revision = z.string().regex(/^[0-9a-f]{40}$/);
+  if (
+    env.AOS_FULL_REPLAY !== 'success' ||
+    !output ||
+    env.GITHUB_ACTIONS !== 'true' ||
+    env.GITHUB_REPOSITORY !== 'cdeust/architect-os' ||
+    env.GITHUB_WORKFLOW_REF !== 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/main' ||
+    !runNumber.safeParse(run).success ||
+    !runNumber.safeParse(attempt).success ||
+    !revision.safeParse(commit).success ||
+    commit !== git.commits().head
+  )
+    return;
+  const { report, source, survivors } = comparison;
+  const { canary, replay, production } = config;
+  if (
+    !canary ||
+    !replay ||
+    !Object.keys(canary.functions).length ||
+    report.gateNativeScope ||
+    isProduction(config, canary.file) ||
+    canaryViolations(canary, report).length
+  )
+    return;
+  const full = [...production.include, canary.file, ...production.exclude.map((glob) => '!' + glob)];
+  if (JSON.stringify(report.mutate) !== JSON.stringify(full)) return;
+  const prior = parseDebtRegistry(registry);
+  if (
+    'failure' in prior ||
+    git.show(commit, config.debt) !== registry ||
+    workspace.read('reports/mutation-debt.computed.json') !== jsonText({ survivors })
+  )
+    return;
+  const added = newSurvivors(report, prior, survivors);
+  if (!added.length) return;
+  const bytes = workspace.read(replay.record);
+  if (!bytes) return;
+  const all = [...report.files].flatMap(([file, row]) => row.mutants.map((mutant) => ({ file, mutant })));
+  const digest = sha256(source);
+  if (
+    all.some(({ mutant }) => mutant.status === 'Pending' || mutant.status === 'CompileError') ||
+    replayViolations(all, parseReplayRecord(bytes), digest).length
+  )
+    return;
+  for (const path of new Set([canary.file, ...added.map((entry) => entry.file)]))
+    if (git.show(commit, path) !== report.files.get(path)!.source) return;
+  const observation = JSON.stringify({
+    version: 1,
+    workflow: 'mutation-full.yml',
+    job: 'mutation-full',
+    run,
+    attempt,
+    commit,
+    kind: 'new-replayed-survivors',
+    observedUtcDay: new Date().toISOString().slice(0, 10),
+    report: digest,
+    registry: sha256(registry),
+    replay: sha256(bytes),
+    added: added.length,
+    fingerprint: sha256(JSON.stringify(added.map(debtIdentity).sort())),
+  });
+  // No usable receipt until both writes succeed. An output alone contains no observation;
+  // the export needs the atomically committed bytes and all three matching inputs.
+  const body = observation + '\n';
+  workspace.append(output, 'mutation_observation_sha256=' + sha256(body) + '\n');
+  workspace.replace(observationPath, body);
 }
 
 /**

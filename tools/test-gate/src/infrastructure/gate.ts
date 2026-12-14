@@ -420,11 +420,14 @@ export async function runGate(
       }
       const result =
         command.name === 'compare'
-          ? compareDebt(config, workspace, new GitRepository(root))
+          ? compareDebt(config, workspace, new GitRepository(root), env)
           : generateDebt(config, workspace);
-      if ('failure' in result) return refuse(result.failure);
-      out.write(result.summary);
-      return 0;
+      const failed = 'failure' in result;
+      if (failed) refuse(result.failure);
+      else out.write(result.summary);
+      if ('observationUnavailable' in result)
+        out.write('mutation-full : constat de comparaison indisponible pour Maintain\n');
+      return failed ? 1 : 0;
     } catch (error) {
       return refuse((error as Error).message);
     }

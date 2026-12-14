@@ -1,9 +1,22 @@
 {
   "version": 1,
   "tiers": [
-    { "name": "record", "session": "none", "writes": "run-log" },
-    { "name": "diagnose", "session": "operator", "access": "read-only" },
-    { "name": "queue", "session": "none", "writes": "intent-held", "route": "operator-triage" }
+    {
+      "name": "record",
+      "session": "none",
+      "writes": "run-log"
+    },
+    {
+      "name": "diagnose",
+      "session": "operator",
+      "access": "read-only"
+    },
+    {
+      "name": "queue",
+      "session": "none",
+      "writes": "intent-held",
+      "route": "operator-triage"
+    }
   ],
   "detectors": [
     {
@@ -29,6 +42,26 @@
           "Affected users and systems": "package-lock.json, the package.json of the workspace that declares the dependency when its pin moves, and every component that loads the dependency.",
           "Constraints": "Dependencies stay pinned to exact versions, installs stay without lifecycle scripts, and no advisory is ignored or allow-listed. Scope: low, unless the fixed version changes an API the code calls.",
           "Open questions": "The named run only records the severity counts. In an approved checkout at that run commit, use the same lockfile and run npm audit --audit-level=moderate to identify the packages. Registry data may have changed; the rerun is not a copy of the historical report."
+        },
+        "evidence": "Problem"
+      }
+    },
+    {
+      "id": "mutation-full",
+      "workflow": "mutation-full.yml",
+      "job": "mutation-full",
+      "failure": "queue",
+      "intent": {
+        "title": "Check a new survivor from the full mutation run",
+        "fields": {
+          "Author": "architect-os maintain, the scheduled full mutation job"
+        },
+        "sections": {
+          "Problem": "Compared with the committed registry, a production mutation survived the tests and its independent replay. The full comparison stays red.",
+          "Proposed outcome": "Confirm the expected behaviour with the operator, add a focused regression scenario if justified, and verify it detects the changed behaviour without failing on the original.",
+          "Affected users and systems": "The maintainers of the behaviour in the reported production files and the teams relying on its tests.",
+          "Constraints": "Keep the original report, the canary, the full replay and the registry policy intact. Do not waive a check or extend the debt.",
+          "Open questions": "Which behaviour should the test distinguish? Check the named archive against the run before choosing the files and scope. No change has been approved."
         },
         "evidence": "Problem"
       }
