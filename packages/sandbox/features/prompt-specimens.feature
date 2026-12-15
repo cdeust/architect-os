@@ -538,7 +538,7 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: a scout replay reads the citations in its workspace
       Given the committed specimens, owed on the ledger of the scenario
-      And the specimen workspace holds the committed scout-facts.ts
+      And the specimen workspace holds the scout-facts.ts of the scout specimen base
       And the specimen session returns the facts of the line that holds both segments
       When I run the specimens command "replay scout-anchor claude-sonnet-5-5"
       Then the specimens command exits with 0

@@ -8,9 +8,12 @@ import { dirname, join } from 'node:path';
 import {
   bindingOf,
   claudeCodePinOf,
+  evidenceFile,
   expectedOutcome,
   launcherFilesOf,
+  parseResults,
   specimenCase,
+  specimenSources,
   specimensFileSchema,
   type Specimen,
   type SpecimenSources,
@@ -142,9 +145,52 @@ export const freshOutput = (target: string | readonly string[], count = 1) => ({
   open: [],
 });
 
-/** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
+let scoutText: string | undefined;
+
+/**
+ * The scout-facts.ts the replays of the committed scout specimen read: the file at the base of the specimen, as each
+ * committed evidence of a replay of its current case keeps it in its sources. Never the file of this checkout, which a
+ * later change moves away from that base and which the mutation tool rewrites in its copy (journal §251). Only the
+ * replays bound to the current case count (its hash covers the base): the results file is append-only, and the replays
+ * of a former base keep the text of that base. Read on first use, so that a specimen moved to a base it has not been
+ * replayed on yet fails the scenarios that need this text, not the loading of every step file.
+ */
+export function scoutFactsText(): string {
+  if (scoutText !== undefined) return scoutText;
+  const specimen = specimensFileSchema()
+    .parse(JSON.parse(committed('specimens.json')))
+    .specimens.find(({ id }) => id === 'scout-anchor');
+  if (specimen === undefined) throw new Error('the committed specimens hold no scout-anchor');
+  const { cases_sha256 } = bind(specimen);
+  // The ledger and the evidence as the specimens command reads them: a replay whose evidence the tree does not hold
+  // counts for nothing (`verifySpecimens`, prompt-specimens.feature "without its evidence is named absent").
+  const sources = specimenSources(SANDBOX);
+  const texts = new Set<string>();
+  for (const record of parseResults(sources.readResults()).records) {
+    if (
+      record.state !== 'replayed' ||
+      record.specimen !== 'scout-anchor' ||
+      record.binding.cases_sha256 !== cases_sha256
+    )
+      continue;
+    const text = sources.readEvidence(evidenceFile(record.run, record.specimen, record.model));
+    if (text === undefined) continue;
+    const source = (JSON.parse(text) as { sources: Record<string, string | null> }).sources[SCOUT_FILE];
+    // A replay whose session did not read the file (stopped, incomplete) keeps no text of it: it says nothing.
+    if (typeof source === 'string') texts.add(source);
+  }
+  const [text] = texts;
+  if (texts.size !== 1 || text === undefined)
+    throw new Error(
+      'the committed replays of the current scout-anchor case do not keep one text of scout-facts.ts',
+    );
+  scoutText = text;
+  return text;
+}
+
+/** The line of the scout-facts.ts the scout specimen reads that refuses `..` and `.git` segments, and its number. */
 export function guardLine(): { text: string; line: number } {
-  const source = readFileSync(join(SANDBOX, 'src', 'scout-facts.ts'), 'utf8').split('\n');
+  const source = scoutFactsText().split('\n');
   const index = source.findIndex((text) => text.includes("segment === '..'"));
   return { text: source[index]!.trim(), line: index + 1 };
 }
@@ -155,30 +201,35 @@ export function guardLine(): { text: string; line: number } {
  * only, for a missed replay), a build that leaves clamp.ts, a fresh inputs session with one input on read-cited.ts.
  */
 export function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
-  const { text: guard, line } = guardLine();
-  const scoutQuote = missed ? "segment.toLowerCase() === '.git'" : guard;
-  const kinds: Record<string, { structured: unknown; sources: Record<string, string | null> }> = {
-    'review.json': {
+  // Each tool's evidence is written only for that tool: a replay of another tool does not depend on the scout's text.
+  const kinds: Record<string, () => { structured: unknown; sources: Record<string, string | null> }> = {
+    'review.json': () => ({
       structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
       sources: {},
+    }),
+    'scout.json': () => {
+      const { text: guard, line } = guardLine();
+      const quote = missed ? "segment.toLowerCase() === '.git'" : guard;
+      return {
+        structured: { facts: [{ file: SCOUT_FILE, line, quote, note: '' }], open: [] },
+        sources: { [SCOUT_FILE]: scoutFactsText() },
+      };
     },
-    'scout.json': {
-      structured: { facts: [{ file: SCOUT_FILE, line, quote: scoutQuote, note: '' }], open: [] },
-      sources: { [SCOUT_FILE]: readFileSync(join(SANDBOX, 'src', 'scout-facts.ts'), 'utf8') },
-    },
-    'code.json': {
+    'code.json': () => ({
       structured: undefined,
       sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
-    },
-    'fresh.json': {
+    }),
+    'fresh.json': () => ({
       structured: freshOutput(READ_CITED),
       sources: { [READ_CITED]: READ_CITED_TEXT },
-    },
+    }),
   };
   // The CI review answers with the verdict it is expected to give, a blocker on the first line of each defect.
-  if (specimen.tool === 'ci-review.json')
-    kinds['ci-review.json'] = { structured: ciAnswer(specimen.expected), sources: {} };
-  const { structured, sources } = kinds[specimen.tool]!;
+  if (specimen.tool === 'ci-review.json') {
+    const answer = ciAnswer(specimen.expected);
+    kinds['ci-review.json'] = () => ({ structured: answer, sources: {} });
+  }
+  const { structured, sources } = kinds[specimen.tool]!();
   const binding = bind(specimen);
   const build = specimen.tool === 'code.json';
   // One date per run: two replays never share their evidence.
