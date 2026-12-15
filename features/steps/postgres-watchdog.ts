@@ -25,12 +25,14 @@ Given('a PostgreSQL server started on behalf of a separate process', { timeout: 
   // A bare node process that imports nothing of cucumber and only waits: the owner whose death is simulated.
   const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   assert.ok(owner.pid !== undefined, 'the owner process did not start');
-  const server = await startServer(owner.pid);
-  // Failsafe if an assertion fails before the watchdog has done its work.
+  // Failsafe if an assertion fails before the watchdog has done its work. Registered before the server starts: the
+  // owner is a child this process waits for, so a start that throws and leaves it alive keeps cucumber from exiting.
+  let server: Server | undefined;
   this.cleanups.push(() => {
     owner.kill('SIGKILL');
-    stopServerSync(server);
+    if (server !== undefined) stopServerSync(server);
   });
+  server = await startServer(owner.pid);
   this.state['owner'] = owner;
   this.state['server'] = server;
   this.state['serverPid'] = serverPid(server);
