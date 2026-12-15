@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sandboxTmpOf, socketFits } from '../../src/socket-room.js';
 import { sandboxesParent } from '../../src/srt-runner.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { useSrt } from './runner.js';
@@ -99,34 +100,59 @@ Then('the creation of the parent failed with ENOTDIR', function () {
 // --- the socket budget: the start is refused before srt runs; the canary of the 79 case is stopped by a node that
 // prints nothing, so no srt runs there either ---
 
-/** `<root>/aos-sb/s-XXXXXX/tmp` is 20 characters longer than the root. */
+/** `<root>/aos-sb/s-XXXXXX/tmp` is 20 characters, and as many bytes, longer than the root. */
 const FOLDER_OVERHEAD = 20;
 
+/**
+ * Over a throwaway temporary root under `/tmp`, padded with a last folder made of "p" and ending with `last`, so that the
+ * tmp folder of a sandbox under it is `characters` characters long; an srt runner over it. Returns that tmp folder as it
+ * will be, with `XXXXXX` for the six characters `mkdtemp` draws.
+ */
+function paddedRunner(world: SandboxWorld, characters: number, last: string): string {
+  // `/tmp` is short on both systems (`/private/tmp` once resolved); the system temporary folder is too long on macOS.
+  // Where `/tmp` is refused a write (a check played under the profile of the checks was, on 18 November 2026), the scenario fails, it is never skipped: the host runs it.
+  const base = throwawayRoot(world, '/tmp', 'aos-b-');
+  const pad = characters - FOLDER_OVERHEAD - base.length - 1;
+  assert.ok(pad > last.length, `no room to pad ${base} to ${characters}`);
+  const root = join(base, 'p'.repeat(pad - last.length) + last);
+  mkdirSync(root);
+  world.state['tmpRoot'] = root;
+  useSrt(world, () => ({ tmpRoot: root, node: '/usr/bin/false' }));
+  return join(root, 'aos-sb', 's-XXXXXX', 'tmp');
+}
+
 Given(
-  'an srt runner over a throwaway temporary root such that the tmp folder of a sandbox is {int} characters long',
+  'an srt runner over a throwaway temporary root such that the tmp folder of a sandbox is {int} bytes long',
   function (length: number) {
-    // `/tmp` is short on both systems (`/private/tmp` once resolved); the system temporary folder is too long on macOS.
-    // Where `/tmp` is refused a write (a check played under the profile of the checks was, on 18 November 2026), the scenario fails, it is never skipped: the host runs it.
-    const base = throwawayRoot(this, '/tmp', 'aos-b-');
-    const pad = length - FOLDER_OVERHEAD - base.length - 1;
-    assert.ok(pad > 0, `no room to pad ${base} to ${length}`);
-    const root = join(base, 'p'.repeat(pad));
-    mkdirSync(root);
-    this.state['tmpRoot'] = root;
-    useSrt(this, () => ({ tmpRoot: root, node: '/usr/bin/false' }));
+    const tmp = paddedRunner(this, length, '');
+    assert.equal(Buffer.byteLength(tmp), length);
   },
 );
 
-Then('it is refused because the tmp folder is {int} characters long', function (length: number) {
+Given(
+  'an srt runner over a throwaway temporary root ending with {string} such that the tmp folder of a sandbox is {int} characters and {int} bytes long',
+  function (last: string, characters: number, bytes: number) {
+    const tmp = paddedRunner(this, characters, last);
+    assert.deepEqual({ characters: tmp.length, bytes: Buffer.byteLength(tmp) }, { characters, bytes });
+  },
+);
+
+Then('it is refused because the tmp folder is {int} bytes long', function (length: number) {
   const error = stored<Error | null>(this, 'refusal');
   assert.ok(error !== null, 'the start was not refused');
   const root = stored<string>(this, 'tmpRoot').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   assert.match(
     error.message,
     new RegExp(
-      `^ISOLATION_UNAVAILABLE: dossier temporaire trop long pour un socket Unix : ${root}/aos-sb/s-[A-Za-z0-9]{6}/tmp, ${length} caractères, 79 au plus$`,
+      `^ISOLATION_UNAVAILABLE: dossier temporaire trop long pour un socket Unix : ${root}/aos-sb/s-[A-Za-z0-9]{6}/tmp, ${length} octets, 79 au plus$`,
     ),
   );
+});
+
+// The prediction of the entry (socket-room.ts) over the same root as the start above: both must agree.
+Then('the socket room check of that root answers {string}', function (answer: string) {
+  const fits = socketFits(sandboxTmpOf(stored<string>(this, 'tmpRoot')));
+  assert.equal(fits ? 'fits' : 'too long', answer);
 });
 
 Then('no folder is left in the sandboxes parent of the root', function () {

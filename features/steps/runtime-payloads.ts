@@ -3,6 +3,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { DataTable } from '@cucumber/cucumber';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
 
@@ -56,6 +57,57 @@ When('a copy of script {string} loses its initial admission guard', function (sc
 Then('only public script {string} is reported as unguarded', function (script: string) {
   assert.deepEqual(unguarded(stored<PublicScripts>(this, 'payloadScripts')), [script]);
 });
+
+// The socket room check (packages/sandbox/require-sandbox-room.mjs), right after the admission guard of the scripts
+// whose payload starts a sandbox (traced to an SrtSandboxRunner, journal §256), and of pretest, which npm runs before
+// test; the list is the table of the feature.
+const ROOM_CHECK = 'node scripts/require-sandbox-room.mjs && ';
+
+Given(
+  'the public scripts that start a sandbox, or that npm runs first for one, are:',
+  function (table: DataTable) {
+    this.state['sandboxScripts'] = table.hashes().map(({ script }) => script!);
+  },
+);
+
+/** The scripts that differ from the list: listed without the check right after the guard, or naming it unlisted. */
+function roomDepartures({ scripts, guard }: PublicScripts, listed: readonly string[]): string[] {
+  return Object.keys(scripts).filter((name) => {
+    const command = scripts[name]!;
+    const checked =
+      command.startsWith(guard + ROOM_CHECK) && command.slice((guard + ROOM_CHECK).length).trim() !== '';
+    return listed.includes(name) ? !checked : command.includes('require-sandbox-room');
+  });
+}
+
+Then('exactly those public scripts run the socket room check right after the admission guard', function () {
+  const listed = stored<string[]>(this, 'sandboxScripts');
+  const { scripts } = stored<PublicScripts>(this, 'payloadScripts');
+  assert.deepEqual(
+    listed.filter((name) => scripts[name] === undefined),
+    [],
+  );
+  assert.deepEqual(roomDepartures(stored<PublicScripts>(this, 'payloadScripts'), listed), []);
+});
+
+When('a copy of script {string} loses its socket room check', function (script: string) {
+  const { scripts, guard } = stored<PublicScripts>(this, 'payloadScripts');
+  assert.ok(scripts[script]?.startsWith(guard + ROOM_CHECK));
+  this.state['payloadScripts'] = {
+    guard,
+    scripts: { ...scripts, [script]: guard + scripts[script]!.slice((guard + ROOM_CHECK).length) },
+  };
+});
+
+Then(
+  'only public script {string} departs from the socket room check of those scripts',
+  function (script: string) {
+    assert.deepEqual(
+      roomDepartures(stored<PublicScripts>(this, 'payloadScripts'), stored<string[]>(this, 'sandboxScripts')),
+      [script],
+    );
+  },
+);
 
 function temporaryDirectory(world: ArchitectWorld): string {
   const cwd = mkdtempSync(join(tmpdir(), 'runtime-payload-'));

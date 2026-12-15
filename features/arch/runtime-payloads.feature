@@ -57,3 +57,25 @@ Feature: Repository commands require admission before their payload begins
     When the unadmitted process starts the real Gate shell script there
     Then the repository entry refuses admission with exit 2, empty stdout and the exact diagnostic
     And the previous Gate report still has its original bytes
+
+  Rule: the scripts that start a sandbox, and pretest that npm runs before test, check the room of its socket right after the admission guard, and no other script does
+
+    Background:
+      Given the public scripts from "package.json"
+      And the public scripts that start a sandbox, or that npm runs first for one, are:
+        | script    |
+        | review    |
+        | step      |
+        | specimens |
+        | reflect   |
+        | pretest   |
+        | test      |
+        | check     |
+        | gate      |
+
+    Scenario: Exactly those scripts run the socket room check right after the admission guard
+      Then exactly those public scripts run the socket room check right after the admission guard
+
+    Scenario: A copy of the manifest whose check lost its socket room check is reported for check alone
+      When a copy of script "check" loses its socket room check
+      Then only public script "check" departs from the socket room check of those scripts

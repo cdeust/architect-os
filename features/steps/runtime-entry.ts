@@ -20,6 +20,7 @@ import {
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { admittedEnvironment } from '../support/admitted-environment.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
 
@@ -438,6 +439,58 @@ When(
   },
 );
 
+/** The socket room check of the scripts that start a sandbox, and what plain Node loads of it. */
+const ROOM_CHECK = 'scripts/require-sandbox-room.mjs';
+const ROOM_CHECK_FILES = [
+  ROOM_CHECK,
+  'packages/sandbox/package.json',
+  'packages/sandbox/require-sandbox-room.mjs',
+  'packages/sandbox/src/runtime-context.ts',
+  'packages/sandbox/src/socket-room.ts',
+];
+
+Given('the launcher copy holds the socket room check of this checkout', function () {
+  const { copy } = launcher(this);
+  for (const file of ROOM_CHECK_FILES) cpSync(join(ROOT, file), join(copy, file));
+  assert.ok(
+    walk(copy).every((path) => !/(^|\/)(node_modules|dist)$/.test(path)),
+    'the copy holds no node_modules nor dist',
+  );
+});
+
+When(
+  'the committed launcher of this checkout runs its socket room check from the working directory',
+  function () {
+    start(this, join(ROOT, 'aos'), ['--', process.execPath, join(ROOT, ROOM_CHECK)], launcher(this).work);
+  },
+);
+
+When('the launcher copy runs its socket room check from the working directory', function () {
+  const { copy, work } = launcher(this);
+  start(this, join(copy, 'aos'), ['--', process.execPath, join(copy, ROOM_CHECK)], work);
+});
+
+When(
+  'the socket room check of the launcher copy runs without the launcher, under a temporary folder longer than a socket path',
+  function () {
+    // A last folder of 103 characters: alone, it holds as many bytes as a socket path of macOS (sys/un.h, less the NUL).
+    const long = join(scratch(this, 'long tmp'), 'p'.repeat(103));
+    mkdirSync(long);
+    launcher(this).inherited = { ...launcher(this).inherited, TMPDIR: long };
+    const { copy, work } = launcher(this);
+    start(this, process.execPath, [join(copy, ROOM_CHECK)], work);
+  },
+);
+
+When('the socket room check of this checkout runs in the admitted environment of this suite', function () {
+  launcher(this).result = spawnSync(process.execPath, [join(ROOT, ROOM_CHECK)], {
+    cwd: launcher(this).work,
+    env: admittedEnvironment(),
+    encoding: 'utf8',
+    timeout: 20_000,
+  });
+});
+
 const result = (world: ArchitectWorld): SpawnSyncReturns<string> => {
   const outcome = launcher(world).result;
   assert.ok(outcome !== undefined, 'the launcher ran');
@@ -463,6 +516,14 @@ Then('the launcher exits {int}, its stderr ending with {string}', function (stat
 Then('the launcher exits {int}', function (status: number) {
   const outcome = result(this);
   assert.equal(outcome.status, status, outcome.stderr);
+});
+
+Then('the launcher exits {int} and prints nothing', function (status: number) {
+  const outcome = result(this);
+  assert.deepEqual(
+    { status: outcome.status, stderr: outcome.stderr, stdout: outcome.stdout },
+    { status, stderr: '', stdout: '' },
+  );
 });
 
 Then('the spy npm was never entered', function () {

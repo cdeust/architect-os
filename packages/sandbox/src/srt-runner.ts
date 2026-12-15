@@ -29,6 +29,7 @@ import {
   type SrtSettings,
 } from './profile.js';
 import { killGroup } from './process-group.js';
+import { FOLDER_PREFIX, SANDBOXES, SOCKET_PATH_MAX, SOCKET_SUFFIX, socketFits } from './socket-room.js';
 import { resolveWorktree, type Worktree } from './worktree.js';
 
 /**
@@ -434,13 +435,6 @@ function workspaceOf(
   return { repo: realpathSync(cwd), worktree: work, worktreeName: basename(work), cwd: work };
 }
 
-/** Parent de tous les dossiers par sandbox : le profil le refuse en lecture et ne rouvre que ses dossiers inscriptibles. */
-const SANDBOXES = 'aos-sb';
-/** Longueur de `/srt-mux-` + un pid de 7 chiffres + `-99.sock`, ajoutée au dossier temporaire de la sandbox. */
-const SOCKET_SUFFIX = 24;
-/** Longueur maximale d'un chemin de socket Unix (macOS jusqu'à 26). */
-const SOCKET_PATH_MAX = 103;
-
 /**
  * Le parent de tous les dossiers par sandbox, créé sans `recursive` (un dossier existant n'est pas une erreur), puis
  * pris pour sûr seulement s'il est un vrai dossier (pas un lien symbolique), de l'uid donné, de mode exactement 0700 :
@@ -468,14 +462,17 @@ export function sandboxesParent(tmpRoot: string, uid: number = process.getuid!()
   return real;
 }
 
-/** Le dossier d'une sandbox, `s-XXXXXX` sous le parent ; refusé si le socket de srt dans son `tmp` ne tiendrait pas. */
+/**
+ * Le dossier d'une sandbox, `s-XXXXXX` sous le parent ; refusé si le socket de srt dans son `tmp` ne tiendrait pas
+ * (`socket-room.ts`), mesuré sur le dossier réel créé, en octets.
+ */
 function sandboxFolder(tmpRoot: string): string {
-  const folder = realpathSync(mkdtempSync(join(sandboxesParent(tmpRoot), 's-')));
+  const folder = realpathSync(mkdtempSync(join(sandboxesParent(tmpRoot), FOLDER_PREFIX)));
   const tmp = join(folder, 'tmp');
-  if (tmp.length + SOCKET_SUFFIX > SOCKET_PATH_MAX) {
+  if (!socketFits(tmp)) {
     rmSync(folder, { recursive: true });
     throw unavailable(
-      `dossier temporaire trop long pour un socket Unix : ${tmp}, ${tmp.length} caractères, ${SOCKET_PATH_MAX - SOCKET_SUFFIX} au plus`,
+      `dossier temporaire trop long pour un socket Unix : ${tmp}, ${Buffer.byteLength(tmp)} octets, ${SOCKET_PATH_MAX - SOCKET_SUFFIX} au plus`,
     );
   }
   return folder;
