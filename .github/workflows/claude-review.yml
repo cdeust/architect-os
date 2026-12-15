@@ -269,28 +269,37 @@ jobs:
               messages = None
           if isinstance(messages, list):
               category = "UNCLASSIFIED"
+              succeeded = False
               for message in reversed(messages):
                   if isinstance(message, dict) and message.get("type") == "result":
+                      succeeded = message.get("is_error") is False
                       found = message.get("api_error_status")
                       # A number of HTTP status: a string is not one, and a boolean,
                       # 0 or 1 to Python, falls outside.
                       if isinstance(found, int) and 100 <= found <= 599:
                           status = found
                       break
-              named = False
+              # Only what follows the last answer can explain the end of the run: an
+              # api_retry before it was retried and answered, and an error is named by
+              # the last assistant message alone.
+              answered = None
+              retried = None
               for message in reversed(messages):
                   if not isinstance(message, dict):
                       continue
-                  kind = (message.get("type"), message.get("subtype"))
-                  if kind[0] != "assistant" and kind != ("system", "api_retry"):
-                      continue
-                  error = message.get("error")
-                  if isinstance(error, str) and error in categories:
-                      category = categories[error]
-                      named = True
+                  if message.get("type") == "assistant":
+                      answered = message.get("error")
                       break
-              if not named and status is not None:
+                  kind = (message.get("type"), message.get("subtype"))
+                  if retried is None and kind == ("system", "api_retry"):
+                      retried = message.get("error")
+              if isinstance(answered, str) and answered in categories:
+                  category = categories[answered]
+              elif status is not None:
+                  # The status of the final result outranks the retries that preceded it.
                   category = of_status(status)
+              elif not succeeded and isinstance(retried, str) and retried in categories:
+                  category = categories[retried]
           print(f"::notice title=Claude review failure::{category}")
           if status is not None:
               print(f"::notice title=Claude review status::{status}")

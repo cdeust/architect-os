@@ -23,6 +23,8 @@ const result = (status?: unknown) => ({
   result: 'API Error',
   ...(status === undefined ? {} : { api_error_status: status }),
 });
+const answer = { type: 'assistant', message: { content: [{ type: 'text', text: '{}' }] } };
+const retry = (error: string) => ({ type: 'system', subtype: 'api_retry', attempt: 1, error });
 const json = (messages: unknown) => JSON.stringify(messages);
 
 const TRACES: Record<string, string | undefined> = {
@@ -38,6 +40,56 @@ const TRACES: Record<string, string | undefined> = {
   'an assistant error authentication_failed and a result of 429': json([
     assistant('authentication_failed'),
     result(429),
+  ]),
+  'an api_retry rate_limit, an answer, then a result of 400': json([
+    retry('rate_limit'),
+    answer,
+    result(400),
+  ]),
+  'an api_retry rate_limit, an answer, then a result alone': json([retry('rate_limit'), answer, result()]),
+  'an answer, then an api_retry rate_limit and a result alone': json([answer, retry('rate_limit'), result()]),
+  'an api_retry rate_limit, then a result that succeeded': json([
+    retry('rate_limit'),
+    { ...result(), is_error: false },
+  ]),
+  'an api_retry rate_limit and no result': json([retry('rate_limit')]),
+  'an api_retry rate_limit, then a result without is_error': json([
+    retry('rate_limit'),
+    { type: 'result', subtype: 'error_during_execution' },
+  ]),
+  'an api_retry overloaded, then a result of 429': json([retry('overloaded'), result(429)]),
+  'an api_retry overloaded, then rate_limit, and a result alone': json([
+    retry('overloaded'),
+    retry('rate_limit'),
+    result(),
+  ]),
+  'an api_retry whose error is unknown, and a result alone': json([retry('unknown'), result()]),
+  'an api_retry whose error is not a word, and a result alone': json([
+    { ...retry('rate_limit'), error: ['rate_limit'] },
+    result(),
+  ]),
+  'an assistant message whose error is not a word': json([
+    { ...assistant('rate_limit'), error: ['rate_limit'] },
+    result(),
+  ]),
+  'an assistant error rate_limit, then an api_retry overloaded': json([
+    assistant('rate_limit'),
+    retry('overloaded'),
+    result(),
+  ]),
+  'entries that are not messages, then an api_retry rate_limit': json([
+    'text',
+    7,
+    null,
+    retry('rate_limit'),
+    [answer],
+    result(),
+    'tail',
+  ]),
+  'an assistant error rate_limit, an answer, then a result alone': json([
+    assistant('rate_limit'),
+    answer,
+    result(),
   ]),
   'a result alone, of status 429': json([result(429)]),
   'a result alone, of status 400': json([result(400)]),
