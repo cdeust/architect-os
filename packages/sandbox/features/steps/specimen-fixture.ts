@@ -142,9 +142,36 @@ export const freshOutput = (target: string | readonly string[], count = 1) => ({
   open: [],
 });
 
-/** The line of the committed scout-facts.ts that refuses `..` and `.git` segments, and its number. */
+/**
+ * The scout-facts.ts the replays of the committed scout specimen read: the file at the base of the specimen, as each
+ * committed evidence of a replay of it keeps it in its sources. Never the file of this checkout, which a later change
+ * moves away from that base and which the mutation tool rewrites in its copy (journal §251).
+ */
+export const SCOUT_TEXT = scoutTextOfEvidence();
+
+function scoutTextOfEvidence(): string {
+  const texts = new Set(
+    committed('results.jsonl')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as { specimen?: string; model?: string; run?: string })
+      .filter(({ specimen, run }) => specimen === 'scout-anchor' && run !== undefined)
+      .map(({ model, run }) => {
+        const evidence = JSON.parse(committed(`evidence/${run}.scout-anchor.${model}.json`)) as {
+          sources: Record<string, string | null>;
+        };
+        return evidence.sources[SCOUT_FILE];
+      }),
+  );
+  const [text] = texts;
+  if (texts.size !== 1 || typeof text !== 'string')
+    throw new Error('the committed replays of scout-anchor do not keep one text of scout-facts.ts');
+  return text;
+}
+
+/** The line of the scout-facts.ts the scout specimen reads that refuses `..` and `.git` segments, and its number. */
 export function guardLine(): { text: string; line: number } {
-  const source = readFileSync(join(SANDBOX, 'src', 'scout-facts.ts'), 'utf8').split('\n');
+  const source = SCOUT_TEXT.split('\n');
   const index = source.findIndex((text) => text.includes("segment === '..'"));
   return { text: source[index]!.trim(), line: index + 1 };
 }
@@ -164,7 +191,7 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
     },
     'scout.json': {
       structured: { facts: [{ file: SCOUT_FILE, line, quote: scoutQuote, note: '' }], open: [] },
-      sources: { [SCOUT_FILE]: readFileSync(join(SANDBOX, 'src', 'scout-facts.ts'), 'utf8') },
+      sources: { [SCOUT_FILE]: SCOUT_TEXT },
     },
     'code.json': {
       structured: undefined,
