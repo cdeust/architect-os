@@ -4,7 +4,7 @@ Use the [quick start](../README.md#quick-start) for a new installation on your h
 
 ## Use a different disk or an existing runtime
 
-The [admission policy](../tools/runtime/admission.json) gives the current thresholds. The runtime path must be physical, outside the checkout and on a volume with more than 32 GiB free. The home volume needs more than 2 GiB free. Keep the runtime path at 43 characters or fewer. The sandbox puts a Unix socket below `run/<id>/tmp`, and macOS limits a socket path to 103 characters. With a longer root, sandbox and PostgreSQL scenarios fail; the admission does not refuse it yet ([journal §255](design/journal/255.md)).
+The [admission policy](../tools/runtime/admission.json) gives the current thresholds. The runtime path must be physical, outside the checkout and on a volume with more than 32 GiB free. The home volume needs more than 2 GiB free. Keep the runtime path at 43 bytes or fewer; a letter outside ASCII counts for its bytes. The sandbox puts a Unix socket below `run/<id>/tmp`, and macOS limits a socket path to 103 bytes. With a longer root, the scripts that start a sandbox (`check`, `pretest`, `test`, `gate`, `step`, `review`, `reflect`, `specimens` and `plan:spec`) and the platform entry `gateway/dist/src/serve.js` stop right after the admission with `aos: RUNTIME_ROOT_TOO_LONG` and exit 2. `test:files` and a bare `cucumber-js` are not checked: their sandbox and PostgreSQL scenarios fail ([journal §256](design/journal/256.md)).
 
 **If you already have a workstation runtime**, export its physical path before running the installer and keep its existing marker. Don't create a new marker or use another tool's directory.
 

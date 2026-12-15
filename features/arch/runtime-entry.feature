@@ -335,3 +335,32 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
         | node:cluster                             |
         | ../../../../packages/contracts/src/index.js |
         | #runtime/domain/gone.js                  |
+
+  Rule: after the admission, the scripts that start a sandbox stop at a root too long for the socket of a sandbox
+
+    # Every runtime root of these scenarios lies below the temporary folder of this suite's own run: under it, the
+    # temporary folder of a new run is too long for the socket of a sandbox (packages/sandbox/features/socket-room.feature).
+
+    Scenario: the committed entry of this checkout refuses, after admitting the run, a root too long for the socket of a sandbox
+      Given the runtime root of the launcher is marked "architect-os-runtime-root/v2\nenvironment=hosted-runner\n"
+      When the committed launcher of this checkout runs its socket room check from the working directory
+      Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
+
+    Scenario: the committed gateway entry of this checkout refuses, after admitting the run, a root too long for the socket of a sandbox
+      Given the runtime root of the launcher is marked "architect-os-runtime-root/v2\nenvironment=hosted-runner\n"
+      When the committed launcher of this checkout runs the gateway entry from the working directory
+      Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
+
+    Scenario: the socket room check, loaded by plain Node from a copy with no node_modules, refuses the same root
+      Given the launcher copy holds the socket room check of this checkout
+      When the launcher copy runs its socket room check from the working directory
+      Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
+
+    Scenario: without an admitted run, the socket room check refuses the entry first, though its temporary folder leaves no room either
+      Given the launcher copy holds the socket room check of this checkout
+      When the socket room check of the launcher copy runs without the launcher, under a temporary folder longer than a socket path
+      Then the launcher exits 2 with "aos: RUNTIME_ENTRY_REQUIRED" alone on stderr
+
+    Scenario: in the admitted run of this suite, the socket room check of this checkout lets the command go on and prints nothing
+      When the socket room check of this checkout runs in the admitted environment of this suite
+      Then the launcher exits 0 and prints nothing
