@@ -4,7 +4,7 @@ Use the [quick start](../README.md#quick-start) for a new installation on your h
 
 ## Use a different disk or an existing runtime
 
-The [admission policy](../tools/runtime/admission.json) gives the current thresholds. The runtime path must be physical, outside the checkout and on a volume with more than 32 GiB free. The home volume needs more than 2 GiB free.
+The [admission policy](../tools/runtime/admission.json) gives the current thresholds. The runtime path must be physical, outside the checkout and on a volume with more than 32 GiB free. The home volume needs more than 2 GiB free. Keep the runtime path at 43 characters or fewer. The sandbox puts a Unix socket below `run/<id>/tmp`, and macOS limits a socket path to 103 characters. With a longer root, sandbox and PostgreSQL scenarios fail; the admission does not refuse it yet ([journal §255](design/journal/255.md)).
 
 **If you already have a workstation runtime**, export its physical path before running the installer and keep its existing marker. Don't create a new marker or use another tool's directory.
 
