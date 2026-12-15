@@ -8,9 +8,12 @@ import { dirname, join } from 'node:path';
 import {
   bindingOf,
   claudeCodePinOf,
+  evidenceFile,
   expectedOutcome,
   launcherFilesOf,
+  parseResults,
   specimenCase,
+  specimenSources,
   specimensFileSchema,
   type Specimen,
   type SpecimenSources,
@@ -159,34 +162,23 @@ export function scoutFactsText(): string {
     .specimens.find(({ id }) => id === 'scout-anchor');
   if (specimen === undefined) throw new Error('the committed specimens hold no scout-anchor');
   const { cases_sha256 } = bind(specimen);
-  const texts = new Set(
-    committed('results.jsonl')
-      .split('\n')
-      .filter((line) => line !== '')
-      .map(
-        (line) =>
-          JSON.parse(line) as {
-            specimen?: string;
-            model?: string;
-            run?: string;
-            binding?: { cases_sha256?: string };
-          },
-      )
-      .filter(
-        (record) =>
-          record.specimen === 'scout-anchor' &&
-          record.run !== undefined &&
-          record.binding?.cases_sha256 === cases_sha256,
-      )
-      .map(({ model, run }) => {
-        const evidence = JSON.parse(committed(`evidence/${run}.scout-anchor.${model}.json`)) as {
-          sources: Record<string, string | null>;
-        };
-        return evidence.sources[SCOUT_FILE];
-      })
-      // A replay whose session did not read the file (stopped, incomplete) keeps no text of it: it says nothing.
-      .filter((source): source is string => typeof source === 'string'),
-  );
+  // The ledger and the evidence as the specimens command reads them: a replay whose evidence the tree does not hold
+  // counts for nothing (`verifySpecimens`, prompt-specimens.feature "without its evidence is named absent").
+  const sources = specimenSources(SANDBOX);
+  const texts = new Set<string>();
+  for (const record of parseResults(sources.readResults()).records) {
+    if (
+      record.state !== 'replayed' ||
+      record.specimen !== 'scout-anchor' ||
+      record.binding.cases_sha256 !== cases_sha256
+    )
+      continue;
+    const text = sources.readEvidence(evidenceFile(record.run, record.specimen, record.model));
+    if (text === undefined) continue;
+    const source = (JSON.parse(text) as { sources: Record<string, string | null> }).sources[SCOUT_FILE];
+    // A replay whose session did not read the file (stopped, incomplete) keeps no text of it: it says nothing.
+    if (typeof source === 'string') texts.add(source);
+  }
   const [text] = texts;
   if (texts.size !== 1 || text === undefined)
     throw new Error(
