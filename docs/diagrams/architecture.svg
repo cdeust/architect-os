@@ -1206,7 +1206,7 @@ legend = 17
 <!-- brick aos-admission -->
 <g id="brick-aos-admission" role="group" aria-label="./aos admission · ready" data-status="ready" data-components="tools/runtime">
 <title>./aos admission · ready</title>
-<desc>A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance.</desc>
+<desc>A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance; a root too long for a sandbox socket refused.</desc>
 <rect x="36" y="6550" width="432" height="196" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5"/>
 <rect x="50" y="6562" width="66" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
 <text x="83" y="6581" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">ready</text>
@@ -1214,7 +1214,8 @@ legend = 17
 <text x="50" y="6612" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">./aos admission</text>
 <text x="50" y="6638" data-type-role="brick-text" font-size="17" fill="#57606a">A marked runtime root and free-space floors; a</text>
 <text x="50" y="6660" data-type-role="brick-text" font-size="17" fill="#57606a">private run owned through a FIFO; retired runs swept</text>
-<text x="50" y="6682" data-type-role="brick-text" font-size="17" fill="#57606a">by provenance.</text>
+<text x="50" y="6682" data-type-role="brick-text" font-size="17" fill="#57606a">by provenance; a root too long for a sandbox socket</text>
+<text x="50" y="6704" data-type-role="brick-text" font-size="17" fill="#57606a">refused.</text>
 <text x="50" y="6732" data-type-role="legend" font-size="17" fill="#6e7781">Playbook: none, the admission of a run, ours</text>
 </g>
 <!-- place foundation 4 -->

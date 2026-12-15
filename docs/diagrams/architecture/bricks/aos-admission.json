@@ -3,11 +3,16 @@
   "slot": 3,
   "title": "./aos admission",
   "status": "ready",
-  "text": "A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance.",
+  "text": "A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance; a root too long for a sandbox socket refused.",
   "practice": {
     "name": "none",
     "reason": "the admission of a run, ours"
   },
   "components": ["tools/runtime"],
-  "evidence": ["tools/runtime/features/admit.feature", "tools/runtime/features/sweep.feature"]
+  "evidence": [
+    "tools/runtime/features/admit.feature",
+    "tools/runtime/features/sweep.feature",
+    "packages/sandbox/features/socket-room.feature",
+    "features/arch/runtime-entry.feature"
+  ]
 }

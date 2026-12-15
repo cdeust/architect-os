@@ -49,7 +49,7 @@ Then run the included example from the installation directory:
 
 **Expected:** a Markdown Plan with the objective, verification, acceptance criteria, host policy and execution fingerprint. This doesn't approve anything, start an agent or change your project. See [how to read the preview](docs/first-plan.md).
 
-Keep the runtime export for new shells. The runtime keeps private receipts, logs and temporary files outside the checkout.
+Keep the runtime export for new shells. The runtime keeps private receipts, logs and temporary files outside the checkout. Keep its physical path at 43 bytes or fewer: the scripts that start a sandbox refuse a longer root with `aos: RUNTIME_ROOT_TOO_LONG`, because the Unix socket of a sandbox must fit in 103 bytes ([why](docs/design/journal/256.md)).
 
 ## Configure your workflow
 
