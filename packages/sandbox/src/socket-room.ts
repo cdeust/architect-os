@@ -15,7 +15,12 @@ export const FOLDER_PREFIX = 's-';
  * six random characters » ; davantage seulement sur un préfixe qui finit par des X, ce que `FOLDER_PREFIX` ne fait pas).
  */
 const MKDTEMP_RANDOM = 'XXXXXX';
-/** Octets de `/srt-mux-` + un pid de 7 chiffres + `-99.sock`, que srt ajoute au dossier temporaire de la sandbox. */
+/**
+ * Octets que srt ajoute au dossier temporaire de la sandbox pour son socket :
+ * `srt-mux-${process.pid}-${(backendSeq++).toString(36)}.sock` (node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/
+ * mux-proxy.js:24), précédé de `/`. Les 24 octets supposent un pid de 7 chiffres au plus et un numéro de séquence de
+ * deux chiffres en base 36 au plus : les séquences 0 à 1295 (`zz`), soit 1296 sockets par processus srt.
+ */
 export const SOCKET_SUFFIX = 24;
 /**
  * Octets au plus d'un chemin de socket Unix : `char sun_path[104]` de `sys/un.h` sous macOS, moins le NUL final. Un

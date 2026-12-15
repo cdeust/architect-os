@@ -72,6 +72,7 @@ Feature: Repository commands require admission before their payload begins
         | test      |
         | check     |
         | gate      |
+        | plan:spec |
 
     Scenario: Exactly those scripts run the socket room check right after the admission guard
       Then exactly those public scripts run the socket room check right after the admission guard

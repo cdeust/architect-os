@@ -465,6 +465,14 @@ When(
   },
 );
 
+When(
+  'the committed launcher of this checkout runs the gateway entry from the working directory',
+  function () {
+    const entry = join(ROOT, 'gateway/dist/src/serve.js');
+    start(this, join(ROOT, 'aos'), ['--', process.execPath, entry], launcher(this).work);
+  },
+);
+
 When('the launcher copy runs its socket room check from the working directory', function () {
   const { copy, work } = launcher(this);
   start(this, join(copy, 'aos'), ['--', process.execPath, join(copy, ROOM_CHECK)], work);
