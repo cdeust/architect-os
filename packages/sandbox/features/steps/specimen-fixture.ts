@@ -183,10 +183,12 @@ export function scoutFactsText(): string {
           sources: Record<string, string | null>;
         };
         return evidence.sources[SCOUT_FILE];
-      }),
+      })
+      // A replay whose session did not read the file (stopped, incomplete) keeps no text of it: it says nothing.
+      .filter((source): source is string => typeof source === 'string'),
   );
   const [text] = texts;
-  if (texts.size !== 1 || typeof text !== 'string')
+  if (texts.size !== 1 || text === undefined)
     throw new Error(
       'the committed replays of the current scout-anchor case do not keep one text of scout-facts.ts',
     );
@@ -207,30 +209,35 @@ export function guardLine(): { text: string; line: number } {
  * only, for a missed replay), a build that leaves clamp.ts, a fresh inputs session with one input on read-cited.ts.
  */
 export function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
-  const { text: guard, line } = guardLine();
-  const scoutQuote = missed ? "segment.toLowerCase() === '.git'" : guard;
-  const kinds: Record<string, { structured: unknown; sources: Record<string, string | null> }> = {
-    'review.json': {
+  // Each tool's evidence is written only for that tool: a replay of another tool does not depend on the scout's text.
+  const kinds: Record<string, () => { structured: unknown; sources: Record<string, string | null> }> = {
+    'review.json': () => ({
       structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
       sources: {},
+    }),
+    'scout.json': () => {
+      const { text: guard, line } = guardLine();
+      const quote = missed ? "segment.toLowerCase() === '.git'" : guard;
+      return {
+        structured: { facts: [{ file: SCOUT_FILE, line, quote, note: '' }], open: [] },
+        sources: { [SCOUT_FILE]: scoutFactsText() },
+      };
     },
-    'scout.json': {
-      structured: { facts: [{ file: SCOUT_FILE, line, quote: scoutQuote, note: '' }], open: [] },
-      sources: { [SCOUT_FILE]: scoutFactsText() },
-    },
-    'code.json': {
+    'code.json': () => ({
       structured: undefined,
       sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
-    },
-    'fresh.json': {
+    }),
+    'fresh.json': () => ({
       structured: freshOutput(READ_CITED),
       sources: { [READ_CITED]: READ_CITED_TEXT },
-    },
+    }),
   };
   // The CI review answers with the verdict it is expected to give, a blocker on the first line of each defect.
-  if (specimen.tool === 'ci-review.json')
-    kinds['ci-review.json'] = { structured: ciAnswer(specimen.expected), sources: {} };
-  const { structured, sources } = kinds[specimen.tool]!;
+  if (specimen.tool === 'ci-review.json') {
+    const answer = ciAnswer(specimen.expected);
+    kinds['ci-review.json'] = () => ({ structured: answer, sources: {} });
+  }
+  const { structured, sources } = kinds[specimen.tool]!();
   const binding = bind(specimen);
   const build = specimen.tool === 'code.json';
   // One date per run: two replays never share their evidence.
