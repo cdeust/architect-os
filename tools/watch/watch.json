@@ -59,8 +59,8 @@
       ],
       "relies": "The loop runs `claude -p` with `--output-format stream-json` and `--json-schema`, and reads the `result` line of the stream.",
       "read": {
-        "sha256": "5266276b44b2c3e81754534b0a37243938c821002069f4d583589fcd3a10a506",
-        "on": "2026-12-10"
+        "sha256": "9641e15dd4458a747e496343d61df6f72480a1909121387e2b64104d3ae6226f",
+        "on": "2026-12-15"
       }
     },
     {
@@ -74,8 +74,8 @@
       ],
       "relies": "The flags of the command: `--bare`, `--settings`, `--strict-mcp-config`, `--model`, `--effort`, `--verbose`.",
       "read": {
-        "sha256": "500e4512f1a650b1a16b623ab346f6d9ddd0de801a317039124ea3cb1441084e",
-        "on": "2026-12-10"
+        "sha256": "d2085dccb7837cbd82b859204517c956389978afbd0a3123b6aa24c15cecefcc",
+        "on": "2026-12-15"
       }
     },
     {
@@ -89,8 +89,22 @@
       ],
       "relies": "The keys of the `settings.json` a profile writes for its session, and of the committed one.",
       "read": {
-        "sha256": "24a7bd558e58b36053e0a5eda733bd439513848f56cbc8c7d4af915b0df5e160",
-        "on": "2026-12-10"
+        "sha256": "387cf0278f1b1b2787881392bea0ae60f63d051ad3053cf4d882e896eaa63913",
+        "on": "2026-12-15"
+      }
+    },
+    {
+      "id": "settings-reference",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/settings-reference.md",
+      "mechanisms": [
+        "packages/sandbox/profiles/builder.json",
+        "packages/sandbox/profiles/reviewer.json"
+      ],
+      "relies": "The keys of the settings file the `builder` and `reviewer` profiles pass with `--settings`, where they moved from `settings`: `sandbox.enabled` set to `false` keeps the built-in Bash sandbox of Claude Code off (its default), srt around the whole process being the boundary. Only that key was read, on 15 December 2026 (journal, §254); the permission rules of the same file are read on `permissions`.",
+      "read": {
+        "sha256": "9b8ca067f90edb02bdc8b3c12029c8f43121bcebed565b20d27abb9c7e9d4c5b",
+        "on": "2026-12-15"
       }
     },
     {
@@ -103,8 +117,8 @@
       ],
       "relies": "The syntax of the `permissions` rules a profile gives its session.",
       "read": {
-        "sha256": "971b73ebb566c8c59a9f322f3def9887f093bc41fffabe8be51b2bc2b2428a51",
-        "on": "2026-12-10"
+        "sha256": "c1bd9aec4941ebc8fd0c1583ebf712c385890c46c1e8e41ddb4bc48f4c45117b",
+        "on": "2026-12-15"
       }
     },
     {
@@ -121,8 +135,8 @@
       ],
       "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the three Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place, and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its action waits for that step. Read on 10 December 2026 (journal §235): the rows of these variables and the section on the scrub, which also removes `CLAUDE_CONFIG_DIR` from subprocesses and leaves proxy variables and `GIT_CONFIG_*` in place; not the rest of the page.",
       "read": {
-        "sha256": "b6354cb905ed9f710153aca17975cb3a2b2a58efeeebae5444893517fde8ca6b",
-        "on": "2026-12-10"
+        "sha256": "1db1480cb14b74761191b3b65bb8ee5a8ed2601be9ae06c033c0300dbd90756c",
+        "on": "2026-12-15"
       }
     },
     {
@@ -135,8 +149,8 @@
       ],
       "relies": "Where Claude Code keeps the credential of the host, which the auth proxy reads, and how it is renewed.",
       "read": {
-        "sha256": "d4126e07614ff05d318816164793501af2f6d0d07344b1dbef2e7d4d59f9bdb7",
-        "on": "2026-12-10"
+        "sha256": "b0dd43cfdcac9b27988a2d99e8f086ee00a037d5cd8de0f78d76cae2b7c9d468",
+        "on": "2026-12-15"
       }
     },
     {
@@ -149,8 +163,8 @@
       ],
       "relies": "What Claude Code expects of an endpoint named by `ANTHROPIC_BASE_URL`: the auth proxy and the broker are such endpoints. Since the reading of 10 December 2026 this page is an overview; what Claude Code sends to such an endpoint is the page `llm-gateway-protocol`.",
       "read": {
-        "sha256": "18085351a5aa7a2e4327a11d0d95bb0aaea53e3feee9a6fe019c694c50619ce7",
-        "on": "2026-12-10"
+        "sha256": "cbea32bd8ca8c35357546e09665eca9f40b4f77bd88d46a9e90c17020e8f3100",
+        "on": "2026-12-15"
       }
     },
     {
@@ -166,8 +180,8 @@
       ],
       "relies": "What Claude Code sends to an endpoint named by `ANTHROPIC_BASE_URL`, which the auth proxy and the broker are: inference on `/v1/messages?beta=true`, `/v1/messages/count_tokens` optional, a `HEAD /api/hello` probe the endpoint may refuse; `anthropic-version` and `anthropic-beta` to forward, the OAuth value of `anthropic-beta` a subscription login needs; the top-level body fields it sends (`context_management`, `output_config`, `thinking`, `metadata`, `system`, `tools`...), which the policy of the proxy admits by a closed list where the page asks for an open one; the full event sequence of a stream through the last `message_delta` and `message_stop`; `retry-after`, `x-should-retry` and error bodies forwarded unchanged.",
       "read": {
-        "sha256": "3db2671fb77eb18b5dd40b6bf3b60346349b6bfb2a3c795ae7747b681bfe06ff",
-        "on": "2026-12-10"
+        "sha256": "52213c01ac749c6e6ffe96197f3db5e2bc1ce471c0f76f16280a614f27639eea",
+        "on": "2026-12-15"
       }
     },
     {
@@ -184,8 +198,8 @@
       ],
       "relies": "That the managed settings file the three Claude jobs install is the policy their session applies: remote settings rank above a managed settings file and, by default (`first-wins`), a remote source with one policy key makes Claude Code ignore the file; a session fetches remote settings only with an eligible credential (a Team or Enterprise login, `CLAUDE_CODE_OAUTH_TOKEN`, a directly configured API key, a `user_oauth` profile), never with a Workload Identity Federation credential nor a key of an `apiKeyHelper`, and never when `ANTHROPIC_BASE_URL` is not the default. The three jobs authenticate by federation.",
       "read": {
-        "sha256": "e5462291c3c75e88420e347502cdee7fe58928a868026f254f04cb475033bb26",
-        "on": "2026-12-10"
+        "sha256": "ff0a20eddd578529afe116fb2dd16fb0265d01b45785f2dc99b11b93b33c0ac8",
+        "on": "2026-12-15"
       }
     },
     {
@@ -199,8 +213,21 @@
       ],
       "relies": "What the sandbox of Claude Code itself does, beside the srt the platform starts around the whole process.",
       "read": {
-        "sha256": "b021e83d99c6b31f371644499cedf6d97c8843e4268a06bdde8fee2d6d951e21",
-        "on": "2026-12-10"
+        "sha256": "3b9693747e43b63c6fd9b5a807ee964cb60296420c1cd6897b7c7eafc2e4b0b4",
+        "on": "2026-12-15"
+      }
+    },
+    {
+      "id": "sandbox-environments",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/sandbox-environments.md",
+      "mechanisms": [
+        "packages/sandbox/src/srt-runner.ts"
+      ],
+      "relies": "Why srt around the whole Claude Code process is the boundary: the runtime wraps the session's built-in tools, hooks and MCP servers as well as its shell commands, where the built-in Bash sandbox covers shell commands only; and how it reads the file `srt-runner.ts` always passes with `--settings`: a missing, empty, unreadable or invalid file refuses the start, so a clean start never stands for a policy that did not load. On 15 December 2026 this content moved here from `sandboxing`, which became an overview.",
+      "read": {
+        "sha256": "b9976b291d0266202dd709c80ac99e3836545bd82e3a759b1ae4d8b49ea7d627",
+        "on": "2026-12-15"
       }
     },
     {
@@ -212,7 +239,11 @@
         "services/memory/worker/agent-file.ts",
         ".claude/agents/architecture-reviewer.md"
       ],
-      "relies": "The front matter of an agent file: `name`, `description`, `tools`, `model`."
+      "relies": "The front matter of an agent file: `name`, `description`, `tools`, `model`.",
+      "read": {
+        "sha256": "33791adc95fbcbfc824b62fb75fddf72517ea086cd467dc6fc2b979c98c31fd2",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "skills",
@@ -222,7 +253,11 @@
         ".claude/skills/ub-mode/SKILL.md",
         "tools/evidence/skill/SKILL.md"
       ],
-      "relies": "The front matter and the layout of a skill."
+      "relies": "The front matter and the layout of a skill.",
+      "read": {
+        "sha256": "ff6a17a53790c00533cbe9c810123231e1a4e65e57a62cfa68960f98d9895c85",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "github-actions",
@@ -233,7 +268,11 @@
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml"
       ],
-      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give."
+      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give.",
+      "read": {
+        "sha256": "bd8c5f5849e082763c0ce52e5cf397e6da4820809005b667dd6a3ff89de8714b",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "action-yml",
@@ -244,10 +283,10 @@
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml"
       ],
-      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give, among them `anthropic_federation_rule_id`, `anthropic_organization_id`, `anthropic_service_account_id` and `anthropic_workspace_id`, and the step that installs bubblewrap only when `allowed_non_write_users` is set. The pin is `4411a9e9` (v1.0.290), where a URL never changes: the address is `main`, so that the file moving is seen. Read at the pin and at `main`, the text is the same.",
+      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give, among them `anthropic_federation_rule_id`, `anthropic_organization_id`, `anthropic_service_account_id` and `anthropic_workspace_id`, and the step that installs bubblewrap only when `allowed_non_write_users` is set. The pin is `4411a9e9` (v1.0.290), where a URL never changes: the address is `main`, so that the file moving is seen. Read at the pin and at `main` on 9 December 2026, the text was the same. On 15 December `main` differs from the pin by three changes, none of an input the workflows give: a bare `path_to_bun_executable` no longer puts the checkout on `PATH`; five variables, among them `OVERRIDE_GITHUB_TOKEN` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, reach the run step through a pipe instead of its environment (#2170); a final step removes the session's git credentials (#2171). Neither is in a release yet (journal, §254).",
       "read": {
-        "sha256": "d64aa2b470bc8756b88cc24a1bd01e7cdb9a51043af6ad49f8e1e35c2e651560",
-        "on": "2026-12-09"
+        "sha256": "9d7e0f79a1f244103e12a04e9f93c4b818a76f958d115cee22d0bd2f9ec06342",
+        "on": "2026-12-15"
       }
     },
     {
@@ -258,10 +297,10 @@
         ".github/workflows/claude.yml",
         "CLAUDE.md"
       ],
-      "relies": "The list `SENSITIVE_PATHS` of the paths the action puts back from the base branch after it checks out the head of a pull request: `.claude`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.husky`. `REVIEW.md` is not among them, so a review bar moved there would be read from the head. Only `claude.yml` (`@claude` on a pull request) goes through it: the function runs for an entity context that is a pull request, and `workflow_run`, the trigger of the two reviews, which are served from `main` and check out `github.sha`, is an automation context (`src/github/context.ts`). The pin is `4411a9e9`; the address is `main`. At `main` the list is the same and the file differs from the pin by the restore with the base branch's `.gitattributes` (#2132, 5 December 2026), read on 9 December 2026 (docs/claude-code-watch.md).",
+      "relies": "The list `SENSITIVE_PATHS` of the paths the action puts back from the base branch after it checks out the head of a pull request: `.claude`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.husky`. `REVIEW.md` is not among them, so a review bar moved there would be read from the head. Only `claude.yml` (`@claude` on a pull request) goes through it: the function runs for an entity context that is a pull request, and `workflow_run`, the trigger of the two reviews, which are served from `main` and check out `github.sha`, is an automation context (`src/github/context.ts`). The pin is `4411a9e9`; the address is `main`. At `main` the list is the same and the file differs from the pin by the restore with the base branch's `.gitattributes` (#2132, 5 December 2026), read on 9 December 2026 (docs/claude-code-watch.md). On 15 December 2026 the list is the same; `main` also stops the run when a path cannot be restored from the base branch (#2139, in v1.0.298), refuses a filter that `git add` could drop with a `.gitattributes` (#2163) and checks the programs that git's configuration names on an untrusted pull request (#2174), the last two in no release yet (journal, §254).",
       "read": {
-        "sha256": "971efef53004d36893ecadc8385a2b449d6bf2683673a42bfe78afeb223c524b",
-        "on": "2026-12-09"
+        "sha256": "b1d57251c844373935dd95e2b3f454641bfc44a1e56322240b9239049a4068ba",
+        "on": "2026-12-15"
       }
     },
     {
@@ -274,8 +313,8 @@
       ],
       "relies": "Why the platform keeps `anthropics/claude-code-action` in its CI and does not take the managed service Code Review: Team and Enterprise plans only, run on the infrastructure of Anthropic and not in a self-hosted environment, not with Zero Data Retention nor the HIPAA configuration, billed with a monthly spend limit, a check named `Claude Code Review` that by itself does not approve nor block a pull request, and a `REVIEW.md` read from the base or default branch and never from the pull request. A change here can lift a condition of that choice.",
       "read": {
-        "sha256": "cc2a094a01a5779e46b17509c65080e87247f61ed9ab571829f48c85323aa551",
-        "on": "2026-12-09"
+        "sha256": "e601e2f4aece056964a2fbcd1603a8b9d3e1ad26cf851c0f1a1596770c2c0de8",
+        "on": "2026-12-15"
       }
     },
     {
@@ -292,8 +331,8 @@
       ],
       "relies": "Where the CI puts the managed settings of its three Claude jobs, `/etc/claude-code/managed-settings.json` on Linux, and that Claude Code applies them above every other level, so that no user, project, local or `--settings` value, and so nothing a pull request writes in its tree, overrides them, apart from the few security-sensitive exceptions the page names.",
       "read": {
-        "sha256": "99217cecd86ce9886a98e05c330181026d436858c696a9be39b4a14f8de3e078",
-        "on": "2026-12-10"
+        "sha256": "14934ef8d376c8eadd2e1d8b1e159bf3cfdc7f69c3febe0ac90d7317dc658a2b",
+        "on": "2026-12-15"
       }
     },
     {
@@ -386,7 +425,11 @@
       "mechanisms": [
         "services/memory/worker/infrastructure/sdk-task-agent.ts"
       ],
-      "relies": "The options of `query()` the worker sets (`agent`, `agents`, `mcpServers`, `allowedTools`, `settingSources`, `persistSession`, `maxTurns`, `outputFormat`, `env`, `pathToClaudeCodeExecutable`, `stderr`) and the messages it reads."
+      "relies": "The options of `query()` the worker sets (`agent`, `agents`, `mcpServers`, `allowedTools`, `settingSources`, `persistSession`, `maxTurns`, `outputFormat`, `env`, `pathToClaudeCodeExecutable`, `stderr`) and the messages it reads.",
+      "read": {
+        "sha256": "924e9c25865dc02df2bc7126ddad88401f8b317f89d9875ac29c557dd286d75b",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "agent-sdk-structured-outputs",
@@ -396,7 +439,11 @@
         "services/memory/worker/infrastructure/sdk-task-agent.ts",
         "packages/sandbox/src/step-tool.ts"
       ],
-      "relies": "`outputFormat` of type `json_schema`, the JSON Schema dialect it accepts, and where the structured output arrives."
+      "relies": "`outputFormat` of type `json_schema`, the JSON Schema dialect it accepts, and where the structured output arrives.",
+      "read": {
+        "sha256": "bf8ca2c10754acb27dbd34a927729acd1e1361b631ee205b223402926d8f9b83",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "agent-sdk-custom-tools",
@@ -405,7 +452,11 @@
       "mechanisms": [
         "services/memory/worker/infrastructure/sdk-task-agent.ts"
       ],
-      "relies": "`createSdkMcpServer` and `tool`: the tools of the platform served to the agent in process."
+      "relies": "`createSdkMcpServer` and `tool`: the tools of the platform served to the agent in process.",
+      "read": {
+        "sha256": "e2228f43abf791d056f9742144e207377b9ad131145060a4f05f5856804a9051",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "agent-sdk-cost-tracking",
@@ -414,7 +465,11 @@
       "mechanisms": [
         "services/memory/worker/infrastructure/sdk-task-agent.ts"
       ],
-      "relies": "`total_cost_usd` and the usage of a result message."
+      "relies": "`total_cost_usd` and the usage of a result message.",
+      "read": {
+        "sha256": "7b8f9c2117e28ff35cac44310461630e0282e4a8122b18f2bf8caf94ced88545",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "api-messages",
@@ -425,7 +480,11 @@
         "packages/sandbox/review.json",
         "packages/sandbox/src/request-policy.ts"
       ],
-      "relies": "The fields of a Messages request body: the policy of the auth proxy admits a closed list of them."
+      "relies": "The fields of a Messages request body: the policy of the auth proxy admits a closed list of them.",
+      "read": {
+        "sha256": "df9b185f29b53c618c9ea1e145415cd1a4e86f56573f14f84ba061f14dcac1bc",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "api-errors",
@@ -462,7 +521,11 @@
       "mechanisms": [
         "packages/sandbox/src/auth-proxy.ts"
       ],
-      "relies": "The events `message_start` and `message_delta` of a streamed answer and their `usage`, from which the relay writes one usage record per answer."
+      "relies": "The events `message_start` and `message_delta` of a streamed answer and their `usage`, from which the relay writes one usage record per answer.",
+      "read": {
+        "sha256": "52f87ec606509f1599c3e944991cd450330654bdd2268b47a120e1ac9e5bc270",
+        "on": "2026-12-15"
+      }
     },
     {
       "id": "model-ids",
@@ -502,7 +565,11 @@
         "modules/broker/src/infrastructure/relay.ts",
         "packages/sandbox/src/auth-proxy.ts"
       ],
-      "relies": "What changes in the API the broker and the auth proxy relay."
+      "relies": "What changes in the API the broker and the auth proxy relay.",
+      "read": {
+        "sha256": "bec4f7873918ea68d8860308ddb7068252058d5e9bddf1791b18fb06feb04d0c",
+        "on": "2026-12-15"
+      }
     }
   ]
 }
