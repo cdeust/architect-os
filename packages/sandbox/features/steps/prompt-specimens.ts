@@ -63,7 +63,6 @@ import {
   READ_CITED,
   READ_CITED_TEXT,
   SCOUT_FILE,
-  SCOUT_TEXT,
   bind,
   ciAnswer,
   evidenceFor,
@@ -73,6 +72,7 @@ import {
   heldSpecimens,
   lines,
   repositoryFilesOfSpecimens,
+  scoutFactsText,
   servedBy as servedByModels,
   stream,
   verdict,
@@ -1010,7 +1010,7 @@ When(
   /^I observe the committed scout specimen on a session that returned (.+)$/,
   function (this: SandboxWorld, output: string) {
     const files: Record<string, string> = {
-      [SCOUT_FILE]: SCOUT_TEXT,
+      [SCOUT_FILE]: scoutFactsText(),
       [COPY_FILE]: guardLine().text + '\n',
     };
     const session = { exitCode: 0, stopped: false, completed: true, structuredOutput: scoutOutput(output) };
@@ -1269,7 +1269,7 @@ When(
 );
 
 Given('the specimen workspace holds the scout-facts.ts of the scout specimen base', function () {
-  scripted(this).workspaceFiles[SCOUT_FILE] = SCOUT_TEXT;
+  scripted(this).workspaceFiles[SCOUT_FILE] = scoutFactsText();
 });
 
 Given('the specimen session returns the facts of the line that holds both segments', function () {
@@ -1997,7 +1997,7 @@ Then('the evidence of the review replay holds its stream and what the evaluation
 Then('the evidence of the scout replay holds the text of the file it cited', function () {
   const evidence = JSON.parse(scripted(this).evidence.get('rScene1.scout-anchor.claude-sonnet-5-5.json')!);
   assert.deepEqual(evidence.sources, {
-    [SCOUT_FILE]: SCOUT_TEXT,
+    [SCOUT_FILE]: scoutFactsText(),
     'missing.ts': null,
   });
 });
