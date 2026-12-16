@@ -8,7 +8,7 @@
 
 **Try a real Plan preview before connecting a model or your project.** Start with a local workstation install. You don't need a model account, API key, database or Docker for this path.
 
-![Three setup stages: get a trusted copy and the pinned Node, run the workstation installer, and try a local Plan preview.](docs/diagrams/setup-overview.svg)
+![Three setup stages, each ready on main, on one rising track to a first Plan: get a trusted copy and the pinned Node, run the workstation installer, and try a local Plan preview that needs no model account, API key or database.](docs/diagrams/setup-overview.svg)
 
 ### 1. Get a trusted copy
 
