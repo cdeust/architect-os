@@ -73,7 +73,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
 
   Scenario: a selected Spec revision resolves to the reviewed SHA-256 through the same feature request
     Given a stubbed Architect OS deliver workspace
-    When the operator passes "request" the Spec pins "--spec-revision 7df94ea4253baf047260dcd6299187a891b7b033"
+    When the operator passes "request" the Spec pins "--spec-revision 12ae0e5cafa414ae7a67c4ad901ade260c37d275"
     Then the deliver tool exits with code 0
     And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
     And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
@@ -88,13 +88,13 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Examples:
       | operation   | pins                                                                            | reason                |
       | request     | --spec-revision main                                                            | SPEC_REVISION_UNKNOWN |
-      | request     | --spec-revision 7df94ea4                                                        | SPEC_REVISION_UNKNOWN |
-      | request     | --spec-revision 7df94ea4253baf047260dcd6299187a891b7b032                        | SPEC_REVISION_UNKNOWN |
-      | request     | --bundle-sha256 manual --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033 | SPEC_PIN_CONFLICT     |
-      | request     | --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033 --bundle-sha256 manual | SPEC_PIN_CONFLICT     |
-      | request     | --spec-revision main --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033   | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision 12ae0e5c                                                        | SPEC_REVISION_UNKNOWN |
+      | request     | --spec-revision 12ae0e5cafa414ae7a67c4ad901ade260c37d274                        | SPEC_REVISION_UNKNOWN |
+      | request     | --bundle-sha256 manual --spec-revision 12ae0e5cafa414ae7a67c4ad901ade260c37d275 | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision 12ae0e5cafa414ae7a67c4ad901ade260c37d275 --bundle-sha256 manual | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision main --spec-revision 12ae0e5cafa414ae7a67c4ad901ade260c37d275   | SPEC_PIN_CONFLICT     |
       | request     | --bundle-sha256 manual --bundle-sha256 manual                                   | SPEC_PIN_CONFLICT     |
-      | plan-start  | --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033                        | SPEC_PIN_REQUEST_ONLY |
+      | plan-start  | --spec-revision 12ae0e5cafa414ae7a67c4ad901ade260c37d275                        | SPEC_PIN_REQUEST_ONLY |
       | plan-resume | --bundle-sha256 manual                                                          | SPEC_PIN_REQUEST_ONLY |
 
   Scenario: architect-os-deliver request refuses when neither Spec revision nor bundle SHA-256 is selected

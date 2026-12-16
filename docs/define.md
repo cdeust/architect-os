@@ -16,13 +16,13 @@ The data feeds the [Plan command](plan.md). The operator supplies launcher polic
 
 ## Pin the Spec producer
 
-Architect OS ships one reviewed source reference in the delivery plugin, **not** a bundled server or a default. [Spec #463](https://github.com/cdeust/ai-architect-mcp-spec/pull/463) merged at [`7df94ea4`](https://github.com/cdeust/ai-architect-mcp-spec/tree/7df94ea4253baf047260dcd6299187a891b7b033) with the same server bytes as the [§241 replay](design/journal/241.md). The [v0.9.0 release](https://github.com/cdeust/ai-architect-mcp-spec/releases/tag/v0.9.0) predates the reviewed Plan. Neither a plugin version nor a moving branch identifies the tested bytes.
+Architect OS ships one reviewed source reference in the delivery plugin, **not** a bundled server or a default. [Spec #476](https://github.com/cdeust/ai-architect-mcp-spec/pull/476) merged at [`12ae0e5c`](https://github.com/cdeust/ai-architect-mcp-spec/tree/12ae0e5cafa414ae7a67c4ad901ade260c37d275). Its checked-in server supplies the optional advisory context consumed by the separately invoked Plan preview. Updating this reference does not add the preview to the planning workflow. The [v0.9.0 release](https://github.com/cdeust/ai-architect-mcp-spec/releases/tag/v0.9.0) predates this source reference. Neither a plugin version nor a moving branch identifies the tested bytes.
 
 **Once, as the operator.** After [workstation setup](workstation.md), use a trusted installation directory outside the launcher and target checkouts, writable only by you. Run the following from that directory with Git, Bash, Node, npm and shasum installed. This explicit provisioning step fetches the exact commit, verifies its bundled server, then runs Spec's own staging script against its committed lockfile. It needs network access to GitHub and npm. Stop on any failure.
 
 ```sh
-SPEC_REVISION=7df94ea4253baf047260dcd6299187a891b7b033
-SPEC_SHA256=be72832de0f7f352b12d3b7e10e46ee9ba6294de0215d0856666bcbabe725035
+SPEC_REVISION=12ae0e5cafa414ae7a67c4ad901ade260c37d275
+SPEC_SHA256=a6e53c411bbfbc926a34a0f5f3794b53dc046e32ba67710d7656683d8fd44f47
 SPEC_ROOT="$(pwd -P)/spec-$SPEC_REVISION"
 (
   set -eu
