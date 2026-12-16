@@ -14,48 +14,58 @@ import {
   type Sources,
 } from './architecture-files.js';
 import {
-  COLOUR,
-  LOOK,
-  SIZE,
-  badge,
-  badgeWidth,
-  escapeXml,
-  rect,
-  svgHead,
-  text,
-  textWidth,
-  type Look,
-} from './svg-kit.js';
+  PAPER,
+  PAPER_LOOK,
+  measure,
+  paperHead,
+  paperLegend,
+  round,
+  say,
+  sheet,
+  square,
+  wrapRole,
+  type PaperRole,
+} from './paper-kit.js';
+import { escapeXml, type Status } from './svg-kit.js';
 
-// docs/diagrams/playbook.svg: the view of architect-os in the structure of the standard it aligns to (journal §226).
-// The nodes are the practices of Anthropic's AI-native SDLC playbook, the arrows the dependencies its figure 3 (p. 9)
-// draws between them, both read from docs/diagrams/architecture/playbook.json, which holds no status. The coverage of
-// each practice is computed from the brick files that cite it: covered when none of them is a gap, partial when one is,
-// not applicable when every one is n/a; a practice no brick cites is refused rather than drawn in a colour. Each
-// practice is one block of the image, opened by a comment no brick changes, and nothing outside the blocks reads a
-// status, so a pull request that changes a brick changes the block of its practice alone.
+// docs/diagrams/playbook.svg: the view of architect-os in the structure of the standard it aligns to (journal §226),
+// drawn in the paper look of its maquette (journal §264). The nodes are the practices of Anthropic's AI-native SDLC
+// playbook, the arrows the dependencies its figure 3 (p. 9) draws between them, both read from
+// docs/diagrams/architecture/playbook.json, which holds no status. The coverage of each practice is computed from the
+// brick files that cite it: covered when none of them is a gap, partial when one is, not applicable when every one is
+// n/a; a practice no brick cites is refused rather than drawn in a colour. Each practice is one block of the image (a
+// sheet in the wash of its coverage, a square per brick, the count of its ready bricks and its gap ids), opened by a
+// comment no brick changes, and nothing outside the blocks reads a status, so a pull request that changes a brick
+// changes the block of its practice alone; two that change two bricks of one practice both change its count, and
+// conflict rather than merge into a wrong one.
 //
-// The columns are the depth of a practice over the required edges, entry points (nothing required before them) at the
-// left; the row of a practice in its column is written in the file. Every arrow runs on straight segments: across a
-// gutter between two columns, or along a row that no block of the columns it crosses holds, so no arrow crosses a
-// block by construction; the drawing is checked anyway, and an arrow that crosses a block or runs on another one is
-// refused by name, as is a text past its room.
+// The ranks, from the top, are the depth of a practice over the required edges: entry points (nothing required before
+// them) first. The slot of a practice in its rank, from the left, is written in the file. Every arrow runs on straight
+// segments, its corners rounded: across a band between two ranks, or down a slot that no block of the ranks it crosses
+// holds, so no arrow crosses a block by construction; the drawing is checked anyway on its straight segments, and an
+// arrow that crosses a block or runs on another one is refused by name, as is a text past its room.
 
 export const PLAYBOOK_FILE = join(ARCHITECTURE_DIR, 'playbook.json');
 export const PLAYBOOK_IMAGE = join('docs', 'diagrams', 'playbook.svg');
 
-const WIDTH = 1400;
-const LEFT = 24;
-const RIGHT = 1376;
-const NODE_W = 254;
-const GUTTER = 112;
-const NODE_H = 124;
-const ROW_GAP = 22;
-const PAD = 12;
-const BAR = 6;
-const ROOM = NODE_W - BAR - 10 - PAD;
-const GRID_TOP = 196;
+const WIDTH = 1600;
+const LEFT = 64;
+/** The slots of a rank: six, a block each, from the left margin to the right one. */
+export const SLOTS = 6;
+const PITCH = 248;
+const CARD_W = 238;
+const TEXT_PAD = 18;
+const ROOM = CARD_W - TEXT_PAD - 14;
+/** The height of a block whose name holds one line; each line more of the longest name of a rank adds one to its blocks. */
+const CARD_H = 160;
+const NAME_LINE = 28;
+/** The band between two ranks, where the arrows turn, and the step between two of its lanes. */
+const BAND = 112;
 const LANE = 12;
+/** The step between two arrows that run down one slot. */
+const CHANNEL = 24;
+const SQUARE_STEP = 16;
+const CORNER = 14;
 
 export type EdgeKind = 'requires' | 'helps';
 export const EDGE_KINDS: readonly EdgeKind[] = ['requires', 'helps'];
@@ -66,8 +76,8 @@ export interface PlaybookPractice {
   name: string;
   pages: string;
   entry: boolean;
-  /** Its row in its column; undefined for a practice the dependency graph does not draw. */
-  row: number | undefined;
+  /** Its slot in its rank, from the left; undefined for a practice the dependency graph does not draw. */
+  slot: number | undefined;
 }
 
 export interface PlaybookEdge {
@@ -80,7 +90,7 @@ export interface Playbook {
   title: string;
   subtitle: string;
   desc: string;
-  figure: { number: number; title: string; page: string };
+  figure: { number: number; page: string };
   outside: string;
   beyond: string;
   practices: PlaybookPractice[];
@@ -113,22 +123,32 @@ export function coverageOf(bricks: readonly Pick<Brick, 'status' | 'gap'>[]): Pr
   return { coverage, ready: count('ready'), counted: bricks.length - na, next: count('next'), na, gaps };
 }
 
-const COVERAGE_LOOK: Record<Coverage, Look> = {
-  covered: LOOK.ready,
-  partial: LOOK.gap,
-  'not applicable': LOOK['n/a'],
+/** The word of each coverage on its block, and the wash of its sheet. */
+export const COVERAGE_WORD: Record<Coverage, string> = {
+  covered: 'COVERED',
+  partial: 'PARTIAL',
+  'not applicable': 'N/A',
+};
+export const COVERAGE_WASH: Record<Coverage, string> = {
+  covered: PAPER.readyWash,
+  partial: PAPER.gapWash,
+  'not applicable': PAPER.naWash,
+};
+const COVERAGE_INK: Record<Coverage, string> = {
+  covered: PAPER.ready,
+  partial: PAPER.gap,
+  'not applicable': PAPER.quiet,
 };
 
-/** The words of a block under its pill: how many of its bricks are ready, then the next and n/a ones. */
-export function readyWords(c: PracticeCoverage): string {
-  return c.counted === 0 ? '' : `${c.ready} of ${c.counted} ready`;
-}
-
-export function otherWords(c: PracticeCoverage): string {
-  return [c.next > 0 ? `${c.next} next` : '', c.na > 0 ? `${c.na} n/a` : '']
+/** The count line of a block: how many of its counted bricks are ready, then its n/a ones; next is told by its squares. */
+export function countWords(c: PracticeCoverage): string {
+  return [c.counted === 0 ? '' : `${c.ready} of ${c.counted} ready`, c.na > 0 ? `${c.na} n/a` : '']
     .filter((w) => w !== '')
     .join(' · ');
 }
+
+/** The order of the squares of a block: ready, gap, next, then n/a. */
+const SQUARE_ORDER: readonly Status[] = ['ready', 'gap', 'next', 'n/a'];
 
 function pageRange(pages: string): [number, number] | undefined {
   const m = PAGES.exec(pages);
@@ -143,17 +163,16 @@ export function readPlaybook(value: unknown, reasons: string[]): Playbook {
   const root = r.object(value, 'the playbook', {
     required: ['title', 'subtitle', 'desc', 'figure', 'outside', 'beyond', 'practices', 'edges'],
   });
-  const f = r.object(root['figure'], 'figure', { required: ['number', 'title', 'page'] });
+  const f = r.object(root['figure'], 'figure', { required: ['number', 'page'] });
   const figure = {
     number: r.integer(f['number'], 'figure.number', 1),
-    title: r.string(f['title'], 'figure.title'),
     page: r.string(f['page'], 'figure.page'),
   };
   if (!/^p\. \d+$/.test(figure.page)) r.fail('figure.page is not p. N');
   const names = PRACTICES.filter((p) => p !== 'none');
   const practices = r.list(root['practices'], 'practices').map((item, i): PlaybookPractice => {
     const where = `practices[${i}]`;
-    const o = r.object(item, where, { required: ['id', 'name', 'pages', 'entry'], optional: ['row'] });
+    const o = r.object(item, where, { required: ['id', 'name', 'pages', 'entry'], optional: ['slot'] });
     const id = r.string(o['id'], `${where}.id`);
     if (id !== '' && !ID.test(id)) r.fail(`${where}.id is not an identifier`);
     const pages = r.string(o['pages'], `${where}.pages`);
@@ -164,7 +183,7 @@ export function readPlaybook(value: unknown, reasons: string[]): Playbook {
       name: r.oneOf(o['name'], `${where}.name`, names),
       pages,
       entry: o['entry'] === true,
-      row: o['row'] === undefined ? undefined : r.integer(o['row'], `${where}.row`, 0),
+      slot: o['slot'] === undefined ? undefined : r.integer(o['slot'], `${where}.slot`, 0),
     };
   });
   const edges = r.list(root['edges'], 'edges').map((item, i): PlaybookEdge => {
@@ -200,7 +219,7 @@ export function readPlaybook(value: unknown, reasons: string[]): Playbook {
     for (const end of ['from', 'to'] as const) {
       const p = byId.get(e[end]);
       if (!p) r.fail(`edges[${i}].${end} names ${e[end]}, which is no practice`);
-      else if (p.row === undefined) r.fail(`edges[${i}] joins ${p.name}, which the graph does not draw`);
+      else if (p.slot === undefined) r.fail(`edges[${i}] joins ${p.name}, which the graph does not draw`);
     }
     if (e.from === e.to) r.fail(`edges[${i}] goes from ${e.from} to itself`);
     const key = `${e.from}>${e.to}`;
@@ -212,7 +231,7 @@ export function readPlaybook(value: unknown, reasons: string[]): Playbook {
   // An entry point is a practice nothing is required before; the flag is checked against the edges, never trusted.
   for (const p of practices) {
     const required = edges.find((e) => e.to === p.id && e.kind === 'requires');
-    if (p.row === undefined) {
+    if (p.slot === undefined) {
       if (p.entry) r.fail(`${p.name} is drawn outside the graph and marked entry`);
     } else if (p.entry && required)
       r.fail(`${p.name} is marked entry, and ${required.from} is required before it`);
@@ -259,7 +278,7 @@ export function depths(playbook: Playbook): Map<string, number> {
     out.set(id, depth);
     return depth;
   };
-  for (const p of playbook.practices) if (p.row !== undefined) of(p.id, new Set());
+  for (const p of playbook.practices) if (p.slot !== undefined) of(p.id, new Set());
   return out;
 }
 
@@ -270,8 +289,8 @@ interface Box {
   id: string;
   x: number;
   y: number;
-  column: number;
-  row: number;
+  rank: number;
+  slot: number;
 }
 
 interface Segment {
@@ -281,69 +300,80 @@ interface Segment {
   y2: number;
 }
 
-const colX = (c: number) => LEFT + c * (NODE_W + GUTTER);
-const rowY = (r: number) => GRID_TOP + r * (NODE_H + ROW_GAP);
-/** The left edge of the gutter after column `c`. */
-const gutterX = (c: number) => colX(c) + NODE_W;
+const slotX = (s: number) => LEFT + s * PITCH;
+
+/** Where the ranks stand: the top of the first, and the height of the blocks of each rank. */
+interface Grid {
+  top: number;
+  heights: readonly number[];
+}
+
+const rankY = (g: Grid, r: number) => g.top + g.heights.slice(0, r).reduce((sum, h) => sum + h + BAND, 0);
+/** The top of the band under rank `r`. */
+const bandTop = (g: Grid, r: number) => rankY(g, r) + g.heights[r]!;
 
 class Lanes {
-  readonly horizontals: (Segment & { edge: number })[] = [];
-  readonly verticals: (Segment & { edge: number })[] = [];
+  /** The segments in the bands, across. */
+  readonly across: (Segment & { edge: number })[] = [];
+  /** The segments down the slots, and the short ones that join a port to its band. */
+  readonly down: (Segment & { edge: number })[] = [];
 
-  /** Whether a horizontal of another edge runs at `y` over part of `xa`..`xb`. */
-  private flatTaken(y: number, xa: number, xb: number, edge: number, near: number): boolean {
-    const [lo, hi] = [Math.min(xa, xb), Math.max(xa, xb)];
-    return this.horizontals.some(
-      (h) =>
-        h.edge !== edge &&
-        Math.abs(h.y1 - y) < near &&
-        Math.min(h.x1, h.x2) - 4 < hi &&
-        lo < Math.max(h.x1, h.x2) + 4,
+  constructor(private readonly grid: Grid) {}
+
+  /** Whether a segment down of another edge runs at `x` over part of `ya`..`yb`. */
+  private downTaken(x: number, ya: number, yb: number, edge: number, near: number): boolean {
+    const [lo, hi] = [Math.min(ya, yb), Math.max(ya, yb)];
+    return this.down.some(
+      (v) =>
+        v.edge !== edge &&
+        Math.abs(v.x1 - x) < near &&
+        Math.min(v.y1, v.y2) - 4 < hi &&
+        lo < Math.max(v.y1, v.y2) + 4,
     );
   }
 
-  /** A horizontal of `edge` at `y`, from `xa` to `xb`. */
-  flat(y: number, xa: number, xb: number, edge: number): void {
-    this.horizontals.push({ x1: xa, y1: y, x2: xb, y2: y, edge });
+  /** A segment down of `edge` at `x`, from `ya` to `yb`. */
+  straight(x: number, ya: number, yb: number, edge: number): void {
+    this.down.push({ x1: x, y1: ya, x2: x, y2: yb, edge });
   }
 
   /**
-   * A free x for a vertical in the gutter after column `g`, from `y1` to `y2`, with the short horizontals that join it
-   * to a port at `x1` (at `y1`) and at `x2` (at `y2`), when its ends are ports.
+   * A free y for a segment across the band under rank `g`, from `x1` to `x2`, with the short segments down that join
+   * it to a port at `y1` (at `x1`) and at `y2` (at `x2`), when its ends are ports.
    */
-  vertical(g: number, y1: number, y2: number, edge: number, x1?: number, x2?: number): number | undefined {
-    const centre = gutterX(g) + GUTTER / 2;
-    const [lo, hi] = [Math.min(y1, y2), Math.max(y1, y2)];
+  turn(g: number, x1: number, x2: number, edge: number, y1?: number, y2?: number): number | undefined {
+    const centre = bandTop(this.grid, g) + BAND / 2;
+    const [lo, hi] = [Math.min(x1, x2), Math.max(x1, x2)];
     for (const k of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
-      const x = centre + k * LANE;
+      const y = centre + k * LANE;
       const taken =
-        this.verticals.some(
-          (v) =>
-            v.edge !== edge &&
-            Math.abs(v.x1 - x) < LANE / 2 &&
-            Math.min(v.y1, v.y2) - 4 < hi &&
-            lo < Math.max(v.y1, v.y2) + 4,
+        this.across.some(
+          (h) =>
+            h.edge !== edge &&
+            Math.abs(h.y1 - y) < LANE / 2 &&
+            Math.min(h.x1, h.x2) - 4 < hi &&
+            lo < Math.max(h.x1, h.x2) + 4,
         ) ||
-        (x1 !== undefined && this.flatTaken(y1, x1, x, edge, 3)) ||
-        (x2 !== undefined && this.flatTaken(y2, x, x2, edge, 3));
+        (y1 !== undefined && this.downTaken(x1, y1, y, edge, 3)) ||
+        (y2 !== undefined && this.downTaken(x2, y, y2, edge, 3));
       if (!taken) {
-        this.verticals.push({ x1: x, y1, x2: x, y2, edge });
-        if (x1 !== undefined) this.flat(y1, x1, x, edge);
-        if (x2 !== undefined) this.flat(y2, x, x2, edge);
-        return x;
+        this.across.push({ x1, y1: y, x2, y2: y, edge });
+        if (y1 !== undefined) this.straight(x1, y1, y, edge);
+        if (y2 !== undefined) this.straight(x2, y, y2, edge);
+        return y;
       }
     }
     return undefined;
   }
 
-  /** A free y for a horizontal in the band of `row`, from `x1` to `x2`. */
-  horizontal(row: number, x1: number, x2: number, edge: number): number | undefined {
-    const centre = rowY(row) + NODE_H / 2;
+  /** A free x for a segment down slot `slot`, from `y1` to `y2`. */
+  channel(slot: number, y1: number, y2: number, edge: number): number | undefined {
+    const centre = slotX(slot) + CARD_W / 2;
     for (const k of [0, -1, 1, -2, 2, -3, 3]) {
-      const y = centre + k * 2 * LANE;
-      if (!this.flatTaken(y, x1, x2, edge, LANE)) {
-        this.flat(y, x1, x2, edge);
-        return y;
+      const x = centre + k * CHANNEL;
+      if (!this.downTaken(x, y1, y2, edge, LANE)) {
+        this.straight(x, y1, y2, edge);
+        return x;
       }
     }
     return undefined;
@@ -356,35 +386,39 @@ interface Plan {
   from: Box;
   to: Box;
   /** The side each end leaves or enters by. */
-  out: 'left' | 'right';
-  in: 'left' | 'right';
-  /** The row the arrow runs along across the columns between its ends, when there are any. */
+  out: 'top' | 'bottom';
+  in: 'top' | 'bottom';
+  /** The slot the arrow runs down across the ranks between its ends, when there are any. */
   lane: number | undefined;
 }
 
 /** The points of each arrow, by its index in the file; the reasons an arrow has no route go to `reasons`. */
-function routes(playbook: Playbook, boxes: Map<string, Box>, reasons: string[]): Map<number, number[][]> {
+function routes(
+  playbook: Playbook,
+  boxes: Map<string, Box>,
+  grid: Grid,
+  reasons: string[],
+): Map<number, number[][]> {
   const drawn = [...boxes.values()];
-  const rows = Math.max(...drawn.map((b) => b.row)) + 1;
   const plans: Plan[] = playbook.edges.map((edge, index) => {
     const from = boxes.get(edge.from)!;
     const to = boxes.get(edge.to)!;
-    const forward = to.column > from.column;
+    const forward = to.rank > from.rank;
     const between = forward
-      ? range(from.column + 1, to.column)
-      : to.column < from.column
-        ? range(to.column + 1, from.column)
+      ? range(from.rank + 1, to.rank)
+      : to.rank < from.rank
+        ? range(to.rank + 1, from.rank)
         : [];
     let lane: number | undefined;
     if (between.length > 0) {
-      const free = range(0, rows).filter(
-        (r) => !drawn.some((b) => between.includes(b.column) && b.row === r),
+      const free = range(0, SLOTS).filter(
+        (s) => !drawn.some((b) => between.includes(b.rank) && b.slot === s),
       );
       free.sort((a, b) => cost(a) - cost(b) || a - b);
       lane = free[0];
       if (lane === undefined)
         reasons.push(
-          `playbook.json: the edge ${edge.from} -> ${edge.to} finds no row free across its columns`,
+          `playbook.json: the edge ${edge.from} -> ${edge.to} finds no slot free across its ranks`,
         );
     }
     return {
@@ -392,19 +426,19 @@ function routes(playbook: Playbook, boxes: Map<string, Box>, reasons: string[]):
       index,
       from,
       to,
-      out: forward ? 'right' : to.column === from.column ? 'right' : 'left',
-      in: forward ? 'left' : 'right',
+      out: forward || to.rank === from.rank ? 'bottom' : 'top',
+      in: forward ? 'top' : 'bottom',
       lane,
     };
-    function cost(r: number): number {
-      return Math.abs(r - from.row) + Math.abs(r - to.row);
+    function cost(s: number): number {
+      return Math.abs(s - from.slot) + Math.abs(s - to.slot);
     }
   });
-  // The ports: on each side of a block, one place per arrow, in the order of the height of the other end.
+  // The ports: on each side of a block, one place per arrow, in the order of the slot of the other end.
   const ports = new Map<string, number>();
   const sides = new Map<string, { plan: Plan; end: 'out' | 'in'; toward: number }[]>();
   for (const plan of plans) {
-    const toward = (box: Box) => rowY(plan.lane ?? box.row) + NODE_H / 2;
+    const toward = (box: Box) => slotX(plan.lane ?? box.slot) + CARD_W / 2;
     for (const [end, box, other] of [
       ['out', plan.from, plan.to],
       ['in', plan.to, plan.from],
@@ -418,79 +452,84 @@ function routes(playbook: Playbook, boxes: Map<string, Box>, reasons: string[]):
   }
   for (const [key, list] of sides) {
     list.sort((a, b) => a.toward - b.toward || a.plan.index - b.plan.index);
-    const box = [...boxes.values()].find((b) => key.startsWith(`${b.id}:`))!;
+    const box = drawn.find((b) => key.startsWith(`${b.id}:`))!;
     list.forEach((item, i) =>
-      ports.set(`${item.plan.index}:${item.end}`, Math.round(box.y + ((i + 1) * NODE_H) / (list.length + 1))),
+      ports.set(`${item.plan.index}:${item.end}`, Math.round(box.x + ((i + 1) * CARD_W) / (list.length + 1))),
     );
   }
-  const lanes = new Lanes();
+  const lanes = new Lanes(grid);
   const out = new Map<number, number[][]>();
-  const edgeX = (box: Box, side: 'left' | 'right') => (side === 'left' ? box.x : box.x + NODE_W);
+  const edgeY = (box: Box, side: 'top' | 'bottom') => (side === 'top' ? box.y : bandTop(grid, box.rank));
   const portsOf = (plan: Plan) => ({
-    ys: ports.get(`${plan.index}:out`)!,
-    yt: ports.get(`${plan.index}:in`)!,
-    xs: edgeX(plan.from, plan.out),
-    xt: edgeX(plan.to, plan.in),
+    xs: ports.get(`${plan.index}:out`)!,
+    xt: ports.get(`${plan.index}:in`)!,
+    ys: edgeY(plan.from, plan.out),
+    yt: edgeY(plan.to, plan.in),
   });
-  /** The gutters an arrow turns in: by its source, and by its target. */
-  const gutters = (plan: Plan): [number, number] => {
-    if (plan.to.column > plan.from.column) return [plan.from.column, plan.to.column - 1];
-    if (plan.to.column === plan.from.column) return [plan.from.column, plan.from.column];
-    return [plan.from.column - 1, plan.to.column];
+  /** The bands an arrow turns in: by its source, and by its target. */
+  const bands = (plan: Plan): [number, number] => {
+    if (plan.to.rank > plan.from.rank) return [plan.from.rank, plan.to.rank - 1];
+    if (plan.to.rank === plan.from.rank) return [plan.from.rank, plan.from.rank];
+    return [plan.from.rank - 1, plan.to.rank];
   };
-  // First what is fixed: an arrow straight from port to port, and a row an arrow runs along at the port of one end.
-  const along = new Map<number, number>();
-  const atPort = (plan: Plan) => plan.lane === plan.from.row || plan.lane === plan.to.row;
+  // First what is fixed: an arrow straight from port to port, and a slot an arrow runs down at the port of one end.
+  const downAt = new Map<number, number>();
+  const atPort = (plan: Plan) => plan.lane === plan.from.slot || plan.lane === plan.to.slot;
   for (const plan of plans) {
-    const { ys, yt, xs, xt } = portsOf(plan);
-    const [g1, g2] = gutters(plan);
+    const { xs, xt, ys, yt } = portsOf(plan);
+    const [g1, g2] = bands(plan);
     if (plan.lane === undefined) {
-      if (ys === yt) lanes.flat(ys, xs, xt, plan.index);
+      if (xs === xt) lanes.straight(xs, ys, yt, plan.index);
     } else if (atPort(plan)) {
-      const y = plan.lane === plan.from.row ? ys : yt;
-      const far = plan.lane === plan.from.row ? gutterX(g2) + GUTTER : gutterX(g1);
-      lanes.flat(y, plan.lane === plan.from.row ? xs : xt, far, plan.index);
-      along.set(plan.index, y);
+      const x = plan.lane === plan.from.slot ? xs : xt;
+      const far = plan.lane === plan.from.slot ? bandTop(grid, g2) + BAND : bandTop(grid, g1);
+      lanes.straight(x, plan.lane === plan.from.slot ? ys : yt, far, plan.index);
+      downAt.set(plan.index, x);
     }
   }
-  // Then a lane of its own in a row, for an arrow that runs along a row neither of its ends is in.
+  // Then a lane of its own down a slot, for an arrow that runs down a slot neither of its ends is in.
   for (const plan of plans) {
     if (plan.lane === undefined || atPort(plan)) continue;
-    const [g1, g2] = gutters(plan);
-    const y = lanes.horizontal(plan.lane, gutterX(g1) + GUTTER / 2, gutterX(g2) + GUTTER / 2, plan.index);
-    if (y === undefined)
+    const [g1, g2] = bands(plan);
+    const x = lanes.channel(
+      plan.lane,
+      bandTop(grid, g1) + BAND / 2,
+      bandTop(grid, g2) + BAND / 2,
+      plan.index,
+    );
+    if (x === undefined)
       reasons.push(
-        `playbook.json: the edge ${plan.edge.from} -> ${plan.edge.to} finds no free lane in row ${plan.lane}`,
+        `playbook.json: the edge ${plan.edge.from} -> ${plan.edge.to} finds no free lane in slot ${plan.lane}`,
       );
-    else along.set(plan.index, y);
+    else downAt.set(plan.index, x);
   }
-  // Last the verticals, each in a gutter, with the short horizontals that join it to its ports.
+  // Last the turns, each across a band, with the short segments that join it to its ports.
   for (const plan of plans) {
-    const { ys, yt, xs, xt } = portsOf(plan);
-    const [g1, g2] = gutters(plan);
-    const turn = (g: number, y1: number, y2: number, x1?: number, x2?: number): number => {
-      const x = lanes.vertical(g, y1, y2, plan.index, x1, x2);
-      if (x === undefined)
+    const { xs, xt, ys, yt } = portsOf(plan);
+    const [g1, g2] = bands(plan);
+    const turn = (g: number, x1: number, x2: number, y1?: number, y2?: number): number => {
+      const y = lanes.turn(g, x1, x2, plan.index, y1, y2);
+      if (y === undefined)
         reasons.push(
-          `playbook.json: the edge ${plan.edge.from} -> ${plan.edge.to} finds no free lane in its gutter`,
+          `playbook.json: the edge ${plan.edge.from} -> ${plan.edge.to} finds no free lane in its band`,
         );
-      return x ?? 0;
+      return y ?? 0;
     };
     const points: number[][] = [[xs, ys]];
     if (plan.lane === undefined) {
-      if (ys !== yt) {
-        const x = turn(g1, ys, yt, xs, xt);
-        points.push([x, ys], [x, yt]);
+      if (xs !== xt) {
+        const y = turn(g1, xs, xt, ys, yt);
+        points.push([xs, y], [xt, y]);
       }
     } else {
-      const y = along.get(plan.index) ?? ys;
-      if (ys !== y) {
-        const x = turn(g1, ys, y, xs);
-        points.push([x, ys], [x, y]);
+      const x = downAt.get(plan.index) ?? xs;
+      if (xs !== x) {
+        const y = turn(g1, xs, x, ys);
+        points.push([xs, y], [x, y]);
       }
-      if (y !== yt) {
-        const x = turn(g2, y, yt, undefined, xt);
-        points.push([x, y], [x, yt]);
+      if (x !== xt) {
+        const y = turn(g2, x, xt, undefined, yt);
+        points.push([x, y], [xt, y]);
       }
     }
     points.push([xt, yt]);
@@ -540,60 +579,96 @@ export function routeDefects(
   return [...new Set(reasons)];
 }
 
+/**
+ * The path through `points`, straight segments whose corners are rounded: each corner is a quadratic of radius
+ * CORNER, or half the shorter of its two segments, which stays inside the corner the straight segments make.
+ */
+export function roundedPath(points: readonly number[][]): string {
+  const p = points.map(([x, y]) => [x!, y!] as const);
+  let d = `M${round(p[0]![0])} ${round(p[0]![1])}`;
+  for (let i = 1; i < p.length - 1; i += 1) {
+    const [a, b, c] = [p[i - 1]!, p[i]!, p[i + 1]!];
+    const inLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const outLen = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const r = Math.min(CORNER, inLen / 2, outLen / 2);
+    const before = [b[0] - ((b[0] - a[0]) / inLen) * r, b[1] - ((b[1] - a[1]) / inLen) * r];
+    const after = [b[0] + ((c[0] - b[0]) / outLen) * r, b[1] + ((c[1] - b[1]) / outLen) * r];
+    d += `L${round(before[0]!)} ${round(before[1]!)}Q${round(b[0])} ${round(b[1])} ${round(after[0]!)} ${round(after[1]!)}`;
+  }
+  const last = p[p.length - 1]!;
+  return `${d}L${round(last[0])} ${round(last[1])}`;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The image.
 
-/** The block of one practice: its frame, name and pages, and the words its bricks give it. */
+/**
+ * The lines of a practice's name in the serif of the section titles, wrapped in the room of a block; undefined when a
+ * word of it is wider than the block. The names are the closed list of architecture-files.ts, so only a change of that
+ * list can make a name fail; the blocks of a rank are all as tall as the name of the most lines among them asks.
+ */
+function practiceNameLines(name: string): string[] | undefined {
+  return wrapRole(name, ROOM, 'section-title');
+}
+
+/** The block of one practice: its sheet, name and pages, a square per brick, its count and its gaps. */
 function practiceBlock(
   p: PlaybookPractice,
+  own: readonly Brick[],
   c: PracticeCoverage,
   x: number,
   y: number,
+  h: number,
   reasons: string[],
 ): string[] {
-  const look = COVERAGE_LOOK[c.coverage];
-  const label = `${p.name}, ${p.pages}: ${c.coverage}${readyWords(c) ? `, ${readyWords(c)}` : ''}${c.gaps.length ? `, gap ${c.gaps.join(' ')}` : ''}`;
-  const fit = (content: string, size: number, bold: boolean, room: number, what: string) => {
-    const width = textWidth(content, size, bold);
-    if (width > room)
+  const label = `${p.name}, ${p.pages}: ${c.coverage}${countWords(c) ? `, ${countWords(c)}` : ''}${c.gaps.length ? `, gap ${c.gaps.join(' ')}` : ''}`;
+  const fit = (content: string, role: PaperRole, what: string) => {
+    const w = measure(content, role);
+    if (w === undefined)
       reasons.push(
-        `playbook.json: ${what} of ${p.name} does not fit its block (${Math.ceil(width)} units, ${room} at most)`,
+        `playbook.json: ${what} of ${p.name} holds a character the measure of its font does not hold`,
+      );
+    else if (w > ROOM)
+      reasons.push(
+        `playbook.json: ${what} of ${p.name} does not fit its block (${Math.ceil(w)} units, ${ROOM} at most)`,
       );
   };
-  const tx = x + BAR + 10;
+  const tx = x + TEXT_PAD;
   const lines = [
     `<!-- practice ${p.id} -->`,
     `<g id="practice-${p.id}" role="group" aria-label="${escapeXml(label)}" data-coverage="${c.coverage}">`,
     `<title>${escapeXml(label)}</title>`,
-    rect(x, y, NODE_W, NODE_H, {
-      rx: '8',
-      fill: look.wash,
-      stroke: look.stroke,
-      'stroke-width': '2',
-      'stroke-dasharray': look.dash,
-    }),
+    ...sheet(x, y, CARD_W, h, [14, 10, 14, 10], COVERAGE_WASH[c.coverage]),
   ];
   if (p.entry)
-    lines.push(rect(x + 1, y + 1, BAR, NODE_H - 2, { rx: '3', fill: COLOUR.clay, stroke: 'none' }));
-  fit(p.name, SIZE['brick-name'], true, ROOM, 'the name');
-  lines.push(text(tx, y + 28, 'brick-name', p.name, { weight: true }));
-  lines.push(text(tx, y + 50, 'legend', p.pages, { fill: COLOUR.muted }));
-  const others = otherWords(c);
-  fit(`${p.pages}   ${others}`, SIZE.legend, false, ROOM, 'the pages and the count of next and n/a bricks');
-  if (others !== '')
-    lines.push(text(x + NODE_W - PAD, y + 50, 'legend', others, { fill: COLOUR.muted, anchor: 'end' }));
-  const pill = badge(tx, y + 44, c.coverage, look.stroke, COLOUR.white);
-  lines.push(...pill.lines);
-  const ready = readyWords(c);
-  fit(ready, SIZE['brick-text'], false, ROOM - pill.width - 10, 'the count of ready bricks');
-  if (ready !== '') lines.push(text(tx + pill.width + 10, y + 75, 'brick-text', ready));
+    lines.push(
+      `<rect x="${x + 7}" y="${y + 18}" width="3" height="${h - 36}" rx="1.5" fill="${PAPER.accent}"/>`,
+    );
+  const name = practiceNameLines(p.name);
+  if (!name) reasons.push(`playbook.json: the name of ${p.name} does not fit its block`);
+  (name ?? []).forEach((part, i) => lines.push(say(tx, y + 40 + i * NAME_LINE, 'section-title', part)));
+  const e = Math.max((name ?? []).length - 1, 0) * NAME_LINE;
+  const word = COVERAGE_WORD[c.coverage];
+  fit(`${word}  ${p.pages}`, 'label', 'the line of the coverage and the pages');
+  lines.push(say(tx, y + 68 + e, 'badge', word, { fill: COVERAGE_INK[c.coverage] }));
+  lines.push(say(x + CARD_W - 14, y + 68 + e, 'label', p.pages, { fill: PAPER.quiet, anchor: 'end' }));
+  const ordered = [...own].sort(
+    (a, b) => SQUARE_ORDER.indexOf(a.status) - SQUARE_ORDER.indexOf(b.status) || a.id.localeCompare(b.id),
+  );
+  const row = ordered.length * SQUARE_STEP - 4;
+  if (row > ROOM)
+    reasons.push(
+      `playbook.json: the squares of ${p.name} do not fit its block (${ordered.length} bricks, ${Math.floor((ROOM + 4) / SQUARE_STEP)} at most)`,
+    );
+  ordered.forEach((b, i) => lines.push(square(tx + i * SQUARE_STEP, y + 80 + e, b.status)));
+  // The count needs no room of its own: at most 13 bricks (the squares above), so at most 22 characters of label,
+  // "12 of 12 ready · 1 n/a".
+  const count = countWords(c);
+  lines.push(say(tx, y + 116 + e, 'label', count, { fill: PAPER.quiet }));
   if (c.gaps.length > 0) {
     const gap = `gap ${c.gaps.join(' ')}`;
-    if (badgeWidth(gap) > ROOM)
-      reasons.push(
-        `playbook.json: the gaps of ${p.name} do not fit their pill (${badgeWidth(gap)} units, ${ROOM} at most)`,
-      );
-    lines.push(...badge(tx, y + 76, gap, LOOK.gap.stroke, LOOK.gap.wash).lines);
+    fit(gap, 'badge', 'the line of the gaps');
+    lines.push(say(tx, y + 138 + e, 'badge', gap, { fill: PAPER.gap }));
   }
   lines.push('</g>');
   return lines;
@@ -601,17 +676,18 @@ function practiceBlock(
 
 /** The view, from the playbook and the bricks of the model; the reasons it is refused go to `reasons`. */
 export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reasons: string[]): string {
-  const fit = (content: string, role: keyof typeof SIZE, room: number, bold: boolean, what: string) => {
-    const width = textWidth(content, SIZE[role], bold);
-    if (width > room)
-      reasons.push(
-        `playbook.json: ${what} does not fit its room (${Math.ceil(width)} units, ${room} at most)`,
-      );
+  const fit = (content: string, role: PaperRole, room: number, what: string) => {
+    const w = measure(content, role);
+    if (w === undefined)
+      reasons.push(`playbook.json: ${what} holds a character the measure of its font does not hold`);
+    else if (w > room)
+      reasons.push(`playbook.json: ${what} does not fit its room (${Math.ceil(w)} units, ${room} at most)`);
   };
   // Coverage, from the bricks alone.
   const coverage = new Map<string, PracticeCoverage>();
+  const ownOf = (p: PlaybookPractice) => bricks.filter((b) => b.practice.name === p.name);
   for (const p of playbook.practices) {
-    const own = bricks.filter((b) => b.practice.name === p.name);
+    const own = ownOf(p);
     const c = coverageOf(own);
     if (!c) {
       reasons.push(
@@ -630,78 +706,63 @@ export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reas
     }
   }
 
-  // The places: a column per depth, the row the file gives.
+  // The head: kicker, title, accent rule, subtitle. Nothing here reads a brick.
+  const lines: string[] = [];
+  lines.push(
+    say(
+      LEFT,
+      70,
+      'label',
+      `ARCHITECT-OS · FIGURE ${playbook.figure.number} OF THE PLAYBOOK, ${playbook.figure.page.toUpperCase()}`,
+      { fill: PAPER.quiet },
+    ),
+  );
+  fit(playbook.title, 'diagram-title', WIDTH - 2 * LEFT, 'the title');
+  lines.push(say(LEFT, 124, 'diagram-title', playbook.title));
+  lines.push(
+    `<path d="M${LEFT} 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
+    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
+  );
+  const subtitle = wrapRole(playbook.subtitle, 860, 'brick-text');
+  if (!subtitle || subtitle.length > 2)
+    reasons.push('playbook.json: the subtitle does not fit its two lines');
+  const said = (subtitle ?? []).slice(0, 2);
+  said.forEach((s, i) => lines.push(say(LEFT, 180 + i * 24, 'brick-text', s, { fill: PAPER.text })));
+
+  // The places: a rank per depth, the slot the file gives.
+  const drawnPractices = playbook.practices.filter((p) => p.slot !== undefined);
   const depth = depths(playbook);
+  // A rank is as tall as the longest name of its blocks asks; a name comes from the file, never from a brick.
+  const heightOf = (practices: readonly PlaybookPractice[]) =>
+    CARD_H + (Math.max(1, ...practices.map((p) => practiceNameLines(p.name)?.length ?? 1)) - 1) * NAME_LINE;
+  const rankCount = Math.max(0, ...drawnPractices.map((p) => depth.get(p.id) ?? 0)) + 1;
+  const grid: Grid = {
+    top: 180 + Math.max(said.length - 1, 0) * 24 + 110,
+    heights: range(0, rankCount).map((r) => heightOf(drawnPractices.filter((p) => depth.get(p.id) === r))),
+  };
   const boxes = new Map<string, Box>();
   const taken = new Map<string, string>();
-  for (const p of playbook.practices) {
-    if (p.row === undefined) continue;
-    const column = depth.get(p.id) ?? 0;
-    const key = `${column}#${p.row}`;
+  for (const p of drawnPractices) {
+    const slot = p.slot!;
+    const rank = depth.get(p.id) ?? 0;
+    if (slot >= SLOTS)
+      reasons.push(`playbook.json: ${p.name} takes slot ${slot}, and ${SLOTS} slots fit, 0 to ${SLOTS - 1}`);
+    const key = `${rank}#${slot}`;
     const other = taken.get(key);
     if (other)
-      reasons.push(`playbook.json: ${p.name} takes row ${p.row} of column ${column}, which ${other} holds`);
+      reasons.push(`playbook.json: ${p.name} takes slot ${slot} at depth ${rank}, which ${other} holds`);
     taken.set(key, p.name);
-    boxes.set(p.id, { id: p.id, x: colX(column), y: rowY(p.row), column, row: p.row });
+    boxes.set(p.id, { id: p.id, x: slotX(slot), y: rankY(grid, rank), rank, slot });
   }
-  const columns = Math.max(0, ...[...boxes.values()].map((b) => b.column)) + 1;
-  if (colX(columns - 1) + NODE_W > RIGHT)
-    reasons.push(
-      `playbook.json: the graph is ${columns} practices deep, and ${Math.floor((RIGHT - LEFT + GUTTER) / (NODE_W + GUTTER))} columns fit`,
-    );
+  const outside = playbook.practices.filter((p) => p.slot === undefined);
+  const OUTSIDE_FIT = 3;
+  if (outside.length > OUTSIDE_FIT)
+    reasons.push(`playbook.json: ${outside.length} practices outside the graph, ${OUTSIDE_FIT} fit its band`);
   if (reasons.length > 0) return '';
-  const rows = Math.max(...[...boxes.values()].map((b) => b.row)) + 1;
   const name = (id: string) => playbook.practices.find((p) => p.id === id)!.name;
 
-  const lines: string[] = [];
-  // Head: title, subtitle, legend. Nothing here reads a brick.
-  fit(playbook.title, 'diagram-title', RIGHT - LEFT, true, 'the title');
-  lines.push(text(LEFT, 40, 'diagram-title', playbook.title, { weight: true }));
-  fit(playbook.subtitle, 'legend', RIGHT - LEFT, false, 'the subtitle');
-  lines.push(text(LEFT, 66, 'legend', playbook.subtitle, { fill: COLOUR.muted }));
-  let x = LEFT;
-  const legend: string[] = ['<g id="legend" role="group" aria-label="Legend">'];
-  const say = (at: number, words: string) => {
-    legend.push(text(at, 105, 'legend', words, { fill: COLOUR.muted }));
-    return at + Math.ceil(textWidth(words, SIZE.legend)) + 18;
-  };
-  for (const [c, words] of [
-    ['covered', 'no brick is a gap'],
-    ['partial', 'a brick is a gap'],
-    ['not applicable', 'every brick is n/a'],
-  ] as const) {
-    const drawn = badge(x, 74, c, COVERAGE_LOOK[c].stroke, COVERAGE_LOOK[c].wash);
-    legend.push(...drawn.lines);
-    x = say(x + drawn.width + 6, words);
-  }
-  legend.push(rect(x, 92, BAR, 18, { rx: '3', fill: COLOUR.clay, stroke: 'none' }));
-  x = say(x + BAR + 6, 'entry point');
-  legend.push(
-    `<path d="M${x} 99 H${x + 34}" fill="none" stroke="${COLOUR.ink}" stroke-width="1.5" marker-end="url(#a)"/>`,
-  );
-  x = say(x + 40, 'required before');
-  legend.push(
-    `<path d="M${x} 99 H${x + 34}" fill="none" stroke="${COLOUR.muted}" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>`,
-  );
-  x = say(x + 40, 'helps, not required');
-  if (x - 18 > RIGHT)
-    reasons.push(`playbook.json: the legend does not fit its line (${x - 18} units, ${RIGHT} at most)`);
-  legend.push('</g>');
-  lines.push(...legend);
-
-  // The columns, by depth, under a heading each.
-  const heading = `Figure ${playbook.figure.number} of the playbook, ${playbook.figure.page}: ${playbook.figure.title}`;
-  fit(heading, 'section-title', RIGHT - LEFT, true, 'the heading of the figure');
-  lines.push(text(LEFT, 146, 'section-title', heading, { weight: true }));
-  for (let c = 0; c < columns; c += 1) {
-    const words =
-      c === 0 ? 'Entry points: nothing required' : `After ${c} required practice${c > 1 ? 's' : ''}`;
-    fit(words, 'legend', NODE_W, false, `the heading of column ${c}`);
-    lines.push(text(colX(c), 180, 'legend', words, { fill: COLOUR.muted }));
-  }
-
   // The arrows, then the blocks over them.
-  const points = routes(playbook, boxes, reasons);
+  const points = routes(playbook, boxes, grid, reasons);
   const drawnPaths: { name: string; points: number[][] }[] = [];
   playbook.edges.forEach((e, i) => {
     const pts = points.get(i)!;
@@ -711,49 +772,87 @@ export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reas
     lines.push(
       `<g id="edge-${e.from}-${e.to}" role="group" aria-label="${escapeXml(label)}" data-from="${e.from}" data-to="${e.to}">`,
     );
-    const d = pts.map((p, j) => `${j === 0 ? 'M' : 'L'}${p[0]} ${p[1]}`).join(' ');
+    const d = roundedPath(pts);
     lines.push(
       e.kind === 'requires'
-        ? `<path d="${d}" fill="none" stroke="${COLOUR.ink}" stroke-width="1.5" marker-end="url(#a)"/>`
-        : `<path d="${d}" fill="none" stroke="${COLOUR.muted}" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>`,
+        ? `<path d="${d}" fill="none" stroke="${PAPER.text}" stroke-width="1.4" marker-end="url(#k)"/>`
+        : `<path d="${d}" fill="none" stroke="${PAPER.quiet}" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>`,
     );
     lines.push('</g>');
   });
   reasons.push(
     ...routeDefects(
       drawnPaths,
-      [...boxes.values()].map((b) => ({ name: name(b.id), x: b.x, y: b.y, w: NODE_W, h: NODE_H })),
+      [...boxes.values()].map((b) => ({
+        name: name(b.id),
+        x: b.x,
+        y: b.y,
+        w: CARD_W,
+        h: grid.heights[b.rank]!,
+      })),
     ),
   );
-  for (const p of playbook.practices) {
-    const box = boxes.get(p.id);
-    if (box) lines.push(...practiceBlock(p, coverage.get(p.id)!, box.x, box.y, reasons));
+  for (const p of drawnPractices) {
+    const box = boxes.get(p.id)!;
+    lines.push(
+      ...practiceBlock(p, ownOf(p), coverage.get(p.id)!, box.x, box.y, grid.heights[box.rank]!, reasons),
+    );
   }
 
-  // The practices the graph does not draw, in a band of their own.
-  const outside = playbook.practices.filter((p) => p.row === undefined);
-  let bottom = rowY(rows) - ROW_GAP;
-  if (outside.length > 0) {
-    const top = bottom + 26;
-    const h = NODE_H + 60;
-    lines.push(`<g id="outside" role="group" aria-label="${escapeXml(playbook.outside)}">`);
-    lines.push(rect(LEFT, top, RIGHT - LEFT, h, { rx: '10', fill: COLOUR.wash, stroke: COLOUR.line }));
-    fit(playbook.outside, 'section-title', RIGHT - LEFT - 2 * PAD, true, 'outside');
-    lines.push(text(LEFT + PAD, top + 34, 'section-title', playbook.outside, { weight: true }));
-    lines.push('</g>');
-    if (outside.length > columns)
-      reasons.push(`playbook.json: ${outside.length} practices outside the graph, ${columns} fit its band`);
-    outside.forEach((p, i) =>
-      lines.push(...practiceBlock(p, coverage.get(p.id)!, colX(i), top + 46, reasons)),
-    );
-    bottom = top + h;
-  }
+  // The ground: the practices the graph does not draw, what lies beyond the playbook, and the legend.
+  const groundTop = bandTop(grid, rankCount - 1) + 60;
+  const outsideTop = groundTop + 84;
+  const outsideH = heightOf(outside);
+  const legendY = outsideTop + outsideH + 64;
+  const total = legendY + 34;
+  lines.push(
+    `<path d="M0 ${groundTop + 6}Q${WIDTH / 2} ${groundTop - 8} ${WIDTH} ${groundTop + 6}V${total}H0Z" fill="${PAPER.ground}"/>`,
+  );
+  lines.push(`<g id="outside" role="group" aria-label="${escapeXml(playbook.outside)}">`);
+  fit(playbook.outside, 'section-title', WIDTH - 2 * LEFT, 'outside');
+  lines.push(say(LEFT, groundTop + 50, 'section-title', playbook.outside));
+  lines.push('</g>');
+  outside.forEach((p, i) =>
+    lines.push(...practiceBlock(p, ownOf(p), coverage.get(p.id)!, slotX(i), outsideTop, outsideH, reasons)),
+  );
   const none = bricks.filter((b) => b.practice.name === 'none').length;
-  const footnote = `Beyond the playbook: ${none} ${playbook.beyond}.`;
-  fit(footnote, 'legend', RIGHT - LEFT, false, 'the footnote');
-  lines.push(text(LEFT, bottom + 34, 'legend', footnote, { fill: COLOUR.muted }));
-  const total = bottom + 54;
-  return [...svgHead(WIDTH, total, playbook.title, playbook.desc), ...lines, '</svg>', ''].join('\n');
+  const footnote = `${none} ${playbook.beyond}.`;
+  const beyondX = slotX(OUTSIDE_FIT);
+  lines.push(say(beyondX, outsideTop + 40, 'brick-name', 'Beyond the playbook'));
+  const beyond = wrapRole(footnote, slotX(SLOTS - 1) + CARD_W - beyondX, 'brick-text');
+  if (!beyond || beyond.length > 3) reasons.push('playbook.json: the footnote does not fit its three lines');
+  (beyond ?? [])
+    .slice(0, 3)
+    .forEach((part, i) =>
+      lines.push(say(beyondX, outsideTop + 68 + i * 22, 'brick-text', part, { fill: PAPER.text })),
+    );
+
+  const legend = paperLegend(LEFT, legendY);
+  lines.push('<g id="legend" role="group" aria-label="Legend">', ...legend.lines);
+  let x = LEFT + legend.width;
+  lines.push(
+    `<path d="M${x} ${legendY - 4}H${x + 34}" fill="none" stroke="${PAPER.text}" stroke-width="1.4" marker-end="url(#k)"/>`,
+    say(x + 42, legendY, 'legend', 'required before', { fill: PAPER.quiet }),
+  );
+  x += 42 + Math.ceil(measure('required before', 'legend')!) + 28;
+  lines.push(
+    `<path d="M${x} ${legendY - 4}H${x + 34}" fill="none" stroke="${PAPER.quiet}" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>`,
+    say(x + 42, legendY, 'legend', 'helps, not required', { fill: PAPER.quiet }),
+  );
+  x += 42 + Math.ceil(measure('helps, not required', 'legend')!) + 28;
+  lines.push(
+    `<rect x="${x}" y="${legendY - 13}" width="3" height="16" rx="1.5" fill="${PAPER.accent}"/>`,
+    say(x + 12, legendY, 'legend', 'entry point, nothing required before it', { fill: PAPER.quiet }),
+  );
+  // The legend is the same in every view: no file can push it past its line, so none is refused for it.
+  lines.push('</g>');
+
+  return [
+    ...paperHead(WIDTH, total, playbook.title, playbook.desc, { k: PAPER.text, q: PAPER.quiet }),
+    ...lines,
+    '</svg>',
+    '',
+  ].join('\n');
 }
 
 /** The view under its path, from the sources of the views and playbook.json; refused, with every reason, when broken. */
@@ -800,14 +899,24 @@ export function writePlaybookImage(root: string): string[] {
   return [PLAYBOOK_IMAGE];
 }
 
+/** The status each square of a block is drawn in, read from its fill and its outline. */
+const SQUARE_STATUS = new Map<string, Status>(
+  (['ready', 'gap', 'next', 'n/a'] as const).map((s) => [
+    `${s === 'next' ? 'none' : PAPER_LOOK[s].stroke}|${PAPER_LOOK[s].stroke}`,
+    s,
+  ]),
+);
+
 /**
- * The reading of a drawn view against the bricks: each practice has its block, and the coverage and gaps its block says
- * are those its bricks give. A practice with a gap drawn covered is refused here whatever else holds.
+ * The reading of a drawn view against the bricks: each practice has its block, and the coverage, wash, word, squares
+ * and gaps its block draws are those its bricks give. A practice with a gap drawn covered is refused here whatever else
+ * holds.
  */
 export function playbookHonesty(svg: string, playbook: Playbook, bricks: readonly Brick[]): string[] {
   const reasons: string[] = [];
   for (const p of playbook.practices) {
-    const c = coverageOf(bricks.filter((b) => b.practice.name === p.name));
+    const own = bricks.filter((b) => b.practice.name === p.name);
+    const c = coverageOf(own);
     const open = svg.indexOf(`<g id="practice-${p.id}" `);
     if (open === -1 || !c) {
       reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} has no block`);
@@ -817,16 +926,31 @@ export function playbookHonesty(svg: string, playbook: Playbook, bricks: readonl
     const drawn = /data-coverage="([^"]*)"/.exec(block)?.[1];
     if (drawn !== c.coverage)
       reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} is drawn ${drawn}, and its bricks make it ${c.coverage}`);
-    const frame = /<rect [^>]*stroke="(#[0-9a-f]{6})"/.exec(block)?.[1];
-    if (frame !== COVERAGE_LOOK[c.coverage].stroke)
-      reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} is framed ${frame}, and its bricks make it ${c.coverage}`);
-    const pill = [...block.matchAll(/data-type-role="badge"[^>]*>([^<]*)</g)].map((m) => m[1]!);
-    if (pill[0] !== c.coverage)
-      reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} says ${pill[0]}, and its bricks make it ${c.coverage}`);
-    const gaps = pill.find((t) => t.startsWith('gap ')) ?? '';
+    // The sheet is the second path of the block: the first is its shadow.
+    const wash = [...block.matchAll(/<path [^>]*fill="(#[0-9a-f]{6})"/g)][1]?.[1];
+    if (wash !== COVERAGE_WASH[c.coverage])
+      reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} is washed ${wash}, and its bricks make it ${c.coverage}`);
+    const badges = [...block.matchAll(/data-type-role="badge"[^>]*>([^<]*)</g)].map((m) => m[1]!);
+    if (badges[0] !== COVERAGE_WORD[c.coverage])
+      reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} says ${badges[0]}, and its bricks make it ${c.coverage}`);
+    const gaps = badges.find((t) => t.startsWith('gap ')) ?? '';
     const wanted = c.gaps.length > 0 ? `gap ${c.gaps.join(' ')}` : '';
     if (gaps !== wanted)
       reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} names "${gaps}", and its bricks hold "${wanted}"`);
+    const squares = [
+      ...block.matchAll(/<rect [^>]*width="12" height="14" rx="3" fill="([^"]+)" stroke="([^"]+)"/g),
+    ]
+      .map((m) => SQUARE_STATUS.get(`${m[1]}|${m[2]}`) ?? 'unknown')
+      .sort()
+      .join(' ');
+    const held = own
+      .map((b) => b.status)
+      .sort()
+      .join(' ');
+    if (squares !== held)
+      reasons.push(
+        `${PLAYBOOK_IMAGE}: ${p.name} draws the squares "${squares}", and its bricks are "${held}"`,
+      );
   }
   return reasons;
 }
