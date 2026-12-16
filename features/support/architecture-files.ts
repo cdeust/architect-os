@@ -98,6 +98,11 @@ export interface RoadmapRow {
   label: string;
 }
 
+/** An anchor of frame.json holds at most four rows of three slots: the most bricks any card of any view must place. */
+export const ANCHOR_ROWS_MAX = 4;
+export const SLOTS_PER_ROW = 3;
+export const ANCHOR_SLOTS_MAX = ANCHOR_ROWS_MAX * SLOTS_PER_ROW;
+
 export const OVERVIEW_ZONES = ['host', 'sandbox', 'github'] as const;
 export type OverviewZone = (typeof OVERVIEW_ZONES)[number];
 export interface OverviewStation {
@@ -356,7 +361,8 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
     if (ids.filter((x) => x === id).length > 1) r.fail(`the anchor ${id} is named twice`);
   anchors.forEach((a, i) => {
     if (a.number !== i + 1) r.fail(`anchors[${i}] is numbered ${a.number}, not ${i + 1}`);
-    if (a.rows > 4) r.fail(`anchors[${i}] has ${a.rows} rows of slots, 4 at most`);
+    if (a.rows > ANCHOR_ROWS_MAX)
+      r.fail(`anchors[${i}] has ${a.rows} rows of slots, ${ANCHOR_ROWS_MAX} at most`);
   });
   if (anchors.filter((a) => a.kind === 'ledger').length !== 1)
     r.fail('the frame holds exactly one ledger anchor');
@@ -614,7 +620,7 @@ function readOverview(
       };
     }),
   };
-  // The spokes are a literal check: each file drawn calls the reader of a sealed receipt, and each file of the
+  // The rings of the readers are a literal check: each file drawn calls the reader of a sealed receipt, and each file of the
   // sources of packages/ and tools/ that calls it is drawn, but for its own module and the issuer.
   const calls = (path: string) => (sources.readText(path) ?? '').includes(readers.call);
   for (const f of readers.files)
@@ -999,9 +1005,9 @@ export function readModel(sources: Sources): Model {
   for (const brick of bricks) {
     const anchor = frame.anchors.find((a) => a.id === brick.anchor);
     if (!anchor) continue;
-    if (brick.slot >= anchor.rows * 3)
+    if (brick.slot >= anchor.rows * SLOTS_PER_ROW)
       reasons.push(
-        `bricks/${brick.id}.json: slot ${brick.slot} is past the capacity of ${anchor.id} (${anchor.rows * 3} slots)`,
+        `bricks/${brick.id}.json: slot ${brick.slot} is past the capacity of ${anchor.id} (${anchor.rows * SLOTS_PER_ROW} slots)`,
       );
     const key = `${brick.anchor}#${brick.slot}`;
     const other = taken.get(key);
@@ -1011,9 +1017,9 @@ export function readModel(sources: Sources): Model {
       );
     else taken.set(key, brick.id);
     if (brick.beyond && ledger) {
-      if (brick.beyond.slot >= ledger.rows * 3)
+      if (brick.beyond.slot >= ledger.rows * SLOTS_PER_ROW)
         reasons.push(
-          `bricks/${brick.id}.json: beyond.slot ${brick.beyond.slot} is past the capacity of ${ledger.id} (${ledger.rows * 3} slots)`,
+          `bricks/${brick.id}.json: beyond.slot ${brick.beyond.slot} is past the capacity of ${ledger.id} (${ledger.rows * SLOTS_PER_ROW} slots)`,
         );
       const lkey = `${ledger.id}#${brick.beyond.slot}`;
       const lother = taken.get(lkey);

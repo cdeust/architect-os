@@ -79,17 +79,39 @@ ANIMATIONS = {f"{{{ns['s']}}}animate", f"{{{ns['s']}}}animateMotion"}
 MOTION_ONLY = {"attributeName", "values", "keyTimes", "keyPoints", "calcMode", "dur", "repeatCount", "path"}
 
 
+STATUS_WORDS = {"ready", "next", "n/a"}
+
+
 def check_motion(root):
     """Every animation sits in the one group of class motion, animates a closed list of attributes with numbers only,
-    and moves along a path of plain geometry; no other element carries an attribute of an animation."""
+    and moves along a path of plain geometry; no other element carries an attribute of an animation.
+
+    A reader who asks for less motion does not see that group, and what it animates comes and goes: so no mark, no
+    status word and no dashed note sits in it, and nothing outside it carries an opacity. A text drawn with no fill
+    says nothing either. A mark is shown still, whatever the reader asks."""
     groups = [node for node in root.iter() if "class" in node.attrib]
     for node in groups:
-        assert node.tag == f"{{{ns['s']}}}g" and node.attrib["class"] == "motion", ("class", node.tag, node.attrib["class"])
+        assert node.tag == f"{{{ns['s']}}}g", f"class {node.attrib['class']!r} on a {node.tag}: only a group holds the motion"
+        assert node.attrib["class"] == "motion", f"class {node.attrib['class']!r}: the one class is motion"
     assert len(groups) <= 1, "one group of class motion at most"
     inside = {id(node) for group in groups for node in group.iter()}
     for node in root.iter():
         if node.tag is ET.Comment:
             continue
+        if id(node) in inside:
+            assert "data-status" not in node.attrib, "a mark inside the group of class motion"
+            assert not (node.tag == f"{{{ns['s']}}}text" and ((node.text or "") in STATUS_WORDS or (node.text or "").startswith("gap "))), (
+                f"a status {node.text!r} inside the group of class motion"
+            )
+            assert not (node.tag == f"{{{ns['s']}}}rect" and "stroke-dasharray" in node.attrib), (
+                "a dashed note inside the group of class motion"
+            )
+        else:
+            assert "opacity" not in node.attrib, f"opacity outside the group of class motion, on a {node.tag}"
+        # A fill of none is inherited: on a text, or on a group around one, it leaves the text unseen.
+        if node.attrib.get("fill") == "none":
+            hidden = next(node.iter(f"{{{ns['s']}}}text"), None)
+            assert hidden is None, f"a text with no fill: {hidden.text!r}"
         if node.tag in ANIMATIONS:
             assert id(node) in inside, "an animation outside the group of class motion"
             assert node.attrib.get("repeatCount") == "indefinite", ("repeatCount", node.attrib.get("repeatCount"))

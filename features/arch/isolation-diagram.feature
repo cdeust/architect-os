@@ -253,7 +253,13 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | a text in a family its role does not name | <text data-type-role="brick-text" font-size="15" font-family="Georgia, Times New Roman, serif">a</text> | requires the family of the SVG root |
       | docs/diagrams/overview.svg          | a style sheet beside the one of the motion | <style>text{font-family:serif}</style>              | style sheet             |
       | docs/diagrams/overview.svg          | a second group of motion | <g class="motion"/>                                         | one group of class motion at most |
-      | docs/diagrams/overview.svg          | a class other than motion | <g class="loud"/>                                          | class                   |
+      | docs/diagrams/overview.svg          | a class other than motion | <g class="loud"/>                                          | class 'loud'            |
+      | docs/diagrams/overview.svg          | a class on an element that is no group | <rect class="motion" x="0" y="0" width="1" height="1" fill="#000000"/> | only a group holds the motion |
+      | docs/diagrams/overview.svg          | an opacity outside the group of motion | <g opacity="0"/>                                | opacity outside the group of class motion |
+      | docs/diagrams/overview.svg          | a second style sheet, the same as the first | <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style> | 2 style sheets |
+      | docs/diagrams/setup-overview.svg    | a style sheet in the setup overview | <style>text{fill:none}</style>                     | style sheet             |
+      | docs/diagrams/setup-overview.svg    | a badge drawn with no fill | <text data-type-role="badge" font-size="17" fill="none">next</text> | a text with no fill |
+      | docs/diagrams/setup-overview.svg    | a badge in a group with no fill | <g fill="none"><text data-type-role="badge" font-size="17">next</text></g> | a text with no fill |
       | docs/diagrams/overview.svg          | an animation outside the group of motion | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | outside the group of class motion |
       | docs/diagrams/overview.svg          | a timing attribute on a drawn element | <rect x="0" y="0" width="1" height="1" fill="#000000" dur="1s"/> | dur |
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
@@ -274,6 +280,35 @@ Feature: the image of the profiles is produced from the profile files, the image
       | an animation timed by a spline           | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="spline"/></circle> | calcMode |
       | an animation that ends                   | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="1" calcMode="linear"/></circle> | repeatCount |
       | a set of an attribute                    | <set attributeName="opacity" to="1"/>                                                                                                             | set           |
+      | a mark inside the group of motion | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">ready</text></g> | a mark inside the group of class motion |
+      | a status word inside the group of motion | <text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text> | a status 'next' inside the group of class motion |
+      | a dashed note inside the group of motion | <rect x="0" y="0" width="1" height="1" fill="#000000" stroke-dasharray="2 2"/> | a dashed note inside the group of class motion |
+      | a duration with no unit | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1" repeatCount="indefinite" calcMode="linear"/></circle> | ('dur', '1') |
+      | an animation of an attribute along a path | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" path="M0 0L1 1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | animate moves nothing along a path |
+      | an animation of an attribute with key points | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" keyPoints="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | animate moves nothing along a path |
+      | a motion that names an attribute | <g><animateMotion attributeName="r" path="M0 0L1 1" keyPoints="0;1" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></g> | animateMotion animates no attribute |
+      | a motion with values | <g><animateMotion values="0;1" path="M0 0L1 1" keyPoints="0;1" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></g> | animateMotion animates no attribute |
+      | key times that are not numbers | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;x" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | ('keyTimes', '0;x') |
+      | key points that are not numbers | <g><animateMotion path="M0 0L1 1" keyPoints="0;x" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></g> | ('keyPoints', '0;x') |
+      | an opacity that is no number | <circle cx="1" cy="1" r="2" fill="#000000" opacity="half"/> | ('opacity', 'half') |
+      | a centre x that is no number | <circle cx="a" cy="1" r="2" fill="#000000"/> | ('cx', 'a') |
+      | a centre y that is no number | <circle cx="1" cy="a" r="2" fill="#000000"/> | ('cy', 'a') |
+      | a radius that is no number | <circle cx="1" cy="1" r="a" fill="#000000"/> | ('r', 'a') |
+      | a dash offset that is no number | <path d="M0 0L1 1" stroke="#000000" stroke-dashoffset="x"/> | ('stroke-dashoffset', 'x') |
+
+  Scenario Outline: the scale of the paper look names its families once and draws each: <defect>
+    The comment that opens the overview declares the family of the root and at most two more, each by a key that a
+    role names; a scale that names a third, names one twice, writes a stack that is no list of names, names a key it
+    does not declare or declares a family no role draws is refused for its own reason. A \n in a cell is a new line.
+    Then the architecture diagram validator refuses the overview "docs/diagrams/overview.svg" with '<from>' replaced by '<to>', because "<reason>"
+
+    Examples:
+      | defect                           | from                                                                        | to                                              | reason                                                  |
+      | a third keyed family             | family mono = Menlo                                                         | family third = Courier\nfamily mono = Menlo     | more than 2 families                                    |
+      | a family declared twice          | family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace | family mono = Georgia, Times New Roman, serif   | repeated family: mono                                   |
+      | a stack that is no list of names | family mono = Menlo                                                         | family mono = url(x), Menlo                     | invalid family stack for mono                           |
+      | a key the scale does not declare | badge = 12 mono                                                             | badge = 12 sans                                 | names the family sans, which the scale does not declare |
+      | a declared family no role draws  | badge = 12 mono\nlegend = 12\nlabel = 12 mono                               | badge = 12 serif\nlegend = 12\nlabel = 12 serif | a declared family no role draws                         |
 
   Scenario: the explanation of one feature keeps its Spec write obligation
     Then the architecture diagram validator refuses an explanation of a feature without its Spec write verification

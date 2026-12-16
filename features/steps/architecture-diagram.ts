@@ -443,6 +443,20 @@ const NEW_BRICK = {
   reason: 'a scenario adds it.',
 };
 
+/** A ready brick at a slot of a card: it draws a chip on the overview, where a brick marked n/a draws none. */
+const readyBrick =
+  (anchor: string, slot: number, name: string) =>
+  (c: Copy): void =>
+    void c.bricks.set(`${name}.json`, {
+      anchor,
+      slot,
+      title: `The ready brick ${name}`,
+      status: 'ready',
+      text: 'A ready brick in a free slot.',
+      practice: { name: 'Hooks', pages: 'p. 40-43' },
+      evidence: [MODEL_EVIDENCE],
+    });
+
 const BREAKS: Record<string, (c: Copy) => void> = {
   'a brick file that is not JSON': (c) => void c.bricks.set('fx-ship-core.json', '{ not json'),
   'a brick with an unknown key': (c) => void (brick(c, 'fx-ship-core')['colour'] = 'red'),
@@ -563,6 +577,8 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   },
   'a sheet laid under the ground': (c) =>
     void (((c.overview['layout'] as Json)['cards'] as Json[])[2]!['y'] = 1180),
+  'a node laid over its sheet': (c) =>
+    void (((c.overview['layout'] as Json)['nodes'] as unknown[])[0] = [200, 500]),
   'a layout of five nodes': (c) => void ((c.overview['layout'] as Json)['nodes'] as Json[]).pop(),
   'a station in a zone outside the list': (c) => void (station(c, 2)['zone'] = 'cloud'),
   'a lead of three lines': (c) => void (c.overview['lead'] as string[]).push('two', 'three'),
@@ -721,6 +737,16 @@ const CHANGES: Record<string, (c: Copy) => void> = {
       slot: 11,
       title: 'Another brick',
     }),
+  'the ready brick of the base removed': (c) => void c.bricks.delete('base-brick.json'),
+  'a ready brick in slot 10 of the card of ship': readyBrick('ship', 10, 'ship-ten'),
+  'a ready brick in slot 7 of the card of learn': readyBrick('learn', 7, 'learn-seven'),
+  'a ready brick in slot 7 of the card of ground': readyBrick('ground', 7, 'ground-seven'),
+  'a ready brick in slot 5 of the card of ship': readyBrick('ship', 5, 'ship-five'),
+  'a ready brick in slot 9 of that card, two rows below': readyBrick('ship', 9, 'ship-nine'),
+  'a ready brick in slot 3 of the card of learn': readyBrick('learn', 3, 'learn-three'),
+  'a ready brick in slot 7 of that card, a row below': readyBrick('learn', 7, 'learn-seven'),
+  'a ready brick in slot 2 of the card of ground': readyBrick('ground', 2, 'ground-two'),
+  'a ready brick in slot 8 of that card, a row below': readyBrick('ground', 8, 'ground-eight'),
   'the brick fx-learn-spare removed': (c) => void c.bricks.delete('fx-learn-spare.json'),
   'the brick fx-learn-core removed, its neighbour': (c) => {
     c.bricks.delete('fx-learn-core.json');
@@ -793,6 +819,13 @@ interface Merge {
   merged: Map<string, string>;
   both: Copy;
 }
+
+Given(
+  'the base holds a ready brick in slot {int} of the card of {word}',
+  function (slot: number, anchor: string) {
+    readyBrick(anchor, slot, 'base-brick')(copy(this));
+  },
+);
 
 When(
   'one branch makes {} and another makes {}, each regenerating the views',

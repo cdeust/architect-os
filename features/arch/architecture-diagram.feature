@@ -163,18 +163,34 @@ Feature: the catalogue of the architecture is generated from one file per brick,
       And each merged view is what the merged files give
 
       Examples:
-        | first                                        | second                                                     |
-        | a new sentence for the brick fx-ship-core    | a new title for the brick fx-ship-neighbour, its neighbour |
-        | a new brick in a free slot of a card         | a new sentence for the brick fx-merge-core                 |
-        | the brick fx-check-na removed                | a new sentence for the brick fx-learn-gap                  |
-        | the brick fx-ask-gap marked ready            | the brick fx-build-second marked ready                     |
-        | the brick fx-ship-core marked gap Z-1        | the brick fx-merge-next marked ready                       |
-        | the brick fx-learn-gap marked ready          | the brick fx-approve-next marked ready                     |
-        | a new text for the step gate of E2           | a new text for the step review of E2                       |
-        | a new text for the step deliver of E1        | a new step in a new last row of E1                         |
-        | the brick fx-merge-next marked ready         | a new text for the step review of E2                       |
-        | a new brick in a free slot of a card         | a new brick in the next free slot of that card             |
-        | the brick fx-learn-spare removed             | the brick fx-learn-core removed, its neighbour              |
+        | first                                         | second                                                     |
+        | a new sentence for the brick fx-ship-core     | a new title for the brick fx-ship-neighbour, its neighbour |
+        | a new brick in a free slot of a card          | a new sentence for the brick fx-merge-core                 |
+        | the brick fx-check-na removed                 | a new sentence for the brick fx-learn-gap                  |
+        | the brick fx-ask-gap marked ready             | the brick fx-build-second marked ready                     |
+        | the brick fx-ship-core marked gap Z-1         | the brick fx-merge-next marked ready                       |
+        | the brick fx-learn-gap marked ready           | the brick fx-approve-next marked ready                     |
+        | a new text for the step gate of E2            | a new text for the step review of E2                       |
+        | a new text for the step deliver of E1         | a new step in a new last row of E1                         |
+        | the brick fx-merge-next marked ready          | a new text for the step review of E2                       |
+        | a new brick in a free slot of a card          | a new brick in the next free slot of that card             |
+        | the brick fx-learn-spare removed              | the brick fx-learn-core removed, its neighbour             |
+        | a ready brick in slot 5 of the card of ship   | a ready brick in slot 9 of that card, two rows below       |
+        | a ready brick in slot 3 of the card of learn  | a ready brick in slot 7 of that card, a row below          |
+        | a ready brick in slot 2 of the card of ground | a ready brick in slot 8 of that card, a row below          |
+
+    Scenario Outline: a brick removed from the last row of the card of <anchor> and another added to that row merge
+      Given the files of the synthetic model of the views
+      And the base holds a ready brick in slot <base> of the card of <anchor>
+      When one branch makes the ready brick of the base removed and another makes <added>, each regenerating the views
+      Then git merges each view with no conflict
+      And each merged view is what the merged files give
+
+      Examples:
+        | anchor | base | added                                         |
+        | ship   | 9    | a ready brick in slot 10 of the card of ship  |
+        | learn  | 6    | a ready brick in slot 7 of the card of learn  |
+        | ground | 6    | a ready brick in slot 7 of the card of ground |
 
     Scenario: two steps added in two neighbouring free rows of an explanation merge
       Given the files of the synthetic model of the views

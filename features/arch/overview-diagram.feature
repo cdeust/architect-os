@@ -3,7 +3,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
   stations of our loop along one path that meanders through the zones where they run, from a sentence to a merged
   commit; on each station's sheet what the operator types there; the return of a refused pass looping inside the
   isolated basin; what every station runs inside and the MCP platform as the ground under the path. Its geometry is
-  data, the layout of overview.json, and a sheet that overlaps another or leaves the room above the ground is refused.
+  data, the layout of overview.json, and a sheet that overlaps another or leaves the room above the ground, or a node
+  of the path laid over a sheet, is refused.
   It is generated from docs/diagrams/architecture/overview.json, frame.json (the name, commands and practices of each
   station) and the brick files, by the function of features/arch/architecture-diagram.feature.
 
@@ -23,8 +24,8 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
   features/fixtures/diagram-model/ (journal §227), drawn by the same function: no scenario names a brick, a gap or a
   position of architect-os.
 
-  Not shown by a scenario: that each line of a station is true, that the path crosses no sheet (read on a render), and
-  how a font outside the stacks of features/support/paper-kit.ts draws the widths.
+  Not shown by a scenario: that each line of a station is true, that the path between two nodes crosses no sheet (read
+  on a render), and how a font outside the stacks of features/support/paper-kit.ts draws the widths.
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
@@ -130,9 +131,10 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
         | a station of five lines of text                     | overview.json: stations[1] draws 5 lines of text, 4 at most                                               |
         | the practices of a station past their three lines   | frame.json: the practices of ask do not fit their 3 lines in the overview                                 |
         | a line past the room of a station                   | overview.json: a line of stations[0] does not fit its room (361 units, 282 at most)                       |
-        | the ground of the layout laid past the cap          | OVERVIEW_TOO_TALL: the overview is 2012 units tall, 1700 at most                                          |
+        | the ground of the layout laid past the cap          | OVERVIEW_TOO_TALL: the overview is 2032 units tall, 1700 at most                                          |
         | a sheet laid over another                           | overview.json: layout puts the sheet of approve over the sheet of ship                                    |
         | a sheet laid under the ground                       | overview.json: layout puts the sheet of build outside the room above the ground                           |
+        | a node laid over its sheet                          | overview.json: layout puts the node of ask over the sheet of ask                                          |
         | a layout of five nodes                              | overview.json: layout.nodes holds 5 points, one per station: 6                                            |
         | a station in a zone outside the list                | overview.json: stations[2].zone is not one of host, sandbox, github                                       |
         | a lead of three lines                               | overview.json: lead holds one or two lines                                                                |

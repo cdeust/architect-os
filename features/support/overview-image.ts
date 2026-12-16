@@ -1,4 +1,10 @@
-import { practiceWords, type Anchor, type Brick, type Model } from './architecture-files.js';
+import {
+  ANCHOR_SLOTS_MAX,
+  practiceWords,
+  type Anchor,
+  type Brick,
+  type Model,
+} from './architecture-files.js';
 import {
   FAMILY,
   PAPER,
@@ -35,10 +41,19 @@ const CHIP_W = 56;
 const CHIP_H = 22;
 const CHIP_STEP_X = 60;
 const CHIP_STEP_Y = 28;
+/**
+ * Every card holds the places of the most an anchor can hold in frame.json, whether a brick fills them or not: the
+ * size of a card, and so every line after it, never depends on which slots are in use, so two pull requests that add
+ * bricks in two rows of one card still change two blocks and merge (journal §258).
+ */
+const PLACES = ANCHOR_SLOTS_MAX;
 const CHIP_COLUMNS = 6;
+const CHIP_ROWS = Math.ceil(PLACES / CHIP_COLUMNS);
 /** A station's sheet holds its twelve places in three rows of four, so it stays as narrow as the bend it sits on. */
 const STATION_COLUMNS = 4;
+const STATION_ROWS = Math.ceil(PLACES / STATION_COLUMNS);
 const PAD = 24;
+const NODE_R = 21;
 const CYCLE = 22;
 const RUN = 0.84;
 
@@ -237,14 +252,10 @@ export function overviewImage(model: Model, reasons: string[]): string {
       reasons.push(`frame.json: the practices of ${s.anchor} do not fit their 3 lines in the overview`);
     const shown = textLines.slice(0, 4);
     const practices = (practice ?? []).slice(0, 3);
-    const chipRows = Math.max(
-      1,
-      Math.ceil(Math.min(12, (chipsOf(s.anchor).at(-1)?.slot ?? 0) + 1) / STATION_COLUMNS),
-    );
     const textTop = card.y + 124;
     const practiceTop = textTop + shown.length * 21 + 6;
     const chipTop = practiceTop + practices.length * 18 + 4;
-    const h = chipTop - card.y + chipRows * CHIP_STEP_Y + 14;
+    const h = chipTop - card.y + STATION_ROWS * CHIP_STEP_Y + 14;
     boxes.push({ x: card.x, y: card.y, w: card.w + 2, h: h + 6, what: `the sheet of ${s.anchor}` });
 
     // The leader from the node to the nearest corner of the sheet, drawn under the sheet.
@@ -284,7 +295,6 @@ export function overviewImage(model: Model, reasons: string[]): string {
     if (core)
       blocks.push({ slot: -1, anchor: s.anchor, lines: markBlock(core, card.x + card.w - PAD, card.y + 16) });
     for (const chip of chipsOf(s.anchor)) {
-      if (chip.slot >= 12) continue;
       const x = card.x + PAD + (chip.slot % STATION_COLUMNS) * CHIP_STEP_X;
       const y = chipTop + Math.floor(chip.slot / STATION_COLUMNS) * CHIP_STEP_Y;
       blocks.push({ slot: chip.slot, anchor: s.anchor, lines: chipBlock(chip, x, y, reasons) });
@@ -308,11 +318,7 @@ export function overviewImage(model: Model, reasons: string[]): string {
     );
   }
   const reflectChips = chipsOf(reflect.id);
-  const reflectRows = Math.max(
-    1,
-    Math.ceil(Math.min(12, (reflectChips.at(-1)?.slot ?? 0) + 1) / CHIP_COLUMNS),
-  );
-  const reflectH = 70 + overview.reflect.lines.length * 21 + 18 + reflectRows * CHIP_STEP_Y + 14;
+  const reflectH = 70 + overview.reflect.lines.length * 21 + 18 + CHIP_ROWS * CHIP_STEP_Y + 14;
   boxes.push({ x: rc.x, y: rc.y, w: rc.w, h: reflectH, what: `the sheet of ${reflect.id}` });
   lines.push(
     `<!-- station ${reflect.id} -->`,
@@ -339,7 +345,6 @@ export function overviewImage(model: Model, reasons: string[]): string {
       lines: markBlock(reflectCore, rc.x + rc.w - PAD, rc.y + 26),
     });
   for (const chip of reflectChips) {
-    if (chip.slot >= 12) continue;
     const x = rc.x + PAD + (chip.slot % CHIP_COLUMNS) * CHIP_STEP_X;
     const y = reflectPracticeY + 14 + Math.floor(chip.slot / CHIP_COLUMNS) * CHIP_STEP_Y;
     blocks.push({ slot: chip.slot, anchor: reflect.id, lines: chipBlock(chip, x, y, reasons) });
@@ -347,18 +352,18 @@ export function overviewImage(model: Model, reasons: string[]): string {
 
   // The readers of the sealed receipt: a dashed ring around the node of each station whose code reads it.
   if (overview.readers.files.length > 0) {
-    const spokes = [
-      `<g id="spokes" role="group" aria-label="${escapeXml(`The sealed receipt, read by ${overview.readers.files.map((f) => f.label).join(', ')}`)}">`,
+    const rings = [
+      `<g id="rings" role="group" aria-label="${escapeXml(`The sealed receipt, read by ${overview.readers.files.map((f) => f.label).join(', ')}`)}">`,
     ];
     for (const r of new Set(overview.readers.files.map((f) => stationIndex(f.station)))) {
       const target = layout.nodes[r];
       if (target)
-        spokes.push(
+        rings.push(
           `<circle cx="${round(target[0])}" cy="${round(target[1])}" r="29" fill="none" stroke="${PAPER.accent}" stroke-width="1.4" stroke-dasharray="3 4"/>`,
         );
     }
-    spokes.push('</g>');
-    lines.push(...spokes);
+    rings.push('</g>');
+    lines.push(...rings);
   }
 
   // The track, then the nodes on it, then main.
@@ -375,7 +380,7 @@ export function overviewImage(model: Model, reasons: string[]): string {
     const [nx, ny] = layout.nodes[i]!;
     const ink = ZONE[s.zone].ink;
     lines.push(
-      `<circle cx="${round(nx)}" cy="${round(ny)}" r="21" fill="${PAPER.sheet}" stroke="${ink}" stroke-width="2.5"/>`,
+      `<circle cx="${round(nx)}" cy="${round(ny)}" r="${NODE_R}" fill="${PAPER.sheet}" stroke="${ink}" stroke-width="2.5"/>`,
       say(nx, ny + 6, 'brick-name', String(anchorOf(s.anchor).number), { fill: ink, anchor: 'middle' }),
     );
   });
@@ -401,8 +406,8 @@ export function overviewImage(model: Model, reasons: string[]): string {
     const a = arrive[i]!;
     const b = Math.min(a + 0.09, 0.999);
     motion.push(
-      `<circle cx="${round(nx)}" cy="${round(ny)}" r="21" fill="none" stroke="${PAPER.accent}" stroke-width="2" opacity="0">`,
-      `<animate attributeName="r" dur="${dur}" repeatCount="indefinite" values="21;21;44;44" keyTimes="0;${t(a)};${t(b)};1" calcMode="linear"/>`,
+      `<circle cx="${round(nx)}" cy="${round(ny)}" r="${NODE_R}" fill="none" stroke="${PAPER.accent}" stroke-width="2" opacity="0">`,
+      `<animate attributeName="r" dur="${dur}" repeatCount="indefinite" values="${NODE_R};${NODE_R};44;44" keyTimes="0;${t(a)};${t(b)};1" calcMode="linear"/>`,
       `<animate attributeName="opacity" dur="${dur}" repeatCount="indefinite" values="0;0.9;0;0" keyTimes="0;${t(Math.min(a + 0.005, b))};${t(b)};1" calcMode="linear"/>`,
       '</circle>',
     );
@@ -449,14 +454,9 @@ export function overviewImage(model: Model, reasons: string[]): string {
     [anchorOf(overview.platform.anchor), overview.platform.items, overview.platform.note, PAPER.groundDeep],
   ];
   const chipsX = W - 64 - CHIP_COLUMNS * CHIP_STEP_X;
-  const strataHeights: number[] = [];
-  bands.forEach(([anchor, items, note]) => {
-    const rows = Math.max(
-      1,
-      Math.ceil(Math.min(12, (chipsOf(anchor.id).at(-1)?.slot ?? 0) + 1) / CHIP_COLUMNS),
-    );
-    strataHeights.push(Math.max(note === '' ? 116 : 140, 60 + rows * CHIP_STEP_Y + 20));
-  });
+  const strataHeights = bands.map(([, , note]) =>
+    Math.max(note === '' ? 116 : 140, 60 + CHIP_ROWS * CHIP_STEP_Y + 20),
+  );
   const height = groundTop + strataHeights.reduce((a, b) => a + b, 0) + 56;
   bands.forEach(([anchor, items, note, fill], b) => {
     const top = groundTop;
@@ -496,7 +496,6 @@ export function overviewImage(model: Model, reasons: string[]): string {
     }
     lines.push('</g>');
     for (const chip of chipsOf(anchor.id)) {
-      if (chip.slot >= 12) continue;
       const cx = chipsX + (chip.slot % CHIP_COLUMNS) * CHIP_STEP_X;
       const cy = top + 64 + Math.floor(chip.slot / CHIP_COLUMNS) * CHIP_STEP_Y;
       blocks.push({ slot: chip.slot, anchor: anchor.id, lines: chipBlock(chip, cx, cy, reasons) });
@@ -519,6 +518,15 @@ export function overviewImage(model: Model, reasons: string[]): string {
     for (const b of boxes.slice(i + 1))
       if (overlaps(a, b)) reasons.push(`overview.json: layout puts ${a.what} over ${b.what}`);
   }
+  // The nodes of the path, and main, sit off every sheet: a node drawn over a sheet hides its text or its chips.
+  const stops: [string, Point][] = [
+    ...overview.stations.map((st, i): [string, Point] => [`the node of ${st.anchor}`, layout.nodes[i]!]),
+    ['main', layout.end],
+  ];
+  for (const [what, [x, y]] of stops)
+    for (const b of boxes)
+      if (overlaps({ x: x - NODE_R, y: y - NODE_R, w: 2 * NODE_R, h: 2 * NODE_R, what }, b))
+        reasons.push(`overview.json: layout puts ${what} over ${b.what}`);
   if (height > OVERVIEW_CAP)
     reasons.push(`OVERVIEW_TOO_TALL: the overview is ${height} units tall, ${OVERVIEW_CAP} at most`);
 
@@ -535,7 +543,7 @@ export function overviewImage(model: Model, reasons: string[]): string {
     const own = blocks.filter((b) => b.anchor === anchor);
     for (const mark of own.filter((b) => b.slot < 0).sort((a, b) => b.slot - a.slot))
       ordered.push(...mark.lines);
-    for (let place = 0; place < 12; place += 1) {
+    for (let place = 0; place < PLACES; place += 1) {
       ordered.push(`<!-- place ${anchor} ${place} -->`);
       for (const chip of own.filter((b) => b.slot === place)) ordered.push(...chip.lines);
     }

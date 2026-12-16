@@ -28,6 +28,17 @@ ENTRY = re.compile(r"([a-z-]+) = ([1-9][0-9]*(?:\.[0-9]+)?)(?: ([a-z]+))?")
 PLACEMENT = re.compile(r"(?:(?:translate|rotate)\([-+.\d\s,]+\)\s*)+")
 
 
+def check_style(root):
+    """At most one style sheet, and it is the constant that hides the motion: a style sheet can set a second family or
+    size, hide a mark or load a resource. Read by every image, whatever its role (architecture-loop.py calls it)."""
+    sheets = list(root.iter(SVG + "style"))
+    assert len(sheets) <= 1, f"{len(sheets)} style sheets; the one admitted hides the motion"
+    for node in sheets:
+        assert node.text == MOTION_STYLE and len(node) == 0 and not node.attrib, (
+            "a style sheet can set a second family or size; the one admitted hides the motion"
+        )
+
+
 def check_typography(root):
     check_drawing(root)
     sizes, families = read_scale(root)
@@ -48,14 +59,10 @@ def check_typography(root):
 def check_drawing(root):
     family = root.get("font-family", "")
     assert FAMILY.fullmatch(family), f"expected one font family on the root, got {family!r}"
+    check_style(root)
     drawn = set()
     for node in root.iter():
-        if node.tag is ET.Comment:
-            continue
-        if node.tag == SVG + "style":
-            assert node.text == MOTION_STYLE and len(node) == 0 and not node.attrib, (
-                "a style sheet can set a second family or size; the one admitted hides the motion"
-            )
+        if node.tag is ET.Comment or node.tag == SVG + "style":
             continue
         if node is not root and node.tag != TEXT:
             assert "font-family" not in node.attrib, "the font family belongs on the SVG root or on a text of a keyed role"
