@@ -9,11 +9,12 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
   refs/heads/main.
 
   Three times (docs/design/journal/218.md). In the first (journal 206), the entries called the file of the commit the
-  run judges: a receipt signed by a pull request's copy was seen refused on every run that signed one. In the second,
-  which this tree holds, the entries call the file of the default branch, so the receipt of a pull-request run is
-  signed in its name, and the resolver reports what it verified without requiring it (a run whose attestation failed
-  is green, carries a warning, and is refused for its absent receipt: see the rule of the times below). The third sets
-  RECEIPT_ENFORCED. The scenarios play both values of that word on the committed resolver.
+  run judges: a receipt signed by a pull request's copy was seen refused on every run that signed one. In the second
+  (journal 218), the entries call the file of the default branch, so the receipt of a pull-request run is signed in its
+  name, and the resolver reported what it verified without requiring it. The third, which this tree holds (journal
+  259), sets RECEIPT_ENFORCED: a gate run without the receipt of the file of main is never merged on, and the job sign
+  no longer keeps a failed attestation from the verdict of the gate, so such a run is red where it failed. The
+  scenarios play both values of that word on the committed resolver: as committed, and observing only.
 
   No scenario reaches GitHub or Sigstore: `gh attestation verify` is replaced by an answer of the scenario, or by a
   program of the scenario named gh. What the real command does was read on real runs, on a workstation (journal 218:
@@ -61,7 +62,8 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
   Rule: the resolver accepts the receipt of the default branch's file for this run and this attempt, and no other
 
     The resolver reads the source run and its jobs as GitHub gives them, then asks for the receipt. "as committed" is
-    the resolver of this tree, which reports; "required" is the same resolver with RECEIPT_ENFORCED set.
+    the resolver of this tree, which requires it; "observing only" is the same resolver with RECEIPT_ENFORCED set back
+    to the value of the first two times, which reports and requires nothing.
 
     Scenario Outline: the resolver, <mode>, meets a gate run whose receipt is <receipt>
       Given the committed workflow "pipeline-after-merge.yml"
@@ -70,36 +72,37 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
       And the source run is "<outcome>" with the word "<word>"
 
       Examples:
-        | mode         | receipt                                         | outcome  | word                                                                                                                                                                |
-        | as committed | signed by the file of main                      | accepted | receipt of run 51 attempt 2 verified; observed, not required                                                                                                        |
-        | required     | signed by the file of main                      | accepted | receipt of run 51 attempt 2 verified                                                                                                                                |
-        | required     | signed by the file of main, after another one   | accepted | receipt of run 51 attempt 2 verified                                                                                                                                |
-        | as committed | absent                                          | accepted | refused (gh attestation verify refused the receipt); observed, not required                                                                                         |
-        | required     | absent                                          | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: gh attestation verify refused the receipt                  |
-        | as committed | signed by the copy of the pull request          | accepted | refused (receipt does not bind this run, attempt and subject); observed, not required                                                                               |
-        | required     | signed by the copy of the pull request          | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | signed by gate.yml of main                      | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | signed by the file of a trial branch            | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | signed by the file of main in another repository | refused | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | that of another run                             | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | that of an earlier attempt                      | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | of another predicate type                       | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | one that says gate-macos failed                 | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | one that says gate-macos was skipped            | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | one that names no gate-macos                    | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | that of another head                            | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | that of a push run                              | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | one with a field more                           | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | required     | an empty list                                   | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                        |
-        | required     | not a list                                      | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                        |
-        | required     | a list of words                                 | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject        |
-        | as committed | a verification that breaks                      | accepted | refused (the verification broke); observed, not required                                                                                                            |
-        | required     | a verification that breaks                      | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: the verification broke                                     |
+        | mode           | receipt                                          | outcome  | word                                                                                                                                                         |
+        | as committed   | signed by the file of main                       | accepted | receipt of run 51 attempt 2 verified                                                                                                                         |
+        | as committed   | signed by the file of main, after another one    | accepted | receipt of run 51 attempt 2 verified                                                                                                                         |
+        | observing only | signed by the file of main                       | accepted | receipt of run 51 attempt 2 verified; observed, not required                                                                                                 |
+        | as committed   | absent                                           | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: gh attestation verify refused the receipt           |
+        | observing only | absent                                           | accepted | refused (gh attestation verify refused the receipt); observed, not required                                                                                  |
+        | as committed   | signed by the copy of the pull request           | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | observing only | signed by the copy of the pull request           | accepted | refused (receipt does not bind this run, attempt and subject); observed, not required                                                                        |
+        | as committed   | signed by gate.yml of main                       | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | signed by the file of a trial branch             | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | signed by the file of a tag named main           | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | signed by the file of main in another repository | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | that of another run                              | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | that of an earlier attempt                       | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | of another predicate type                        | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | one that says gate-macos failed                  | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | one that says gate-macos was skipped             | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | one that names no gate-macos                     | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | that of another head                             | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | that of a push run                               | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | one with a field more                            | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | an empty list                                    | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                 |
+        | as committed   | not a list                                       | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                 |
+        | as committed   | a list of words                                  | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | observing only | a verification that breaks                       | accepted | refused (the verification broke); observed, not required                                                                                                     |
+        | as committed   | a verification that breaks                       | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: the verification broke                              |
 
-    Scenario: required, a run without the receipt merges nothing and fails the resolver; observed, the resolver goes on to the pull request
+    Scenario: as committed, a run without the receipt merges nothing and fails the resolver; observing only, the resolver would go on to the pull request
       Given the committed workflow "pipeline-after-merge.yml"
-      Then its resolver, required, ends in failure on a gate run without a receipt, having read the run and its jobs and nothing else
-      And its resolver, as committed, goes on to read the pull request of a gate run without a receipt
+      Then its resolver, as committed, ends in failure on a gate run without a receipt, having read the run and its jobs and nothing else
+      And its resolver, observing only, goes on to read the pull request of a gate run without a receipt
 
     Scenario Outline: a copy of the resolver <kind> is rejected
       Given the committed workflow "pipeline-after-merge.yml"
@@ -117,29 +120,30 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | that searches the receipt of one verdict job only           |
         | that takes an empty answer for a receipt                    |
         | that reports a refused receipt when it is required          |
-        | that requires the receipt before the third time             |
+        | that only observes the receipt                              |
 
   Rule: a failed attestation is kept from the verdict of the gate exactly while the resolver does not require the receipt
 
-    Observed, the receipt decides nothing: were the job sign red when Sigstore or the record of attestations does not
-    answer, the run would conclude in failure with both verdict jobs green, and the resolver, which wakes on a
-    successful gate run only, would merge nothing. The step that attests is therefore isolated in gate-run.yml, and
-    reports its failure on the run. Required, a run without a receipt must be red where it failed, so that rerunning
-    its failed jobs signs the next attempt: the pull request that sets RECEIPT_ENFORCED removes the isolation, and
-    neither change passes without the other.
+    Required, as this tree holds it, a run without a receipt must be red where it failed, so that rerunning its failed
+    jobs signs the next attempt: the job sign does not isolate the step that attests, and a run whose attestation
+    failed concludes in failure, which wakes no resolver. Observed, in the first two times, the receipt decided nothing:
+    were the job sign red when Sigstore or the record of attestations does not answer, the run would have concluded in
+    failure with both verdict jobs green, and the resolver, which wakes on a successful gate run only, would have
+    merged nothing; the step that attests was therefore isolated, and reported its failure on the run. The pull request
+    of the third time set RECEIPT_ENFORCED and removed the isolation together, and neither changes without the other.
 
     Scenario Outline: gate-run.yml <jobs>, with the resolver <resolver>, is <held>
       Given the committed workflow "gate-run.yml"
       Then its attestation "<jobs>" with the resolver "<resolver>" is "<held>"
 
       Examples:
-        | jobs                            | resolver                  | held     |
-        | as committed                    | as committed              | accepted |
-        | whose attestation fails the job | that requires the receipt | accepted |
-        | whose attestation fails the job | as committed              | refused  |
-        | as committed                    | that requires the receipt | refused  |
-        | whose attestation fails the job | that names no time        | refused  |
-        | as committed                    | that names no time        | refused  |
+        | jobs                          | resolver                       | held                                                                                                              |
+        | as committed                  | as committed                   | accepted                                                                                                          |
+        | whose attestation is isolated | that only observes the receipt | accepted                                                                                                          |
+        | whose attestation is isolated | as committed                   | refused: a failed attestation must be kept from the verdict of the gate exactly while the receipt is not required |
+        | as committed                  | that only observes the receipt | refused: a failed attestation must be kept from the verdict of the gate exactly while the receipt is not required |
+        | whose attestation is isolated | that names no time             | refused: the resolver does not say once whether it requires the receipt                                           |
+        | as committed                  | that names no time             | refused: the resolver does not say once whether it requires the receipt                                           |
 
   Rule: the verification is one call of gh attestation verify, with the signer, its issuer and the type written
 
