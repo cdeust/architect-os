@@ -50,6 +50,39 @@ export function perimeterOf(
   return { changedLines, judged, files: [...new Set([...judged, ...retired])].sort(), retired };
 }
 
+/**
+ * Which perimeter a hosted campaign mutates: `diff`, the perimeter of rule 5 from the diff against the first parent
+ * (the gate of a change), or `full`, every production file of the commit (the full pass, docs/design/journal/268.md).
+ * The signal is `AOS_MUTATION_SCOPE`, the same for every job of a campaign: absent or `diff` is the gate of a change,
+ * `full` the full pass, any other value is refused, so that a job cannot fall back silently on the other plan.
+ */
+export function mutationScopeOf(signal: string | undefined): 'diff' | 'full' | ReadFailure {
+  if (signal === undefined || signal === 'diff') return 'diff';
+  if (signal === 'full') return 'full';
+  return { failure: 'AOS_MUTATION_SCOPE inconnu : ' + JSON.stringify(signal) + ' (diff ou full)' };
+}
+
+/**
+ * The perimeter of the full pass (docs/design/journal/268.md): every production file of `paths` (the files of the
+ * judged commit), each mutated whole, as `retired` files are. Rule 5 judges no line of it: the full pass compares its
+ * survivors with the debt registry, it is no gate of a change.
+ */
+export function fullPerimeter(layout: Layout, paths: readonly string[]): Perimeter {
+  const files = paths.filter((path) => isProduction(layout, path)).sort();
+  return { changedLines: new Map(), judged: [], files, retired: files };
+}
+
+/**
+ * Whether a native scope is exactly `files` (distinct, as `mutationFiles` gives them), every one mutated whole: no
+ * file more, none less, none in part.
+ */
+export function coversWhole(
+  scope: NonNullable<MutationReport['gateNativeScope']>,
+  files: readonly string[],
+): boolean {
+  return scope.size === files.length && files.every((file) => scope.get(file)?.whole === true);
+}
+
 /** What the gate keeps of a Stryker JSON report (mutation-testing-report-schema). */
 export interface MutantRecord {
   readonly id: string;

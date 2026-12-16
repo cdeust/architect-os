@@ -3,6 +3,24 @@
 set -eu
 entry=$(CDPATH= cd -P -- "$(dirname -- "$0")/../.." && pwd -P) || exit 2
 node "$entry/scripts/require-run.mjs" || exit $?
+# The producers are jobs of gate-run.yml, which the job `gate` of each entry of the gate calls: GitHub names a job of a
+# called workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.
+caller='gate / '
+# The scope of the campaign, the signal hosted-gate reads (tools/test-gate/src/domain/mutation.ts, mutationScopeOf):
+# absent or `diff`, the gate of a change, whose lanes are `gate / gate-linux-lane-<n>` beside two Cucumber producers;
+# `full`, the full pass (docs/design/journal/268.md), whose lanes are called by the matrix job `mutation-full-lane-<n>`
+# of mutation-full.yml, without Cucumber. Any other value, the empty one included, is refused before any request.
+case "${AOS_MUTATION_SCOPE-diff}" in
+  diff)
+    lane_job="${caller}gate-linux-lane-"
+    cucumber=yes
+    ;;
+  full)
+    lane_job='mutation-full-lane-'
+    cucumber=no
+    ;;
+  *) exit 1 ;;
+esac
 checkout_head=$(git rev-parse --verify HEAD)
 repository="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 head=$(gh api "$repository" --jq .head_sha)
@@ -10,9 +28,6 @@ case "$head" in
   ''|*[!0-9a-f]*) exit 1 ;;
 esac
 test "${#head}" -eq 40
-# The producers are jobs of gate-run.yml, which the job `gate` of each entry of the gate calls: GitHub names a job of a
-# called workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.
-caller='gate / '
 # A lane is named by the plan of the checkout that asks for it: a number without a leading zero, three digits at most
 # (a matrix of GitHub Actions holds 256 jobs). Whether the plan holds it is decided by hosted-gate, never here.
 valid_lane() {
@@ -26,7 +41,7 @@ if [ "$#" -eq 2 ] && [ "$1" = mutation ]; then
   valid_lane "$2"
   mode=mutation
   mutation_lane=$2
-  expected_producers=$(jq -cn --arg name "${caller}gate-linux-lane-$mutation_lane / mutation" '[$name]')
+  expected_producers=$(jq -cn --arg name "${lane_job}$mutation_lane / mutation" '[$name]')
 else
   test "$#" -eq 0
   # The judge downloads the producers of the plan it derived from its own checkout (`hosted-gate lanes`, the step before
@@ -35,9 +50,9 @@ else
   plan_file=$(node "$entry/tools/test-gate/report-files.mjs" path reports/mutation-lanes.json)
   lanes=$(jq -er 'if type == "array" and length >= 1 and length <= 256 and . == [range(1; length + 1)]
     then length else error("plan absent or invalid") end' "$plan_file")
-  expected_producers=$(jq -cn --argjson lanes "$lanes" --arg caller "$caller" '
-    ["\($caller)gate-linux-cucumber-1", "\($caller)gate-linux-cucumber-2",
-      (range(1; $lanes + 1) | "\($caller)gate-linux-lane-\(.) / mutation", "\($caller)gate-linux-lane-\(.) / replay")]')
+  expected_producers=$(jq -cn --argjson lanes "$lanes" --arg caller "$caller" --arg lane "$lane_job" --arg cucumber "$cucumber" '
+    (if $cucumber == "yes" then ["\($caller)gate-linux-cucumber-1", "\($caller)gate-linux-cucumber-2"] else [] end) +
+      [range(1; $lanes + 1) | "\($lane)\(.) / mutation", "\($lane)\(.) / replay"]')
 fi
 # Each REST page declares the size of the entire collection. Repeated IDs can mask a missing row.
 # Exit 1 when well-formed pages disagree with their own count; a jq error for pages of another shape.
@@ -202,7 +217,7 @@ download_artifact() (
 )
 download_mutation() {
   lane=$1
-  binding=$(job_origin "${caller}gate-linux-lane-$lane / mutation" gate-mutation-linux- "-$lane")
+  binding=$(job_origin "${lane_job}$lane / mutation" gate-mutation-linux- "-$lane")
   attempt=${binding%% *}
   job=${binding#* }
   name="gate-mutation-linux-$attempt-$lane"
@@ -214,29 +229,31 @@ if [ "$mode" = mutation ]; then
   download_mutation "$mutation_lane"
   exit 0
 fi
-printf '%s\n' "$jobs" | jq -e --argjson lanes "$lanes" --arg caller "$caller" '
-  [range(1; $lanes + 1) | "\($caller)gate-linux-lane-\(.) / mutation", "\($caller)gate-linux-lane-\(.) / replay"] as $planned
+printf '%s\n' "$jobs" | jq -e --argjson lanes "$lanes" --arg lane "$lane_job" '
+  [range(1; $lanes + 1) | "\($lane)\(.) / mutation", "\($lane)\(.) / replay"] as $planned
   | [.[].jobs[].name] as $names
   | if ($planned | all(. as $name | $names | index($name) != null)) | not then error("planned producer absent")
-    elif ($names | any(startswith($caller + "gate-linux-lane-") and (. as $name | $planned | index($name) == null)))
+    elif ($names | any(startswith($lane) and (. as $name | $planned | index($name) == null)))
     then error("producer outside the plan") else true end' > /dev/null
 printf '%s\n' "$artifact_names" | jq -e --argjson lanes "$lanes" '
   [.[] | select(test("^gate-(mutation|replay)-linux-"))
     | select((capture("^gate-(mutation|replay)-linux-[1-9][0-9]*-(?<lane>[1-9][0-9]*)$") // {lane: "0"})
         | (.lane | tonumber) as $lane | $lane < 1 or $lane > $lanes)]
   | if length == 0 then true else error("artifact outside the plan") end' > /dev/null
-for part in 1 2; do
-  binding=$(job_origin "${caller}gate-linux-cucumber-$part" gate-cucumber-linux- "-$part")
-  attempt=${binding%% *}
-  name="gate-cucumber-linux-$attempt-$part"
-  artifact=$(artifact_origin "$name")
-  target="${ARCHITECT_OS_RUN_DIR:?}/reports/cucumber-shards/$part"
-  download_artifact "$artifact" "$target" cucumber-head cucumber.ndjson
-done
+if [ "$cucumber" = yes ]; then
+  for part in 1 2; do
+    binding=$(job_origin "${caller}gate-linux-cucumber-$part" gate-cucumber-linux- "-$part")
+    attempt=${binding%% *}
+    name="gate-cucumber-linux-$attempt-$part"
+    artifact=$(artifact_origin "$name")
+    target="${ARCHITECT_OS_RUN_DIR:?}/reports/cucumber-shards/$part"
+    download_artifact "$artifact" "$target" cucumber-head cucumber.ndjson
+  done
+fi
 download_replay() {
   part=$1
   download_mutation "$part"
-  binding=$(job_origin "${caller}gate-linux-lane-$part / replay" gate-replay-linux- "-$part")
+  binding=$(job_origin "${lane_job}$part / replay" gate-replay-linux- "-$part")
   attempt=${binding%% *}
   name="gate-replay-linux-$attempt-$part"
   artifact=$(artifact_origin "$name")

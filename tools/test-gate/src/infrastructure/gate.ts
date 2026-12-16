@@ -19,7 +19,13 @@ import {
 import { requireLiteralMutationPath } from '../domain/mutate-pattern.js';
 import { retiredFiles } from '../domain/debt.js';
 import { canaryViolations } from '../domain/canary.js';
-import { inPerimeter, mutationFiles, perimeterOf, type MutantRecord } from '../domain/mutation.js';
+import {
+  fullPerimeter,
+  inPerimeter,
+  mutationFiles,
+  perimeterOf,
+  type MutantRecord,
+} from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayCase, type ReplayRecord } from '../domain/replay.js';
 import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
 import type { ReadFailure } from '../domain/violation.js';
@@ -75,10 +81,7 @@ export function changedFiles(
   const tracked = firstParent === null ? repository.tracked() : [];
   const changed = firstParent === null ? [] : parseRawDiff(repository.changedPaths(firstParent));
   const include = (path: string) => isProduction(layout, path);
-  // Git lists a link as one path, ignores some, and keeps the others of the first parent out of the diff: Node would
-  // load through any of them sources no perimeter holds. The directories that can hold sources are walked on disk.
-  const [link] = workspace.linksWhere((path) => include(path) || mayHoldProduction(layout, path));
-  if (link !== undefined) throw new Error('GATE_SOURCE_LINK : ' + link);
+  requireNoSourceLink(workspace, layout);
   const source = (path: string) => validateMutationSource(path, workspace.requireSource(path));
   return [
     ...tracked.filter(include).flatMap((path) => {
@@ -100,6 +103,17 @@ export function changedFiles(
   ];
 }
 
+/**
+ * Git lists a link as one path, ignores some, and keeps the others of the first parent out of the diff: Node would load
+ * through any of them sources no perimeter holds. The directories that can hold sources are walked on disk.
+ */
+function requireNoSourceLink(workspace: Workspace, layout: Layout): void {
+  const [link] = workspace.linksWhere(
+    (path) => isProduction(layout, path) || mayHoldProduction(layout, path),
+  );
+  if (link !== undefined) throw new Error('GATE_SOURCE_LINK : ' + link);
+}
+
 function validateMutationSource(path: string, source: string): string {
   requireLiteralMutationPath(path);
   requireSharedLineCoordinates(path, source);
@@ -117,6 +131,29 @@ export function mutationScope(
   const debt = readDebt(config.debt, workspace, repository, firstParent);
   const production = workspace.glob(config.production);
   return { debt, perimeter: perimeterOf(config, changes, retiredFiles(debt, production)) };
+}
+
+/**
+ * The mutation debt registry and the perimeter of the full pass (docs/design/journal/268.md): every production file of
+ * the judged commit `head`, mutated whole, whatever its diff. The checkout must be that commit on every production
+ * path: a production file the working tree changed, deleted or added is refused, so that the lanes, which check out the
+ * commit, and the judge mutate one perimeter, the one `debt compare` derives again from the commit.
+ */
+export function fullMutationScope(
+  config: GateConfig,
+  workspace: Workspace,
+  repository: GitRepository,
+  head: string,
+  firstParent: string | null,
+) {
+  requireNoSourceLink(workspace, config);
+  const [changed] = [
+    ...parseRawDiff(repository.changedPaths(head)).map(({ path }) => path),
+    ...repository.untracked(),
+  ].filter((path) => isProduction(config, path));
+  if (changed !== undefined) throw new Error('GATE_FULL_TREE_CHANGED : ' + changed);
+  const debt = readDebt(config.debt, workspace, repository, firstParent);
+  return { debt, perimeter: fullPerimeter(config, repository.filesAt(head)) };
 }
 
 type MutationScope = ReturnType<typeof mutationScope>;

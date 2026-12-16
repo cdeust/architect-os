@@ -32,6 +32,19 @@ Feature: GitHub workflows
     Then it satisfies the native lane workflow rules
     And Gate jobs reject explicit secrets and permissions
 
+  Scenario Outline: a copy of gate-lane.yml with <fault> is refused
+    Given the committed workflow "gate-lane.yml"
+    Then a copy of gate-lane.yml with "<fault>" is refused by the rules of the native lane
+
+    Examples:
+      | fault                              |
+      | a scope that defaults to full      |
+      | a scope its caller must give       |
+      | no scope                           |
+      | a mutation producer under no scope |
+      | a replay under no scope            |
+      | a download under the scope full    |
+
   Scenario: gate-run.yml, which holds the jobs of the gate, follows the rules of the CI gate
     Given the committed workflow "gate-run.yml"
     Then it satisfies the gate workflow rules
@@ -652,7 +665,35 @@ Feature: GitHub workflows
     Examples:
       | file              |
       | gate-lane.yml     |
-      | mutation-full.yml |
+
+  # docs/design/journal/268.md: the full pass is the gate's lots under the scope full, never one Stryker in one job.
+  Scenario: mutation-full.yml runs the full pass as a campaign of the gate lanes
+    Given the committed workflow "mutation-full.yml"
+    Then it runs the full pass as a campaign of the gate lanes under the scope full
+
+  Scenario Outline: a copy of mutation-full.yml with <fault> is refused
+    Given the committed workflow "mutation-full.yml"
+    Then a copy of mutation-full.yml with "<fault>" is refused by the rules of the full pass
+
+    Examples:
+      | fault                                  |
+      | a lane under no scope                  |
+      | a lane under the scope diff            |
+      | lanes that are not the announced ones  |
+      | no bound on the lanes at once          |
+      | every simultaneous job of the account  |
+      | a failed lane that cancels the others  |
+      | lanes named apart from their download  |
+      | a plan under no scope                  |
+      | a judge under no scope                 |
+      | a judge skipped when a lane fails      |
+      | a judge that runs after a cancellation |
+      | a judge that waits for no lane         |
+      | a judge without its admission          |
+      | an admission that takes a failed lane  |
+      | the announced lanes inside the command |
+      | a judge that trusts the announced plan |
+      | a judge that mutates                   |
 
   Scenario Outline: the independent advisory runner refuses <fault>
     Given the committed workflow "watch.yml"
