@@ -568,6 +568,28 @@ Then(
 );
 
 Then(
+  'the architecture diagram validator refuses the overview {string} broken inside its motion with {string}, because {string}',
+  function (this: ArchitectWorld, overview: string, fragment: string, reason: string) {
+    refuseBrokenOverview(this, overview, reason, (original) => {
+      assert.equal(original.split('<g class="motion">').length, 2, `${overview} holds one group of motion`);
+      return original.replace('<g class="motion">', `<g class="motion">${fragment}`);
+    });
+  },
+);
+
+Then(
+  'the architecture diagram validator refuses the overview {string} with {string} replaced by {string}, because {string}',
+  function (this: ArchitectWorld, overview: string, from: string, to: string, reason: string) {
+    // A cell writes a new line as \n: the scale is one line per declaration.
+    const [was, now] = [from, to].map((text) => text.replaceAll('\\n', '\n'));
+    refuseBrokenOverview(this, overview, reason, (original) => {
+      assert.equal(original.split(was!).length, 2, `${overview} holds "${from}" once`);
+      return original.replace(was!, now!);
+    });
+  },
+);
+
+Then(
   'the architecture diagram validator refuses an explanation of a feature without its Spec write verification',
   function (this: ArchitectWorld) {
     refuseBrokenOverview(

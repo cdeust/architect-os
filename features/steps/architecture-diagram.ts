@@ -31,6 +31,7 @@ import {
 } from '../support/architecture-image.js';
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from '../support/architecture-files.js';
 import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
+import { PAPER_LOOK } from '../support/paper-kit.js';
 import { LOOK, type Status } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
@@ -347,6 +348,27 @@ function overviewOf(world: ArchitectWorld): string {
   return views(copy(world)).get(OVERVIEW_IMAGE)!;
 }
 
+When(
+  'the node of the station {int} is laid at {int}, {int} in the copy',
+  function (i: number, x: number, y: number) {
+    ((copy(this).overview['layout'] as Json)['nodes'] as unknown[])[i] = [x, y];
+  },
+);
+
+// The static reading of features/scripts/architecture-loop.py on the overview the copy gives, as it reads a generated view.
+Then('the overview the copy gives passes the static reading of a generated view', function () {
+  const dir = mkdtempSync(join(tmpdir(), 'aos-overview-reading-'));
+  this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const image = join(dir, 'overview.svg');
+  writeFileSync(image, overviewOf(this));
+  const run = spawnSync('python3', ['-B', 'features/scripts/architecture-loop.py', image], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, run.stderr);
+});
+
 Then('the overview the copy gives marks the brick {string} {string}', function (id: string, label: string) {
   const group = new RegExp(`<g id="mark-${id}"[^>]*>[\\s\\S]*?</g>`).exec(overviewOf(this));
   assert.ok(group, `no mark of ${id}`);
@@ -378,7 +400,7 @@ function chipOf(
 Then(
   'the overview the copy gives draws the chip of {string} saying {string} in the look of {string}',
   function (id: string, word: string, status: string) {
-    const look = LOOK[status as Status];
+    const look = PAPER_LOOK[status as Status];
     assert.ok(look, `no look ${status}`);
     assert.deepEqual(chipOf(overviewOf(this), id), {
       word,
@@ -405,7 +427,7 @@ Then(
         continue;
       }
       assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} chips`);
-      const look = LOOK[status];
+      const look = PAPER_LOOK[status];
       const word = status === 'gap' ? (b['gap'] as string[]).join(' ') : status;
       assert.deepEqual(
         chipOf(svg, id),
@@ -441,6 +463,20 @@ const NEW_BRICK = {
   practice: { name: 'none', reason: 'a scenario adds it' },
   reason: 'a scenario adds it.',
 };
+
+/** A ready brick at a slot of a card: it draws a chip on the overview, where a brick marked n/a draws none. */
+const readyBrick =
+  (anchor: string, slot: number, name: string) =>
+  (c: Copy): void =>
+    void c.bricks.set(`${name}.json`, {
+      anchor,
+      slot,
+      title: `The ready brick ${name}`,
+      status: 'ready',
+      text: 'A ready brick in a free slot.',
+      practice: { name: 'Hooks', pages: 'p. 40-43' },
+      evidence: [MODEL_EVIDENCE],
+    });
 
 const BREAKS: Record<string, (c: Copy) => void> = {
   'a brick file that is not JSON': (c) => void c.bricks.set('fx-ship-core.json', '{ not json'),
@@ -553,8 +589,24 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     items.push(structuredClone(items[0]!));
   },
   'a line past the room of a station': (c) =>
-    void ((station(c, 0)['lines'] as string[])[0] = 'a line far too long for the room of a station'),
-  'a band of six bricks of its card': (c) => {
+    void ((station(c, 0)['lines'] as string[])[0] =
+      'a line far too long for the room of the sheet of a station'),
+  'the ground of the layout laid past the cap': (c) => void ((c.overview['layout'] as Json)['ground'] = 1700),
+  'a sheet laid over another': (c) => {
+    const cards = (c.overview['layout'] as Json)['cards'] as Json[];
+    cards[4] = { ...cards[4]!, x: cards[1]!['x'], y: cards[1]!['y'] };
+  },
+  'a sheet laid under the ground': (c) =>
+    void (((c.overview['layout'] as Json)['cards'] as Json[])[2]!['y'] = 1180),
+  'a node laid over its sheet': (c) =>
+    void (((c.overview['layout'] as Json)['nodes'] as unknown[])[0] = [200, 500]),
+  'a main laid over a sheet': (c) => void ((c.overview['layout'] as Json)['end'] = [200, 500]),
+  'a layout of five nodes': (c) => void ((c.overview['layout'] as Json)['nodes'] as Json[]).pop(),
+  'a station in a zone outside the list': (c) => void (station(c, 2)['zone'] = 'cloud'),
+  'a lead of three lines': (c) => void (c.overview['lead'] as string[]).push('two', 'three'),
+  'a point of the terrain that is a word': (c) =>
+    void ((((c.overview['layout'] as Json)['terrain'] as Json[])[0]!['points'] as unknown[])[0] = 'north'),
+  'a band whose items run into its chips': (c) => {
     // Four more bricks in the free slots of the card of the foundation, and the band drawing every brick of it.
     const anchor = (c.overview['foundation'] as Json)['anchor'] as string;
     const taken = new Set(
@@ -571,7 +623,10 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     );
     const items = [...c.bricks]
       .filter(([, v]) => (v as Json)['anchor'] === anchor)
-      .map(([name]) => ({ brick: name.replace(/\.json$/, ''), label: 'item' }));
+      .map(([name]) => ({
+        brick: name.replace(/\.json$/, ''),
+        label: 'a long item of the band of the model',
+      }));
     assert.equal(items.length, 6);
     (c.overview['foundation'] as Json)['items'] = items;
   },
@@ -641,6 +696,23 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a beyond slot past the capacity of the ledger': (c) =>
     void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
   'a chip past its room': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11']),
+  // A word wider than the sheet of approve, the station that draws both its commands and the readers of a receipt.
+  'a command past the room of its station': (c) => {
+    const wide = 'fx-approve-with-a-name-far-too-wide-for-a-sheet';
+    const read = c.readText;
+    c.readText = (path) => {
+      const text = read(path);
+      if (path !== PACKAGE_FILE || text === undefined) return text;
+      const json = JSON.parse(text) as Json;
+      return JSON.stringify({ ...json, scripts: { ...(json['scripts'] as Json), [wide]: 'true' } });
+    };
+    (c.frame['anchors'] as Json[]).find((a) => a['id'] === 'approve')!['commands'] = [wide];
+  },
+  'a reader label past the room of its station': (c) =>
+    void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] =
+      'compareMergedCommitAgainstReplayEvidence'),
+  'a reader label with a character its font does not measure': (c) =>
+    void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] = 'run\u{1F512}'),
   'a station of five lines of text': (c) =>
     void (station(c, 1)['lines'] = ['one line', 'another line', 'a third line']),
   'the practices of a station past their three lines': (c) =>
@@ -704,6 +776,16 @@ const CHANGES: Record<string, (c: Copy) => void> = {
       slot: 11,
       title: 'Another brick',
     }),
+  'the ready brick of the base removed': (c) => void c.bricks.delete('base-brick.json'),
+  'a ready brick in slot 10 of the card of ship': readyBrick('ship', 10, 'ship-ten'),
+  'a ready brick in slot 7 of the card of learn': readyBrick('learn', 7, 'learn-seven'),
+  'a ready brick in slot 7 of the card of ground': readyBrick('ground', 7, 'ground-seven'),
+  'a ready brick in slot 5 of the card of ship': readyBrick('ship', 5, 'ship-five'),
+  'a ready brick in slot 9 of that card, two rows below': readyBrick('ship', 9, 'ship-nine'),
+  'a ready brick in slot 3 of the card of learn': readyBrick('learn', 3, 'learn-three'),
+  'a ready brick in slot 7 of that card, a row below': readyBrick('learn', 7, 'learn-seven'),
+  'a ready brick in slot 2 of the card of ground': readyBrick('ground', 2, 'ground-two'),
+  'a ready brick in slot 8 of that card, a row below': readyBrick('ground', 8, 'ground-eight'),
   'the brick fx-learn-spare removed': (c) => void c.bricks.delete('fx-learn-spare.json'),
   'the brick fx-learn-core removed, its neighbour': (c) => {
     c.bricks.delete('fx-learn-core.json');
@@ -776,6 +858,13 @@ interface Merge {
   merged: Map<string, string>;
   both: Copy;
 }
+
+Given(
+  'the base holds a ready brick in slot {int} of the card of {word}',
+  function (slot: number, anchor: string) {
+    readyBrick(anchor, slot, 'base-brick')(copy(this));
+  },
+);
 
 When(
   'one branch makes {} and another makes {}, each regenerating the views',
