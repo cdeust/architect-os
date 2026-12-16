@@ -135,6 +135,7 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
         | a sheet laid over another                           | overview.json: layout puts the sheet of approve over the sheet of ship                                    |
         | a sheet laid under the ground                       | overview.json: layout puts the sheet of build outside the room above the ground                           |
         | a node laid over its sheet                          | overview.json: layout puts the node of ask over the sheet of ask                                          |
+        | a main laid over a sheet                            | overview.json: layout puts main over the sheet of ask                                                     |
         | a layout of five nodes                              | overview.json: layout.nodes holds 5 points, one per station: 6                                            |
         | a station in a zone outside the list                | overview.json: stations[2].zone is not one of host, sandbox, github                                       |
         | a lead of three lines                               | overview.json: lead holds one or two lines                                                                |

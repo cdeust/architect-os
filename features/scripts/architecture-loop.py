@@ -18,7 +18,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from architecture_typography import check_typography
+from architecture_typography import check_typography, is_status, said
 
 ns = {"s": "http://www.w3.org/2000/svg"}
 
@@ -64,6 +64,18 @@ def read_static_diagram(path):
                 reference = node.attrib[key]
                 assert re.fullmatch(r"url\(#[A-Za-z_][\w.-]*\)", reference) and reference in markers, (key, reference)
 
+    # What no reader is shown holds nothing to read: one svg, the root; definitions only at the root, holding markers,
+    # each drawn by paths alone. A text or a nested image there would pass the static reading unseen.
+    assert root.tag == f"{{{ns['s']}}}svg" and len(list(root.iter(f"{{{ns['s']}}}svg"))) == 1, "an svg inside the image"
+    for node in root.iter(f"{{{ns['s']}}}defs"):
+        assert any(node is child for child in root), "definitions inside a drawn element"
+        for marker in node:
+            assert marker.tag == f"{{{ns['s']}}}marker", f"a {marker.tag} among the definitions; they hold markers only"
+            for shape in marker:
+                assert shape.tag == f"{{{ns['s']}}}path" and len(shape) == 0, f"a {shape.tag} in a marker; it holds paths only"
+    assert all(any(marker is child for defs in root.iter(f"{{{ns['s']}}}defs") for child in defs)
+               for marker in root.iter(f"{{{ns['s']}}}marker")), "a marker outside the definitions"
+
     check_motion(root)
     ids_in_image = [node.attrib['id'] for node in root.iter() if 'id' in node.attrib]
     assert len(ids_in_image) == len(set(ids_in_image)), "duplicate SVG id"
@@ -77,9 +89,6 @@ GEOMETRY = re.compile(r"[MLHVCQZ][-\d. MLHVCQZ]*")
 ANIMATED = {"opacity", "r", "stroke-dashoffset"}
 ANIMATIONS = {f"{{{ns['s']}}}animate", f"{{{ns['s']}}}animateMotion"}
 MOTION_ONLY = {"attributeName", "values", "keyTimes", "keyPoints", "calcMode", "dur", "repeatCount", "path"}
-
-
-STATUS_WORDS = {"ready", "next", "n/a"}
 
 
 def check_motion(root):
@@ -100,12 +109,14 @@ def check_motion(root):
             continue
         if id(node) in inside:
             assert "data-status" not in node.attrib, "a mark inside the group of class motion"
-            assert not (node.tag == f"{{{ns['s']}}}text" and ((node.text or "") in STATUS_WORDS or (node.text or "").startswith("gap "))), (
-                f"a status {node.text!r} inside the group of class motion"
+            assert not (node.tag == f"{{{ns['s']}}}text" and is_status(node)), (
+                f"a status {said(node)!r} inside the group of class motion"
             )
-            assert not (node.tag == f"{{{ns['s']}}}rect" and "stroke-dasharray" in node.attrib), (
-                "a dashed note inside the group of class motion"
-            )
+            # A dash in the motion only draws a line: its offset is animated. A dash that stays, whatever shape
+            # carries it, is a note. Only an animate may name an attribute (MOTION_ONLY, and animateMotion names none).
+            assert "stroke-dasharray" not in node.attrib or any(
+                child.get("attributeName") == "stroke-dashoffset" for child in node
+            ), "a dashed note inside the group of class motion"
         else:
             assert "opacity" not in node.attrib, f"opacity outside the group of class motion, on a {node.tag}"
         # A fill of none is inherited: on a text, or on a group around one, it leaves the text unseen.
@@ -175,6 +186,6 @@ if roles["--setup"] is not None:
     check_typography(setup)
     # A dashed blue note says what is still to prove: the group that holds it carries its own next badge.
     for group in setup.iter(f"{{{ns['s']}}}g"):
-        if any("stroke-dasharray" in rect.attrib for rect in group.findall("s:rect", ns)):
+        if any("stroke-dasharray" in shape.attrib for shape in group if shape.tag != f"{{{ns['s']}}}g"):
             badges = [node.text for node in group.findall("s:text[@data-type-role='badge']", ns)]
             assert "next" in badges, f"{roles['--setup']}: dashed note without its next badge"

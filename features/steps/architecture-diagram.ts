@@ -579,6 +579,7 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void (((c.overview['layout'] as Json)['cards'] as Json[])[2]!['y'] = 1180),
   'a node laid over its sheet': (c) =>
     void (((c.overview['layout'] as Json)['nodes'] as unknown[])[0] = [200, 500]),
+  'a main laid over a sheet': (c) => void ((c.overview['layout'] as Json)['end'] = [200, 500]),
   'a layout of five nodes': (c) => void ((c.overview['layout'] as Json)['nodes'] as Json[]).pop(),
   'a station in a zone outside the list': (c) => void (station(c, 2)['zone'] = 'cloud'),
   'a lead of three lines': (c) => void (c.overview['lead'] as string[]).push('two', 'three'),

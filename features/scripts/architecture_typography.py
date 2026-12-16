@@ -26,6 +26,19 @@ KEYED = re.compile(r"family ([a-z]+) = (.+)")
 SIZE = re.compile(r"[1-9][0-9]*(?:\.[0-9]+)?")
 ENTRY = re.compile(r"([a-z-]+) = ([1-9][0-9]*(?:\.[0-9]+)?)(?: ([a-z]+))?")
 PLACEMENT = re.compile(r"(?:(?:translate|rotate)\([-+.\d\s,]+\)\s*)+")
+STATUS_WORDS = ("ready", "next", "n/a")
+
+
+def said(node):
+    """What a text says to a reader: all its characters, any run of white space (a no-break space too) read as one
+    space, without case. A status is told by what is read, never by the exact characters that draw it."""
+    return " ".join("".join(node.itertext()).split()).casefold()
+
+
+def is_status(node):
+    """A status word, or a gap with or without its id (architecture-loop.py reads it too)."""
+    words = said(node)
+    return words in STATUS_WORDS or words == "gap" or words.startswith("gap ")
 
 
 def check_style(root):
@@ -50,8 +63,8 @@ def check_typography(root):
         assert node.get("font-family") == families[role], (
             f"{node.text!r}: {role} requires the family {families[role] or 'of the SVG root'}"
         )
-        if node.text in {"ready", "next", "n/a"} or (node.text or "").startswith("gap "):
-            assert role == "badge", f"status {node.text!r} must use the badge role"
+        if is_status(node):
+            assert role == "badge", f"status {said(node)!r} must use the badge role"
         used.add(role)
     assert used == set(sizes), f"unused typography roles: {sorted(set(sizes) - used)}"
 
@@ -74,6 +87,9 @@ def check_drawing(root):
                 "only text may declare a type role or size"
             )
             continue
+        # A text holds its characters and their animation only: a title or any other element inside it would carry
+        # characters a reader sees beside what the static reading reads.
+        assert all(child.tag == SVG + "animate" for child in node), "a text holds an element other than its animation"
         size = node.get("font-size", "")
         assert SIZE.fullmatch(size), f"{node.text!r}: expected a font-size, got {size!r}"
         drawn.add(float(size))
