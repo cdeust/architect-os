@@ -199,12 +199,15 @@ jobs:
 
           # The receipt of the gate (docs/infrastructure.md, "The receipt of the gate"; docs/design/journal/206.md).
           # gate-run.yml holds the jobs of the gate and signs, with the identity GitHub gives the run of that file,
-          # what GitHub records of the run: its event, its head, its id, its attempt and the results of the two
-          # verdict jobs. The certificate names the file and the reference it was called at. A pull request can
+          # what GitHub records of the run: its event, the base a pull request was judged against, its head, its id, its
+          # attempt and the results of the two verdict jobs. The certificate names the file and the reference it was called at. A pull request can
           # write a gate.yml whose jobs of the right names succeed without playing the gate; it cannot obtain a
           # certificate that names the file of the default branch for jobs that file did not run.
           RECEIPT_SIGNER = ".github/workflows/gate-run.yml"
           RECEIPT_REF = "refs/heads/main"
+          # The base a merged pull request must have been judged against: a run judged against another branch, whose
+          # pull request was then moved to main, holds the receipt of that branch, and is not merged on (journal 259).
+          RECEIPT_BASE = "main"
           RECEIPT_PREDICATE = "https://github.com/cdeust/architect-os/gate-receipt/v1"
           RECEIPT_ISSUER = "https://token.actions.githubusercontent.com"
           # source: the two verdict jobs of gate-run.yml, the names its job `sign` writes.
@@ -222,6 +225,7 @@ jobs:
               receipt = {
                   "repository": repository,
                   "event": run["event"],
+                  "base_ref": RECEIPT_BASE if run["event"] == "pull_request" else "",
                   "head_sha": run["head_sha"],
                   "run_id": run["id"],
                   "run_attempt": run["run_attempt"],

@@ -2,8 +2,8 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
   A pull request holds its own copy of gate.yml: it can write two jobs of the right names that succeed, or are skipped,
   without playing the gate, and the ruleset of main, which knows names, is satisfied (docs/infrastructure.md, "The
   receipt of the gate"; docs/design/journal/206.md). The jobs of the gate are therefore in gate-run.yml, a file the
-  entries call, whose job sign attests what GitHub records of the run: its event, its head, its id, its attempt and the
-  results of the two verdict jobs. The certificate of that attestation names the file that ran and the reference it was
+  entries call, whose job sign attests what GitHub records of the run: its event, the base a pull request was judged
+  against, its head, its id, its attempt and the results of the two verdict jobs. The certificate of that attestation names the file that ran and the reference it was
   called at. The resolver, which GitHub runs from the default branch, rebuilds the bytes of the receipt of two
   successes for the run it is about to merge on, and asks for an attestation of those bytes signed by gate-run.yml at
   refs/heads/main.
@@ -22,42 +22,47 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
 
   Rule: the job sign writes what GitHub records of the run, and nothing a pull request writes but the results of the jobs
 
-    Scenario Outline: the receipt of a <event> run whose verdicts are <linux> and <macos>
+    Scenario Outline: the receipt of a <event> run on the base "<pull request base>" whose verdicts are <linux> and <macos>
       Given the committed workflow "gate-run.yml"
-      When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "<commit>" for the pull request head "<pull request head>" with the verdicts "<linux>" and "<macos>"
+      When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "<commit>" for the pull request head "<pull request head>" on the base "<pull request base>" with the verdicts "<linux>" and "<macos>"
       Then the receipt written is '<receipt>'
 
       Examples:
-        | event             | commit | pull request head | linux   | macos     | receipt                                                                                                                                                                                     |
-        | pull_request      | merge  | head              | success | success   | {"event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}      |
-        | pull_request      | merge  | head              | failure | success   | {"event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"failure","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}      |
-        | pull_request      | merge  | head              | success | skipped   | {"event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"success","gate-macos":"skipped"},"repository":"o/r","run_attempt":2,"run_id":51}      |
-        | push              | merge  |                   | success | success   | {"event":"push","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}              |
-        | workflow_dispatch | merge  |                   | success | cancelled | {"event":"workflow_dispatch","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"cancelled"},"repository":"o/r","run_attempt":2,"run_id":51} |
+        | event             | commit | pull request head | pull request base | linux   | macos     | receipt                                                                                                                                                                                                   |
+        | pull_request      | merge  | head              | main              | success | success   | {"base_ref":"main","event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}    |
+        | pull_request      | merge  | head              | main              | failure | success   | {"base_ref":"main","event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"failure","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}    |
+        | pull_request      | merge  | head              | main              | success | skipped   | {"base_ref":"main","event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"success","gate-macos":"skipped"},"repository":"o/r","run_attempt":2,"run_id":51}    |
+        | pull_request      | merge  | head              | trial/x           | success | success   | {"base_ref":"trial/x","event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51} |
+        | push              | merge  |                   |                   | success | success   | {"base_ref":"","event":"push","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}                |
+        | push              | merge  |                   | main              | success | success   | {"base_ref":"","event":"push","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}                |
+        | workflow_dispatch | merge  |                   |                   | success | cancelled | {"base_ref":"","event":"workflow_dispatch","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"cancelled"},"repository":"o/r","run_attempt":2,"run_id":51} |
 
     Scenario Outline: no receipt is written for <situation>
       Given the committed workflow "gate-run.yml"
-      When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "<commit>" for the pull request head "<pull request head>" with the verdicts "success" and "success"
+      When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "<commit>" for the pull request head "<pull request head>" on the base "<pull request base>" with the verdicts "success" and "success"
       Then its job sign fails and writes no receipt
 
       Examples:
-        | situation                                   | event               | commit | pull request head |
-        | an event the gate has no entry for          | pull_request_target | merge  | head              |
-        | a scheduled run                             | schedule            | merge  |                   |
-        | a pull request whose head GitHub did not give | pull_request      | merge  |                   |
-        | a head that is not a commit                 | pull_request        | merge  | main              |
-        | a pushed commit that is not a full SHA      | push                | short  |                   |
+        | situation                                     | event               | commit | pull request head | pull request base |
+        | an event the gate has no entry for            | pull_request_target | merge  | head              | main              |
+        | a scheduled run                               | schedule            | merge  |                   | main              |
+        | a pull request whose head GitHub did not give | pull_request        | merge  |                   | main              |
+        | a head that is not a commit                   | pull_request        | merge  | main              | main              |
+        | a pushed commit that is not a full SHA        | push                | short  |                   |                   |
+        | a pull request whose base GitHub did not give | pull_request        | merge  | head              |                   |
+        | a base that is no branch name                 | pull_request        | merge  | head              | main;x            |
+        | a base that ends in a slash                   | pull_request        | merge  | head              | main/             |
 
     Scenario Outline: the bytes the resolver searches for are those the job sign writes for a green <event> run
       Given the committed workflow "gate-run.yml"
-      When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "merge" for the pull request head "<pull request head>" with the verdicts "success" and "success"
+      When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "merge" for the pull request head "<pull request head>" on the base "<pull request base>" with the verdicts "success" and "success"
       Then the resolver of pipeline-after-merge.yml rebuilds the same bytes for that run
 
       Examples:
-        | event             | pull request head |
-        | pull_request      | head              |
-        | push              |                   |
-        | workflow_dispatch |                   |
+        | event             | pull request head | pull request base |
+        | pull_request      | head              | main              |
+        | push              |                   |                   |
+        | workflow_dispatch |                   |                   |
 
   Rule: the resolver accepts the receipt of the default branch's file for this run and this attempt, and no other
 
@@ -92,6 +97,8 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | as committed   | one that names no gate-macos                     | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
         | as committed   | that of another head                             | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
         | as committed   | that of a push run                               | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | that of a run judged against another base        | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
+        | as committed   | one that names no base                           | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
         | as committed   | one with a field more                            | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: receipt does not bind this run, attempt and subject |
         | as committed   | an empty list                                    | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                 |
         | as committed   | not a list                                       | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                 |
@@ -109,18 +116,20 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
       Then a copy of the resolver <kind> does not keep the rule of the receipt
 
       Examples:
-        | kind                                                        |
-        | that never asks for the receipt                             |
-        | that asks for the receipt of the pull request's reference   |
-        | that asks for a receipt signed by the entry of the gate     |
-        | that does not compare who signed                            |
-        | that does not compare the run and the attempt               |
-        | that does not compare what the receipt says                 |
-        | that does not compare the type of the receipt               |
-        | that searches the receipt of one verdict job only           |
-        | that takes an empty answer for a receipt                    |
-        | that reports a refused receipt when it is required          |
-        | that only observes the receipt                              |
+        | kind                                                           |
+        | that never asks for the receipt                                |
+        | that asks for the receipt of the pull request's reference      |
+        | that asks for a receipt signed by the entry of the gate        |
+        | that does not compare who signed                               |
+        | that does not compare the run and the attempt                  |
+        | that does not compare what the receipt says                    |
+        | that does not compare the type of the receipt                  |
+        | that searches the receipt of one verdict job only              |
+        | that takes an empty answer for a receipt                       |
+        | that reports a refused receipt when it is required             |
+        | that only observes the receipt                                 |
+        | that asks for the receipt of a run judged against another base |
+        | that does not bind the base                                    |
 
   Rule: a failed attestation is kept from the verdict of the gate exactly while the resolver does not require the receipt
 

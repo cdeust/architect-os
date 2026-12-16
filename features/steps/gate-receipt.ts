@@ -39,6 +39,7 @@ function writeReceipt(
   event: string,
   commit: string,
   pullRequestHead: string,
+  pullRequestBase: string,
   linux: string,
   macos: string,
 ): Written {
@@ -57,6 +58,7 @@ function writeReceipt(
         GITHUB_RUN_ID: String(RUN_ID),
         GITHUB_RUN_ATTEMPT: String(ATTEMPT),
         PULL_REQUEST_HEAD: pullRequestHead,
+        PULL_REQUEST_BASE: pullRequestBase,
         LINUX_RESULT: linux,
         MACOS_RESULT: macos,
       },
@@ -69,8 +71,15 @@ function writeReceipt(
 }
 
 When(
-  'its job sign writes the receipt of the {string} run 51, attempt 2, of the commit {string} for the pull request head {string} with the verdicts {string} and {string}',
-  function (event: string, commit: string, pullRequestHead: string, linux: string, macos: string) {
+  'its job sign writes the receipt of the {string} run 51, attempt 2, of the commit {string} for the pull request head {string} on the base {string} with the verdicts {string} and {string}',
+  function (
+    event: string,
+    commit: string,
+    pullRequestHead: string,
+    pullRequestBase: string,
+    linux: string,
+    macos: string,
+  ) {
     const named = (name: string): string => {
       const value = COMMITS[name];
       assert.ok(value !== undefined, `no commit named "${name}"`);
@@ -78,7 +87,15 @@ When(
     };
     this.state['receipt'] = {
       event,
-      written: writeReceipt(text(this), event, named(commit), named(pullRequestHead), linux, macos),
+      written: writeReceipt(
+        text(this),
+        event,
+        named(commit),
+        named(pullRequestHead),
+        pullRequestBase,
+        linux,
+        macos,
+      ),
     };
   },
 );
@@ -188,6 +205,7 @@ const EVENT = JSON.stringify({ repository: { full_name: 'o/r' }, workflow_run: R
 
 /** What the job `sign` writes for the source run when both verdict jobs passed, and who must have signed it. */
 const SUBJECT = {
+  base_ref: 'main',
   event: 'pull_request',
   head_sha: HEAD,
   jobs: { 'gate-linux': 'success', 'gate-macos': 'success' },
@@ -196,7 +214,7 @@ const SUBJECT = {
   run_id: RUN_ID,
 };
 const SUBJECT_BYTES =
-  `{"event":"pull_request","head_sha":"${HEAD}","jobs":{"gate-linux":"success","gate-macos":"success"},` +
+  `{"base_ref":"main","event":"pull_request","head_sha":"${HEAD}","jobs":{"gate-linux":"success","gate-macos":"success"},` +
   `"repository":"o/r","run_attempt":${ATTEMPT},"run_id":${RUN_ID}}`;
 const SIGNER = 'https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main';
 const INVOCATION = `https://github.com/o/r/actions/runs/${RUN_ID}/attempts/${ATTEMPT}`;
@@ -276,6 +294,16 @@ const RECEIPTS: Record<string, Verdict> = {
   },
   'that of another head': { results: [attestation({ predicate: { ...SUBJECT, head_sha: MERGE } })] },
   'that of a push run': { results: [attestation({ predicate: { ...SUBJECT, event: 'push' } })] },
+  'that of a run judged against another base': {
+    results: [attestation({ predicate: { ...SUBJECT, base_ref: 'trial/x' } })],
+  },
+  'one that names no base': {
+    results: [
+      attestation({
+        predicate: Object.fromEntries(Object.entries(SUBJECT).filter(([key]) => key !== 'base_ref')),
+      }),
+    ],
+  },
   'one with a field more': { results: [attestation({ predicate: { ...SUBJECT, approved: true } })] },
   'an empty list': { results: [] },
   'not a list': { results: attestation() },
@@ -447,6 +475,7 @@ const RULE: [string, string, string, string][] = [
     'one that says gate-macos failed',
     'one that names no gate-macos',
     'that of another head',
+    'that of a run judged against another base',
     'a list of words',
   ].map((receipt): [string, string, string, string] => ['as committed', receipt, 'refused', NOT_BOUND]),
   ['as committed', 'an empty list', 'refused', NO_RECEIPT.replace(/: [^:]+$/, ': no verified receipt')],
@@ -512,6 +541,14 @@ const RESOLVER_BREAKS: Record<string, (yaml: string) => string> = {
     '                  if False:\n                      raise PostMergeError(',
   ),
   'that only observes the receipt': swap('RECEIPT_ENFORCED = True', 'RECEIPT_ENFORCED = False'),
+  'that asks for the receipt of a run judged against another base': swap(
+    'RECEIPT_BASE = "main"',
+    'RECEIPT_BASE = "trial/x"',
+  ),
+  'that does not bind the base': swap(
+    '                  "base_ref": RECEIPT_BASE if run["event"] == "pull_request" else "",\n',
+    '',
+  ),
 };
 
 Then('a copy of the resolver {} does not keep the rule of the receipt', function (kind: string) {

@@ -376,7 +376,7 @@ export function attestationIsolated(text: string): boolean {
 /**
  * The job `sign` of gate-run.yml: the only job with the identity token of the run. It needs the two verdict jobs and
  * nothing else, runs unless the run is cancelled, and has one step that writes the receipt from what GitHub records
- * of the run (the results of the two verdict jobs and the head of the pull request, through its environment; the rest
+ * of the run (the results of the two verdict jobs and the head and base of the pull request, through its environment; the rest
  * from the variables of the runner), and one that attests that file; in the form of a receipt only observed, one
  * more that reports an attestation that failed (`attestationIsolated`). No checkout, no artifact, no file of the judged tree: a pull
  * request decides nothing of what is signed but the results of the jobs this file runs.
@@ -422,10 +422,11 @@ function assertSign(doc: Workflow, text: string): void {
     write?.env,
     {
       PULL_REQUEST_HEAD: '${{ github.event.pull_request.head.sha }}',
+      PULL_REQUEST_BASE: '${{ github.event.pull_request.base.ref }}',
       LINUX_RESULT: '${{ needs.gate-linux.result }}',
       MACOS_RESULT: '${{ needs.gate-macos.result }}',
     },
-    'the receipt is not written from the results of the two verdict jobs and the head of the pull request',
+    'the receipt is not written from the results of the two verdict jobs and the head and base of the pull request',
   );
   assert.ok(
     (write?.run ?? '').startsWith('python3 - "$RUNNER_TEMP/gate-receipt.json" <<\'RECEIPT\'\n'),
