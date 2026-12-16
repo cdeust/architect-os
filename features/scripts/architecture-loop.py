@@ -5,6 +5,11 @@ Each generated view is held equal to its generator by the scenarios of features/
 overview-diagram, explanation-diagrams); what is read here is what any image may hold (elements, attributes, colours,
 references, ids), its typography, and, in a generated view, that each group with a mark shows that mark first.
 
+The paper look (journal §258) adds a quiet motion, closed here: circles; SMIL animations of the opacity, the radius or
+the dash offset, and motion along a path, each with numbers only, inside the one group of class `motion`; and the one
+style sheet that hides that group from a reader who asks for less motion (architecture_typography.py holds its text).
+Nothing an image holds can name another resource: no href, no url() but a marker of the image, no script, no font.
+
 Usage: architecture-loop.py VIEW.svg [VIEW.svg ...] [--setup SETUP.svg] [--feature E1.svg]
 The role of a file comes from the flag that names it, never from its title: --setup adds the check of its dashed notes,
 --feature the obligation of the explanation of one feature to show that the host verifies each paged Spec write.
@@ -30,13 +35,16 @@ def read_static_diagram(path):
     root = ET.parse(path, parser=ET.XMLParser(target=StaticDiagram(insert_comments=True))).getroot()
     elements = {
         f"{{{ns['s']}}}{name}"
-        for name in ("svg", "g", "title", "desc", "defs", "marker", "path", "rect", "text", "line", "polyline")
+        for name in ("svg", "g", "title", "desc", "defs", "marker", "path", "rect", "text", "line", "polyline",
+                     "circle", "style", "animate", "animateMotion")
     }
     markers = {f"url(#{marker.attrib['id']})" for marker in root.findall("s:defs/s:marker", ns)}
     attributes = set(
         "aria-label aria-labelledby data-components data-from data-to data-status data-type-role id role viewBox width height x x1 x2 y y1 y2 rx "
         "font-family font-size font-weight text-anchor transform d points fill stroke stroke-width "
-        "stroke-dasharray marker-end marker-start markerHeight markerWidth orient refX refY".split()
+        "stroke-dasharray marker-end marker-start markerHeight markerWidth orient refX refY "
+        "cx cy r opacity stroke-linecap stroke-linejoin stroke-dashoffset class "
+        "attributeName values keyTimes keyPoints calcMode dur repeatCount path".split()
     )
     for node in root.iter():
         if node.tag is ET.Comment:
@@ -56,10 +64,51 @@ def read_static_diagram(path):
                 reference = node.attrib[key]
                 assert re.fullmatch(r"url\(#[A-Za-z_][\w.-]*\)", reference) and reference in markers, (key, reference)
 
+    check_motion(root)
     ids_in_image = [node.attrib['id'] for node in root.iter() if 'id' in node.attrib]
     assert len(ids_in_image) == len(set(ids_in_image)), "duplicate SVG id"
 
     return root
+
+
+NUMBER = r"-?\d+(?:\.\d+)?"
+NUMBERS = re.compile(rf"{NUMBER}(?:;{NUMBER})*")
+GEOMETRY = re.compile(r"[MLHVCQZ][-\d. MLHVCQZ]*")
+ANIMATED = {"opacity", "r", "stroke-dashoffset"}
+ANIMATIONS = {f"{{{ns['s']}}}animate", f"{{{ns['s']}}}animateMotion"}
+MOTION_ONLY = {"attributeName", "values", "keyTimes", "keyPoints", "calcMode", "dur", "repeatCount", "path"}
+
+
+def check_motion(root):
+    """Every animation sits in the one group of class motion, animates a closed list of attributes with numbers only,
+    and moves along a path of plain geometry; no other element carries an attribute of an animation."""
+    groups = [node for node in root.iter() if "class" in node.attrib]
+    for node in groups:
+        assert node.tag == f"{{{ns['s']}}}g" and node.attrib["class"] == "motion", ("class", node.tag, node.attrib["class"])
+    assert len(groups) <= 1, "one group of class motion at most"
+    inside = {id(node) for group in groups for node in group.iter()}
+    for node in root.iter():
+        if node.tag is ET.Comment:
+            continue
+        if node.tag in ANIMATIONS:
+            assert id(node) in inside, "an animation outside the group of class motion"
+            assert node.attrib.get("repeatCount") == "indefinite", ("repeatCount", node.attrib.get("repeatCount"))
+            assert re.fullmatch(r"\d+(?:\.\d+)?s", node.attrib.get("dur", "")), ("dur", node.attrib.get("dur"))
+            assert node.attrib.get("calcMode") in ("linear", "discrete"), ("calcMode", node.attrib.get("calcMode"))
+            for key in ("values", "keyTimes", "keyPoints"):
+                if key in node.attrib:
+                    assert NUMBERS.fullmatch(node.attrib[key]), (key, node.attrib[key])
+            if node.tag == f"{{{ns['s']}}}animate":
+                assert node.attrib.get("attributeName") in ANIMATED, ("attributeName", node.attrib.get("attributeName"))
+                assert "path" not in node.attrib and "keyPoints" not in node.attrib, "animate moves nothing along a path"
+            else:
+                assert "attributeName" not in node.attrib and "values" not in node.attrib, "animateMotion animates no attribute"
+                assert GEOMETRY.fullmatch(node.attrib.get("path", "")), ("path", node.attrib.get("path"))
+        else:
+            assert not (node.attrib.keys() & MOTION_ONLY), (node.tag, sorted(node.attrib.keys() & MOTION_ONLY))
+        for key in ("opacity", "cx", "cy", "r", "stroke-dashoffset"):
+            if key in node.attrib:
+                assert re.fullmatch(NUMBER, node.attrib[key]), (key, node.attrib[key])
 
 
 MARKS = {"ready": "ready", "next": "next", "na": "n/a"}

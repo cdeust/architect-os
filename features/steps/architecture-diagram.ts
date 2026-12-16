@@ -31,6 +31,7 @@ import {
 } from '../support/architecture-image.js';
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from '../support/architecture-files.js';
 import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
+import { PAPER_LOOK } from '../support/paper-kit.js';
 import { LOOK, type Status } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
@@ -378,7 +379,7 @@ function chipOf(
 Then(
   'the overview the copy gives draws the chip of {string} saying {string} in the look of {string}',
   function (id: string, word: string, status: string) {
-    const look = LOOK[status as Status];
+    const look = PAPER_LOOK[status as Status];
     assert.ok(look, `no look ${status}`);
     assert.deepEqual(chipOf(overviewOf(this), id), {
       word,
@@ -405,7 +406,7 @@ Then(
         continue;
       }
       assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} chips`);
-      const look = LOOK[status];
+      const look = PAPER_LOOK[status];
       const word = status === 'gap' ? (b['gap'] as string[]).join(' ') : status;
       assert.deepEqual(
         chipOf(svg, id),
@@ -553,8 +554,21 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     items.push(structuredClone(items[0]!));
   },
   'a line past the room of a station': (c) =>
-    void ((station(c, 0)['lines'] as string[])[0] = 'a line far too long for the room of a station'),
-  'a band of six bricks of its card': (c) => {
+    void ((station(c, 0)['lines'] as string[])[0] =
+      'a line far too long for the room of the sheet of a station'),
+  'the ground of the layout laid past the cap': (c) => void ((c.overview['layout'] as Json)['ground'] = 1700),
+  'a sheet laid over another': (c) => {
+    const cards = (c.overview['layout'] as Json)['cards'] as Json[];
+    cards[4] = { ...cards[4]!, x: cards[1]!['x'], y: cards[1]!['y'] };
+  },
+  'a sheet laid under the ground': (c) =>
+    void (((c.overview['layout'] as Json)['cards'] as Json[])[2]!['y'] = 1180),
+  'a layout of five nodes': (c) => void ((c.overview['layout'] as Json)['nodes'] as Json[]).pop(),
+  'a station in a zone outside the list': (c) => void (station(c, 2)['zone'] = 'cloud'),
+  'a lead of three lines': (c) => void (c.overview['lead'] as string[]).push('two', 'three'),
+  'a point of the terrain that is a word': (c) =>
+    void ((((c.overview['layout'] as Json)['terrain'] as Json[])[0]!['points'] as unknown[])[0] = 'north'),
+  'a band whose items run into its chips': (c) => {
     // Four more bricks in the free slots of the card of the foundation, and the band drawing every brick of it.
     const anchor = (c.overview['foundation'] as Json)['anchor'] as string;
     const taken = new Set(
@@ -571,7 +585,10 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     );
     const items = [...c.bricks]
       .filter(([, v]) => (v as Json)['anchor'] === anchor)
-      .map(([name]) => ({ brick: name.replace(/\.json$/, ''), label: 'item' }));
+      .map(([name]) => ({
+        brick: name.replace(/\.json$/, ''),
+        label: 'a long item of the band of the model',
+      }));
     assert.equal(items.length, 6);
     (c.overview['foundation'] as Json)['items'] = items;
   },

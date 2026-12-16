@@ -1,10 +1,11 @@
 """Check the typography of the README diagrams.
 
-One font family, declared once on the root element, and at most five sizes. Every
-text names its role with `data-type-role`; the scale is declared in a comment
-that opens the file, and each role takes the size the comment gives it. The
-checks that read the drawing come first, so a diagram that drifted fails on the
-real attributes before the declared scale is consulted.
+The root names the family of the text; the comment that opens the file may name at most two more families by a key
+(journal §258: the paper look draws its titles in a serif stack and its labels in a monospace one), and at most five
+sizes are drawn. Every text names its role with `data-type-role`; the scale in that comment gives each role its size
+and, when the role is drawn in a family of a key, that key. A text carries a font-family only when its role has a key,
+and then exactly that family. The checks that read the drawing come first, so a diagram that drifted fails on the real
+attributes before the declared scale is consulted.
 
 Usage: architecture_typography.py DIAGRAM.svg (exit 0 when it holds, 1 and a reason when not).
 """
@@ -13,27 +14,35 @@ import sys
 from xml.etree import ElementTree as ET
 
 ROLES = ("diagram-title", "section-title", "brick-name", "brick-text", "badge", "legend")
+OPTIONAL_ROLES = ("label",)
 MAX_SIZES = 5
+MAX_KEYED_FAMILIES = 2
+# The one style sheet an image may hold: it hides the motion from a reader who asks for less (paper-kit.ts).
+MOTION_STYLE = "@media (prefers-reduced-motion:reduce){.motion{display:none}}"
 SVG = "{http://www.w3.org/2000/svg}"
 TEXT = SVG + "text"
-FAMILY = re.compile(r"[A-Za-z]+(?: [A-Za-z]+)*")
+FAMILY = re.compile(r"[A-Za-z][A-Za-z-]*(?: [A-Za-z][A-Za-z-]*)*(?:, [A-Za-z][A-Za-z-]*(?: [A-Za-z][A-Za-z-]*)*)*")
+KEYED = re.compile(r"family ([a-z]+) = (.+)")
 SIZE = re.compile(r"[1-9][0-9]*(?:\.[0-9]+)?")
-ENTRY = re.compile(r"([a-z-]+) = ([1-9][0-9]*(?:\.[0-9]+)?)")
+ENTRY = re.compile(r"([a-z-]+) = ([1-9][0-9]*(?:\.[0-9]+)?)(?: ([a-z]+))?")
 PLACEMENT = re.compile(r"(?:(?:translate|rotate)\([-+.\d\s,]+\)\s*)+")
 
 
 def check_typography(root):
     check_drawing(root)
-    sizes = read_scale(root)
+    sizes, families = read_scale(root)
     used = set()
     for node in root.iter(TEXT):
         role = node.get("data-type-role")
         assert role in sizes, f"missing or unknown type role for {node.text!r}"
         assert node.get("font-size") == sizes[role], f"{node.text!r}: {role} requires {sizes[role]}"
+        assert node.get("font-family") == families[role], (
+            f"{node.text!r}: {role} requires the family {families[role] or 'of the SVG root'}"
+        )
         if node.text in {"ready", "next", "n/a"} or (node.text or "").startswith("gap "):
             assert role == "badge", f"status {node.text!r} must use the badge role"
         used.add(role)
-    assert used == set(ROLES), f"unused typography roles: {sorted(set(ROLES) - used)}"
+    assert used == set(sizes), f"unused typography roles: {sorted(set(sizes) - used)}"
 
 
 def check_drawing(root):
@@ -43,9 +52,13 @@ def check_drawing(root):
     for node in root.iter():
         if node.tag is ET.Comment:
             continue
-        assert node.tag != SVG + "style", "a style sheet can set a second family or size"
-        if node is not root:
-            assert "font-family" not in node.attrib, "the font family belongs on the SVG root"
+        if node.tag == SVG + "style":
+            assert node.text == MOTION_STYLE and len(node) == 0 and not node.attrib, (
+                "a style sheet can set a second family or size; the one admitted hides the motion"
+            )
+            continue
+        if node is not root and node.tag != TEXT:
+            assert "font-family" not in node.attrib, "the font family belongs on the SVG root or on a text of a keyed role"
         assert "style" not in node.attrib, "a style attribute can set a second family or size"
         if "transform" in node.attrib and next(node.iter(TEXT), None) is not None:
             assert PLACEMENT.fullmatch(node.attrib["transform"]), "a transform resizes or distorts text"
@@ -61,22 +74,36 @@ def check_drawing(root):
 
 
 def read_scale(root):
+    """The size of each role, and the family each role's text must carry (None: the root's, written nowhere else)."""
     header = root[0] if len(root) else None
     assert header is not None and header.tag is ET.Comment, "the SVG must open with its typography scale"
     lines = [line.strip() for line in header.text.strip().splitlines()]
     assert lines[0] == "Typography (SVG units)", "missing typography scale"
     family = root.get("font-family")
     assert lines[1:2] == [f"family = {family}"], "declared and rendered font families differ"
-    sizes = {}
-    for line in lines[2:]:
+    keyed = {}
+    rest = lines[2:]
+    while rest and KEYED.fullmatch(rest[0]):
+        key, stack = KEYED.fullmatch(rest.pop(0)).groups()
+        assert FAMILY.fullmatch(stack), f"invalid family stack for {key}: {stack!r}"
+        assert key not in keyed and stack not in keyed.values() and stack != family, f"repeated family: {key}"
+        keyed[key] = stack
+    assert len(keyed) <= MAX_KEYED_FAMILIES, f"the scale declares more than {MAX_KEYED_FAMILIES} families beside the root's"
+    sizes, families = {}, {}
+    for line in rest:
         entry = ENTRY.fullmatch(line)
         assert entry, f"invalid typography declaration: {line}"
-        role, size = entry.groups()
+        role, size, key = entry.groups()
         assert role not in sizes, f"repeated typography role: {role}"
+        assert key is None or key in keyed, f"{role} names the family {key}, which the scale does not declare"
         sizes[role] = size
-    assert sizes.keys() == set(ROLES), f"expected the six typography roles, got {sorted(sizes)}"
+        families[role] = None if key is None else keyed[key]
+    assert set(ROLES) <= sizes.keys() <= set(ROLES + OPTIONAL_ROLES), (
+        f"expected the six typography roles, and label at most beside them, got {sorted(sizes)}"
+    )
     assert len(set(sizes.values())) <= MAX_SIZES, f"the scale declares more than {MAX_SIZES} sizes"
-    return sizes
+    assert set(families.values()) - {None} == set(keyed.values()), "a declared family no role draws"
+    return sizes, families
 
 
 class _Tree(ET.TreeBuilder):

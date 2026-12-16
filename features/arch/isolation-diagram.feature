@@ -246,11 +246,34 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/setup-overview.svg    | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
       | docs/diagrams/setup-overview.svg    | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
       | docs/diagrams/overview.svg          | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
-      | docs/diagrams/overview.svg          | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
-      | docs/diagrams/overview.svg          | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
-      | docs/diagrams/overview.svg          | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-size="17">next</text></g> | does not say ready |
+      | docs/diagrams/overview.svg          | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | badge role              |
+      | docs/diagrams/overview.svg          | a size off the scale     | <text data-type-role="legend" font-size="15">a</text>       | legend requires 12      |
+      | docs/diagrams/overview.svg          | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | does not say ready |
+      | docs/diagrams/overview.svg          | a role of a keyed family in the root's | <text data-type-role="badge" font-size="12">ready</text> | badge requires the family Menlo |
+      | docs/diagrams/overview.svg          | a text in a family its role does not name | <text data-type-role="brick-text" font-size="15" font-family="Georgia, Times New Roman, serif">a</text> | requires the family of the SVG root |
+      | docs/diagrams/overview.svg          | a style sheet beside the one of the motion | <style>text{font-family:serif}</style>              | style sheet             |
+      | docs/diagrams/overview.svg          | a second group of motion | <g class="motion"/>                                         | one group of class motion at most |
+      | docs/diagrams/overview.svg          | a class other than motion | <g class="loud"/>                                          | class                   |
+      | docs/diagrams/overview.svg          | an animation outside the group of motion | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | outside the group of class motion |
+      | docs/diagrams/overview.svg          | a timing attribute on a drawn element | <rect x="0" y="0" width="1" height="1" fill="#000000" dur="1s"/> | dur |
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/explain/pr-to-main.svg | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-size="17">gap</text></g> | gap badge |
+
+  Scenario Outline: the motion of the paper look animates numbers only, inside its group: <defect>
+    The paper look (journal §258) moves one group, which a reader who asks for less motion does not see. What it may
+    animate is closed: the opacity, the radius and the dash offset, with numbers, and a motion along a path of plain
+    geometry; no event starts it, no spline times it, and nothing names another resource.
+    Then the architecture diagram validator refuses the overview "docs/diagrams/overview.svg" broken inside its motion with '<fragment>', because "<reason>"
+
+    Examples:
+      | defect                                   | fragment                                                                                                                                         | reason        |
+      | an animation of the fill                 | <rect x="0" y="0" width="1" height="1" fill="#000000"><animate attributeName="fill" values="0;1" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></rect> | attributeName |
+      | a reference among the values             | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="url(#p);2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | values |
+      | a motion along a reference               | <g><animateMotion path="url(#p)" keyPoints="0;1" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></g>                      | path          |
+      | an animation started by an event         | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear" begin="click"/></circle> | begin |
+      | an animation timed by a spline           | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="spline"/></circle> | calcMode |
+      | an animation that ends                   | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="1" calcMode="linear"/></circle> | repeatCount |
+      | a set of an attribute                    | <set attributeName="opacity" to="1"/>                                                                                                             | set           |
 
   Scenario: the explanation of one feature keeps its Spec write obligation
     Then the architecture diagram validator refuses an explanation of a feature without its Spec write verification

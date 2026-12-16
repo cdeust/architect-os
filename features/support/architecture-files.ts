@@ -98,20 +98,41 @@ export interface RoadmapRow {
   label: string;
 }
 
+export const OVERVIEW_ZONES = ['host', 'sandbox', 'github'] as const;
+export type OverviewZone = (typeof OVERVIEW_ZONES)[number];
 export interface OverviewStation {
   anchor: string;
   core: string;
+  zone: OverviewZone;
   operator: string;
+  carries: string;
   lines: string[];
+}
+export type Point = [number, number];
+/** Where the overview draws each thing (journal §258): data, checked by the generator for overlap and room. */
+export interface OverviewLayout {
+  width: number;
+  ground: number;
+  nodes: Point[];
+  tangents: Point[];
+  end: Point;
+  cards: { x: number; y: number; w: number; radii: [number, number, number, number] }[];
+  via: Point;
+  reflectCard: { x: number; y: number; w: number };
+  host: Point;
+  terrain: { zone: 'sandbox' | 'github'; word: Point; points: Point[] }[];
 }
 export interface OverviewItem {
   brick: string;
   label: string;
 }
 export interface Overview {
+  kicker: string;
   title: string;
-  subtitle: string;
+  lead: string[];
   desc: string;
+  zones: Record<OverviewZone, string>;
+  layout: OverviewLayout;
   stations: OverviewStation[];
   readers: { station: string; call: string; files: { path: string; station: string; label: string }[] };
   reflect: { anchor: string; core: string; from: string; to: string; merged: string; lines: string[] };
@@ -449,6 +470,82 @@ function readBrick(
   return brick;
 }
 
+/** A point of the layout: two numbers, each at least 0. */
+function point(r: Reader, value: unknown, where: string): Point {
+  const list = r.list(value, where);
+  if (list.length !== 2 || !list.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+    r.fail(`${where} is not a point of two numbers`);
+    return [0, 0];
+  }
+  return [list[0] as number, list[1] as number];
+}
+
+function readLayout(r: Reader, value: unknown, stations: number): OverviewLayout {
+  const o = r.object(value, 'layout', {
+    required: [
+      'width',
+      'ground',
+      'nodes',
+      'tangents',
+      'end',
+      'cards',
+      'via',
+      'reflectCard',
+      'host',
+      'terrain',
+    ],
+  });
+  const points = (v: unknown, where: string, count?: number) => {
+    const list = r.list(v, where).map((p, i) => point(r, p, `${where}[${i}]`));
+    if (count !== undefined && list.length !== count)
+      r.fail(`${where} holds ${list.length} points, one per station: ${count}`);
+    return list;
+  };
+  const cards = r.list(o['cards'], 'layout.cards').map((c, i) => {
+    const where = `layout.cards[${i}]`;
+    const co = r.object(c, where, { required: ['x', 'y', 'w', 'radii'] });
+    const radii = r
+      .list(co['radii'], `${where}.radii`)
+      .map((v, j) => r.integer(v, `${where}.radii[${j}]`, 0));
+    if (radii.length !== 4) r.fail(`${where}.radii holds the four radii of a sheet`);
+    return {
+      x: r.integer(co['x'], `${where}.x`, 0),
+      y: r.integer(co['y'], `${where}.y`, 0),
+      w: r.integer(co['w'], `${where}.w`, 1),
+      radii: [radii[0] ?? 0, radii[1] ?? 0, radii[2] ?? 0, radii[3] ?? 0] as [number, number, number, number],
+    };
+  });
+  if (cards.length !== stations)
+    r.fail(`layout.cards holds ${cards.length} sheets, one per station: ${stations}`);
+  const rc = r.object(o['reflectCard'], 'layout.reflectCard', { required: ['x', 'y', 'w'] });
+  return {
+    width: r.integer(o['width'], 'layout.width', 1),
+    ground: r.integer(o['ground'], 'layout.ground', 1),
+    nodes: points(o['nodes'], 'layout.nodes', stations),
+    tangents: points(o['tangents'], 'layout.tangents', stations),
+    end: point(r, o['end'], 'layout.end'),
+    cards,
+    via: point(r, o['via'], 'layout.via'),
+    reflectCard: {
+      x: r.integer(rc['x'], 'layout.reflectCard.x', 0),
+      y: r.integer(rc['y'], 'layout.reflectCard.y', 0),
+      w: r.integer(rc['w'], 'layout.reflectCard.w', 1),
+    },
+    host: point(r, o['host'], 'layout.host'),
+    terrain: r.list(o['terrain'], 'layout.terrain').map((t, i) => {
+      const where = `layout.terrain[${i}]`;
+      const to = r.object(t, where, { required: ['zone', 'word', 'points'] });
+      const pts = points(to['points'], `${where}.points`);
+      if (pts.length < 4) r.fail(`${where}.points holds fewer than four points`);
+      return {
+        zone: r.oneOf(to['zone'], `${where}.zone`, ['sandbox', 'github'] as const),
+        word: point(r, to['word'], `${where}.word`),
+        points: pts,
+      };
+    }),
+  };
+}
+
 function readOverview(
   value: unknown,
   frame: Frame,
@@ -459,9 +556,12 @@ function readOverview(
   const r = new Reader('overview.json', reasons);
   const root = r.object(value, 'the overview', {
     required: [
+      'kicker',
       'title',
-      'subtitle',
+      'lead',
       'desc',
+      'zones',
+      'layout',
       'stations',
       'readers',
       'reflect',
@@ -479,7 +579,7 @@ function readOverview(
   const stationAnchors = frame.anchors.filter((a) => a.kind === 'station');
   const stations = r.list(root['stations'], 'stations').map((s, i): OverviewStation => {
     const where = `stations[${i}]`;
-    const o = r.object(s, where, { required: ['anchor', 'core', 'operator', 'lines'] });
+    const o = r.object(s, where, { required: ['anchor', 'core', 'zone', 'operator', 'carries', 'lines'] });
     const anchor = r.string(o['anchor'], `${where}.anchor`);
     if (stationAnchors[i]?.id !== anchor)
       r.fail(
@@ -490,7 +590,14 @@ function readOverview(
       r.fail(`${where}.core is the brick ${core}, which is not a brick of ${anchor}`);
     const lines = r.strings(o['lines'], `${where}.lines`);
     if (lines.length > 3) r.fail(`${where}.lines holds more than 3 lines`);
-    return { anchor, core, operator: r.string(o['operator'], `${where}.operator`), lines };
+    return {
+      anchor,
+      core,
+      zone: r.oneOf(o['zone'], `${where}.zone`, OVERVIEW_ZONES),
+      operator: r.string(o['operator'], `${where}.operator`),
+      carries: r.string(o['carries'], `${where}.carries`),
+      lines,
+    };
   });
   if (stations.length !== 6) r.fail('stations holds the six stations of the band, no more, no fewer');
   const readersRecord = r.object(root['readers'], 'readers', { required: ['station', 'call', 'files'] });
@@ -558,10 +665,20 @@ function readOverview(
   };
   const foundation = band('foundation', []);
   const platform = band('platform', ['note']);
+  const lead = r.strings(root['lead'], 'lead');
+  if (lead.length < 1 || lead.length > 2) r.fail('lead holds one or two lines');
+  const zonesRecord = r.object(root['zones'], 'zones', { required: [...OVERVIEW_ZONES] });
   const overview: Overview = {
+    kicker: r.string(root['kicker'], 'kicker'),
     title: r.string(root['title'], 'title'),
-    subtitle: r.string(root['subtitle'], 'subtitle'),
+    lead,
     desc: r.string(root['desc'], 'desc'),
+    zones: {
+      host: r.string(zonesRecord['host'], 'zones.host'),
+      sandbox: r.string(zonesRecord['sandbox'], 'zones.sandbox'),
+      github: r.string(zonesRecord['github'], 'zones.github'),
+    },
+    layout: readLayout(r, root['layout'], stations.length),
     stations,
     readers,
     reflect,
@@ -575,9 +692,11 @@ function readOverview(
     footer: r.string(root['footer'], 'footer'),
   };
   for (const content of [
+    overview.kicker,
     overview.title,
-    overview.subtitle,
-    ...stations.flatMap((s) => [s.operator, ...s.lines]),
+    ...overview.lead,
+    ...Object.values(overview.zones),
+    ...stations.flatMap((s) => [s.operator, s.carries, ...s.lines]),
     ...reflect.lines,
     overview.platform.note,
   ]) {
@@ -826,14 +945,16 @@ function textsOf(model: Model): [string, string][] {
     for (const t of [b.title, b.text, b.reason, b.beyond?.ours ?? '']) out.push([`bricks/${b.id}.json`, t]);
   const o = model.overview;
   for (const t of [
+    o.kicker,
     o.title,
-    o.subtitle,
+    ...o.lead,
     o.desc,
+    ...Object.values(o.zones),
     o.legend,
     o.footer,
     o.platform.note,
     ...o.reflect.lines,
-    ...o.stations.flatMap((s) => [s.operator, ...s.lines]),
+    ...o.stations.flatMap((s) => [s.operator, s.carries, ...s.lines]),
   ])
     out.push(['overview.json', t]);
   for (const e of model.explanations)
