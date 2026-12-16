@@ -95,8 +95,8 @@ label = 12 mono
 <path d="M431 474L431 484Q431 494 441 494L709 494Q719 494 719 484L719 474" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>
 </g>
 <!-- practice capture-intent -->
-<g id="practice-capture-intent" role="group" aria-label="Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2" data-coverage="partial">
-<title>Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2</title>
+<g id="practice-capture-intent" role="group" aria-label="Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words · ready; Shared intent, spec and plan files · gap C-2; Intent and plan forms, a capture-intent skill · ready; The product owner reviews, at the Plan · ready" data-coverage="partial">
+<title>Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words · ready; Shared intent, spec and plan files · gap C-2; Intent and plan forms, a capture-intent skill · ready; The product owner reviews, at the Plan · ready</title>
 <path d="M80 320H294Q304 320 304 330V466Q304 480 290 480H76Q66 480 66 470V334Q66 320 80 320Z" fill="#e2ddd6"/>
 <path d="M78 314H292Q302 314 302 324V460Q302 474 288 474H74Q64 474 64 464V328Q64 314 78 314Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="71" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -111,8 +111,8 @@ label = 12 mono
 <text x="82" y="452" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
 </g>
 <!-- practice claude-md -->
-<g id="practice-claude-md" role="group" aria-label="CLAUDE.md, p. 23-24: covered, 2 of 2 ready" data-coverage="covered">
-<title>CLAUDE.md, p. 23-24: covered, 2 of 2 ready</title>
+<g id="practice-claude-md" role="group" aria-label="CLAUDE.md, p. 23-24: covered, 2 of 2 ready. CLAUDE.md, held by deterministic guards · ready; A one-page CLAUDE.md · ready" data-coverage="covered">
+<title>CLAUDE.md, p. 23-24: covered, 2 of 2 ready. CLAUDE.md, held by deterministic guards · ready; A one-page CLAUDE.md · ready</title>
 <path d="M328 320H542Q552 320 552 330V466Q552 480 538 480H324Q314 480 314 470V334Q314 320 328 320Z" fill="#e2ddd6"/>
 <path d="M326 314H540Q550 314 550 324V460Q550 474 536 474H322Q312 474 312 464V328Q312 314 326 314Z" fill="#dce6dc" stroke="#dad5ce"/>
 <rect x="319" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -124,8 +124,8 @@ label = 12 mono
 <text x="330" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">2 of 2 ready</text>
 </g>
 <!-- practice plan-mode -->
-<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: covered, 4 of 5 ready" data-coverage="covered">
-<title>Plan mode, p. 19-21: covered, 4 of 5 ready</title>
+<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: covered, 4 of 5 ready. The approval, written by the issuer alone · ready; The Anthropic model preset, connected · next; One issuer of admission receipts · ready; The Plan, approved by its hashes · ready; plan.md: the files and the risks · ready" data-coverage="covered">
+<title>Plan mode, p. 19-21: covered, 4 of 5 ready. The approval, written by the issuer alone · ready; The Anthropic model preset, connected · next; One issuer of admission receipts · ready; The Plan, approved by its hashes · ready; plan.md: the files and the risks · ready</title>
 <path d="M576 320H790Q800 320 800 330V466Q800 480 786 480H572Q562 480 562 470V334Q562 320 576 320Z" fill="#e2ddd6"/>
 <path d="M574 314H788Q798 314 798 324V460Q798 474 784 474H570Q560 474 560 464V328Q560 314 574 314Z" fill="#dce6dc" stroke="#dad5ce"/>
 <rect x="567" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -140,8 +140,8 @@ label = 12 mono
 <text x="578" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 5 ready</text>
 </g>
 <!-- practice feedback-loop -->
-<g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready" data-coverage="covered">
-<title>Feedback loop, p. 31-33: covered, 3 of 7 ready</title>
+<g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready. Checks with no model · ready; Fresh inputs · ready; Scenarios written apart, then frozen · next; Every test, a Gherkin scenario · ready; Mutation as a phase of the Step · next; The duration of the suite · next; Gated replay across two subjects · next" data-coverage="covered">
+<title>Feedback loop, p. 31-33: covered, 3 of 7 ready. Checks with no model · ready; Fresh inputs · ready; Scenarios written apart, then frozen · next; Every test, a Gherkin scenario · ready; Mutation as a phase of the Step · next; The duration of the suite · next; Gated replay across two subjects · next</title>
 <path d="M824 320H1038Q1048 320 1048 330V466Q1048 480 1034 480H820Q810 480 810 470V334Q810 320 824 320Z" fill="#e2ddd6"/>
 <path d="M822 314H1036Q1046 314 1046 324V460Q1046 474 1032 474H818Q808 474 808 464V328Q808 314 822 314Z" fill="#dce6dc" stroke="#dad5ce"/>
 <rect x="815" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -158,8 +158,8 @@ label = 12 mono
 <text x="826" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">3 of 7 ready</text>
 </g>
 <!-- practice hooks -->
-<g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6" data-coverage="partial">
-<title>Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6</title>
+<g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6. Gates: receipt, ruleset, resolver · ready; The host holds every credential · ready; Guardrails the kernel enforces · ready; srt per role: five profiles · ready; No forge token in a subprocess · gap C-6" data-coverage="partial">
+<title>Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6. Gates: receipt, ruleset, resolver · ready; The host holds every credential · ready; Guardrails the kernel enforces · ready; srt per role: five profiles · ready; No forge token in a subprocess · gap C-6</title>
 <path d="M1320 320H1534Q1544 320 1544 330V466Q1544 480 1530 480H1316Q1306 480 1306 470V334Q1306 320 1320 320Z" fill="#e2ddd6"/>
 <path d="M1318 314H1532Q1542 314 1542 324V460Q1542 474 1528 474H1314Q1304 474 1304 464V328Q1304 314 1318 314Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="1311" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -175,8 +175,8 @@ label = 12 mono
 <text x="1322" y="452" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-6</text>
 </g>
 <!-- practice skills -->
-<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready" data-coverage="covered">
-<title>Skills, p. 25-26: covered, 2 of 3 ready</title>
+<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready. No native skill load in a build session · next; Plugin skills, committed review agents · ready; Skills of a third-party target · ready" data-coverage="covered">
+<title>Skills, p. 25-26: covered, 2 of 3 ready. No native skill load in a build session · next; Plugin skills, committed review agents · ready; Skills of a third-party target · ready</title>
 <path d="M328 592H542Q552 592 552 602V738Q552 752 538 752H324Q314 752 314 742V606Q314 592 328 592Z" fill="#e2ddd6"/>
 <path d="M326 586H540Q550 586 550 596V732Q550 746 536 746H322Q312 746 312 736V600Q312 586 326 586Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="330" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Skills</text>
@@ -188,8 +188,8 @@ label = 12 mono
 <text x="330" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">2 of 3 ready</text>
 </g>
 <!-- practice subagents -->
-<g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 5 of 7 ready" data-coverage="covered">
-<title>Subagents, p. 27-29: covered, 5 of 7 ready</title>
+<g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 5 of 7 ready. Builder: Codex in a Docker SBX VM · ready; Builder: Claude Code under srt · ready; Disposable worktrees · next; Credential shapes before the pass commit · ready; The subscription patch trial · next; Scouts whose citations the host rereads · ready; One worktree per Step · ready" data-coverage="covered">
+<title>Subagents, p. 27-29: covered, 5 of 7 ready. Builder: Codex in a Docker SBX VM · ready; Builder: Claude Code under srt · ready; Disposable worktrees · next; Credential shapes before the pass commit · ready; The subscription patch trial · next; Scouts whose citations the host rereads · ready; One worktree per Step · ready</title>
 <path d="M576 592H790Q800 592 800 602V738Q800 752 786 752H572Q562 752 562 742V606Q562 592 576 592Z" fill="#e2ddd6"/>
 <path d="M574 586H788Q798 586 798 596V732Q798 746 784 746H570Q560 746 560 736V600Q560 586 574 586Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="578" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Subagents</text>
@@ -205,8 +205,8 @@ label = 12 mono
 <text x="578" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 7 ready</text>
 </g>
 <!-- practice evals -->
-<g id="practice-evals" role="group" aria-label="Evals, p. 34-35: covered, 2 of 6 ready" data-coverage="covered">
-<title>Evals, p. 34-35: covered, 2 of 6 ready</title>
+<g id="practice-evals" role="group" aria-label="Evals, p. 34-35: covered, 2 of 6 ready. What the checks take off a review · next; Review by dimension, measured · next; Specimens of the CI review · ready; Specimens of the skills and /review-pr · next; Specimens still owed · next; Prompt specimens, replayed for real · ready" data-coverage="covered">
+<title>Evals, p. 34-35: covered, 2 of 6 ready. What the checks take off a review · next; Review by dimension, measured · next; Specimens of the CI review · ready; Specimens of the skills and /review-pr · next; Specimens still owed · next; Prompt specimens, replayed for real · ready</title>
 <path d="M824 592H1038Q1048 592 1048 602V738Q1048 752 1034 752H820Q810 752 810 742V606Q810 592 824 592Z" fill="#e2ddd6"/>
 <path d="M822 586H1036Q1046 586 1046 596V732Q1046 746 1032 746H818Q808 746 808 736V600Q808 586 822 586Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="826" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Evals</text>
@@ -221,8 +221,8 @@ label = 12 mono
 <text x="826" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">2 of 6 ready</text>
 </g>
 <!-- practice pr-review -->
-<g id="practice-pr-review" role="group" aria-label="PR review, p. 37-39: covered, 5 of 8 ready" data-coverage="covered">
-<title>PR review, p. 37-39: covered, 5 of 8 ready</title>
+<g id="practice-pr-review" role="group" aria-label="PR review, p. 37-39: covered, 5 of 8 ready. The verdict as an attested receipt · next; The @claude bot cannot weigh on it · ready; The bot&apos;s token out of the secrets · next; The CI Claude review, security review · ready; The first real run of the reviews from main · next; The review runs from the files of main · ready; REVIEW.md, read at the destination · ready; Step reviews: read-only, by dimension · ready" data-coverage="covered">
+<title>PR review, p. 37-39: covered, 5 of 8 ready. The verdict as an attested receipt · next; The @claude bot cannot weigh on it · ready; The bot&apos;s token out of the secrets · next; The CI Claude review, security review · ready; The first real run of the reviews from main · next; The review runs from the files of main · ready; REVIEW.md, read at the destination · ready; Step reviews: read-only, by dimension · ready</title>
 <path d="M1072 592H1286Q1296 592 1296 602V738Q1296 752 1282 752H1068Q1058 752 1058 742V606Q1058 592 1072 592Z" fill="#e2ddd6"/>
 <path d="M1070 586H1284Q1294 586 1294 596V732Q1294 746 1280 746H1066Q1056 746 1056 736V600Q1056 586 1070 586Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="1074" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">PR review</text>
@@ -239,8 +239,8 @@ label = 12 mono
 <text x="1074" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 8 ready</text>
 </g>
 <!-- practice requirements-design -->
-<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a" data-coverage="covered">
-<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a</title>
+<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle · ready; The evidence desk, S.3 and S.4 · next; The evidence desk · ready; Explorations before the Plan · next; A spec fired by the intent&apos;s merge · n/a; A judge from another provider · next; plan:spec, Spec on read-only sessions · ready; Spec to Step: one policy snapshot · ready; A Spec release and a gated self-run · next" data-coverage="covered">
+<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle · ready; The evidence desk, S.3 and S.4 · next; The evidence desk · ready; Explorations before the Plan · next; A spec fired by the intent&apos;s merge · n/a; A judge from another provider · next; plan:spec, Spec on read-only sessions · ready; Spec to Step: one policy snapshot · ready; A Spec release and a gated self-run · next</title>
 <path d="M328 864H542Q552 864 552 874V1038Q552 1052 538 1052H324Q314 1052 314 1042V878Q314 864 328 864Z" fill="#e2ddd6"/>
 <path d="M326 858H540Q550 858 550 868V1032Q550 1046 536 1046H322Q312 1046 312 1036V872Q312 858 326 858Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="330" y="898" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Requirements &amp;</text>
@@ -259,8 +259,8 @@ label = 12 mono
 <text x="330" y="1002" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 8 ready · 1 n/a</text>
 </g>
 <!-- practice ci-cd -->
-<g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 5 of 12 ready · 1 n/a, gap C-5b" data-coverage="partial">
-<title>CI/CD, p. 44-46: partial, 5 of 12 ready · 1 n/a, gap C-5b</title>
+<g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 5 of 12 ready · 1 n/a, gap C-5b. Spec to local Git: branch delivered · ready; The delivery gate · next; The delivery identity, from the target · ready; The host issues the delivery token · next; Deploy and roll back · n/a; A durable intent before the effect · ready; The gate under the sandbox · next; The gate signs its result from main · next; The gate: changed-line mutation · ready; Sharded hosted CI · ready; The verdict, a required check · gap C-5b; Delivery to any target, from a fork · next; A sandboxed gate for a third-party tree · next" data-coverage="partial">
+<title>CI/CD, p. 44-46: partial, 5 of 12 ready · 1 n/a, gap C-5b. Spec to local Git: branch delivered · ready; The delivery gate · next; The delivery identity, from the target · ready; The host issues the delivery token · next; Deploy and roll back · n/a; A durable intent before the effect · ready; The gate under the sandbox · next; The gate signs its result from main · next; The gate: changed-line mutation · ready; Sharded hosted CI · ready; The verdict, a required check · gap C-5b; Delivery to any target, from a fork · next; A sandboxed gate for a third-party tree · next</title>
 <path d="M1072 864H1286Q1296 864 1296 874V1038Q1296 1052 1282 1052H1068Q1058 1052 1058 1042V878Q1058 864 1072 864Z" fill="#e2ddd6"/>
 <path d="M1070 858H1284Q1294 858 1294 868V1032Q1294 1046 1280 1046H1066Q1056 1046 1056 1036V872Q1056 858 1070 858Z" fill="#eae4d5" stroke="#dad5ce"/>
 <text x="1074" y="898" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">CI/CD</text>
@@ -283,8 +283,8 @@ label = 12 mono
 <text x="1074" y="996" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-5b</text>
 </g>
 <!-- practice closing-the-loop -->
-<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3" data-coverage="partial">
-<title>Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3</title>
+<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3. The error base, written by the host · ready; The playbook in the watch register · ready; The effect of the reflection · next; A red scheduled run becomes an intent · gap C-3; The cost of an accepted Step · ready; A refused Step goes back by itself · ready; The reading of the watch, the inventory · next; The watch of Anthropic · ready" data-coverage="partial">
+<title>Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3. The error base, written by the host · ready; The playbook in the watch register · ready; The effect of the reflection · next; A red scheduled run becomes an intent · gap C-3; The cost of an accepted Step · ready; A refused Step goes back by itself · ready; The reading of the watch, the inventory · next; The watch of Anthropic · ready</title>
 <path d="M824 1164H1038Q1048 1164 1048 1174V1310Q1048 1324 1034 1324H820Q810 1324 810 1314V1178Q810 1164 824 1164Z" fill="#e2ddd6"/>
 <path d="M822 1158H1036Q1046 1158 1046 1168V1304Q1046 1318 1032 1318H818Q808 1318 808 1308V1172Q808 1158 822 1158Z" fill="#eae4d5" stroke="#dad5ce"/>
 <text x="826" y="1198" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Closing the loop</text>
@@ -306,8 +306,8 @@ label = 12 mono
 <text x="64" y="1428" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">In the playbook, drawn in no dependency graph</text>
 </g>
 <!-- practice auto-mode -->
-<g id="practice-auto-mode" role="group" aria-label="Auto mode, p. 21: covered, 1 of 1 ready" data-coverage="covered">
-<title>Auto mode, p. 21: covered, 1 of 1 ready</title>
+<g id="practice-auto-mode" role="group" aria-label="Auto mode, p. 21: covered, 1 of 1 ready. Auto mode, inside srt · ready" data-coverage="covered">
+<title>Auto mode, p. 21: covered, 1 of 1 ready. Auto mode, inside srt · ready</title>
 <path d="M80 1468H294Q304 1468 304 1478V1614Q304 1628 290 1628H76Q66 1628 66 1618V1482Q66 1468 80 1468Z" fill="#e2ddd6"/>
 <path d="M78 1462H292Q302 1462 302 1472V1608Q302 1622 288 1622H74Q64 1622 64 1612V1476Q64 1462 78 1462Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="82" y="1502" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Auto mode</text>
@@ -317,8 +317,8 @@ label = 12 mono
 <text x="82" y="1578" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">1 of 1 ready</text>
 </g>
 <!-- practice claude-on-call -->
-<g id="practice-claude-on-call" role="group" aria-label="Claude on call, p. 51-52: not applicable, 1 n/a" data-coverage="not applicable">
-<title>Claude on call, p. 51-52: not applicable, 1 n/a</title>
+<g id="practice-claude-on-call" role="group" aria-label="Claude on call, p. 51-52: not applicable, 1 n/a. Claude on call with Claude Tag · n/a" data-coverage="not applicable">
+<title>Claude on call, p. 51-52: not applicable, 1 n/a. Claude on call with Claude Tag · n/a</title>
 <path d="M328 1468H542Q552 1468 552 1478V1614Q552 1628 538 1628H324Q314 1628 314 1618V1482Q314 1468 328 1468Z" fill="#e2ddd6"/>
 <path d="M326 1462H540Q550 1462 550 1472V1608Q550 1622 536 1622H322Q312 1622 312 1612V1476Q312 1462 326 1462Z" fill="#eae7e2" stroke="#dad5ce"/>
 <text x="330" y="1502" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Claude on call</text>

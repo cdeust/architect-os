@@ -26,7 +26,7 @@ import {
   wrapRole,
   type PaperRole,
 } from './paper-kit.js';
-import { escapeXml, type Status } from './svg-kit.js';
+import { badgeLabel, escapeXml, type Status } from './svg-kit.js';
 
 // docs/diagrams/playbook.svg: the view of architect-os in the structure of the standard it aligns to (journal §226),
 // drawn in the paper look of its maquette (journal §264). The nodes are the practices of Anthropic's AI-native SDLC
@@ -146,6 +146,9 @@ export function countWords(c: PracticeCoverage): string {
     .filter((w) => w !== '')
     .join(' · ');
 }
+
+/** How the label of a block names one of its bricks: its title and its status, as the overview names it. */
+const brickWords = (b: Brick): string => `${b.title} · ${badgeLabel(b)}`;
 
 /** The order of the squares of a block: ready, gap, next, then n/a. */
 const SQUARE_ORDER: readonly Status[] = ['ready', 'gap', 'next', 'n/a'];
@@ -621,7 +624,12 @@ function practiceBlock(
   h: number,
   reasons: string[],
 ): string[] {
-  const label = `${p.name}, ${p.pages}: ${c.coverage}${countWords(c) ? `, ${countWords(c)}` : ''}${c.gaps.length ? `, gap ${c.gaps.join(' ')}` : ''}`;
+  // The label names each brick with its status, in the order of the model (journal §266). Every other word of the
+  // block (its count, coverage, wash, squares and gap ids) is computed from all its bricks at once, so two pull
+  // requests that change two of its bricks can draw it alike; this line alone then differs, and git stops on it with a
+  // conflict instead of merging one drawing into a block the merged files do not give. Regenerating resolves it.
+  const named = own.map(brickWords).join('; ');
+  const label = `${p.name}, ${p.pages}: ${c.coverage}${countWords(c) ? `, ${countWords(c)}` : ''}${c.gaps.length ? `, gap ${c.gaps.join(' ')}` : ''}. ${named}`;
   const fit = (content: string, role: PaperRole, what: string) => {
     const w = measure(content, role);
     if (w === undefined)
@@ -937,6 +945,12 @@ export function playbookHonesty(svg: string, playbook: Playbook, bricks: readonl
     const wanted = c.gaps.length > 0 ? `gap ${c.gaps.join(' ')}` : '';
     if (gaps !== wanted)
       reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} names "${gaps}", and its bricks hold "${wanted}"`);
+    // The label is what keeps two pull requests on two bricks of the practice from merging into a wrong block: it must
+    // name each brick with its status.
+    const label = /<title>([^<]*)<\/title>/.exec(block)?.[1] ?? '';
+    for (const b of own)
+      if (!label.includes(escapeXml(brickWords(b))))
+        reasons.push(`${PLAYBOOK_IMAGE}: ${p.name} does not name "${brickWords(b)}" in its label`);
     const squares = [
       ...block.matchAll(/<rect [^>]*width="12" height="14" rx="3" fill="([^"]+)" stroke="([^"]+)"/g),
     ]
