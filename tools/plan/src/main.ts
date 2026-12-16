@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, basename } from 'node:path';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
-import { planProposalRefusal, type PlanForm } from '@architect-os/contracts';
+import {
+  planProposalRefusal,
+  readModernizationBehaviorContract,
+  type PlanForm,
+} from '@architect-os/contracts';
 import {
   isApprovalConfirmation,
   missingPlanSection,
@@ -23,6 +27,7 @@ import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
+import { readBehaviorContract } from './infrastructure/behavior-contract.js';
 
 interface PlanProcess {
   readonly argv: readonly string[];
@@ -68,9 +73,11 @@ export async function runPlan(
     !policy ||
     !(
       ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
-      (action === 'materialize' && extra.length === 1)
+      ((action === 'materialize' || action === 'prepare-behavior-contract') && extra.length === 1)
     )
   ) {
+    if (action === 'prepare-behavior-contract')
+      return refuse('usage: plan prepare-behavior-contract <define> <proposal> <policy> <contract.json>');
     return refuse(
       'usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
     );
@@ -99,6 +106,18 @@ export async function runPlan(
   }
   const missing = missingPlanSection(draft, form);
   if (missing !== undefined) return refuse(`PLAN_SECTION_REQUIRED: ${missing}`);
+  if (action === 'prepare-behavior-contract') {
+    const { approvalView: _internal, ...plan } = draft;
+    try {
+      const bytes = readBehaviorContract(extra[0]!);
+      const data: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      const behavior_contract = readModernizationBehaviorContract(data);
+      proc.stdout.write(`${JSON.stringify({ plan: { status: 'pending', ...plan }, behavior_contract })}\n`);
+      return behavior_contract.status === 'incomplete' ? 1 : 0;
+    } catch {
+      return refuse('PLAN_BEHAVIOR_CONTRACT_INVALID');
+    }
+  }
   if (action === 'prepare') {
     const { approvalView: _internal, ...preview } = draft;
     proc.stdout.write(`${JSON.stringify({ status: 'pending', ...preview })}\n`);
