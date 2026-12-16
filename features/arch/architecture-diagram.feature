@@ -24,7 +24,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
 
   The third rule is why the views are generated: before §204 every pull request edited one hand-drawn image, and two
   open pull requests conflicted on it at each merge. Each brick is now placed from its own file alone, as one block of
-  each view between lines no brick changes; a mark of a station, a chip and a mark on a step of an explanation are
+  each view between lines no brick changes; a mark of a station, a square of the overview and a mark on a step of an explanation are
   blocks of their own too. Two pull requests that change two different bricks, or two steps, merge, and the merge is
   what the function gives from the merged files. Two that change one brick conflict, as they should: they state one
   fact twice. Shown with `git merge-file` on views the function produced; not shown: the merge of GitHub's server.
@@ -203,3 +203,14 @@ Feature: the catalogue of the architecture is generated from one file per brick,
       Given the files of the synthetic model of the views
       When one branch makes a new sentence for the brick fx-ship-core and another makes another sentence for the brick fx-ship-core, each regenerating the views
       Then git does not merge every view
+
+    Scenario: two pull requests that change two gaps of one card conflict on the line of its gaps, never merge into a wrong one
+      Given the files of the synthetic model of the views
+      When one branch makes the brick fx-build-gap marked ready and another makes the brick fx-build-second marked ready, each regenerating the views
+      Then git does not merge the view "docs/diagrams/overview.svg", and merges every other into what the merged files give
+
+    Scenario: two pull requests that each close one of two gaps of one card with one id conflict, though their line of gaps is the same
+      Given the files of the synthetic model of the views
+      And the base makes the brick fx-build-gap marked gap Z-2, the id of fx-build-second
+      When one branch makes the brick fx-build-gap marked ready and another makes the brick fx-build-second marked ready, each regenerating the views
+      Then git does not merge the view "docs/diagrams/overview.svg", and merges every other into what the merged files give
