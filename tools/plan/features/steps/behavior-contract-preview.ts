@@ -6,7 +6,8 @@ import { Then, When } from '@cucumber/cucumber';
 import { runPlan } from '../../src/main.js';
 
 type Outcome = { code: number; err: string; out: string };
-const saved = new WeakMap<object, { ordinary: Outcome; preview: Outcome }>();
+const saved = new WeakMap<object, { ordinary: Outcome; preview: Outcome; ordinaryAfter: Outcome }>();
+const suppliedNote = ' Confirmer l’arrondi : « 2,5 »  avant migration. ';
 
 function base(name: string): string {
   return `docs/examples/first-plan/${name}.json`;
@@ -27,7 +28,7 @@ When('I prepare the pending Plan with behavior contract {string}', async functio
   try {
     const file = join(root, 'contract.json');
     const uplift = kind.startsWith('uplift');
-    const mode = uplift ? 'uplift' : kind === 'reimagine' ? 'reimagine' : 'transform';
+    const mode = uplift ? 'uplift' : kind.startsWith('reimagine') ? 'reimagine' : 'transform';
     const packet = {
       version: 'modernization_behavior_contract_v1',
       source_commit: 'a'.repeat(40),
@@ -56,8 +57,12 @@ When('I prepare the pending Plan with behavior contract {string}', async functio
                 expected_outputs: ['Three cents'],
                 sources: [{ path: 'src/billing.mjs', sha256: 'b'.repeat(64) }],
                 confidence: kind === 'low-confidence' ? 'low' : 'high',
-                review:
-                  kind === 'reimagine' ? 'discuss' : kind === 'low-confidence' ? 'unreviewed' : 'confirmed',
+                review: kind.startsWith('reimagine')
+                  ? 'discuss'
+                  : kind === 'low-confidence'
+                    ? 'unreviewed'
+                    : 'confirmed',
+                ...(kind === 'reimagine' ? { review_note: suppliedNote } : {}),
               },
             ],
           },
@@ -74,6 +79,7 @@ When('I prepare the pending Plan with behavior contract {string}', async functio
     saved.set(this, {
       ordinary: await prepare('prepare'),
       preview: await prepare('prepare-behavior-contract', file),
+      ordinaryAfter: await prepare('prepare'),
     });
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -90,6 +96,7 @@ Then(
     assert.equal(contract.status, status);
     assert.equal(contract.validation_status, 'not_executed');
     assert.equal(contract.approval_binding, 'none');
+    assert.equal(contract.plan_association, 'not_checked');
     assert.deepEqual(
       contract.blockers.map((row: { code: string }) => row.code),
       blocker === 'none' ? [] : [blocker],
@@ -100,9 +107,26 @@ Then(
   },
 );
 
+Then('the P0 review question for {string} preserves only the supplied note', function (kind: string) {
+  const item = saved.get(this);
+  assert.ok(item);
+  const contract = JSON.parse(item.preview.out).behavior_contract;
+  const question = contract.blockers.find((entry: { code: string }) => entry.code === 'P0_REVIEW_UNRESOLVED');
+  if (kind.startsWith('reimagine')) {
+    assert.deepEqual(question, {
+      code: 'P0_REVIEW_UNRESOLVED',
+      rule_id: 'P0-ROUND',
+      ...(kind === 'reimagine' ? { review_note: suppliedNote } : {}),
+    });
+  } else {
+    assert.equal(question, undefined);
+  }
+});
+
 Then('the ordinary Plan has not changed', function () {
   const item = saved.get(this);
   assert.ok(item);
   assert.equal(item.ordinary.code, 0);
+  assert.deepEqual(item.ordinaryAfter, item.ordinary);
   assert.deepEqual(JSON.parse(item.preview.out).plan, JSON.parse(item.ordinary.out));
 });

@@ -25,6 +25,7 @@ const rule = z.strictObject({
   expected_outputs: names,
   confidence: z.enum(['low', 'medium', 'high']),
   review: z.enum(['confirmed', 'unreviewed', 'wrong', 'discuss']),
+  review_note: text.optional(),
   sources: z.array(source).max(8),
 });
 const basis = z.discriminatedUnion('kind', [
@@ -67,7 +68,7 @@ const packet = z
 
 export function readModernizationBehaviorContract(raw: unknown) {
   const data = packet.parse(raw);
-  const blockers: { code: string; rule_id?: string }[] = [];
+  const blockers: { code: string; rule_id?: string; review_note?: string }[] = [];
   if (!data.phase.modules.length || !data.phase.entry_conditions.length || !data.phase.exit_conditions.length)
     blockers.push({ code: 'PHASE_BOUNDARIES_MISSING' });
   if (!data.validation.some(({ independent }) => independent))
@@ -86,7 +87,11 @@ export function readModernizationBehaviorContract(raw: unknown) {
       if (!entry.inputs.length || !entry.expected_outputs.length)
         blockers.push({ code: 'P0_BEHAVIOR_MISSING', rule_id: entry.id });
       if (entry.review === 'wrong' || entry.review === 'discuss')
-        blockers.push({ code: 'P0_REVIEW_UNRESOLVED', rule_id: entry.id });
+        blockers.push({
+          code: 'P0_REVIEW_UNRESOLVED',
+          rule_id: entry.id,
+          ...(entry.review_note === undefined ? {} : { review_note: entry.review_note }),
+        });
       else if (entry.confidence !== 'high' && entry.review !== 'confirmed')
         blockers.push({ code: 'P0_CONFIRMATION_REQUIRED', rule_id: entry.id });
     }
@@ -97,6 +102,7 @@ export function readModernizationBehaviorContract(raw: unknown) {
     provenance: 'supplied_not_attested',
     validation_status: 'not_executed',
     approval_binding: 'none',
+    plan_association: 'not_checked',
     blockers,
   } as const;
 }
