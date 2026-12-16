@@ -232,7 +232,97 @@ Then('no bricks give no coverage at all', function () {
 // A brick changed in the copy.
 
 When('the brick {string} is turned {string} in the playbook copy', function (id: string, mark: string) {
-  const c = copyOf(this);
+  turn(copyOf(this), id, mark);
+});
+
+/** A copy whose brick files and roadmap a branch can change without touching the copy it starts from. */
+function branchOf(c: PlaybookCopy): PlaybookCopy {
+  return {
+    sources: {
+      ...c.sources,
+      bricks: new Map([...c.sources.bricks].map(([name, value]) => [name, structuredClone(value)])),
+      roadmap: c.sources.roadmap.map((row) => ({ ...row })),
+    },
+    playbook: structuredClone(c.playbook),
+    svg: c.svg,
+  };
+}
+
+interface PlaybookMerge {
+  ours: string;
+  theirs: string;
+  /** The exit status of `git merge-file`: 0 merged, the number of conflicts otherwise. */
+  status: number | null;
+  merged: string;
+  /** The view the merged files give. */
+  both: string;
+}
+
+// As in features/steps/architecture-diagram.ts: git merges the views each branch regenerated, from the view of the base.
+When(
+  'one branch turns the brick {string} {string} and another the brick {string} {string}, each regenerating the playbook view',
+  function (first: string, firstMark: string, second: string, secondMark: string) {
+    const base = copyOf(this);
+    const ours = branchOf(base);
+    turn(ours, first, firstMark);
+    const theirs = branchOf(base);
+    turn(theirs, second, secondMark);
+    const both = branchOf(base);
+    turn(both, first, firstMark);
+    turn(both, second, secondMark);
+    const dir = mkdtempSync(join(tmpdir(), 'aos-playbook-merge-'));
+    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const [b, o, t] = [made(base), made(ours), made(theirs)];
+    writeFileSync(join(dir, 'base.svg'), b);
+    writeFileSync(join(dir, 'ours.svg'), o);
+    writeFileSync(join(dir, 'theirs.svg'), t);
+    const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    assert.ifError(run.error);
+    this.state['playbookMerge'] = {
+      ours: o,
+      theirs: t,
+      status: run.status,
+      merged: run.stdout,
+      both: made(both),
+    } satisfies PlaybookMerge;
+  },
+);
+
+// What makes the conflict needed: each branch draws the block alike, so only a line that names each brick tells them
+// apart; without it git would merge one drawing into a block the merged files do not give.
+Then(
+  'the two branches draw the block of {string} alike, with {string}',
+  function (id: string, words: string) {
+    const { ours, theirs } = stored<PlaybookMerge>(this, 'playbookMerge');
+    const drawn = (svg: string) =>
+      blocks(svg)
+        .get(id)!
+        .split('\n')
+        .filter((line) => !line.startsWith('<title>') && !line.startsWith('<g id="practice-'));
+    assert.deepEqual(drawn(ours), drawn(theirs));
+    assert.ok(
+      drawn(ours).some((line) => line.includes(`>${words}<`)),
+      `the block of ${id} does not say "${words}"`,
+    );
+  },
+);
+
+Then('git does not merge the playbook view', function () {
+  const { status } = stored<PlaybookMerge>(this, 'playbookMerge');
+  assert.ok(status !== null && status > 0, 'git merged the playbook view');
+});
+
+Then('git merges the playbook view into what the merged files give', function () {
+  const { status, merged, both } = stored<PlaybookMerge>(this, 'playbookMerge');
+  assert.equal(status, 0, 'git does not merge the playbook view');
+  assert.equal(merged, both);
+});
+
+/** As a pull request that builds the brick, finds a gap in it or finds it does not apply does to its file. */
+function turn(c: PlaybookCopy, id: string, mark: string): void {
   const b = brick(c, id);
   const others = [...c.sources.bricks].filter(([name]) => name !== `${id}.json`).map(([, v]) => v as Json);
   const held = (key: 'gap' | 'roadmap', value: string) =>
@@ -247,8 +337,9 @@ When('the brick {string} is turned {string} in the playbook copy', function (id:
   const [status, ...gaps] = mark.split(' ');
   b['status'] = status;
   if (status === 'ready') b['evidence'] = [MODEL_EVIDENCE];
+  else if (status === 'n/a') b['reason'] = 'nothing of the model applies.';
   else b['gap'] = gaps;
-});
+}
 
 Then(
   'the playbook view of the copy differs from the committed one in the block of {string} alone',
@@ -311,6 +402,19 @@ When('the gaps of {string} in the committed playbook view say {string}', functio
   const block = blocks(c.svg).get(id)!;
   c.svg = c.svg.replace(block, block.replace(/(data-type-role="badge"[^>]*>)gap [^<]*</, `$1${gaps}<`));
 });
+
+When(
+  'the label of {string} in the committed playbook view says {string} for {string}',
+  function (id: string, said: string, named: string) {
+    const c = copyOf(this);
+    const block = blocks(c.svg).get(id)!;
+    assert.ok(block.includes(named), `the block of ${id} does not name "${named}"`);
+    c.svg = c.svg.replace(
+      block,
+      block.replace(/<title>[^<]*<\/title>/, (title) => title.replace(named, said)),
+    );
+  },
+);
 
 function honesty(c: PlaybookCopy): string[] {
   return playbookHonesty(c.svg, readPlaybook(c.playbook, []), readModel(c.sources).bricks);
