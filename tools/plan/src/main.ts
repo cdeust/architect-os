@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, basename } from 'node:path';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
-import { planProposalRefusal, type PlanForm } from '@architect-os/contracts';
+import { planProposalRefusal, readSpecImpactContext, type PlanForm } from '@architect-os/contracts';
 import {
   isApprovalConfirmation,
   missingPlanSection,
@@ -23,6 +23,7 @@ import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
+import { readImpactContext } from './infrastructure/impact-context.js';
 
 interface PlanProcess {
   readonly argv: readonly string[];
@@ -68,9 +69,14 @@ export async function runPlan(
     !policy ||
     !(
       ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
-      (action === 'materialize' && extra.length === 1)
+      (action === 'materialize' && extra.length === 1) ||
+      (action === 'prepare-impact' && extra.length === 2)
     )
   ) {
+    if (action === 'prepare-impact')
+      return refuse(
+        'usage: plan prepare-impact <define> <proposal> <policy> <expected.json> <projection.json>',
+      );
     return refuse(
       'usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
     );
@@ -99,6 +105,22 @@ export async function runPlan(
   }
   const missing = missingPlanSection(draft, form);
   if (missing !== undefined) return refuse(`PLAN_SECTION_REQUIRED: ${missing}`);
+  if (action === 'prepare-impact') {
+    const { approvalView: _internal, ...plan } = draft;
+    try {
+      const decode = (path: string): unknown =>
+        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readImpactContext(path)));
+      const impact = readSpecImpactContext(decode(extra[0]!), decode(extra[1]!), draft.manifest);
+      proc.stdout.write(`${JSON.stringify({ plan: { status: 'pending', ...plan }, impact })}\n`);
+      return 0;
+    } catch (error) {
+      return refuse(
+        error instanceof Error && error.message === 'PLAN_IMPACT_CONTEXT_MISMATCH'
+          ? error.message
+          : 'PLAN_IMPACT_CONTEXT_INVALID',
+      );
+    }
+  }
   if (action === 'prepare') {
     const { approvalView: _internal, ...preview } = draft;
     proc.stdout.write(`${JSON.stringify({ status: 'pending', ...preview })}\n`);
