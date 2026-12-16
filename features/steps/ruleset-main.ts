@@ -119,7 +119,7 @@ const DECIDED: MainRuleset = {
 };
 
 /** The first place where `actual` is not `expected`, as a path, or undefined when they are the same value. */
-function firstDifference(actual: unknown, expected: unknown, path: string): string | undefined {
+export function firstDifference(actual: unknown, expected: unknown, path: string): string | undefined {
   if (typeof expected !== 'object' || expected === null || typeof actual !== 'object' || actual === null)
     return actual === expected ? undefined : path;
   if (Array.isArray(expected) !== Array.isArray(actual)) return path;

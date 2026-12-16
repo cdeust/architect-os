@@ -150,10 +150,10 @@ legend = 17
 </g>
 <!-- row 8 -->
 <!-- step decide -->
-<g id="step-decide" role="group" aria-label="9. It needs the gate&apos;s success and the Claude review&apos;s approval of the same head; it reads no Codex verdict.">
+<g id="step-decide" role="group" aria-label="9. It needs the gate&apos;s success, signed by main&apos;s gate-run.yml, and Claude&apos;s approval of the same head; no Codex verdict.">
 <text x="24" y="836" data-type-role="brick-name" font-size="20" font-weight="600" fill="#57606a">9</text>
-<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">It needs the gate&apos;s success and the Claude review&apos;s approval of the</text>
-<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">same head; it reads no Codex verdict.</text>
+<text x="64" y="834" data-type-role="brick-text" font-size="17" fill="#1f2328">It needs the gate&apos;s success, signed by main&apos;s gate-run.yml, and</text>
+<text x="64" y="856" data-type-role="brick-text" font-size="17" fill="#1f2328">Claude&apos;s approval of the same head; no Codex verdict.</text>
 <desc>.github/workflows/pipeline-after-merge.yml</desc>
 <text x="64" y="876" data-type-role="legend" font-size="17" fill="#6e7781">pipeline-after-merge.yml</text>
 <rect x="1144" y="834" width="68" height="24" rx="4" fill="#ffffff" stroke="#1f2328"/>

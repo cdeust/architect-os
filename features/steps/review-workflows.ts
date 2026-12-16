@@ -825,6 +825,7 @@ const GATE_RECEIPT = verifiedAttestation(
   {
     repository: 'o/r',
     event: GATE_RUN.event,
+    base_ref: 'main',
     head_sha: HEAD,
     run_id: GATE_RUN.id,
     run_attempt: GATE_RUN.run_attempt,
