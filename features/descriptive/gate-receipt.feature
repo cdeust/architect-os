@@ -51,7 +51,7 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | a head that is not a commit                   | pull_request        | merge  | main              | main              |
         | a pushed commit that is not a full SHA        | push                | short  |                   |                   |
         | a pull request whose base GitHub did not give | pull_request        | merge  | head              |                   |
-        | a base that is no branch name                 | pull_request        | merge  | head              | main;x            |
+        | a base with a character the form refuses      | pull_request        | merge  | head              | main;x            |
         | a base that ends in a slash                   | pull_request        | merge  | head              | main/             |
 
     Scenario Outline: the bytes the resolver searches for are those the job sign writes for a green <event> run
