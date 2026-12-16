@@ -36,6 +36,7 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | push              | merge  |                   |                   | success | success   | {"base_ref":"","event":"push","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}                |
         | push              | merge  |                   | main              | success | success   | {"base_ref":"","event":"push","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}                |
         | workflow_dispatch | merge  |                   |                   | success | cancelled | {"base_ref":"","event":"workflow_dispatch","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"cancelled"},"repository":"o/r","run_attempt":2,"run_id":51} |
+        | workflow_dispatch | merge  |                   | main              | success | success   | {"base_ref":"","event":"workflow_dispatch","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}   |
 
     Scenario Outline: no receipt is written for <situation>
       Given the committed workflow "gate-run.yml"

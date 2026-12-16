@@ -463,7 +463,7 @@ jobs:
           # push or a dispatch judges no base.
           base = os.environ["PULL_REQUEST_BASE"] if event == "pull_request" else ""
           if event == "pull_request" and not re.fullmatch(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*", base):
-              sys.exit("the base of the pull request is not a branch name")
+              sys.exit("the base of the pull request is not one or more segments of letters, digits, '.', '_' or '-' joined by '/'")
           receipt = {
               "repository": os.environ["GITHUB_REPOSITORY"],
               "event": event,
