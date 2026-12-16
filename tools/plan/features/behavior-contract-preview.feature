@@ -13,3 +13,14 @@ Feature: Preview the P0 or baseline contract before modernization
       | low-confidence     | incomplete              | 1    | P0_CONFIRMATION_REQUIRED           |
       | uplift             | contract_inputs_present | 0    | none                               |
       | uplift-no-baseline | incomplete              | 1    | UPLIFT_BASELINE_OR_RESULTS_MISSING |
+
+  Scenario Outline: A multiline reviewer note remains exact without changing the Plan
+    When I prepare the pending Plan with behavior contract "<contract>"
+    Then the behavior contract preview is "incomplete" at exit 1 with blocker "P0_REVIEW_UNRESOLVED"
+    And the P0 review question for "<contract>" preserves only the supplied note
+    And the ordinary Plan has not changed
+
+    Examples:
+      | contract       |
+      | reimagine-lf   |
+      | reimagine-crlf |

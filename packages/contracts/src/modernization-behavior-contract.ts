@@ -7,6 +7,11 @@ const text = z
   .min(1)
   .max(384)
   .refine((value) => /\S/u.test(value) && !/[\p{Cc}\p{Cf}]/u.test(value));
+// Only reviewer notes are multiline. Validate without normalizing the supplied bytes.
+const reviewNote = z
+  .string()
+  .max(384)
+  .refine((value) => text.safeParse(value.replace(/\r?\n/gu, '')).success);
 const names = z.array(text).max(32);
 const source = z.strictObject({
   path: text.refine(
@@ -25,7 +30,7 @@ const rule = z.strictObject({
   expected_outputs: names,
   confidence: z.enum(['low', 'medium', 'high']),
   review: z.enum(['confirmed', 'unreviewed', 'wrong', 'discuss']),
-  review_note: text.optional(),
+  review_note: reviewNote.optional(),
   sources: z.array(source).max(8),
 });
 const basis = z.discriminatedUnion('kind', [

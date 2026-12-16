@@ -8,6 +8,11 @@ import { runPlan } from '../../src/main.js';
 type Outcome = { code: number; err: string; out: string };
 const saved = new WeakMap<object, { ordinary: Outcome; preview: Outcome; ordinaryAfter: Outcome }>();
 const suppliedNote = ' Confirmer l’arrondi : « 2,5 »  avant migration. ';
+function noteFor(kind: string): { review_note: string } | undefined {
+  if (kind === 'reimagine') return { review_note: suppliedNote };
+  if (kind === 'reimagine-lf') return { review_note: suppliedNote + '\nConserver le montant négatif.' };
+  if (kind === 'reimagine-crlf') return { review_note: suppliedNote + '\r\nConserver le montant négatif.' };
+}
 
 function base(name: string): string {
   return `docs/examples/first-plan/${name}.json`;
@@ -62,7 +67,7 @@ When('I prepare the pending Plan with behavior contract {string}', async functio
                   : kind === 'low-confidence'
                     ? 'unreviewed'
                     : 'confirmed',
-                ...(kind === 'reimagine' ? { review_note: suppliedNote } : {}),
+                ...noteFor(kind),
               },
             ],
           },
@@ -116,7 +121,7 @@ Then('the P0 review question for {string} preserves only the supplied note', fun
     assert.deepEqual(question, {
       code: 'P0_REVIEW_UNRESOLVED',
       rule_id: 'P0-ROUND',
-      ...(kind === 'reimagine' ? { review_note: suppliedNote } : {}),
+      ...noteFor(kind),
     });
   } else {
     assert.equal(question, undefined);
