@@ -259,37 +259,85 @@ interface PlaybookMerge {
 }
 
 // As in features/steps/architecture-diagram.ts: git merges the views each branch regenerated, from the view of the base.
+function mergeBranches(
+  world: ArchitectWorld,
+  first: (c: PlaybookCopy) => void,
+  second: (c: PlaybookCopy) => void,
+): void {
+  const base = copyOf(world);
+  const ours = branchOf(base);
+  first(ours);
+  const theirs = branchOf(base);
+  second(theirs);
+  const both = branchOf(base);
+  first(both);
+  second(both);
+  const dir = mkdtempSync(join(tmpdir(), 'aos-playbook-merge-'));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const [b, o, t] = [made(base), made(ours), made(theirs)];
+  writeFileSync(join(dir, 'base.svg'), b);
+  writeFileSync(join(dir, 'ours.svg'), o);
+  writeFileSync(join(dir, 'theirs.svg'), t);
+  const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  assert.ifError(run.error);
+  world.state['playbookMerge'] = {
+    ours: o,
+    theirs: t,
+    status: run.status,
+    merged: run.stdout,
+    both: made(both),
+  } satisfies PlaybookMerge;
+}
+
 When(
   'one branch turns the brick {string} {string} and another the brick {string} {string}, each regenerating the playbook view',
   function (first: string, firstMark: string, second: string, secondMark: string) {
-    const base = copyOf(this);
-    const ours = branchOf(base);
-    turn(ours, first, firstMark);
-    const theirs = branchOf(base);
-    turn(theirs, second, secondMark);
-    const both = branchOf(base);
-    turn(both, first, firstMark);
-    turn(both, second, secondMark);
-    const dir = mkdtempSync(join(tmpdir(), 'aos-playbook-merge-'));
-    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-    const [b, o, t] = [made(base), made(ours), made(theirs)];
-    writeFileSync(join(dir, 'base.svg'), b);
-    writeFileSync(join(dir, 'ours.svg'), o);
-    writeFileSync(join(dir, 'theirs.svg'), t);
-    const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
-      cwd: dir,
-      encoding: 'utf8',
-    });
-    assert.ifError(run.error);
-    this.state['playbookMerge'] = {
-      ours: o,
-      theirs: t,
-      status: run.status,
-      merged: run.stdout,
-      both: made(both),
-    } satisfies PlaybookMerge;
+    mergeBranches(
+      this,
+      (c) => turn(c, first, firstMark),
+      (c) => turn(c, second, secondMark),
+    );
   },
 );
+
+When(
+  'one branch adds the ready brick {string} and another the ready brick {string}, both titled {string} and citing {string}, each regenerating the playbook view',
+  function (first: string, second: string, title: string, practiceName: string) {
+    // Each branch takes its own free slot of the station of the model's Feedback loop brick, so the merged files are a
+    // model the loader accepts: only the title is shared.
+    const anchor = 'check';
+    const taken = [...copyOf(this).sources.bricks.values()]
+      .map((v) => v as Json)
+      .filter((v) => v['anchor'] === anchor)
+      .map((v) => v['slot'] as number);
+    const next = Math.max(...taken) + 1;
+    mergeBranches(
+      this,
+      (c) => add(c, { id: first, anchor, slot: next, title, practiceName }),
+      (c) => add(c, { id: second, anchor, slot: next + 1, title, practiceName }),
+    );
+  },
+);
+
+/** As a pull request that adds a ready brick does: a file of its own, in a slot of its station. */
+function add(
+  c: PlaybookCopy,
+  b: { id: string; anchor: string; slot: number; title: string; practiceName: string },
+): void {
+  const file = {
+    anchor: b.anchor,
+    slot: b.slot,
+    title: b.title,
+    status: 'ready',
+    text: 'A ready brick.',
+    practice: { name: b.practiceName, pages: 'p. 31-33' },
+    evidence: [MODEL_EVIDENCE],
+  };
+  c.sources = { ...c.sources, bricks: new Map([...c.sources.bricks, [`${b.id}.json`, file]]) };
+}
 
 // What makes the conflict needed: each branch draws the block alike, so only a line that names each brick tells them
 // apart; without it git would merge one drawing into a block the merged files do not give.

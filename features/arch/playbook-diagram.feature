@@ -16,9 +16,9 @@ Feature: the view of the playbook draws the standard's practices and dependencie
   cites is refused rather than drawn in a colour. Each practice is one block of the image, and nothing outside the
   blocks reads a status, so a brick that changes changes the block of its practice alone. Its count, coverage, wash,
   squares and gap ids are computed from all its bricks at once, so two pull requests that change two bricks of one
-  practice can draw it alike; its label names each brick with its status, so they conflict on it rather than merge
-  into a block the merged files do not give (journal §266). A brick of no practice (none) is no node: the footnote
-  counts them as beyond the playbook.
+  practice can draw it alike; its label names each brick by its title and id with its status, so they conflict on it
+  rather than merge into a block the merged files do not give (journal §266), even when the bricks share a title
+  (journal §267). A brick of no practice (none) is no node: the footnote counts them as beyond the playbook.
 
   The equality of the committed view with its files, the edges of the figure, the honesty of the committed view and
   its typography read the committed files of architect-os, whatever they hold. The scenarios that change a brick or
@@ -132,6 +132,12 @@ Feature: the view of the playbook draws the standard's practices and dependencie
       Then the two branches draw the block of "skills" alike, with "1 of 2 ready"
       And git does not merge the playbook view
 
+    Scenario: two pull requests that each add a ready brick of one title to one practice conflict, though they draw it alike
+      Given the files of the playbook view of the synthetic model
+      When one branch adds the ready brick "fx-check-twin" and another the ready brick "fx-check-other", both titled "A twin of check" and citing "Feedback loop", each regenerating the playbook view
+      Then the two branches draw the block of "feedback-loop" alike, with "1 of 1 ready · 1 n/a"
+      And git does not merge the playbook view
+
     Scenario: two pull requests that change bricks of two practices merge, into what the merged files give
       Given the files of the playbook view of the synthetic model
       When one branch turns the brick "fx-merge-next" "ready" and another the brick "fx-build-core" "gap Z-1", each regenerating the playbook view
@@ -173,10 +179,15 @@ Feature: the view of the playbook draws the standard's practices and dependencie
       When the gaps of "skills" in the committed playbook view say "gap Z-11"
       Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: Skills names "gap Z-11", and its bricks hold "gap Z-2 Z-11"'
 
-    Scenario: a block whose label names a brick with another status is refused
+    Scenario Outline: a block whose label names a brick with another <part> is refused
       Given the files of the playbook view of the synthetic model
-      When the label of "skills" in the committed playbook view says "A gap of build · ready" for "A gap of build · gap Z-11"
-      Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: Skills does not name "A gap of build · gap Z-11" in its label'
+      When the label of "skills" in the committed playbook view says "<said>" for "A gap of build (fx-build-gap) · gap Z-11"
+      Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: Skills does not name "A gap of build (fx-build-gap) · gap Z-11" in its label'
+
+      Examples:
+        | part   | said                                       |
+        | status | A gap of build (fx-build-gap) · ready      |
+        | id     | A gap of build (fx-build-twin) · gap Z-11  |
 
   Rule: a broken copy is refused, by its name
 

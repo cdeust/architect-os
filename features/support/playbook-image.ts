@@ -147,8 +147,12 @@ export function countWords(c: PracticeCoverage): string {
     .join(' · ');
 }
 
-/** How the label of a block names one of its bricks: its title and its status, as the overview names it. */
-const brickWords = (b: Brick): string => `${b.title} · ${badgeLabel(b)}`;
+/**
+ * How the label of a block names one of its bricks: its title, its id and its status with its gap ids. These are every
+ * field of a brick the block reads (its practice puts it in the block, its id orders its square), and the id alone is
+ * unique: two bricks may share a title (journal §267).
+ */
+const brickWords = (b: Brick): string => `${b.title} (${b.id}) · ${badgeLabel(b)}`;
 
 /** The order of the squares of a block: ready, gap, next, then n/a. */
 const SQUARE_ORDER: readonly Status[] = ['ready', 'gap', 'next', 'n/a'];
@@ -624,10 +628,11 @@ function practiceBlock(
   h: number,
   reasons: string[],
 ): string[] {
-  // The label names each brick with its status, in the order of the model (journal §266). Every other word of the
-  // block (its count, coverage, wash, squares and gap ids) is computed from all its bricks at once, so two pull
-  // requests that change two of its bricks can draw it alike; this line alone then differs, and git stops on it with a
-  // conflict instead of merging one drawing into a block the merged files do not give. Regenerating resolves it.
+  // The label names each brick by its id with its status, in the order of the model (journals §266, §267). Every other
+  // word of the block (its count, coverage, wash, squares and gap ids) is computed from all its bricks at once, so two
+  // pull requests that change or add two of its bricks can draw it alike; this line alone then differs, and git stops
+  // on it with a conflict instead of merging one drawing into a block the merged files do not give. Regenerating
+  // resolves it.
   const named = own.map(brickWords).join('; ');
   const label = `${p.name}, ${p.pages}: ${c.coverage}${countWords(c) ? `, ${countWords(c)}` : ''}${c.gaps.length ? `, gap ${c.gaps.join(' ')}` : ''}. ${named}`;
   const fit = (content: string, role: PaperRole, what: string) => {
