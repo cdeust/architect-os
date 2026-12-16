@@ -348,6 +348,27 @@ function overviewOf(world: ArchitectWorld): string {
   return views(copy(world)).get(OVERVIEW_IMAGE)!;
 }
 
+When(
+  'the node of the station {int} is laid at {int}, {int} in the copy',
+  function (i: number, x: number, y: number) {
+    ((copy(this).overview['layout'] as Json)['nodes'] as unknown[])[i] = [x, y];
+  },
+);
+
+// The static reading of features/scripts/architecture-loop.py on the overview the copy gives, as it reads a generated view.
+Then('the overview the copy gives passes the static reading of a generated view', function () {
+  const dir = mkdtempSync(join(tmpdir(), 'aos-overview-reading-'));
+  this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const image = join(dir, 'overview.svg');
+  writeFileSync(image, overviewOf(this));
+  const run = spawnSync('python3', ['-B', 'features/scripts/architecture-loop.py', image], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, run.stderr);
+});
+
 Then('the overview the copy gives marks the brick {string} {string}', function (id: string, label: string) {
   const group = new RegExp(`<g id="mark-${id}"[^>]*>[\\s\\S]*?</g>`).exec(overviewOf(this));
   assert.ok(group, `no mark of ${id}`);
@@ -675,6 +696,23 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a beyond slot past the capacity of the ledger': (c) =>
     void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
   'a chip past its room': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11']),
+  // A word wider than the sheet of approve, the station that draws both its commands and the readers of a receipt.
+  'a command past the room of its station': (c) => {
+    const wide = 'fx-approve-with-a-name-far-too-wide-for-a-sheet';
+    const read = c.readText;
+    c.readText = (path) => {
+      const text = read(path);
+      if (path !== PACKAGE_FILE || text === undefined) return text;
+      const json = JSON.parse(text) as Json;
+      return JSON.stringify({ ...json, scripts: { ...(json['scripts'] as Json), [wide]: 'true' } });
+    };
+    (c.frame['anchors'] as Json[]).find((a) => a['id'] === 'approve')!['commands'] = [wide];
+  },
+  'a reader label past the room of its station': (c) =>
+    void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] =
+      'compareMergedCommitAgainstReplayEvidence'),
+  'a reader label with a character its font does not measure': (c) =>
+    void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] = 'run\u{1F512}'),
   'a station of five lines of text': (c) =>
     void (station(c, 1)['lines'] = ['one line', 'another line', 'a third line']),
   'the practices of a station past their three lines': (c) =>

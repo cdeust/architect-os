@@ -40,6 +40,20 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
       When the committed view "docs/diagrams/overview.svg" has "the second line" replaced by "a release, then"
       Then the committed view "docs/diagrams/overview.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
 
+  Rule: the overview a layout gives passes the static reading of a generated view
+
+    Scenario: the overview of the synthetic model passes the static reading
+      Given the files of the synthetic model of the views
+      Then the overview the copy gives passes the static reading of a generated view
+
+    Scenario: the light of the path covers the path as written, where rounding its points lengthens it
+      The dash that lights the path is measured on the points as the image writes them, to a tenth, and rounded up:
+      here the path as written is 2046.348 units long, and the path its points were rounded from, 2046.341, rounds to
+      2046.3, a stroke that would leave its end in dashes.
+      Given the files of the synthetic model of the views
+      When the node of the station 0 is laid at 151, 391 in the copy
+      Then the overview the copy gives passes the static reading of a generated view
+
   Rule: every mark of the overview is computed from a brick
 
     Scenario: the mark of a station follows its core brick, with no edit to overview.json
@@ -128,6 +142,9 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
         | a band item that is a brick of another card         | overview.json: foundation.items[0] is the brick fx-serve-one, which is not a brick of ground              |
         | a band item named twice                             | overview.json: foundation.items names a brick twice                                                       |
         | a chip past its room                                | bricks/fx-learn-gap.json: its chip "Z-1 Z-11" does not fit the 56 units of a chip                         |
+        | a command past the room of its station              | frame.json: the commands of approve hold a word past the room of its sheet (252 units at most) |
+        | a reader label past the room of its station         | overview.json: the readers of approve hold a word past the room of its sheet (252 units at most) |
+        | a reader label with a character its font does not measure | overview.json: the readers of approve hold a character the measure of its font does not hold |
         | a station of five lines of text                     | overview.json: stations[1] draws 5 lines of text, 4 at most                                               |
         | the practices of a station past their three lines   | frame.json: the practices of ask do not fit their 3 lines in the overview                                 |
         | a line past the room of a station                   | overview.json: a line of stations[0] does not fit its room (361 units, 282 at most)                       |

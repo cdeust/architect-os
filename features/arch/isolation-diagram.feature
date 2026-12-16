@@ -264,15 +264,41 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | a timing attribute on a drawn element | <rect x="0" y="0" width="1" height="1" fill="#000000" dur="1s"/> | dur |
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/setup-overview.svg    | a status in capitals outside a badge | <text data-type-role="brick-text" font-size="17">Next</text> | status 'next' must use the badge role |
-      | docs/diagrams/setup-overview.svg    | a status held behind a title in a text | <text data-type-role="brick-text" font-size="17"><title>x</title>next</text> | a text holds an element other than its animation |
+      | docs/diagrams/setup-overview.svg    | a status held behind a title in a text | <text data-type-role="brick-text" font-size="17"><title>x</title>next</text> | title inside text |
       | docs/diagrams/setup-overview.svg    | a dashed path without its next badge | <g><path d="M24 400H64" stroke="#000000" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
-      | docs/diagrams/overview.svg          | an image inside the image | <svg width="1" height="1"/>                                | an svg inside the image |
-      | docs/diagrams/overview.svg          | definitions inside a group | <g><defs><marker id="q"><path d="M0 0L1 1"/></marker></defs></g> | definitions inside a drawn element |
-      | docs/diagrams/overview.svg          | a text among the definitions | <defs><text data-type-role="legend" font-size="12">a</text></defs> | among the definitions; they hold markers only |
-      | docs/diagrams/overview.svg          | a text in a marker       | <defs><marker id="q"><text data-type-role="legend" font-size="12">a</text></marker></defs> | in a marker; it holds paths only |
-      | docs/diagrams/overview.svg          | a path of a marker that holds an element | <defs><marker id="q"><path d="M0 0L1 1"><title>a</title></path></marker></defs> | in a marker; it holds paths only |
-      | docs/diagrams/overview.svg          | a marker outside the definitions | <marker id="q"><path d="M0 0L1 1"/></marker>          | a marker outside the definitions |
+      | docs/diagrams/overview.svg          | an image inside the image | <svg width="1" height="1"/>                                | svg inside svg |
+      | docs/diagrams/overview.svg          | definitions inside a group | <g><defs><marker id="q"><path d="M0 0L1 1"/></marker></defs></g> | defs inside g |
+      | docs/diagrams/overview.svg          | a text among the definitions | <defs><text data-type-role="legend" font-size="12">a</text></defs> | text inside defs |
+      | docs/diagrams/overview.svg          | a text in a marker       | <defs><marker id="q"><text data-type-role="legend" font-size="12">a</text></marker></defs> | text inside marker |
+      | docs/diagrams/overview.svg          | a path of a marker that holds an element | <defs><marker id="q"><path d="M0 0L1 1"><title>a</title></path></marker></defs> | title in a path of a marker |
+      | docs/diagrams/overview.svg          | a marker outside the definitions | <marker id="q"><path d="M0 0L1 1"/></marker>          | marker inside svg |
       | docs/diagrams/explain/pr-to-main.svg | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-size="17">gap</text></g> | gap badge |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a character of no width | <text data-type-role="brick-text" font-size="17">re&#8203;ady</text> | U+200B |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a joiner | <text data-type-role="brick-text" font-size="17">rea&#8205;dy</text> | U+200D |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a word joiner | <text data-type-role="brick-text" font-size="17">n&#8288;ext</text> | U+2060 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a byte order mark | <text data-type-role="brick-text" font-size="17">&#65279;ready</text> | U+FEFF |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a soft hyphen | <text data-type-role="brick-text" font-size="17">rea&#173;dy</text> | U+00AD |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a variation selector | <text data-type-role="brick-text" font-size="17">ready&#65039;</text> | U+FE0F |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a mark of direction | <text data-type-role="brick-text" font-size="17">&#8238;txen</text> | U+202E |
+      | docs/diagrams/setup-overview.svg    | a status drawn with letters of full width | <text data-type-role="brick-text" font-size="17">&#65358;&#65349;&#65368;&#65364;</text> | U+FF45 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a letter of another script that looks the same | <text data-type-role="brick-text" font-size="17">n&#1077;xt</text> | U+0435 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with letters of mathematics | <text data-type-role="brick-text" font-size="17">&#119847;&#119838;&#119857;&#119853;</text> | U+1D41E |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a fraction slash | <text data-type-role="brick-text" font-size="17">n&#8260;a</text> | U+2044 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a filler of Hangul | <text data-type-role="brick-text" font-size="17">gap&#12644;Z-1</text> | U+3164 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a blank of Braille | <text data-type-role="brick-text" font-size="17">gap&#10240;Z-1</text> | U+2800 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a no-break space | <text data-type-role="brick-text" font-size="17">gap&#160;Z-1</text> | U+00A0 |
+      | docs/diagrams/overview.svg          | a label read aloud with a character of no width | <g aria-label="re&#8203;ady"/> | U+200B |
+      | docs/diagrams/overview.svg          | a character after a group | <g/>&#8238;txen | U+202E |
+      | docs/diagrams/setup-overview.svg    | a dashed note under the root | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note under the root beside a next badge | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-size="17">next</text> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dash on a group | <g stroke-dasharray="5 4"><rect x="24" y="400" width="40" height="10"/></g> | a dash on g is inherited by every shape it holds |
+      | docs/diagrams/setup-overview.svg    | a dashed note in a group inside the group of its badge | <g><text data-type-role="badge" font-size="17">next</text><g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g></g> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note whose badge is in a group beside it | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><g><text data-type-role="badge" font-size="17">next</text></g></g> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note beside another badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-size="17">gap Z-1</text></g> | dashed note without its next badge |
+      | docs/diagrams/overview.svg          | a mark inside a description | <desc><g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">ready</text></g></desc> | g inside desc; desc holds no element |
+      | docs/diagrams/setup-overview.svg    | a text inside a title | <title><text data-type-role="legend" font-size="17">x</text></title> | text inside title; title holds no element |
+      | docs/diagrams/setup-overview.svg    | a text inside a shape | <rect x="1" y="1" width="2" height="2" fill="#ffffff"><text data-type-role="legend" font-size="17">x</text></rect> | text inside rect; rect holds animate |
+      | docs/diagrams/overview.svg          | a comment inside a group | <g><!--x--></g> | comment inside g |
 
   Scenario Outline: the motion of the paper look animates numbers only, inside its group: <defect>
     The paper look (journal §258) moves one group, which a reader who asks for less motion does not see. What it may
@@ -315,6 +341,28 @@ Feature: the image of the profiles is produced from the profile files, the image
       | a centre y that is no number | <circle cx="1" cy="a" r="2" fill="#000000"/> | ('cy', 'a') |
       | a radius that is no number | <circle cx="1" cy="1" r="a" fill="#000000"/> | ('r', 'a') |
       | a dash offset that is no number | <path d="M0 0L1 1" stroke="#000000" stroke-dashoffset="x"/> | ('stroke-dashoffset', 'x') |
+      | a lit stroke shorter than its path, which draws dashes | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="3 3" stroke-dashoffset="3"><animate attributeName="stroke-dashoffset" values="3;2.9;3" keyTimes="0;0.5;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its stroke is shorter than its path |
+      | a lit stroke as long as the chord of its curve | <path d="M0 0C0 300 300 300 300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its stroke is shorter than its path |
+      | a lit path written in relative steps | <path d="M0 0l300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its path is not of plain geometry |
+      | a lit stroke with a gap of another length | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 10" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | no single stroke |
+      | a lit circle | <circle cx="5" cy="5" r="3" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | only a path is lit, not a circle |
+      | a lit stroke drawn at the start | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | not hidden at the start |
+      | a lit offset that stays | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;300" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its offset does not move from hidden toward drawn |
+      | a lit offset past its stroke | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;-300" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its offset does not move from hidden toward drawn |
+      | a lit offset that starts drawn | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="0;300" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its offset does not move from hidden toward drawn |
+      | a lit offset beyond hidden | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;600" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its offset does not move from hidden toward drawn |
+      | a lit offset moved by two animations | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | not one animation of its offset |
+      | a lit offset that jumps | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="discrete"/></path> | its offset jumps |
+      | a motion slower than a minute | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="61s" repeatCount="indefinite" calcMode="linear"/></path> | ('dur', '61s') |
+      | a motion of no duration | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="0s" repeatCount="indefinite" calcMode="linear"/></path> | ('dur', '0s') |
+      | a lit stroke half a unit shorter than its path | <path d="M0 0L300 0" fill="none" stroke="#0969da" stroke-dasharray="299.5 299.5" stroke-dashoffset="299.5"><animate attributeName="stroke-dashoffset" values="299.5;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its stroke is shorter than its path |
+      | a lit path with a horizontal step | <path d="M0 0H300" fill="none" stroke="#0969da" stroke-dasharray="300 300" stroke-dashoffset="300"><animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></path> | its path is not of plain geometry |
+      | a shape moved along a path | <circle cx="1" cy="1" r="2" fill="#000000"><animateMotion path="M0 0L1 1" keyPoints="0;1" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | animateMotion inside circle; circle holds animate |
+      | a title inside the group of motion | <title>ready</title> | title inside the group of class motion |
+      | a description inside the group of motion | <desc>x</desc> | desc inside the group of class motion |
+
+  Scenario: a dash on the root, which every shape of the image inherits, is refused
+    Then the architecture diagram validator refuses the overview "docs/diagrams/overview.svg" with 'font-family="Arial, Liberation Sans, sans-serif">' replaced by 'font-family="Arial, Liberation Sans, sans-serif" stroke-dasharray="5 4">', because "a dash on svg is inherited by every shape it holds"
 
   Scenario Outline: the scale of the paper look names its families once and draws each: <defect>
     The comment that opens the overview declares the family of the root and at most two more, each by a key that a

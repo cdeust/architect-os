@@ -27,6 +27,11 @@ SIZE = re.compile(r"[1-9][0-9]*(?:\.[0-9]+)?")
 ENTRY = re.compile(r"([a-z-]+) = ([1-9][0-9]*(?:\.[0-9]+)?)(?: ([a-z]+))?")
 PLACEMENT = re.compile(r"(?:(?:translate|rotate)\([-+.\d\s,]+\)\s*)+")
 STATUS_WORDS = ("ready", "next", "n/a")
+# The characters an image may hold, in what it draws, in what it tells a screen reader, in its attributes and comments:
+# printable ASCII, the white space a file is written with, and the three signs the views draw (the middle dot of a list, the
+# triangle of a branch, the section sign of the journal). A character outside it can draw a word the static reading
+# does not read: one of no width, a joiner, a mark of direction, a letter of another script that looks the same.
+READABLE = frozenset(map(chr, range(0x20, 0x7F))) | frozenset("\t\n\r\u00b7\u25b2\u00a7")
 
 
 def said(node):
@@ -75,7 +80,13 @@ def check_drawing(root):
     check_style(root)
     drawn = set()
     for node in root.iter():
-        if node.tag is ET.Comment or node.tag == SVG + "style":
+        # Every character of the file, its comments too: one rule, and no place where an unread character may sit.
+        for value in (node.text, node.tail, *node.attrib.values()):
+            unreadable = sorted(set(value or "") - READABLE)
+            assert not unreadable, f"a character outside the closed set: U+{ord(unreadable[0]):04X}"
+        if node.tag is ET.Comment:
+            continue
+        if node.tag == SVG + "style":
             continue
         if node is not root and node.tag != TEXT:
             assert "font-family" not in node.attrib, "the font family belongs on the SVG root or on a text of a keyed role"

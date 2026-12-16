@@ -223,6 +223,15 @@ export function overviewImage(model: Model, reasons: string[]): string {
       .join('');
   const lengths = segments.map((s) => segmentLength(...s));
   const total = lengths.reduce((a, b) => a + b, 0);
+  // The dash that lights the track is one stroke at least as long as the track as written, so it never draws as a
+  // dashed note (architecture-loop.py measures the written geometry the same way): its length is measured on the
+  // rounded points and rounded up.
+  const written = segments
+    .map(
+      (s) => s.map(([x, y]) => [Number(round(x)), Number(round(y))] as Point) as [Point, Point, Point, Point],
+    )
+    .reduce((sum, s) => sum + segmentLength(...s), 0);
+  const dash = String(Math.ceil(written * 10) / 10);
   const atNode = layout.nodes.map((_, i) => lengths.slice(0, i).reduce((a, b) => a + b, 0));
   const arrive = layout.nodes.map((_, i) => (i / (layout.nodes.length - 1)) * RUN);
 
@@ -234,17 +243,26 @@ export function overviewImage(model: Model, reasons: string[]): string {
     const room = card.w - 2 * PAD;
     const out: string[] = [];
     const textLines: { content: string; ink: boolean }[] = [];
+    // A text that cannot be wrapped is refused by its name: left out, the sheet would draw less than the files say.
+    const wrapped = (content: string, ink: boolean, where: string) => {
+      const lines = wrapRole(content, room, 'brick-text');
+      if (lines === undefined)
+        reasons.push(
+          measure(content, 'brick-text') === undefined
+            ? `${where} hold a character the measure of its font does not hold`
+            : `${where} hold a word past the room of its sheet (${room} units at most)`,
+        );
+      for (const line of lines ?? []) textLines.push({ content: line, ink });
+    };
     if (anchor.commands.length > 0)
-      for (const c of wrapRole(anchor.commands.join(' · '), room, 'brick-text') ?? [])
-        textLines.push({ content: c, ink: true });
+      wrapped(anchor.commands.join(' · '), true, `frame.json: the commands of ${s.anchor}`);
     textLines.push(...s.lines.map((l) => ({ content: l, ink: false })));
     if (overview.readers.station === s.anchor)
-      for (const r of wrapRole(
+      wrapped(
         `Read by: ${overview.readers.files.map((f) => f.label).join(', ')}`,
-        room,
-        'brick-text',
-      ) ?? [])
-        textLines.push({ content: r, ink: false });
+        false,
+        `overview.json: the readers of ${s.anchor}`,
+      );
     if (textLines.length > 4)
       reasons.push(`overview.json: stations[${i}] draws ${textLines.length} lines of text, 4 at most`);
     const practice = wrapRole(anchor.practices.map(practiceWords).join('; '), room, 'legend');
@@ -390,14 +408,14 @@ export function overviewImage(model: Model, reasons: string[]): string {
   const dur = `${CYCLE}s`;
   const t = (f: number) => (round(f * 10000) === '0' ? '0' : String(Math.round(f * 10000) / 10000));
   const lit = [
-    round(total),
+    dash,
     ...atNode.slice(1).map((a) => round(total - a)),
     round(total - atNode.at(-1)!),
     round(total - atNode.at(-1)!),
   ];
   const litTimes = ['0', ...arrive.slice(1).map(t), t(0.97), '1'];
   motion.push(
-    `<path d="${track}" fill="none" stroke="${PAPER.accent}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${round(total)} ${round(total)}" stroke-dashoffset="${round(total)}">`,
+    `<path d="${track}" fill="none" stroke="${PAPER.accent}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${dash} ${dash}" stroke-dashoffset="${dash}">`,
     `<animate attributeName="stroke-dashoffset" dur="${dur}" repeatCount="indefinite" values="${lit.join(';')}" keyTimes="${litTimes.join(';')}" calcMode="linear"/>`,
     `<animate attributeName="opacity" dur="${dur}" repeatCount="indefinite" values="1;1;0;0" keyTimes="0;${t(0.95)};${t(0.97)};1" calcMode="linear"/>`,
     '</path>',
