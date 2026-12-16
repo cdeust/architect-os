@@ -94,7 +94,7 @@
       "row": 8,
       "lane": "main-files",
       "kind": "note",
-      "text": "It needs the gate's success and the Claude review's approval of the same head; it reads no Codex verdict.",
+      "text": "It needs the gate's success, signed by main's gate-run.yml, and Claude's approval of the same head; no Codex verdict.",
       "paths": [".github/workflows/pipeline-after-merge.yml"],
       "bricks": ["delivery-gate", "required-verdict"]
     },

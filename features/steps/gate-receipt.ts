@@ -7,7 +7,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
 import { resolverSource, verifiedAttestation } from './review-workflows.js';
-import { RECEIPT_PREDICATE, attestationIsolated, requiredAttestation, workflow } from './workflows.js';
+import { RECEIPT_PREDICATE, attestationIsolated, isolatedAttestation, workflow } from './workflows.js';
 
 /**
  * The receipt of the gate (features/descriptive/gate-receipt.feature; docs/infrastructure.md, "The receipt of the
@@ -39,6 +39,7 @@ function writeReceipt(
   event: string,
   commit: string,
   pullRequestHead: string,
+  pullRequestBase: string,
   linux: string,
   macos: string,
 ): Written {
@@ -57,6 +58,7 @@ function writeReceipt(
         GITHUB_RUN_ID: String(RUN_ID),
         GITHUB_RUN_ATTEMPT: String(ATTEMPT),
         PULL_REQUEST_HEAD: pullRequestHead,
+        PULL_REQUEST_BASE: pullRequestBase,
         LINUX_RESULT: linux,
         MACOS_RESULT: macos,
       },
@@ -69,8 +71,15 @@ function writeReceipt(
 }
 
 When(
-  'its job sign writes the receipt of the {string} run 51, attempt 2, of the commit {string} for the pull request head {string} with the verdicts {string} and {string}',
-  function (event: string, commit: string, pullRequestHead: string, linux: string, macos: string) {
+  'its job sign writes the receipt of the {string} run 51, attempt 2, of the commit {string} for the pull request head {string} on the base {string} with the verdicts {string} and {string}',
+  function (
+    event: string,
+    commit: string,
+    pullRequestHead: string,
+    pullRequestBase: string,
+    linux: string,
+    macos: string,
+  ) {
     const named = (name: string): string => {
       const value = COMMITS[name];
       assert.ok(value !== undefined, `no commit named "${name}"`);
@@ -78,7 +87,15 @@ When(
     };
     this.state['receipt'] = {
       event,
-      written: writeReceipt(text(this), event, named(commit), named(pullRequestHead), linux, macos),
+      written: writeReceipt(
+        text(this),
+        event,
+        named(commit),
+        named(pullRequestHead),
+        pullRequestBase,
+        linux,
+        macos,
+      ),
     };
   },
 );
@@ -188,6 +205,7 @@ const EVENT = JSON.stringify({ repository: { full_name: 'o/r' }, workflow_run: R
 
 /** What the job `sign` writes for the source run when both verdict jobs passed, and who must have signed it. */
 const SUBJECT = {
+  base_ref: 'main',
   event: 'pull_request',
   head_sha: HEAD,
   jobs: { 'gate-linux': 'success', 'gate-macos': 'success' },
@@ -196,7 +214,7 @@ const SUBJECT = {
   run_id: RUN_ID,
 };
 const SUBJECT_BYTES =
-  `{"event":"pull_request","head_sha":"${HEAD}","jobs":{"gate-linux":"success","gate-macos":"success"},` +
+  `{"base_ref":"main","event":"pull_request","head_sha":"${HEAD}","jobs":{"gate-linux":"success","gate-macos":"success"},` +
   `"repository":"o/r","run_attempt":${ATTEMPT},"run_id":${RUN_ID}}`;
 const SIGNER = 'https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main';
 const INVOCATION = `https://github.com/o/r/actions/runs/${RUN_ID}/attempts/${ATTEMPT}`;
@@ -244,6 +262,11 @@ const RECEIPTS: Record<string, Verdict> = {
       }),
     ],
   },
+  'signed by the file of a tag named main': {
+    results: [
+      attestation({ signer: 'https://github.com/o/r/.github/workflows/gate-run.yml@refs/tags/main' }),
+    ],
+  },
   'signed by the file of main in another repository': {
     results: [
       attestation({ signer: 'https://github.com/o/fork/.github/workflows/gate-run.yml@refs/heads/main' }),
@@ -271,6 +294,16 @@ const RECEIPTS: Record<string, Verdict> = {
   },
   'that of another head': { results: [attestation({ predicate: { ...SUBJECT, head_sha: MERGE } })] },
   'that of a push run': { results: [attestation({ predicate: { ...SUBJECT, event: 'push' } })] },
+  'that of a run judged against another base': {
+    results: [attestation({ predicate: { ...SUBJECT, base_ref: 'trial/x' } })],
+  },
+  'one that names no base': {
+    results: [
+      attestation({
+        predicate: Object.fromEntries(Object.entries(SUBJECT).filter(([key]) => key !== 'base_ref')),
+      }),
+    ],
+  },
   'one with a field more': { results: [attestation({ predicate: { ...SUBJECT, approved: true } })] },
   'an empty list': { results: [] },
   'not a list': { results: attestation() },
@@ -281,7 +314,9 @@ const RECEIPTS: Record<string, Verdict> = {
 /**
  * Runs the real `_source_run` of the resolver on the source run, with a client of GitHub that answers the read of the
  * run and of its jobs and records each call, and a verification that records the bytes and the identity it is asked
- * for, then answers as the scenario says. `REQUIRED` sets RECEIPT_ENFORCED, the one word the third time changes.
+ * for, then answers as the scenario says. The resolver keeps the word RECEIPT_ENFORCED it is committed with, which
+ * requires the receipt since the third time; `OBSERVED` sets it back to the value of the first two times, so that both
+ * values are played on the committed resolver.
  */
 const SOURCE_RUN_DRIVER = [
   ...LOAD,
@@ -309,8 +344,8 @@ const SOURCE_RUN_DRIVER = [
   '    return verdict["results"]',
   'ns["gh_attestation_verify"] = verify',
   'ns["GitHub"] = Scripted',
-  'if os.environ["REQUIRED"] == "yes":',
-  '    ns["RECEIPT_ENFORCED"] = True',
+  'if os.environ["OBSERVED"] == "yes":',
+  '    ns["RECEIPT_ENFORCED"] = False',
   'if os.environ["WHOLE"] == "yes":',
   '    sys.exit(ns["main"]())',
   'try:',
@@ -320,18 +355,18 @@ const SOURCE_RUN_DRIVER = [
   '    print("refused: " + str(exc))',
 ].join('\n');
 
-const MODES: Record<string, string> = { 'as committed': 'no', required: 'yes' };
+const MODES: Record<string, string> = { 'as committed': 'no', 'observing only': 'yes' };
 
 function readSourceRun(resolver: string, mode: string, receipt: string, whole = false) {
-  const required = MODES[mode];
-  assert.ok(required !== undefined, `no mode named "${mode}"`);
+  const observed = MODES[mode];
+  assert.ok(observed !== undefined, `no mode named "${mode}"`);
   const verdict = RECEIPTS[receipt];
   assert.ok(verdict !== undefined, `no receipt named "${receipt}"`);
   return drive(resolver, SOURCE_RUN_DRIVER, {
     ANSWERS: JSON.stringify(ANSWERS),
     EVENT,
     VERDICT: JSON.stringify(verdict),
-    REQUIRED: required,
+    OBSERVED: observed,
     WHOLE: whole ? 'yes' : 'no',
   });
 }
@@ -381,17 +416,17 @@ const NO_RECEIPT =
   'gh attestation verify refused the receipt';
 
 Then(
-  'its resolver, required, ends in failure on a gate run without a receipt, having read the run and its jobs and nothing else',
+  'its resolver, as committed, ends in failure on a gate run without a receipt, having read the run and its jobs and nothing else',
   function () {
-    const read = readSourceRun(text(this), 'required', 'absent', true);
+    const read = readSourceRun(text(this), 'as committed', 'absent', true);
     assert.deepEqual(read, { code: 1, out: '', err: `post-merge: ${NO_RECEIPT}\n`, calls: ASKED });
   },
 );
 
 Then(
-  'its resolver, as committed, goes on to read the pull request of a gate run without a receipt',
+  'its resolver, observing only, goes on to read the pull request of a gate run without a receipt',
   function () {
-    const read = readSourceRun(text(this), 'as committed', 'absent', true);
+    const read = readSourceRun(text(this), 'observing only', 'absent', true);
     // The scenario answers nothing after the source run: the first call it refuses is the read of the pull request.
     const next = `/repos/o/r/commits/${HEAD}/pulls?per_page=100&page=1`;
     assert.deepEqual(read, {
@@ -403,39 +438,47 @@ Then(
   },
 );
 
-/** The rule of the receipt, as the table of the feature states it; a copy of the resolver that breaks it throws. */
+/**
+ * The rule of the receipt, as the table of the feature states it; a copy of the resolver that breaks it throws. The
+ * resolver as committed requires the receipt: every receipt but that of the file of main is a refusal. Observing only,
+ * the value of the first two times, the same receipts are said and the run is accepted.
+ */
+const NOT_BOUND = NO_RECEIPT.replace(/: [^:]+$/, ': receipt does not bind this run, attempt and subject');
 const RULE: [string, string, string, string][] = [
+  ['as committed', 'signed by the file of main', 'accepted', 'receipt of run 51 attempt 2 verified'],
   [
-    'as committed',
+    'observing only',
     'signed by the file of main',
     'accepted',
     'receipt of run 51 attempt 2 verified; observed, not required',
   ],
-  ['required', 'signed by the file of main', 'accepted', 'receipt of run 51 attempt 2 verified'],
+  ['as committed', 'absent', 'refused', NO_RECEIPT],
   [
-    'as committed',
+    'observing only',
     'absent',
     'accepted',
     'refused (gh attestation verify refused the receipt); observed, not required',
   ],
-  ['required', 'absent', 'refused', NO_RECEIPT],
+  [
+    'observing only',
+    'signed by the copy of the pull request',
+    'accepted',
+    'refused (receipt does not bind this run, attempt and subject); observed, not required',
+  ],
   ...[
     'signed by the copy of the pull request',
     'signed by gate.yml of main',
+    'signed by the file of a tag named main',
     'that of another run',
     'that of an earlier attempt',
     'of another predicate type',
     'one that says gate-macos failed',
     'one that names no gate-macos',
     'that of another head',
+    'that of a run judged against another base',
     'a list of words',
-  ].map((receipt): [string, string, string, string] => [
-    'required',
-    receipt,
-    'refused',
-    NO_RECEIPT.replace(/: [^:]+$/, ': receipt does not bind this run, attempt and subject'),
-  ]),
-  ['required', 'an empty list', 'refused', NO_RECEIPT.replace(/: [^:]+$/, ': no verified receipt')],
+  ].map((receipt): [string, string, string, string] => ['as committed', receipt, 'refused', NOT_BOUND]),
+  ['as committed', 'an empty list', 'refused', NO_RECEIPT.replace(/: [^:]+$/, ': no verified receipt')],
 ];
 
 function assertReceiptRule(resolver: string): void {
@@ -497,9 +540,14 @@ const RESOLVER_BREAKS: Record<string, (yaml: string) => string> = {
     '                  if RECEIPT_ENFORCED:\n                      raise PostMergeError(',
     '                  if False:\n                      raise PostMergeError(',
   ),
-  'that requires the receipt before the third time': swap(
-    'RECEIPT_ENFORCED = False',
-    'RECEIPT_ENFORCED = True',
+  'that only observes the receipt': swap('RECEIPT_ENFORCED = True', 'RECEIPT_ENFORCED = False'),
+  'that asks for the receipt of a run judged against another base': swap(
+    'RECEIPT_BASE = "main"',
+    'RECEIPT_BASE = "trial/x"',
+  ),
+  'that does not bind the base': swap(
+    '                  "base_ref": RECEIPT_BASE if run["event"] == "pull_request" else "",\n',
+    '',
   ),
 };
 
@@ -513,15 +561,14 @@ Then('a copy of the resolver {} does not keep the rule of the receipt', function
   assert.throws(() => assertReceiptRule(broken), assert.AssertionError);
 });
 
-/** Calls the real `gh_attestation_verify` of the resolver, with a program of the scenario named gh first on PATH. */
-/** The one word of the resolver the third time changes, as its script writes it. */
+/** The one word of the resolver the third time changed, as its script writes it. */
 const ENFORCED = /^ {10}RECEIPT_ENFORCED = (True|False)$/gm;
 
 /**
- * The second and third times, held together: gate-run.yml keeps a failed attestation from the verdict of the gate if and only if
- * the resolver of the same tree does not require the receipt. Isolated and required, a run that signed nothing would
- * be green and never merged, with nothing red to rerun; not isolated and observed, the verdict of the gate would
- * depend on a service whose answer decides nothing.
+ * The times, held together: gate-run.yml keeps a failed attestation from the verdict of the gate if and only if the
+ * resolver of the same tree does not require the receipt. Isolated and required, a run that signed nothing would be
+ * green and never merged, with nothing red to rerun; not isolated and observed, the verdict of the gate would depend
+ * on a service whose answer decides nothing. The tree holds the third time: required, and not isolated.
  */
 function assertTimes(gateRun: string, resolver: string): void {
   const words = [...resolver.matchAll(ENFORCED)].map((match) => match[1]);
@@ -535,13 +582,14 @@ function assertTimes(gateRun: string, resolver: string): void {
 
 const TIMES_JOBS: Record<string, (yaml: string) => string> = {
   'as committed': (yaml) => yaml,
-  'whose attestation fails the job': requiredAttestation,
+  // isolatedAttestation reads its copy back as the isolated form before it returns it: a pair is refused for the
+  // times it mixes, never for a copy the rule of the job sign refuses on its own.
+  'whose attestation is isolated': isolatedAttestation,
 };
 const TIMES_RESOLVERS: Record<string, (yaml: string) => string> = {
   'as committed': (yaml) => yaml,
-  'that requires the receipt': (yaml) =>
-    RESOLVER_BREAKS['that requires the receipt before the third time']!(yaml),
-  'that names no time': swap('RECEIPT_ENFORCED = False', 'RECEIPT_ENFORCED = None'),
+  'that only observes the receipt': (yaml) => RESOLVER_BREAKS['that only observes the receipt']!(yaml),
+  'that names no time': swap('RECEIPT_ENFORCED = True', 'RECEIPT_ENFORCED = None'),
 };
 
 Then(
@@ -557,11 +605,16 @@ Then(
     parse(gateRun);
     parse(read);
     if (held === 'accepted') return assertTimes(gateRun, read);
-    assert.equal(held, 'refused');
-    assert.throws(() => assertTimes(gateRun, read), assert.AssertionError);
+    const [, reason] = held.match(/^refused: (.+)$/) ?? [];
+    assert.ok(reason !== undefined, `no outcome named "${held}"`);
+    assert.throws(
+      () => assertTimes(gateRun, read),
+      (error: Error) => error instanceof assert.AssertionError && error.message.startsWith(reason),
+    );
   },
 );
 
+/** Calls the real `gh_attestation_verify` of the resolver, with a program of the scenario named gh first on PATH. */
 const VERIFY_DRIVER = [
   ...LOAD,
   'ns["RECEIPT_TIMEOUT_S"] = float(os.environ["CAP"])',
