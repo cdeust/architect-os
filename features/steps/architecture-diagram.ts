@@ -97,6 +97,17 @@ function step(c: Copy, e: string, id: string): Json {
   return found;
 }
 
+/**
+ * A job of the gate of the synthetic model whose name, 651 units in labels, is wider than the three lanes of merge (576)
+ * and narrower than four: the copy's workflow holds it.
+ */
+function withLongJob(c: Copy): string {
+  const name = `gate-${'linux-'.repeat(14)}x`;
+  const read = c.readText;
+  c.readText = (path) => (path === 'ci/fx-gate.yml' ? `${read(path) ?? ''}  ${name}:\n` : read(path));
+  return name;
+}
+
 function station(c: Copy, i: number): Json {
   return (c.overview['stations'] as Json[])[i]!;
 }
@@ -718,7 +729,23 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void ((explanation(c, 'merge')['requiredChecks'] as Json)['checks'] = ['gate-linux']),
   'a profile drawn through another hop than its file': (c) =>
     void ((step(c, 'walk', 'checker')['profile'] as Json)['hop'] = 'auth proxy'),
-  'an explanation taller than its cap': (c) => void (explanation(c, 'merge')['rows'] = 29),
+  'an explanation taller than its cap': (c) => void (explanation(c, 'merge')['rows'] = 22),
+  'an explanation of more rows than its motion lights': (c) => void (explanation(c, 'merge')['rows'] = 23),
+  // The long job, in the pill of a note (676 units) at the first or the last lane of merge, or as the label of a hop
+  // (680) from the first lane or to the last: the lanes are 192 wide, so the pill runs past both sides only past 960
+  // and the label only past 768. Each copy runs past one side alone, and each side is refused by its own check.
+  'a word of a step past the left of the lanes': (c) => {
+    step(c, 'merge', 'gate')['lane'] = 'host';
+    (step(c, 'merge', 'gate')['job'] as Json)['name'] = withLongJob(c);
+  },
+  'a word of a step past the right of the lanes': (c) => {
+    step(c, 'merge', 'gate')['lane'] = 'main';
+    (step(c, 'merge', 'gate')['job'] as Json)['name'] = withLongJob(c);
+  },
+  'a hop of a step past the left of the lanes': (c) =>
+    void (step(c, 'merge', 'open')['job'] = { workflow: 'ci/fx-gate.yml', name: withLongJob(c) }),
+  'a hop of a step past the right of the lanes': (c) =>
+    void (step(c, 'merge', 'scheduled')['job'] = { workflow: 'ci/fx-gate.yml', name: withLongJob(c) }),
   'explanations numbered with a gap': (c) => void (explanation(c, 'merge')['number'] = 6),
   'an explanation of one lane': (c) =>
     void (explanation(c, 'walk')['lanes'] = [(explanation(c, 'walk')['lanes'] as Json[])[0]]),
@@ -741,7 +768,12 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a lane label past its two lines': (c) =>
     void ((explanation(c, 'walk')['lanes'] as Json[])[0]!['label'] = LONG.trim()),
   'a mark of a step past its room': (c) => {
-    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11'];
+    // Five gaps on the roadmap, so the brick is valid and its mark alone is too wide.
+    c.roadmap.push(
+      { mark: 'gap', id: 'Z-12', label: 'A third gap' },
+      { mark: 'gap', id: 'Z-13', label: 'A fourth gap' },
+    );
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11', 'Z-12', 'Z-13'];
     step(c, 'merge', 'gate')['bricks'] = ['fx-learn-gap'];
   },
   // The files of the tree the views read, and the room of the drawing.

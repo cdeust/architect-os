@@ -4,7 +4,12 @@ Feature: each explanation answers one question about how architect-os works, dra
   to main; E4, a refused pass and how the next one learns from it. Each is generated from one file of
   docs/diagrams/architecture/explain/ by the function of features/arch/architecture-diagram.feature: numbered steps over
   lanes, each step said in our words with the code it draws, each step one block of the image placed from its own row.
-  A step may mark a brick; the mark is read from the brick file, never typed in the explanation.
+  A step may mark a brick; the mark is read from the brick file, never typed in the explanation. They are drawn in the
+  paper look of the maquettes E1 to E4 (journal §263): the command the operator types above the step that runs it, the
+  mark of a brick as the number of its station on the overview, its coloured square and its word, the hops as arcs over
+  soft lanes, and a motion of its own for each row, opened from its row, that lights the step. A note whose word, or a
+  hop whose label, runs past the lanes on either side, each side by a copy that runs past it alone, an explanation of
+  more rows than its motion lights (22) and one taller than its cap (2500) are refused.
 
   Where the code can say it, a literal check holds the drawing to the code: the commands of E1 follow the order of the
   cases of the plugin's deliver.mjs; a job a step names is a job of its workflow file; the checks E3 draws are those the
@@ -58,7 +63,7 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a step named twice                                  | explain/walk.json: the step build is named twice                                                                   |
         | a command in an explanation that names no file of cases | explain/merge.json: a step names a command, and commandsFrom names no file whose cases order them              |
         | a step text that cites a page                       | explain/walk.json: a text cites a page of the playbook: "The builder runs (p. 27)."                                |
-        | an explanation title past its room                  | explain/walk.json: the title does not fit its room (2787 units, 1352 at most)                                      |
+        | an explanation title past its room                  | explain/walk.json: the title does not fit its room (3589 units, 1472 at most)                                      |
         | a question past its two lines                       | explain/walk.json: the question does not fit its two lines                                                         |
         | a lane label past its two lines                     | explain/walk.json: the label of the lane operator does not fit its two lines                                       |
         | a mark of a step past its room                      | explain/merge.json: the mark of fx-learn-gap on the step gate does not fit its room                                |
@@ -78,5 +83,10 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job that its workflow does not hold               | explain/merge.json: step gate names the job gate-windows, which is no job of ci/fx-gate.yml                        |
         | required checks that the ruleset does not require   | explain/merge.json: the required checks drawn (gate-linux) differ from ci/fx-ruleset.json (gate-linux, gate-macos) |
         | a profile drawn through another hop than its file   | explain/walk.json: step checker draws the profile fx-checker through auth proxy, and its file through none         |
-        | an explanation taller than its cap                  | explain/merge.json: the explanation is 2398 units tall, 1600 at most                                               |
+        | an explanation taller than its cap                  | explain/merge.json: the explanation is 2533 units tall, 2500 at most                                               |
+        | an explanation of more rows than its motion lights  | explain/merge.json: the explanation holds 23 rows, 22 at most, the rows its motion lights                         |
+        | a word of a step past the left of the lanes         | explain/merge.json: the word of the step gate runs past the lanes                                                 |
+        | a word of a step past the right of the lanes        | explain/merge.json: the word of the step gate runs past the lanes                                                 |
+        | a hop of a step past the left of the lanes          | explain/merge.json: the hop of the step open runs past the lanes                                                  |
+        | a hop of a step past the right of the lanes         | explain/merge.json: the hop of the step scheduled runs past the lanes                                             |
         | explanations numbered with a gap                    | explain/: the explanations are numbered from 1 without a gap                                                       |

@@ -208,14 +208,23 @@ export function round(n: number): string {
 /** The one style sheet an image may hold: it hides the motion from a reader who asks for less. */
 export const MOTION_STYLE = '@media (prefers-reduced-motion:reduce){.motion{display:none}}';
 
-/** The arrowhead of the paper look, open and round, in the accent (`p`) or in the rule (`q`). */
-const PAPER_MARKERS = [
-  `<marker id="p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="${PAPER.accent}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>`,
-  `<marker id="q" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="${PAPER.quiet}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>`,
-];
+/** The arrowheads of the paper look, open and round, by id: in the accent (`p`) and in the rule (`q`) by default. */
+export const PAPER_INKS: Readonly<Record<string, string>> = { p: PAPER.accent, q: PAPER.quiet };
 
-/** The head of a paper image: its root, the typography comment the checks read first, title, desc, style, desk. */
-export function paperHead(width: number, height: number, title: string, desc: string): string[] {
+const paperMarker = (id: string, ink: string) =>
+  `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
+
+/**
+ * The head of a paper image: its root, the typography comment the checks read first, title, desc, style, the
+ * arrowheads of `inks`, desk.
+ */
+export function paperHead(
+  width: number,
+  height: number,
+  title: string,
+  desc: string,
+  inks: Readonly<Record<string, string>> = PAPER_INKS,
+): string[] {
   const families = (['serif', 'mono'] as const).map((f) => `family ${f} = ${FAMILY[f]}`);
   const roles = Object.entries(TYPE).map(
     ([role, t]) => `${role} = ${t.size}${t.family === 'sans' ? '' : ` ${t.family}`}`,
@@ -232,7 +241,7 @@ export function paperHead(width: number, height: number, title: string, desc: st
     `<desc id="d">${escapeXml(desc)}</desc>`,
     `<style>${MOTION_STYLE}</style>`,
     '<defs>',
-    ...PAPER_MARKERS,
+    ...Object.entries(inks).map(([id, ink]) => paperMarker(id, ink)),
     '</defs>',
     `<rect x="0" y="0" width="${width}" height="${height}" fill="${PAPER.desk}"/>`,
   ];
