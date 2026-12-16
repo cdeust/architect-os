@@ -96,6 +96,13 @@ def read_static_diagram(path):
             assert name in allowed, f"{name} inside {local(node)}; {local(node)} holds {', '.join(sorted(allowed)) or 'no element'}"
             if local(node) == "marker":
                 assert len(child) == 0, f"{local(child[0])} in a path of a marker; it holds no element"
+    # A marker is drawn solid: what it holds inherits from the definitions and the marker, not from the shape that
+    # names it, so a dash there would draw a dashed note on that shape, in the group of class motion too.
+    for definitions in root.findall("s:defs", ns):
+        for node in definitions.iter():
+            assert "stroke-dasharray" not in node.attrib, (
+                f"a dash on {local(node)}, which a marker draws on every shape that names it"
+            )
 
     check_motion(root)
     ids_in_image = [node.attrib['id'] for node in root.iter() if 'id' in node.attrib]
