@@ -269,23 +269,84 @@ export function sheet(
   ];
 }
 
-/** A closed Catmull-Rom spline through `points`, as cubic Béziers: the soft outline of a terrain. */
-export function smoothClosed(points: readonly (readonly [number, number])[], k = 0.5): string {
+export type Point = readonly [number, number];
+export type Cubic = readonly [Point, Point, Point, Point];
+
+/** The cubics of a closed Catmull-Rom spline through `points`: the soft outline of a terrain. */
+export function closedCubics(points: readonly Point[], k = 0.5): Cubic[] {
   const n = points.length;
-  let d = `M${round(points[0]![0])} ${round(points[0]![1])}`;
+  const cubics: Cubic[] = [];
   for (let i = 0; i < n; i += 1) {
     const p0 = points[(i - 1 + n) % n]!;
     const p1 = points[i]!;
     const p2 = points[(i + 1) % n]!;
     const p3 = points[(i + 2) % n]!;
-    const c1 = [p1[0] + ((p2[0] - p0[0]) * k) / 3, p1[1] + ((p2[1] - p0[1]) * k) / 3];
-    const c2 = [p2[0] - ((p3[0] - p1[0]) * k) / 3, p2[1] - ((p3[1] - p1[1]) * k) / 3];
-    d += `C${round(c1[0]!)} ${round(c1[1]!)} ${round(c2[0]!)} ${round(c2[1]!)} ${round(p2[0])} ${round(p2[1])}`;
+    const c1: Point = [p1[0] + ((p2[0] - p0[0]) * k) / 3, p1[1] + ((p2[1] - p0[1]) * k) / 3];
+    const c2: Point = [p2[0] - ((p3[0] - p1[0]) * k) / 3, p2[1] - ((p3[1] - p1[1]) * k) / 3];
+    cubics.push([p1, c1, c2, p2]);
   }
-  return `${d}Z`;
+  return cubics;
 }
 
-/** The marks of the legend: ready, next and gap, with the words of each; returns the lines and the width. */
+/** A closed Catmull-Rom spline through `points`, as cubic Béziers: the soft outline of a terrain. */
+export function smoothClosed(points: readonly Point[], k = 0.5): string {
+  const d = closedCubics(points, k)
+    .map(
+      ([, c1, c2, p2]) =>
+        `C${round(c1[0])} ${round(c1[1])} ${round(c2[0])} ${round(c2[1])} ${round(p2[0])} ${round(p2[1])}`,
+    )
+    .join('');
+  return `M${round(points[0]![0])} ${round(points[0]![1])}${d}Z`;
+}
+
+/** The point of a cubic at `u`, from 0 to 1. */
+export function bezier([p0, c1, c2, p3]: Cubic, u: number): Point {
+  const a = [(1 - u) ** 3, 3 * (1 - u) ** 2 * u, 3 * (1 - u) * u * u, u ** 3] as const;
+  return [
+    a[0] * p0[0] + a[1] * c1[0] + a[2] * c2[0] + a[3] * p3[0],
+    a[0] * p0[1] + a[1] * c1[1] + a[2] * c2[1] + a[3] * p3[1],
+  ];
+}
+
+/**
+ * The length of a cubic by its chords at 400 steps, as features/scripts/architecture-loop.py measures a lit path: a
+ * length the cubic is never shorter than.
+ */
+export function cubicLength(cubic: Cubic): number {
+  let total = 0;
+  let last = cubic[0];
+  for (let i = 1; i <= 400; i += 1) {
+    const p = bezier(cubic, i / 400);
+    total += Math.hypot(p[0] - last[0], p[1] - last[1]);
+    last = p;
+  }
+  return total;
+}
+
+/** Points along cubics, `per` to each, the first point of each included: what a check of where a curve runs reads. */
+export function along(cubics: readonly Cubic[], per = 48): Point[] {
+  return cubics.flatMap((c) => Array.from({ length: per }, (_, i) => bezier(c, i / per)));
+}
+
+/** Whether `p` lies inside the polygon `ring` (even-odd rule). */
+export function inside(p: Point, ring: readonly Point[]): boolean {
+  let within = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) within = !within;
+  }
+  return within;
+}
+
+/** The square of a brick: filled green when ready, amber for a gap, a dashed outline when next. */
+export function square(x: number, y: number, status: Status): string {
+  const look = PAPER_LOOK[status];
+  const fill = status === 'next' ? 'none' : look.stroke;
+  return `<rect x="${round(x)}" y="${round(y)}" width="12" height="14" rx="3" fill="${fill}" stroke="${look.stroke}"${look.dash ? ` stroke-dasharray="${look.dash}"` : ''}/>`;
+}
+
+/** The marks of the legend: ready, next and gap, each its square and its words; returns the lines and the width. */
 export function paperLegend(x: number, y: number): { lines: string[]; width: number } {
   const words: [Status, string][] = [
     ['ready', 'ready, on main with its scenarios'],
@@ -295,10 +356,7 @@ export function paperLegend(x: number, y: number): { lines: string[]; width: num
   const lines: string[] = [];
   let at = x;
   for (const [status, word] of words) {
-    const look = PAPER_LOOK[status];
-    lines.push(
-      `<rect x="${round(at)}" y="${round(y - 11)}" width="12" height="14" rx="3" fill="${look.wash}" stroke="${look.stroke}"${look.dash ? ` stroke-dasharray="${look.dash}"` : ''}/>`,
-    );
+    lines.push(square(at, y - 11, status));
     lines.push(say(at + 18, y, 'legend', word, { fill: PAPER.quiet }));
     at += 18 + measure(word, 'legend')! + 28;
   }

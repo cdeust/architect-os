@@ -344,6 +344,11 @@ When('the brick {string} takes the slot {int} in the copy', function (id: string
   b['slot'] = slot;
 });
 
+/** The sheet of the station `i` in the layout of the copy of overview.json. */
+function layoutCard(c: Copy, i: number): Json {
+  return ((c.overview['layout'] as Json)['cards'] as Json[])[i]!;
+}
+
 function overviewOf(world: ArchitectWorld): string {
   return views(copy(world)).get(OVERVIEW_IMAGE)!;
 }
@@ -381,38 +386,48 @@ Then('the copy of overview.json is as committed', function () {
   assert.deepEqual(c.overview, c.committedOverview);
 });
 
-Then('the overview the copy gives draws no chip for the brick {string}', function (id: string) {
+Then('the overview the copy gives draws no square for the brick {string}', function (id: string) {
   assert.doesNotMatch(overviewOf(this), new RegExp(`id="chip-${id}"`));
 });
 
-/** The chip of a brick in an overview: its word, the wash and stroke of its rectangle, its dash; undefined when absent. */
-function chipOf(
+/** The square of a brick in an overview: the fill, stroke and dash of its rectangle, and its title; undefined when absent. */
+function squareOf(
   svg: string,
   id: string,
-): { word: string; fill: string; stroke: string; dash: string } | undefined {
+): { fill: string; stroke: string; dash: string; title: string } | undefined {
   const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?</g>`).exec(svg);
   if (!group) return undefined;
   const box = /<rect [^>]*fill="([^"]+)" stroke="([^"]+)"(?: stroke-dasharray="([^"]+)")?\/>/.exec(group[0]);
-  const word = /data-type-role="badge"[^>]*>([^<]+)</.exec(group[0]);
-  return { word: word?.[1] ?? '', fill: box?.[1] ?? '', stroke: box?.[2] ?? '', dash: box?.[3] ?? '' };
+  const title = (/<title>([^<]*)<\/title>/.exec(group[0])?.[1] ?? '')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+  return { fill: box?.[1] ?? '', stroke: box?.[2] ?? '', dash: box?.[3] ?? '', title };
+}
+
+/** The look a square of each status must have, said here and not read from the generator: filled but when next. */
+function squareLook(status: Status): { fill: string; stroke: string; dash: string } {
+  const look = PAPER_LOOK[status];
+  return { fill: status === 'next' ? 'none' : look.stroke, stroke: look.stroke, dash: look.dash ?? '' };
 }
 
 Then(
-  'the overview the copy gives draws the chip of {string} saying {string} in the look of {string}',
-  function (id: string, word: string, status: string) {
-    const look = PAPER_LOOK[status as Status];
-    assert.ok(look, `no look ${status}`);
-    assert.deepEqual(chipOf(overviewOf(this), id), {
-      word,
-      fill: look.wash,
-      stroke: look.stroke,
-      dash: look.dash ?? '',
-    });
+  'the overview the copy gives draws the square of {string} in the look of {string}',
+  function (id: string, status: string) {
+    assert.ok(PAPER_LOOK[status as Status], `no look ${status}`);
+    const drawn = squareOf(overviewOf(this), id);
+    assert.ok(drawn, `no square of ${id}`);
+    assert.deepEqual(
+      { fill: drawn.fill, stroke: drawn.stroke, dash: drawn.dash },
+      squareLook(status as Status),
+    );
   },
 );
 
 Then(
-  'the overview the copy gives draws one chip for every brick but an n\\/a one, in the look of its status',
+  'the overview the copy gives draws one square for every brick but an n\\/a one, in the look of its status',
   function () {
     const svg = overviewOf(this);
     const all = [...copy(this).bricks].map(
@@ -423,15 +438,14 @@ Then(
       const status = b['status'] as Status;
       const drawn = svg.split(`id="chip-${id}"`).length - 1;
       if (status === 'n/a') {
-        assert.equal(drawn, 0, `the n/a brick ${id} draws a chip`);
+        assert.equal(drawn, 0, `the n/a brick ${id} draws a square`);
         continue;
       }
-      assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} chips`);
-      const look = PAPER_LOOK[status];
-      const word = status === 'gap' ? (b['gap'] as string[]).join(' ') : status;
+      assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} squares`);
+      const label = status === 'gap' ? `gap ${(b['gap'] as string[]).join(' ')}` : status;
       assert.deepEqual(
-        chipOf(svg, id),
-        { word, fill: look.wash, stroke: look.stroke, dash: look.dash ?? '' },
+        squareOf(svg, id),
+        { ...squareLook(status), title: `${String(b['title'])} · ${label}` },
         id,
       );
     }
@@ -439,12 +453,58 @@ Then(
 );
 
 Then(
-  'the overview the copy gives draws the chip of {string} at {int}, {int}',
+  'under the row of each card, the overview the copy gives lists the ids of the gaps of the card but its core brick',
+  function () {
+    const svg = overviewOf(this);
+    const c = copy(this);
+    const cores = new Set([
+      ...(c.overview['stations'] as Json[]).map((s) => s['core'] as string),
+      (c.overview['reflect'] as Json)['core'] as string,
+    ]);
+    const bricks = [...c.bricks].map(([name, v]): Json & { id: string } => ({
+      ...(v as Json),
+      id: name.replace(/\.json$/, ''),
+    }));
+    let listed = 0;
+    for (const anchor of new Set(bricks.map((b) => b['anchor'] as string))) {
+      const gaps = bricks
+        .filter((b) => b['anchor'] === anchor && b['status'] === 'gap' && !cores.has(b.id))
+        .sort((a, b) => (a['slot'] as number) - (b['slot'] as number));
+      const line = new RegExp(
+        `<g id="gaps-${anchor}"[^>]*data-status="gap">\\s*<text [^>]*>([^<]*)</text>`,
+      ).exec(svg);
+      if (gaps.length === 0) {
+        assert.equal(line, null, `${anchor} lists gaps it does not hold`);
+        continue;
+      }
+      listed += 1;
+      assert.equal(line?.[1], `gap ${gaps.flatMap((b) => b['gap'] as string[]).join(' ')}`, anchor);
+    }
+    assert.ok(listed > 0, 'no card lists a gap');
+  },
+);
+
+Then('the overview the copy gives lists no gap under the row of {string}', function (anchor: string) {
+  assert.doesNotMatch(overviewOf(this), new RegExp(`id="gaps-${anchor}"`));
+});
+
+Then(
+  'the overview the copy gives lists {string} under the row of {string}',
+  function (label: string, anchor: string) {
+    const line = new RegExp(`<g id="gaps-${anchor}"[^>]*>\\s*<text [^>]*>([^<]*)</text>`).exec(
+      overviewOf(this),
+    );
+    assert.equal(line?.[1], label);
+  },
+);
+
+Then(
+  'the overview the copy gives draws the square of {string} at {int}, {int}',
   function (id: string, x: number, y: number) {
     const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?<rect x="([\\d.]+)" y="([\\d.]+)"`).exec(
       overviewOf(this),
     );
-    assert.ok(group, `no chip of ${id}`);
+    assert.ok(group, `no square of ${id}`);
     assert.deepEqual([Number(group[1]), Number(group[2])], [x, y]);
   },
 );
@@ -464,7 +524,7 @@ const NEW_BRICK = {
   reason: 'a scenario adds it.',
 };
 
-/** A ready brick at a slot of a card: it draws a chip on the overview, where a brick marked n/a draws none. */
+/** A ready brick at a slot of a card: it draws a square on the overview, where a brick marked n/a draws none. */
 const readyBrick =
   (anchor: string, slot: number, name: string) =>
   (c: Copy): void =>
@@ -606,7 +666,7 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a lead of three lines': (c) => void (c.overview['lead'] as string[]).push('two', 'three'),
   'a point of the terrain that is a word': (c) =>
     void ((((c.overview['layout'] as Json)['terrain'] as Json[])[0]!['points'] as unknown[])[0] = 'north'),
-  'a band whose items run into its chips': (c) => {
+  'a band whose items run into its squares': (c) => {
     // Four more bricks in the free slots of the card of the foundation, and the band drawing every brick of it.
     const anchor = (c.overview['foundation'] as Json)['anchor'] as string;
     const taken = new Set(
@@ -695,36 +755,42 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   },
   'a beyond slot past the capacity of the ledger': (c) =>
     void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
-  'a chip past its room': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11']),
-  // A word wider than the sheet of approve, the station that draws both its commands and the readers of a receipt.
-  'a command past the room of its station': (c) => {
-    const wide = 'fx-approve-with-a-name-far-too-wide-for-a-sheet';
-    const read = c.readText;
-    c.readText = (path) => {
-      const text = read(path);
-      if (path !== PACKAGE_FILE || text === undefined) return text;
-      const json = JSON.parse(text) as Json;
-      return JSON.stringify({ ...json, scripts: { ...(json['scripts'] as Json), [wide]: 'true' } });
-    };
-    (c.frame['anchors'] as Json[]).find((a) => a['id'] === 'approve')!['commands'] = [wide];
+  // Each id a row of What comes next holds, so the line alone is too long: two gaps of three ids each.
+  'the gaps of a card past the line under its row': (c) => {
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11'];
+    const spare = brick(c, 'fx-learn-spare');
+    delete spare['evidence'];
+    Object.assign(spare, { status: 'gap', gap: ['Z-11', 'Z-2', 'Z-1'] });
   },
-  'a reader label past the room of its station': (c) =>
-    void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] =
-      'compareMergedCommitAgainstReplayEvidence'),
   'a reader label with a character its font does not measure': (c) =>
     void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] = 'run\u{1F512}'),
-  'a station of five lines of text': (c) =>
-    void (station(c, 1)['lines'] = ['one line', 'another line', 'a third line']),
-  'the practices of a station past their three lines': (c) =>
-    void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
-      'Capture intent',
-      'Requirements & design',
-      'Plan mode',
-      'Auto mode',
-      'Subagents',
-      'Feedback loop',
-      'Closing the loop',
-    ].map((name) => ({ name, pages: 'p. 11-13' }))),
+  'a layout without the point of reflect': (c) => void delete (c.overview['layout'] as Json)['reflect'],
+  'a point of reflect that is a sheet': (c) =>
+    void ((c.overview['layout'] as Json)['reflect'] = { x: 640, y: 600, w: 260 }),
+  'the sheet of reflect typed back into the layout': (c) =>
+    void ((c.overview['layout'] as Json)['reflectCard'] = { x: 640, y: 600, w: 260 }),
+  'a footer typed back into the overview': (c) => void (c.overview['footer'] = 'A footer.'),
+  // Every corner of the sheet outside the zone of GitHub, and the outline of that zone through its right edge.
+  'a sheet of the host laid across a bulge of a zone': (c) =>
+    Object.assign(layoutCard(c, 4), { x: 900, y: 20, w: 278 }),
+  // A corner of the sheet inside the basin, between two points of its outline as the check samples it.
+  'a sheet of the host whose corner clips a zone between two points of its outline': (c) =>
+    Object.assign(layoutCard(c, 0), { x: 0, y: 540 }),
+  'a sheet laid past the right edge of the image': (c) => void (layoutCard(c, 5)['x'] = 1300),
+  'the words of reflect laid over a sheet': (c) =>
+    void ((c.overview['layout'] as Json)['reflect'] = [664, 300]),
+  'the word of the host laid over the title': (c) =>
+    void ((c.overview['layout'] as Json)['host'] = [64, 150]),
+  'the word the request carries at its start laid over a sheet': (c) =>
+    void (((c.overview['layout'] as Json)['nodes'] as unknown[])[0] = [360, 480]),
+  'a sheet laid across the outline of its zone': (c) => void (layoutCard(c, 2)['y'] = 650),
+  'a sheet of the host laid inside a zone': (c) => Object.assign(layoutCard(c, 0), { x: 560, y: 880 }),
+  'a sheet laid outside the zone of its station': (c) => Object.assign(layoutCard(c, 3), { x: 1110, y: 480 }),
+  'a sheet laid over the path': (c) => Object.assign(layoutCard(c, 1), { x: 200, y: 250 }),
+  'a sheet laid over the return': (c) => Object.assign(layoutCard(c, 4), { x: 640, y: 440 }),
+  'the word of a zone laid over a sheet': (c) =>
+    void ((((c.overview['layout'] as Json)['terrain'] as Json[])[0] as Json)['word'] = [400, 950]),
+  'a sheet narrower than its row of squares': (c) => void (layoutCard(c, 0)['w'] = 200),
   'a frame title past its room': (c) => void (c.frame['title'] = LONG.repeat(2).trim()),
   'components that do not fit beside the badges': (c) => {
     // Three more components of the tree, each a directory of its own, held by the brick alone.
@@ -822,6 +888,12 @@ const CHANGES: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-learn-gap')['text'] = 'No incident channel.'),
   'the brick fx-ask-gap marked ready': (c) => markReady(c, 'fx-ask-gap'),
   'the brick fx-build-second marked ready': (c) => markReady(c, 'fx-build-second'),
+  'the brick fx-build-gap marked ready': (c) => markReady(c, 'fx-build-gap'),
+  // Z-11, which fx-build-gap leaves, stays named by fx-learn-gap, so the roadmap keeps a brick for each of its rows.
+  'the brick fx-build-gap marked gap Z-2, the id of fx-build-second': (c) => {
+    brick(c, 'fx-build-gap')['gap'] = ['Z-2'];
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11'];
+  },
   'the brick fx-learn-gap marked ready': (c) => markReady(c, 'fx-learn-gap'),
   'the brick fx-approve-next marked ready': (c) => markReady(c, 'fx-approve-next'),
   'the brick fx-merge-next marked ready': (c) => markReady(c, 'fx-merge-next'),
@@ -917,6 +989,28 @@ Then('each merged view is what the merged files give', function () {
   assert.deepEqual([...merged.keys()].sort(), [...expected.keys()].sort());
   for (const [path, svg] of merged) assert.equal(svg, expected.get(path), path);
 });
+
+Given('the base makes {}', function (name: string) {
+  const change = CHANGES[name];
+  assert.ok(change, `no change named "${name}"`);
+  change(copy(this));
+});
+
+// A line of the overview two pull requests both change is a conflict, which regenerating the views resolves; a merge
+// with no conflict into a line the merged files do not give would be a wrong picture no one sees.
+Then(
+  'git does not merge the view {string}, and merges every other into what the merged files give',
+  function (view: string) {
+    const { statuses, merged, both } = stored<Merge>(this, 'architectureMerge');
+    assert.ok((statuses.get(view) ?? 0) > 0, `git merged ${view}`);
+    const expected = views(both);
+    for (const [path, status] of statuses) {
+      if (path === view) continue;
+      assert.equal(status, 0, `git does not merge ${path}`);
+      assert.equal(merged.get(path), expected.get(path), path);
+    }
+  },
+);
 
 Then('git does not merge every view', function () {
   const { statuses } = stored<Merge>(this, 'architectureMerge');
