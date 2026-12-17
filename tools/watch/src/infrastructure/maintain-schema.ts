@@ -58,12 +58,11 @@ function tiersSchema(): z.ZodType<Tiers> {
     z
       .strictObject({ version: z.literal(1), tiers, detectors: z.array(detector).min(1) })
       .refine(({ detectors }) => new Set(detectors.map((d) => d.id)).size === detectors.length)
-      // One detector per job, but the judge of the full pass: one per kind of its claim (journal 272).
-      .refine(
-        ({ detectors }) =>
-          new Set(detectors.map((d) => `${d.workflow} ${d.job} ${'finding' in d ? d.finding : ''}`)).size ===
-          detectors.length,
-      )
+      // One detector per job of Watch. The judge of the full pass has one per kind of its claim, told by its id below.
+      .refine(({ detectors }) => {
+        const jobs = detectors.filter((d) => d.workflow === 'watch.yml').map((d) => d.job);
+        return new Set(jobs).size === jobs.length;
+      })
       .refine(({ detectors }) =>
         detectors.every((d) =>
           d.workflow === 'mutation-full.yml'
@@ -71,9 +70,7 @@ function tiersSchema(): z.ZodType<Tiers> {
               d.job === 'mutation-full' &&
               d.finding !== undefined &&
               FULL_PASS_DETECTORS.get(d.id) === d.finding
-            : !d.id.startsWith('mutation-full') &&
-              d.job !== 'mutation-full' &&
-              (d.failure !== 'queue' || d.finding === undefined),
+            : !d.id.startsWith('mutation-full') && d.job !== 'mutation-full' && !('finding' in d),
         ),
       )
       .transform(({ detectors }) => ({ detectors }))

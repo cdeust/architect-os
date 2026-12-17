@@ -130,6 +130,11 @@ const own = (record: Readonly<Record<string, string>>, key: string): string | un
  * field with a closed list takes the first value the form does not accept, so the host will not plan the intent until
  * the operator moves it to an accepted one.
  */
+/** The paragraph that names the archive of the judge's reports, in the evidence of either claim of the full pass. */
+function archiveOf(m: MutationEvidence): string {
+  return 'Report archive ' + m.artifact + ' (SHA-256): ' + m.archive;
+}
+
 export function queuedIntent(form: FormView, detector: QueueDetector, facts: RunFacts): string {
   const text = detector.intent;
   const labels = new Set(form.fields.map(({ label }) => label));
@@ -157,7 +162,6 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
   const attempt = facts.attempt === undefined ? '' : `, attempt ${facts.attempt}`;
   const source = `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
   const m = facts.mutation;
-  const archive = m === undefined ? '' : 'Report archive ' + m.artifact + ' (SHA-256): ' + m.archive;
   const evidence =
     m === undefined
       ? source
@@ -165,7 +169,7 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
         ? [
             source,
             'Commit: ' + m.commit + '. New survivors: ' + m.added + '.',
-            archive,
+            archiveOf(m),
             'Mutation report SHA-256: ' + m.report,
             'Replay SHA-256: ' + m.replay,
             'Committed registry SHA-256: ' + m.registry,
@@ -175,7 +179,7 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
             source,
             `Commit: ${m.commit}. Refused by its estimate: ${m.lanes} lanes, ${Math.ceil(m.estimateMs / 60_000)} minutes estimated, against a target under ${m.hourMs / 60_000} minutes` +
               (m.lowerBounds.length === 0 ? '.' : `, on the lower bounds ${m.lowerBounds.join(', ')}.`),
-            archive,
+            archiveOf(m),
             'Throughput SHA-256: ' + m.throughput,
           ].join('\n\n');
   for (const { title, required } of form.sections) {

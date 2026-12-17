@@ -35,6 +35,7 @@ Feature: The committed Maintain tiers constrain what a detector may do
       | two full detectors of one finding    |
       | an unknown finding                   |
       | a finding on Watch                   |
+      | a finding on a Watch detector that does not queue |
       | an invalid detector ID              |
       | a detector ID with an invalid prefix |
       | a detector ID with an invalid suffix |

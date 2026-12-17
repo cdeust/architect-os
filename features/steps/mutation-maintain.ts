@@ -932,7 +932,7 @@ Then(
       [claim, 'lowerBounds', ['judgeMs']],
       [boundedClaim, 'lowerBounds', []],
       [boundedClaim, 'estimateMs', 3_600_000],
-      [claim, 'lowerBounds', ['JudgeMs']],
+      [boundedClaim, 'lowerBounds', ['JudgeMs']],
       [boundedClaim, 'lowerBounds', ['judgeMs!']],
       [boundedClaim, 'lowerBounds', ['']],
       [claim, 'throughput', 'a'],

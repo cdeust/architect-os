@@ -119,7 +119,11 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
         workflow: 'mutation-full.yml',
         job: 'mutation-full',
         failure: 'record',
+        finding: 'new-replayed-survivors',
       };
+      break;
+    case 'a finding on a Watch detector that does not queue':
+      watch['finding'] = 'refused-by-estimate';
       break;
     case 'a reserved ID on Watch':
     case 'a reserved job on Watch':
