@@ -8,7 +8,7 @@ import { debtEntries } from '../../src/domain/debt.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import { combineNative } from '../../src/infrastructure/mutation-shards.js';
 import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
-import { FULL_THROUGHPUT, parseThroughput } from '../../src/infrastructure/hosted-lots.js';
+import { FULL_THROUGHPUT, parseThroughput, planFullSlices } from '../../src/infrastructure/hosted-lots.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { FULL_PASS, fixtureThroughput, hostedUnder, plannedLanes } from './hosted-plan.js';
 import { Given, Then, When, fixtureGit, names, repository, type GateWorld } from './repository.js';
@@ -330,6 +330,13 @@ Then(
         assert.ok(broken.output.startsWith(`porte de test hébergée : ${REFUSAL} : `), broken.output);
         assert.ok(!broken.output.includes(reason), broken.output);
       }
+      // A record whose throughput is not one digest, before or after its 64 characters.
+      for (const throughput of ['x' + String(record['throughput']), String(record['throughput']) + 'x']) {
+        repo.write(REFUSAL, JSON.stringify({ ...record, throughput }));
+        const broken = await hostedUnder(FULL_PASS, repo, 'refused');
+        assert.equal(broken.status, 1, throughput);
+        assert.ok(broken.output.startsWith(`porte de test hébergée : ${REFUSAL} : `), broken.output);
+      }
       repo.write(REFUSAL, JSON.stringify({ ...record, lowerBounds: ['j'] }));
       assert.deepEqual(await hostedUnder(FULL_PASS, repo, 'refused'), {
         status: 1,
@@ -440,6 +447,48 @@ Then(
           ? ', au moins 60'
           : ' sur des bornes basses : ' + record.lowerBounds.join(', ')),
     );
+    // Only the scheduled pass of main claims: a judge that differs from it by any one of its facts writes no claim.
+    const scheduled = scheduledJudge(repo, repo.path('reports/github-output'));
+    for (const [key, value] of [
+      ['GITHUB_OUTPUT', undefined],
+      ['GITHUB_ACTIONS', 'false'],
+      ['GITHUB_JOB', 'mutation-full-plan'],
+      ['GITHUB_EVENT_NAME', 'workflow_dispatch'],
+      ['GITHUB_WORKFLOW_REF', 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/other'],
+      ['GITHUB_RUN_ID', undefined],
+      ['GITHUB_RUN_ID', '042'],
+      ['GITHUB_RUN_ID', '42x'],
+      ['GITHUB_RUN_ID', 'x42'],
+      ['GITHUB_RUN_ATTEMPT', undefined],
+      ['GITHUB_RUN_ATTEMPT', '1x'],
+      ['GITHUB_RUN_ATTEMPT', 'x1'],
+      ['GITHUB_SHA', fixtureGit(repo.dir, ['rev-parse', 'HEAD~1']).trim()],
+    ] as const) {
+      repo.write('reports/github-output', '');
+      repo.remove(OBSERVATION);
+      let text = '';
+      const out = { write: (chunk: string) => (text += chunk) };
+      const env = { ...scheduled, [key]: value };
+      assert.equal(
+        await runHostedGate(['refused'], repo.dir, out, repo.workspace(), env, judged.now),
+        1,
+        key,
+      );
+      assert.equal(text, `porte de test hébergée : ${reason}\n`, key);
+      assert.equal(repo.exists(OBSERVATION), false, `${key}=${value}`);
+      assert.equal(repo.read('reports/github-output'), '', key);
+    }
+    // A run and an attempt of several digits are the scheduled pass's own.
+    repo.write('reports/github-output', '');
+    await runHostedGate(
+      ['refused'],
+      repo.dir,
+      { write: () => undefined },
+      repo.workspace(),
+      { ...scheduled, GITHUB_RUN_ID: '4207', GITHUB_RUN_ATTEMPT: '12' },
+      judged.now,
+    );
+    assert.match(repo.read(OBSERVATION), /"run":"4207","attempt":"12"/);
     // A shallow checkout does not hold the history that tells a new refusal from a held one: the judge refuses to say.
     const head = fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim();
     repo.write('.git/shallow', head + '\n');
@@ -607,5 +656,71 @@ Then(
       }),
     ])
       assert.throws(() => identical(flatten(change) as unknown as typeof combined), assert.AssertionError);
+  },
+);
+
+Then(
+  'the lanes of the full pass are balanced on what each class of mutant costs, not on how many mutants they hold',
+  function () {
+    // One static mutant (no body encloses it), three spans of three covered mutants (each its own body), one ignored.
+    const at = (line: number, mutatorName: string, ignored: string | null = null) => ({
+      start: { line, column: 1 },
+      end: { line, column: 20 },
+      mutatorName,
+      replacement: '""',
+      ignored,
+    });
+    const lot = (file: string, mutants: Lot['mutants']): Lot => ({
+      file,
+      sourceSha256: 'fixture',
+      whole: true,
+      nativeMutants: mutants.length,
+      lines: [],
+      mutants,
+    });
+    const lots = [
+      lot(
+        'src/covered.mjs',
+        [1, 2, 3].flatMap((line) => [
+          at(line, 'BlockStatement'),
+          at(line, 'StringLiteral'),
+          at(line, 'ConditionalExpression'),
+        ]),
+      ),
+      lot('src/ignored.mjs', [at(1, 'StringLiteral', 'équivalent : fixture')]),
+      lot('src/static.mjs', [at(1, 'StringLiteral')]),
+      lot('zz/probe.mjs', [at(1, 'StringLiteral')]),
+    ];
+    // Every term a millisecond but these: a lane costs five minutes before any mutant, a covered mutant a little over
+    // three, a static one fifteen, the replay of a lane five before any verdict, and of the suite about six (an ignored
+    // mutant replays it twice). One lane would take the hour, two are admitted.
+    const throughput = parseThroughput(
+      JSON.stringify({
+        ...fixtureThroughput(3, 1),
+        laneSetupMs: 300_000,
+        coveredMs: 200_000,
+        staticMs: 900_000,
+        replaySetupMs: 300_000,
+      }),
+    );
+    assert.ok(!('failure' in throughput), JSON.stringify(throughput));
+    const { slices, loads } = planFullSlices(lots, 'zz/probe.mjs', throughput, {
+      scenarios: 1,
+      replaySuiteMs: 350_000,
+    });
+    // By weight, heaviest first, each to the lightest lane: the static (15 minutes), the ignored mutant (12), then the
+    // spans of covered mutants (10 each). Counted by mutants, or weighed with what every lane pays, the lanes differ.
+    // Each lane also holds the canary, its static mutant included.
+    assert.deepEqual(loads, [
+      { covered: 6, statics: 1, ignored: 1 },
+      { covered: 3, statics: 2, ignored: 0 },
+    ]);
+    assert.deepEqual(
+      slices.map(({ lots: held }) => held.map(({ file, mutants }) => `${file} ${mutants.length}`)),
+      [
+        ['zz/probe.mjs 1', 'src/ignored.mjs 1', 'src/covered.mjs 6'],
+        ['zz/probe.mjs 1', 'src/static.mjs 1', 'src/covered.mjs 3'],
+      ],
+    );
   },
 );

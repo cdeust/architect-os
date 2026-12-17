@@ -214,7 +214,8 @@ export class GitRepository {
       'HEAD',
       '--',
       ...paths.map((path) => `:(literal)${path}`),
-    ]).trim();
+    ]);
+    // `Number` reads the seconds through the newline of git's line, and the empty output of no commit as the epoch.
     return Number(time);
   }
 

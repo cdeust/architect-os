@@ -409,6 +409,17 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       | an unknown key                          | extra               | 1                 |
       | an unknown provenance                   | provenance.extra    | "x"               |
 
+  Scenario: the lanes of the full pass weigh each mutant by the cost of its class
+    A static mutant replays the suite natively, a covered one runs its own scenarios, an ignored one is only replayed:
+    each class weighs what the estimate charges it, net of what every lane pays whatever it holds.
+
+    Then the lanes of the full pass are balanced on what each class of mutant costs, not on how many mutants they hold
+
+  Scenario: a share above what was observed is refused by the rule it breaks
+    Given the committed throughput of the full pass, as written
+    When its field "staticWholeSuite" is set to '{"count":2,"observed":1}'
+    Then the throughput of the full pass is refused with a reason holding "une part compte au plus ce qui a été observé"
+
   Scenario Outline: a throughput of the full pass at the edge of its schema, <edge>, is accepted
     Given the committed throughput of the full pass, as written
     When its field "<field>" is set to '<value>'

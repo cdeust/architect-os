@@ -137,8 +137,8 @@ function refusedCommand(
     env.GITHUB_JOB === 'mutation-full' &&
     env.GITHUB_EVENT_NAME === 'schedule' &&
     env.GITHUB_WORKFLOW_REF === 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/main' &&
-    /^[1-9][0-9]{0,31}$/.test(run ?? '') &&
-    /^[1-9][0-9]{0,31}$/.test(attempt ?? '') &&
+    /^[1-9][0-9]{0,31}$/.test(String(run)) &&
+    /^[1-9][0-9]{0,31}$/.test(String(attempt)) &&
     commit === repository.commits().head
   ) {
     const changed = repository.lastChanged(DECIDES);
