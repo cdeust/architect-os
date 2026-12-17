@@ -19,7 +19,7 @@ import { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readGateReceipt } from '@architect-os/sandbox/gate-receipt';
 import { runEntry } from '../../packages/sandbox/features/fresh-entry.js';
-import { repository } from '../../tools/test-gate/features/steps/repository.js';
+import { repository, type GateWorld } from '../../tools/test-gate/features/steps/repository.js';
 import { publishCheckedGate, runLocked } from '../../tools/test-gate/src/infrastructure/locked-command.js';
 import {
   HOSTED_COSTS,
@@ -377,10 +377,7 @@ Then('both public Gate entries propagate the native lease status and arguments',
  * absent from the job). The entry hands its own environment to the gate (`locked-command.ts`), through the lease of
  * the checkout: this is the only path by which the scope of a job reaches `runHostedGate`.
  */
-function inventoryThroughEntry(
-  world: { state: Record<string, unknown> },
-  scope: string | undefined,
-): Record<string, unknown> {
+function inventoryThroughEntry(world: GateWorld, scope: string | undefined): Record<string, unknown> {
   const repo = repository(world);
   repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
   // The full pass reads its own lane policy; the fixture's is the policy of the gate of a change, valid here.
