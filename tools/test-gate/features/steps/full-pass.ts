@@ -65,6 +65,20 @@ Given('the committed throughput runs {int} workers per runner', function (worker
   this.state['throughput'] = { ...throughput(this), workersPerRunner };
 });
 
+Given(
+  'the committed throughput runs {int} workers per runner and {int} replay processes on {int} free jobs, its judge measured',
+  function (workersPerRunner: number, replayProcesses: number, free: number) {
+    const committed = throughput(this);
+    this.state['throughput'] = {
+      ...committed,
+      workersPerRunner,
+      replayProcesses,
+      concurrentJobs: free + committed.reservedForGates,
+      lowerBounds: [],
+    };
+  },
+);
+
 Given('the committed throughput counts no static mutant the planner did not read', function () {
   this.state['throughput'] = { ...throughput(this), staticShare: { count: 0, observed: 1 } };
 });

@@ -142,6 +142,24 @@ Feature: The full mutation pass is planned from its measured throughput and refu
       | more simultaneous jobs               | concurrentJobs   | 12    | passage complet refusé : 12 lot(s), 119 min estimées, au moins 60                   |
       | the judge of a full report, measured | lowerBounds      | 52    | passage complet refusé : 52 lot(s), 56 min estimées sur des bornes basses : judgeMs |
 
+  Scenario Outline: while a run of the whole suite takes what it takes today, <workers> workers and <processes> replay processes on the most lanes a matrix holds are refused
+    The levers above are not one choice among several counts of lanes: on the measured run of the whole suite, 893 s,
+    the most lanes a matrix holds, 256, and up to 64 workers and 64 replay processes on each still end past the hour.
+    A lane of a full pass holds static mutants, so it runs the whole suite for its dry run, may run it once more
+    for a static mutant that survives, and replays it twice for one that no scenario detects: runs no worker shares.
+
+    Given the committed throughput of the full pass
+    And the committed throughput runs <workers> workers per runner and <processes> replay processes on 256 free jobs, its judge measured
+    And a suite of 12097 scenarios
+    When the lanes of 30003/1448/23 mutants in 344 groups are counted, each count filled as evenly as it divides
+    Then the pass opens 256 lanes and is refused with "<reason>"
+
+    Examples:
+      | workers | processes | reason                                                             |
+      | 1       | 1         | passage complet refusé : 256 lot(s), 176 min estimées, au moins 60 |
+      | 16      | 16        | passage complet refusé : 256 lot(s), 99 min estimées, au moins 60  |
+      | 64      | 64        | passage complet refusé : 256 lot(s), 97 min estimées, au moins 60  |
+
   Scenario Outline: the two jobs of a lane of <load> mutants, with <workers> workers, <processes> replay processes and a static share of <share>
     Every term a round number: a run of the whole suite takes 80 s on 1,000 scenarios and 160 s on the 2,000 of this
     suite, a runner a quarter faster or slower; a static mutant survives natively once in four and replays the whole

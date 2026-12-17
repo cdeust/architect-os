@@ -80,9 +80,9 @@
         },
         "sections": {
           "Problem": "The full mutation pass was refused by its estimate: from its measured throughput, its lanes would not end within the 60-minute target, so no lane ran and no production mutation of the whole tree was judged. The refusal stands until the throughput or the estimate changes; this intent is held once per such change.",
-          "Proposed outcome": "The estimate of tools/test-gate/full-pass-throughput.json admits the pass under 60 minutes on measured terms, by the levers of docs/design/journal/272.md: Stryker workers per runner (journal 273), the replay of a lane in parallel processes, more simultaneous jobs for the pass, and the judge measured instead of its lower bound.",
+          "Proposed outcome": "The estimate of tools/test-gate/full-pass-throughput.json admits the pass under 60 minutes on measured terms, by the levers of docs/design/journal/272.md, all of them together: a run of the whole suite at least three times faster, Stryker workers per runner (journal 273), the replay of a lane in parallel processes, more simultaneous jobs for the pass, and the judge measured instead of its lower bound.",
           "Affected users and systems": "The gate of every pull request, whose mutation covers the changed lines only, and the maintainers of the whole production tree that only the full pass judges.",
-          "Constraints": "Every term stays measured with its run, sample size and quantile, the backtest of tools/test-gate/features/full-pass.feature stays inside its band on both sides, and no lane, mutant or replay is dropped to fit the hour.",
+          "Constraints": "Every term stays measured with its run and sample size, no measured lane takes longer than its estimate in the backtest of tools/test-gate/features/full-pass.feature, and no lane, mutant or replay is dropped to fit the hour.",
           "Open questions": "Which lever lands first, and what each measures once it runs? The estimate and the lanes are named below; the archive holds the refusal record."
         },
         "evidence": "Problem"

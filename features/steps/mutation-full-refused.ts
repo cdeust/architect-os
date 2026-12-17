@@ -317,16 +317,29 @@ When(
   },
 );
 
-const REASON = 'passage complet refusé : 3 lot(s), 16 min estimées sur des bornes basses : judgeMs';
+Given(
+  'the gate repository file {string} holds {int} functions of one sum each',
+  function (file: string, count: number) {
+    // Two mutants a function, its body and its sum: enough of them and the lane of the file alone ends past the hour.
+    const text = Array.from({ length: count }, (_, at) => `export const sum${at} = (a, b) => a + b;\n`).join(
+      '',
+    );
+    repository(this).write(file, text);
+  },
+);
+
 const job = (pass: Pass, name: string) => {
   const played = pass.jobs[name];
   assert.ok(played !== undefined && played !== 'skipped', name + ' did not run');
   return played;
 };
 
+// The reason is what the planner says of this fixture on the committed throughput; the arithmetic of an estimate is
+// pinned term by term in tools/test-gate/features/full-pass.feature, and the record of the refusal is compared with
+// the claim below.
 Then(
-  'each time its plan announces no lane, no lane starts, and its judge is red on the one step that names the refusal',
-  function () {
+  'each time its plan announces no lane, no lane starts, and its judge is red on the one step that names {string}',
+  function (REASON: string) {
     for (const pass of stored<Pass[]>(this, 'refused passes')) {
       const plan = job(pass, 'mutation-full-plan');
       assert.equal(plan.result, 'success');
@@ -354,23 +367,25 @@ Then(
 );
 
 Then(
-  'Maintain holds the one intent of the refusal the first time, and records it as held already the second',
-  function () {
+  'Maintain holds the one intent of the refusal the first time, {string}, and records it as held already the second',
+  function (said: string) {
     const [first, later] = stored<Pass[]>(this, 'refused passes') as [Pass, Pass];
     assert.equal(first.claim['kind'], 'refused-by-estimate');
     assert.equal(first.claim['standing'], true);
-    assert.deepEqual(first.claim['lowerBounds'], ['judgeMs']);
+    const bounds = first.claim['lowerBounds'] as string[];
+    assert.equal(
+      said,
+      `Refused by its estimate: ${String(first.claim['lanes'])} lanes, ` +
+        `${Math.ceil((first.claim['estimateMs'] as number) / 60_000)} minutes estimated, against a target under 60 minutes` +
+        (bounds.length === 0 ? '.' : `, on the lower bounds ${bounds.join(', ')}.`),
+    );
+    assert.equal(bounds.length === 0, (first.claim['estimateMs'] as number) >= 3_600_000);
     assert.deepEqual(Object.keys(first.intents), ['mutation-full-refused.intent.md']);
     assert.deepEqual(job(first, 'maintain').outputs['hold'], { held: 'yes' });
     assert.equal(job(first, 'maintain').outcomes['exports'], 'success');
     const text = first.intents['mutation-full-refused.intent.md'] as string;
     assert.ok(text.startsWith('# Intent: Bring the full mutation pass under the hour\n'), text);
-    assert.ok(
-      text.includes(
-        'Refused by its estimate: 3 lanes, 16 minutes estimated, against a target under 60 minutes, on the lower bounds judgeMs.',
-      ),
-      text,
-    );
+    assert.ok(text.includes(said), text);
     assert.equal(
       first.watch.at(-1),
       "queue mutation-full-refused held for the operator's triage: mutation-full-refused.intent.md\n",

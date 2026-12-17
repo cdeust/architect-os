@@ -838,6 +838,7 @@ Then(
     );
     for (const lever of [
       'docs/design/journal/272.md',
+      'a run of the whole suite at least three times faster',
       'Stryker workers per runner (journal 273)',
       'the replay of a lane in parallel processes',
       'more simultaneous jobs for the pass',
