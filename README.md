@@ -110,9 +110,9 @@ For contributors: [the one-page project instructions](CLAUDE.md) keep the build,
 
 ## Full architecture
 
-Every brick of architect-os is in [the catalogue](docs/diagrams/architecture.svg): one card per station of the loop, then what every station runs inside, the MCP platform, and where architect-os holds more than the playbook. Each brick says what is on `main` (`ready`, with its scenarios), decided (`next`), lacking (`gap`, with the correction that closes it) or not applicable, and the practice of the playbook it realises. The catalogue is generated from one file per brick, so a pull request changes its own brick and never another's.
+Every brick of architect-os is in [the catalogue](docs/diagrams/architecture.svg?raw=true): one card per station of the loop, then what every station runs inside, the MCP platform, and where architect-os holds more than the playbook. Each brick says what is on `main` (`ready`, with its scenarios), decided (`next`), lacking (`gap`, with the correction that closes it) or not applicable, and the practice of the playbook it realises. The catalogue is generated from one file per brick, so a pull request changes its own brick and never another's.
 
-[Open the catalogue](docs/diagrams/architecture.svg) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
+[Open the catalogue](docs/diagrams/architecture.svg?raw=true) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
 
 ## Evidence and limits
 

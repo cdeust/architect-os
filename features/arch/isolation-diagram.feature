@@ -203,6 +203,26 @@ Feature: the image of the profiles is produced from the profile files, the image
       Given the text of the committed file "README.md"
       Then the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue
 
+    Scenario: the README opens the catalogue at its size, where its smallest text reads at the floor of the README
+      GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
+      1280, 1440 and 1920 px: 602 px). The catalogue is 1600 units wide, so its texts of 12 units would read at 4.5 px
+      there. The README links the file with ?raw=true, which opens it as image/svg+xml at the width it declares, one
+      unit to a pixel: its texts of 12 units read at 12 px, above the floor of the README, 11.17 px (journal §204).
+      Given a copy of the README and of the committed catalogue
+      Then the README opens the catalogue at its size, where its smallest text reads at 11.17 px at least
+
+    Scenario Outline: a catalogue that would not read at the floor is refused: <defect>
+      Given a copy of the README and of the committed catalogue
+      When the copy of the <copy> is changed with '<drawn>' replaced by '<edited>'
+      Then the legibility of the catalogue is refused, because "<reason>"
+
+      Examples:
+        | defect                                  | copy       | drawn                                  | edited                              | reason                                                                                 |
+        | a link to GitHub's file view            | README     | (docs/diagrams/architecture.svg?raw=true) | (docs/diagrams/architecture.svg) | the README links the catalogue as docs/diagrams/architecture.svg, not docs/diagrams/architecture.svg?raw=true |
+        | a catalogue that declares half its width | catalogue  | width="1600" height                    | width="800" height                  | the smallest text of the catalogue is 6.00 px wide open, 11.17 px at least             |
+        | a text of 11 units                      | catalogue  | font-size="12" fill                    | font-size="11" fill                 | the smallest text of the catalogue is 11.00 px wide open, 11.17 px at least            |
+        | no link to the catalogue                | README     | (docs/diagrams/architecture.svg?raw=true) | (docs/diagrams/overview.svg)     | the README does not link the catalogue                                                 |
+
   Scenario: The linked reference puts the SBX builder with its proof, and no row of the roadmap names it
     Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
     its next row are held to each other by the reading of the bricks (architecture-diagram.feature, journal §227).

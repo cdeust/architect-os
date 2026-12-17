@@ -80,7 +80,7 @@ Then(
     assert.deepEqual(images, [SETUP, OVERVIEW, ...EXPLANATIONS, PLAYBOOK]);
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\)/);
-    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\)/);
+    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\?raw=true\)/);
     // Each explanation is shown under its question, as a heading of the README.
     for (const path of EXPLANATIONS) {
       const question = /<desc id="d">([^<]+)<\/desc>/.exec(readFileSync(join(ROOT, path), 'utf8'))?.[1];
@@ -94,6 +94,76 @@ Then(
     execFileSync('python3', loopArguments(), { cwd: ROOT });
   },
 );
+
+// The legibility of the catalogue (journal §270). The README links it, never embeds it. A link to the file opens GitHub's
+// file view, which draws an SVG at 600 px wide at most (measured on 17 December 2026: 602 px at viewports of 1280, 1440
+// and 1920); a link with `?raw=true` opens the file itself, served as image/svg+xml, which a browser draws at the width
+// the image declares. One unit of the image is then one pixel, and its smallest text must be at least the floor of the
+// README, 11.17 px (journal §204: 17 units at 920 px in an image of 1400).
+const CATALOGUE_LINK = `${CATALOGUE}?raw=true`;
+const FLOOR_PX = 11.17;
+
+/** What keeps the catalogue from reading at the floor, from the README that links it and the image it links. */
+function legibilityDefects(readme: string, svg: string): string[] {
+  const links = [...readme.matchAll(/(?<!!)\[[^\]\n]+\]\((docs\/diagrams\/architecture\.svg[^)\n]*)\)/g)].map(
+    (m) => m[1]!,
+  );
+  const defects: string[] = [];
+  if (links.length === 0) defects.push('the README does not link the catalogue');
+  for (const link of new Set(links))
+    if (link !== CATALOGUE_LINK)
+      defects.push(`the README links the catalogue as ${link}, not ${CATALOGUE_LINK}`);
+  const root = /<svg [^>]*>/.exec(svg)?.[0] ?? '';
+  const declared = Number(/ width="([\d.]+)"/.exec(root)?.[1]);
+  const units = Number(/ viewBox="0 0 ([\d.]+) [\d.]+"/.exec(root)?.[1]);
+  const smallest = Math.min(
+    ...[...svg.matchAll(/<text [^>]*font-size="([\d.]+)"/g)].map((m) => Number(m[1])),
+  );
+  const px = (smallest * declared) / units;
+  if (!(px >= FLOOR_PX))
+    defects.push(
+      `the smallest text of the catalogue is ${px.toFixed(2)} px wide open, ${FLOOR_PX} px at least`,
+    );
+  return defects;
+}
+
+Given('a copy of the README and of the committed catalogue', function (this: ArchitectWorld) {
+  this.state['legibility'] = {
+    readme: readFileSync(join(ROOT, 'README.md'), 'utf8'),
+    svg: readFileSync(join(ROOT, CATALOGUE), 'utf8'),
+  };
+});
+
+When(
+  'the copy of the catalogue is changed with {string} replaced by {string}',
+  function (from: string, to: string) {
+    const copy = stored<{ readme: string; svg: string }>(this, 'legibility');
+    assert.ok(copy.svg.includes(from), `the catalogue does not say ${from}`);
+    copy.svg = copy.svg.replace(from, to);
+  },
+);
+
+When(
+  'the copy of the README is changed with {string} replaced by {string}',
+  function (from: string, to: string) {
+    const copy = stored<{ readme: string; svg: string }>(this, 'legibility');
+    assert.ok(copy.readme.includes(from), `the README does not say ${from}`);
+    copy.readme = copy.readme.replaceAll(from, to);
+  },
+);
+
+Then(
+  'the README opens the catalogue at its size, where its smallest text reads at 11.17 px at least',
+  function () {
+    const { readme, svg } = stored<{ readme: string; svg: string }>(this, 'legibility');
+    assert.deepEqual(legibilityDefects(readme, svg), []);
+  },
+);
+
+Then('the legibility of the catalogue is refused, because {string}', function (reason: string) {
+  const { readme, svg } = stored<{ readme: string; svg: string }>(this, 'legibility');
+  assert.deepEqual(legibilityDefects(readme, svg), [reason]);
+});
 
 function listOf(template: ProfileTemplate, list: ListName): string[] {
   const { filesystem, network } = template.srt;
