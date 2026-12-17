@@ -64,6 +64,8 @@ export interface Anchor {
   rows: number;
 }
 export interface Frame {
+  /** The line over the title of the catalogue, in quiet labels. */
+  kicker: string;
   title: string;
   subtitle: string;
   desc: string;
@@ -321,7 +323,7 @@ export const ID = /^[a-z0-9][a-z0-9-]*$/;
 function readFrame(value: unknown, reasons: string[], packageScripts: Set<string>, sources: Sources): Frame {
   const r = new Reader('frame.json', reasons);
   const root = r.object(value, 'the frame', {
-    required: ['title', 'subtitle', 'desc', 'anchors', 'legend', 'footer'],
+    required: ['kicker', 'title', 'subtitle', 'desc', 'anchors', 'legend', 'footer'],
   });
   const legendRecord = r.object(root['legend'] ?? {}, 'legend', { required: [...STATUSES, 'beyond'] });
   const legend = Object.fromEntries(
@@ -366,6 +368,7 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
   if (anchors.filter((a) => a.kind === 'ledger').length !== 1)
     r.fail('the frame holds exactly one ledger anchor');
   return {
+    kicker: r.string(root['kicker'], 'kicker'),
     title: r.string(root['title'], 'title'),
     subtitle: r.string(root['subtitle'], 'subtitle'),
     desc: r.string(root['desc'], 'desc'),
@@ -952,7 +955,13 @@ function textsOf(model: Model): [string, string][] {
       ...e.lanes.map((l) => l.label),
     ])
       out.push([`explain/${e.id}.json`, t]);
-  for (const t of [model.frame.title, model.frame.subtitle, model.frame.desc, model.frame.footer])
+  for (const t of [
+    model.frame.kicker,
+    model.frame.title,
+    model.frame.subtitle,
+    model.frame.desc,
+    model.frame.footer,
+  ])
     out.push(['frame.json', t]);
   return out;
 }

@@ -21,7 +21,6 @@ export const PAPER = {
   title: '#261d17',
   text: '#4b4038',
   quiet: '#61554e',
-  faint: '#84786f',
   hair: '#dad5ce',
   rule: '#c2bdb6',
   shadow: '#e2ddd6',
@@ -64,14 +63,21 @@ export interface PaperLook {
   stroke: string;
   wash: string;
   dash: string | undefined;
+  /** The ink of the word of the mark. */
+  word: string;
 }
 
-/** The look of each mark: filled when ready, amber for a gap, a dashed outline when next, grey for n/a. */
+/**
+ * The look of each mark: filled when ready, amber for a gap, a dashed outline when next, grey for n/a. The word of a
+ * mark is in its colour, but for n/a: its grey reads at 3.29:1 on the grey of its sheet and 3.70:1 on the desk, under
+ * the 4.5:1 WCAG asks of text; the word is in the quiet ink (5.52:1 on the grey, 6.21:1 on the desk), the square keeps
+ * the grey (journal §270).
+ */
 export const PAPER_LOOK: Record<Status, PaperLook> = {
-  ready: { stroke: PAPER.ready, wash: PAPER.readyWash, dash: undefined },
-  next: { stroke: PAPER.next, wash: PAPER.sheet, dash: '3 2.5' },
-  gap: { stroke: PAPER.gap, wash: PAPER.gapWash, dash: undefined },
-  'n/a': { stroke: PAPER.na, wash: PAPER.naWash, dash: undefined },
+  ready: { stroke: PAPER.ready, wash: PAPER.readyWash, dash: undefined, word: PAPER.ready },
+  next: { stroke: PAPER.next, wash: PAPER.sheet, dash: '3 2.5', word: PAPER.next },
+  gap: { stroke: PAPER.gap, wash: PAPER.gapWash, dash: undefined, word: PAPER.gap },
+  'n/a': { stroke: PAPER.na, wash: PAPER.naWash, dash: undefined, word: PAPER.quiet },
 };
 
 /**
@@ -81,7 +87,8 @@ export const PAPER_LOOK: Record<Status, PaperLook> = {
  * font's `head`, `hhea`, `cmap` (format 4) and `hmtx` tables, in thousandths of an em, characters 32 to 126:
  * - serif: Georgia.ttf (SHA-256 4f54eb299fccea7f…) and Times New Roman.ttf (f3b4ffff71c2a0c7…), and their Bold
  *   (1cfa9abd55be746c…, 50f5b1f27b7d3462…); Liberation Serif, the font Linux puts for Times New Roman, has its metrics.
- * - sans: Arial.ttf and Arial Bold.ttf, the table of svg-kit.ts; Liberation Sans has its metrics.
+ * - sans: Arial.ttf (525979822591a344…) and Arial Bold.ttf (d72db21f9242aedd…), read on 9 December 2026 for the
+ *   views of §204; Liberation Sans has its metrics.
  * - mono: Menlo.ttc (f2d400484a6aace6…, every glyph 1233/2048), Courier New.ttf (c886ca3172d8ce91…, 600), the
  *   metrics of DejaVu Sans Mono (Menlo's) and of Liberation Mono (Courier New's); Consolas draws 550. One advance.
  * A font outside these stacks that a renderer substitutes can draw wider than the measure, and no scenario can say it.
@@ -117,6 +124,14 @@ const EXTRA: Record<string, { serif: [number, number]; sans: [number, number] }>
   '§': { serif: [500, 563], sans: [556, 556] },
 };
 
+/**
+ * The characters past 126 that the monospace stack alone draws, each at its one advance: `▲`, the badge of a brick that
+ * holds more than its practice (the catalogue). Read on 17 December 2026 through the `cmap` and `hmtx` tables of the
+ * same files: Menlo.ttc maps U+25B2 to glyph 2414 at 1233/2048, Courier New.ttf and Courier New Bold.ttf to glyph 376
+ * at 600; Georgia.ttf has no glyph for it, so no serif or sans text may hold it.
+ */
+const MONO_ONLY = new Set(['▲']);
+
 export const FAMILY = {
   serif: 'Georgia, Times New Roman, serif',
   sans: 'Arial, Liberation Sans, sans-serif',
@@ -148,7 +163,7 @@ export function measure(content: string, role: PaperRole): number | undefined {
   for (const ch of content) {
     const code = ch.codePointAt(0)!;
     if (family === 'mono') {
-      if ((code < 32 || code > 126) && !(ch in EXTRA)) return undefined;
+      if ((code < 32 || code > 126) && !(ch in EXTRA) && !MONO_ONLY.has(ch)) return undefined;
       total += MONO_ADVANCE;
       continue;
     }
@@ -175,6 +190,38 @@ export function wrapRole(content: string, room: number, role: PaperRole): string
   }
   if (line !== '') lines.push(line);
   return lines;
+}
+
+/**
+ * The check of a text against its room, for the file that holds it: a text the measure cannot hold is refused by name,
+ * never dropped, and a text wider than its room is refused with its width. Each reason goes to `reasons`.
+ */
+export function fitter(reasons: string[], file: string) {
+  return (content: string, role: PaperRole, room: number, where: string): void => {
+    const width = measure(content, role);
+    if (width === undefined)
+      reasons.push(`${file}: ${where} holds a character the measure of its font does not hold`);
+    else if (width > room)
+      reasons.push(`${file}: ${where} does not fit its room (${Math.ceil(width)} units, ${room} at most)`);
+  };
+}
+
+/** The length of the accent rule under the title of a lockup, from the left edge of its view, and its dot past its end. */
+const ACCENT_RULE = 116;
+const ACCENT_DOT = 6;
+
+/**
+ * The lockup that opens each paper view, as the maquettes draw it: the kicker in quiet labels, the title, then the
+ * accent rule and its dot. Its texts are checked against their room by the view, which knows the file that holds them.
+ */
+export function lockup(left: number, kicker: string, title: string): string[] {
+  const end = left + ACCENT_RULE;
+  return [
+    say(left, 70, 'label', kicker, { fill: PAPER.quiet }),
+    say(left, 124, 'diagram-title', title),
+    `<path d="M${left} 146H${end}" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
+    `<circle cx="${end + ACCENT_DOT}" cy="146" r="3" fill="${PAPER.accent}"/>`,
+  ];
 }
 
 /** A text in its role: the family is written only where it is not the root's (sans). */

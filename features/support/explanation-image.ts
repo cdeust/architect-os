@@ -5,6 +5,8 @@ import {
   PAPER_LOOK,
   ZONE,
   cubicLength,
+  fitter,
+  lockup,
   measure,
   paperHead,
   paperLegend,
@@ -97,23 +99,15 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
   const file = `explain/${e.id}.json`;
   const bricks = new Map<string, Brick>(model.bricks.map((b) => [b.id, b]));
   const width = (content: string, role: PaperRole) => measure(content, role) ?? 0;
-  const fit = (content: string, role: PaperRole, room: number, where: string) => {
-    const w = measure(content, role);
-    if (w === undefined)
-      reasons.push(`${file}: ${where} holds a character the measure of its font does not hold`);
-    else if (w > room)
-      reasons.push(`${file}: ${where} does not fit its room (${Math.ceil(w)} units, ${room} at most)`);
-  };
+  const fit = fitter(reasons, file);
   const lines: string[] = [];
 
   // The lockup: the kicker, the title, the accent rule, the question.
-  lines.push(say(LEFT, 70, 'label', `ARCHITECT-OS · EXPLAINER E${e.number}`, { fill: PAPER.quiet }));
   fit(e.title, 'diagram-title', W - 2 * LEFT, 'the title');
-  lines.push(say(LEFT, 124, 'diagram-title', e.title));
-  lines.push(
-    `<path d="M${LEFT} 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
-  );
+  // The kicker is not checked against its room, since nothing in it can outgrow it: the number is an integer, which
+  // JavaScript writes in 23 characters at most (1.7976931348623157e+308), so the kicker holds 49 at most, 355 units
+  // in labels of the 1472 its line gives.
+  lines.push(...lockup(LEFT, `ARCHITECT-OS · EXPLAINER E${e.number}`, e.title));
   const question = wrapRole(e.question, 800, 'brick-text');
   if (!question || question.length > 2) reasons.push(`${file}: the question does not fit its two lines`);
   const asked = (question ?? []).slice(0, 2);
@@ -249,7 +243,7 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
     const where = step.paths.map((p) => p.replace(/\/$/, '').split('/').pop()!).join(' · ');
     fit(where, 'label', TEXT_ROOM, `the paths of the step ${step.id}`);
     out.push(
-      say(TEXT_X, textY + Math.max(said.length - 1, 0) * 21 + 25, 'label', where, { fill: PAPER.faint }),
+      say(TEXT_X, textY + Math.max(said.length - 1, 0) * 21 + 25, 'label', where, { fill: PAPER.quiet }),
     );
     // The rail between this number and the next lights when the step does.
     lit(`M${RAIL_X} ${y0 + 14}L${RAIL_X} ${y0 + rowH - 30}`, rowH - 44, PAPER.accent);
@@ -328,7 +322,7 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
         `<circle cx="${MARK_X}" cy="${my - 4}" r="10.5" fill="${PAPER.desk}" stroke="${stationInk}" stroke-width="1.3"/>`,
         say(MARK_X, my, 'label', String(anchor?.number ?? ''), { fill: stationInk, anchor: 'middle' }),
         square(MARK_X + 15, my - 11, brick.status),
-        say(MARK_X + 35, my, 'badge', label, { fill: look.stroke }),
+        say(MARK_X + 35, my, 'badge', label, { fill: look.word }),
         '</g>',
       );
     });

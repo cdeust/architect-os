@@ -80,7 +80,7 @@ label = 12 mono
 <text x="78" y="423" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">1</text>
 <text x="112" y="422" data-type-role="brick-text" font-size="15" fill="#261d17">deliver opens the pull request from the work branch; it never merges and never</text>
 <text x="112" y="443" data-type-role="brick-text" font-size="15" fill="#261d17">pushes main.</text>
-<text x="112" y="468" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">deliver.ts</text>
+<text x="112" y="468" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.ts</text>
 <circle cx="1045.6" cy="419" r="4" fill="#4b4038"/>
 <path d="M1052.6 419C1077.4 401.1 1127 401.1 1151.8 419" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -92,7 +92,7 @@ label = 12 mono
 <text x="78" y="515" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">2</text>
 <text x="112" y="514" data-type-role="brick-text" font-size="15" fill="#261d17">The entry and the scripts of the gate are the merge commit&apos;s; its jobs are</text>
 <text x="112" y="535" data-type-role="brick-text" font-size="15" fill="#261d17">gate-run.yml as main holds it, and sign a receipt.</text>
-<text x="112" y="560" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">gate.yml · gate-run.yml</text>
+<text x="112" y="560" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">gate.yml · gate-run.yml</text>
 <circle cx="1160.8" cy="511" r="4" fill="#4b4038"/>
 <path d="M1167.8 511C1192.6 493.1 1242.2 493.1 1267 511" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 <text x="1217.4" y="484.6" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#61554e">job gate-linux</text>
@@ -104,7 +104,7 @@ label = 12 mono
 <circle cx="78" cy="598" r="18" fill="#f1eee7"/>
 <text x="78" y="607" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">3</text>
 <text x="112" y="606" data-type-role="brick-text" font-size="15" fill="#261d17">Its lanes mutate the changed lines, and replay each verdict.</text>
-<text x="112" y="631" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">gate-lane.yml</text>
+<text x="112" y="631" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">gate-lane.yml</text>
 <rect x="1235" y="590" width="82" height="26" rx="9" fill="#f8f7f2" stroke="#006894" stroke-width="1.3"/>
 <text x="1276" y="607" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#4b4038">mutation</text>
 </g>
@@ -116,7 +116,7 @@ label = 12 mono
 <text x="78" y="699" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">4</text>
 <text x="112" y="698" data-type-role="brick-text" font-size="15" fill="#261d17">The Claude review runs on workflow_run, from the files of main, once per head of a</text>
 <text x="112" y="719" data-type-role="brick-text" font-size="15" fill="#261d17">trusted author; its run&apos;s step is the verdict.</text>
-<text x="112" y="744" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">claude-review.yml</text>
+<text x="112" y="744" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">claude-review.yml</text>
 <circle cx="1160.8" cy="695" r="4" fill="#4b4038"/>
 <path d="M1167.8 695C1192.6 677.1 1242.2 677.1 1267 695" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 <text x="1217.4" y="668.6" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#61554e">job review</text>
@@ -129,7 +129,7 @@ label = 12 mono
 <text x="78" y="791" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">5</text>
 <text x="112" y="790" data-type-role="brick-text" font-size="15" fill="#261d17">Its bar is the REVIEW.md of main, copied to review-input/ by the trusted step; the</text>
 <text x="112" y="811" data-type-role="brick-text" font-size="15" fill="#261d17">one of the head is a file under review.</text>
-<text x="112" y="836" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">REVIEW.md · ci_review_input.py</text>
+<text x="112" y="836" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">REVIEW.md · ci_review_input.py</text>
 <rect x="1253" y="774" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#006894" stroke-width="1.3"/>
 </g>
 <!-- row 5 -->
@@ -140,7 +140,7 @@ label = 12 mono
 <text x="78" y="883" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">6</text>
 <text x="112" y="882" data-type-role="brick-text" font-size="15" fill="#261d17">A pull request that changes the review&apos;s workflow is reviewed like any other; the first</text>
 <text x="112" y="903" data-type-role="brick-text" font-size="15" fill="#261d17">real run waits for main.</text>
-<text x="112" y="928" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">claude-review.yml</text>
+<text x="112" y="928" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">claude-review.yml</text>
 <rect x="1253" y="866" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#006894" stroke-width="1.3"/>
 </g>
 <!-- row 6 -->
@@ -151,7 +151,7 @@ label = 12 mono
 <text x="78" y="975" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">7</text>
 <text x="112" y="974" data-type-role="brick-text" font-size="15" fill="#261d17">On a schedule, from main, a review stopped by a rate limit is run again, a bounded</text>
 <text x="112" y="995" data-type-role="brick-text" font-size="15" fill="#261d17">number of times.</text>
-<text x="112" y="1020" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">claude-review-retry.yml · ci_review_retry.py</text>
+<text x="112" y="1020" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">claude-review-retry.yml · ci_review_retry.py</text>
 <rect x="1360.7" y="958" width="61" height="26" rx="9" fill="#f8f7f2" stroke="#006894" stroke-width="1.3"/>
 <text x="1391.2" y="975" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#4b4038">retry</text>
 </g>
@@ -163,7 +163,7 @@ label = 12 mono
 <text x="78" y="1067" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">8</text>
 <text x="112" y="1066" data-type-role="brick-text" font-size="15" fill="#261d17">Each completed gate or review wakes the resolver, which runs from the files of</text>
 <text x="112" y="1087" data-type-role="brick-text" font-size="15" fill="#261d17">main.</text>
-<text x="112" y="1112" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">pipeline-after-merge.yml</text>
+<text x="112" y="1112" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">pipeline-after-merge.yml</text>
 <circle cx="1276" cy="1063" r="4" fill="#4b4038"/>
 <path d="M1283 1063C1307.8 1045.1 1357.4 1045.1 1382.2 1063" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 <text x="1332.6" y="1036.6" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#61554e">job resolve</text>
@@ -176,7 +176,7 @@ label = 12 mono
 <text x="78" y="1159" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">9</text>
 <text x="112" y="1158" data-type-role="brick-text" font-size="15" fill="#261d17">It needs the gate&apos;s success, signed by main&apos;s gate-run.yml, and Claude&apos;s approval</text>
 <text x="112" y="1179" data-type-role="brick-text" font-size="15" fill="#261d17">of the same head; no Codex verdict.</text>
-<text x="112" y="1204" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">pipeline-after-merge.yml</text>
+<text x="112" y="1204" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">pipeline-after-merge.yml</text>
 <rect x="1368.2" y="1142" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#006894" stroke-width="1.3"/>
 </g>
 <!-- row 9 -->
@@ -187,7 +187,7 @@ label = 12 mono
 <text x="78" y="1251" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">10</text>
 <text x="112" y="1250" data-type-role="brick-text" font-size="15" fill="#261d17">It merges with the head pinned; the ruleset of main requires a pull request and the</text>
 <text x="112" y="1271" data-type-role="brick-text" font-size="15" fill="#261d17">two checks, with no bypass.</text>
-<text x="112" y="1296" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">ruleset-main.json · pipeline-after-merge.yml</text>
+<text x="112" y="1296" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">ruleset-main.json · pipeline-after-merge.yml</text>
 <circle cx="1391.2" cy="1247" r="4" fill="#4b4038"/>
 <path d="M1398.2 1247C1423 1229.1 1472.6 1229.1 1497.4 1247" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -199,7 +199,7 @@ label = 12 mono
 <text x="78" y="1343" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">11</text>
 <text x="112" y="1342" data-type-role="brick-text" font-size="15" fill="#261d17">Then it dispatches the push entry of the gate, which judges the merge commit on</text>
 <text x="112" y="1363" data-type-role="brick-text" font-size="15" fill="#261d17">main.</text>
-<text x="112" y="1388" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">gate-push.yml</text>
+<text x="112" y="1388" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">gate-push.yml</text>
 <circle cx="1391.2" cy="1339" r="4" fill="#4b4038"/>
 <path d="M1398.2 1339C1423 1321.1 1472.6 1321.1 1497.4 1339" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 <text x="1447.8" y="1312.6" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#61554e">job gate-linux</text>

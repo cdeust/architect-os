@@ -52,6 +52,11 @@ Feature: the image of the profiles is produced from the profile files, the image
   played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the four
   explanations, journal §205) and on the setup overview of the README.
 
+  The rule of the README also holds how the documents open the views (journal §270): every link of a Markdown document
+  git tracks to a view of docs/diagrams/ opens the file with ?raw=true, at the width it declares, never GitHub's file
+  view, and the smallest text of each view so linked reaches the floor of the README, 10.18 px. The views the README
+  embeds are drawn at the width of its column, and are not held to that floor.
+
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
   Rule: the generated image is exactly what the profiles give
@@ -203,23 +208,51 @@ Feature: the image of the profiles is produced from the profile files, the image
       Given the text of the committed file "README.md"
       Then the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue
 
+    Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
+      GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
+      1280, 1440 and 1920 px: 602 px). The catalogue is 1600 units wide, so its texts of 12 units would read at 4.5 px
+      there. A link with ?raw=true opens the file as image/svg+xml at the width it declares, one unit to a pixel: its
+      texts of 12 units read at 12 px. The floor is that of the README: its smallest text, 17 units in an image of
+      1400 (journal §204), drawn in its column, measured at 838 px in Chrome on 17 December 2026 (journal §270), so
+      10.18 px. Every Markdown document git tracks is read but the journal, sealed once on main, and the records of
+      steps/, which the host writes. A view the README embeds is drawn at the column, which this rule does not hold
+      (docs/technical-reference.md, What is not proven).
+      Given a copy of the documents of the tree and of the committed views
+      Then the copy holds the documents that link a view, among them "docs/technical-reference.md"
+      And every view a document links opens at its size, where its smallest text reads at the floor of the README, 10.18 px
+
+    Scenario Outline: a view a document links that would not read at the floor is refused: <defect>
+      Given a copy of the documents of the tree and of the committed views
+      When the copy of the <copy> "<file>" is changed with '<drawn>' replaced by '<edited>'
+      Then the legibility of the views is refused, because "<reason>"
+
+      Examples:
+        | defect                                            | copy     | file                           | drawn                                                                  | edited                                                                     | reason                                                                                                                                                                              |
+        | a README link to GitHub's file view               | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/architecture.svg)                                           | README.md links docs/diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
+        | a link of another document to GitHub's file view  | document | docs/technical-reference.md    | (diagrams/overview.svg?raw=true)                                       | (diagrams/overview.svg)                                                    | docs/technical-reference.md links diagrams/overview.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                    |
+        | a link by reference to GitHub's file view         | document | docs/bricks.md                 | ](diagrams/architecture.svg?raw=true))                                 | ][catalogue])\n\n[catalogue]: diagrams/architecture.svg\n                  | docs/bricks.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
+        | a link in an anchor of HTML to GitHub's file view | document | docs/bricks.md                 | [`docs/diagrams/architecture.svg`](diagrams/architecture.svg?raw=true) | <a href="diagrams/architecture.svg">the catalogue</a>                      | docs/bricks.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
+        | a link by its address to GitHub's file view       | document | docs/technical-reference.md    | (diagrams/playbook.svg?raw=true)                                       | (https://github.com/owner/repository/blob/main/docs/diagrams/playbook.svg) | docs/technical-reference.md links https://github.com/owner/repository/blob/main/docs/diagrams/playbook.svg, which opens GitHub's file view, not the view at its size with ?raw=true |
+        | a link to a view the tree does not hold           | document | docs/technical-reference.md    | (diagrams/overview.svg?raw=true)                                       | (diagrams/absent.svg?raw=true)                                             | docs/diagrams/absent.svg is linked and is no view of the tree                                                                                                                       |
+        | a view that declares half its width               | view     | docs/diagrams/architecture.svg | width="1600" height                                                    | width="800" height                                                         | the smallest text of docs/diagrams/architecture.svg is 6.00 px wide open, 10.18 px at least                                                                                         |
+        | a text of 10 units                                | view     | docs/diagrams/architecture.svg | font-size="12" fill                                                    | font-size="10" fill                                                        | the smallest text of docs/diagrams/architecture.svg is 10.00 px wide open, 10.18 px at least                                                                                        |
+        | no link of the README to the catalogue            | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/overview.svg?raw=true)                                      | the README does not link the catalogue                                                                                                                                              |
+
+    Scenario Outline: a link no hand edits is not held: <document>
+      Given a copy of the documents of the tree and of the committed views
+      When the copy of the document "<file>" ends with "[the catalogue](<link>)"
+      Then the legibility of the views finds nothing to refuse in the copy
+
+      Examples:
+        | document                   | file                       | link                                 |
+        | a record of a step         | steps/briefs-b/brief.md    | ../../docs/diagrams/architecture.svg |
+        | a section of the journal   | docs/design/journal/270.md | ../../diagrams/architecture.svg      |
+
   Scenario: The linked reference puts the SBX builder with its proof, and no row of the roadmap names it
     Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
     its next row are held to each other by the reading of the bricks (architecture-diagram.feature, journal §227).
     Given the text of the committed file "README.md"
     Then the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it
-
-  Scenario: Text in the image of the architecture uses its declared family and one size per role
-    At the README width of 920 px the 1400-unit image uses Arial throughout.
-    Diagram and section titles use 32 and 25 units, brick names 20, and body lines,
-    badges and legends 17 (11.17 px at that width, the floor of the README).
-    Then the architecture diagram validator rejects each inserted fragment
-      | <g font-family="serif"/>                                                         |
-      | <text data-type-role="brick-text" font-size="10.5">Body</text>                   |
-      | <text data-type-role="brick-text" font-size="32">Body</text>                     |
-      | <text data-type-role="brick-text" font-size="17">next</text>                     |
-      | <text font-size="17">No role</text>                                              |
-      | <text data-type-role="legend" font-size="17" transform="scale(0.5)">Small</text> |
 
   Scenario: The typography check names the rule a drifted diagram breaks
     The check runs on its own, before the loop checks, so a diagram that drifted
@@ -230,13 +263,14 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <g font-family="serif"/>                                                                                                               | belongs on the SVG root |
       | <text data-type-role="legend" font-size="11">a</text><text data-type-role="legend" font-size="12">b</text>                            | sizes drawn             |
       | <g style="font-size:30px"/>                                                                                                            | style attribute         |
-      | <style>text{font-family:serif}</style>                                                                                                 | style sheet             |
-      | <text data-type-role="brick-text" font-size="17">next</text>                                                                          | badge role              |
+      | <style>text{font-family:serif}</style>                                                                                                 | 2 style sheets          |
+      | <text data-type-role="brick-text" font-size="15">next</text>                                                                          | badge role              |
 
   Scenario Outline: each README view holds the declared typography: <overview>, <defect>
-    The README shows the setup overview, the generated overview and the explanations; the gate holds them
-    to the same scale, declared in the comment that opens each file, and each dashed
-    note of the setup overview to the next badge it carries.
+    The README shows the setup overview, the generated overview and the explanations, and links to the catalogue;
+    the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of the
+    setup overview to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
+    fragment at the scale of its Arial past would be refused for its size before the rule it names.
     Then the architecture diagram validator refuses the overview "<overview>" broken with '<fragment>', because "<reason>"
 
     Examples:
@@ -263,6 +297,14 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | an animation outside the group of motion | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | outside the group of class motion |
       | docs/diagrams/overview.svg          | a timing attribute on a drawn element | <rect x="0" y="0" width="1" height="1" fill="#000000" dur="1s"/> | dur |
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/architecture.svg      | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/architecture.svg      | a sixth size             | <text data-type-role="brick-text" font-size="10.5">Body</text> | 6 sizes drawn, at most 5 |
+      | docs/diagrams/architecture.svg      | the size of another role | <text data-type-role="brick-text" font-size="40">Body</text> | brick-text requires 15 |
+      | docs/diagrams/architecture.svg      | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | status 'next' must use the badge role |
+      | docs/diagrams/architecture.svg      | a text with no role      | <text font-size="15">No role</text>                         | missing or unknown type role |
+      | docs/diagrams/architecture.svg      | a text resized by a transform | <text data-type-role="legend" font-size="12" transform="scale(0.5)">Small</text> | a transform resizes or distorts text |
+      | docs/diagrams/architecture.svg      | a role of a keyed family in the root's | <text data-type-role="badge" font-size="12" font-weight="600">ready</text> | badge requires the family Menlo |
+      | docs/diagrams/architecture.svg      | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | does not say ready |
       | docs/diagrams/setup-overview.svg    | a status in capitals outside a badge | <text data-type-role="brick-text" font-size="15">Next</text> | status 'next' must use the badge role |
       | docs/diagrams/setup-overview.svg    | a status held behind a title in a text | <text data-type-role="brick-text" font-size="15"><title>x</title>next</text> | title inside text |
       | docs/diagrams/setup-overview.svg    | a dashed path without its next badge | <g><path d="M24 400H64" stroke="#000000" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
@@ -371,6 +413,11 @@ Feature: the image of the profiles is produced from the profile files, the image
     The setup overview moves a dot along its track in the one group of motion (journal §265), so it holds the style
     sheet that hides that group; the same sheet written with another rule is refused.
     Then the architecture diagram validator refuses the overview "docs/diagrams/setup-overview.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
+
+  Scenario: the one style sheet of the catalogue is the one that hides the motion
+    The catalogue has no motion, but it opens with the head of every paper view (journal §270), whose one style sheet
+    hides the motion; the same sheet written with another rule is refused.
+    Then the architecture diagram validator refuses the overview "docs/diagrams/architecture.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
 
   Scenario Outline: the scale of the paper look names its families once and draws each: <defect>
     The comment that opens the overview declares the family of the root and at most two more, each by a key that a
