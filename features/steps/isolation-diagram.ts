@@ -110,22 +110,23 @@ const README_FLOOR = { units: 17, image: 1400, column: 838 };
 const FLOOR_PX = Number(((README_FLOOR.units * README_FLOOR.column) / README_FLOOR.image).toFixed(2));
 
 /**
- * The documents of the tree a reader opens, by path: every Markdown file but those of the dependencies, of a build and
- * of a hidden directory, and the journal, which is sealed once on main (docs/engineering.md): what a section linked at
- * its date stays as it was, and two sealed sections link the catalogue without ?raw=true.
+ * The documents of the tree, by path: every Markdown file git tracks. An untracked note of a checkout is no document of
+ * the tree, and would make the verdict depend on the machine.
  */
-function documentsOf(root: string, dir = ''): string[] {
-  const found: string[] = [];
-  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
-    const path = dir === '' ? entry.name : `${dir}/${entry.name}`;
-    if (path === 'docs/design/journal' || path === 'docs/design/journal.md') continue;
-    if (entry.isDirectory()) {
-      if (!entry.name.startsWith('.') && entry.name !== 'node_modules' && entry.name !== 'dist')
-        found.push(...documentsOf(root, path));
-    } else if (entry.isFile() && entry.name.endsWith('.md')) found.push(path);
-  }
-  return found.sort();
+function documentsOf(root: string): string[] {
+  return execFileSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter((path) => path !== '')
+    .sort();
 }
+
+/**
+ * Whether the links of a document are held: not those of two kinds no hand edits. The journal is sealed once on main
+ * (docs/engineering.md): what a section linked at its date stays as it was, and two sealed sections link the catalogue
+ * without ?raw=true. The records of steps/ are written by the host, never by hand.
+ */
+const held = (document: string) =>
+  !document.startsWith('docs/design/journal') && !document.startsWith('steps/');
 
 /** The links of a Markdown text, never its images: inline, by reference, and in an anchor of HTML. */
 function linksOf(text: string): string[] {
@@ -166,7 +167,7 @@ function legibilityDefects(
 ): string[] {
   const defects: string[] = [];
   const linked = new Set<string>();
-  for (const [document, text] of documents)
+  for (const [document, text] of [...documents].filter(([d]) => held(d)))
     // A link a document gives twice is one defect.
     for (const link of new Set(linksOf(text))) {
       const view = viewOf(document, link);
@@ -247,6 +248,18 @@ Then(
     assert.deepEqual(legibilityDefects(documents, views), []);
   },
 );
+
+When('the copy of the document {string} ends with {string}', function (document: string, line: string) {
+  const copy = stored<Legibility>(this, 'legibility');
+  const text = copy.documents.get(document);
+  assert.ok(text !== undefined, `the copy holds no document ${document}`);
+  copy.documents.set(document, `${text}\n${line}\n`);
+});
+
+Then('the legibility of the views finds nothing to refuse in the copy', function () {
+  const { documents, views } = stored<Legibility>(this, 'legibility');
+  assert.deepEqual(legibilityDefects(documents, views), []);
+});
 
 Then('the legibility of the views is refused, because {string}', function (reason: string) {
   const { documents, views } = stored<Legibility>(this, 'legibility');

@@ -52,6 +52,11 @@ Feature: the image of the profiles is produced from the profile files, the image
   played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the four
   explanations, journal §205) and on the setup overview of the README.
 
+  The rule of the README also holds how the documents open the views (journal §270): every link of a Markdown document
+  git tracks to a view of docs/diagrams/ opens the file with ?raw=true, at the width it declares, never GitHub's file
+  view, and the smallest text of each view so linked reaches the floor of the README, 10.18 px. The views the README
+  embeds are drawn at the width of its column, and are not held to that floor.
+
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
   Rule: the generated image is exactly what the profiles give
@@ -209,8 +214,9 @@ Feature: the image of the profiles is produced from the profile files, the image
       there. A link with ?raw=true opens the file as image/svg+xml at the width it declares, one unit to a pixel: its
       texts of 12 units read at 12 px. The floor is that of the README: its smallest text, 17 units in an image of
       1400 (journal §204), drawn in its column, measured at 838 px in Chrome on 17 December 2026 (journal §270), so
-      10.18 px. Every Markdown document of the tree is read but the journal, sealed once on main; a view the README
-      embeds is drawn at the column, which this rule does not hold (docs/technical-reference.md, What is not proven).
+      10.18 px. Every Markdown document git tracks is read but the journal, sealed once on main, and the records of
+      steps/, which the host writes. A view the README embeds is drawn at the column, which this rule does not hold
+      (docs/technical-reference.md, What is not proven).
       Given a copy of the documents of the tree and of the committed views
       Then the copy holds the documents that link a view, among them "docs/technical-reference.md"
       And every view a document links opens at its size, where its smallest text reads at the floor of the README, 10.18 px
@@ -231,6 +237,16 @@ Feature: the image of the profiles is produced from the profile files, the image
         | a view that declares half its width               | view     | docs/diagrams/architecture.svg | width="1600" height                                                    | width="800" height                                                         | the smallest text of docs/diagrams/architecture.svg is 6.00 px wide open, 10.18 px at least                                                                                         |
         | a text of 10 units                                | view     | docs/diagrams/architecture.svg | font-size="12" fill                                                    | font-size="10" fill                                                        | the smallest text of docs/diagrams/architecture.svg is 10.00 px wide open, 10.18 px at least                                                                                        |
         | no link of the README to the catalogue            | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/overview.svg?raw=true)                                      | the README does not link the catalogue                                                                                                                                              |
+
+    Scenario Outline: a link no hand edits is not held: <document>
+      Given a copy of the documents of the tree and of the committed views
+      When the copy of the document "<file>" ends with "[the catalogue](<link>)"
+      Then the legibility of the views finds nothing to refuse in the copy
+
+      Examples:
+        | document                   | file                       | link                                 |
+        | a record of a step         | steps/briefs-b/brief.md    | ../../docs/diagrams/architecture.svg |
+        | a section of the journal   | docs/design/journal/270.md | ../../diagrams/architecture.svg      |
 
   Scenario: The linked reference puts the SBX builder with its proof, and no row of the roadmap names it
     Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
