@@ -45,7 +45,7 @@ const SVG_PARSER = [
   'import json, sys, xml.etree.ElementTree as ET',
   'SVG = "{http://www.w3.org/2000/svg}"',
   'VISIBLE = {SVG + tag for tag in ("rect", "path", "text", "line", "polyline", "circle", "ellipse", "polygon")}',
-  'root = ET.fromstring(sys.stdin.read())',
+  'root = ET.parse(sys.argv[1]).getroot()',
   'groups = []',
   'for node in root.iter(SVG + "g"):',
   '    if "data-components" in node.attrib:',
@@ -60,11 +60,23 @@ interface SvgGroup {
   visible: boolean;
 }
 
-/** The groups of the SVG carrying `data-components`, parsed as XML so comments and text never count. */
+/**
+ * The groups of the SVG carrying `data-components`, parsed as XML so comments and text never count. The parser reads
+ * the image from a file, never from its stdin: Node on macOS left about one call in a hundred blocked on a pipe that
+ * carried more than about 128 KiB, the parser waiting in `read()` and Node in `spawnSync` (journal §270). The file is
+ * under tmpdir(), which `./aos` sets under the runtime root, and is removed whatever the parser does.
+ */
 function groupsOf(svg: string): SvgGroup[] {
-  return JSON.parse(
-    execFileSync('python3', ['-I', '-B', '-c', SVG_PARSER], { input: svg, encoding: 'utf8' }),
-  ) as SvgGroup[];
+  const dir = mkdtempSync(join(tmpdir(), 'aos-diagram-components-'));
+  try {
+    const image = join(dir, 'image.svg');
+    writeFileSync(image, svg);
+    return JSON.parse(
+      execFileSync('python3', ['-I', '-B', '-c', SVG_PARSER, image], { encoding: 'utf8' }),
+    ) as SvgGroup[];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** What the gate refuses: a component without its group, a name that is not a component, a component named twice, or an empty group. */
