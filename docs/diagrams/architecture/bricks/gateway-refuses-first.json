@@ -1,0 +1,12 @@
+{
+  "anchor": "platform",
+  "slot": 10,
+  "title": "The gateway refuses before it reads",
+  "status": "next",
+  "text": "The bearer checked before any byte of the body is read, and the body bounded from the contract on both hosts; the catalogue no longer answers without a bearer.",
+  "practice": {
+    "name": "none",
+    "reason": "not a stage of the playbook"
+  },
+  "roadmap": ["The gateway refuses before it reads"]
+}
