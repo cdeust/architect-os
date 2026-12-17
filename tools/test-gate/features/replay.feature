@@ -146,7 +146,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario Outline: replay refuses a report whose bytes are not strict JSON, <variant>
     Given the gate replay record reads "previous receipt"
     And the mutation report bytes contain a "<variant>"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate output includes "<diagnostic>"
     And the gate replay record is absent
@@ -195,7 +195,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     And the gate output includes "marquage statique absent"
 
   Scenario: every mutant is replayed: the two edited kills diverge, the file is written back
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate output is:
       """
@@ -218,7 +218,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
 
   Scenario: the control runs once per set of scenarios, a survivor needs none, a second replay starts afresh
     Given the gate mutation report keeps only the mutants "0, 2, 5"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 0
     And the gate output is:
       """
@@ -226,13 +226,13 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       """
     And the gate replay ran 4 cucumber-js runs
     Given the gate mutation report keeps only the mutants "5"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay ran 1 cucumber-js run
 
   Scenario: a survivor the scenarios kill diverges
     Given the gate mutation report keeps only the mutants "4"
     And mutant "4" of the gate mutation report has the status "Survived"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate replay record is:
       """
@@ -242,7 +242,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario: a broken test command confirms no kill: the control fails on the original
     Given the gate mutation report keeps only the mutants "0"
     And the gate repository file "specs/steps/steps.mjs" is removed
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate replay record is:
       """
@@ -252,7 +252,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario: a test command that writes no report confirms nothing
     Given the gate mutation report keeps only the mutants "0, 5"
     And the gate replay profile is "absent"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #0 Killed : témoin : précontrôle Cucumber impossible
@@ -265,7 +265,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       """
       export const changed = true;
       """
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #0 Killed : le fichier du dépôt diffère de celui du rapport de mutation
@@ -275,7 +275,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario Outline: a mutant whose scenarios cannot be named is a divergence: <case>
     Given the gate mutation report keeps only the mutants "<id>"
     And the <field> of mutant "<id>" of the gate mutation report are "<ids>"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #<id> <status> : <divergence>
@@ -292,7 +292,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     Given the gate mutation report keeps only the mutants "5"
     And the coveredBy of mutant "5" of the gate mutation report are ""
     And mutant "5" of the gate mutation report is static
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #5 Survived : confirmé
@@ -303,7 +303,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     And the killedBy of mutant "4" of the gate mutation report are "0"
     And the coveredBy of mutant "4" of the gate mutation report are "<covering>"
     And mutant "4" of the gate mutation report <static>
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #4 Killed : <divergence>
@@ -320,7 +320,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     Given the gate mutation report keeps only the mutants "<id>"
     And mutant "<id>" of the gate mutation report has the status "Ignored"
     And the coveredBy of mutant "<id>" of the gate mutation report are ""
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #<id> Ignored : <divergence>
@@ -353,14 +353,14 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     And mutant "0" of the gate mutation report has the status "Survived"
     And mutant "0" of the gate mutation report is replaced by "{ const end = Date.now() + 60000; while (Date.now() < end); }"
     And the gate replay limit is 3000 ms
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #0 Survived : Survived selon l'outil, mais sur le mutant : délai dépassé
       """
     And the gate replay took less than 9 seconds
 
-  Scenario: without --all only the perimeter is replayed: the mutants that meet the changed lines
+  Scenario: only the perimeter is replayed: the mutants that meet the changed lines
     Given the gate repository holds "src/math.mjs" of the mutation fixture "survivor" with line 7 changed
     And the gate first parent is committed
     And the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
@@ -372,7 +372,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       - src/math.mjs #3 Killed : Killed selon l'outil, les scénarios passent sur le mutant
       """
 
-  Scenario: without --all the canary is replayed too, and a wrong canary status fails the replay
+  Scenario: the canary is replayed too, and a wrong canary status fails the replay
     Given the gate repository holds "src/math.mjs" of the mutation fixture "survivor" with line 3 changed
     And the gate first parent is committed
     And the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
@@ -402,7 +402,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
 
   Scenario Outline: replay refuses what it cannot read: <case>
     Given the gate repository file "<path>" <state>
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate output is:
       """
@@ -419,7 +419,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       """
       {"files": 1}
       """
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate output starts with "porte de test : rapport de mutation illisible : hors schéma : "
 
@@ -428,7 +428,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       """
       {"production": {"include": ["src/**/*.mjs"], "exclude": []}, "features": {"include": ["specs/**/*.feature"], "exclude": []}, "jobs": {}, "destination": "refs/remotes/origin/main", "debt": "mutation-debt.json", "reports": {"cucumber": "reports/cucumber.ndjson", "mutation": "reports/mutation/mutation.json", "base": "reports/base/gate-base.json", "plan": "reports/gate-plan.json", "report": "reports/gate-report.md", "baseOut": "reports/gate-base.json"}}
       """
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate output is:
       """
@@ -467,7 +467,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       | 2000    | 16000 |
       | 0.5     | 10002 |
 
-  Scenario: --all replays what lies outside the perimeter, the replay without it does not
+  Scenario: the replay of a change whose files are unchanged replays none of their mutants
     Given the gate first parent is committed
     And the gate head is committed
     And the gate mutation report keeps only the mutants "0, 5"
@@ -475,11 +475,6 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     Then the gate output is:
       """
       rejeu : 0 mutant(s), 0 divergence(s) -> reports/mutation/replay.json
-      """
-    When the gate replays every mutant of the mutation report
-    Then the gate output is:
-      """
-      rejeu : 2 mutant(s), 0 divergence(s) -> reports/mutation/replay.json
       """
 
   Scenario: a file of the report outside the perimeter is not replayed
@@ -499,7 +494,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario: a NoCoverage mutant is not replayed
     Given the gate mutation report is the fixture "nocoverage"
     And the gate mutation report keeps only the mutants "4, 5"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #4 Killed : confirmé
@@ -508,7 +503,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario Outline: a RuntimeError mutant is replayed over its covering scenarios like a kill: #<id>
     Given the gate mutation report keeps only the mutants "<id>"
     And mutant "<id>" of the gate mutation report has the status "RuntimeError"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #<id> RuntimeError : <divergence>
@@ -523,7 +518,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario: several unknown test ids are all named
     Given the gate mutation report keeps only the mutants "0"
     And the killedBy of mutant "0" of the gate mutation report are "8, 1, 9"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #0 Killed : test(s) inconnu(s) du rapport : 8, 9
@@ -534,7 +529,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     And mutant "<id>" of the gate mutation report has the status "<status>"
     And the coveredBy of mutant "<id>" of the gate mutation report are "0"
     And the <field> field of mutant "<id>" of the gate mutation report is absent
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #<id> <status> : <divergence>
@@ -552,7 +547,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       """
       { "isPositive": "Killed" }
       """
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate exits with 1
     And the gate output is:
       """
@@ -564,7 +559,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario: a killed mutant that hangs is detected, its run stopped at three times its control plus ten seconds
     Given the gate mutation report keeps only the mutants "0"
     And mutant "0" of the gate mutation report is replaced by "{ const end = Date.now() + 60000; while (Date.now() < end); }"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #0 Killed : confirmé
@@ -587,7 +582,7 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
   Scenario: a detection by a run that breaks the environment is not confirmed: the fresh control after it fails
     Given the gate mutation report keeps only the mutants "0"
     And mutant "0" of the gate mutation report is replaced by "{ process.getBuiltinModule('node:fs').rmSync('specs/steps/steps.mjs'); process.exit(3); }"
-    When the gate replays every mutant of the mutation report
+    When the gate replays the mutation report
     Then the gate replay record is:
       """
       src/math.mjs #0 Killed : témoin après coup : ["specs/green.feature","Green fixture",null,"an outline with <value>","small values",["1"]] : UNDEFINED
@@ -634,4 +629,4 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     Then a replay without the host replacement port refuses before changing source
 
   Scenario: Replayed tests inherit normal test settings without acquiring the host lease
-    Then the actual replay subprocess keeps ordinary test variables and drops the Gate lease
+    Then the actual replay subprocess keeps ordinary test variables and drops the Gate lease and the scope of the campaign

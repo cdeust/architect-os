@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse, stringify } from 'yaml';
+import { ROOT, Then, stored } from './helpers.js';
+import { GATE_LANE_CALL, assertGateLane, workflow } from './workflows.js';
+
+// The full mutation pass as a campaign of the gate's lots (docs/design/journal/268.md): a plan job under the scope
+// `full`, a matrix of gate-lane.yml under that scope, then the judge `mutation-full` that Maintain reads.
+
+const PLAN = 'mutation-full-plan';
+const LANE = 'mutation-full-lane';
+const JUDGE = 'mutation-full';
+const ANNOUNCED = '${{ needs.mutation-full-plan.outputs.lanes }}';
+const HOSTED = (command: string) =>
+  'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts ' + command;
+
+/** How many lanes the matrix runs at once: the number the full lane policy gives as its bound. */
+function boundOfPolicy(): number {
+  const policy = JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/hosted-lanes-full.json'), 'utf8')) as {
+    provenance: { bound: string };
+  };
+  const [, bound] = /max-parallel (\d+)/.exec(policy.provenance.bound) ?? [];
+  assert.ok(bound !== undefined, 'the bound of the full lane policy names no max-parallel');
+  return Number(bound);
+}
+
+export function assertFullPassCampaign(text: string): void {
+  const doc = workflow(text);
+  assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
+  // One full pass at a time, the running one never cancelled, a waiting one never cancelled by a later one: a second
+  // pass would double the jobs that max-parallel bounds, and the default queue of one would drop a scheduled pass that
+  // waits behind a dispatched one. A literal group at workflow level, on no job. Each property is its own assertion,
+  // so that each broken copy below is refused for its own fault (features/descriptive/workflows.feature).
+  const raw = parse(text) as { concurrency?: unknown; jobs: Record<string, { concurrency?: unknown }> };
+  const group = raw.concurrency;
+  assert.ok(
+    typeof group === 'object' && group !== null,
+    'the full pass declares no concurrency group at workflow level',
+  );
+  const declared = group as Record<string, unknown>;
+  assert.equal(
+    declared['group'],
+    'mutation-full',
+    'the group of the full pass is not the literal mutation-full',
+  );
+  assert.equal(
+    declared['cancel-in-progress'],
+    false,
+    'a running pass is not kept: cancel-in-progress is not false',
+  );
+  assert.equal(
+    declared['queue'],
+    'max',
+    'a waiting pass is cancelled by the next: the queue of the group is not max',
+  );
+  assert.deepEqual(
+    Object.keys(declared).sort(),
+    ['cancel-in-progress', 'group', 'queue'],
+    'the concurrency of the full pass holds another key',
+  );
+  for (const [id, job] of Object.entries(raw.jobs))
+    assert.equal(job.concurrency, undefined, 'the job ' + id + ' declares a concurrency key');
+  const plan = doc.jobs[PLAN]!;
+  const lane = doc.jobs[LANE]!;
+  const judge = doc.jobs[JUDGE]!;
+  const scoped = (job: typeof plan, id: string) =>
+    assert.equal(job.env?.['AOS_MUTATION_SCOPE'], 'full', id + ' does not run under the scope full');
+  // The plan job derives the lanes of the full scope and announces them; it decides only what starts.
+  scoped(plan, PLAN);
+  assert.deepEqual(
+    plan.outputs,
+    { lanes: '${{ steps.plan.outputs.lanes }}' },
+    'the plan job does not give the matrix the lanes it announced',
+  );
+  const planRuns = plan.steps.map(({ run }) => run);
+  const derived = planRuns.indexOf(HOSTED('lanes'));
+  assert.ok(derived >= 0, 'the plan job does not derive the lanes');
+  assert.deepEqual(
+    plan.steps[derived + 1],
+    {
+      name: 'Announce the lanes to the matrix',
+      id: 'plan',
+      env: { AOS_GATE_CONTEXT_SHA: '${{ steps.runtime.outputs.context_sha }}' },
+      run: 'sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs announce',
+    },
+    'the plan job does not announce the lanes right after deriving them',
+  );
+  // One lane of gate-lane.yml per announced lane, under the scope full, a bounded number at once, none cancelling
+  // another: the judge needs the receipts of all of them. Its name is how the judge's download finds its producers.
+  assert.equal(
+    lane.name,
+    'mutation-full-lane-${{ matrix.lane }}',
+    'the name of the producers of the download',
+  );
+  assert.equal(lane.uses, GATE_LANE_CALL, 'the lanes do not call gate-lane.yml');
+  assert.equal(lane.needs, PLAN, 'the lanes do not wait for the plan');
+  assert.deepEqual(
+    lane.with,
+    { lane: '${{ matrix.lane }}', scope: 'full' },
+    'the lanes do not run under the scope full',
+  );
+  assert.deepEqual(
+    lane.permissions,
+    { contents: 'read', actions: 'read' },
+    'the lanes may do more than read the contents and the runs',
+  );
+  const strategy = (lane.strategy ?? {}) as Record<string, unknown>;
+  assert.equal(strategy['fail-fast'], false, 'a failed lane cancels the others');
+  assert.equal(
+    strategy['max-parallel'],
+    boundOfPolicy(),
+    'the lanes at once are not the bound the full lane policy names',
+  );
+  assert.deepEqual(
+    strategy['matrix'],
+    { lane: '${{ fromJSON(needs.mutation-full-plan.outputs.lanes) }}' },
+    'the matrix is not the announced lanes',
+  );
+  assert.deepEqual(
+    Object.keys(strategy).sort(),
+    ['fail-fast', 'matrix', 'max-parallel'],
+    'the strategy of the lanes holds another key',
+  );
+  // The judge runs whatever the lanes did, unless the run is cancelled, and is red unless every producer is green.
+  scoped(judge, JUDGE);
+  assert.deepEqual(judge.needs, [PLAN, LANE], 'the judge does not wait for the plan and every lane');
+  assert.equal(
+    judge.if,
+    '${{ !cancelled() }}',
+    'the judge does not run whatever the lanes did, short of a cancellation',
+  );
+  assert.deepEqual(
+    judge.permissions,
+    { contents: 'read', actions: 'read' },
+    'the judge may do more than read the contents and the runs',
+  );
+  assert.deepEqual(
+    judge.steps[0],
+    {
+      name: 'Require all producers',
+      id: 'admission',
+      env: {
+        PLAN_RESULT: '${{ needs.mutation-full-plan.result }}',
+        LANES_RESULT: '${{ needs.mutation-full-lane.result }}',
+      },
+      run: 'test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
+    },
+    'the judge does not first require every producer green',
+  );
+  const runs = judge.steps.map(({ run }) => run ?? '');
+  const again = runs.indexOf(HOSTED('lanes'));
+  const fetch = runs.indexOf('sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh');
+  const collect = judge.steps.findIndex(({ id }) => id === 'replay');
+  assert.ok(again > 0 && fetch > again && collect > fetch, 'the judge plans, downloads, then collects');
+  assert.equal(
+    judge.steps[fetch]?.env?.['GH_TOKEN'],
+    '${{ github.token }}',
+    'the download does not read the runs with the token of this run',
+  );
+  // What the plan job announced reaches the judge through the environment only, never inside the command.
+  assert.equal(
+    runs[collect],
+    HOSTED('collect "$AOS_ANNOUNCED_LANES"'),
+    'the announced lanes reach the collect otherwise than through the environment',
+  );
+  assert.equal(
+    judge.steps[collect]?.env?.['AOS_ANNOUNCED_LANES'],
+    ANNOUNCED,
+    'the collect does not compare its plan with the lanes the plan job announced',
+  );
+  // The judge mutates nothing and replays nothing itself: the lanes did, each on its runners.
+  assert.ok(
+    runs.every((run) => !/stryker|main\.ts replay|hosted\.ts (?:inventory|verify|replay)/.test(run)),
+    'the judge runs a mutation or a replay of its own',
+  );
+}
+
+Then('it runs the full pass as a campaign of the gate lanes under the scope full', function () {
+  assertFullPassCampaign(stored<{ text: string }>(this, 'workflow').text);
+});
+
+type Doc = { concurrency?: any; jobs: Record<string, Record<string, any>> };
+const BREAKS: Record<string, (doc: Doc) => void> = {
+  'a lane under no scope': (doc) => delete doc.jobs[LANE]!['with'].scope,
+  'a lane under the scope diff': (doc) => (doc.jobs[LANE]!['with'].scope = 'diff'),
+  'lanes that are not the announced ones': (doc) => (doc.jobs[LANE]!['strategy'].matrix.lane = [1, 2, 3]),
+  'no bound on the lanes at once': (doc) => delete doc.jobs[LANE]!['strategy']['max-parallel'],
+  'every simultaneous job of the account': (doc) => (doc.jobs[LANE]!['strategy']['max-parallel'] = 20),
+  'a failed lane that cancels the others': (doc) => (doc.jobs[LANE]!['strategy']['fail-fast'] = true),
+  'lanes named apart from their download': (doc) => (doc.jobs[LANE]!['name'] = 'lane-${{ matrix.lane }}'),
+  'a plan under no scope': (doc) => delete doc.jobs[PLAN]!['env'].AOS_MUTATION_SCOPE,
+  'a judge under no scope': (doc) => delete doc.jobs[JUDGE]!['env'].AOS_MUTATION_SCOPE,
+  'a judge skipped when a lane fails': (doc) => delete doc.jobs[JUDGE]!['if'],
+  'a judge that runs after a cancellation': (doc) => (doc.jobs[JUDGE]!['if'] = '${{ always() }}'),
+  'a judge that waits for no lane': (doc) => (doc.jobs[JUDGE]!['needs'] = [PLAN]),
+  'a judge without its admission': (doc) => doc.jobs[JUDGE]!['steps'].shift(),
+  'an admission that takes a failed lane': (doc) =>
+    (doc.jobs[JUDGE]!['steps'][0].run = 'test "$PLAN_RESULT" = success'),
+  'the announced lanes inside the command': (doc) => {
+    const collect = doc.jobs[JUDGE]!['steps'].find((step: { id?: string }) => step.id === 'replay');
+    collect.run = HOSTED('collect "' + ANNOUNCED + '"');
+  },
+  'a judge that trusts the announced plan': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    doc.jobs[JUDGE]!['steps'] = steps.filter((step: { run?: string }) => step.run !== HOSTED('lanes'));
+  },
+  'no concurrency group': (doc) => delete doc.concurrency,
+  'a running pass cancelled by the next': (doc) => (doc.concurrency['cancel-in-progress'] = true),
+  'no word on cancelling in progress': (doc) => delete doc.concurrency['cancel-in-progress'],
+  'a group per run': (doc) => (doc.concurrency.group = 'mutation-full-${{ github.run_id }}'),
+  'a group per branch': (doc) => (doc.concurrency.group = 'mutation-full-${{ github.ref }}'),
+  'a group on the lanes': (doc) => (doc.jobs[LANE]!['concurrency'] = { ...doc.concurrency }),
+  'no queue': (doc) => delete doc.concurrency.queue,
+  'a queue of one': (doc) => (doc.concurrency.queue = 'single'),
+  'another key in the group': (doc) => (doc.concurrency['cancel-pending'] = false),
+  'a campaign with a job of its own': (doc) =>
+    (doc.jobs['extra'] = { 'runs-on': 'ubuntu-24.04', steps: [{ run: 'true' }] }),
+  'a plan that gives the matrix no lanes': (doc) => delete doc.jobs[PLAN]!['outputs'],
+  'a plan that does not derive the lanes': (doc) => {
+    const steps = doc.jobs[PLAN]!['steps'];
+    doc.jobs[PLAN]!['steps'] = steps.filter((step: { run?: string }) => step.run !== HOSTED('lanes'));
+  },
+  'a plan that announces underived lanes': (doc) => {
+    const steps = doc.jobs[PLAN]!['steps'];
+    const derived = steps.findIndex((step: { run?: string }) => step.run === HOSTED('lanes'));
+    steps.splice(derived + 1, 0, { run: 'echo \'lanes=[1]\' >> "$GITHUB_OUTPUT"' });
+  },
+  'lanes that call another workflow': (doc) => (doc.jobs[LANE]!['uses'] = './.github/workflows/gate-run.yml'),
+  'lanes that do not wait for the plan': (doc) => delete doc.jobs[LANE]!['needs'],
+  'lanes that may write the contents': (doc) => (doc.jobs[LANE]!['permissions'].contents = 'write'),
+  'another key in the lane strategy': (doc) => (doc.jobs[LANE]!['strategy']['continue-on-error'] = true),
+  'a judge that may write the contents': (doc) => (doc.jobs[JUDGE]!['permissions'].contents = 'write'),
+  'a download under a stored token': (doc) => {
+    const fetch = doc.jobs[JUDGE]!['steps'].find(
+      (step: { env?: Record<string, string> }) => step.env?.['GH_TOKEN'],
+    );
+    fetch.env.GH_TOKEN = '${{ secrets.GH_TOKEN }}';
+  },
+  'a collect without the announced lanes': (doc) => {
+    const collect = doc.jobs[JUDGE]!['steps'].find((step: { id?: string }) => step.id === 'replay');
+    delete collect.env.AOS_ANNOUNCED_LANES;
+  },
+  'a judge that mutates': (doc) =>
+    doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'sh tools/runtime/gate-job.sh -- npx stryker run' }),
+};
+
+Then(
+  'a copy of mutation-full.yml with {string} is refused by the rules of the full pass, saying {string}',
+  function (fault: string, refusal: string) {
+    const original = stored<{ text: string }>(this, 'workflow').text;
+    // The committed file holds: the refusal below is the fault's, not one the file already had.
+    assertFullPassCampaign(original);
+    const doc = parse(original) as Doc;
+    const edit = BREAKS[fault];
+    assert.ok(edit !== undefined, 'no such fault: ' + fault);
+    edit(doc);
+    const broken = stringify(doc);
+    assert.notEqual(broken, stringify(parse(original)));
+    // Refused by the check of its own fault, never by another that the copy breaks too.
+    // Node adds the compared values after the message of a deep comparison: its first line is the message given.
+    let refused: unknown;
+    try {
+      assertFullPassCampaign(broken);
+    } catch (error) {
+      refused = error;
+    }
+    assert.ok(refused instanceof assert.AssertionError, 'the copy with ' + fault + ' is accepted');
+    assert.equal(refused.message.split('\n')[0], refusal);
+  },
+);
+
+/** The scope of a lane: `diff` unless its caller says `full`, and every command of the plan or the download under it. */
+const LANE_BREAKS: Record<string, (doc: Doc & { on: any }) => void> = {
+  'a scope that defaults to full': (doc) => (doc.on.workflow_call.inputs.scope.default = 'full'),
+  'a scope its caller must give': (doc) => (doc.on.workflow_call.inputs.scope.required = true),
+  'no scope': (doc) => delete doc.on.workflow_call.inputs.scope,
+  'a mutation producer under no scope': (doc) =>
+    delete doc.jobs['mutation']!['steps'].find(scopedStep).env.AOS_MUTATION_SCOPE,
+  'a replay under no scope': (doc) => {
+    const steps = doc.jobs['replay']!['steps'].filter(scopedStep);
+    delete steps[steps.length - 1].env.AOS_MUTATION_SCOPE;
+  },
+  'a download under the scope full': (doc) =>
+    (doc.jobs['replay']!['steps'].find(scopedStep).env.AOS_MUTATION_SCOPE = 'full'),
+};
+
+function scopedStep(step: { env?: Record<string, string> }): boolean {
+  return step.env?.['AOS_MUTATION_SCOPE'] !== undefined;
+}
+
+Then(
+  'a copy of gate-lane.yml with {string} is refused by the rules of the native lane',
+  function (fault: string) {
+    const original = stored<{ text: string }>(this, 'workflow').text;
+    assertGateLane(original);
+    const doc = parse(original) as Doc & { on: any };
+    const edit = LANE_BREAKS[fault];
+    assert.ok(edit !== undefined, 'no such fault: ' + fault);
+    edit(doc);
+    const broken = stringify(doc);
+    assert.notEqual(broken, stringify(parse(original)));
+    assert.throws(() => assertGateLane(broken), assert.AssertionError);
+  },
+);
