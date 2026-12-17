@@ -16,9 +16,7 @@
   "replayMutantMs": 62680,
   "replaySuiteMs": 1346904,
   "judgeMs": 69000,
-  "lowerBounds": [
-    "judgeMs"
-  ],
+  "lowerBounds": ["judgeMs"],
   "provenance": {
     "runs": [
       "https://github.com/cdeust/architect-os/actions/runs/50019634828",
