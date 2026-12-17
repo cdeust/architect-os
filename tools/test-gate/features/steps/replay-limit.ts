@@ -629,6 +629,8 @@ Then(
         repo.dir,
         { write: (chunk) => (text += chunk) },
         new Workspace(repo.dir),
+        // The lanes were planned by the gate of a change: so is this replay, whatever the environment of the suite.
+        {},
       );
       assert.notEqual(status, 0, text);
       assert.match(text, /GATE_ACTIVE_LEASE_REQUIRED/);

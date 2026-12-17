@@ -6,7 +6,7 @@ node "$entry/scripts/require-run.mjs" || exit $?
 # The producers are jobs of gate-run.yml, which the job `gate` of each entry of the gate calls: GitHub names a job of a
 # called workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.
 caller='gate / '
-# The scope of the campaign, the signal hosted-gate reads (tools/test-gate/src/domain/mutation.ts, mutationScopeOf):
+# The scope of the campaign, the signal hosted-gate reads (tools/test-gate/src/domain/mutation.ts, fullScopeOf):
 # absent or `diff`, the gate of a change, whose lanes are `gate / gate-linux-lane-<n>` beside two Cucumber producers;
 # `full`, the full pass (docs/design/journal/268.md), whose lanes are called by the matrix job `mutation-full-lane-<n>`
 # of mutation-full.yml, without Cucumber. Any other value, the empty one included, is refused before any request.

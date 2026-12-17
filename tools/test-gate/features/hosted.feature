@@ -95,6 +95,9 @@ Feature: Hosted mutation slices retain exhaustive producer and replay proof
     Given a gate repository
     And the gate repository holds the fixture specs "green.feature, second.feature"
     And the gate repository can run the fixture suite with cucumber-js
+    # The lanes run their commands in a job whose environment holds the scope: the replay's runs of the suite inherit
+    # that environment, and must play the suite as it is, never under the scope of the campaign.
+    And the fixture suite fails every scenario that sees the scope of a hosted campaign
     And the gate mutation fixture declares its independent mutation profile
     And the gate repository file "zz/probe.mjs" reads:
       """

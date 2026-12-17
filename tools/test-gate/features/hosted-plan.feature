@@ -292,6 +292,34 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     Then every hosted command under a scope other than diff or full is refused by name and leaves nothing of an earlier command
     And the full scope refuses a production file the checkout changed, deleted or added, by name, and no other file
 
+  Scenario: the full scope refuses a link where production sources could be, which no path of the commit names
+    Git lists a link as one path that no production glob matches: the full scope, which reads the files of the commit,
+    would plan without it while the tests loaded the sources behind it.
+
+    Given a gate repository
+    And the gate repository file "zz/probe.mjs" reads:
+      """
+      export function probe(value) {
+        return !value;
+      }
+      """
+    And the gate configuration declares the canary "zz/probe.mjs" with:
+      """
+      {"probe":"Survived"}
+      """
+    And the gate configuration declares the replay
+    And the hosted lane policy of the gate repository opens a lane per mutant, at most 3
+    And the gate repository file "src/kept.mjs" reads:
+      """
+      export function keep(value) {
+        return value > 1 ? 'many' : 'one';
+      }
+      """
+    And the gate first parent is committed
+    And the gate head is committed
+    And the gate repository replaces "mod/one" with a directory link to a disposable sibling
+    Then the hosted plan of the full scope is refused with "GATE_SOURCE_LINK : mod/one" and announces nothing
+
   Scenario: the lane policy of the full pass committed with the gate loads
     Given the committed hosted lane policy of the full pass
     Then the hosted lane policy is accepted

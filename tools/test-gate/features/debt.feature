@@ -1179,6 +1179,14 @@ Feature: Test gate, rule 6: the mutation debt registry only shrinks
     When the gate runs with the arguments "debt compare"
     Then the gate exits with 1
     And the gate output includes "rapport de mutation hors du périmètre complet"
+    # As many files as the head holds, but another one: the count alone does not make the perimeter.
+    Given the gate mutation report is the fixture "survivor" with the native scope "src/other.mjs whole"
+    When the gate runs with the arguments "debt compare"
+    Then the gate exits with 1
+    And the gate output is:
+      """
+      porte de test : rapport de mutation hors du périmètre complet : sa portée native ne couvre pas en entier chaque fichier de production du commit et le canari
+      """
     Given the gate mutation report is the fixture "no-mutant" with the native scope "src/math.mjs whole"
     When the gate runs with the arguments "debt compare"
     Then the gate exits with 1
@@ -1186,6 +1194,38 @@ Feature: Test gate, rule 6: the mutation debt registry only shrinks
       """
       porte de test : registre de dette différent du rapport complet
       """
+
+  Scenario: full mutation compares only the aggregate whose native scope holds the canary whole
+    The canary is mutated whole in every lot of the full pass: an aggregate that misses it, or holds it in part, is not
+    the full pass, even when every production file is in it.
+    Given the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
+    And the gate repository file "zz/probe.mjs" reads:
+      """
+      export function probe(value) {
+        return !value;
+      }
+      """
+    And the gate configuration declares the canary "zz/probe.mjs" with:
+      """
+      {"probe":"Survived"}
+      """
+    And the gate debt registry is the fixture "survivor"
+    And the gate head is committed
+    And the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole, zz/probe.mjs whole"
+    When the gate runs with the arguments "debt compare"
+    Then the gate exits with 0
+    And both comparison reports match the tracked debt registry
+    Given the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole"
+    When the gate runs with the arguments "debt compare"
+    Then the gate exits with 1
+    And the gate output is:
+      """
+      porte de test : rapport de mutation hors du périmètre complet : sa portée native ne couvre pas en entier chaque fichier de production du commit et le canari
+      """
+    Given the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole, zz/probe.mjs in part"
+    When the gate runs with the arguments "debt compare"
+    Then the gate exits with 1
+    And the gate output includes "rapport de mutation hors du périmètre complet"
 
   Scenario: a missing committed registry cannot reuse either prior comparison file
     Given the gate debt registry is absent

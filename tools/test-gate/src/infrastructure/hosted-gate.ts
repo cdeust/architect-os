@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { canaryViolations } from '../domain/canary.js';
-import { inPerimeter, mutationScopeOf, type MutantRecord } from '../domain/mutation.js';
+import { fullScopeOf, inPerimeter, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayEntry } from '../domain/replay.js';
 import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
 import { jobOf, parseGateConfig, ReplayRecordSchema } from './config.js';
@@ -23,7 +23,7 @@ import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { verifyMutationCatalog } from './mutation-catalog.js';
 import { CucumberRunner, replayAll, runRecorder, sha256 } from './replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
-import { Workspace } from './workspace.js';
+import type { Workspace } from './workspace.js';
 
 const MANIFEST = 'mutation-inventory.json';
 const NATIVE = 'mutation/native.json';
@@ -48,13 +48,19 @@ const Receipt = z.strictObject({
  * The scope `full` is the full pass (docs/design/journal/268.md): every production file of the commit mutated whole,
  * under the lane policy of the full pass, every verdict replayed, and the scope written in each manifest, so that a lot
  * of one scope is never taken for a lot of the other.
+ *
+ * `env` is the environment of the job, which every caller gives: the entry `hosted.ts` its own, a scenario the one it
+ * plays. Nothing here reads `process.env`, so a suite that runs this command inside a job of the full pass still plays
+ * the gate of a change unless it says otherwise. The candidates a lane starts (Stryker's runs, the replay's runs of
+ * cucumber-js) never receive the scope: it is an input of these commands, not of the suite (`CucumberRunner`,
+ * `with-tree-lock.py candidate`).
  */
 export async function runHostedGate(
   args: readonly string[],
   root: string,
   out: Output,
-  workspace = new Workspace(root),
-  env: Readonly<NodeJS.ProcessEnv> = process.env,
+  workspace: Workspace,
+  env: Readonly<NodeJS.ProcessEnv>,
 ): Promise<number> {
   const [command, selected] = args;
   const lane = Number(selected);
@@ -87,9 +93,8 @@ export async function runHostedGate(
       if (replay !== undefined) workspace.remove(replay.record);
     }
     // After every removal above: a refused scope leaves no plan, manifest, receipt or verdict of an earlier command.
-    const scope = mutationScopeOf(env['AOS_MUTATION_SCOPE']);
-    if (typeof scope !== 'string') throw new Error(scope.failure);
-    const fullPass = scope === 'full';
+    const fullPass = fullScopeOf(env['AOS_MUTATION_SCOPE']);
+    if (typeof fullPass !== 'boolean') throw new Error(fullPass.failure);
     if (canary === undefined || replay === undefined || jobOf(config, 'linux')?.mutation !== true)
       throw new Error('configuration Linux sans canari, mutation ou rejeu');
     const repository = new GitRepository(root);
@@ -132,7 +137,7 @@ export async function runHostedGate(
           head,
           firstParent,
           destination,
-          ...(fullPass ? { scope } : {}),
+          ...(fullPass ? { scope: 'full' } : {}),
           lane: number,
           lots,
           patterns,

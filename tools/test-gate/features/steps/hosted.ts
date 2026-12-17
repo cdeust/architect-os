@@ -266,12 +266,34 @@ Then('the hosted lane independently confirms its runtime witness against the ori
   assert.equal(repo.read(file), source);
 });
 
+Given('the fixture suite fails every scenario that sees the scope of a hosted campaign', function () {
+  // What the suite of this repository did in the lanes of the full pass: a scenario that plans a lane of the gate of a
+  // change read the scope of the job it ran in (docs/design/journal/268.md). A candidate must never see it.
+  repository(this).write(
+    'specs/steps/scope.mjs',
+    "import { Before } from '@cucumber/cucumber';\n" +
+      "Before(() => { if (process.env.AOS_MUTATION_SCOPE !== undefined) throw new Error('scope ' + process.env.AOS_MUTATION_SCOPE + ' seen by the suite'); });\n",
+  );
+});
+
 When('the hosted mutation chains complete independently in {string} mode', async function (mode: string) {
-  const repo = repository(this);
-  // Every job of the full pass runs under its scope (docs/design/journal/268.md); the gate of a change under none.
-  const env = mode === 'full pass' ? FULL_PASS : {};
+  // Every job of the full pass holds its scope in its environment, as gate-lane.yml gives it to each step
+  // (docs/design/journal/268.md): the hosted commands read it, and every candidate they start inherits that
+  // environment, less what its launcher withholds. The gate of a change runs under none.
+  const scoped = mode === 'full pass';
+  const previous = process.env;
+  if (scoped) process.env = { ...previous, ...FULL_PASS };
+  try {
+    await chains(this, mode, scoped ? process.env : {});
+  } finally {
+    process.env = previous;
+  }
+});
+
+async function chains(world: GateWorld, mode: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const repo = repository(world);
   const command = (checkout: GateRepository, ...args: string[]) => hostedUnder(env, checkout, ...args);
-  const lanes = await plan(this, repo, env);
+  const lanes = await plan(world, repo, env);
   assert.equal(lanes.length, MAX_LANES);
   const disjoint = new Set<string>();
   let split = 0;
@@ -329,7 +351,7 @@ When('the hosted mutation chains complete independently in {string} mode', async
     );
   }
   if (mode === 'changed lines') assert.ok(split > 1);
-});
+}
 
 Then('the hosted verdict has all independently replayed mutations', async function () {
   const repo = repository(this);

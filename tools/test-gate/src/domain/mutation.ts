@@ -51,25 +51,28 @@ export function perimeterOf(
 }
 
 /**
- * Which perimeter a hosted campaign mutates: `diff`, the perimeter of rule 5 from the diff against the first parent
- * (the gate of a change), or `full`, every production file of the commit (the full pass, docs/design/journal/268.md).
- * The signal is `AOS_MUTATION_SCOPE`, the same for every job of a campaign: absent or `diff` is the gate of a change,
- * `full` the full pass, any other value is refused, so that a job cannot fall back silently on the other plan.
+ * Whether a hosted campaign is the full pass (docs/design/journal/268.md), every production file of the commit, rather
+ * than the gate of a change, the perimeter of rule 5 from the diff against the first parent. The signal is
+ * `AOS_MUTATION_SCOPE`, the same for every job of a campaign: absent or `diff` is the gate of a change, `full` the full
+ * pass, any other value is refused, so that a job cannot fall back silently on the other plan.
  */
-export function mutationScopeOf(signal: string | undefined): 'diff' | 'full' | ReadFailure {
-  if (signal === undefined || signal === 'diff') return 'diff';
-  if (signal === 'full') return 'full';
+export function fullScopeOf(signal: string | undefined): boolean | ReadFailure {
+  if (signal === undefined || signal === 'diff') return false;
+  if (signal === 'full') return true;
   return { failure: 'AOS_MUTATION_SCOPE inconnu : ' + JSON.stringify(signal) + ' (diff ou full)' };
 }
 
 /**
  * The perimeter of the full pass (docs/design/journal/268.md): every production file of `paths` (the files of the
- * judged commit), each mutated whole, as `retired` files are. Rule 5 judges no line of it: the full pass compares its
- * survivors with the debt registry, it is no gate of a change.
+ * judged commit), each mutated whole as the files of retired entries are. No line changed, so rule 5 judges none: the
+ * full pass compares its survivors with the debt registry, it is no gate of a change.
  */
 export function fullPerimeter(layout: Layout, paths: readonly string[]): Perimeter {
-  const files = paths.filter((path) => isProduction(layout, path)).sort();
-  return { changedLines: new Map(), judged: [], files, retired: files };
+  return perimeterOf(
+    layout,
+    [],
+    paths.filter((path) => isProduction(layout, path)),
+  );
 }
 
 /**

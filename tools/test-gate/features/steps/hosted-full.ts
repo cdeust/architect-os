@@ -196,6 +196,18 @@ Then(
 );
 
 Then(
+  'the hosted plan of the full scope is refused with {string} and announces nothing',
+  async function (reason: string) {
+    const repo = repository(this);
+    repo.write(ANNOUNCED, 'earlier');
+    const refused = await hostedUnder(FULL_PASS, repo, 'lanes');
+    assert.equal(refused.status, 1, refused.output);
+    assert.equal(refused.output, 'porte de test hébergée : ' + reason + '\n');
+    assert.equal(repo.exists(ANNOUNCED), false);
+  },
+);
+
+Then(
   'a later plan of the full scope without its lane policy is refused and leaves no announced plan',
   async function () {
     const repo = repository(this);
