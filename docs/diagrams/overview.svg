@@ -238,8 +238,8 @@ label = 12 mono
 </g>
 <!-- place intent-spec 8 -->
 <!-- chip spec-release -->
-<g id="chip-spec-release" role="group" aria-label="A Spec release and a gated self-run · next">
-<title>A Spec release and a gated self-run · next</title>
+<g id="chip-spec-release" role="group" aria-label="A Spec release, sandboxed and gated · next">
+<title>A Spec release, sandboxed and gated · next</title>
 <rect x="204" y="611" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 </g>
 <!-- place intent-spec 9 -->
@@ -709,8 +709,8 @@ label = 12 mono
 </g>
 <!-- place foundation 8 -->
 <!-- chip one-place-to-write -->
-<g id="chip-one-place-to-write" role="group" aria-label="One place to write · next">
-<title>One place to write · next</title>
+<g id="chip-one-place-to-write" role="group" aria-label="One place to write, a list to read · next">
+<title>One place to write, a list to read · next</title>
 <rect x="1404" y="1157" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 </g>
 <!-- place foundation 9 -->
@@ -792,7 +792,17 @@ label = 12 mono
 <rect x="1420" y="1282" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 </g>
 <!-- place platform 10 -->
+<!-- chip gateway-refuses-first -->
+<g id="chip-gateway-refuses-first" role="group" aria-label="The gateway refuses before it reads · next">
+<title>The gateway refuses before it reads · next</title>
+<rect x="1436" y="1282" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+</g>
 <!-- place platform 11 -->
+<!-- chip codebase-module -->
+<g id="chip-codebase-module" role="group" aria-label="Codebase as a sandboxed module · next">
+<title>Codebase as a sandboxed module · next</title>
+<rect x="1452" y="1282" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+</g>
 <g class="motion">
 <path d="M150 382C283.9 382 360.9 323.7 468 404C613.8 513.3 469.3 716.9 626 808C762.6 887.4 905.5 919.9 1004 796C1102.4 672.3 1022.3 544.4 1146 446C1238.6 372.4 1279.3 318 1398 318C1457.6 318 1480.4 318 1540 318" fill="none" stroke="#cf6e39" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="2022.6 2022.6" stroke-dashoffset="2022.6">
 <animate attributeName="stroke-dashoffset" dur="22s" repeatCount="indefinite" values="2022.6;1693.6;1238.1;819.9;432.7;142;142;142" keyTimes="0;0.168;0.336;0.504;0.672;0.84;0.97;1" calcMode="linear"/>
