@@ -333,16 +333,19 @@ const REPORT = {
  * Whether a failure of the attestation is kept from the verdict of the gate, in the job `sign` of a gate-run.yml:
  * the two forms, of a receipt observed and of a receipt required (docs/design/journal/206.md, 259.md), and no other.
  * Required, the form the tree holds since the third time, the step that attests has no id, no time limit and no
- * isolation of its own, and nothing follows it: a run without a receipt is red at this job. Isolated, the form of the
+ * isolation of its own. Only the v2 attestation follows it: a run without a receipt is red at this job. Isolated, the form of the
  * first two times (`isolatedAttestation`), the step may fail without failing the job, within its own time limit, and
  * one more step reports it on the run. Which form the tree must hold is said by the resolver (RECEIPT_ENFORCED), and
  * features/descriptive/gate-receipt.feature holds the two together.
  */
 export function attestationIsolated(text: string): boolean {
   const steps = workflow(text).jobs['sign']?.steps ?? [];
-  const [write, attest, ...after] = steps;
+  const [write, attest, tested, ...after] = steps;
   assert.ok(
-    isDeepStrictEqual([write?.name, attest?.name], ['Write the receipt', 'Attest the receipt']),
+    isDeepStrictEqual(
+      [write?.name, attest?.name, tested?.name],
+      ['Write the receipt', 'Attest the receipt', 'Attest the tested revision'],
+    ),
     'the job sign has other steps than the writing of the receipt, its attestation and the report of its failure',
   );
   assert.equal(
@@ -382,7 +385,7 @@ export function attestationIsolated(text: string): boolean {
  * The job `sign` of gate-run.yml: the only job with the identity token of the run. It needs the two verdict jobs and
  * nothing else, runs unless the run is cancelled, and has one step that writes the receipt from what GitHub records
  * of the run (the results of the two verdict jobs and the head and base of the pull request, through its environment; the rest
- * from the variables of the runner), and one that attests that file; in the form of a receipt only observed, one
+ * from the variables of the runner), and two pinned attestations; in the historical form of a v1 receipt only observed, one
  * more that reports an attestation that failed (`attestationIsolated`). No checkout, no artifact, no file of the judged tree: a pull
  * request decides nothing of what is signed but the results of the jobs this file runs.
  */
@@ -418,7 +421,7 @@ function assertSign(doc: Workflow, text: string): void {
   );
   const steps = sign?.steps ?? [];
   attestationIsolated(text);
-  const [write, attest] = steps;
+  const [write, attest, tested] = steps;
   assert.ok(
     write?.uses === undefined && write?.if === undefined && attest?.if === undefined,
     'a step of the job sign is an action it does not name, or has a condition',
@@ -428,6 +431,8 @@ function assertSign(doc: Workflow, text: string): void {
     {
       PULL_REQUEST_HEAD: '${{ github.event.pull_request.head.sha }}',
       PULL_REQUEST_BASE: '${{ github.event.pull_request.base.ref }}',
+      PULL_REQUEST_BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+      GATE_WORKFLOW_SHA: '${{ job.workflow_sha }}',
       LINUX_RESULT: '${{ needs.gate-linux.result }}',
       MACOS_RESULT: '${{ needs.gate-macos.result }}',
     },
@@ -449,6 +454,17 @@ function assertSign(doc: Workflow, text: string): void {
     },
     'the attestation is not that of the receipt, as subject and as predicate, under its type',
   );
+  const testedFile = '${{ runner.temp }}/gate-tested-receipt.json';
+  assert.deepEqual(tested, {
+    name: 'Attest the tested revision',
+    uses: ATTEST,
+    with: {
+      'subject-path': testedFile,
+      'predicate-type': 'https://github.com/cdeust/architect-os/gate-receipt/v2',
+      'predicate-path': testedFile,
+      'create-storage-record': false,
+    },
+  });
 }
 
 /** The jobs of gate-run.yml that judge: every job but `sign`. */
@@ -1445,7 +1461,7 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
 /**
  * The same gate-run.yml in the form of the first two times, where the receipt was observed: the step that attests is
  * isolated within its own time limit, and one more step reports its failure. The job sign is the last job of the file
- * and the attestation its last step, so the report is added at the end; the copy is read back as the isolated form.
+ * so the report is added after its attestations; the copy is read back as the isolated form.
  */
 export function isolatedAttestation(yaml: string): string {
   assert.ok(

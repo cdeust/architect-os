@@ -38,6 +38,10 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | workflow_dispatch | merge  |                   |                   | success | cancelled | {"base_ref":"","event":"workflow_dispatch","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"cancelled"},"repository":"o/r","run_attempt":2,"run_id":51} |
         | workflow_dispatch | merge  |                   | main              | success | success   | {"base_ref":"","event":"workflow_dispatch","head_sha":"9999999999999999999999999999999999999999","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":2,"run_id":51}   |
 
+    Scenario: a tested revision receipt needs the base, judged commit, and reusable workflow commit
+      Given the committed workflow "gate-run.yml"
+      Then an incomplete revision identity writes neither receipt
+
     Scenario Outline: no receipt is written for <situation>
       Given the committed workflow "gate-run.yml"
       When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "<commit>" for the pull request head "<pull request head>" on the base "<pull request base>" with the verdicts "success" and "success"

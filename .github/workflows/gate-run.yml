@@ -439,6 +439,8 @@ jobs:
         env:
           PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
           PULL_REQUEST_BASE: ${{ github.event.pull_request.base.ref }}
+          PULL_REQUEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GATE_WORKFLOW_SHA: ${{ job.workflow_sha }}
           LINUX_RESULT: ${{ needs.gate-linux.result }}
           MACOS_RESULT: ${{ needs.gate-macos.result }}
         run: |
@@ -473,8 +475,24 @@ jobs:
               "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
               "jobs": {"gate-linux": os.environ["LINUX_RESULT"], "gate-macos": os.environ["MACOS_RESULT"]},
           }
+          tested_sha = os.environ["GITHUB_SHA"]
+          declared_base_sha = os.environ["PULL_REQUEST_BASE_SHA"] if event == "pull_request" else ""
+          gate_workflow_sha = os.environ["GATE_WORKFLOW_SHA"]
+          for name, value in (("tested", tested_sha), ("gate workflow", gate_workflow_sha)):
+              if not re.fullmatch(r"[0-9a-f]{40}", value):
+                  sys.exit(f"the {name} commit is not a full SHA")
+          if event == "pull_request" and not re.fullmatch(r"[0-9a-f]{40}", declared_base_sha):
+              sys.exit("the declared base commit is not a full SHA")
+          tested_receipt = {
+              **receipt,
+              "base_sha": declared_base_sha,
+              "tested_sha": tested_sha,
+              "gate_workflow_sha": gate_workflow_sha,
+          }
           with open(sys.argv[1], "w", encoding="utf-8") as out:
               out.write(json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "gate-tested-receipt.json"), "w", encoding="utf-8") as out:
+              out.write(json.dumps(tested_receipt, sort_keys=True, separators=(",", ":")))
           RECEIPT
 
       - name: Attest the receipt
@@ -484,4 +502,13 @@ jobs:
           predicate-type: https://github.com/cdeust/architect-os/gate-receipt/v1
           predicate-path: ${{ runner.temp }}/gate-receipt.json
           # A storage record describes a published artifact; a receipt is not one.
+          create-storage-record: false
+
+      # Publish v2 alongside v1. The resolver still requires v1 until a hosted v2 is observed and consumed.
+      - name: Attest the tested revision
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/gate-tested-receipt.json
+          predicate-type: https://github.com/cdeust/architect-os/gate-receipt/v2
+          predicate-path: ${{ runner.temp }}/gate-tested-receipt.json
           create-storage-record: false

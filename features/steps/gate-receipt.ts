@@ -31,6 +31,7 @@ const ATTEMPT = 2;
 interface Written {
   status: number | null;
   receipt: string | undefined;
+  tested: string | undefined;
 }
 
 /** Runs the step that writes the receipt as GitHub runs a step (bash -e), with the variables of a runner. */
@@ -42,6 +43,8 @@ function writeReceipt(
   pullRequestBase: string,
   linux: string,
   macos: string,
+  baseSha = '2'.repeat(40),
+  workflowSha = '3'.repeat(40),
 ): Written {
   const step = workflow(gateRun).jobs['sign']?.steps.find(({ name }) => name === 'Write the receipt');
   assert.ok(step?.run !== undefined, 'no step that writes the receipt');
@@ -59,12 +62,19 @@ function writeReceipt(
         GITHUB_RUN_ATTEMPT: String(ATTEMPT),
         PULL_REQUEST_HEAD: pullRequestHead,
         PULL_REQUEST_BASE: pullRequestBase,
+        PULL_REQUEST_BASE_SHA: baseSha,
+        GATE_WORKFLOW_SHA: workflowSha,
         LINUX_RESULT: linux,
         MACOS_RESULT: macos,
       },
     });
     const file = join(dir, 'gate-receipt.json');
-    return { status: run.status, receipt: existsSync(file) ? readFileSync(file, 'utf8') : undefined };
+    const tested = join(dir, 'gate-tested-receipt.json');
+    return {
+      status: run.status,
+      receipt: existsSync(file) ? readFileSync(file, 'utf8') : undefined,
+      tested: existsSync(tested) ? readFileSync(tested, 'utf8') : undefined,
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -104,13 +114,37 @@ const written = (world: Parameters<typeof stored>[0]): { event: string; written:
   stored<{ event: string; written: Written }>(world, 'receipt');
 
 Then('the receipt written is {string}', function (receipt: string) {
-  assert.deepEqual(written(this).written, { status: 0, receipt });
+  const { event, written: result } = written(this);
+  assert.equal(result.status, 0);
+  assert.equal(result.receipt, receipt);
+  assert.ok(result.tested !== undefined);
+  assert.deepEqual(JSON.parse(result.tested), {
+    ...JSON.parse(receipt),
+    base_sha: event === 'pull_request' ? '2'.repeat(40) : '',
+    tested_sha: MERGE,
+    gate_workflow_sha: '3'.repeat(40),
+  });
 });
 
 Then('its job sign fails and writes no receipt', function () {
-  const { status, receipt } = written(this).written;
+  const { status, receipt, tested } = written(this).written;
   assert.notEqual(status, 0);
   assert.equal(receipt, undefined);
+  assert.equal(tested, undefined);
+});
+
+Then('an incomplete revision identity writes neither receipt', function () {
+  const write = (base: string, workflow: string, tested: string) =>
+    writeReceipt(text(this), 'pull_request', tested, HEAD, 'main', 'success', 'success', base, workflow);
+  for (const result of [
+    write('', '3'.repeat(40), MERGE),
+    write('2'.repeat(40), '', MERGE),
+    write('2'.repeat(40), '3'.repeat(40), ''),
+  ]) {
+    assert.notEqual(result.status, 0);
+    assert.equal(result.receipt, undefined);
+    assert.equal(result.tested, undefined);
+  }
 });
 
 /** Runs a driver on the resolver exactly as the workflow embeds it; no call leaves the host. */
