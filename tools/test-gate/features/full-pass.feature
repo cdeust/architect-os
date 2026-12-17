@@ -45,13 +45,15 @@ Feature: The full mutation pass is planned from its measured throughput and refu
   Scenario Outline: over the lanes of run <run>, the estimate never falls under what they took, nor reaches two and a half times it
     A lane of the full pass holds about 2,600 verdicts: what bounds the pass is the sum, not one lane of thirty. On each
     measured run the sum of the estimates stays at or over the sum measured, for each of the two jobs: the plan is not
-    admitted on an estimate the runs contradict. Run 48219058428 gave part of the means the estimate uses (the replay of
+    admitted on an estimate the runs contradict. What admission reads is the slowest lane: its estimate stays at or
+    over the slowest lane measured too, whichever lanes they are. Run 48219058428 gave part of the means the estimate uses (the replay of
     a covered verdict, the static marks); run 50019621820 gave none but its share of covered verdicts.
 
     Given the committed throughput of the full pass
     And a suite of <scenarios> scenarios, its whole replay projected from the committed replay limit
     Then over these measured lanes the estimate of each job lies between 1.0 and 2.5 times what it took:
       | <lanes> |
+    And the estimate of their slowest lane lies between 1.0 and 2.5 times their slowest measured lane, both jobs together
 
     Examples:
       | run         | scenarios | lanes                                                                                                                                                                                                                                                                       |

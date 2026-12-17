@@ -18,7 +18,8 @@ import { parseIntent } from '@architect-os/contracts';
 import { parseIntentForm } from '@architect-os/contracts/forms';
 import { parseGateConfig } from '../../tools/test-gate/src/infrastructure/config.js';
 import { CONFIG_PATH, runGate } from '../../tools/test-gate/src/infrastructure/gate.js';
-import { repository } from '../../tools/test-gate/features/steps/repository.js';
+import { fixtureGit, repository } from '../../tools/test-gate/features/steps/repository.js';
+import { runHostedGate } from '../../tools/test-gate/src/infrastructure/hosted-gate.js';
 import { compareDebt, generateDebt } from '../../tools/test-gate/src/infrastructure/debt.js';
 import type { Workspace } from '../../tools/test-gate/src/infrastructure/workspace.js';
 import type { GitRepository } from '../../tools/test-gate/src/infrastructure/git.js';
@@ -685,38 +686,57 @@ const refusedSteps = {
   AOS_MUTATION_REPLAY: 'skipped',
   AOS_MUTATION_COMPARE: 'skipped',
 };
+const THROUGHPUT = 'tools/test-gate/full-pass-throughput.json';
+const RECORD = 'reports/mutation-full-refusal.json';
+const DAY_S = 24 * 60 * 60;
 
-/** The claim of a pass refused by its estimate, as `hosted-gate refused` writes it, and the record it was read from. */
-function refusal(standing: boolean, changes: Record<string, unknown> = {}) {
-  const throughput = hash(read('tools/test-gate/full-pass-throughput.json'));
-  const record = {
-    reason: 'passage complet refusé : 12 lot(s), 1321 min estimées, au moins 60',
-    lanes: 12,
-    estimateMs: 79_248_637,
-    hourMs: 3_600_000,
-    throughput,
-  };
-  const claim = {
-    version: 1,
-    workflow: 'mutation-full.yml',
-    job: 'mutation-full',
-    run: '500',
-    attempt: '4',
-    commit,
-    kind: 'refused-by-estimate',
-    observedUtcDay: '2026-12-21',
-    lanes: 12,
-    estimateMinutes: 1321,
-    hourMinutes: 60,
-    throughput,
-    standing,
-    ...changes,
-  };
-  return { record: JSON.stringify(record) + '\n', wire: JSON.stringify(claim), throughput };
+/**
+ * The claim of a pass refused by its estimate, as the real `hosted-gate refused` writes it in a scheduled judge of a
+ * checkout holding the committed throughput, `days` after the commit that changed it, from the record `lanes` left.
+ */
+async function judgedRefusal(
+  box: ReturnType<typeof repository>,
+  refusal: { lanes: number; estimateMs: number; lowerBounds: string[] },
+  days: number,
+) {
+  const throughput = read(THROUGHPUT);
+  const minutes = Math.ceil(refusal.estimateMs / 60_000);
+  const reason =
+    `passage complet refusé : ${refusal.lanes} lot(s), ${minutes} min estimées` +
+    (refusal.lowerBounds.length === 0
+      ? ', au moins 60'
+      : ' sur des bornes basses : ' + refusal.lowerBounds.join(', '));
+  const record =
+    JSON.stringify({
+      reason,
+      lanes: refusal.lanes,
+      estimateMs: refusal.estimateMs,
+      hourMs: 3_600_000,
+      lowerBounds: refusal.lowerBounds,
+      throughput: hash(throughput),
+    }) + '\n';
+  box.write(RECORD, record);
+  const head = fixtureGit(box.dir, ['rev-parse', 'HEAD']).trim();
+  const changed = Number(fixtureGit(box.dir, ['log', '-1', '--format=%ct', 'HEAD', '--', THROUGHPUT]).trim());
+  box.write('reports/judge-output', '');
+  const lines: string[] = [];
+  const status = await runHostedGate(
+    ['refused'],
+    box.dir,
+    { write: (line) => lines.push(line) },
+    box.workspace(),
+    { ...scope, GITHUB_SHA: head, GITHUB_OUTPUT: box.path('reports/judge-output') },
+    new Date((changed + days * DAY_S) * 1000),
+  );
+  assert.equal(status, 1, lines.join(''));
+  assert.deepEqual(lines, ['porte de test hébergée : ' + reason + '\n']);
+  const body = box.read('reports/mutation-observation.json');
+  assert.equal(box.read('reports/judge-output'), 'mutation_observation_sha256=' + hash(body) + '\n');
+  return { head, record, body, wire: body.slice(0, -1), throughput: hash(throughput) };
 }
 
-/** `report-files.mjs publish` in a scheduled judge whose reports hold `files`: what it exports to Maintain. */
-function exported(files: Record<string, string>, digest: string): string[] {
+/** `report-files.mjs publish` in a scheduled judge of `sha` whose reports hold `files`: what it exports to Maintain. */
+function exported(files: Record<string, string>, digest: string, sha: string): string[] {
   const scratch = mkdtempSync(join(tmpdir(), 'full-refusal-'));
   const output = join(scratch, 'out');
   try {
@@ -736,6 +756,7 @@ function exported(files: Record<string, string>, digest: string): string[] {
         env: {
           ...process.env,
           ...scope,
+          GITHUB_SHA: sha,
           EXAMPLE: scratch,
           GITHUB_OUTPUT: output,
           AOS_FULL_COMPARISON: digest,
@@ -751,43 +772,62 @@ function exported(files: Record<string, string>, digest: string): string[] {
 
 Then(
   'a pass refused by its estimate holds one intent while what decides it is new, and records the refusal after',
-  async () => {
+  async function () {
+    const box = repository(this);
+    box.write(THROUGHPUT, read(THROUGHPUT));
+    box.commit('the committed throughput');
+    const refused = { lanes: 12, estimateMs: 79_248_637, lowerBounds: [] };
+    const standing = await judgedRefusal(box, refused, 0);
+    const claim = JSON.parse(standing.wire) as Record<string, unknown>;
+    assert.equal(claim['standing'], true);
+    const day = claim['observedUtcDay'] as string;
+    const inputs = { ...source, ...refusedSteps, GITHUB_SHA: standing.head };
+
     // The scheduled judge exports the claim only while the record of the plan and the committed throughput match it.
-    const standing = refusal(true);
     const files = {
-      'mutation-observation.json': standing.wire + '\n',
+      'mutation-observation.json': standing.body,
       'mutation-full-refusal.json': standing.record,
     };
-    assert.deepEqual(exported(files, hash(standing.wire + '\n')), ['mutation_observation=' + standing.wire]);
+    assert.deepEqual(exported(files, hash(standing.body), standing.head), [
+      'mutation_observation=' + standing.wire,
+    ]);
     for (const [name, text] of [
       ['mutation-full-refusal.json', standing.record.replace('"lanes":12', '"lanes":11')],
       ['mutation-full-refusal.json', standing.record.replace('79248637', '79260001')],
+      [
+        'mutation-full-refusal.json',
+        standing.record.replace('"lowerBounds":[]', '"lowerBounds":["judgeMs"]'),
+      ],
       ['mutation-full-refusal.json', standing.record.replace(standing.throughput, hash('other'))],
-      ['mutation-observation.json', refusal(true, { throughput: hash('other') }).wire + '\n'],
+      ['mutation-observation.json', standing.body.replace(standing.throughput, hash('other'))],
     ] as const) {
       const changed = { ...files, [name]: text };
-      assert.deepEqual(exported(changed, hash(changed['mutation-observation.json'])), [], name);
+      assert.deepEqual(
+        exported(changed, hash(changed['mutation-observation.json']), standing.head),
+        [],
+        name,
+      );
     }
     const { ['mutation-full-refusal.json']: _record, ...unrecorded } = files;
-    assert.deepEqual(exported(unrecorded, hash(standing.wire + '\n')), []);
+    assert.deepEqual(exported(unrecorded, hash(standing.body), standing.head), []);
 
     // Maintain holds the one intent of the refusal, which names the estimate, the target and the levers, green.
-    const held = await consume({ ...source, ...refusedSteps, AOS_MUTATION_OBSERVATION: standing.wire });
+    const held = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: standing.wire });
     assert.equal(held.code, 0, held.lines.join(''));
     assert.deepEqual(held.names, ['mutation-full-refused.intent.md']);
     assert.deepEqual(held.lines, [
-      'record mutation-full failure record 2026-12-21 run 500 attempt 4\n',
+      `record mutation-full failure record ${day} run 500 attempt 4\n`,
       'finding mutation-full not confirmed; no intent\n',
-      'record mutation-full-refused failure queue-eligible 2026-12-21 run 500 attempt 4\n',
+      `record mutation-full-refused failure queue-eligible ${day} run 500 attempt 4\n`,
       "queue mutation-full-refused held for the operator's triage: mutation-full-refused.intent.md\n",
     ]);
     assert.ok(held.text.startsWith('# Intent: Bring the full mutation pass under the hour\n'), held.text);
     assert.ok(
       held.text.includes(
         [
-          'Detected by mutation-full.yml, job mutation-full, run 500, attempt 4, on 2026-12-21.',
+          `Detected by mutation-full.yml, job mutation-full, run 500, attempt 4, on ${day}.`,
           'Commit: ' +
-            commit +
+            standing.head +
             '. Refused by its estimate: 12 lanes, 1321 minutes estimated, against a target under 60 minutes.',
           'Report archive 115 (SHA-256): ' + source.AOS_MUTATION_ARCHIVE,
           'Throughput SHA-256: ' + standing.throughput,
@@ -807,27 +847,46 @@ Then(
     assert.throws(() => parseIntent(form, held.text), /INTENT_FIELD_VALUE_NOT_ACCEPTED: Status/);
     assert.ok(parseIntent(form, held.text.replace('Status: draft', 'Status: ready')));
 
-    // The next scheduled pass, nothing changed: the refusal is recorded and dated, green, with no second intent.
-    const unchanged = refusal(false);
-    const again = await consume({ ...source, ...refusedSteps, AOS_MUTATION_OBSERVATION: unchanged.wire });
+    // A plan under the hour refused on a lower bound is the same outcome, the bound named in its intent.
+    const bounded = await judgedRefusal(
+      box,
+      { lanes: 1, estimateMs: 1_851_398, lowerBounds: ['judgeMs'] },
+      0,
+    );
+    const files2 = {
+      'mutation-observation.json': bounded.body,
+      'mutation-full-refusal.json': bounded.record,
+    };
+    assert.deepEqual(exported(files2, hash(bounded.body), bounded.head), [
+      'mutation_observation=' + bounded.wire,
+    ]);
+    const onBounds = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: bounded.wire });
+    assert.equal(onBounds.code, 0, onBounds.lines.join(''));
+    assert.deepEqual(onBounds.names, ['mutation-full-refused.intent.md']);
+    assert.ok(
+      onBounds.text.includes(
+        'Refused by its estimate: 1 lanes, 31 minutes estimated, against a target under 60 minutes, on the lower bounds judgeMs.',
+      ),
+      onBounds.text,
+    );
+
+    // The scheduled pass a week later, nothing changed: the refusal is recorded and dated, green, no second intent.
+    const unchanged = await judgedRefusal(box, refused, 7);
+    assert.equal((JSON.parse(unchanged.wire) as { standing: boolean }).standing, false);
+    const later = (JSON.parse(unchanged.wire) as { observedUtcDay: string }).observedUtcDay;
+    const again = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: unchanged.wire });
     assert.equal(again.code, 0, again.lines.join(''));
     assert.deepEqual(again.names, []);
     assert.deepEqual(again.lines, [
-      'finding mutation-full-refused held already: throughput and estimate unchanged this week; no intent\n',
-      'record mutation-full failure record 2026-12-21 run 500 attempt 4\n',
+      `record mutation-full failure record ${later} run 500 attempt 4\n`,
       'finding mutation-full not confirmed; no intent\n',
-      'record mutation-full-refused failure record 2026-12-21 run 500 attempt 4\n',
-      'finding mutation-full-refused not confirmed; no intent\n',
+      `record mutation-full-refused failure record ${later} run 500 attempt 4\n`,
+      'finding mutation-full-refused held already, unchanged since the run that held it; no intent\n',
     ]);
 
     // A refusal joined to any other step of its judge, or outside its schema, is no claim: red, by name, no intent.
     const reject = async (changes: NodeJS.ProcessEnv) => {
-      const checked = await consume({
-        ...source,
-        ...refusedSteps,
-        AOS_MUTATION_OBSERVATION: standing.wire,
-        ...changes,
-      });
+      const checked = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: standing.wire, ...changes });
       assert.equal(checked.code, 2, JSON.stringify(changes));
       assert.equal(
         checked.lines.at(-1),
@@ -846,16 +905,20 @@ Then(
       await reject({ [key]: value });
       await reject({ [key]: undefined });
     }
-    for (const [key, value] of Object.entries({
-      lanes: 0,
-      estimateMinutes: 59,
-      hourMinutes: 61,
-      throughput: 'a',
-      standing: 'yes',
-      kind: 'refused',
-      added: 1,
-    }))
-      await reject({ AOS_MUTATION_OBSERVATION: refusal(true, { [key]: value }).wire });
+    const boundedClaim = JSON.parse(bounded.wire) as Record<string, unknown>;
+    for (const [base, key, value] of [
+      [claim, 'lanes', 0],
+      [claim, 'estimateMs', 0],
+      [claim, 'hourMs', 3_600_001],
+      [claim, 'lowerBounds', ['judgeMs']],
+      [boundedClaim, 'lowerBounds', []],
+      [claim, 'lowerBounds', ['JudgeMs']],
+      [claim, 'throughput', 'a'],
+      [claim, 'standing', 'yes'],
+      [claim, 'kind', 'refused'],
+      [claim, 'added', 1],
+    ] as const)
+      await reject({ AOS_MUTATION_OBSERVATION: JSON.stringify({ ...base, [key]: value }) });
   },
 );
 

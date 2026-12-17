@@ -175,6 +175,22 @@ Then(
     }
     within(sums.model.mutation / sums.measured.mutation, low, high, 'mutation');
     within(sums.model.replay / sums.measured.replay, low, high, 'rejeu');
+    this.state['measured lanes'] = (table.raw()[0] as string[])[0]!.split(', ');
+  },
+);
+
+Then(
+  'the estimate of their slowest lane lies between {float} and {float} times their slowest measured lane, both jobs together',
+  function (low: number, high: number) {
+    let model = 0;
+    let measured = 0;
+    for (const lane of this.state['measured lanes'] as string[]) {
+      const [load, mutation, replay] = lane.split(' ') as [string, string, string];
+      const jobs = laneJobs(throughput(this), suite(this), loadOf(load));
+      model = Math.max(model, jobs.mutation + jobs.replay);
+      measured = Math.max(measured, (Number(mutation) + Number(replay)) * 1000);
+    }
+    within(model / measured, low, high, 'lot le plus lent');
   },
 );
 

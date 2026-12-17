@@ -97,6 +97,7 @@ const RefusalRecord = z.strictObject({
   lanes: z.number().int().positive(),
   estimateMs: z.number().int().positive(),
   hourMs: z.literal(HOUR_MS),
+  lowerBounds: z.array(z.string().regex(/^[a-z][A-Za-z]*$/)),
   throughput: z.string().regex(/^[a-f0-9]{64}$/),
 });
 /**
@@ -152,8 +153,9 @@ function refusedCommand(
         kind: 'refused-by-estimate',
         observedUtcDay: now.toISOString().slice(0, 10),
         lanes: refusal.lanes,
-        estimateMinutes: Math.ceil(refusal.estimateMs / 60_000),
-        hourMinutes: HOUR_MS / 60_000,
+        estimateMs: refusal.estimateMs,
+        hourMs: refusal.hourMs,
+        lowerBounds: refusal.lowerBounds,
         throughput: refusal.throughput,
         standing: changed > now.getTime() / 1000 - WEEK_S,
       }) + '\n';
@@ -240,10 +242,10 @@ export async function runHostedGate(
     if ('failure' in plan) {
       // Only the plan names the refusal and leaves it for the judge; every other command refuses the pass by name.
       if (!planning) throw new Error(plan.failure);
-      const { failure, lanes: refused, estimateMs, throughput } = plan;
+      const { failure, lanes: refused, estimateMs, lowerBounds, throughput } = plan;
       workspace.write(
         REFUSAL,
-        jsonText({ reason: failure, lanes: refused, estimateMs, hourMs: HOUR_MS, throughput }),
+        jsonText({ reason: failure, lanes: refused, estimateMs, hourMs: HOUR_MS, lowerBounds, throughput }),
       );
       workspace.write(announcement, '[]\n');
       out.write(`${failure} -> ${REFUSAL}\n`);

@@ -69,6 +69,7 @@ function tiersSchema(): z.ZodType<Tiers> {
           d.workflow === 'mutation-full.yml'
             ? d.failure === 'queue' &&
               d.job === 'mutation-full' &&
+              d.finding !== undefined &&
               FULL_PASS_DETECTORS.get(d.id) === d.finding
             : !d.id.startsWith('mutation-full') &&
               d.job !== 'mutation-full' &&

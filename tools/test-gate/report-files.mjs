@@ -31,8 +31,9 @@ async function claimHolds(env, claim, path) {
   const throughput = readFileSync(new URL('./full-pass-throughput.json', import.meta.url));
   return (
     record.lanes === claim.lanes &&
-    Math.ceil(record.estimateMs / 60_000) === claim.estimateMinutes &&
-    record.hourMs === claim.hourMinutes * 60_000 &&
+    record.estimateMs === claim.estimateMs &&
+    record.hourMs === claim.hourMs &&
+    JSON.stringify(record.lowerBounds) === JSON.stringify(claim.lowerBounds) &&
     record.throughput === claim.throughput &&
     sha256(throughput) === claim.throughput
   );

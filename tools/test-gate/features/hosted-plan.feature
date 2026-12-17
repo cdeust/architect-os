@@ -270,11 +270,12 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And a later plan of the full scope without its throughput is refused and leaves no announced plan
     And a later plan of the full scope whose lanes cannot end within the hour is refused by name for every command
 
-  Scenario Outline: the judge of the scheduled pass of main names a pass refused by its estimate, held <held> <days> days after what decides it changed
+  Scenario Outline: the judge of the scheduled pass of main names a pass refused by its estimate, <held> <seconds> s after what decides it changed
     A refused pass is its own outcome: the plan announces no lane and the judge, deriving the plan again, is red with
-    the claim Maintain reads (its day, the lanes, the estimate, the hour, the digest of the throughput). The intent it
-    leaves stands once per change of the throughput or of the estimate, not every week: the claim says whether that
-    change is newer than the scheduled pass seven days before.
+    the claim Maintain reads (its day, the lanes, the estimate, the hour, the lower bounds that refused it, the digest
+    of the throughput). The intent it leaves stands once per change of the throughput or of the estimate, not every
+    week: the claim says whether that change is newer than the scheduled pass seven days, 604,800 seconds, before. A
+    plan under the hour on a lower bound is refused the same way, the bound named.
 
     Given a gate repository
     And the gate repository file "zz/probe.mjs" reads:
@@ -289,7 +290,8 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       """
     And the gate configuration declares the replay
     And the hosted lane policy of the gate repository opens a lane per mutant, at most 1
-    And the full throughput of the gate repository admits lanes of at most 1 covered mutants, on 3 free jobs
+    And the full throughput of the gate repository admits lanes of at most <capacity> covered mutants, on 3 free jobs
+    And the full throughput of the gate repository counts "<bounds>" as lower bounds
     And the gate repository declares a mutation profile of one scenario
     And the gate repository file "src/kept.mjs" reads:
       """
@@ -305,15 +307,16 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       }
       """
     And the gate head is committed
-    When the judge of the scheduled full pass of main names the refusal <days> days after the throughput was committed
-    Then the judge is red and holds the dated claim of the refusal, <held> for the operator
+    When the judge of the scheduled full pass of main names the refusal <seconds> seconds after the throughput was committed
+    Then the judge is red with "<reason>" and holds the dated claim of the refusal, <held> for the operator
 
     Examples:
-      | held  | days |
-      | new   | 0    |
-      | new   | 6    |
-      | held  | 7    |
-      | held  | 30   |
+      | capacity | bounds  | seconds | held | reason                                                                       |
+      | 1        |         | 0       | new  | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 1        |         | 604799  | new  | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 1        |         | 604800  | held | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 1        |         | 2592000 | held | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 7        | judgeMs | 0       | new  | passage complet refusé : 3 lot(s), 53 min estimées sur des bornes basses : judgeMs |
 
   Scenario: a scope other than none, diff or full is refused before any plan, and the full scope refuses a changed checkout
     Given a gate repository

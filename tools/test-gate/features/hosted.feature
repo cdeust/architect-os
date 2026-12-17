@@ -13,6 +13,7 @@ Feature: Hosted mutation slices retain exhaustive producer and replay proof
       {"probe":"Survived"}
       """
     And the gate configuration declares the replay
+    And the gate repository declares a mutation profile of one scenario
     And the gate head is committed
     Then hosted admission preserves unrelated receipts and rejects invalid lane arguments
     And the actual hosted entrypoint passes its arguments into Gate

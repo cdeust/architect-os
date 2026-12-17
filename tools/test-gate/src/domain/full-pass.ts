@@ -132,6 +132,8 @@ export interface Refusal {
   readonly failure: string;
   readonly lanes: number;
   readonly estimateMs: number;
+  /** The lower bounds that refused an estimate under the hour; none when the estimate reached the hour. */
+  readonly lowerBounds: readonly string[];
 }
 
 /**
@@ -145,10 +147,18 @@ export function admitFullPass(
 ): { readonly estimateMs: number } | Refusal {
   const estimateMs = wallClockMs(throughput, suite, loads);
   const said = `passage complet refusé : ${loads.length} lot(s), ${minutes(estimateMs)} min estimées`;
-  const refusal = (failure: string) => ({ failure, lanes: loads.length, estimateMs });
-  if (estimateMs >= HOUR_MS) return refusal(`${said}, au moins ${minutes(HOUR_MS)}`);
+  const refusal = (failure: string, lowerBounds: readonly string[]) => ({
+    failure,
+    lanes: loads.length,
+    estimateMs,
+    lowerBounds,
+  });
+  if (estimateMs >= HOUR_MS) return refusal(`${said}, au moins ${minutes(HOUR_MS)}`, []);
   if (throughput.lowerBounds.length > 0)
-    return refusal(`${said} sur des bornes basses : ${throughput.lowerBounds.join(', ')}`);
+    return refusal(
+      `${said} sur des bornes basses : ${throughput.lowerBounds.join(', ')}`,
+      throughput.lowerBounds,
+    );
   return { estimateMs };
 }
 

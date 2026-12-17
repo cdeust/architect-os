@@ -87,8 +87,10 @@ export type MutationEvidence =
   | (MutationRun & {
       readonly kind: 'refused-by-estimate';
       readonly lanes: number;
-      readonly estimateMinutes: number;
-      readonly hourMinutes: number;
+      readonly estimateMs: number;
+      readonly hourMs: number;
+      /** The lower bounds that refused an estimate under the hour; none when it reached the hour. */
+      readonly lowerBounds: readonly string[];
       readonly throughput: string;
       /** What decides the estimate changed since the scheduled pass before: the refusal is new, not held already. */
       readonly standing: boolean;
@@ -106,9 +108,14 @@ export interface RunFacts {
  * An absent output includes setup, evaluator and transport errors. It cannot confirm a finding.
  */
 export type Finding = 'confirmed' | 'clear' | 'unavailable';
+/**
+ * What a detector found in a run: a finding, or `held`, one an earlier run already held an intent for and unchanged
+ * since (a full pass refused by the same estimate, journal 272), which holds no second one.
+ */
+export type DetectorFinding = Finding | 'held';
 
 /** A failure can justify a diagnosis by itself, but never a queued intent about a product finding. */
-export function tierOf(detector: Detector, result: Result, finding?: Finding): TierName {
+export function tierOf(detector: Detector, result: Result, finding?: DetectorFinding): TierName {
   if (result !== 'failure') return 'record';
   if (detector.failure !== 'queue') return detector.failure;
   return finding === 'confirmed' ? 'queue' : 'record';
@@ -166,7 +173,8 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
           ].join('\n\n')
         : [
             source,
-            `Commit: ${m.commit}. Refused by its estimate: ${m.lanes} lanes, ${m.estimateMinutes} minutes estimated, against a target under ${m.hourMinutes} minutes.`,
+            `Commit: ${m.commit}. Refused by its estimate: ${m.lanes} lanes, ${Math.ceil(m.estimateMs / 60_000)} minutes estimated, against a target under ${m.hourMs / 60_000} minutes` +
+              (m.lowerBounds.length === 0 ? '.' : `, on the lower bounds ${m.lowerBounds.join(', ')}.`),
             archive,
             'Throughput SHA-256: ' + m.throughput,
           ].join('\n\n');

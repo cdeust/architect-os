@@ -3,7 +3,7 @@ import { parseAdvisoryReceipt, type AuditRun } from '../application/advisory-obs
 import {
   RESULTS,
   type Result,
-  type Finding,
+  type DetectorFinding,
   type MutationEvidence,
   MaintainRefusal,
 } from '../domain/maintain.js';
@@ -28,7 +28,7 @@ export type MaintainPorts = Pick<MaintainRun, 'repository' | 'queue' | 'tiers' |
 export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports: MaintainPorts): void {
   const { run, attempt } = snapshot.context;
   const results = new Map<string, Result>();
-  const findings = new Map<string, Finding>();
+  const findings = new Map<string, DetectorFinding>();
   const workflow = snapshot.workflow ?? 'watch.yml';
   const detectors = ports.tiers.detectors.filter((d) => d.workflow === workflow);
   if (!detectors.length) throw new MaintainRefusal('MAINTAIN_DETECTOR_MISSING', workflow);
@@ -45,11 +45,10 @@ export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports
       detector.job === 'mutation-full' &&
       detector.finding === mutation.kind
     ) {
-      if (mutation.kind === 'refused-by-estimate' && !mutation.standing)
-        ports.record(
-          `finding ${detector.id} held already: throughput and estimate unchanged this week; no intent`,
-        );
-      else findings.set(detector.id, 'confirmed');
+      findings.set(
+        detector.id,
+        mutation.kind === 'refused-by-estimate' && !mutation.standing ? 'held' : 'confirmed',
+      );
     }
     if (workflow === 'watch.yml' && detector.failure === 'queue' && detector.job === 'advisories') {
       const finding = parseAdvisoryReceipt(snapshot.advisoryReceipt, { run, attempt });

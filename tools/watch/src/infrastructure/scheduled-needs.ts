@@ -73,16 +73,20 @@ const fullClaim = z.discriminatedUnion('kind', [
     fingerprint: digest,
   }),
   // A pass its estimate refused (tools/test-gate/src/infrastructure/hosted-gate.ts, `refused`; journal 272).
-  z.strictObject({
-    ...producer,
-    kind: z.literal('refused-by-estimate'),
-    observedUtcDay: z.string(),
-    lanes: z.number().int().positive(),
-    estimateMinutes: z.number().int().min(60),
-    hourMinutes: z.literal(60),
-    throughput: digest,
-    standing: z.boolean(),
-  }),
+  // Refused at the hour or more, or under it on the lower bounds it names, never both, never neither.
+  z
+    .strictObject({
+      ...producer,
+      kind: z.literal('refused-by-estimate'),
+      observedUtcDay: z.string(),
+      lanes: z.number().int().positive(),
+      estimateMs: z.number().int().positive(),
+      hourMs: z.literal(3_600_000),
+      lowerBounds: z.array(z.string().regex(/^[a-z][A-Za-z]*$/)).max(32),
+      throughput: digest,
+      standing: z.boolean(),
+    })
+    .refine(({ estimateMs, hourMs, lowerBounds }) => estimateMs >= hourMs === (lowerBounds.length === 0)),
 ]);
 
 /**

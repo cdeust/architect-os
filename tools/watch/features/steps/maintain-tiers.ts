@@ -131,6 +131,10 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
       copy.detectors.splice(2);
       advisories['id'] = 'mutation-full-refused';
       break;
+    case 'an alias of the full detector without a finding':
+      full['id'] = 'other';
+      delete full['finding'];
+      break;
     case 'a full detector without its finding':
       delete full['finding'];
       break;

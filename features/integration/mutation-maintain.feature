@@ -16,6 +16,7 @@ Feature: A new replayed production survivor is held, never acted on
     Then only the same finished job and uploaded reports yield one held mutation intent
 
   Scenario: A pass refused by its estimate holds one standing intent, not one a week
+    Given a gate repository
     Then a pass refused by its estimate holds one intent while what decides it is new, and records the refusal after
 
   Scenario: A scheduler snapshot keeps the job result separate from the bounded observation

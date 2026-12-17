@@ -29,6 +29,18 @@ type Plan = { lanes: number[]; manifests: string[]; announced: string };
 const plans = (world: GateWorld) => (world.state['scoped plans'] ??= {}) as Record<string, Plan>;
 
 Given(
+  'the full throughput of the gate repository counts {string} as lower bounds',
+  function (bounds: string) {
+    const repo = repository(this);
+    const throughput = JSON.parse(repo.read(FULL_THROUGHPUT)) as Record<string, unknown>;
+    repo.write(
+      FULL_THROUGHPUT,
+      JSON.stringify({ ...throughput, lowerBounds: bounds === '' ? [] : bounds.split(', ') }),
+    );
+  },
+);
+
+Given(
   'the full throughput of the gate repository admits lanes of at most {int} covered mutants, on {int} free jobs',
   function (capacity: number, free: number) {
     repository(this).write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(free, capacity)));
@@ -277,7 +289,15 @@ Then(
       assert.equal(planned.output, `${reason} -> ${REFUSAL}\n`);
       assert.equal(repo.read(ANNOUNCED), '[]\n');
       const record = JSON.parse(repo.read(REFUSAL)) as Record<string, unknown>;
-      assert.deepEqual(Object.keys(record), ['reason', 'lanes', 'estimateMs', 'hourMs', 'throughput']);
+      assert.deepEqual(Object.keys(record), [
+        'reason',
+        'lanes',
+        'estimateMs',
+        'hourMs',
+        'lowerBounds',
+        'throughput',
+      ]);
+      assert.deepEqual(record['lowerBounds'], []);
       assert.equal(record['reason'], reason);
       assert.equal(record['lanes'], 3);
       assert.equal(record['hourMs'], 3_600_000);
@@ -334,14 +354,16 @@ function scheduledJudge(repo: ReturnType<typeof repository>, output: string): No
 }
 
 When(
-  'the judge of the scheduled full pass of main names the refusal {int} days after the throughput was committed',
-  async function (days: number) {
+  'the judge of the scheduled full pass of main names the refusal {int} seconds after the throughput was committed',
+  async function (seconds: number) {
     const repo = repository(this);
     const output = repo.path('reports/github-output');
     repo.write('reports/github-output', '');
     const env = scheduledJudge(repo, output);
-    const committed = Number(fixtureGit(repo.dir, ['log', '-1', '--format=%ct', 'HEAD']).trim()) * 1000;
-    const now = new Date(committed + days * 24 * 60 * 60 * 1000);
+    // The last commit that changed what decides the estimate, as the judge reads it.
+    const decides = ['tools/test-gate/full-pass-throughput.json', 'tools/test-gate/src/domain/full-pass.ts'];
+    const changed = fixtureGit(repo.dir, ['log', '-1', '--format=%ct', 'HEAD', '--', ...decides]).trim();
+    const now = new Date((Number(changed) + seconds) * 1000);
     let text = '';
     const out = { write: (chunk: string) => (text += chunk) };
     const planned = await runHostedGate(['lanes'], repo.dir, out, repo.workspace(), env, now);
@@ -352,8 +374,8 @@ When(
 );
 
 Then(
-  'the judge is red and holds the dated claim of the refusal, {word} for the operator',
-  async function (standing: string) {
+  'the judge is red with {string} and holds the dated claim of the refusal, {word} for the operator',
+  async function (reason: string, standing: string) {
     const repo = repository(this);
     const judged = this.state['judged refusal'] as {
       status: number;
@@ -361,7 +383,6 @@ Then(
       now: Date;
       output: string;
     };
-    const reason = 'passage complet refusé : 3 lot(s), 211 min estimées, au moins 60';
     assert.equal(judged.status, 1);
     assert.equal(judged.text, `${reason} -> ${REFUSAL}\nporte de test hébergée : ${reason}\n`);
     const body = repo.read(OBSERVATION);
@@ -369,7 +390,13 @@ Then(
       judged.output,
       `mutation_observation_sha256=${createHash('sha256').update(body).digest('hex')}\n`,
     );
-    const record = JSON.parse(repo.read(REFUSAL)) as { estimateMs: number; throughput: string };
+    const record = JSON.parse(repo.read(REFUSAL)) as {
+      lanes: number;
+      estimateMs: number;
+      lowerBounds: string[];
+      throughput: string;
+    };
+    assert.equal(record.throughput, createHash('sha256').update(repo.read(FULL_THROUGHPUT)).digest('hex'));
     assert.equal(
       body,
       JSON.stringify({
@@ -381,14 +408,23 @@ Then(
         commit: fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim(),
         kind: 'refused-by-estimate',
         observedUtcDay: judged.now.toISOString().slice(0, 10),
-        lanes: 3,
-        estimateMinutes: 211,
-        hourMinutes: 60,
+        lanes: record.lanes,
+        estimateMs: record.estimateMs,
+        hourMs: 3_600_000,
+        lowerBounds: record.lowerBounds,
         throughput: record.throughput,
         standing: standing === 'new',
       }) + '\n',
     );
-    assert.equal(Math.ceil(record.estimateMs / 60_000), 211);
+    // The record holds what the reason says: the lanes, the minutes and the lower bounds that refused it, if any.
+    const minutes = Math.ceil(record.estimateMs / 60_000);
+    assert.equal(
+      reason,
+      `passage complet refusé : ${record.lanes} lot(s), ${minutes} min estimées` +
+        (record.lowerBounds.length === 0
+          ? ', au moins 60'
+          : ' sur des bornes basses : ' + record.lowerBounds.join(', ')),
+    );
     // A shallow checkout does not hold the history that tells a new refusal from a held one: the judge refuses to say.
     const head = fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim();
     repo.write('.git/shallow', head + '\n');

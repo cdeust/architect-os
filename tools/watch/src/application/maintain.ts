@@ -5,7 +5,7 @@ import {
   MaintainRefusal,
   queuedIntent,
   tierOf,
-  type Finding,
+  type DetectorFinding,
   type FormView,
   type Parsed,
   type Result,
@@ -61,7 +61,7 @@ export interface MaintainRun {
   readonly parseForm: (raw: unknown) => Parsed<FormView>;
   readonly results: ReadonlyMap<string, Result>;
   /** Keyed by this detector's configured id; not inferred from its job conclusion. */
-  readonly findings: ReadonlyMap<string, Finding>;
+  readonly findings: ReadonlyMap<string, DetectorFinding>;
   /** Diagnostic sink, distinct from the artifact writer. Called before rendering or writing. */
   readonly record: (line: string) => void;
   readonly facts: RunFacts;
@@ -98,7 +98,12 @@ export function maintain(run: MaintainRun): void {
         break;
       case 'queue':
         if (tier === 'queue') scheduled.push(detector);
-        else if (result === 'failure') run.record(`finding ${detector.id} not confirmed; no intent`);
+        else if (result === 'failure')
+          run.record(
+            finding === 'held'
+              ? `finding ${detector.id} held already, unchanged since the run that held it; no intent`
+              : `finding ${detector.id} not confirmed; no intent`,
+          );
         break;
     }
   }
