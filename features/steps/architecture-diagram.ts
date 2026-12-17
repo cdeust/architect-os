@@ -213,6 +213,102 @@ Then('the cards of the catalogue are, in order', function (table: { hashes(): Re
   assert.deepEqual(cards, table.hashes());
 });
 
+/** A text as the image draws it: its role, its words, its ink, and the point it stands on. */
+interface DrawnText {
+  role: string;
+  words: string;
+  ink: string;
+  x: number;
+  y: number;
+}
+
+function drawnTexts(svg: string): DrawnText[] {
+  return [...svg.matchAll(/<text ([^>]*)>([^<]*)<\/text>/g)].map((m) => {
+    const attribute = (name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(m[1]!)?.[1] ?? '';
+    return {
+      role: attribute('data-type-role'),
+      words: unescaped(m[2]!),
+      ink: attribute('fill'),
+      x: Number(attribute('x')),
+      y: Number(attribute('y')),
+    };
+  });
+}
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The box of a path of straight and quadratic pieces: the least and the greatest of its points, control points included. */
+function boxOf(d: string): Box {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const [, command, args] of d.matchAll(/([MLHVQZ])([^MLHVQZ]*)/g)) {
+    const numbers =
+      args!.trim() === ''
+        ? []
+        : args!
+            .trim()
+            .split(/[\s,]+/)
+            .map(Number);
+    if (command === 'H') xs.push(...numbers);
+    else if (command === 'V') ys.push(...numbers);
+    else numbers.forEach((n, i) => (i % 2 === 0 ? xs : ys).push(n));
+  }
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/**
+ * The sheets of a piece of an image, in their order: each path drawn with a hairline or a dashed outline (a shadow has
+ * none), its box, its fill and its dash, and the texts that stand inside its box, in the order a reader reads them.
+ */
+interface DrawnSheet {
+  box: Box;
+  fill: string;
+  dash: string;
+  texts: DrawnText[];
+}
+
+function drawnSheets(piece: string): { sheets: DrawnSheet[]; outside: DrawnText[] } {
+  const sheets: DrawnSheet[] = [
+    ...piece.matchAll(
+      /<path d="([^"]+)" fill="([^"]+)" stroke="[^"]+"(?: stroke-width="[^"]+")?(?: stroke-dasharray="([^"]+)")?\/>/g,
+    ),
+  ].map((m) => ({ box: boxOf(m[1]!), fill: m[2]!, dash: m[3] ?? '', texts: [] }));
+  const outside: DrawnText[] = [];
+  for (const t of drawnTexts(piece)) {
+    const home = sheets.find(
+      ({ box }) => t.x >= box.x && t.x <= box.x + box.w && t.y >= box.y && t.y <= box.y + box.h,
+    );
+    (home ? home.texts : outside).push(t);
+  }
+  for (const s of sheets) s.texts.sort((a, b) => a.y - b.y || a.x - b.x);
+  return { sheets, outside };
+}
+
+/** The group of a brick in the catalogue, and how many groups bear its id. */
+function brickGroup(svg: string, id: string): { groups: number; group: string } {
+  return {
+    groups: svg.split(`<g id="brick-${id}" `).length - 1,
+    group: new RegExp(`<g id="brick-${id}" [^>]*>[\\s\\S]*?</g>`).exec(svg)?.[0] ?? '',
+  };
+}
+
+/** The lines of one role that follow each other in a sheet, as one text: the lines of a title, or of a text. */
+function runOf(texts: readonly DrawnText[], role: string): string {
+  const start = texts.findIndex((t) => t.role === role);
+  if (start < 0) return '';
+  const end = texts.findIndex((t, i) => i > start && t.role !== role);
+  return texts
+    .slice(start, end < 0 ? undefined : end)
+    .map((t) => t.words)
+    .join(' ');
+}
+
 /** What the catalogue draws for one brick: its group, the sheet of its place, the word of its mark, its title. */
 interface DrawnBrick {
   groups: number;
@@ -223,24 +319,17 @@ interface DrawnBrick {
 }
 
 function drawnBrick(svg: string, id: string): DrawnBrick {
-  const groups = svg.split(`<g id="brick-${id}" `).length - 1;
-  const group = new RegExp(`<g id="brick-${id}" [^>]*>[\\s\\S]*?</g>`).exec(svg)?.[0] ?? '';
+  const { groups, group } = brickGroup(svg, id);
   const status = /data-status="([^"]+)"/.exec(group)?.[1] ?? '';
-  // The sheet is the first path with a fill of its own (the one before it is its shadow) or the dashed outline.
-  const sheet =
-    /<path d="[^"]+" fill="([^"]+)" stroke="[^"]+"(?: stroke-width="[^"]+")?(?: stroke-dasharray="([^"]+)")?\/>/.exec(
-      group,
-    );
-  // The title is the lines of the brick's name before the first line of its text; the ledger repeats it in its sheet.
-  const head = group.split('data-type-role="brick-text"')[0] ?? '';
+  // The sheet of its place is the first sheet of its group; the second, if any, is its entry in the ledger.
+  const sheet = drawnSheets(group).sheets[0];
+  const word = sheet?.texts.find((t) => t.role === 'badge');
   return {
     groups,
     status,
-    sheet: { fill: sheet?.[1] ?? '', dash: sheet?.[2] ?? '' },
-    word: textsIn(group, 'badge')[0],
-    title: textsIn(head, 'brick-name')
-      .map((t) => t.words)
-      .join(' '),
+    sheet: { fill: sheet?.fill ?? '', dash: sheet?.dash ?? '' },
+    word: word && { words: word.words, ink: word.ink },
+    title: runOf(sheet?.texts ?? [], 'brick-name'),
   };
 }
 
@@ -263,24 +352,20 @@ Then(
   function (table: { hashes(): Record<string, string>[] }) {
     const svg = catalogueOf(this);
     const looks = looksOf(table);
-    const all = [...copy(this).bricks].map(
-      ([name, value]) => [name.replace(/\.json$/, ''), value as Json] as const,
-    );
+    const all = brickFiles(copy(this));
     assert.ok(all.some(([, b]) => b['status'] === 'ready'));
     assert.equal(svg.split('<g id="brick-').length - 1, all.length, 'one group per brick file');
     for (const [id, b] of all) {
       const status = b['status'] as string;
       const look = looks.get(status);
       assert.ok(look, `no look for ${status}`);
-      // The word of the mark, computed here from the brick file: its status, or gap and its ids.
-      const word = status === 'gap' ? `gap ${(b['gap'] as string[]).join(' ')}` : status;
       assert.deepEqual(
         drawnBrick(svg, id),
         {
           groups: 1,
           status: look.mark,
           sheet: { fill: look.sheet, dash: look.dash },
-          word: { words: word, ink: look.ink },
+          word: { words: wordOf(b), ink: look.ink },
           title: String(b['title']),
         },
         id,
@@ -293,6 +378,240 @@ Then('the copy holds a brick of each status of the table above', function () {
   const statuses = new Set([...copy(this).bricks.values()].map((b) => (b as Json)['status']));
   assert.deepEqual([...statuses].sort(), ['gap', 'n/a', 'next', 'ready']);
 });
+
+/** The brick files of the copy, by id. */
+const brickFiles = (c: Copy) =>
+  [...c.bricks].map(([name, value]) => [name.replace(/\.json$/, ''), value as Json] as const);
+
+/** The word of the mark, computed here from the brick file: its status, or gap and its ids. */
+const wordOf = (b: Json) =>
+  b['status'] === 'gap' ? `gap ${(b['gap'] as string[]).join(' ')}` : String(b['status']);
+
+// The whole of each brick, read from the image the copy gives and set against its file, never against the generator
+// (journal §270): where each of its sheets stands, and every text drawn on it, in the order a reader reads them. The
+// chapter of a sheet is the band between two rules of the image that holds it, named by the number and the name drawn
+// in it, which must be those frame.json gives its anchor. Its slot is read from the grid the feature states in literal
+// numbers: the column from the left edge, the row from the foot of the band, where the last row of every chapter ends.
+
+/** The grid of the places of a chapter, said in the feature in literal numbers; and the wash of a sheet of the ledger. */
+interface Grid {
+  columns: number;
+  left: number;
+  width: number;
+  height: number;
+  gap: number;
+  below: number;
+  ledger: string;
+}
+
+function gridOf(table: { rowsHash(): Record<string, string> }): Grid {
+  const row = table.rowsHash();
+  const number = (key: string) => {
+    const n = Number(row[key]);
+    assert.ok(Number.isInteger(n) && n >= 0, `the grid says no number for "${key}"`);
+    return n;
+  };
+  return {
+    columns: number('columns'),
+    left: number('left edge of the first column'),
+    width: number('width of a sheet'),
+    height: number('height of a sheet'),
+    gap: number('gap between two sheets'),
+    below: number('from the last row to the rule under the chapter'),
+    ledger: row['wash of a sheet of the ledger'] ?? '',
+  };
+}
+
+/** The bands of the catalogue between two rules, top to bottom, each with the section titles drawn inside it. */
+function chaptersOf(svg: string): { said: string; top: number; bottom: number }[] {
+  const rules = [...svg.matchAll(/<line x1="[\d.]+" y1="([\d.]+)" x2="[\d.]+" y2="\1"/g)]
+    .map((m) => Number(m[1]))
+    .sort((a, b) => a - b);
+  const titles = drawnTexts(svg).filter((t) => t.role === 'section-title');
+  return rules.slice(0, -1).map((top, i) => {
+    const bottom = rules[i + 1]!;
+    const said = titles
+      .filter((t) => t.y > top && t.y < bottom)
+      .map((t) => t.words)
+      .join(' ');
+    return { said, top, bottom };
+  });
+}
+
+/** The chapter of an anchor of frame.json, as its band says it: its number, then its name. */
+const chapterOf = (anchor: Json | undefined) =>
+  anchor ? `${String(anchor['number'])} ${String(anchor['name'])}` : 'no anchor';
+
+/** Where a sheet stands, as a reader finds it: the chapter whose band holds it, its column and its row there. */
+function placeOf(box: Box, chapters: ReturnType<typeof chaptersOf>, anchors: Json[], grid: Grid): string {
+  const chapter = chapters.find((c) => box.y >= c.top && box.y + box.h <= c.bottom);
+  if (!chapter) return `outside every chapter, at ${box.x}, ${box.y}`;
+  const rows = Number(anchors.find((a) => chapterOf(a) === chapter.said)?.['rows']);
+  const column = (box.x - grid.left) / (grid.width + grid.gap);
+  const row = rows - 1 - (chapter.bottom - grid.below - (box.y + box.h)) / (grid.height + grid.gap);
+  return `${chapter.said}, column ${column}, row ${row}`;
+}
+
+/** The place of a slot of an anchor, from the files: its chapter, its column and its row. */
+const slotSaid = (anchor: Json | undefined, slot: number, grid: Grid) =>
+  `${chapterOf(anchor)}, column ${slot % grid.columns}, row ${Math.floor(slot / grid.columns)}`;
+
+/** The texts of a sheet in the order a reader reads them, a title or a text of several lines read as one. */
+function readingOf(texts: readonly DrawnText[]): string[] {
+  const out: string[] = [];
+  texts.forEach((t, i) => {
+    const joined = (t.role === 'brick-name' || t.role === 'brick-text') && texts[i - 1]?.role === t.role;
+    if (joined) out[out.length - 1] += ` ${t.words}`;
+    else out.push(`${t.role}: ${t.words}`);
+  });
+  return out;
+}
+
+/** A sentence as the lines of a sheet give it back: its words, one space between two. */
+const wordsOf = (sentence: string) =>
+  sentence
+    .split(/\s+/)
+    .filter((w) => w !== '')
+    .join(' ');
+
+/** The words of a practice as a sheet says them, from the file: its name and its pages, or none and its reason. */
+const practiceSaid = (p: Json) =>
+  p['name'] === 'none' ? `none, ${String(p['reason'])}` : `${String(p['name'])}, ${String(p['pages'])}`;
+
+/** The badge of a brick that holds more than the practice it cites. */
+const BEYOND_BADGE = '▲ beyond';
+
+interface WholeBrick {
+  groups: number;
+  label: string;
+  title: string;
+  desc: string;
+  sheets: { place: string; size: string; fill?: string; texts: string[] }[];
+  outside: string[];
+}
+
+function drawnWhole(
+  svg: string,
+  id: string,
+  chapters: ReturnType<typeof chaptersOf>,
+  anchors: Json[],
+  grid: Grid,
+): WholeBrick {
+  const { groups, group } = brickGroup(svg, id);
+  const { sheets, outside } = drawnSheets(group);
+  return {
+    groups,
+    label: unescaped(/ aria-label="([^"]*)"/.exec(group)?.[1] ?? ''),
+    title: unescaped(/<title>([^<]*)<\/title>/.exec(group)?.[1] ?? ''),
+    desc: unescaped(/<desc>([^<]*)<\/desc>/.exec(group)?.[1] ?? ''),
+    // The fill of the sheet of its place is the look of its status, read by the rule of the looks; a sheet of the ledger
+    // has one wash whatever the status.
+    sheets: sheets.map((s, i) => ({
+      place: placeOf(s.box, chapters, anchors, grid),
+      size: `${s.box.w} × ${s.box.h}`,
+      ...(i === 0 ? {} : { fill: s.fill }),
+      texts: readingOf(s.texts),
+    })),
+    outside: outside.map((t) => `${t.role}: ${t.words}`),
+  };
+}
+
+function fileWhole(b: Json, anchors: Json[], grid: Grid): WholeBrick {
+  const word = wordOf(b);
+  const title = String(b['title']);
+  const components = (b['components'] as string[] | undefined) ?? [];
+  const beyond = b['beyond'] as Json | undefined;
+  const sentence =
+    b['status'] === 'n/a' ? `${String(b['text'])} Not applicable: ${String(b['reason'])}` : String(b['text']);
+  const size = `${grid.width} × ${grid.height}`;
+  const place = {
+    place: slotSaid(
+      anchors.find((a) => a['id'] === b['anchor']),
+      Number(b['slot']),
+      grid,
+    ),
+    size,
+    texts: [
+      `badge: ${word}`,
+      ...(beyond ? [`badge: ${BEYOND_BADGE}`] : []),
+      ...(components.length > 0 ? [`label: ${components.join(' ')}`] : []),
+      `brick-name: ${wordsOf(title)}`,
+      `brick-text: ${wordsOf(sentence)}`,
+      `label: Playbook: ${practiceSaid(b['practice'] as Json)}`,
+    ],
+  };
+  const ledger = beyond && {
+    place: slotSaid(
+      anchors.find((a) => a['kind'] === 'ledger'),
+      Number(beyond['slot']),
+      grid,
+    ),
+    size,
+    fill: grid.ledger,
+    texts: [
+      `badge: ${BEYOND_BADGE}`,
+      `brick-name: ${wordsOf(title)}`,
+      `brick-text: ${wordsOf(`architect-os: ${String(beyond['ours'])}.`)}`,
+      `label: Playbook: ${practiceSaid(beyond['playbook'] as Json)}`,
+    ],
+  };
+  return {
+    groups: 1,
+    label: `${title} · ${word}`,
+    title: `${title} · ${word}`,
+    desc: sentence,
+    sheets: ledger ? [place, ledger] : [place],
+    outside: [],
+  };
+}
+
+Then(
+  'the catalogue the copy gives draws each brick file whole, at its slot in the chapter of its card',
+  function (table: { rowsHash(): Record<string, string> }) {
+    const svg = catalogueOf(this);
+    const c = copy(this);
+    const grid = gridOf(table);
+    const anchors = c.frame['anchors'] as Json[];
+    const chapters = chaptersOf(svg);
+    assert.deepEqual(
+      chapters.map((ch) => ch.said),
+      anchors.map(chapterOf),
+      'one band between two rules for each card of frame.json, in its order',
+    );
+    for (const [id, b] of brickFiles(c))
+      assert.deepEqual(drawnWhole(svg, id, chapters, anchors, grid), fileWhole(b, anchors, grid), id);
+  },
+);
+
+// The scenarios that read the whole of each brick would hold nothing of what the copy lacks: the copy must hold a brick
+// with components, one with an entry in the ledger, one n/a, and a text the catalogue draws on two lines at least.
+Then(
+  'the copy holds a brick with components, one beyond the playbook, one n\\/a and a text drawn on two lines',
+  function () {
+    const c = copy(this);
+    const all = brickFiles(c);
+    const svg = catalogueOf(this);
+    assert.ok(
+      all.some(([, b]) => ((b['components'] as string[] | undefined) ?? []).length > 0),
+      'components',
+    );
+    assert.ok(
+      all.some(([, b]) => b['beyond'] !== undefined),
+      'beyond',
+    );
+    assert.ok(
+      all.some(([, b]) => b['status'] === 'n/a'),
+      'n/a',
+    );
+    const lines = (id: string) =>
+      (drawnSheets(brickGroup(svg, id).group).sheets[0]?.texts ?? []).filter((t) => t.role === 'brick-text')
+        .length;
+    assert.ok(
+      all.some(([id]) => lines(id) >= 2),
+      'a text on two lines',
+    );
+  },
+);
 
 Then('the catalogue the copy gives lays its sheets on the desk {string}', function (desk: string) {
   assert.match(

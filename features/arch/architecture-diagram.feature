@@ -14,10 +14,14 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   to equal what the function produces from the files of the tree, and refuses a difference with the command that
   regenerates it. Equality holds a file to its generator, not the generator to the bricks: every pull request that
   changes a brick regenerates the views, so a generator that drops a brick or draws it in another look would be
-  committed with its image. The scenario of the cards and the second rule read the image the files give: each
-  chapter by its number and name, one sheet per brick file in the look of its status, written here in literal colours,
-  its word and its title, and the desk. overview-diagram.feature and explanation-diagrams.feature hold the two other
-  views the same way. The third rule holds every text of every paper view to the contrast WCAG asks.
+  committed with its image. The scenario of the cards and the second rule read the image the files give, never the
+  generator: each chapter by its number and name; one sheet per brick file in the look of its status, written here in
+  literal colours, and the desk; and the whole of each brick against its file: the chapter and the slot its sheet
+  stands at, read on a grid written here in literal numbers, every text drawn on it in the order a reader reads them
+  (the word of its mark, ▲ beyond when it holds one, its components, its title, its text and the reason of an n/a
+  brick, its practice), its title and description, and its entry in the ledger, with its own text and practice, at
+  its slot there. overview-diagram.feature and explanation-diagrams.feature hold the two other views the same way. The
+  third rule holds every text of every paper view to the contrast WCAG asks.
 
   The fourth rule shows what the function refuses, each by its name: a broken file, a mark without its proof, a
   roadmap row that no brick draws, two bricks in one slot, a slot past the capacity of its card, a component held twice
@@ -104,7 +108,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
 
-  Rule: every brick file draws one sheet of the catalogue, in the look of its status, read from the image the files give
+  Rule: every brick file draws one sheet of the catalogue, whole, in the look of its status and at its slot, read from the image the files give
 
     Scenario: every brick of the committed files draws its sheet, its word and its title, in the look of its status
       Given the files of the views of the architecture, as committed
@@ -116,6 +120,17 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | n/a    | na    | #e6e1d7 |      | #61554e |
       And the catalogue the copy gives lays its sheets on the desk "#f1eee7"
 
+    Scenario: every brick of the committed files draws all it says, at its slot in the chapter of its card
+      Given the files of the views of the architecture, as committed
+      Then the catalogue the copy gives draws each brick file whole, at its slot in the chapter of its card
+        | columns                                         | 3       |
+        | left edge of the first column                   | 64      |
+        | width of a sheet                                | 470     |
+        | height of a sheet                               | 186     |
+        | gap between two sheets                          | 22      |
+        | from the last row to the rule under the chapter | 64      |
+        | wash of a sheet of the ledger                   | #eddccf |
+
     Scenario: every brick of the synthetic model, one of each status at least, draws its sheet in the look of its status
       Given the files of the synthetic model of the views
       Then the catalogue the copy gives draws one sheet for every brick file, in the look of its status
@@ -125,6 +140,18 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | gap    | gap   | #eae4d5 |      | #845b00 |
         | n/a    | na    | #e6e1d7 |      | #61554e |
       And the copy holds a brick of each status of the table above
+
+    Scenario: every brick of the synthetic model draws all it says, at its slot in the chapter of its card
+      Given the files of the synthetic model of the views
+      Then the catalogue the copy gives draws each brick file whole, at its slot in the chapter of its card
+        | columns                                         | 3       |
+        | left edge of the first column                   | 64      |
+        | width of a sheet                                | 470     |
+        | height of a sheet                               | 186     |
+        | gap between two sheets                          | 22      |
+        | from the last row to the rule under the chapter | 64      |
+        | wash of a sheet of the ledger                   | #eddccf |
+      And the copy holds a brick with components, one beyond the playbook, one n/a and a text drawn on two lines
 
     Scenario: a gap turned ready draws a ready sheet, and a ready brick turned into a gap the sheet and the word of its gap
       Given the files of the synthetic model of the views
@@ -136,6 +163,18 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | next   | next  | none    | 4 4  | #61554e |
         | gap    | gap   | #eae4d5 |      | #845b00 |
         | n/a    | na    | #e6e1d7 |      | #61554e |
+
+    Scenario: a brick moved to another slot of its card, and to the next row, draws its sheet there
+      Given the files of the synthetic model of the views
+      When the brick "fx-ship-neighbour" takes the slot 4 in the copy
+      Then the catalogue the copy gives draws each brick file whole, at its slot in the chapter of its card
+        | columns                                         | 3       |
+        | left edge of the first column                   | 64      |
+        | width of a sheet                                | 470     |
+        | height of a sheet                               | 186     |
+        | gap between two sheets                          | 22      |
+        | from the last row to the rule under the chapter | 64      |
+        | wash of a sheet of the ledger                   | #eddccf |
 
   Rule: every text of a paper view reads at 4.5:1 on each ground it lays
     WCAG 2.2 asks 4.5:1 of text at level AA (criterion 1.4.3). Each ink a text of a view is drawn in must be a colour of
