@@ -87,6 +87,7 @@ export function parseThroughput(text: string): Throughput | ReadFailure {
     mutantMs: term,
     replaySetupMs: term,
     replayMutantMs: term,
+    replaySuiteMs: term,
     judgeMs: term,
   };
   const names = Object.keys(terms) as (keyof typeof terms)[];
@@ -278,11 +279,11 @@ export function planFullSlices(
     for (const mutant of lot.mutants)
       kinds.set(mutant, mutant.ignored !== null ? 'ignored' : atLoad(mutant) ? 'statics' : 'covered');
   }
-  const { dryRunMs, mutantMs, replayMutantMs, workersPerRunner } = throughput;
+  const { dryRunMs, mutantMs, replayMutantMs, replaySuiteMs, workersPerRunner } = throughput;
   const weight = {
     covered: mutantMs / workersPerRunner + replayMutantMs,
-    statics: dryRunMs / workersPerRunner + dryRunMs,
-    ignored: dryRunMs,
+    statics: dryRunMs / workersPerRunner + replaySuiteMs,
+    ignored: replaySuiteMs,
   };
   const loadOf = (held: readonly Lot[]) => {
     const load = { covered: 0, statics: 0, ignored: 0 };

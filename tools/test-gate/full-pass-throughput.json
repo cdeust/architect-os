@@ -14,8 +14,11 @@
   "mutantMs": 9398,
   "replaySetupMs": 78000,
   "replayMutantMs": 62680,
+  "replaySuiteMs": 1346904,
   "judgeMs": 69000,
-  "lowerBounds": ["judgeMs"],
+  "lowerBounds": [
+    "judgeMs"
+  ],
   "provenance": {
     "runs": [
       "https://github.com/cdeust/architect-os/actions/runs/50019634828",
@@ -74,6 +77,7 @@
     "mutantMs": "Le lot le plus lent de 50019634828 : 213 mutants testés en 2 001,6 s après son essai à blanc (lot 6), 9,398 s par mutant, ses statiques comprises : un majorant du mutant couvert.",
     "replaySetupMs": "Du départ d'un job replay à son étape de rejeu sur les 168 lots de gate.yml : 78 s au plus.",
     "replayMutantMs": "Le lot de rejeu le plus lent de 48219058428 (le run de la pull request de journal §268, 529 verdicts rejoués) : 32 verdicts en moyenne de 62,680 s (lot 14) ; 15,9 s en moyenne sur les 529.",
+    "replaySuiteMs": "Le rejeu d'un verdict statique ou Ignored joue toute la suite dans un cucumber-js, hors de Stryker : la même suite que l'essai à blanc, prise à sa mesure la plus lente (dryRunMs), faute d'un rejeu de toute la suite mesuré seul. Une suite jouée en parallèle (journal 273) se mesure ici.",
     "judgeMs": "Le plus long juge sur les 40 runs de gate.yml : 69 s, avec au plus quatre lots d'une pull request. Le juge du passage complet assemble 31 561 mutants et compare le registre entier : ce n'est qu'une borne basse, jusqu'à la mesure de ce juge sur un rapport complet synthétique, qui ne demande aucun passage admis (journal 272)."
   }
 }

@@ -98,6 +98,7 @@ export function fixtureThroughput(free: number, capacity: number) {
     'dryRunMs',
     'replaySetupMs',
     'replayMutantMs',
+    'replaySuiteMs',
     'judgeMs',
   ];
   return {

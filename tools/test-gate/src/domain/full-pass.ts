@@ -29,6 +29,8 @@ export interface Throughput {
   /** A replay job from its start to its first verdict, then a verdict of a covered mutant. */
   readonly replaySetupMs: number;
   readonly replayMutantMs: number;
+  /** A replay of the whole suite, for a static or an Ignored verdict: one cucumber-js, outside Stryker. */
+  readonly replaySuiteMs: number;
   readonly judgeMs: number;
   /** The terms whose value is only a lower bound: a plan they estimate under the hour is not admitted. */
   readonly lowerBounds: readonly string[];
@@ -61,7 +63,10 @@ export function laneJobs(throughput: Throughput, { covered, statics, ignored }: 
   const slowest = statics > 0 ? dryRunMs : covered > 0 ? mutantMs : 0;
   return {
     mutation: throughput.laneSetupMs + dryRunMs + Math.max(Math.ceil(work / workersPerRunner), slowest),
-    replay: throughput.replaySetupMs + covered * throughput.replayMutantMs + (statics + ignored) * dryRunMs,
+    replay:
+      throughput.replaySetupMs +
+      covered * throughput.replayMutantMs +
+      (statics + ignored) * throughput.replaySuiteMs,
   };
 }
 

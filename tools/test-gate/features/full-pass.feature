@@ -28,6 +28,7 @@ Feature: The full mutation pass is planned from its measured throughput and refu
       | replayPickupMs | 13000 |
       | replaySetupMs  | 17000 |
       | replayMutantMs | 19000 |
+      | replaySuiteMs  | 31000 |
       | judgePickupMs  | 23000 |
       | judgeMs        | 29000 |
     Then lanes of "<loads>" mutants take "<mutation>" ms of mutation, "<replay>" ms of replay and the pass <wall> ms
@@ -38,8 +39,8 @@ Feature: The full mutation pass is planned from its measured throughput and refu
       | 2       | 1    | 3/0/0        | 91500         | 74000         | 236500 |
       | 3       | 1    | 4/0/0        | 89667         | 93000         | 253667 |
       | 4       | 1    | 1/0/0        | 86000         | 36000         | 193000 |
-      | 2       | 1    | 1/1/0        | 145000        | 106000        | 322000 |
-      | 1       | 1    | 0/0/1        | 75000         | 87000         | 233000 |
+      | 2       | 1    | 1/1/0        | 145000        | 67000         | 283000 |
+      | 1       | 1    | 0/0/1        | 75000         | 48000         | 194000 |
       | 1       | 1    | 0/0/0        | 75000         | 17000         | 163000 |
       | 1       | 2    | 2/0/0, 1/0/0 | 97000, 86000  | 55000, 36000  | 223000 |
       | 1       | 1    | 2/0/0, 1/0/0 | 97000, 86000  | 55000, 36000  | 529000 |
@@ -55,6 +56,7 @@ Feature: The full mutation pass is planned from its measured throughput and refu
       | replayPickupMs | 13000     |
       | replaySetupMs  | 17000     |
       | replayMutantMs | 19000     |
+      | replaySuiteMs  | 31000     |
       | judgePickupMs  | 23000     |
       | judgeMs        | <judgeMs> |
     And the lower bounds of the throughput are "<lowerBounds>"
@@ -84,6 +86,7 @@ Feature: The full mutation pass is planned from its measured throughput and refu
       | replayPickupMs | 1      |
       | replaySetupMs  | 1      |
       | replayMutantMs | 1      |
+      | replaySuiteMs  | 1      |
       | judgePickupMs  | 1      |
       | judgeMs        | 1      |
     When the lanes of <total> covered mutants in <groups> groups are counted, each count filled as evenly as it divides
