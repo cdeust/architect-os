@@ -68,16 +68,24 @@ export function assertFullPassCampaign(text: string): void {
     assert.equal(job.env?.['AOS_MUTATION_SCOPE'], 'full', id + ' does not run under the scope full');
   // The plan job derives the lanes of the full scope and announces them; it decides only what starts.
   scoped(plan, PLAN);
-  assert.deepEqual(plan.outputs, { lanes: '${{ steps.plan.outputs.lanes }}' });
+  assert.deepEqual(
+    plan.outputs,
+    { lanes: '${{ steps.plan.outputs.lanes }}' },
+    'the plan job does not give the matrix the lanes it announced',
+  );
   const planRuns = plan.steps.map(({ run }) => run);
   const derived = planRuns.indexOf(HOSTED('lanes'));
   assert.ok(derived >= 0, 'the plan job does not derive the lanes');
-  assert.deepEqual(plan.steps[derived + 1], {
-    name: 'Announce the lanes to the matrix',
-    id: 'plan',
-    env: { AOS_GATE_CONTEXT_SHA: '${{ steps.runtime.outputs.context_sha }}' },
-    run: 'sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs announce',
-  });
+  assert.deepEqual(
+    plan.steps[derived + 1],
+    {
+      name: 'Announce the lanes to the matrix',
+      id: 'plan',
+      env: { AOS_GATE_CONTEXT_SHA: '${{ steps.runtime.outputs.context_sha }}' },
+      run: 'sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs announce',
+    },
+    'the plan job does not announce the lanes right after deriving them',
+  );
   // One lane of gate-lane.yml per announced lane, under the scope full, a bounded number at once, none cancelling
   // another: the judge needs the receipts of all of them. Its name is how the judge's download finds its producers.
   assert.equal(
@@ -85,14 +93,18 @@ export function assertFullPassCampaign(text: string): void {
     'mutation-full-lane-${{ matrix.lane }}',
     'the name of the producers of the download',
   );
-  assert.equal(lane.uses, GATE_LANE_CALL);
-  assert.equal(lane.needs, PLAN);
+  assert.equal(lane.uses, GATE_LANE_CALL, 'the lanes do not call gate-lane.yml');
+  assert.equal(lane.needs, PLAN, 'the lanes do not wait for the plan');
   assert.deepEqual(
     lane.with,
     { lane: '${{ matrix.lane }}', scope: 'full' },
     'the lanes do not run under the scope full',
   );
-  assert.deepEqual(lane.permissions, { contents: 'read', actions: 'read' });
+  assert.deepEqual(
+    lane.permissions,
+    { contents: 'read', actions: 'read' },
+    'the lanes may do more than read the contents and the runs',
+  );
   const strategy = (lane.strategy ?? {}) as Record<string, unknown>;
   assert.equal(strategy['fail-fast'], false, 'a failed lane cancels the others');
   assert.equal(
@@ -118,7 +130,11 @@ export function assertFullPassCampaign(text: string): void {
     '${{ !cancelled() }}',
     'the judge does not run whatever the lanes did, short of a cancellation',
   );
-  assert.deepEqual(judge.permissions, { contents: 'read', actions: 'read' });
+  assert.deepEqual(
+    judge.permissions,
+    { contents: 'read', actions: 'read' },
+    'the judge may do more than read the contents and the runs',
+  );
   assert.deepEqual(
     judge.steps[0],
     {
@@ -137,14 +153,22 @@ export function assertFullPassCampaign(text: string): void {
   const fetch = runs.indexOf('sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh');
   const collect = judge.steps.findIndex(({ id }) => id === 'replay');
   assert.ok(again > 0 && fetch > again && collect > fetch, 'the judge plans, downloads, then collects');
-  assert.equal(judge.steps[fetch]?.env?.['GH_TOKEN'], '${{ github.token }}');
+  assert.equal(
+    judge.steps[fetch]?.env?.['GH_TOKEN'],
+    '${{ github.token }}',
+    'the download does not read the runs with the token of this run',
+  );
   // What the plan job announced reaches the judge through the environment only, never inside the command.
   assert.equal(
     runs[collect],
     HOSTED('collect "$AOS_ANNOUNCED_LANES"'),
     'the announced lanes reach the collect otherwise than through the environment',
   );
-  assert.equal(judge.steps[collect]?.env?.['AOS_ANNOUNCED_LANES'], ANNOUNCED);
+  assert.equal(
+    judge.steps[collect]?.env?.['AOS_ANNOUNCED_LANES'],
+    ANNOUNCED,
+    'the collect does not compare its plan with the lanes the plan job announced',
+  );
   // The judge mutates nothing and replays nothing itself: the lanes did, each on its runners.
   assert.ok(
     runs.every((run) => !/stryker|main\.ts replay|hosted\.ts (?:inventory|verify|replay)/.test(run)),
@@ -190,6 +214,33 @@ const BREAKS: Record<string, (doc: Doc) => void> = {
   'no queue': (doc) => delete doc.concurrency.queue,
   'a queue of one': (doc) => (doc.concurrency.queue = 'single'),
   'another key in the group': (doc) => (doc.concurrency['cancel-pending'] = false),
+  'a campaign with a job of its own': (doc) =>
+    (doc.jobs['extra'] = { 'runs-on': 'ubuntu-24.04', steps: [{ run: 'true' }] }),
+  'a plan that gives the matrix no lanes': (doc) => delete doc.jobs[PLAN]!['outputs'],
+  'a plan that does not derive the lanes': (doc) => {
+    const steps = doc.jobs[PLAN]!['steps'];
+    doc.jobs[PLAN]!['steps'] = steps.filter((step: { run?: string }) => step.run !== HOSTED('lanes'));
+  },
+  'a plan that announces underived lanes': (doc) => {
+    const steps = doc.jobs[PLAN]!['steps'];
+    const derived = steps.findIndex((step: { run?: string }) => step.run === HOSTED('lanes'));
+    steps.splice(derived + 1, 0, { run: 'echo \'lanes=[1]\' >> "$GITHUB_OUTPUT"' });
+  },
+  'lanes that call another workflow': (doc) => (doc.jobs[LANE]!['uses'] = './.github/workflows/gate-run.yml'),
+  'lanes that do not wait for the plan': (doc) => delete doc.jobs[LANE]!['needs'],
+  'lanes that may write the contents': (doc) => (doc.jobs[LANE]!['permissions'].contents = 'write'),
+  'another key in the lane strategy': (doc) => (doc.jobs[LANE]!['strategy']['continue-on-error'] = true),
+  'a judge that may write the contents': (doc) => (doc.jobs[JUDGE]!['permissions'].contents = 'write'),
+  'a download under a stored token': (doc) => {
+    const fetch = doc.jobs[JUDGE]!['steps'].find(
+      (step: { env?: Record<string, string> }) => step.env?.['GH_TOKEN'],
+    );
+    fetch.env.GH_TOKEN = '${{ secrets.GH_TOKEN }}';
+  },
+  'a collect without the announced lanes': (doc) => {
+    const collect = doc.jobs[JUDGE]!['steps'].find((step: { id?: string }) => step.id === 'replay');
+    delete collect.env.AOS_ANNOUNCED_LANES;
+  },
   'a judge that mutates': (doc) =>
     doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'sh tools/runtime/gate-job.sh -- npx stryker run' }),
 };

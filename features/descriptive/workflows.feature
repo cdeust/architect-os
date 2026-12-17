@@ -704,6 +704,17 @@ Feature: GitHub workflows
       | a queue of one                         | a waiting pass is cancelled by the next: the queue of the group is not max   |
       | another key in the group               | the concurrency of the full pass holds another key                           |
       | a group on the lanes                   | the job mutation-full-lane declares a concurrency key                        |
+      | a campaign with a job of its own       | the jobs of the campaign                                                     |
+      | a plan that gives the matrix no lanes  | the plan job does not give the matrix the lanes it announced                 |
+      | a plan that does not derive the lanes  | the plan job does not derive the lanes                                       |
+      | a plan that announces underived lanes  | the plan job does not announce the lanes right after deriving them           |
+      | lanes that call another workflow       | the lanes do not call gate-lane.yml                                          |
+      | lanes that do not wait for the plan    | the lanes do not wait for the plan                                           |
+      | lanes that may write the contents      | the lanes may do more than read the contents and the runs                    |
+      | another key in the lane strategy       | the strategy of the lanes holds another key                                  |
+      | a judge that may write the contents    | the judge may do more than read the contents and the runs                    |
+      | a download under a stored token        | the download does not read the runs with the token of this run               |
+      | a collect without the announced lanes  | the collect does not compare its plan with the lanes the plan job announced  |
 
   Scenario Outline: the independent advisory runner refuses <fault>
     Given the committed workflow "watch.yml"
