@@ -1,4 +1,3 @@
-import { distributeReplayFiles } from '../domain/replay-lots.js';
 import type { MutationReport } from '../domain/mutation.js';
 import { parseMutationReport, requireNativeMutationReport } from './mutation-report.js';
 import { requireCompleteMutationLots, verifyMutationLots, type Lot } from './mutation-lot-proof.js';
@@ -17,11 +16,6 @@ type RawReport = {
   readonly testFiles?: Readonly<Record<string, RawTestFile>>;
   readonly config: { readonly mutate: readonly string[] };
 };
-
-export function nativeShard(lots: readonly Lot[], canary: string | undefined, shard: 1 | 2): readonly Lot[] {
-  const files = distributeReplayFiles(lots.filter(({ file }) => file !== canary))[shard === 1 ? 0 : 1];
-  return lots.filter(({ file }) => files.has(file) || file === canary);
-}
 
 export function nativeScope(lots: readonly Lot[]) {
   return lots.map(({ file, whole, lines }) => ({ file, whole, lines }));
@@ -55,13 +49,7 @@ export function projectNative(
 }
 
 /** No IDs are shared by separate Stryker invocations. Namespace mutant IDs and canonicalize test IDs by location. */
-export async function combineNative(
-  root: string,
-  proofs: readonly NativeProof[],
-  lots: readonly Lot[],
-  canary: string | undefined,
-  allowSplitFiles = false,
-) {
+export async function combineNative(root: string, proofs: readonly NativeProof[], lots: readonly Lot[]) {
   const files = new Map<string, RawFile>();
   const first = proofs[0];
   if (first === undefined) throw new Error('aucun producteur de mutation');
@@ -77,10 +65,8 @@ export async function combineNative(
     for (const name of Object.keys(raw.files).sort()) {
       const file = raw.files[name] as RawFile;
       const previous = files.get(name);
-      if (
-        previous !== undefined &&
-        ((name !== canary && !allowSplitFiles) || previous.source !== file.source)
-      )
+      // A file split among lanes, the canary that every lane mutates whole included, keeps one source in all of them.
+      if (previous !== undefined && previous.source !== file.source)
         throw new Error('fichier de mutation répété entre lots : ' + name);
       const own = file.mutants.map((m) => ({
         ...m,
@@ -115,7 +101,7 @@ export async function combineHostedNative(
   plannedCount: number,
 ): Promise<string> {
   if (proofs.length !== plannedCount) throw new Error('nombre de producteurs différent du plan hébergé');
-  const combined = jsonText(await combineNative(root, proofs, lots, canary, true));
+  const combined = jsonText(await combineNative(root, proofs, lots));
   const expected = lots.map((lot) =>
     lot.file === canary
       ? { ...lot, mutants: Array.from({ length: plannedCount }, () => lot.mutants).flat() }

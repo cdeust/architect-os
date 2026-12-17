@@ -115,13 +115,6 @@ function readInventory(world: Parameters<typeof repository>[0]): Inventory {
   return result;
 }
 
-Then('the inventory declares only the shard {string}', function (shard: string) {
-  const repo = repository(this);
-  const manifest = JSON.parse(repo.read('reports/mutation-inventory.json')) as { shard?: number };
-  if (shard === 'none') assert.equal(Object.hasOwn(manifest, 'shard'), false);
-  else assert.equal(manifest.shard, Number(shard));
-});
-
 Then('the inventory files are {string}', function (paths: string) {
   assert.deepEqual(
     readInventory(this).lots.map(({ file }) => file),
@@ -272,156 +265,6 @@ Then('the native report names {string} as the file it mutated', function (patter
     config: { mutate: string[] };
   };
   assert.deepEqual(config.mutate, [pattern]);
-});
-
-When('the gate inventories native shard {string}', function (shard: string) {
-  return repository(this).run(['inventory', '--shard', shard]);
-});
-
-When('the native producer {string} publishes its raw proof', function (shard: string) {
-  const repo = repository(this);
-  const directory = 'reports/mutation-shards/' + shard;
-  const nativePath = 'reports/mutation/native.json';
-  const raw = JSON.parse(repo.read(nativePath));
-  const testFixture = JSON.parse(readFileSync(join(FIXTURES, 'mutation/survivor.json'), 'utf8'));
-  raw.testFiles = testFixture.testFiles;
-  raw.schemaVersion = testFixture.schemaVersion;
-  raw.thresholds = testFixture.thresholds;
-  for (const { tests } of Object.values(raw.testFiles) as { tests: { id: string }[] }[]) {
-    for (const test of tests) test.id = shard + '/' + test.id;
-  }
-  for (const [file, result] of Object.entries(raw.files) as [
-    string,
-    {
-      language?: string;
-      mutants: { coveredBy: string[]; killedBy?: string[]; status?: string; static?: boolean }[];
-    },
-  ][]) {
-    result.language = 'javascript';
-    for (const mutant of result.mutants) {
-      mutant.static = false;
-      mutant.coveredBy = [shard + '/1'];
-      if (file === 'zz/probe.mjs') {
-        mutant.status = 'Killed';
-        mutant.killedBy = [shard + '/1'];
-      }
-    }
-  }
-  repo.write(directory + '/mutation/native.json', JSON.stringify(raw));
-  repo.write(directory + '/mutation-inventory.json', repo.read('reports/mutation-inventory.json'));
-});
-
-Given('the second native proof has {string}', function (variant: string) {
-  const repo = repository(this);
-  const path = 'reports/mutation-shards/2/mutation/native.json';
-  const report = JSON.parse(repo.read(path));
-  const tests = report.testFiles['specs/green.feature'].tests;
-  switch (variant) {
-    case 'a surviving canary':
-      report.files['zz/probe.mjs'].mutants[0].status = 'Survived';
-      delete report.files['zz/probe.mjs'].mutants[0].killedBy;
-      break;
-    case 'an unknown covering test':
-      report.files['src/b.mjs'].mutants[0].coveredBy = ['unknown-identifier'];
-      break;
-    case 'a missing scenario':
-      tests.pop();
-      break;
-    case 'an unexpected scenario':
-      tests.push({ ...tests[0], id: 'extra-location', location: { start: { line: 999, column: 1 } } });
-      break;
-    case 'a duplicate scenario':
-      tests.push({ ...tests[0], id: 'duplicate-location' });
-      break;
-    default:
-      throw new Error(variant);
-  }
-  repo.write(path, JSON.stringify(report));
-});
-
-Given('native producer {string} records a survivor in {string}', function (shard: string, file: string) {
-  const repo = repository(this);
-  const path = 'reports/mutation-shards/' + shard + '/mutation/native.json';
-  const report = JSON.parse(repo.read(path));
-  const [mutant] = report.files[file].mutants;
-  assert.ok(mutant);
-  mutant.status = 'Survived';
-  repo.write(path, JSON.stringify(report));
-});
-
-When('the gate collects the two native production lots', function () {
-  return repository(this).run(['inventory-collect', '--job', 'linux']);
-});
-
-Then(
-  'the native result from {string} is named {string} and covers {string}',
-  function (file: string, id: string, test: string) {
-    const repo = repository(this);
-    const report = JSON.parse(repo.read('reports/mutation/mutation.json'));
-    const [mutant] = report.files[file].mutants;
-    assert.equal(mutant.id, id);
-    assert.deepEqual(mutant.coveredBy, [test]);
-  },
-);
-
-Then('the aggregated report keeps the two certified canaries', function () {
-  const repo = repository(this);
-  const report = JSON.parse(repo.read('reports/mutation/mutation.json'));
-  const canaries = report.files['zz/probe.mjs'].mutants as { id: string; status: string }[];
-  assert.deepEqual([...new Set(canaries.map(({ id }) => id.split('/')[0]))], ['1', '2']);
-  assert(canaries.every(({ status }) => status === 'Killed'));
-  assert.equal(report.files['zz/probe.mjs'].language, 'javascript');
-  assert.equal(typeof report.schemaVersion, 'string');
-  assert.equal(typeof report.thresholds.high, 'number');
-  assert.equal(typeof report.testFiles['specs/green.feature'].tests[0].name, 'string');
-});
-
-Then('the replay receipt {string} contains only its own canary', function (shard: string) {
-  const repo = repository(this);
-  const receipt = JSON.parse(repo.read('reports/replay-shards/' + shard + '/replay.json'));
-  const canaries = receipt.mutants as { file: string; id: string; divergence: string | null }[];
-  assert(canaries.length > 0);
-  assert(
-    canaries.every(
-      ({ file, id, divergence }) =>
-        file === 'zz/probe.mjs' && id.startsWith(shard + '/') && divergence !== null,
-    ),
-  );
-});
-
-Then(
-  'replay lot {string} confirms a production survivor {string} in {string}',
-  function (shard: string, id: string, file: string) {
-    const repo = repository(this);
-    const receipt = JSON.parse(repo.read('reports/replay-shards/' + shard + '/replay.json'));
-    const rows = receipt.mutants as { file: string; id: string; status: string; divergence: string | null }[];
-    assert.deepEqual(
-      rows.filter((row) => row.file !== 'zz/probe.mjs'),
-      [{ file, id, status: 'Survived', divergence: null }],
-    );
-    const canaries = rows.filter((row) => row.file === 'zz/probe.mjs');
-    assert.ok(canaries.length > 0);
-    assert.ok(canaries.every((row) => row.id.startsWith(shard + '/') && row.divergence !== null));
-  },
-);
-
-Given('the merged report has an unprefixed canary ID {string}', function (id: string) {
-  const repo = repository(this);
-  const path = 'reports/mutation/mutation.json';
-  const report = JSON.parse(repo.read(path));
-  const [mutant] = report.files['zz/probe.mjs'].mutants;
-  assert.ok(mutant);
-  mutant.id = id;
-  repo.write(path, JSON.stringify(report));
-});
-
-Then('replay lot {string} has a canary record for {string}', function (shard: string, id: string) {
-  const repo = repository(this);
-  const receipt = JSON.parse(repo.read('reports/replay-shards/' + shard + '/replay.json'));
-  const matches = (receipt.mutants as { file: string; id: string }[]).filter(
-    (entry) => entry.file === 'zz/probe.mjs' && entry.id === id,
-  );
-  assert.equal(matches.length, 1);
 });
 
 When('the gate projects the native report', function () {
@@ -607,21 +450,16 @@ Then('the aggregate rejects empty proofs, foreign coverage and conflicting sourc
   const file = 'src/math.mjs';
   const copy = raw.files[file];
   assert.ok(copy !== undefined);
-  const proofs = [proof, proof];
-  await assert.rejects(combineNative(repo.dir, [], [], undefined), /aucun producteur de mutation/);
-  await assert.rejects(
-    combineNative(repo.dir, proofs, [], undefined),
-    /fichier de mutation répété entre lots : src\/math\.mjs/,
-  );
-  const sharedCanary = await combineNative(repo.dir, proofs, [], file);
-  const sharedSource = await combineNative(repo.dir, proofs, [], undefined, true);
-  assert.deepEqual(sharedCanary.files, sharedSource.files);
+  await assert.rejects(combineNative(repo.dir, [], []), /aucun producteur de mutation/);
+  // A file split among lanes, as every lane's canary is, keeps one source: its mutants are kept from every lane, each
+  // under the number of its lane, and each test under the location of its scenario.
+  const shared = await combineNative(repo.dir, [proof, proof], []);
   const shuffled: NativeProof = { report, raw: { ...raw, files: { 'src/z.mjs': copy, 'src/a.mjs': copy } } };
-  const sorted = await combineNative(repo.dir, [shuffled], [], undefined);
+  const sorted = await combineNative(repo.dir, [shuffled], []);
   assert.deepEqual(Object.keys(sorted.files), ['src/a.mjs', 'src/z.mjs']);
-  assert.equal(sharedSource.files[file]?.mutants.length, copy.mutants.length * 2);
+  assert.equal(shared.files[file]?.mutants.length, copy.mutants.length * 2);
   assert.deepEqual(
-    sharedSource.files[file]?.mutants
+    shared.files[file]?.mutants
       .filter(({ id }) => id.endsWith('/0'))
       .map(({ id, coveredBy }) => [id, coveredBy]),
     [
@@ -632,11 +470,26 @@ Then('the aggregate rejects empty proofs, foreign coverage and conflicting sourc
   const second = (edit: typeof copy): NativeProof => ({ report, raw: { ...raw, files: { [file]: edit } } });
   const different = second({ ...copy, source: copy.source + '\n' });
   const foreign = second({ ...copy, mutants: [{ id: 'original', killedBy: ['foreign-id'] }] });
+  // A lane whose catalogue of scenarios is not the suite's: one missing, one at an unknown place, one twice.
+  const catalogue = (edit: (tests: { id: string; location?: object }[]) => void): NativeProof => {
+    const testFiles = structuredClone(raw.testFiles) as Record<string, { tests: { id: string }[] }>;
+    edit(testFiles['specs/green.feature']!.tests);
+    const text = JSON.stringify({ ...raw, testFiles });
+    return { raw: JSON.parse(text), report: requireNativeMutationReport(text) };
+  };
+  const missing = catalogue((tests) => void tests.pop());
+  const unexpected = catalogue((tests) =>
+    tests.push({ ...tests[0]!, id: 'extra-location', location: { start: { line: 999, column: 1 } } }),
+  );
+  const duplicate = catalogue((tests) => tests.push({ ...tests[0]!, id: 'duplicate-location' }));
   for (const [other, message] of [
     [different, /fichier de mutation répété entre lots : src\/math\.mjs/],
     [foreign, /scénario de mutant absent du catalogue : foreign-id/],
+    [missing, /catalogue des scénarios de mutation différent : specs\/green\.feature:/],
+    [unexpected, /catalogue des scénarios de mutation différent : specs\/green\.feature:999/],
+    [duplicate, /scénario de mutation répété/],
   ] as const) {
-    await assert.rejects(combineNative(repo.dir, [proof, other], [], undefined, true), message);
+    await assert.rejects(combineNative(repo.dir, [proof, other], []), message);
   }
   assert.throws(() => projectNative('not JSON', [], undefined), /JSON invalide/);
 });

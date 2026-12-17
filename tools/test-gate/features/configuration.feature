@@ -127,7 +127,7 @@ Feature: Test gate configuration and command line
     Then the gate exits with 1
     And the gate output is:
       """
-      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project|inventory-collect [--job <nom>] (inventory|inventory-project --shard <1|2>) | debt [realign|compare] | replay [--shard <1|2>] | replay-collect
+      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign|compare] | replay
       """
 
     Examples:
@@ -139,15 +139,14 @@ Feature: Test gate configuration and command line
       | plan --job linux extra   |
       | replay --some            |
       | replay --all             |
-      | replay --shard           |
-      | replay --shard 3         |
-      | replay --shard 1 extra   |
+      | replay --shard 1         |
+      | replay-collect           |
       | replay --other 1         |
       | inventory --other 1      |
-      | inventory --shard       |
-      | inventory --shard 3     |
-      | inventory --shard 1 extra |
-      | inventory-check --shard 1 |
+      | inventory --shard 1     |
+      | inventory-project --shard 1 |
+      | inventory-collect       |
+      | inventory-collect --job linux |
 
   Scenario: reports belong to the admitted run while source files belong to the checkout
     Given a gate repository

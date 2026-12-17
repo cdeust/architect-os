@@ -26,10 +26,8 @@ import {
   perimeterOf,
   type MutantRecord,
 } from '../domain/mutation.js';
-import { replayCases, replayViolations, type ReplayCase, type ReplayRecord } from '../domain/replay.js';
+import { replayCases } from '../domain/replay.js';
 import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
-import type { ReadFailure } from '../domain/violation.js';
-import { distributeReplayFiles, replayLotFor } from '../domain/replay-lots.js';
 import { baseOf, renderReport } from '../domain/report.js';
 import type { StaticSet } from '../domain/run.js';
 import { sealedViolations } from '../domain/sealed.js';
@@ -170,17 +168,6 @@ function controlOf(config: GateConfig, workspace: Workspace, mutationText: strin
   };
 }
 
-function requireReplayLot(
-  required: readonly ReplayCase[],
-  receipt: ReplayRecord | ReadFailure,
-  reportHash: string,
-  shard: 1 | 2,
-): asserts receipt is ReplayRecord {
-  const issues = replayViolations(required, receipt, reportHash);
-  if (issues.length)
-    throw new Error('lot de rejeu ' + shard + ' : ' + issues.map(({ text }) => text).join('\n'));
-}
-
 /**
  * `test-gate replay`: replays the verdicts of the mutation report in the perimeter of rule 5 and the canary, writes the
  * record `check` reads, and returns 1 when a verdict or the canary is contradicted.
@@ -188,7 +175,6 @@ function requireReplayLot(
 async function replayCommand(
   config: GateConfig,
   root: string,
-  mode: 'collect' | 1 | 2 | undefined,
   out: Output,
   workspace: Workspace,
 ): Promise<number> {
@@ -197,17 +183,14 @@ async function replayCommand(
     out.write(`porte de test : ${CONFIG_PATH} ne déclare pas de rejeu\n`);
     return 1;
   }
-  const sharded = mode === 1 || mode === 2 || mode === 'collect';
-  const target = mode === 1 || mode === 2 ? replayShardPath(mode) : settings.record;
-  workspace.remove(target);
+  workspace.remove(settings.record);
   // Not `timings.json`: a lane of the hosted gate writes that name, with another shape, beside its own receipt.
-  const timings = join(dirname(target), 'replay-runs.json');
+  const timings = join(dirname(settings.record), 'replay-runs.json');
   workspace.remove(timings);
   const bytes = workspace.readBytes(config.reports.mutation);
   const text =
     bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  const report =
-    text === null ? { failure: `${config.reports.mutation} absent` } : parseMutationReport(text, sharded);
+  const report = text === null ? { failure: `${config.reports.mutation} absent` } : parseMutationReport(text);
   if ('failure' in report) {
     out.write(`porte de test : rapport de mutation illisible : ${report.failure}\n`);
     return 1;
@@ -224,49 +207,14 @@ async function replayCommand(
     return 1;
   }
   const canary = config.canary;
-  let plan: { mode: 1 | 2 | 'collect'; batches: ReturnType<typeof distributeReplayFiles> } | undefined;
   const repository = new GitRepository(root);
   const { firstParent } = repository.judged(config.destination);
   const changes = changedFiles(repository, workspace, firstParent, config);
-  const { perimeter, debt } = mutationScope(config, changes, workspace, repository, firstParent);
+  const { perimeter } = mutationScope(config, changes, workspace, repository, firstParent);
   const selected = (file: string, mutant: MutantRecord) =>
     file === canary?.file || inPerimeter(perimeter, file, mutant);
-  if (sharded) {
-    if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
-      throw new Error('registre de dette illisible');
-    const { verifyMutationCatalog } = await import('./mutation-catalog.js');
-    await verifyMutationCatalog(root, report.tests);
-    const { mutationLots } = await import('./mutation-inventory.js');
-    const lots = await mutationLots(root, perimeter, canary?.file, (file) => workspace.readSource(file));
-    plan = { mode, batches: distributeReplayFiles(lots) };
-  }
   const reportHash = sha256(text as string);
-  const cases = replayCases(report, selected);
-  let due = cases;
-  if (plan !== undefined) {
-    const { mode, batches } = plan;
-    const byLot: Record<1 | 2, ReplayCase[]> = { 1: [], 2: [] };
-    for (const item of cases) {
-      const { file, mutant } = item;
-      const assigned = replayLotFor(file, batches);
-      const shard =
-        file === canary?.file && /^[12]\//.test(mutant.id) ? (mutant.id[0] === '1' ? 1 : 2) : assigned;
-      byLot[shard].push(item);
-    }
-    if (mode === 'collect') {
-      const collected = ([1, 2] as const).flatMap((shard) => {
-        const receiptText = workspace.read(replayShardPath(shard));
-        const receipt = receiptText === null ? null : parseReplayRecord(receiptText);
-        if (receipt === null) throw new Error('lot de rejeu absent : ' + shard);
-        requireReplayLot(byLot[shard], receipt, reportHash, shard);
-        return receipt.mutants;
-      });
-      workspace.write(target, jsonText({ report: reportHash, mutants: collected }));
-      out.write('lots de rejeu vérifiés : ' + collected.length + ' mutant(s)\n');
-      return 0;
-    }
-    due = byLot[mode];
-  }
+  const due = replayCases(report, selected);
   workspace.remove(settings.work);
   const runner = new CucumberRunner(root, settings.profile, workspace.path(settings.work));
   // The duration of each run, beside the record, replaced atomically as each ends (a kill leaves the old receipt or the
@@ -279,22 +227,18 @@ async function replayCommand(
   const mutants = await replayAll(due, workspace, runner, runLimitMs(limit, report.tests.size), {
     onRun: recorder.onRun,
   });
-  workspace.write(target, jsonText({ report: reportHash, mutants }));
+  workspace.write(settings.record, jsonText({ report: reportHash, mutants }));
   const divergent = mutants.filter((entry) => entry.divergence !== null);
   const wrongCanary = canary === undefined ? [] : canaryViolations(canary, report);
   out.write(
     [
-      `rejeu : ${mutants.length} mutant(s), ${divergent.length} divergence(s) -> ${target}`,
+      `rejeu : ${mutants.length} mutant(s), ${divergent.length} divergence(s) -> ${settings.record}`,
       ...divergent.map((entry) => `- ${entry.file} #${entry.id} ${entry.status} : ${entry.divergence}`),
       ...wrongCanary.map((violation) => `- ${violation.text}`),
       '',
     ].join('\n'),
   );
   return divergent.length === 0 && wrongCanary.length === 0 ? 0 : 1;
-}
-
-function replayShardPath(shard: number): string {
-  return 'reports/replay-shards/' + shard + '/replay.json';
 }
 
 /** The mutation report of a job with mutation, checked against the lots of its perimeter, and the controls of rule 7. */
@@ -467,10 +411,9 @@ export async function runGate(
       return refuse((error as Error).message);
     }
   }
-  if (command.name === 'replay' || command.name === 'replay-collect') {
-    const mode = command.name === 'replay-collect' ? 'collect' : command.shard;
+  if (command.name === 'replay') {
     try {
-      return await replayCommand(config, root, mode, out, workspace);
+      return await replayCommand(config, root, out, workspace);
     } catch (error) {
       return refuse((error as Error).message);
     }
@@ -480,11 +423,10 @@ export async function runGate(
   if (
     command.name === 'inventory' ||
     command.name === 'inventory-check' ||
-    command.name === 'inventory-project' ||
-    command.name === 'inventory-collect'
+    command.name === 'inventory-project'
   ) {
     const project = command.name === 'inventory-project';
-    if (project || command.name === 'inventory-collect') workspace.remove(config.reports.mutation);
+    if (project) workspace.remove(config.reports.mutation);
     if (!job.mutation) return refuse('le job ne prévoit pas de mutation');
     try {
       const repository = new GitRepository(root);
@@ -499,72 +441,30 @@ export async function runGate(
       const lots = await mutationLots(root, perimeter, config.canary?.file, (file) =>
         workspace.readSource(file),
       );
-      const { combineNative, nativeScope, nativeShard, projectNative } = await import('./mutation-shards.js');
-      const canary = config.canary?.file;
-      const manifest = (shard?: 1 | 2) => {
-        const planned = shard === undefined ? lots : nativeShard(lots, canary, shard);
-        return {
-          planned,
-          text: jsonText({
-            head,
-            firstParent,
-            destination,
-            job: job.name,
-            shard,
-            lots: planned,
-          }),
-        };
-      };
-      const checkNative = (path: string, rawPath: string, shard?: 1 | 2) => {
-        const expected = manifest(shard);
-        if (workspace.readBytes(path)?.equals(Buffer.from(expected.text)) !== true)
-          throw new Error('inventaire absent ou différent du périmètre courant : ' + path);
+      const { nativeScope, projectNative } = await import('./mutation-shards.js');
+      const inventoryText = jsonText({ head, firstParent, destination, job: job.name, lots });
+      if (command.name !== 'inventory') {
+        if (workspace.readBytes(INVENTORY_PATH)?.equals(Buffer.from(inventoryText)) !== true)
+          throw new Error('inventaire absent ou différent du périmètre courant : ' + INVENTORY_PATH);
+        const rawPath = project ? NATIVE_MUTATION_PATH : config.reports.mutation;
         const bytes = workspace.readBytes(rawPath);
         if (bytes === null) throw new Error('rapport de mutation absent : ' + rawPath);
-        const patterns =
-          project || command.name === 'inventory-collect'
-            ? expected.planned.map(({ file }) => literalStrykerPattern(root, file))
-            : undefined;
-        return projectNative(decoder.decode(bytes), expected.planned, patterns);
-      };
-      if (command.name === 'inventory-collect') {
-        const proofs = ([1, 2] as const).map((shard) => {
-          const directory = 'reports/mutation-shards/' + shard + '/';
-          const proof = checkNative(
-            directory + INVENTORY_PATH.slice('reports/'.length),
-            directory + NATIVE_MUTATION_PATH.slice('reports/'.length),
-            shard,
-          );
-          if (config.canary !== undefined && canaryViolations(config.canary, proof.report).length > 0)
-            throw new Error('canari de mutation refusé dans le lot ' + shard);
-          return proof;
-        });
-        const combined = await combineNative(root, proofs, lots, canary);
-        workspace.write(config.reports.mutation, jsonText(combined));
-        out.write('producteurs de mutation vérifiés : ' + proofs.length + '\n');
-        return 0;
-      }
-      const { planned, text: inventoryText } = manifest(command.shard);
-      if (command.name !== 'inventory') {
-        const { raw } = checkNative(
-          INVENTORY_PATH,
-          project ? NATIVE_MUTATION_PATH : config.reports.mutation,
-          command.shard,
-        );
+        const patterns = project ? lots.map(({ file }) => literalStrykerPattern(root, file)) : undefined;
+        const { raw } = projectNative(decoder.decode(bytes), lots, patterns);
         if (project)
           workspace.write(
             config.reports.mutation,
             jsonText({
               ...raw,
-              config: { ...raw.config, mutate: planned.map(({ file }) => file) },
-              gateNativeScope: nativeScope(planned),
+              config: { ...raw.config, mutate: lots.map(({ file }) => file) },
+              gateNativeScope: nativeScope(lots),
             }),
           );
-        out.write('lots de mutation vérifiés : ' + planned.length + ' lot(s)\n');
+        out.write('lots de mutation vérifiés : ' + lots.length + ' lot(s)\n');
         return 0;
       }
       workspace.write(INVENTORY_PATH, inventoryText);
-      out.write(`inventaire ${job.name} : ${planned.length} lot(s) de mutations -> ${INVENTORY_PATH}\n`);
+      out.write(`inventaire ${job.name} : ${lots.length} lot(s) de mutations -> ${INVENTORY_PATH}\n`);
       return 0;
     } catch (error) {
       if (command.name === 'inventory') workspace.remove(INVENTORY_PATH);
