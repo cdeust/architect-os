@@ -29,6 +29,14 @@ function freeJobsOfThroughput(): number {
 
 export function assertFullPassCampaign(text: string): void {
   const doc = workflow(text);
+  // Weekly: a refused pass holds a new intent only when what decides it changed within the seven days before
+  // (tools/test-gate/src/infrastructure/hosted-gate.ts, `refused`), so the period of the schedule is part of that rule.
+  const triggers = (parse(text) as { on?: { schedule?: unknown } }).on;
+  assert.deepEqual(
+    triggers?.schedule,
+    [{ cron: '0 3 * * 1' }],
+    'the full pass is not scheduled once a week, the period its refusal is held by',
+  );
   assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
   // One full pass at a time, the running one never cancelled, a waiting one never cancelled by a later one: a second
   // pass would double the jobs that max-parallel bounds, and the default queue of one would drop a scheduled pass that
@@ -72,7 +80,7 @@ export function assertFullPassCampaign(text: string): void {
   scoped(plan, PLAN);
   assert.deepEqual(
     plan.outputs,
-    { lanes: '${{ steps.plan.outputs.lanes }}' },
+    { lanes: '${{ steps.plan.outputs.lanes }}', refused: '${{ steps.plan.outputs.refused }}' },
     'the plan job does not give the matrix the lanes it announced',
   );
   const planRuns = plan.steps.map(({ run }) => run);
@@ -97,6 +105,12 @@ export function assertFullPassCampaign(text: string): void {
   );
   assert.equal(lane.uses, GATE_LANE_CALL, 'the lanes do not call gate-lane.yml');
   assert.equal(lane.needs, PLAN, 'the lanes do not wait for the plan');
+  // A pass refused by its estimate announces no lane: no lane starts, and the judge names the refusal.
+  assert.equal(
+    lane.if,
+    "${{ needs.mutation-full-plan.outputs.refused == 'no' }}",
+    'the lanes start behind a plan its estimate refused',
+  );
   assert.deepEqual(
     lane.with,
     { lane: '${{ matrix.lane }}', scope: 'full' },
@@ -144,9 +158,10 @@ export function assertFullPassCampaign(text: string): void {
       id: 'admission',
       env: {
         PLAN_RESULT: '${{ needs.mutation-full-plan.result }}',
+        PLAN_REFUSED: '${{ needs.mutation-full-plan.outputs.refused }}',
         LANES_RESULT: '${{ needs.mutation-full-lane.result }}',
       },
-      run: 'test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
+      run: 'test "$PLAN_RESULT" = success && { test "$LANES_RESULT" = success || { test "$LANES_RESULT" = skipped && test "$PLAN_REFUSED" = yes; }; }',
     },
     'the judge does not first require every producer green',
   );
@@ -156,6 +171,24 @@ export function assertFullPassCampaign(text: string): void {
   const collect = judge.steps.findIndex(({ id }) => id === 'replay');
   // Each step of the order is its own assertion, so that each broken copy below is refused for its own fault.
   assert.ok(again > 0, 'the judge does not derive the plan again');
+  // Right after it derives the plan, the judge names a refusal by estimate, red, before any download; it needs the
+  // whole history to tell whether what decides the refusal changed this week.
+  assert.deepEqual(
+    judge.steps[again + 1],
+    {
+      name: 'Name a pass refused by its estimate',
+      id: 'refused',
+      env: { AOS_GATE_CONTEXT_SHA: '${{ steps.runtime.outputs.context_sha }}' },
+      run: HOSTED('refused'),
+    },
+    'the judge does not name a refusal by estimate right after it derives the plan',
+  );
+  const checkout = judge.steps.find(({ uses }) => uses?.startsWith('actions/checkout@'));
+  assert.equal(
+    checkout?.with?.['fetch-depth'],
+    0,
+    'the judge cannot tell whether what decides a refusal changed: its checkout is shallow',
+  );
   assert.ok(fetch > again, 'the judge does not download after it derives the plan again');
   assert.ok(collect > fetch, 'the judge does not collect after it downloads');
   assert.equal(
@@ -222,6 +255,23 @@ const BREAKS: Record<string, (doc: Doc) => void> = {
   'a campaign with a job of its own': (doc) =>
     (doc.jobs['extra'] = { 'runs-on': 'ubuntu-24.04', steps: [{ run: 'true' }] }),
   'a plan that gives the matrix no lanes': (doc) => delete doc.jobs[PLAN]!['outputs'],
+  'a plan that hides its refusal': (doc) => delete doc.jobs[PLAN]!['outputs'].refused,
+  'lanes behind a refused plan': (doc) => delete doc.jobs[LANE]!['if'],
+  'an admission that takes skipped lanes': (doc) =>
+    (doc.jobs[JUDGE]!['steps'][0].run =
+      'test "$PLAN_RESULT" = success && { test "$LANES_RESULT" = success || test "$LANES_RESULT" = skipped; }'),
+  'a judge that does not name a refusal': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    doc.jobs[JUDGE]!['steps'] = steps.filter((step: { id?: string }) => step.id !== 'refused');
+  },
+  'a judge with a shallow checkout': (doc) => {
+    const checkout = doc.jobs[JUDGE]!['steps'].find((step: { uses?: string }) =>
+      step.uses?.startsWith('actions/checkout@'),
+    );
+    checkout.with['fetch-depth'] = 2;
+  },
+  'a daily schedule': (doc: any) => (doc.on.schedule = [{ cron: '0 3 * * *' }]),
+  'no schedule': (doc: any) => delete doc.on.schedule,
   'a plan that does not derive the lanes': (doc) => {
     const steps = doc.jobs[PLAN]!['steps'];
     doc.jobs[PLAN]!['steps'] = steps.filter((step: { run?: string }) => step.run !== HOSTED('lanes'));

@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
 import { noopLogger } from '@stryker-mutator/util';
+import { debtEntries } from '../../src/domain/debt.js';
+import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
+import { combineNative } from '../../src/infrastructure/mutation-shards.js';
+import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
 import { FULL_THROUGHPUT, parseThroughput } from '../../src/infrastructure/hosted-lots.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { FULL_PASS, fixtureThroughput, hostedUnder, plannedLanes } from './hosted-plan.js';
@@ -29,6 +34,14 @@ Given(
     repository(this).write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(free, capacity)));
   },
 );
+
+Given('the gate repository declares a mutation profile of one scenario', function () {
+  // The full pass estimates the dry run and the replay of the whole suite on the scenarios of the commit's mutation
+  // profile (infrastructure/mutation-catalog.ts): a fixture holds one.
+  const repo = repository(this);
+  repo.write('cucumber.mjs', "export default {};\nexport const mutation = { paths: ['specs/*.feature'] };\n");
+  repo.write('specs/one.feature', 'Feature: one\n  Scenario: one\n    Given one\n');
+});
 
 When(
   /^the hosted plan is derived in the gate repository under (no scope|the scope "diff"|the scope "full")$/,
@@ -243,6 +256,9 @@ Then(
   },
 );
 
+const REFUSAL = 'reports/mutation-full-refusal.json';
+const OBSERVATION = 'reports/mutation-observation.json';
+
 Then(
   'a later plan of the full scope whose lanes cannot end within the hour is refused by name for every command',
   async function () {
@@ -251,29 +267,128 @@ Then(
     // A lane of one covered mutant at most: the canary alone holds two in every lane. Three lanes, the most of three
     // free jobs, hold seven, six and five: the slowest, seven mutants of half an hour each.
     repo.write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(3, 1)));
+    const reason = 'passage complet refusé : 3 lot(s), 211 min estimées, au moins 60';
     try {
+      // The plan names the refusal, announces no lane and leaves the record its judge reads, green: the pass is not
+      // broken, its estimate refuses it.
+      repo.write(ANNOUNCED, 'earlier');
+      const planned = await hostedUnder(FULL_PASS, repo, 'lanes');
+      assert.equal(planned.status, 0, planned.output);
+      assert.equal(planned.output, `${reason} -> ${REFUSAL}\n`);
+      assert.equal(repo.read(ANNOUNCED), '[]\n');
+      const record = JSON.parse(repo.read(REFUSAL)) as Record<string, unknown>;
+      assert.deepEqual(Object.keys(record), ['reason', 'lanes', 'estimateMs', 'hourMs', 'throughput']);
+      assert.equal(record['reason'], reason);
+      assert.equal(record['lanes'], 3);
+      assert.equal(record['hourMs'], 3_600_000);
+      assert.equal(
+        record['throughput'],
+        createHash('sha256').update(repo.read(FULL_THROUGHPUT)).digest('hex'),
+      );
+      // Every other command of a lane or of the judge refuses it by name, as before.
       for (const args of [
-        ['lanes'],
         ['inventory', '1'],
         ['verify', '1'],
         ['replay', '1'],
         ['collect', '[1,2,3]'],
       ]) {
-        repo.write(ANNOUNCED, 'earlier');
         const refused = await hostedUnder(FULL_PASS, repo, ...args);
         assert.equal(refused.status, 1, args.join(' ') + ' : ' + refused.output);
-        assert.equal(
-          refused.output,
-          'porte de test hébergée : passage complet refusé : 3 lot(s), 210 min estimées, au moins 60\n',
-          args.join(' '),
-        );
-        assert.equal(repo.exists(ANNOUNCED), args[0] !== 'lanes', args.join(' '));
+        assert.equal(refused.output, `porte de test hébergée : ${reason}\n`, args.join(' '));
       }
+      // The judge names the refusal and is red; outside the scheduled pass of main it holds no claim.
+      repo.write(OBSERVATION, 'earlier');
+      const judged = await hostedUnder(FULL_PASS, repo, 'refused');
+      assert.deepEqual(judged, { status: 1, output: `porte de test hébergée : ${reason}\n` });
+      assert.equal(repo.exists(OBSERVATION), false);
+      // An admitted plan leaves no record, and its judge finds nothing to refuse.
+      repo.write(FULL_THROUGHPUT, throughput);
+      await plannedLanes(repo, FULL_PASS);
+      assert.equal(repo.exists(REFUSAL), false);
+      assert.deepEqual(await hostedUnder(FULL_PASS, repo, 'refused'), {
+        status: 0,
+        output: 'plan du passage complet admis : aucun refus par son estimation\n',
+      });
       // The gate of a change never reads the throughput of the full pass.
+      repo.write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(3, 1)));
       await plannedLanes(repo);
     } finally {
       repo.write(FULL_THROUGHPUT, throughput);
     }
+  },
+);
+
+/** The environment of the judge of the scheduled full pass of main, as GitHub gives it. */
+function scheduledJudge(repo: ReturnType<typeof repository>, output: string): NodeJS.ProcessEnv {
+  return {
+    ...FULL_PASS,
+    GITHUB_ACTIONS: 'true',
+    GITHUB_JOB: 'mutation-full',
+    GITHUB_EVENT_NAME: 'schedule',
+    GITHUB_WORKFLOW_REF: 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/main',
+    GITHUB_RUN_ID: '42',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_SHA: fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim(),
+    GITHUB_OUTPUT: output,
+  };
+}
+
+When(
+  'the judge of the scheduled full pass of main names the refusal {int} days after the throughput was committed',
+  async function (days: number) {
+    const repo = repository(this);
+    const output = repo.path('reports/github-output');
+    repo.write('reports/github-output', '');
+    const env = scheduledJudge(repo, output);
+    const committed = Number(fixtureGit(repo.dir, ['log', '-1', '--format=%ct', 'HEAD']).trim()) * 1000;
+    const now = new Date(committed + days * 24 * 60 * 60 * 1000);
+    let text = '';
+    const out = { write: (chunk: string) => (text += chunk) };
+    const planned = await runHostedGate(['lanes'], repo.dir, out, repo.workspace(), env, now);
+    assert.equal(planned, 0, text);
+    const status = await runHostedGate(['refused'], repo.dir, out, repo.workspace(), env, now);
+    this.state['judged refusal'] = { status, text, now, output: repo.read('reports/github-output') };
+  },
+);
+
+Then(
+  'the judge is red and holds the dated claim of the refusal, {word} for the operator',
+  function (standing: string) {
+    const repo = repository(this);
+    const judged = this.state['judged refusal'] as {
+      status: number;
+      text: string;
+      now: Date;
+      output: string;
+    };
+    const reason = 'passage complet refusé : 3 lot(s), 211 min estimées, au moins 60';
+    assert.equal(judged.status, 1);
+    assert.equal(judged.text, `${reason} -> ${REFUSAL}\nporte de test hébergée : ${reason}\n`);
+    const body = repo.read(OBSERVATION);
+    assert.equal(
+      judged.output,
+      `mutation_observation_sha256=${createHash('sha256').update(body).digest('hex')}\n`,
+    );
+    const record = JSON.parse(repo.read(REFUSAL)) as { estimateMs: number; throughput: string };
+    assert.equal(
+      body,
+      JSON.stringify({
+        version: 1,
+        workflow: 'mutation-full.yml',
+        job: 'mutation-full',
+        run: '42',
+        attempt: '1',
+        commit: fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim(),
+        kind: 'refused-by-estimate',
+        observedUtcDay: judged.now.toISOString().slice(0, 10),
+        lanes: 3,
+        estimateMinutes: 211,
+        hourMinutes: 60,
+        throughput: record.throughput,
+        standing: standing === 'new',
+      }) + '\n',
+    );
+    assert.equal(Math.ceil(record.estimateMs / 60_000), 211);
   },
 );
 
@@ -317,5 +432,110 @@ Then(
     const concurrency = [...config.matchAll(/^\s*concurrency: (\d+),/gm)];
     assert.equal(concurrency.length, 1, 'one concurrency in stryker.config.mjs');
     assert.equal(full.workersPerRunner, Number(concurrency[0]?.[1]));
+  },
+);
+
+// The recombination of the lanes of a full pass (infrastructure/mutation-shards.ts, `combineNative`): every verdict of
+// every lane, its status, its static mark and its scenarios, as one lane holding them all would report it.
+const KEPT = 'src/kept.mjs';
+const KEPT_SOURCE = "export function keep(value) {\n  return value > 1 ? 'many' : 'one';\n}\n";
+
+/** One verdict of the native report, at its own column of the second line of the kept file. */
+function verdict(id: string, kind: string, column: number) {
+  const [status, mark] = kind.startsWith('static ') ? [kind.slice(7), true] : [kind, false];
+  return {
+    id,
+    mutatorName: 'StringLiteral',
+    replacement: '""',
+    status,
+    static: mark,
+    coveredBy: status === 'NoCoverage' ? [] : ['0'],
+    killedBy: status === 'Killed' ? ['0'] : [],
+    location: { start: { line: 2, column }, end: { line: 2, column: column + 1 } },
+  };
+}
+
+/** The native report of a lane holding `mutants`, on the one scenario of the fixture's mutation profile. */
+function laneReport(mutants: ReturnType<typeof verdict>[]) {
+  const raw = {
+    schemaVersion: '1.0',
+    thresholds: { high: 80, low: 60, break: null },
+    config: { mutate: [KEPT] },
+    files: { [KEPT]: { source: KEPT_SOURCE, language: 'javascript', mutants } },
+    testFiles: {
+      'specs/one.feature': { tests: [{ id: '0', name: 'one', location: { start: { line: 2, column: 3 } } }] },
+    },
+  };
+  const report = parseMutationReport(JSON.stringify(raw));
+  assert.ok(!('failure' in report), JSON.stringify(report));
+  return { raw, report };
+}
+
+/** Each verdict of a combined report by the id it had in its lane: what the judge and the registry read of it. */
+function verdicts(combined: {
+  readonly files: Readonly<Record<string, { readonly mutants: readonly { readonly id: string }[] }>>;
+}) {
+  return Object.fromEntries(
+    combined.files[KEPT]!.mutants.map(({ id, ...rest }) => [id.slice(id.indexOf('/') + 1), rest]),
+  );
+}
+
+/** The registry of a combined report, as the comparison of tools/test-gate/mutation-debt.json computes it. */
+function registryOf(combined: unknown) {
+  const report = parseMutationReport(JSON.stringify(combined));
+  assert.ok(!('failure' in report), JSON.stringify(report));
+  return JSON.stringify(debtEntries(report));
+}
+
+Then(
+  'the lanes {string} recombine to the report of one lane holding them all, and a combiner that flattens their statuses is refused',
+  async function (lanes: string) {
+    const repo = repository(this);
+    let next = 0;
+    const split = lanes
+      .split(' | ')
+      .map((lane) => lane.split(', ').map((kind) => verdict(String(next), kind, 10 + next++)));
+    // The combiner reads of a lot its file and its scope only; the proof of its mutants is the judge's, not this one's.
+    const lots = [{ file: KEPT, sourceSha256: '', whole: true, nativeMutants: 0, lines: [], mutants: [] }];
+    const combined = await combineNative(repo.dir, split.map(laneReport), lots);
+    const single = await combineNative(repo.dir, [laneReport(split.flat())], lots);
+    const kinds = new Set(split.flat().map(({ status, static: mark }) => (mark ? 'static ' : '') + status));
+    assert.deepEqual([...kinds].sort(), [
+      'Ignored',
+      'Killed',
+      'NoCoverage',
+      'Survived',
+      'static Killed',
+      'static Survived',
+    ]);
+    // The identity the full pass rests on: the same verdicts, the same registry, whatever lanes held them.
+    const identical = (candidate: typeof combined) => {
+      assert.deepEqual(verdicts(candidate), verdicts(single));
+      assert.equal(registryOf(candidate), registryOf(single));
+    };
+    identical(combined);
+    assert.ok(JSON.parse(registryOf(combined)).length > 0);
+    // A combiner that flattens the statuses of the lanes into one, or drops their static marks or their scenarios,
+    // makes another report: the identity refuses each.
+    const flatten = (change: (mutant: Record<string, unknown>) => Record<string, unknown>) => ({
+      ...combined,
+      files: {
+        [KEPT]: {
+          ...combined.files[KEPT]!,
+          mutants: combined.files[KEPT]!.mutants.map((m) => change({ ...m })),
+        },
+      },
+    });
+    for (const change of [
+      (m: Record<string, unknown>) => ({ ...m, status: 'Survived' }),
+      (m: Record<string, unknown>) => ({ ...m, status: 'Killed' }),
+      (m: Record<string, unknown>) => ({ ...m, static: false }),
+      (m: Record<string, unknown>) => ({ ...m, killedBy: [] }),
+      (m: Record<string, unknown>) => ({
+        ...m,
+        status: m['status'] === 'NoCoverage' ? 'Survived' : m['status'],
+      }),
+    ])
+      assert.throws(() => identical(flatten(change) as unknown as typeof combined), assert.AssertionError);
   },
 );

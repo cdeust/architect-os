@@ -15,6 +15,12 @@ const line = (max: number) =>
     .regex(/^[A-Za-z][^\n\r<>`~#\\]*$/);
 const id = () => z.string().regex(/^[a-z][a-z-]*$/);
 
+/** The detectors of the judge of the full pass, each with the kind of claim it holds an intent for. */
+const FULL_PASS_DETECTORS: ReadonlyMap<string, string> = new Map([
+  ['mutation-full', 'new-replayed-survivors'],
+  ['mutation-full-refused', 'refused-by-estimate'],
+]);
+
 function tiersSchema(): z.ZodType<Tiers> {
   // Literals only: what a tier may do is a floor the file cannot raise. The queue is the ceiling; there is no tier that
   // opens a pull request, and no session that starts without the operator.
@@ -39,6 +45,7 @@ function tiersSchema(): z.ZodType<Tiers> {
     z.strictObject({
       ...job,
       failure: z.literal('queue'),
+      finding: z.enum(['new-replayed-survivors', 'refused-by-estimate']).optional(),
       intent: z.strictObject({
         title: line(80),
         fields: z.record(z.string(), line(200)),
@@ -47,20 +54,29 @@ function tiersSchema(): z.ZodType<Tiers> {
       }),
     }),
   ]);
-  return z
-    .strictObject({ version: z.literal(1), tiers, detectors: z.array(detector).min(1) })
-    .refine(({ detectors }) => new Set(detectors.map((d) => d.id)).size === detectors.length)
-    .refine(
-      ({ detectors }) => new Set(detectors.map((d) => `${d.workflow} ${d.job}`)).size === detectors.length,
-    )
-    .refine(({ detectors }) =>
-      detectors.every((d) =>
-        d.workflow === 'mutation-full.yml'
-          ? d.failure === 'queue' && d.id === 'mutation-full' && d.job === 'mutation-full'
-          : d.id !== 'mutation-full' && d.job !== 'mutation-full',
-      ),
-    )
-    .transform(({ detectors }) => ({ detectors }));
+  return (
+    z
+      .strictObject({ version: z.literal(1), tiers, detectors: z.array(detector).min(1) })
+      .refine(({ detectors }) => new Set(detectors.map((d) => d.id)).size === detectors.length)
+      // One detector per job, but the judge of the full pass: one per kind of its claim (journal 272).
+      .refine(
+        ({ detectors }) =>
+          new Set(detectors.map((d) => `${d.workflow} ${d.job} ${'finding' in d ? d.finding : ''}`)).size ===
+          detectors.length,
+      )
+      .refine(({ detectors }) =>
+        detectors.every((d) =>
+          d.workflow === 'mutation-full.yml'
+            ? d.failure === 'queue' &&
+              d.job === 'mutation-full' &&
+              FULL_PASS_DETECTORS.get(d.id) === d.finding
+            : !d.id.startsWith('mutation-full') &&
+              d.job !== 'mutation-full' &&
+              (d.failure !== 'queue' || d.finding === undefined),
+        ),
+      )
+      .transform(({ detectors }) => ({ detectors }))
+  );
 }
 
 export function parseTiers(raw: unknown): Parsed<Tiers> {

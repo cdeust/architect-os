@@ -83,9 +83,11 @@ export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutant
 }
 
 /**
- * A throughput of a fixture on `free` free jobs: every term is a millisecond but a covered mutant's, so that a lane
- * of `capacity` covered mutants ends within the hour and one more does not. A lane of `c` such mutants (c at least
- * one) is estimated at `c × (mutantMs + 1) + 9` ms (domain/full-pass.ts).
+ * A throughput of a fixture on `free` free jobs: every term is a millisecond but a covered mutant's, and no static
+ * mutant runs or replays the whole suite, so that a lane of `capacity` covered mutants ends within the hour and one
+ * more does not. A lane of `c` covered and `s` static mutants is estimated at `c × (coveredMs + 1) + s × 2 + n + 8` ms
+ * for a suite of `n` scenarios (domain/full-pass.ts), and a fixture's suite holds far fewer than a covered mutant's
+ * milliseconds.
  */
 export function fixtureThroughput(free: number, capacity: number) {
   const terms = [
@@ -96,27 +98,39 @@ export function fixtureThroughput(free: number, capacity: number) {
     'planMs',
     'laneSetupMs',
     'dryRunMs',
+    'dryRunScenarios',
+    'staticMs',
     'replaySetupMs',
-    'replayMutantMs',
-    'replaySuiteMs',
+    'replayVerdictMs',
+    'replayStaticKilledMs',
     'judgeMs',
   ];
+  const never = { count: 0, observed: 1 };
   return {
     description: 'fixture',
     unit: 'milliseconds',
     concurrentJobs: free + 1,
     reservedForGates: 1,
     workersPerRunner: 1,
+    replayProcesses: 1,
     ...Object.fromEntries(terms.map((term) => [term, 1])),
-    mutantMs: Math.ceil((HOUR_MS - 9) / (capacity + 1)) - 1,
+    coveredMs: Math.ceil(HOUR_MS / (capacity + 1)),
+    staticWholeSuite: never,
+    replayStaticWholeSuite: never,
     lowerBounds: [],
     provenance: {
       runs: ['https://github.com/fixture/repository/actions/runs/1'],
       ...Object.fromEntries(
-        [...terms, 'concurrentJobs', 'reservedForGates', 'workersPerRunner', 'mutantMs'].map((term) => [
-          term,
-          'fixture',
-        ]),
+        [
+          ...terms,
+          'concurrentJobs',
+          'reservedForGates',
+          'workersPerRunner',
+          'replayProcesses',
+          'coveredMs',
+          'staticWholeSuite',
+          'replayStaticWholeSuite',
+        ].map((term) => [term, 'fixture']),
       ),
     },
   };

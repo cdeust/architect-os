@@ -362,6 +362,7 @@ Then('only the full mutation queue receives the full finding and its evidence', 
   const advisory = ports.tiers.detectors.find((d) => d.job === 'advisories');
   assert.ok(full?.failure === 'queue' && advisory?.failure === 'queue');
   const mutation = {
+    kind: 'new-replayed-survivors' as const,
     commit: 'a'.repeat(40),
     artifact: '115',
     archive: 'b'.repeat(64),

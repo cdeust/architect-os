@@ -37,8 +37,20 @@ export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports
     const observed = snapshot.jobs.get(detector.job);
     const result = RESULTS.find((known) => known === observed);
     if (result !== undefined) results.set(detector.id, result);
-    if (mutation && detector.failure === 'queue' && detector.job === 'mutation-full')
-      findings.set(detector.id, 'confirmed');
+    // Each claim of the judge confirms the one detector of its kind. A refusal by estimate is held once per change
+    // of what decides it: an unchanged refusal was held by the scheduled pass that first saw it.
+    if (
+      mutation &&
+      detector.failure === 'queue' &&
+      detector.job === 'mutation-full' &&
+      detector.finding === mutation.kind
+    ) {
+      if (mutation.kind === 'refused-by-estimate' && !mutation.standing)
+        ports.record(
+          `finding ${detector.id} held already: throughput and estimate unchanged this week; no intent`,
+        );
+      else findings.set(detector.id, 'confirmed');
+    }
     if (workflow === 'watch.yml' && detector.failure === 'queue' && detector.job === 'advisories') {
       const finding = parseAdvisoryReceipt(snapshot.advisoryReceipt, { run, attempt });
       switch (finding) {

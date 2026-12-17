@@ -1,11 +1,19 @@
 // The wall clock of the full mutation pass, from its measured throughput (docs/design/journal/272.md;
 // tools/test-gate/full-pass-throughput.json). A pass is one plan job, then lanes of two jobs each (the native run of
-// Stryker, then the independent replay of each of its verdicts on another runner, rule 7), then the judge. Every term
-// is the slowest that was measured, never a mean: the estimate decides whether a plan is admitted, and an optimistic
-// estimate is how a pass that could not end was admitted before (journal §268, §272).
+// Stryker, then the independent replay of each of its verdicts on another runner, rule 7), then the judge. A lane is
+// priced by the class of each of its mutants, natively and in replay, at the mean each class was measured to cost;
+// the waits, the set-up of a job and the dry run, which every lane pays once and whose slowest lane bounds the pass,
+// at their ninetieth percentile. The estimate was backtested on forty measured jobs (tools/test-gate/features/
+// full-pass.feature): on each run it never falls under what was measured, and stays within a stated band above it.
 
 /** The bound of a full pass, from its dispatch to the verdict of its judge (the founder, 17 December 2026). */
 export const HOUR_MS = 3_600_000;
+
+/** A share measured as `count` of `observed`: the planner cannot know which of its static mutants it holds. */
+export interface Share {
+  readonly count: number;
+  readonly observed: number;
+}
 
 /** The numbers of tools/test-gate/full-pass-throughput.json the planner reads; in milliseconds but the counts. */
 export interface Throughput {
@@ -14,32 +22,49 @@ export interface Throughput {
   readonly reservedForGates: number;
   /** Stryker's workers on one runner (`concurrency` of stryker.config.mjs): they share the mutants, not the dry run. */
   readonly workersPerRunner: number;
+  /** The processes that replay the verdicts of one lane at once: one today (infrastructure/replay.ts, `replayAll`). */
+  readonly replayProcesses: number;
   /** The wait of each job for a runner: the plan, a lane's mutation, its replay, the judge. */
   readonly planPickupMs: number;
   readonly lanePickupMs: number;
   readonly replayPickupMs: number;
   readonly judgePickupMs: number;
   readonly planMs: number;
-  /** A lane's job from its start to the first test of its dry run. */
+  /** A lane's job less its dry run and its mutants: before the first test, and after the last. */
   readonly laneSetupMs: number;
-  /** The run of the whole suite before the first mutant: what a static mutant costs too, natively and in replay. */
+  /** Stryker's dry run, the whole suite once, measured on `dryRunScenarios` scenarios and grown with their number. */
   readonly dryRunMs: number;
-  /** A mutant that a test covers, on one worker. */
-  readonly mutantMs: number;
-  /** A replay job from its start to its first verdict, then a verdict of a covered mutant. */
+  readonly dryRunScenarios: number;
+  /** A covered mutant, natively, on one worker. */
+  readonly coveredMs: number;
+  /** A static mutant natively when a scenario detects it; one that survives runs the whole suite. */
+  readonly staticMs: number;
+  readonly staticWholeSuite: Share;
+  /** A replay job before its first verdict and after its last. */
   readonly replaySetupMs: number;
-  readonly replayMutantMs: number;
-  /** A replay of the whole suite, for a static or an Ignored verdict: one cucumber-js, outside Stryker. */
-  readonly replaySuiteMs: number;
+  /** The replay of the verdict of a covered mutant, every status together. */
+  readonly replayVerdictMs: number;
+  /** The replay of a static mutant a scenario killed: its killers only; the others replay the whole suite. */
+  readonly replayStaticKilledMs: number;
+  readonly replayStaticWholeSuite: Share;
   readonly judgeMs: number;
   /** The terms whose value is only a lower bound: a plan they estimate under the hour is not admitted. */
   readonly lowerBounds: readonly string[];
 }
 
 /**
+ * The suite a pass runs: its scenarios, and the replay of all of them on the original code, projected from the run
+ * tools/test-gate/replay-limit.json measured (domain/replay-limit.ts, `projectedRunMs`).
+ */
+export interface Suite {
+  readonly scenarios: number;
+  readonly replaySuiteMs: number;
+}
+
+/**
  * What one lane holds. A covered mutant runs the tests that cover it; a static one (it runs when its module loads)
- * runs the whole suite natively and in replay; an Ignored one is not run natively, and its replay runs the whole suite
- * against its claim of equivalence (tools/test-gate/src/domain/replay.ts, `coveringIds`).
+ * runs the suite until a scenario fails, the whole of it when it survives; an Ignored one is not run natively, and its
+ * replay runs the whole suite against its claim of equivalence (domain/replay.ts, `coveringIds`).
  */
 export interface ShardLoad {
   readonly covered: number;
@@ -53,44 +78,61 @@ export function freeJobs(throughput: Throughput): number {
 }
 
 /**
- * The two jobs of a lane. The workers share the native mutants; a mutant is never split, so the slowest one bounds
- * the native run from below. The dry run is one run of the suite, whatever the workers. The replay runs one verdict at
- * a time, in its own cucumber-js.
+ * The two jobs of a lane. The workers share the native mutants, never the dry run. A static mutant costs natively
+ * what a detected one was measured to cost, or the whole suite in the measured share of those that survive; in replay
+ * the killers of a killed one, or the whole suite for the others (Survived, RuntimeError) and every Ignored one, with
+ * the one run of the whole suite on the original code that the lane makes before them (its control, kept for every
+ * later verdict of the same selection: infrastructure/replay.ts, `replayAll`).
  */
-export function laneJobs(throughput: Throughput, { covered, statics, ignored }: ShardLoad) {
-  const { dryRunMs, mutantMs, workersPerRunner } = throughput;
-  const work = covered * mutantMs + statics * dryRunMs;
-  const slowest = statics > 0 ? dryRunMs : covered > 0 ? mutantMs : 0;
+export function laneJobs(throughput: Throughput, suite: Suite, { covered, statics, ignored }: ShardLoad) {
+  const dryRunMs = Math.ceil((throughput.dryRunMs * suite.scenarios) / throughput.dryRunScenarios);
+  const native = throughput.staticWholeSuite;
+  const nativeStatic = (native.observed - native.count) * throughput.staticMs + native.count * dryRunMs;
+  const replayed = throughput.replayStaticWholeSuite;
+  // Every share is a count of its observed: the sums below are scaled by `observed` to stay in integers.
+  const wholeSuite = ignored * replayed.observed + statics * replayed.count;
+  const replayWork =
+    covered * throughput.replayVerdictMs * replayed.observed +
+    statics * (replayed.observed - replayed.count) * throughput.replayStaticKilledMs +
+    (wholeSuite + Math.min(replayed.observed, wholeSuite)) * suite.replaySuiteMs;
   return {
-    mutation: throughput.laneSetupMs + dryRunMs + Math.max(Math.ceil(work / workersPerRunner), slowest),
+    mutation:
+      throughput.laneSetupMs +
+      dryRunMs +
+      Math.ceil(
+        (covered * throughput.coveredMs * native.observed + statics * nativeStatic) /
+          (native.observed * throughput.workersPerRunner),
+      ),
     replay:
-      throughput.replaySetupMs +
-      covered * throughput.replayMutantMs +
-      (statics + ignored) * throughput.replaySuiteMs,
+      throughput.replaySetupMs + Math.ceil(replayWork / (replayed.observed * throughput.replayProcesses)),
   };
 }
 
 /** A lane from the wait of its first job to the end of its replay. */
-function laneMs(throughput: Throughput, load: ShardLoad): number {
-  const { mutation, replay } = laneJobs(throughput, load);
+function laneMs(throughput: Throughput, suite: Suite, load: ShardLoad): number {
+  const { mutation, replay } = laneJobs(throughput, suite, load);
   return throughput.lanePickupMs + mutation + throughput.replayPickupMs + replay;
 }
 
 /**
- * The wall clock of a pass whose lanes hold `loads`: the plan, the lanes, then the judge, each job after its wait. As
- * many lanes as free jobs run at once, so the slowest is the bound. Beyond, GitHub starts a lane whenever one ends: list
- * scheduling, whose end is at most the work shared by the free jobs plus the slowest lane (Graham, 1966).
+ * The wall clock of a pass whose lanes hold `loads`: the plan, the lanes, then the judge, each job after its wait. A
+ * pass opens at most as many lanes as it has free jobs (`laneCount`), so they all run at once and the slowest bounds it.
  */
-export function wallClockMs(throughput: Throughput, loads: readonly ShardLoad[]): number {
-  const lanes = loads.map((load) => laneMs(throughput, load));
-  const slowest = Math.max(...lanes);
-  const free = freeJobs(throughput);
-  const span =
-    lanes.length <= free ? slowest : Math.ceil(lanes.reduce((sum, lane) => sum + lane, 0) / free) + slowest;
-  return throughput.planPickupMs + throughput.planMs + span + throughput.judgePickupMs + throughput.judgeMs;
+export function wallClockMs(throughput: Throughput, suite: Suite, loads: readonly ShardLoad[]): number {
+  const slowest = Math.max(...loads.map((load) => laneMs(throughput, suite, load)));
+  return (
+    throughput.planPickupMs + throughput.planMs + slowest + throughput.judgePickupMs + throughput.judgeMs
+  );
 }
 
 const minutes = (ms: number) => Math.ceil(ms / 60_000);
+
+/** A refusal of the plan by its estimate: the named outcome of a pass that cannot end within the hour. */
+export interface Refusal {
+  readonly failure: string;
+  readonly lanes: number;
+  readonly estimateMs: number;
+}
 
 /**
  * The plan of a pass is admitted only when its estimate is under the hour and none of its terms is a lower bound.
@@ -98,13 +140,15 @@ const minutes = (ms: number) => Math.ceil(ms / 60_000);
  */
 export function admitFullPass(
   throughput: Throughput,
+  suite: Suite,
   loads: readonly ShardLoad[],
-): { readonly estimateMs: number } | { readonly failure: string } {
-  const estimateMs = wallClockMs(throughput, loads);
+): { readonly estimateMs: number } | Refusal {
+  const estimateMs = wallClockMs(throughput, suite, loads);
   const said = `passage complet refusé : ${loads.length} lot(s), ${minutes(estimateMs)} min estimées`;
-  if (estimateMs >= HOUR_MS) return { failure: `${said}, au moins ${minutes(HOUR_MS)}` };
+  const refusal = (failure: string) => ({ failure, lanes: loads.length, estimateMs });
+  if (estimateMs >= HOUR_MS) return refusal(`${said}, au moins ${minutes(HOUR_MS)}`);
   if (throughput.lowerBounds.length > 0)
-    return { failure: `${said} sur des bornes basses : ${throughput.lowerBounds.join(', ')}` };
+    return refusal(`${said} sur des bornes basses : ${throughput.lowerBounds.join(', ')}`);
   return { estimateMs };
 }
 
@@ -117,6 +161,7 @@ export function admitFullPass(
  */
 export function laneCount(
   throughput: Throughput,
+  suite: Suite,
   total: ShardLoad,
   groups: number,
   plan: (count: number) => readonly ShardLoad[],
@@ -132,11 +177,12 @@ export function laneCount(
       'failure' in
       admitFullPass(
         throughput,
+        suite,
         Array.from({ length: count }, () => share),
       )
     )
       continue;
-    if (!('failure' in admitFullPass(throughput, plan(count)))) return count;
+    if (!('failure' in admitFullPass(throughput, suite, plan(count)))) return count;
   }
   return most;
 }

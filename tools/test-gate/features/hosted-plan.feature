@@ -246,6 +246,7 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And the gate configuration declares the replay
     And the hosted lane policy of the gate repository opens a lane per mutant, at most 1
     And the full throughput of the gate repository admits lanes of at most 7 covered mutants, on 3 free jobs
+    And the gate repository declares a mutation profile of one scenario
     And the gate repository file "src/kept.mjs" reads:
       """
       export function keep(value) {
@@ -269,6 +270,51 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And a later plan of the full scope without its throughput is refused and leaves no announced plan
     And a later plan of the full scope whose lanes cannot end within the hour is refused by name for every command
 
+  Scenario Outline: the judge of the scheduled pass of main names a pass refused by its estimate, held <held> <days> days after what decides it changed
+    A refused pass is its own outcome: the plan announces no lane and the judge, deriving the plan again, is red with
+    the claim Maintain reads (its day, the lanes, the estimate, the hour, the digest of the throughput). The intent it
+    leaves stands once per change of the throughput or of the estimate, not every week: the claim says whether that
+    change is newer than the scheduled pass seven days before.
+
+    Given a gate repository
+    And the gate repository file "zz/probe.mjs" reads:
+      """
+      export function probe(value) {
+        return !value;
+      }
+      """
+    And the gate configuration declares the canary "zz/probe.mjs" with:
+      """
+      {"probe":"Survived"}
+      """
+    And the gate configuration declares the replay
+    And the hosted lane policy of the gate repository opens a lane per mutant, at most 1
+    And the full throughput of the gate repository admits lanes of at most 1 covered mutants, on 3 free jobs
+    And the gate repository declares a mutation profile of one scenario
+    And the gate repository file "src/kept.mjs" reads:
+      """
+      export function keep(value) {
+        return value > 1 ? 'many' : 'one';
+      }
+      """
+    And the gate first parent is committed
+    And the gate repository file "src/nested.mjs" reads:
+      """
+      export function pick(value) {
+        return value && true;
+      }
+      """
+    And the gate head is committed
+    When the judge of the scheduled full pass of main names the refusal <days> days after the throughput was committed
+    Then the judge is red and holds the dated claim of the refusal, <held> for the operator
+
+    Examples:
+      | held  | days |
+      | new   | 0    |
+      | new   | 6    |
+      | held  | 7    |
+      | held  | 30   |
+
   Scenario: a scope other than none, diff or full is refused before any plan, and the full scope refuses a changed checkout
     Given a gate repository
     And the gate repository file "zz/probe.mjs" reads:
@@ -283,6 +329,7 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       """
     And the gate configuration declares the replay
     And the hosted lane policy of the gate repository opens a lane per mutant, at most 3
+    And the gate repository declares a mutation profile of one scenario
     And the gate repository file "src/kept.mjs" reads:
       """
       export function keep(value) {
@@ -339,7 +386,14 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       | no worker                               | workersPerRunner    | 0                 |
       | half a worker                           | workersPerRunner    | 1.5               |
       | a dry run of no time                    | dryRunMs            | 0                 |
-      | a mutant of negative time               | mutantMs            | -1                |
+      | a dry run measured on no scenario       | dryRunScenarios     | 0                 |
+      | a covered mutant of negative time       | coveredMs           | -1                |
+      | no replay process                       | replayProcesses     | 0                 |
+      | a share above what was observed         | staticWholeSuite    | {"count":2,"observed":1} |
+      | a share of nothing observed             | replayStaticWholeSuite | {"count":0,"observed":0} |
+      | a share of half a mutant                | staticWholeSuite    | {"count":0.5,"observed":32} |
+      | a share with an unknown key             | replayStaticWholeSuite | {"count":1,"observed":2,"of":"x"} |
+      | the replay of the suite as data         | replaySuiteMs       | 1346904           |
       | a term missing                          | judgeMs             | null              |
       | no job left to the pass                 | reservedForGates    | 20                |
       | more lanes than a matrix holds          | concurrentJobs      | 265               |
@@ -348,7 +402,7 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       | no measured run                         | provenance.runs     | []                |
       | a run that is no run address            | provenance.runs     | ["50019634828"]   |
       | a term without its measurement          | provenance.dryRunMs | ""                |
-      | a term whose measurement is not written | provenance.mutantMs | null              |
+      | a term whose measurement is not written | provenance.coveredMs | null             |
       | an unknown key                          | extra               | 1                 |
       | an unknown provenance                   | provenance.extra    | "x"               |
 
@@ -362,3 +416,5 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       | one job left to the pass              | reservedForGates | 19    |
       | as many free jobs as a matrix holds   | concurrentJobs   | 264   |
       | no lower bound                        | lowerBounds      | []    |
+      | no static mutant observed to survive  | staticWholeSuite | {"count":0,"observed":1} |
+      | every static mutant replaying the suite | replayStaticWholeSuite | {"count":32,"observed":32} |

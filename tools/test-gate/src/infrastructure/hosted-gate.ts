@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
 import { canaryViolations } from '../domain/canary.js';
-import { admitFullPass } from '../domain/full-pass.js';
+import { admitFullPass, HOUR_MS, type Refusal } from '../domain/full-pass.js';
 import { fullScopeOf, inPerimeter, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayEntry } from '../domain/replay.js';
-import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
+import { limitAlarm, projectedRunMs, runLimitMs, type ReplayLimit } from '../domain/replay-limit.js';
 import { jobOf, parseGateConfig, ReplayRecordSchema } from './config.js';
 import { changedFiles, CONFIG_PATH, fullMutationScope, mutationScope, type Output } from './gate.js';
 import { GitRepository } from './git.js';
@@ -24,7 +24,7 @@ import { mutationLots } from './mutation-inventory.js';
 import type { Lot } from './mutation-lot-proof.js';
 import { requireNativeMutationReport } from './mutation-report.js';
 import { combineHostedNative, projectNative } from './mutation-shards.js';
-import { verifyMutationCatalog } from './mutation-catalog.js';
+import { mutationCatalog, verifyMutationCatalog } from './mutation-catalog.js';
 import { CucumberRunner, replayAll, runRecorder, sha256 } from './replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import type { Workspace } from './workspace.js';
@@ -42,7 +42,7 @@ const Receipt = z.strictObject({
 });
 
 /**
- * `hosted-gate lanes`, `inventory|verify|replay <lot>` or `collect <plan annoncé>`, run in `root`. Every command
+ * `hosted-gate lanes`, `inventory|verify|replay <lot>`, `collect <plan annoncé>` or `refused`, run in `root`. Every command
  * derives the plan again from the checkout it runs in (the judged commit, its first parent, the descriptive files of
  * the tree, and the scope `AOS_MUTATION_SCOPE` of `env`, which every job of a campaign receives alike): a lane takes
  * its slice from it, and `collect`, the judge, requires the receipts of exactly its lanes. What the plan job announced
@@ -50,7 +50,7 @@ const Receipt = z.strictObject({
  *
  * The scope `diff` (or none) is the gate of a change: the perimeter of rule 5, the canary and the perimeter replayed.
  * The scope `full` is the full pass (docs/design/journal/268.md): every production file of the commit mutated whole,
- * under the lane policy of the full pass, every verdict replayed, and the scope written in each manifest, so that a lot
+ * in the lanes its measured throughput admits within the hour (or refused by that estimate), every verdict replayed, and the scope written in each manifest, so that a lot
  * of one scope is never taken for a lot of the other.
  *
  * `env` is the environment of the job, which every caller gives: the entry `hosted.ts` its own, a scenario the one it
@@ -70,16 +70,98 @@ function changeSlices(lots: readonly Lot[], canary: string, read: (path: string)
 
 /**
  * The lanes of the full pass, from its measured throughput, only when their plan is estimated to end within the hour
- * (domain/full-pass.ts): otherwise every command refuses it by name, the plan announces no lane, and no lane, replay
- * or judge has anything to run.
+ * (domain/full-pass.ts); otherwise the refusal by its estimate, with the digest of the throughput that decided it. The
+ * replay of the whole suite is projected from tools/test-gate/replay-limit.json on the scenarios of the checkout.
  */
-function fullSlices(lots: readonly Lot[], canary: string, read: (path: string) => string, root: string) {
-  const throughput = parseThroughput(read(FULL_THROUGHPUT));
+async function fullSlices(
+  lots: readonly Lot[],
+  canary: string,
+  read: (path: string) => string,
+  root: string,
+  limit: ReplayLimit,
+): Promise<{ readonly slices: HostedSlice[] } | (Refusal & { readonly throughput: string })> {
+  const text = read(FULL_THROUGHPUT);
+  const throughput = parseThroughput(text);
   if ('failure' in throughput) throw new Error(FULL_THROUGHPUT + ' : ' + throughput.failure);
-  const { slices, loads } = planFullSlices(lots, canary, throughput, root);
-  const admitted = admitFullPass(throughput, loads);
-  if ('failure' in admitted) throw new Error(admitted.failure);
-  return slices;
+  const scenarios = (await mutationCatalog(root)).size;
+  const suite = { scenarios, replaySuiteMs: projectedRunMs(limit, scenarios) };
+  const { slices, loads } = planFullSlices(lots, canary, throughput, suite, root);
+  const admitted = admitFullPass(throughput, suite, loads);
+  return 'failure' in admitted ? { ...admitted, throughput: sha256(text) } : { slices };
+}
+
+/** What `lanes` of the full pass leaves when its estimate refuses it: the named outcome the judge reads. */
+const REFUSAL = 'reports/mutation-full-refusal.json';
+const RefusalRecord = z.strictObject({
+  reason: z.string().min(1),
+  lanes: z.number().int().positive(),
+  estimateMs: z.number().int().positive(),
+  hourMs: z.literal(HOUR_MS),
+  throughput: z.string().regex(/^[a-f0-9]{64}$/),
+});
+/**
+ * A refused pass is held for the operator once per change of what decides it, never every week: its intent stands
+ * when the throughput or the estimate changed since the scheduled pass before, which runs every seven days
+ * (.github/workflows/mutation-full.yml, its cron, held by features/descriptive/workflows.feature).
+ */
+const DECIDES = [FULL_THROUGHPUT, 'tools/test-gate/src/domain/full-pass.ts'];
+const WEEK_S = 7 * 24 * 60 * 60;
+const OBSERVATION = 'reports/mutation-observation.json';
+
+/**
+ * `hosted-gate refused`, in the judge after it derived the plan again: nothing when its plan was admitted; when its
+ * estimate refused it, the refusal by name and red, and, on the scheduled pass of main alone, the dated claim
+ * Maintain reads (tools/watch/src/infrastructure/scheduled-needs.ts), written before the judge's report is exported.
+ */
+function refusedCommand(
+  root: string,
+  out: Output,
+  workspace: Workspace,
+  env: Readonly<NodeJS.ProcessEnv>,
+  now: Date,
+) {
+  workspace.remove(OBSERVATION);
+  const text = workspace.read(REFUSAL);
+  if (text === null) {
+    out.write('plan du passage complet admis : aucun refus par son estimation\n');
+    return 0;
+  }
+  const refusal = parseJson(RefusalRecord, text);
+  if ('failure' in refusal) throw new Error(REFUSAL + ' : ' + refusal.failure);
+  const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: commit, GITHUB_OUTPUT: output } = env;
+  const repository = new GitRepository(root);
+  if (
+    output !== undefined &&
+    env.GITHUB_ACTIONS === 'true' &&
+    env.GITHUB_JOB === 'mutation-full' &&
+    env.GITHUB_EVENT_NAME === 'schedule' &&
+    env.GITHUB_WORKFLOW_REF === 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/main' &&
+    /^[1-9][0-9]{0,31}$/.test(run ?? '') &&
+    /^[1-9][0-9]{0,31}$/.test(attempt ?? '') &&
+    commit === repository.commits().head
+  ) {
+    const changed = repository.lastChanged(DECIDES);
+    const body =
+      JSON.stringify({
+        version: 1,
+        workflow: 'mutation-full.yml',
+        job: 'mutation-full',
+        run,
+        attempt,
+        commit,
+        kind: 'refused-by-estimate',
+        observedUtcDay: now.toISOString().slice(0, 10),
+        lanes: refusal.lanes,
+        estimateMinutes: Math.ceil(refusal.estimateMs / 60_000),
+        hourMinutes: HOUR_MS / 60_000,
+        throughput: refusal.throughput,
+        standing: changed !== null && changed > now.getTime() / 1000 - WEEK_S,
+      }) + '\n';
+    workspace.append(output, 'mutation_observation_sha256=' + sha256(body) + '\n');
+    workspace.replace(OBSERVATION, body);
+  }
+  out.write(`porte de test hébergée : ${refusal.reason}\n`);
+  return 1;
 }
 
 export async function runHostedGate(
@@ -88,6 +170,8 @@ export async function runHostedGate(
   out: Output,
   workspace: Workspace,
   env: Readonly<NodeJS.ProcessEnv>,
+  // The clock of the claim of a refused pass: its day, and whether what decided it changed within the week.
+  now = new Date(),
 ): Promise<number> {
   const [command, selected] = args;
   const lane = Number(selected);
@@ -95,12 +179,19 @@ export async function runHostedGate(
   const validLane = args.length === 2 && /^[1-9][0-9]{0,2}$/.test(String(selected));
   const planning = command === 'lanes' && args.length === 1;
   const collecting = command === 'collect' && args.length === 2;
+  const refusing = command === 'refused' && args.length === 1;
   // The lanes of the plan, as `lanes` leaves them for the job that starts them and for the download of the judge.
   const announcement = 'reports/mutation-lanes.json';
   try {
+    if (refusing) return refusedCommand(root, out, workspace, env, now);
     if (!planning && !collecting && (!validLane || !LANE_COMMANDS.includes(command)))
-      throw new Error('usage : hosted-gate lanes | inventory|verify|replay <lot> | collect <plan annoncé>');
-    if (planning) workspace.remove(announcement);
+      throw new Error(
+        'usage : hosted-gate lanes | inventory|verify|replay <lot> | collect <plan annoncé> | refused',
+      );
+    if (planning) {
+      workspace.remove(announcement);
+      workspace.remove(REFUSAL);
+    }
     if (command === 'inventory') workspace.remove('reports/' + MANIFEST);
     if (command === 'replay') {
       workspace.remove(receipt(lane));
@@ -143,9 +234,22 @@ export async function runHostedGate(
     const full = await mutationLots(root, perimeter, canary.file, (file) => workspace.readSource(file));
     const limit = parseReplayLimit(read(REPLAY_LIMIT), replay.limitMs);
     if ('failure' in limit) throw new Error(REPLAY_LIMIT + ' : ' + limit.failure);
-    const slices = fullPass
-      ? fullSlices(full, canary.file, read, root)
-      : changeSlices(full, canary.file, read, root);
+    const plan = fullPass
+      ? await fullSlices(full, canary.file, read, root, limit)
+      : { slices: changeSlices(full, canary.file, read, root) };
+    if ('failure' in plan) {
+      // Only the plan names the refusal and leaves it for the judge; every other command refuses the pass by name.
+      if (!planning) throw new Error(plan.failure);
+      const { failure, lanes: refused, estimateMs, throughput } = plan;
+      workspace.write(
+        REFUSAL,
+        jsonText({ reason: failure, lanes: refused, estimateMs, hourMs: HOUR_MS, throughput }),
+      );
+      workspace.write(announcement, '[]\n');
+      out.write(`${failure} -> ${REFUSAL}\n`);
+      return 0;
+    }
+    const { slices } = plan;
     const planned = slices.map((_, index) => String(index + 1));
     const lanes = `[${planned.join(',')}]`;
     if (LANE_COMMANDS.includes(command) && lane > slices.length)

@@ -12,11 +12,29 @@ const noCredential = () => undefined;
 Then('the committed Maintain tiers load with operator triage as their ceiling', () => {
   const tiers = loadTiers(committed, parseTiers, noCredential);
   assert.deepEqual(
-    tiers.detectors.map(({ id, workflow, job, failure }) => ({ id, workflow, job, failure })),
+    tiers.detectors.map((detector) => {
+      const { id, workflow, job, failure } = detector;
+      return 'finding' in detector
+        ? { id, workflow, job, failure, finding: detector.finding }
+        : { id, workflow, job, failure };
+    }),
     [
       { id: 'watch-sources', workflow: 'watch.yml', job: 'watch', failure: 'diagnose' },
       { id: 'advisories', workflow: 'watch.yml', job: 'advisories', failure: 'queue' },
-      { id: 'mutation-full', workflow: 'mutation-full.yml', job: 'mutation-full', failure: 'queue' },
+      {
+        id: 'mutation-full',
+        workflow: 'mutation-full.yml',
+        job: 'mutation-full',
+        failure: 'queue',
+        finding: 'new-replayed-survivors',
+      },
+      {
+        id: 'mutation-full-refused',
+        workflow: 'mutation-full.yml',
+        job: 'mutation-full',
+        failure: 'queue',
+        finding: 'refused-by-estimate',
+      },
     ],
   );
 });
@@ -62,8 +80,8 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
   type Entry = Record<string, unknown> & { intent?: Record<string, unknown> };
   const copy = JSON.parse(text) as { version: number; tiers: Entry[]; detectors: Entry[] };
   const [record, diagnose, queue] = copy.tiers;
-  const [watch, advisories, full] = copy.detectors;
-  assert.ok(record && diagnose && queue && watch && advisories?.intent && full);
+  const [watch, advisories, full, refused] = copy.detectors;
+  assert.ok(record && diagnose && queue && watch && advisories?.intent && full && refused);
   switch (fault) {
     case 'another version':
       copy.version += 1;
@@ -105,9 +123,30 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
       break;
     case 'a reserved ID on Watch':
     case 'a reserved job on Watch':
-      // Omit the full detector: uniqueness must not be the reason for the refusal.
-      copy.detectors.pop();
+      // Omit the full detectors: uniqueness must not be the reason for the refusal.
+      copy.detectors.splice(2);
       advisories[fault === 'a reserved ID on Watch' ? 'id' : 'job'] = 'mutation-full';
+      break;
+    case 'the reserved ID of a refusal on Watch':
+      copy.detectors.splice(2);
+      advisories['id'] = 'mutation-full-refused';
+      break;
+    case 'a full detector without its finding':
+      delete full['finding'];
+      break;
+    case 'the findings of the full detectors swapped':
+      full['finding'] = refused['finding'];
+      refused['finding'] = 'new-replayed-survivors';
+      break;
+    case 'two full detectors of one finding':
+      refused['id'] = 'mutation-full-other';
+      refused['finding'] = full['finding'];
+      break;
+    case 'an unknown finding':
+      refused['finding'] = 'refused';
+      break;
+    case 'a finding on Watch':
+      advisories['finding'] = 'refused-by-estimate';
       break;
     case 'an invalid detector ID':
       watch['id'] = '../watch';

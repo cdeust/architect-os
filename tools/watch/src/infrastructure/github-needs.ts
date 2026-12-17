@@ -27,6 +27,7 @@ export function watchNeeds(env: Readonly<NodeJS.ProcessEnv>): WatchSchedulerPort
           observation: env.AOS_MUTATION_OBSERVATION,
           artifact: env.AOS_MUTATION_ARTIFACT,
           archive: env.AOS_MUTATION_ARCHIVE,
+          refused: env.AOS_MUTATION_REFUSED,
           replay: env.AOS_MUTATION_REPLAY,
           compare: env.AOS_MUTATION_COMPARE,
           exported: env.AOS_MUTATION_EXPORT,

@@ -713,6 +713,13 @@ Feature: GitHub workflows
       | a group on the lanes                   | the job mutation-full-lane declares a concurrency key                        |
       | a campaign with a job of its own       | the jobs of the campaign                                                     |
       | a plan that gives the matrix no lanes  | the plan job does not give the matrix the lanes it announced                 |
+      | a plan that hides its refusal          | the plan job does not give the matrix the lanes it announced                 |
+      | lanes behind a refused plan            | the lanes start behind a plan its estimate refused                           |
+      | an admission that takes skipped lanes  | the judge does not first require every producer green                        |
+      | a judge that does not name a refusal   | the judge does not name a refusal by estimate right after it derives the plan |
+      | a judge with a shallow checkout        | the judge cannot tell whether what decides a refusal changed: its checkout is shallow |
+      | a daily schedule                       | the full pass is not scheduled once a week, the period its refusal is held by |
+      | no schedule                            | the full pass is not scheduled once a week, the period its refusal is held by |
       | a plan that does not derive the lanes  | the plan job does not derive the lanes                                       |
       | a plan that announces underived lanes  | the plan job does not announce the lanes right after deriving them           |
       | lanes that call another workflow       | the lanes do not call gate-lane.yml                                          |

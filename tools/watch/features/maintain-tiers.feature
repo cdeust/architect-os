@@ -28,6 +28,12 @@ Feature: The committed Maintain tiers constrain what a detector may do
       | record-only full mutation            |
       | a reserved ID on Watch               |
       | a reserved job on Watch              |
+      | the reserved ID of a refusal on Watch |
+      | a full detector without its finding  |
+      | the findings of the full detectors swapped |
+      | two full detectors of one finding    |
+      | an unknown finding                   |
+      | a finding on Watch                   |
       | an invalid detector ID              |
       | a detector ID with an invalid prefix |
       | a detector ID with an invalid suffix |

@@ -35,7 +35,12 @@ export type Detector =
   | (Job & { readonly failure: 'record' })
   | (Job & { readonly failure: 'diagnose'; readonly diagnosis: string })
   | QueueDetector;
-export type QueueDetector = Job & { readonly failure: 'queue'; readonly intent: QueuedText };
+export type QueueDetector = Job & {
+  readonly failure: 'queue';
+  readonly intent: QueuedText;
+  /** On the full mutation pass, the kind of claim of its judge this detector holds an intent for. */
+  readonly finding?: MutationFinding;
+};
 
 export interface Tiers {
   readonly detectors: readonly Detector[];
@@ -63,16 +68,31 @@ export class MaintainRefusal extends Error {
 }
 
 /** The facts of a run the writer may state: all typed, none read from what a detector printed. */
-export interface MutationEvidence {
+/** The two outcomes of a red full mutation pass that hold an intent (docs/design/journal/272.md). */
+export type MutationFinding = 'new-replayed-survivors' | 'refused-by-estimate';
+interface MutationRun {
   readonly commit: string;
   readonly artifact: string;
   readonly archive: string;
-  readonly report: string;
-  readonly registry: string;
-  readonly replay: string;
-  readonly added: number;
-  readonly fingerprint: string;
 }
+export type MutationEvidence =
+  | (MutationRun & {
+      readonly kind: 'new-replayed-survivors';
+      readonly report: string;
+      readonly registry: string;
+      readonly replay: string;
+      readonly added: number;
+      readonly fingerprint: string;
+    })
+  | (MutationRun & {
+      readonly kind: 'refused-by-estimate';
+      readonly lanes: number;
+      readonly estimateMinutes: number;
+      readonly hourMinutes: number;
+      readonly throughput: string;
+      /** What decides the estimate changed since the scheduled pass before: the refusal is new, not held already. */
+      readonly standing: boolean;
+    });
 export interface RunFacts {
   readonly mutation?: MutationEvidence;
   readonly run: string;
@@ -130,18 +150,26 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
   const attempt = facts.attempt === undefined ? '' : `, attempt ${facts.attempt}`;
   const source = `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
   const m = facts.mutation;
+  const archive = m === undefined ? '' : 'Report archive ' + m.artifact + ' (SHA-256): ' + m.archive;
   const evidence =
     m === undefined
       ? source
-      : [
-          source,
-          'Commit: ' + m.commit + '. New survivors: ' + m.added + '.',
-          'Report archive ' + m.artifact + ' (SHA-256): ' + m.archive,
-          'Mutation report SHA-256: ' + m.report,
-          'Replay SHA-256: ' + m.replay,
-          'Committed registry SHA-256: ' + m.registry,
-          'New identities SHA-256: ' + m.fingerprint,
-        ].join('\n\n');
+      : m.kind === 'new-replayed-survivors'
+        ? [
+            source,
+            'Commit: ' + m.commit + '. New survivors: ' + m.added + '.',
+            archive,
+            'Mutation report SHA-256: ' + m.report,
+            'Replay SHA-256: ' + m.replay,
+            'Committed registry SHA-256: ' + m.registry,
+            'New identities SHA-256: ' + m.fingerprint,
+          ].join('\n\n')
+        : [
+            source,
+            `Commit: ${m.commit}. Refused by its estimate: ${m.lanes} lanes, ${m.estimateMinutes} minutes estimated, against a target under ${m.hourMinutes} minutes.`,
+            archive,
+            'Throughput SHA-256: ' + m.throughput,
+          ].join('\n\n');
   for (const { title, required } of form.sections) {
     const paragraphs = [own(text.sections, title), title === text.evidence ? evidence : undefined].filter(
       (paragraph) => paragraph !== undefined,

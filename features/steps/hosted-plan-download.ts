@@ -386,8 +386,8 @@ Then(
 );
 
 Then(
-  'the plan job announces the lanes {string} to its matrix and refuses {string}',
-  function (lanes: string, refused: string) {
+  'the plan job announces the lanes {string} to its matrix and refuses {string}, and behind a refused full pass announces no lane and refuses {string}',
+  function (lanes: string, refused: string, behindRefusal: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-plan-announce-')));
     try {
       const root = join(dir, 'runtime');
@@ -400,6 +400,7 @@ Then(
       const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
       mkdirSync(reports, { recursive: true });
       const output = join(dir, 'output');
+      const refusal = join(reports, 'mutation-full-refusal.json');
       const announce = (text: string | null) => {
         rmSync(output, { force: true });
         rmSync(join(reports, 'mutation-lanes.json'), { force: true });
@@ -412,7 +413,7 @@ Then(
       };
       const accepted = announce(lanes + '\n');
       assert.equal(accepted.status, 0, accepted.stderr);
-      assert.equal(readFileSync(output, 'utf8'), 'lanes=' + lanes + '\n');
+      assert.equal(readFileSync(output, 'utf8'), 'lanes=' + lanes + '\nrefused=no\n');
       for (const text of [
         ...refused.split(' | ').map((value) => value + '\n'),
         lanes,
@@ -422,6 +423,16 @@ Then(
         const broken = announce(text);
         assert.notEqual(broken.status, 0, String(text));
         assert.ok(!existsSync(output), String(text));
+      }
+      // A full pass its estimate refused leaves its record beside an empty plan: the matrix starts no lane.
+      writeFileSync(refusal, '{}');
+      const none = announce('[]\n');
+      assert.equal(none.status, 0, none.stderr);
+      assert.equal(readFileSync(output, 'utf8'), 'lanes=[]\nrefused=yes\n');
+      for (const text of behindRefusal.split(' | ').map((value) => value + '\n')) {
+        const broken = announce(text);
+        assert.notEqual(broken.status, 0, text);
+        assert.ok(!existsSync(output), text);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

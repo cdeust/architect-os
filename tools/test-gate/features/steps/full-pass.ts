@@ -8,17 +8,23 @@ import {
   laneJobs,
   wallClockMs,
   type ShardLoad,
+  type Suite,
   type Throughput,
 } from '../../src/domain/full-pass.js';
+import { projectedRunMs } from '../../src/domain/replay-limit.js';
 import { parseThroughput } from '../../src/infrastructure/hosted-lots.js';
+import { parseReplayLimit } from '../../src/infrastructure/replay-limit.js';
 import { Given, Then, When, type GateWorld } from './repository.js';
 
-// The estimate and the admission of the full pass (domain/full-pass.ts), on the committed throughput and on throughputs
-// written in the scenario. A load reads "covered/static/ignored".
+// The estimate and the admission of the full pass (domain/full-pass.ts), on the committed throughput, backtested on
+// measured lanes, and on throughputs written in the scenario. A load reads "covered/static/Ignored".
 
 const COMMITTED = fileURLToPath(new URL('../../full-pass-throughput.json', import.meta.url));
+const REPLAY_LIMIT = fileURLToPath(new URL('../../replay-limit.json', import.meta.url));
+const GATE = fileURLToPath(new URL('../../gate.json', import.meta.url));
 
 const throughput = (world: GateWorld) => world.state['throughput'] as Throughput;
+const suite = (world: GateWorld) => world.state['suite'] as Suite;
 const verdict = (world: GateWorld) => world.state['full pass'] as ReturnType<typeof admitFullPass>;
 
 function loadOf(text: string): ShardLoad {
@@ -26,14 +32,24 @@ function loadOf(text: string): ShardLoad {
   return { covered: covered as number, statics: statics as number, ignored: ignored as number };
 }
 
-/** `count` lanes holding `total` covered mutants, as evenly as it divides: the first lanes take one more. */
-function even(total: number, count: number): ShardLoad[] {
+/** `count` lanes holding `total`, each class as evenly as it divides: the first lanes take one more. */
+function even(total: ShardLoad, count: number): ShardLoad[] {
+  const part = (all: number, lane: number) => Math.floor(all / count) + (lane < all % count ? 1 : 0);
   return Array.from({ length: count }, (_, lane) => ({
-    covered: Math.floor(total / count) + (lane < total % count ? 1 : 0),
-    statics: 0,
-    ignored: 0,
+    covered: part(total.covered, lane),
+    statics: part(total.statics, lane),
+    ignored: part(total.ignored, lane),
   }));
 }
+
+/** The model over the measured duration of each job of a lane measured in seconds. */
+function ratios(world: GateWorld, load: string, mutation: number, replay: number) {
+  const jobs = laneJobs(throughput(world), suite(world), loadOf(load));
+  return { mutation: jobs.mutation / (mutation * 1000), replay: jobs.replay / (replay * 1000) };
+}
+
+const within = (ratio: number, low: number, high: number, what: string) =>
+  assert.ok(low <= ratio && ratio <= high, `${what} : ${ratio.toFixed(3)} hors de [${low}, ${high}]`);
 
 Given('the committed throughput of the full pass', function () {
   const parsed = parseThroughput(readFileSync(COMMITTED, 'utf8'));
@@ -41,15 +57,55 @@ Given('the committed throughput of the full pass', function () {
   this.state['throughput'] = parsed;
 });
 
+Given('the committed throughput runs {int} workers per runner', function (workersPerRunner: number) {
+  this.state['throughput'] = { ...throughput(this), workersPerRunner };
+});
+
 Given(
-  'a full-pass throughput with {int} workers per runner and {int} free jobs, whose terms are:',
-  function (workersPerRunner: number, free: number, table: DataTable) {
-    const terms = Object.fromEntries(table.raw().map(([name, value]) => [name, Number(value)]));
+  'the committed throughput runs {int} workers per runner, {int} replay processes and {int} concurrent jobs, its judge measured',
+  function (workersPerRunner: number, replayProcesses: number, concurrentJobs: number) {
+    this.state['throughput'] = {
+      ...throughput(this),
+      workersPerRunner,
+      replayProcesses,
+      concurrentJobs,
+      lowerBounds: [],
+    };
+  },
+);
+
+Given(
+  'a suite of {int} scenarios, its whole replay projected from the committed replay limit',
+  function (scenarios: number) {
+    const gate = JSON.parse(readFileSync(GATE, 'utf8')) as { replay: { limitMs: number } };
+    const limit = parseReplayLimit(readFileSync(REPLAY_LIMIT, 'utf8'), gate.replay.limitMs);
+    assert.ok(!('failure' in limit), JSON.stringify(limit));
+    this.state['suite'] = { scenarios, replaySuiteMs: projectedRunMs(limit, scenarios) };
+  },
+);
+
+Given(
+  'a suite of {int} scenarios whose whole replay takes {int} ms',
+  function (scenarios: number, replaySuiteMs: number) {
+    this.state['suite'] = { scenarios, replaySuiteMs };
+  },
+);
+
+Given(
+  'a full-pass throughput with {int} workers per runner, {int} replay processes and {int} free jobs, whose terms are:',
+  function (workersPerRunner: number, replayProcesses: number, free: number, table: DataTable) {
+    const terms = Object.fromEntries(
+      table.raw().map(([name, value]) => {
+        const [count, observed] = (value as string).split('/').map(Number);
+        return [name, observed === undefined ? count : { count, observed }];
+      }),
+    );
     this.state['throughput'] = {
       ...terms,
       concurrentJobs: free + 1,
       reservedForGates: 1,
       workersPerRunner,
+      replayProcesses,
       lowerBounds: [],
     } as Throughput;
   },
@@ -60,15 +116,17 @@ Given('the lower bounds of the throughput are {string}', function (names: string
   this.state['throughput'] = { ...throughput(this), lowerBounds };
 });
 
-When('the full pass is estimated for {int} lanes of {word} mutants', function (lanes: number, load: string) {
-  this.state['full pass'] = admitFullPass(
-    throughput(this),
-    Array.from({ length: lanes }, () => loadOf(load)),
-  );
-});
+When(
+  'the full pass is estimated for {word} mutants shared by {int} lanes',
+  function (load: string, lanes: number) {
+    this.state['full pass'] = admitFullPass(throughput(this), suite(this), even(loadOf(load), lanes));
+  },
+);
 
 Then('the full pass is refused with {string}', function (reason: string) {
-  assert.deepEqual(verdict(this), { failure: reason });
+  const refused = verdict(this);
+  assert.ok('failure' in refused, JSON.stringify(refused));
+  assert.equal(refused.failure, reason);
 });
 
 Then('the full pass is admitted, estimated at {int} ms', function (estimateMs: number) {
@@ -79,32 +137,88 @@ Then(
   'lanes of {string} mutants take {string} ms of mutation, {string} ms of replay and the pass {int} ms',
   function (loads: string, mutation: string, replay: string, wall: number) {
     const lanes = loads.split(',').map(loadOf);
-    const jobs = lanes.map((load) => laneJobs(throughput(this), load));
+    const jobs = lanes.map((load) => laneJobs(throughput(this), suite(this), load));
     assert.deepEqual(jobs.map((job) => job.mutation).join(', '), mutation);
     assert.deepEqual(jobs.map((job) => job.replay).join(', '), replay);
-    assert.equal(wallClockMs(throughput(this), lanes), wall);
-  },
-);
-
-When(
-  'the lanes of {int} covered mutants in {int} groups are counted, each count filled as evenly as it divides',
-  function (total: number, groups: number) {
-    const filled: number[] = [];
-    const lanes = laneCount(throughput(this), { covered: total, statics: 0, ignored: 0 }, groups, (count) => {
-      filled.push(count);
-      return even(total, count);
-    });
-    this.state['lane count'] = { lanes, filled, loads: even(total, lanes) };
+    assert.equal(wallClockMs(throughput(this), suite(this), lanes), wall);
   },
 );
 
 Then(
-  /^the pass opens (\d+) lanes, filling "([^"]*)", estimated at (\d+) ms and (admitted|refused)$/,
-  function (lanes: string, filled: string, estimate: string, admitted: string) {
-    const counted = this.state['lane count'] as { lanes: number; filled: number[]; loads: ShardLoad[] };
-    assert.equal(counted.lanes, Number(lanes));
-    assert.equal(counted.filled.join(', '), filled);
-    assert.equal(wallClockMs(throughput(this), counted.loads), Number(estimate));
-    assert.equal('failure' in admitFullPass(throughput(this), counted.loads), admitted === 'refused');
+  'a lane of {word} mutants measured at {int} s of mutation and {int} s of replay is estimated within {float} to {float} times its mutation and {float} to {float} times its replay',
+  function (
+    load: string,
+    mutation: number,
+    replay: number,
+    mutationLow: number,
+    mutationHigh: number,
+    replayLow: number,
+    replayHigh: number,
+  ) {
+    const ratio = ratios(this, load, mutation, replay);
+    within(ratio.mutation, mutationLow, mutationHigh, 'mutation');
+    within(ratio.replay, replayLow, replayHigh, 'rejeu');
   },
 );
+
+Then(
+  'over these measured lanes the estimate of each job lies between {float} and {float} times what it took:',
+  function (low: number, high: number, table: DataTable) {
+    const sums = { model: { mutation: 0, replay: 0 }, measured: { mutation: 0, replay: 0 } };
+    for (const lane of (table.raw()[0] as string[])[0]!.split(', ')) {
+      const [load, mutation, replay] = lane.split(' ') as [string, string, string];
+      const jobs = laneJobs(throughput(this), suite(this), loadOf(load));
+      sums.model.mutation += jobs.mutation;
+      sums.model.replay += jobs.replay;
+      sums.measured.mutation += Number(mutation) * 1000;
+      sums.measured.replay += Number(replay) * 1000;
+    }
+    within(sums.model.mutation / sums.measured.mutation, low, high, 'mutation');
+    within(sums.model.replay / sums.measured.replay, low, high, 'rejeu');
+  },
+);
+
+When(
+  'the lanes of {word} mutants in {int} groups are counted, each count filled as evenly as it divides',
+  function (load: string, groups: number) {
+    const total = loadOf(load);
+    const filled: number[] = [];
+    const lanes = laneCount(throughput(this), suite(this), total, groups, (count) => {
+      filled.push(count);
+      return even(total, count);
+    });
+    this.state['lane count'] = { lanes, filled, loads: even(total, lanes), total };
+  },
+);
+
+const counted = (world: GateWorld) =>
+  world.state['lane count'] as { lanes: number; filled: number[]; loads: ShardLoad[]; total: ShardLoad };
+
+Then(
+  /^the pass opens (\d+) lanes, filling "([^"]*)", estimated at (\d+) ms and (admitted|refused)$/,
+  function (lanes: string, filled: string, estimate: string, admitted: string) {
+    assert.equal(counted(this).lanes, Number(lanes));
+    assert.equal(counted(this).filled.join(', '), filled);
+    assert.equal(wallClockMs(throughput(this), suite(this), counted(this).loads), Number(estimate));
+    assert.equal(
+      'failure' in admitFullPass(throughput(this), suite(this), counted(this).loads),
+      admitted === 'refused',
+    );
+  },
+);
+
+Then(
+  /^the pass opens (\d+) lanes, estimated at (\d+) ms and admitted$/,
+  function (lanes: string, estimate: string) {
+    assert.equal(counted(this).lanes, Number(lanes));
+    assert.deepEqual(admitFullPass(throughput(this), suite(this), counted(this).loads), {
+      estimateMs: Number(estimate),
+    });
+  },
+);
+
+Then('on {int} lanes it would be refused with {string}', function (lanes: number, reason: string) {
+  const refused = admitFullPass(throughput(this), suite(this), even(counted(this).total, lanes));
+  assert.ok('failure' in refused, JSON.stringify(refused));
+  assert.equal(refused.failure, reason);
+});

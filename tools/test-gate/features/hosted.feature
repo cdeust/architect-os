@@ -143,6 +143,13 @@ Feature: Hosted mutation slices retain exhaustive producer and replay proof
     # holding every mutant, the comparison of tools/test-gate/mutation-debt.json reads it (journal 272).
     And the registry of the aggregate of its lanes is that of one lane holding the whole pass, byte for byte
 
+  # The registry of an aggregate keeps survivors only: lanes of mixed verdicts tell a combiner that keeps each verdict
+  # from one that flattens them, which the scenario above, every verdict a survivor, could not (journal 272).
+  Scenario: lanes of mixed verdicts recombine to the report of one lane holding them all, verdict by verdict
+    Given a gate repository
+    And the gate repository declares a mutation profile of one scenario
+    Then the lanes "Killed, Survived | static Killed, NoCoverage | Ignored, static Survived, Survived" recombine to the report of one lane holding them all, and a combiner that flattens their statuses is refused
+
   Scenario: the hosted replay independently confirms a RuntimeError with one named scenario
     Given a gate repository
     And the gate repository can run the fixture suite with cucumber-js
