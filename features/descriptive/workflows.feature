@@ -694,6 +694,12 @@ Feature: GitHub workflows
       | the announced lanes inside the command |
       | a judge that trusts the announced plan |
       | a judge that mutates                   |
+      | no concurrency group                   |
+      | a running pass cancelled by the next   |
+      | no word on cancelling in progress      |
+      | a group per run                        |
+      | a group per branch                     |
+      | a group on the lanes alone             |
 
   Scenario Outline: the independent advisory runner refuses <fault>
     Given the committed workflow "watch.yml"

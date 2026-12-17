@@ -14,6 +14,16 @@ on:
     - cron: '0 3 * * 1'
   workflow_dispatch:
 
+# One full pass at a time, whatever started it: a dispatch during the scheduled pass (about nineteen hours of lanes)
+# would double its jobs and break the bound of max-parallel below, which leaves eight of the account's twenty jobs to the
+# gates of pull requests (hosted-lanes-full.json, `bound`). GitHub keeps one running and one pending run per group, and
+# a newly queued run cancels the pending one, never the running one when cancel-in-progress is false (docs.github.com,
+# "Control the concurrency of workflows and jobs"). The group is literal: a full pass is one campaign of the
+# repository, whatever its branch. It begins with no `gate-`, the prefix of the groups of the gate.
+concurrency:
+  group: mutation-full
+  cancel-in-progress: false
+
 permissions:
   contents: read
 

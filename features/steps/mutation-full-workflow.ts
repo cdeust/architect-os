@@ -28,6 +28,16 @@ function boundOfPolicy(): number {
 export function assertFullPassCampaign(text: string): void {
   const doc = workflow(text);
   assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
+  // One full pass at a time, the running one never cancelled: a second pass would double the jobs that max-parallel
+  // bounds. A literal group at workflow level, on no job.
+  const raw = parse(text) as { concurrency?: unknown; jobs: Record<string, { concurrency?: unknown }> };
+  assert.deepEqual(
+    raw.concurrency,
+    { group: 'mutation-full', 'cancel-in-progress': false },
+    'the full pass is not one campaign at a time, the running one never cancelled',
+  );
+  for (const [id, job] of Object.entries(raw.jobs))
+    assert.equal(job.concurrency, undefined, 'the job ' + id + ' declares a concurrency key');
   const plan = doc.jobs[PLAN]!;
   const lane = doc.jobs[LANE]!;
   const judge = doc.jobs[JUDGE]!;
@@ -95,7 +105,7 @@ Then('it runs the full pass as a campaign of the gate lanes under the scope full
   assertFullPassCampaign(stored<{ text: string }>(this, 'workflow').text);
 });
 
-type Doc = { jobs: Record<string, Record<string, any>> };
+type Doc = { concurrency?: any; jobs: Record<string, Record<string, any>> };
 const BREAKS: Record<string, (doc: Doc) => void> = {
   'a lane under no scope': (doc) => delete doc.jobs[LANE]!['with'].scope,
   'a lane under the scope diff': (doc) => (doc.jobs[LANE]!['with'].scope = 'diff'),
@@ -119,6 +129,15 @@ const BREAKS: Record<string, (doc: Doc) => void> = {
   'a judge that trusts the announced plan': (doc) => {
     const steps = doc.jobs[JUDGE]!['steps'];
     doc.jobs[JUDGE]!['steps'] = steps.filter((step: { run?: string }) => step.run !== HOSTED('lanes'));
+  },
+  'no concurrency group': (doc) => delete doc.concurrency,
+  'a running pass cancelled by the next': (doc) => (doc.concurrency['cancel-in-progress'] = true),
+  'no word on cancelling in progress': (doc) => delete doc.concurrency['cancel-in-progress'],
+  'a group per run': (doc) => (doc.concurrency.group = 'mutation-full-${{ github.run_id }}'),
+  'a group per branch': (doc) => (doc.concurrency.group = 'mutation-full-${{ github.ref }}'),
+  'a group on the lanes alone': (doc) => {
+    doc.jobs[LANE]!['concurrency'] = doc.concurrency;
+    delete doc.concurrency;
   },
   'a judge that mutates': (doc) =>
     doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'sh tools/runtime/gate-job.sh -- npx stryker run' }),
