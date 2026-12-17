@@ -7,7 +7,9 @@ import {
   along,
   closedCubics,
   cubicLength,
+  fitter,
   inside,
+  lockup,
   measure,
   paperHead,
   paperLegend,
@@ -110,13 +112,7 @@ export function overviewImage(model: Model, reasons: string[]): string {
   const bricks = new Map(model.bricks.map((b) => [b.id, b]));
   const anchorOf = (id: string) => frame.anchors.find((a) => a.id === id)!;
   const width = (content: string, role: PaperRole) => measure(content, role) ?? 0;
-  const fit = (content: string, role: PaperRole, room: number, where: string) => {
-    const w = measure(content, role);
-    if (w === undefined)
-      reasons.push(`overview.json: ${where} holds a character the measure of its font does not hold`);
-    else if (w > room)
-      reasons.push(`overview.json: ${where} does not fit its room (${Math.ceil(w)} units, ${room} at most)`);
-  };
+  const fit = fitter(reasons, 'overview.json');
   const squaresOf = (anchor: string) =>
     model.bricks.filter((b) => b.anchor === anchor && b.status !== 'n/a').sort((a, b) => a.slot - b.slot);
   const lines: string[] = [];
@@ -153,13 +149,8 @@ export function overviewImage(model: Model, reasons: string[]): string {
 
   // The lockup: the kicker, the title, the accent rule, the lead.
   fit(overview.kicker, 'label', W - 128, 'the kicker');
-  lines.push(say(64, 70, 'label', overview.kicker, { fill: PAPER.quiet }));
   fit(overview.title, 'diagram-title', W - 128, 'the title');
-  lines.push(say(64, 124, 'diagram-title', overview.title));
-  lines.push(
-    `<path d="M64 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
-  );
+  lines.push(...lockup(64, overview.kicker, overview.title));
   overview.lead.forEach((l, i) => {
     fit(l, 'brick-text', W - 128, `lead[${i}]`);
     lines.push(say(64, 180 + i * 24, 'brick-text', l, { fill: PAPER.text }));

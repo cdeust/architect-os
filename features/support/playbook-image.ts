@@ -16,6 +16,8 @@ import {
 import {
   PAPER,
   PAPER_LOOK,
+  fitter,
+  lockup,
   measure,
   paperHead,
   paperLegend,
@@ -689,13 +691,7 @@ function practiceBlock(
 
 /** The view, from the playbook and the bricks of the model; the reasons it is refused go to `reasons`. */
 export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reasons: string[]): string {
-  const fit = (content: string, role: PaperRole, room: number, what: string) => {
-    const w = measure(content, role);
-    if (w === undefined)
-      reasons.push(`playbook.json: ${what} holds a character the measure of its font does not hold`);
-    else if (w > room)
-      reasons.push(`playbook.json: ${what} does not fit its room (${Math.ceil(w)} units, ${room} at most)`);
-  };
+  const fit = fitter(reasons, 'playbook.json');
   // Coverage, from the bricks alone.
   const coverage = new Map<string, PracticeCoverage>();
   const ownOf = (p: PlaybookPractice) => bricks.filter((b) => b.practice.name === p.name);
@@ -721,21 +717,9 @@ export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reas
 
   // The head: kicker, title, accent rule, subtitle. Nothing here reads a brick.
   const lines: string[] = [];
-  lines.push(
-    say(
-      LEFT,
-      70,
-      'label',
-      `ARCHITECT-OS · FIGURE ${playbook.figure.number} OF THE PLAYBOOK, ${playbook.figure.page.toUpperCase()}`,
-      { fill: PAPER.quiet },
-    ),
-  );
   fit(playbook.title, 'diagram-title', WIDTH - 2 * LEFT, 'the title');
-  lines.push(say(LEFT, 124, 'diagram-title', playbook.title));
-  lines.push(
-    `<path d="M${LEFT} 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
-  );
+  const kicker = `ARCHITECT-OS · FIGURE ${playbook.figure.number} OF THE PLAYBOOK, ${playbook.figure.page.toUpperCase()}`;
+  lines.push(...lockup(LEFT, kicker, playbook.title));
   const subtitle = wrapRole(playbook.subtitle, 860, 'brick-text');
   if (!subtitle || subtitle.length > 2)
     reasons.push('playbook.json: the subtitle does not fit its two lines');

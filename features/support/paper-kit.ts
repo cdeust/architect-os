@@ -193,6 +193,33 @@ export function wrapRole(content: string, room: number, role: PaperRole): string
   return lines;
 }
 
+/**
+ * The check of a text against its room, for the file that holds it: a text the measure cannot hold is refused by name,
+ * never dropped, and a text wider than its room is refused with its width. Each reason goes to `reasons`.
+ */
+export function fitter(reasons: string[], file: string) {
+  return (content: string, role: PaperRole, room: number, where: string): void => {
+    const width = measure(content, role);
+    if (width === undefined)
+      reasons.push(`${file}: ${where} holds a character the measure of its font does not hold`);
+    else if (width > room)
+      reasons.push(`${file}: ${where} does not fit its room (${Math.ceil(width)} units, ${room} at most)`);
+  };
+}
+
+/**
+ * The lockup that opens each paper view, as the maquettes draw it: the kicker in quiet labels, the title, then the
+ * accent rule and its dot. Its texts are checked against their room by the view, which knows the file that holds them.
+ */
+export function lockup(left: number, kicker: string, title: string): string[] {
+  return [
+    say(left, 70, 'label', kicker, { fill: PAPER.quiet }),
+    say(left, 124, 'diagram-title', title),
+    `<path d="M${left} 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
+    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
+  ];
+}
+
 /** A text in its role: the family is written only where it is not the root's (sans). */
 export function say(
   x: number,

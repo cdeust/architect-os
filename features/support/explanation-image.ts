@@ -5,6 +5,8 @@ import {
   PAPER_LOOK,
   ZONE,
   cubicLength,
+  fitter,
+  lockup,
   measure,
   paperHead,
   paperLegend,
@@ -97,23 +99,12 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
   const file = `explain/${e.id}.json`;
   const bricks = new Map<string, Brick>(model.bricks.map((b) => [b.id, b]));
   const width = (content: string, role: PaperRole) => measure(content, role) ?? 0;
-  const fit = (content: string, role: PaperRole, room: number, where: string) => {
-    const w = measure(content, role);
-    if (w === undefined)
-      reasons.push(`${file}: ${where} holds a character the measure of its font does not hold`);
-    else if (w > room)
-      reasons.push(`${file}: ${where} does not fit its room (${Math.ceil(w)} units, ${room} at most)`);
-  };
+  const fit = fitter(reasons, file);
   const lines: string[] = [];
 
   // The lockup: the kicker, the title, the accent rule, the question.
-  lines.push(say(LEFT, 70, 'label', `ARCHITECT-OS · EXPLAINER E${e.number}`, { fill: PAPER.quiet }));
   fit(e.title, 'diagram-title', W - 2 * LEFT, 'the title');
-  lines.push(say(LEFT, 124, 'diagram-title', e.title));
-  lines.push(
-    `<path d="M${LEFT} 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
-  );
+  lines.push(...lockup(LEFT, `ARCHITECT-OS · EXPLAINER E${e.number}`, e.title));
   const question = wrapRole(e.question, 800, 'brick-text');
   if (!question || question.length > 2) reasons.push(`${file}: the question does not fit its two lines`);
   const asked = (question ?? []).slice(0, 2);

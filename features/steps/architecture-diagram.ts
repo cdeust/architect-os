@@ -859,6 +859,11 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void ((c.frame['anchors'] as Json[])[0]!['name'] = '\u00c0sk'),
   'a subtitle past its two lines': (c) => void (c.frame['subtitle'] = LONG.repeat(4).trim()),
   // 189 characters of the monospace label, 1368 units: two past the room of a line of facts.
+  'a frame without its kicker': (c) => void delete c.frame['kicker'],
+  // 204 characters of the monospace label, 1477 units: one character past the room of the lockup, 1472; 203 fit.
+  'a kicker past its room': (c) => void (c.frame['kicker'] = 'K'.repeat(204)),
+  'a kicker with a character its font has no measure for': (c) => void (c.frame['kicker'] = 'A CAF\u00c9'),
+  'a kicker that holds the shape of a GitHub token': (c) => void (c.frame['kicker'] = TOKEN),
   'the practices of a card past their line': (c) =>
     void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
       { name: 'none', reason: `${LONG.repeat(2)}end` },

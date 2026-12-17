@@ -2,6 +2,8 @@ import { practiceWords, type Anchor, type Brick, type Model } from './architectu
 import {
   PAPER,
   PAPER_LOOK,
+  fitter,
+  lockup,
   measure,
   paperHead,
   say,
@@ -75,16 +77,6 @@ function headOf(anchor: Anchor): number {
 
 function chapterHeight(anchor: Anchor): number {
   return headOf(anchor) + anchor.rows * SLOT_H + (anchor.rows - 1) * SLOT_GAP_Y;
-}
-
-/** The checks of a text against its room: a text the measure cannot hold is refused by name, never dropped. */
-function fitter(reasons: string[]) {
-  return (content: string, role: PaperRole, room: number, where: string): void => {
-    const width = measure(content, role);
-    if (width === undefined) reasons.push(`${where} holds a character the measure of its font does not hold`);
-    else if (width > room)
-      reasons.push(`${where} does not fit its room (${Math.ceil(width)} units, ${room} at most)`);
-  };
 }
 
 /** Whether a text that wraps holds a word with a character the measure of its font lacks. */
@@ -230,18 +222,14 @@ function brickBlock(brick: Brick, model: Model, tops: Map<string, number>, reaso
 /** The catalogue, from the model; the reasons a text does not fit go to `reasons`. */
 export function catalogueImage(model: Model, reasons: string[]): string {
   const { frame } = model;
-  const fit = fitter(reasons);
+  const fit = fitter(reasons, 'frame.json');
   const lines: string[] = [];
   const tops = new Map<string, number>();
 
-  // The lockup: the kicker, the title, the accent rule, the subtitle.
-  lines.push(say(LEFT, 70, 'label', 'ARCHITECT-OS · THE CATALOGUE', { fill: PAPER.quiet }));
-  fit(frame.title, 'diagram-title', RIGHT - LEFT, 'frame.json: the title');
-  lines.push(say(LEFT, 124, 'diagram-title', frame.title));
-  lines.push(
-    `<path d="M${LEFT} 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
-  );
+  // The lockup: the kicker, the title, the accent rule, then the subtitle.
+  fit(frame.kicker, 'label', RIGHT - LEFT, 'the kicker');
+  fit(frame.title, 'diagram-title', RIGHT - LEFT, 'the title');
+  lines.push(...lockup(LEFT, frame.kicker, frame.title));
   let lead: string[] = [];
   if (unmeasured(frame.subtitle, 'brick-text'))
     reasons.push('frame.json: the subtitle holds a character the measure of its font does not hold');
@@ -270,7 +258,7 @@ export function catalogueImage(model: Model, reasons: string[]): string {
   y += 30;
   lines.push(say(LEFT, y, 'badge', BEYOND, { fill: PAPER.accentInk }));
   const beyondX = LEFT + Math.ceil(measure(BEYOND, 'badge')!) + 10;
-  fit(frame.legend.beyond, 'legend', RIGHT - beyondX, 'frame.json: legend.beyond');
+  fit(frame.legend.beyond, 'legend', RIGHT - beyondX, 'legend.beyond');
   lines.push(say(beyondX, y, 'legend', frame.legend.beyond, { fill: PAPER.quiet }));
 
   // The chapters: one per anchor, in the order of frame.json, each as high as its rows of places.
@@ -285,10 +273,10 @@ export function catalogueImage(model: Model, reasons: string[]): string {
     lines.push(
       say(RING_X, top + 30, 'section-title', String(anchor.number), { fill: ink, anchor: 'middle' }),
     );
-    fit(anchor.name, 'section-title', RIGHT - NAME_X, `frame.json: the name of ${anchor.id}`);
+    fit(anchor.name, 'section-title', RIGHT - NAME_X, `the name of ${anchor.id}`);
     lines.push(say(NAME_X, top + 31, 'section-title', anchor.name));
     factsOf(anchor).forEach(({ label, value, fill, what }, i) => {
-      fit(value, 'label', RIGHT - FACT_X, `frame.json: the ${what} of ${anchor.id}`);
+      fit(value, 'label', RIGHT - FACT_X, `the ${what} of ${anchor.id}`);
       lines.push(say(LEFT, top + 80 + i * FACT_LINE, 'label', label, { fill: PAPER.quiet }));
       lines.push(say(FACT_X, top + 80 + i * FACT_LINE, 'label', value, { fill }));
     });
@@ -296,7 +284,7 @@ export function catalogueImage(model: Model, reasons: string[]): string {
     y += chapterHeight(anchor) + CHAPTER_GAP;
   }
   lines.push(`<line x1="${LEFT}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${PAPER.rule}"/>`);
-  fit(frame.footer, 'legend', RIGHT - LEFT, 'frame.json: the footer');
+  fit(frame.footer, 'legend', RIGHT - LEFT, 'the footer');
   lines.push(say(LEFT, y + 36, 'legend', frame.footer, { fill: PAPER.quiet }));
   const height = y + 64;
   // Each slot of each chapter is opened by a line no brick changes: a brick that comes or goes changes the lines of

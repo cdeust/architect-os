@@ -164,6 +164,10 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a card name with a character its font has no measure for | frame.json: the name of ask holds a character the measure of its font does not hold |
         | a subtitle past its two lines                          | frame.json: the subtitle does not fit its two lines |
         | the practices of a card past their line                | frame.json: the practices of ask does not fit its room (1368 units, 1366 at most) |
+        | a frame without its kicker                             | frame.json: the frame has no key "kicker" |
+        | a kicker past its room                                 | frame.json: the kicker does not fit its room (1477 units, 1472 at most) |
+        | a kicker with a character its font has no measure for  | frame.json: the kicker holds a character the measure of its font does not hold |
+        | a kicker that holds the shape of a GitHub token        | frame.json: a text holds the shape of a credential, github-token |
 
   Rule: two pull requests that change two different bricks, or two steps, merge, and the merge is what the files give
 
