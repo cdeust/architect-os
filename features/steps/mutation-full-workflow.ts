@@ -28,13 +28,36 @@ function boundOfPolicy(): number {
 export function assertFullPassCampaign(text: string): void {
   const doc = workflow(text);
   assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
-  // One full pass at a time, the running one never cancelled: a second pass would double the jobs that max-parallel
-  // bounds. A literal group at workflow level, on no job.
+  // One full pass at a time, the running one never cancelled, a waiting one never cancelled by a later one: a second
+  // pass would double the jobs that max-parallel bounds, and the default queue of one would drop a scheduled pass that
+  // waits behind a dispatched one. A literal group at workflow level, on no job. Each property is its own assertion,
+  // so that each broken copy below is refused for its own fault (features/descriptive/workflows.feature).
   const raw = parse(text) as { concurrency?: unknown; jobs: Record<string, { concurrency?: unknown }> };
+  const group = raw.concurrency;
+  assert.ok(
+    typeof group === 'object' && group !== null,
+    'the full pass declares no concurrency group at workflow level',
+  );
+  const declared = group as Record<string, unknown>;
+  assert.equal(
+    declared['group'],
+    'mutation-full',
+    'the group of the full pass is not the literal mutation-full',
+  );
+  assert.equal(
+    declared['cancel-in-progress'],
+    false,
+    'a running pass is not kept: cancel-in-progress is not false',
+  );
+  assert.equal(
+    declared['queue'],
+    'max',
+    'a waiting pass is cancelled by the next: the queue of the group is not max',
+  );
   assert.deepEqual(
-    raw.concurrency,
-    { group: 'mutation-full', 'cancel-in-progress': false },
-    'the full pass is not one campaign at a time, the running one never cancelled',
+    Object.keys(declared).sort(),
+    ['cancel-in-progress', 'group', 'queue'],
+    'the concurrency of the full pass holds another key',
   );
   for (const [id, job] of Object.entries(raw.jobs))
     assert.equal(job.concurrency, undefined, 'the job ' + id + ' declares a concurrency key');
@@ -64,27 +87,51 @@ export function assertFullPassCampaign(text: string): void {
   );
   assert.equal(lane.uses, GATE_LANE_CALL);
   assert.equal(lane.needs, PLAN);
-  assert.deepEqual(lane.with, { lane: '${{ matrix.lane }}', scope: 'full' });
+  assert.deepEqual(
+    lane.with,
+    { lane: '${{ matrix.lane }}', scope: 'full' },
+    'the lanes do not run under the scope full',
+  );
   assert.deepEqual(lane.permissions, { contents: 'read', actions: 'read' });
-  assert.deepEqual(lane.strategy, {
-    'fail-fast': false,
-    'max-parallel': boundOfPolicy(),
-    matrix: { lane: '${{ fromJSON(needs.mutation-full-plan.outputs.lanes) }}' },
-  });
+  const strategy = (lane.strategy ?? {}) as Record<string, unknown>;
+  assert.equal(strategy['fail-fast'], false, 'a failed lane cancels the others');
+  assert.equal(
+    strategy['max-parallel'],
+    boundOfPolicy(),
+    'the lanes at once are not the bound the full lane policy names',
+  );
+  assert.deepEqual(
+    strategy['matrix'],
+    { lane: '${{ fromJSON(needs.mutation-full-plan.outputs.lanes) }}' },
+    'the matrix is not the announced lanes',
+  );
+  assert.deepEqual(
+    Object.keys(strategy).sort(),
+    ['fail-fast', 'matrix', 'max-parallel'],
+    'the strategy of the lanes holds another key',
+  );
   // The judge runs whatever the lanes did, unless the run is cancelled, and is red unless every producer is green.
   scoped(judge, JUDGE);
-  assert.deepEqual(judge.needs, [PLAN, LANE]);
-  assert.equal(judge.if, '${{ !cancelled() }}');
+  assert.deepEqual(judge.needs, [PLAN, LANE], 'the judge does not wait for the plan and every lane');
+  assert.equal(
+    judge.if,
+    '${{ !cancelled() }}',
+    'the judge does not run whatever the lanes did, short of a cancellation',
+  );
   assert.deepEqual(judge.permissions, { contents: 'read', actions: 'read' });
-  assert.deepEqual(judge.steps[0], {
-    name: 'Require all producers',
-    id: 'admission',
-    env: {
-      PLAN_RESULT: '${{ needs.mutation-full-plan.result }}',
-      LANES_RESULT: '${{ needs.mutation-full-lane.result }}',
+  assert.deepEqual(
+    judge.steps[0],
+    {
+      name: 'Require all producers',
+      id: 'admission',
+      env: {
+        PLAN_RESULT: '${{ needs.mutation-full-plan.result }}',
+        LANES_RESULT: '${{ needs.mutation-full-lane.result }}',
+      },
+      run: 'test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
     },
-    run: 'test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
-  });
+    'the judge does not first require every producer green',
+  );
   const runs = judge.steps.map(({ run }) => run ?? '');
   const again = runs.indexOf(HOSTED('lanes'));
   const fetch = runs.indexOf('sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh');
@@ -92,7 +139,11 @@ export function assertFullPassCampaign(text: string): void {
   assert.ok(again > 0 && fetch > again && collect > fetch, 'the judge plans, downloads, then collects');
   assert.equal(judge.steps[fetch]?.env?.['GH_TOKEN'], '${{ github.token }}');
   // What the plan job announced reaches the judge through the environment only, never inside the command.
-  assert.equal(runs[collect], HOSTED('collect "$AOS_ANNOUNCED_LANES"'));
+  assert.equal(
+    runs[collect],
+    HOSTED('collect "$AOS_ANNOUNCED_LANES"'),
+    'the announced lanes reach the collect otherwise than through the environment',
+  );
   assert.equal(judge.steps[collect]?.env?.['AOS_ANNOUNCED_LANES'], ANNOUNCED);
   // The judge mutates nothing and replays nothing itself: the lanes did, each on its runners.
   assert.ok(
@@ -135,17 +186,17 @@ const BREAKS: Record<string, (doc: Doc) => void> = {
   'no word on cancelling in progress': (doc) => delete doc.concurrency['cancel-in-progress'],
   'a group per run': (doc) => (doc.concurrency.group = 'mutation-full-${{ github.run_id }}'),
   'a group per branch': (doc) => (doc.concurrency.group = 'mutation-full-${{ github.ref }}'),
-  'a group on the lanes alone': (doc) => {
-    doc.jobs[LANE]!['concurrency'] = doc.concurrency;
-    delete doc.concurrency;
-  },
+  'a group on the lanes': (doc) => (doc.jobs[LANE]!['concurrency'] = { ...doc.concurrency }),
+  'no queue': (doc) => delete doc.concurrency.queue,
+  'a queue of one': (doc) => (doc.concurrency.queue = 'single'),
+  'another key in the group': (doc) => (doc.concurrency['cancel-pending'] = false),
   'a judge that mutates': (doc) =>
     doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'sh tools/runtime/gate-job.sh -- npx stryker run' }),
 };
 
 Then(
-  'a copy of mutation-full.yml with {string} is refused by the rules of the full pass',
-  function (fault: string) {
+  'a copy of mutation-full.yml with {string} is refused by the rules of the full pass, saying {string}',
+  function (fault: string, refusal: string) {
     const original = stored<{ text: string }>(this, 'workflow').text;
     // The committed file holds: the refusal below is the fault's, not one the file already had.
     assertFullPassCampaign(original);
@@ -155,7 +206,16 @@ Then(
     edit(doc);
     const broken = stringify(doc);
     assert.notEqual(broken, stringify(parse(original)));
-    assert.throws(() => assertFullPassCampaign(broken), assert.AssertionError);
+    // Refused by the check of its own fault, never by another that the copy breaks too.
+    // Node adds the compared values after the message of a deep comparison: its first line is the message given.
+    let refused: unknown;
+    try {
+      assertFullPassCampaign(broken);
+    } catch (error) {
+      refused = error;
+    }
+    assert.ok(refused instanceof assert.AssertionError, 'the copy with ' + fault + ' is accepted');
+    assert.equal(refused.message.split('\n')[0], refusal);
   },
 );
 

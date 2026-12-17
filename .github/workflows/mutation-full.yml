@@ -14,17 +14,20 @@ on:
     - cron: '0 3 * * 1'
   workflow_dispatch:
 
-# One full pass at a time, whatever started it: a dispatch during the scheduled pass (about nineteen hours of lanes)
-# would double its jobs and break the bound of max-parallel below, which leaves eight of the account's twenty jobs to the
-# gates of pull requests (hosted-lanes-full.json, `bound`). GitHub keeps one running and one pending run per group, and
-# a newly queued run cancels the pending one, never the running one when cancel-in-progress is false (docs.github.com,
-# "Control the concurrency of workflows and jobs"). The group is literal: a full pass is one campaign of the
-# repository, whatever its branch. It begins with no `gate-`, the prefix of the groups of the gate.
-# Known limit: a scheduled pass that waits behind a dispatched one is cancelled by a further dispatch queued meanwhile,
-# and Maintain reads scheduled passes only; a group per event would keep it but break the bound (journal §268).
+# One full pass at a time, whatever started it: a second pass beside the first would double the lanes that
+# max-parallel below bounds, which leaves eight of the account's twenty jobs to the gates of pull requests
+# (hosted-lanes-full.json, `bound`). A pass is long: its mutation alone is estimated at 99.3 hours of lanes, so at
+# least 8.3 hours at twelve lanes at once, a lower bound, and the replay of each lane is not measured yet
+# (hosted-lanes-full.json, `rule`; journal §268). The group is literal: a full pass is one campaign of the repository,
+# whatever its branch. It begins with no `gate-`, the prefix of the groups of the gate. A run queued while another runs
+# waits: cancel-in-progress false never cancels the running pass, and `queue: max` keeps up to 100 waiting runs in the
+# group, none cancelled by a later one. The default queue keeps one and cancels it for the next, which would drop a
+# scheduled pass waiting behind a dispatched one, the pass Maintain reads (docs.github.com, "Control the concurrency of
+# workflows and jobs" and "Actions limits", 100 workflow runs per concurrency group; journal §268).
 concurrency:
   group: mutation-full
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read

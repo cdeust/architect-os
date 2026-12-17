@@ -671,35 +671,39 @@ Feature: GitHub workflows
     Given the committed workflow "mutation-full.yml"
     Then it runs the full pass as a campaign of the gate lanes under the scope full
 
+  # Each copy breaks one property and is refused by the check of that property, by its own words.
   Scenario Outline: a copy of mutation-full.yml with <fault> is refused
     Given the committed workflow "mutation-full.yml"
-    Then a copy of mutation-full.yml with "<fault>" is refused by the rules of the full pass
+    Then a copy of mutation-full.yml with "<fault>" is refused by the rules of the full pass, saying "<refusal>"
 
     Examples:
-      | fault                                  |
-      | a lane under no scope                  |
-      | a lane under the scope diff            |
-      | lanes that are not the announced ones  |
-      | no bound on the lanes at once          |
-      | every simultaneous job of the account  |
-      | a failed lane that cancels the others  |
-      | lanes named apart from their download  |
-      | a plan under no scope                  |
-      | a judge under no scope                 |
-      | a judge skipped when a lane fails      |
-      | a judge that runs after a cancellation |
-      | a judge that waits for no lane         |
-      | a judge without its admission          |
-      | an admission that takes a failed lane  |
-      | the announced lanes inside the command |
-      | a judge that trusts the announced plan |
-      | a judge that mutates                   |
-      | no concurrency group                   |
-      | a running pass cancelled by the next   |
-      | no word on cancelling in progress      |
-      | a group per run                        |
-      | a group per branch                     |
-      | a group on the lanes alone             |
+      | fault                                  | refusal                                                                      |
+      | a lane under no scope                  | the lanes do not run under the scope full                                    |
+      | a lane under the scope diff            | the lanes do not run under the scope full                                    |
+      | lanes that are not the announced ones  | the matrix is not the announced lanes                                        |
+      | no bound on the lanes at once          | the lanes at once are not the bound the full lane policy names               |
+      | every simultaneous job of the account  | the lanes at once are not the bound the full lane policy names               |
+      | a failed lane that cancels the others  | a failed lane cancels the others                                             |
+      | lanes named apart from their download  | the name of the producers of the download                                    |
+      | a plan under no scope                  | mutation-full-plan does not run under the scope full                         |
+      | a judge under no scope                 | mutation-full does not run under the scope full                              |
+      | a judge skipped when a lane fails      | the judge does not run whatever the lanes did, short of a cancellation       |
+      | a judge that runs after a cancellation | the judge does not run whatever the lanes did, short of a cancellation       |
+      | a judge that waits for no lane         | the judge does not wait for the plan and every lane                          |
+      | a judge without its admission          | the judge does not first require every producer green                        |
+      | an admission that takes a failed lane  | the judge does not first require every producer green                        |
+      | the announced lanes inside the command | the announced lanes reach the collect otherwise than through the environment |
+      | a judge that trusts the announced plan | the judge plans, downloads, then collects                                    |
+      | a judge that mutates                   | the judge runs a mutation or a replay of its own                             |
+      | no concurrency group                   | the full pass declares no concurrency group at workflow level                |
+      | a running pass cancelled by the next   | a running pass is not kept: cancel-in-progress is not false                  |
+      | no word on cancelling in progress      | a running pass is not kept: cancel-in-progress is not false                  |
+      | a group per run                        | the group of the full pass is not the literal mutation-full                  |
+      | a group per branch                     | the group of the full pass is not the literal mutation-full                  |
+      | no queue                               | a waiting pass is cancelled by the next: the queue of the group is not max   |
+      | a queue of one                         | a waiting pass is cancelled by the next: the queue of the group is not max   |
+      | another key in the group               | the concurrency of the full pass holds another key                           |
+      | a group on the lanes                   | the job mutation-full-lane declares a concurrency key                        |
 
   Scenario Outline: the independent advisory runner refuses <fault>
     Given the committed workflow "watch.yml"
