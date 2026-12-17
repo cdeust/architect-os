@@ -28,6 +28,7 @@ function runReader(
   provider: ReturnType<typeof providerFixture>,
   plan: string | null,
   mutationLane?: number,
+  scope?: string,
 ) {
   const root = join(dir, 'runtime');
   mkdirSync(root);
@@ -43,7 +44,7 @@ function runReader(
   const result = spawnSync('/bin/sh', [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh'), ...args], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...admitted, ...provider },
+    env: { ...admitted, ...provider, ...(scope === undefined ? {} : { AOS_MUTATION_SCOPE: scope }) },
   });
   return { result, reports };
 }
@@ -63,6 +64,22 @@ Then(
       let plan: string | null = lanesUpTo(16);
       let accepted = false;
       let downloaded = 16;
+      let scope: string | undefined;
+      // The run of the full pass (docs/design/journal/268.md): the lanes are the jobs of the matrix job
+      // `mutation-full-lane-<n>` of mutation-full.yml, and no Cucumber producer runs.
+      const fullPass = () => {
+        edit(provider.JOBS, (rows) =>
+          rows
+            .filter(({ name }) => !name.startsWith(CALLER + 'gate-linux-cucumber-'))
+            .map((row) => ({
+              ...row,
+              name: row.name.replace(CALLER + 'gate-linux-lane-', 'mutation-full-lane-'),
+            })),
+        );
+        edit(provider.ARTIFACTS, (rows) =>
+          rows.filter(({ name }) => !name.startsWith('gate-cucumber-linux-')),
+        );
+      };
       switch (situation) {
         case 'the plan the run followed':
           accepted = true;
@@ -119,6 +136,43 @@ Then(
             ),
           );
           break;
+        case 'the full pass the run followed, under the scope full':
+          fullPass();
+          scope = 'full';
+          accepted = true;
+          break;
+        case 'the gate of a change, under the scope diff':
+          scope = 'diff';
+          accepted = true;
+          break;
+        case 'a run of the full pass read under no scope':
+          fullPass();
+          break;
+        case 'a run of the gate of a change read under the scope full':
+          scope = 'full';
+          break;
+        case 'a run of the full pass whose lanes are under the calling job of the gate':
+          fullPass();
+          edit(provider.JOBS, (rows) =>
+            rows.map((row) => ({
+              ...row,
+              name: row.name.replace('mutation-full-lane-', CALLER + 'mutation-full-lane-'),
+            })),
+          );
+          scope = 'full';
+          break;
+        case 'a run of the full pass with a lane outside the plan':
+          fullPass();
+          plan = lanesUpTo(15);
+          scope = 'full';
+          break;
+        case 'an empty scope':
+          scope = '';
+          break;
+        case 'a scope in capitals':
+          fullPass();
+          scope = 'FULL';
+          break;
         case 'no plan':
           plan = null;
           break;
@@ -140,7 +194,7 @@ Then(
         default:
           throw new Error(situation);
       }
-      const { result, reports } = runReader(this, dir, provider, plan);
+      const { result, reports } = runReader(this, dir, provider, plan, undefined, scope);
       const lane = (kind: string, number: number) => join(reports, kind + '-shards', String(number));
       if (accepted) {
         assert.equal(result.status, 0, result.stderr);
@@ -150,10 +204,15 @@ Then(
         }
         assert.ok(!existsSync(lane('mutation', downloaded + 1)));
         assert.ok(!existsSync(lane('replay', downloaded + 1)));
+        // The full pass has no Cucumber producer; the gate of a change reads its two.
+        assert.equal(existsSync(join(reports, 'cucumber-shards', '2', 'cucumber.ndjson')), scope !== 'full');
       } else {
         assert.notEqual(result.status, 0);
         // Refused before any download: no archive was asked for, and no lot was written.
-        assert.ok(!readFileSync(provider.CALLS, 'utf8').includes('/zip'));
+        const calls = existsSync(provider.CALLS) ? readFileSync(provider.CALLS, 'utf8') : '';
+        assert.ok(!calls.includes('/zip'));
+        // A scope that is none of absent, diff or full is refused before any request at all.
+        if (situation === 'an empty scope' || situation === 'a scope in capitals') assert.equal(calls, '');
         assert.ok(!existsSync(join(reports, 'mutation-shards')));
         assert.ok(!existsSync(join(reports, 'replay-shards')));
         assert.ok(!existsSync(join(reports, 'cucumber-shards')));

@@ -45,6 +45,7 @@ const WorkflowSchema = z.object({
         needs: z.union([z.string(), z.array(z.string())]).optional(),
         if: z.string().optional(),
         environment: z.string().optional(),
+        env: z.record(z.string(), z.string()).optional(),
         permissions: z.unknown().optional(),
         secrets: z.unknown().optional(),
         strategy: z.unknown().optional(),
@@ -77,8 +78,11 @@ const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
  */
 export const GATE_RUN_CALL = 'cdeust/architect-os/.github/workflows/gate-run.yml@main';
 
-/** How gate-run.yml calls the lane: the file of its own commit, which is the default branch's when it is called there. */
-const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
+/**
+ * How gate-run.yml calls the lane: the file of its own commit, which is the default branch's when it is called there.
+ * mutation-full.yml calls it the same way: it runs on the default branch only (a schedule or a dispatch).
+ */
+export const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
 
 /**
  * The workflow each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane
@@ -88,6 +92,7 @@ const CALLED: Record<string, string> = {
   'gate.yml': GATE_RUN_CALL,
   'gate-push.yml': GATE_RUN_CALL,
   'gate-run.yml': GATE_LANE_CALL,
+  'mutation-full.yml': GATE_LANE_CALL,
 };
 
 export function workflow(text: string): Workflow {
@@ -631,9 +636,30 @@ function assertGate(text: string, file: string): void {
   }
 }
 
-function assertGateLane(text: string): void {
+export function assertGateLane(text: string): void {
   const doc = workflow(text);
-  assert.deepEqual(doc.on, { workflow_call: { inputs: { lane: { type: 'number', required: true } } } });
+  // The lane, and the scope of the campaign (docs/design/journal/268.md): `diff` unless a caller says `full`.
+  assert.deepEqual(doc.on, {
+    workflow_call: {
+      inputs: {
+        lane: { type: 'number', required: true },
+        scope: { type: 'string', required: false, default: 'diff' },
+      },
+    },
+  });
+  // Every command that derives the plan, and the download that names the producers, runs under that scope.
+  const scoped = Object.values(doc.jobs).flatMap((job) =>
+    job.steps.filter(({ run }) =>
+      /tools\/test-gate\/(src\/hosted\.ts|fetch-ci-artifacts\.sh)/.test(run ?? ''),
+    ),
+  );
+  assert.equal(scoped.length, 3, 'the lane derives its plan or downloads in another number of steps');
+  for (const step of scoped)
+    assert.equal(
+      step.env?.['AOS_MUTATION_SCOPE'],
+      '${{ inputs.scope }}',
+      `the step ${step.name} does not run under the scope of the campaign`,
+    );
   assert.deepEqual(
     doc.permissions,
     { contents: 'read', actions: 'read' },
@@ -1924,8 +1950,8 @@ Then('a disabled package installer with trailing whitespace is rejected', functi
 Then('the Linux package jobs use their shared host installer', function () {
   for (const [file, jobs] of Object.entries({
     'gate-run.yml': ['gate-linux-cucumber'],
+    // The full pass runs its suite in the lanes of gate-lane.yml: its own jobs run no server (journal 268).
     'gate-lane.yml': ['mutation', 'replay'],
-    'mutation-full.yml': ['mutation-full'],
     'bench-sandbox.yml': ['bench'],
   })) {
     const doc = workflow(readFileSync(join(ROOT, '.github/workflows', file), 'utf8'));

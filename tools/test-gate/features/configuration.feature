@@ -127,7 +127,7 @@ Feature: Test gate configuration and command line
     Then the gate exits with 1
     And the gate output is:
       """
-      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project|inventory-collect [--job <nom>] (inventory|inventory-project --shard <1|2>) | debt [realign|compare] | replay [--all | --shard <1|2>] | replay-collect
+      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project|inventory-collect [--job <nom>] (inventory|inventory-project --shard <1|2>) | debt [realign|compare] | replay [--shard <1|2>] | replay-collect
       """
 
     Examples:
@@ -138,8 +138,7 @@ Feature: Test gate configuration and command line
       | check --job              |
       | plan --job linux extra   |
       | replay --some            |
-      | replay --all extra       |
-      | replay --all 1           |
+      | replay --all             |
       | replay --shard           |
       | replay --shard 3         |
       | replay --shard 1 extra   |

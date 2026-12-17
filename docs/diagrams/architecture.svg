@@ -789,14 +789,15 @@ label = 12 mono
 <!-- brick hosted-ci -->
 <g id="brick-hosted-ci" role="group" aria-label="Sharded hosted CI · ready" data-status="ready">
 <title>Sharded hosted CI · ready</title>
-<desc>Lanes planned from the commit, the plan derived again by the judge; a new commit cancels the run it supersedes.</desc>
+<desc>Lanes planned from the commit, derived again by the judge; a new commit cancels the run it supersedes. The weekly full pass runs the same lanes on all production.</desc>
 <path d="M568 4386H1004Q1028 4386 1028 4410V4562Q1028 4572 1018 4572H578Q558 4572 558 4552V4396Q558 4386 568 4386Z" fill="#e2ddd6"/>
 <path d="M566 4380H1002Q1026 4380 1026 4404V4556Q1026 4566 1016 4566H576Q556 4566 556 4546V4390Q556 4380 566 4380Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="4401" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="4412" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="580" y="4442" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Sharded hosted CI</text>
-<text x="580" y="4468" data-type-role="brick-text" font-size="15" fill="#4b4038">Lanes planned from the commit, the plan derived again by the</text>
-<text x="580" y="4488" data-type-role="brick-text" font-size="15" fill="#4b4038">judge; a new commit cancels the run it supersedes.</text>
+<text x="580" y="4468" data-type-role="brick-text" font-size="15" fill="#4b4038">Lanes planned from the commit, derived again by the judge; a</text>
+<text x="580" y="4488" data-type-role="brick-text" font-size="15" fill="#4b4038">new commit cancels the run it supersedes. The weekly full</text>
+<text x="580" y="4508" data-type-role="brick-text" font-size="15" fill="#4b4038">pass runs the same lanes on all production.</text>
 <text x="580" y="4548" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 2 -->

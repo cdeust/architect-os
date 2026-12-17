@@ -11,7 +11,14 @@ import { requireNativeMutationReport } from '../../src/infrastructure/mutation-r
 import { fixtureIgnorer } from './mutation-inventory.js';
 import { projectNative } from '../../src/infrastructure/mutation-shards.js';
 import { mutationCatalog } from '../../src/infrastructure/mutation-catalog.js';
-import { fixturePolicy, hosted, plannedLanes, writeHostedPolicy } from './hosted-plan.js';
+import {
+  FULL_PASS,
+  fixturePolicy,
+  hosted,
+  hostedUnder,
+  plannedLanes,
+  writeHostedPolicy,
+} from './hosted-plan.js';
 import {
   FIXTURES,
   fixtureGit,
@@ -36,9 +43,9 @@ const announced = (world: GateWorld) => JSON.stringify(lanesOf(world));
 const verified = (lanes: number, verdicts: number) =>
   `plan re-dérivé : ${lanes} producteur(s) vérifié(s), ${verdicts} verdict(s) rejoué(s)\n`;
 
-async function plan(world: GateWorld, repo: GateRepository): Promise<number[]> {
+async function plan(world: GateWorld, repo: GateRepository, env: NodeJS.ProcessEnv = {}): Promise<number[]> {
   writeHostedPolicy(repo, MAX_LANES);
-  const lanes = await plannedLanes(repo);
+  const lanes = await plannedLanes(repo, env);
   world.state['hosted lanes'] = lanes;
   return lanes;
 }
@@ -259,9 +266,34 @@ Then('the hosted lane independently confirms its runtime witness against the ori
   assert.equal(repo.read(file), source);
 });
 
+Given('the fixture suite fails every scenario that sees the scope of a hosted campaign', function () {
+  // What the suite of this repository did in the lanes of the full pass: a scenario that plans a lane of the gate of a
+  // change read the scope of the job it ran in (docs/design/journal/268.md). A candidate must never see it.
+  repository(this).write(
+    'specs/steps/scope.mjs',
+    "import { Before } from '@cucumber/cucumber';\n" +
+      "Before(() => { if (process.env.AOS_MUTATION_SCOPE !== undefined) throw new Error('scope ' + process.env.AOS_MUTATION_SCOPE + ' seen by the suite'); });\n",
+  );
+});
+
 When('the hosted mutation chains complete independently in {string} mode', async function (mode: string) {
-  const repo = repository(this);
-  const lanes = await plan(this, repo);
+  // Every job of the full pass holds its scope in its environment, as gate-lane.yml gives it to each step
+  // (docs/design/journal/268.md): the hosted commands read it, and every candidate they start inherits that
+  // environment, less what its launcher withholds. The gate of a change runs under none.
+  const scoped = mode === 'full pass';
+  const previous = process.env;
+  if (scoped) process.env = { ...previous, ...FULL_PASS };
+  try {
+    await chains(this, mode, scoped ? process.env : {});
+  } finally {
+    process.env = previous;
+  }
+});
+
+async function chains(world: GateWorld, mode: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const repo = repository(world);
+  const command = (checkout: GateRepository, ...args: string[]) => hostedUnder(env, checkout, ...args);
+  const lanes = await plan(world, repo, env);
   assert.equal(lanes.length, MAX_LANES);
   const disjoint = new Set<string>();
   let split = 0;
@@ -319,7 +351,7 @@ When('the hosted mutation chains complete independently in {string} mode', async
     );
   }
   if (mode === 'changed lines') assert.ok(split > 1);
-});
+}
 
 Then('the hosted verdict has all independently replayed mutations', async function () {
   const repo = repository(this);
@@ -343,6 +375,67 @@ Then('the hosted verdict has all independently replayed mutations', async functi
   assert.ok(entries.some(({ file }) => file === 'src/nested.mjs'));
   assert.deepEqual([...new Set(entries.map(({ id }) => Number(id.split('/')[0])))].sort(), lanesOf(this));
 });
+
+Then(
+  'the full pass aggregates every production file of the commit whole with the canary, every verdict replayed',
+  async function () {
+    const repo = repository(this);
+    const accepted = await hostedUnder(FULL_PASS, repo, 'collect', announced(this));
+    assert.equal(accepted.status, 0, accepted.output);
+    const combined = JSON.parse(repo.read(aggregate));
+    // The native scope the comparison reads: every production file of the commit and the canary, each whole.
+    assert.deepEqual(combined.gateNativeScope, [
+      { file: 'src/kept.mjs', whole: true, lines: [] },
+      { file: 'src/nested.mjs', whole: true, lines: [] },
+      { file: 'zz/probe.mjs', whole: true, lines: [] },
+    ]);
+    const entries = JSON.parse(repo.read('reports/mutation/replay.json')).mutants as {
+      file: string;
+      id: string;
+      divergence: string | null;
+    }[];
+    assert.equal(accepted.output, verified(lanesOf(this).length, entries.length));
+    assert.ok(entries.every((entry) => entry.divergence === null));
+    // Every mutant of the aggregate has its replay, the unchanged file's as the changed one's, not the canary alone.
+    const mutants = Object.entries(combined.files as Record<string, { mutants: { id: string }[] }>).flatMap(
+      ([file, { mutants }]) => mutants.map(({ id }) => JSON.stringify([file, id])),
+    );
+    assert.deepEqual(entries.map(({ file, id }) => JSON.stringify([file, id])).sort(), mutants.sort());
+    assert.ok(entries.some(({ file }) => file === 'src/kept.mjs'));
+  },
+);
+
+Then('the judge of the gate of a change refuses the lots of the full pass', async function () {
+  const repo = repository(this);
+  const refused = await hosted(repo, 'collect', announced(this));
+  assert.equal(refused.status, 1, refused.output);
+  assert.equal(
+    refused.output,
+    'porte de test hébergée : inventaire différent du périmètre courant pour le lot 1\n',
+  );
+  assert.equal(repo.exists(aggregate), false);
+  assert.equal(repo.exists('reports/mutation/replay.json'), false);
+});
+
+Then(
+  'the judge of the full pass refuses that lot of the gate of a change by its manifest alone',
+  async function () {
+    const repo = repository(this);
+    // Without a production file the two plans hold the same lot: only the scope its manifest names tells them apart.
+    const full = await hostedUnder(FULL_PASS, repo, 'inventory', '1');
+    assert.equal(full.status, 0, full.output);
+    const { scope, ...rest } = JSON.parse(repo.read(MANIFEST));
+    assert.equal(scope, 'full');
+    assert.deepEqual(rest, JSON.parse(repo.read('reports/mutation-shards/1/mutation-inventory.json')));
+    const refused = await hostedUnder(FULL_PASS, repo, 'collect', announced(this));
+    assert.equal(refused.status, 1, refused.output);
+    assert.equal(
+      refused.output,
+      'porte de test hébergée : inventaire différent du périmètre courant pour le lot 1\n',
+    );
+    assert.equal(repo.exists('reports/mutation/replay.json'), false);
+  },
+);
 
 Then('a replaced producer or a missing receipt cannot reuse the hosted verdict', async function () {
   const repo = repository(this);
