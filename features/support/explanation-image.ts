@@ -104,6 +104,9 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
 
   // The lockup: the kicker, the title, the accent rule, the question.
   fit(e.title, 'diagram-title', W - 2 * LEFT, 'the title');
+  // The kicker is not checked against its room, since nothing in it can outgrow it: the number is an integer, which
+  // JavaScript writes in 23 characters at most (1.7976931348623157e+308), so the kicker holds 49 at most, 355 units
+  // in labels of the 1472 its line gives.
   lines.push(...lockup(LEFT, `ARCHITECT-OS · EXPLAINER E${e.number}`, e.title));
   const question = wrapRole(e.question, 800, 'brick-text');
   if (!question || question.length > 2) reasons.push(`${file}: the question does not fit its two lines`);

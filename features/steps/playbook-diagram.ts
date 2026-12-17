@@ -535,6 +535,10 @@ const BREAKS: Record<string, (c: PlaybookCopy) => void> = {
   'a figure page that is not a page': (c) => {
     (playbookJson(c)['figure'] as Json)['page'] = 'page nine';
   },
+  // 44 characters and 160 digits: 204 in labels, 1477 units for the 1472 of the line; 159 digits fit.
+  'a figure page past the room of the kicker': (c) => {
+    (playbookJson(c)['figure'] as Json)['page'] = `p. ${'9'.repeat(160)}`;
+  },
   'a brick that cites a page outside its practice': (c) => {
     brick(c, 'fx-approve-next')['practice'] = { name: 'Auto mode', pages: 'p. 22' };
   },

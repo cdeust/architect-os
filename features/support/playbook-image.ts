@@ -718,7 +718,9 @@ export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reas
   // The head: kicker, title, accent rule, subtitle. Nothing here reads a brick.
   const lines: string[] = [];
   fit(playbook.title, 'diagram-title', WIDTH - 2 * LEFT, 'the title');
+  // The page of the figure is p. and as many digits as the file gives: the kicker is checked against its room.
   const kicker = `ARCHITECT-OS · FIGURE ${playbook.figure.number} OF THE PLAYBOOK, ${playbook.figure.page.toUpperCase()}`;
+  fit(kicker, 'label', WIDTH - 2 * LEFT, 'the kicker');
   lines.push(...lockup(LEFT, kicker, playbook.title));
   const subtitle = wrapRole(playbook.subtitle, 860, 'brick-text');
   if (!subtitle || subtitle.length > 2)

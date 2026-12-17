@@ -206,16 +206,21 @@ export function fitter(reasons: string[], file: string) {
   };
 }
 
+/** The length of the accent rule under the title of a lockup, from the left edge of its view, and its dot past its end. */
+const ACCENT_RULE = 116;
+const ACCENT_DOT = 6;
+
 /**
  * The lockup that opens each paper view, as the maquettes draw it: the kicker in quiet labels, the title, then the
  * accent rule and its dot. Its texts are checked against their room by the view, which knows the file that holds them.
  */
 export function lockup(left: number, kicker: string, title: string): string[] {
+  const end = left + ACCENT_RULE;
   return [
     say(left, 70, 'label', kicker, { fill: PAPER.quiet }),
     say(left, 124, 'diagram-title', title),
-    `<path d="M${left} 146H180" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="186" cy="146" r="3" fill="${PAPER.accent}"/>`,
+    `<path d="M${left} 146H${end}" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
+    `<circle cx="${end + ACCENT_DOT}" cy="146" r="3" fill="${PAPER.accent}"/>`,
   ];
 }
 

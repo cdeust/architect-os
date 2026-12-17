@@ -211,6 +211,7 @@ Feature: the view of the playbook draws the standard's practices and dependencie
         | two practices in one place                                   | playbook.json: Subagents takes slot 2 at depth 1, which Skills holds                                |
         | an edge that joins a practice drawn outside the graph        | playbook.json: edges[17] joins Auto mode, which the graph does not draw                             |
         | a figure page that is not a page                             | playbook.json: figure.page is not p. N                                                              |
+        | a figure page past the room of the kicker                    | playbook.json: the kicker does not fit its room (1477 units, 1472 at most)                          |
         | a brick that cites a page outside its practice               | bricks/fx-approve-next.json cites Auto mode at p. 22, outside its pages in playbook.json, p. 21     |
         | a practice no brick cites                                    | PLAYBOOK_PRACTICE_WITHOUT_BRICK: no brick cites Auto mode, which cannot be drawn covered nor partial |
         | a title past its room                                        | playbook.json: the title does not fit its room                                                      |
