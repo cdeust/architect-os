@@ -66,10 +66,8 @@ function tiersSchema(): z.ZodType<Tiers> {
       .refine(({ detectors }) =>
         detectors.every((d) =>
           d.workflow === 'mutation-full.yml'
-            ? d.failure === 'queue' &&
-              d.job === 'mutation-full' &&
-              d.finding !== undefined &&
-              FULL_PASS_DETECTORS.get(d.id) === d.finding
+            ? // Only a queue detector holds a finding: the full judge's queue, by the finding its id names.
+              d.job === 'mutation-full' && 'finding' in d && FULL_PASS_DETECTORS.get(d.id) === d.finding
             : !d.id.startsWith('mutation-full') && d.job !== 'mutation-full' && !('finding' in d),
         ),
       )
