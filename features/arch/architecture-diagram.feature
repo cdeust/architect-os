@@ -21,9 +21,10 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   (the word of its mark, ▲ beyond when it holds one, its components, its title, its text and the reason of an n/a
   brick, its practice), its title and description, and its entry in the ledger, with its own text and practice, at
   its slot there. overview-diagram.feature and explanation-diagrams.feature hold the two other views the same way. The
-  third rule holds every text of every paper view to the contrast WCAG asks.
+  third rule holds every text of every paper view to the contrast WCAG asks, and the fourth the lockup that opens
+  each paper view to its left edge.
 
-  The fourth rule shows what the function refuses, each by its name: a broken file, a mark without its proof, a
+  The fifth rule shows what the function refuses, each by its name: a broken file, a mark without its proof, a
   roadmap row that no brick draws, two bricks in one slot, a slot past the capacity of its card, a component held twice
   or that is no component, a practice outside the closed list or without its pages, a page cited in a sentence, a
   command that is no script, a text past its room or with a character the measure of its font does not hold (the
@@ -32,7 +33,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   Every component of the tree has its group, through the bricks that hold it: that stays
   features/repository/diagram-components.feature, which reads the catalogue.
 
-  The fifth rule is why the views are generated: before §204 every pull request edited one hand-drawn image, and two
+  The sixth rule is why the views are generated: before §204 every pull request edited one hand-drawn image, and two
   open pull requests conflicted on it at each merge. Each brick is now placed from its own file alone, as one block of
   each view between lines no brick changes; a mark of a station, a square of the overview and a mark on a step of an explanation are
   blocks of their own too. Two pull requests that change two different bricks, or two steps, merge, and the merge is
@@ -206,6 +207,25 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a text in the grey of the mark n/a       | fill="#61554e">A SYNTHETIC MODEL     | fill="#84786f">A SYNTHETIC MODEL     | a text in na reads at 3.70:1 on desk, 4.5:1 at least |
         | a text in a colour the kit does not hold | fill="#61554e">A SYNTHETIC MODEL     | fill="#999999">A SYNTHETIC MODEL     | a text in #999999, a colour the kit does not hold    |
         | a text without its fill                  | " fill="#61554e">A SYNTHETIC MODEL   | ">A SYNTHETIC MODEL                  | a text has no fill of its own                        |
+
+  Rule: every paper view opens with the lockup of its maquette, at its left edge
+    The kicker, the title and the accent rule under it start at the left edge of the view; the rule runs 116 units,
+    and its dot stands 6 units past its end, on its line. Read from each committed file, so a generator that moves the
+    rule is seen once the views are regenerated; the setup overview, drawn by hand, is held the same way.
+
+    Scenario Outline: the committed view <view> opens with its lockup at its left edge
+      Then the lockup of the committed file "<view>" starts at 64, its accent rule 116 long and its dot 6 past its end
+
+      Examples:
+        | view                                   |
+        | docs/diagrams/architecture.svg         |
+        | docs/diagrams/overview.svg             |
+        | docs/diagrams/explain/e2e-feature.svg  |
+        | docs/diagrams/explain/credentials.svg  |
+        | docs/diagrams/explain/pr-to-main.svg   |
+        | docs/diagrams/explain/refused-pass.svg |
+        | docs/diagrams/playbook.svg             |
+        | docs/diagrams/setup-overview.svg       |
 
   Rule: a broken copy of the frame or of a brick is refused, by its name
 
