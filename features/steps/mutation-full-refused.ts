@@ -1,0 +1,410 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { fixtureGit, repository } from '../../tools/test-gate/features/steps/repository.js';
+import { runHostedGate } from '../../tools/test-gate/src/infrastructure/hosted-gate.js';
+import { FULL_THROUGHPUT } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
+import { runScheduledWatch } from '../../tools/watch/src/main.js';
+import { Given, ROOT, Then, When, stored } from './helpers.js';
+
+// A full pass refused by its estimate, played from the lines of .github/workflows/mutation-full.yml in the order of
+// its jobs and steps (docs/design/journal/272.md): each `run:` is read from the file and run here, each `if:` and each
+// expression is read from the file and resolved here on the outcomes the lines before it left. A line, a condition or
+// an expression this file does not know fails the scenario: the workflow cannot change without it.
+//
+// What only a hosted runner plays is listed, not played: the admission of a job (tools/runtime/gate-job.sh, which
+// every command passes through, and the lines that prepare it), the actions, and GitHub's own reading of the file.
+
+const WORKFLOW = '.github/workflows/mutation-full.yml';
+const GATE_JOB = 'sh tools/runtime/gate-job.sh -- ';
+const HOSTED = GATE_JOB + 'node --import tsx tools/test-gate/src/hosted.ts ';
+const REPORT_FILES = GATE_JOB + 'node tools/test-gate/report-files.mjs ';
+const TREE_LOCK =
+  GATE_JOB + "/usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec bash -e -o pipefail <<'ADMITTED'";
+const WATCH = 'node --import tsx tools/watch/src/hosted.ts';
+const WEEK_S = 7 * 24 * 60 * 60;
+
+/** The lines that prepare a hosted job, and the build of Watch: they hold no rule of the refused pass. */
+const PREPARES = new Set([
+  'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"',
+  'git update-ref "$AOS_GATE_DESTINATION" HEAD^1',
+  './aos -- node tools/runtime/gate-job.mjs capture',
+  GATE_JOB + 'npm ci --ignore-scripts',
+  [
+    TREE_LOCK,
+    '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- tsc -b tools/watch',
+    'ADMITTED',
+    '',
+  ].join('\n'),
+]);
+
+type Outcome = 'success' | 'failure' | 'skipped';
+interface Step {
+  readonly id?: string;
+  readonly name?: string;
+  readonly if?: string;
+  readonly uses?: string;
+  readonly run?: string;
+  readonly env?: Record<string, string>;
+}
+interface Job {
+  readonly if?: string;
+  readonly env?: Record<string, string>;
+  readonly outputs?: Record<string, string>;
+  readonly steps?: readonly Step[];
+}
+interface Played {
+  result: Outcome;
+  readonly outcomes: Record<string, Outcome>;
+  readonly outputs: Record<string, Record<string, string>>;
+  readonly lines: string[];
+}
+type Needs = Record<string, { result: Outcome; outputs: Record<string, string> }>;
+
+/** The conditions of the steps of the file, each by its text: whether the step runs after what came before it. */
+const STEP_IF: Record<string, (failed: boolean, played: Played) => boolean> = {
+  'success()': (failed) => !failed,
+  "(success() || failure()) && (steps.replay.outcome == 'success' || steps.replay.outcome == 'failure')": (
+    _,
+    p,
+  ) => p.outcomes['replay'] === 'success' || p.outcomes['replay'] === 'failure',
+  "always() && steps.runtime.outcome == 'success'": (_, p) => p.outcomes['runtime'] === 'success',
+  "always() && steps.exports.outcome == 'success'": (_, p) => p.outcomes['exports'] === 'success',
+  "${{ success() && steps.hold.outputs.held == 'yes' }}": (failed, p) =>
+    !failed && p.outputs['hold']?.['held'] === 'yes',
+  "${{ success() && steps.exports.outcome == 'success' }}": (failed, p) =>
+    !failed && p.outcomes['exports'] === 'success',
+};
+
+/** The conditions of the jobs of the file, each by its text, on the scheduled pass of main. */
+const JOB_IF: Record<string, (needs: Needs) => boolean> = {
+  "${{ needs.mutation-full-plan.outputs.refused == 'no' }}": (needs) =>
+    needs['mutation-full-plan']?.outputs['refused'] === 'no',
+  '${{ !cancelled() }}': () => true,
+  "${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'cdeust/architect-os' && needs.mutation-full.result == 'failure' }}":
+    (needs) => needs['mutation-full']?.result === 'failure',
+};
+
+const GITHUB: Record<string, string> = { run_id: '500', run_attempt: '4' };
+
+/** One operand of an expression of the file: an outcome, an output, a result, or a fact of the run. */
+function operand(text: string, played: Played, needs: Needs): string {
+  const [root, name, kind, key] = text.split('.');
+  if (root === 'steps' && kind === 'outcome') return played.outcomes[name as string] ?? '';
+  if (root === 'steps' && kind === 'outputs') return played.outputs[name as string]?.[key as string] ?? '';
+  if (root === 'needs' && kind === 'result') return needs[name as string]?.result ?? '';
+  if (root === 'needs' && kind === 'outputs') return needs[name as string]?.outputs[key as string] ?? '';
+  if (root === 'github' && kind === undefined && (name as string) in GITHUB) return GITHUB[name as string]!;
+  throw new Error('an expression of the workflow this scenario does not know: ' + text);
+}
+
+/** A value of the file: a literal, or one expression whose operands are joined by `||`, the first that is not empty. */
+function value(text: string, played: Played, needs: Needs): string {
+  const expression = /^\$\{\{ (.*) \}\}$/.exec(text);
+  if (expression === null) {
+    assert.ok(!text.includes('${{'), 'an expression of the workflow this scenario does not know: ' + text);
+    return text;
+  }
+  for (const part of (expression[1] as string).split(' || ')) {
+    const resolved = operand(part, played, needs);
+    if (resolved !== '') return resolved;
+  }
+  return '';
+}
+
+const outputsOf = (file: string) =>
+  Object.fromEntries(
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+  );
+
+/** `report-files.mjs <command>` in an admitted run whose reports hold `files`, as a job that kept them would. */
+function reportFiles(command: string, files: Record<string, string>, env: NodeJS.ProcessEnv) {
+  const scratch = mkdtempSync(join(tmpdir(), 'full-refused-'));
+  try {
+    mkdirSync(join(scratch, 'reports'));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(scratch, 'reports', name), text);
+    const output = join(scratch, 'output');
+    writeFileSync(output, '');
+    const proc = spawnSync(
+      join(ROOT, 'aos'),
+      [
+        '--',
+        'bash',
+        '-ec',
+        'mkdir -p "$ARCHITECT_OS_RUN_DIR/reports"; cp "$EXAMPLE"/* "$ARCHITECT_OS_RUN_DIR/reports/"; ' +
+          'node tools/test-gate/report-files.mjs ' +
+          command,
+      ],
+      {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, ...env, EXAMPLE: join(scratch, 'reports'), GITHUB_OUTPUT: output },
+      },
+    );
+    return { status: proc.status ?? 1, outputs: outputsOf(output), stderr: proc.stderr };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+interface Pass {
+  readonly jobs: Record<string, Played | 'skipped'>;
+  readonly intents: Record<string, string>;
+  readonly watch: string[];
+  readonly claim: Record<string, unknown>;
+}
+
+/** The scheduled pass of main, `seconds` after the commit that last changed what decides its estimate. */
+async function play(world: Parameters<typeof repository>[0], seconds: number): Promise<Pass> {
+  const repo = repository(world);
+  const jobs = (parse(readFileSync(join(ROOT, WORKFLOW), 'utf8')) as { jobs: Record<string, Job> }).jobs;
+  assert.deepEqual(Object.keys(jobs), [
+    'mutation-full-plan',
+    'mutation-full-lane',
+    'mutation-full',
+    'maintain',
+  ]);
+  const head = fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim();
+  const decides = [FULL_THROUGHPUT, 'tools/test-gate/src/domain/full-pass.ts'];
+  const changed = Number(
+    fixtureGit(repo.dir, ['log', '-1', '--format=%ct', 'HEAD', '--', ...decides]).trim(),
+  );
+  const now = new Date((changed + seconds) * 1000);
+  const github = (job: string): NodeJS.ProcessEnv => ({
+    GITHUB_ACTIONS: 'true',
+    GITHUB_REPOSITORY: 'cdeust/architect-os',
+    GITHUB_EVENT_NAME: 'schedule',
+    GITHUB_WORKFLOW_REF: 'cdeust/architect-os/.github/workflows/mutation-full.yml@refs/heads/main',
+    GITHUB_RUN_ID: GITHUB['run_id'],
+    GITHUB_RUN_ATTEMPT: GITHUB['run_attempt'],
+    GITHUB_SHA: head,
+    GITHUB_JOB: job,
+  });
+  const needs: Needs = {};
+  const pass: Pass = { jobs: {}, intents: {}, watch: [], claim: {} };
+  const report = (name: string) =>
+    repo.exists('reports/' + name) ? { [name]: repo.read('reports/' + name) } : {};
+
+  for (const [name, job] of Object.entries(jobs)) {
+    const runs = JOB_IF[job.if ?? '${{ !cancelled() }}'];
+    assert.ok(runs !== undefined, 'a condition of a job this scenario does not know: ' + job.if);
+    if (!runs(needs)) {
+      pass.jobs[name] = 'skipped';
+      needs[name] = { result: 'skipped', outputs: {} };
+      continue;
+    }
+    // The lanes are a matrix of another workflow: a pass that starts them is not the refused pass this file plays.
+    assert.ok(job.steps !== undefined, name + ' started: the pass was not refused');
+    const played: Played = { result: 'success', outcomes: {}, outputs: {}, lines: [] };
+    const out = { write: (line: string) => void played.lines.push(line) };
+    let failed = false;
+    for (const step of job.steps) {
+      const key = step.id ?? (step.name as string);
+      const condition = STEP_IF[step.if ?? 'success()'];
+      assert.ok(condition !== undefined, 'a condition of a step this scenario does not know: ' + step.if);
+      if (!condition(failed, played)) {
+        played.outcomes[key] = 'skipped';
+        continue;
+      }
+      const env: NodeJS.ProcessEnv = { ...github(name), ...job.env };
+      for (const [variable, text] of Object.entries(step.env ?? {}))
+        env[variable] = value(text, played, needs);
+      const output = repo.path('reports/github-output-' + name);
+      let status = 0;
+      if (step.uses !== undefined || PREPARES.has(step.run as string)) {
+        // An action or a preparation: played by a hosted runner only. The upload names what it archived.
+        if (key === 'runtime') played.outputs[key] = { context_sha: 'hosted' };
+        if (key === 'archive')
+          played.outputs[key] = { 'artifact-id': '115', 'artifact-digest': '3'.repeat(64) };
+      } else if (step.run === HOSTED + 'lanes' || step.run === HOSTED + 'refused') {
+        repo.write('reports/github-output-' + name, '');
+        status = await runHostedGate(
+          [step.run.slice(HOSTED.length)],
+          repo.dir,
+          out,
+          repo.workspace(),
+          { ...env, GITHUB_OUTPUT: output },
+          now,
+        );
+        played.outputs[key] = outputsOf(output);
+      } else if (step.run === REPORT_FILES + 'announce') {
+        const announced = reportFiles(
+          'announce',
+          { ...report('mutation-lanes.json'), ...report('mutation-full-refusal.json') },
+          env,
+        );
+        status = announced.status;
+        played.outputs[key] = announced.outputs;
+      } else if (step.run === REPORT_FILES + 'publish') {
+        const files =
+          name === 'maintain'
+            ? pass.intents
+            : { ...report('mutation-observation.json'), ...report('mutation-full-refusal.json') };
+        const published = reportFiles('publish', files, env);
+        status = published.status;
+        played.outputs[key] = published.outputs;
+      } else if (key === 'admission') {
+        // The line of the judge that requires its producers, as the shell of a runner reads it.
+        status =
+          spawnSync('sh', ['-c', step.run as string], { env: { PATH: process.env['PATH'], ...env } })
+            .status ?? 1;
+      } else if (key === 'hold') {
+        // Maintain, then the lines of the same script that keep at most one draft with the run.
+        const script = (step.run as string).split('\n');
+        assert.deepEqual(
+          [script[0], script[1], script.at(-2), script.at(-1)],
+          [TREE_LOCK, WATCH, 'ADMITTED', ''],
+        );
+        const run = mkdtempSync(join(tmpdir(), 'full-refused-maintain-'));
+        try {
+          mkdirSync(join(run, 'state'));
+          mkdirSync(join(run, 'reports'));
+          const write = (line: string) => void pass.watch.push(line);
+          status = await runScheduledWatch({
+            env: { ...env, ARCHITECT_OS_RUN_DIR: run },
+            argv: ['node', 'hosted.ts'],
+            stdout: { write },
+            stderr: { write },
+            cwd: () => ROOT,
+          });
+          writeFileSync(join(run, 'output'), '');
+          if (status === 0)
+            status =
+              spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script.slice(2, -2).join('\n')], {
+                env: {
+                  PATH: process.env['PATH'],
+                  ARCHITECT_OS_RUN_DIR: run,
+                  GITHUB_OUTPUT: join(run, 'output'),
+                },
+              }).status ?? 1;
+          played.outputs[key] = outputsOf(join(run, 'output'));
+          for (const kept of readdirSync(join(run, 'reports')))
+            pass.intents[kept] = readFileSync(join(run, 'reports', kept), 'utf8');
+        } finally {
+          rmSync(run, { recursive: true, force: true });
+        }
+      } else assert.fail('a line of the workflow this scenario does not play: ' + step.run);
+      played.outcomes[key] = status === 0 ? 'success' : 'failure';
+      failed ||= status !== 0;
+    }
+    played.result = failed ? 'failure' : 'success';
+    pass.jobs[name] = played;
+    needs[name] = {
+      result: played.result,
+      outputs: Object.fromEntries(
+        Object.entries(job.outputs ?? {}).map(([output, text]) => [output, value(text, played, needs)]),
+      ),
+    };
+  }
+  const observation = needs['mutation-full']?.outputs['observation'] ?? '';
+  return { ...pass, claim: observation === '' ? {} : (JSON.parse(observation) as Record<string, unknown>) };
+}
+
+Given('the gate repository holds the committed throughput of the full pass', function () {
+  repository(this).write(FULL_THROUGHPUT, readFileSync(join(ROOT, FULL_THROUGHPUT), 'utf8'));
+});
+
+When(
+  'the scheduled full pass of main is played from the lines of mutation-full.yml, then again a week later',
+  async function () {
+    this.state['refused passes'] = [await play(this, 0), await play(this, WEEK_S)];
+  },
+);
+
+const REASON = 'passage complet refusé : 3 lot(s), 16 min estimées sur des bornes basses : judgeMs';
+const job = (pass: Pass, name: string) => {
+  const played = pass.jobs[name];
+  assert.ok(played !== undefined && played !== 'skipped', name + ' did not run');
+  return played;
+};
+
+Then(
+  'each time its plan announces no lane, no lane starts, and its judge is red on the one step that names the refusal',
+  function () {
+    for (const pass of stored<Pass[]>(this, 'refused passes')) {
+      const plan = job(pass, 'mutation-full-plan');
+      assert.equal(plan.result, 'success');
+      assert.deepEqual(plan.outputs['plan'], { lanes: '[]', refused: 'yes' });
+      assert.deepEqual(plan.lines, [`${REASON} -> reports/mutation-full-refusal.json\n`]);
+      assert.equal(pass.jobs['mutation-full-lane'], 'skipped');
+      const judge = job(pass, 'mutation-full');
+      assert.equal(judge.result, 'failure');
+      assert.deepEqual(
+        Object.entries(judge.outcomes).filter(([, outcome]) => outcome !== 'success'),
+        [
+          ['refused', 'failure'],
+          ['Fetch reports from the effective producer jobs', 'skipped'],
+          ['replay', 'skipped'],
+          ['compare', 'skipped'],
+        ],
+      );
+      assert.deepEqual(judge.lines, [
+        `${REASON} -> reports/mutation-full-refusal.json\n`,
+        `porte de test hébergée : ${REASON}\n`,
+      ]);
+      assert.equal(job(pass, 'maintain').result, 'success');
+    }
+  },
+);
+
+Then(
+  'Maintain holds the one intent of the refusal the first time, and records it as held already the second',
+  function () {
+    const [first, later] = stored<Pass[]>(this, 'refused passes') as [Pass, Pass];
+    assert.equal(first.claim['kind'], 'refused-by-estimate');
+    assert.equal(first.claim['standing'], true);
+    assert.deepEqual(first.claim['lowerBounds'], ['judgeMs']);
+    assert.deepEqual(Object.keys(first.intents), ['mutation-full-refused.intent.md']);
+    assert.deepEqual(job(first, 'maintain').outputs['hold'], { held: 'yes' });
+    assert.equal(job(first, 'maintain').outcomes['exports'], 'success');
+    const text = first.intents['mutation-full-refused.intent.md'] as string;
+    assert.ok(text.startsWith('# Intent: Bring the full mutation pass under the hour\n'), text);
+    assert.ok(
+      text.includes(
+        'Refused by its estimate: 3 lanes, 16 minutes estimated, against a target under 60 minutes, on the lower bounds judgeMs.',
+      ),
+      text,
+    );
+    assert.equal(
+      first.watch.at(-1),
+      "queue mutation-full-refused held for the operator's triage: mutation-full-refused.intent.md\n",
+    );
+
+    assert.equal(later.claim['standing'], false);
+    assert.deepEqual(later.intents, {});
+    assert.deepEqual(job(later, 'maintain').outputs['hold'], {});
+    assert.equal(job(later, 'maintain').outcomes['exports'], 'skipped');
+    assert.equal(
+      later.watch.at(-1),
+      'finding mutation-full-refused held already, unchanged since the run that held it; no intent\n',
+    );
+  },
+);
+
+Then(
+  'the line of the judge that requires its producers refuses lanes skipped behind a plan that did not refuse the pass',
+  function () {
+    const jobs = (parse(readFileSync(join(ROOT, WORKFLOW), 'utf8')) as { jobs: Record<string, Job> }).jobs;
+    const line = jobs['mutation-full']?.steps?.find(({ id }) => id === 'admission')?.run as string;
+    const ends = (PLAN_RESULT: string, LANES_RESULT: string, PLAN_REFUSED: string) =>
+      spawnSync('sh', ['-c', line], {
+        env: { PATH: process.env['PATH'], PLAN_RESULT, LANES_RESULT, PLAN_REFUSED },
+      }).status;
+    assert.equal(ends('success', 'skipped', 'yes'), 0);
+    assert.equal(ends('success', 'success', 'no'), 0);
+    for (const [plan, lanes, refused] of [
+      ['success', 'skipped', 'no'],
+      ['success', 'skipped', ''],
+      ['failure', 'skipped', 'yes'],
+      ['success', 'failure', 'yes'],
+      ['success', 'cancelled', 'yes'],
+    ] as const)
+      assert.notEqual(ends(plan, lanes, refused), 0, [plan, lanes, refused].join(' '));
+  },
+);

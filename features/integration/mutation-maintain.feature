@@ -19,6 +19,37 @@ Feature: A new replayed production survivor is held, never acted on
     Given a gate repository
     Then a pass refused by its estimate holds one intent while what decides it is new, and records the refusal after
 
+  # The whole refused path, from the lines of the workflow itself in the order of its jobs (journal 272): the plan job,
+  # the lanes its condition skips, the judge and its export, then Maintain and the draft it keeps with the run.
+  Scenario: The workflow of a pass refused by its estimate, played line by line, holds one intent and no second one
+    Given a gate repository
+    And the gate repository file "zz/probe.mjs" reads:
+      """
+      export function probe(value) {
+        return !value;
+      }
+      """
+    And the gate configuration declares the canary "zz/probe.mjs" with:
+      """
+      {"probe":"Survived"}
+      """
+    And the gate configuration declares the replay
+    And the hosted lane policy of the gate repository opens a lane per mutant, at most 1
+    And the gate repository holds the committed throughput of the full pass
+    And the gate repository declares a mutation profile of one scenario
+    And the gate first parent is committed
+    And the gate repository file "src/nested.mjs" reads:
+      """
+      export function pick(value) {
+        return value && true;
+      }
+      """
+    And the gate head is committed
+    When the scheduled full pass of main is played from the lines of mutation-full.yml, then again a week later
+    Then each time its plan announces no lane, no lane starts, and its judge is red on the one step that names the refusal
+    And Maintain holds the one intent of the refusal the first time, and records it as held already the second
+    And the line of the judge that requires its producers refuses lanes skipped behind a plan that did not refuse the pass
+
   Scenario: A scheduler snapshot keeps the job result separate from the bounded observation
     Then the full observation is bound to its producer before date or queue decisions
 
