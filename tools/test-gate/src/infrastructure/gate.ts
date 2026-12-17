@@ -182,13 +182,13 @@ function requireReplayLot(
 }
 
 /**
- * `test-gate replay [--all]`: replays the verdicts of the mutation report (the perimeter of rule 5 and the canary, or
- * every mutant), writes the record `check` reads, and returns 1 when a verdict or the canary is contradicted.
+ * `test-gate replay`: replays the verdicts of the mutation report in the perimeter of rule 5 and the canary, writes the
+ * record `check` reads, and returns 1 when a verdict or the canary is contradicted.
  */
 async function replayCommand(
   config: GateConfig,
   root: string,
-  mode: 'all' | 'collect' | 1 | 2 | undefined,
+  mode: 'collect' | 1 | 2 | undefined,
   out: Output,
   workspace: Workspace,
 ): Promise<number> {
@@ -224,23 +224,21 @@ async function replayCommand(
     return 1;
   }
   const canary = config.canary;
-  let selected = (_file: string, _mutant: MutantRecord) => true;
   let plan: { mode: 1 | 2 | 'collect'; batches: ReturnType<typeof distributeReplayFiles> } | undefined;
-  if (mode !== 'all') {
-    const repository = new GitRepository(root);
-    const { firstParent } = repository.judged(config.destination);
-    const changes = changedFiles(repository, workspace, firstParent, config);
-    const { perimeter, debt } = mutationScope(config, changes, workspace, repository, firstParent);
-    selected = (file, mutant) => file === canary?.file || inPerimeter(perimeter, file, mutant);
-    if (sharded) {
-      if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
-        throw new Error('registre de dette illisible');
-      const { verifyMutationCatalog } = await import('./mutation-catalog.js');
-      await verifyMutationCatalog(root, report.tests);
-      const { mutationLots } = await import('./mutation-inventory.js');
-      const lots = await mutationLots(root, perimeter, canary?.file, (file) => workspace.readSource(file));
-      plan = { mode, batches: distributeReplayFiles(lots) };
-    }
+  const repository = new GitRepository(root);
+  const { firstParent } = repository.judged(config.destination);
+  const changes = changedFiles(repository, workspace, firstParent, config);
+  const { perimeter, debt } = mutationScope(config, changes, workspace, repository, firstParent);
+  const selected = (file: string, mutant: MutantRecord) =>
+    file === canary?.file || inPerimeter(perimeter, file, mutant);
+  if (sharded) {
+    if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
+      throw new Error('registre de dette illisible');
+    const { verifyMutationCatalog } = await import('./mutation-catalog.js');
+    await verifyMutationCatalog(root, report.tests);
+    const { mutationLots } = await import('./mutation-inventory.js');
+    const lots = await mutationLots(root, perimeter, canary?.file, (file) => workspace.readSource(file));
+    plan = { mode, batches: distributeReplayFiles(lots) };
   }
   const reportHash = sha256(text as string);
   const cases = replayCases(report, selected);
@@ -418,7 +416,7 @@ async function gate(
 }
 
 /**
- * `test-gate plan|check [--job <name>]`, `test-gate debt [realign|compare]` or `test-gate replay [--all]` run in `root`, the process argv as given by Node.
+ * `test-gate plan|check [--job <name>]`, `test-gate debt [realign|compare]` or `test-gate replay` run in `root`, the process argv as given by Node.
  * Returns the exit code: 0 green (or plan or debt registry written), 1 red or unusable input. Never throws on a bad input: it is reported and red.
  */
 export async function runGate(
@@ -470,8 +468,7 @@ export async function runGate(
     }
   }
   if (command.name === 'replay' || command.name === 'replay-collect') {
-    const mode =
-      command.name === 'replay-collect' ? 'collect' : (command.shard ?? (command.all ? 'all' : undefined));
+    const mode = command.name === 'replay-collect' ? 'collect' : command.shard;
     try {
       return await replayCommand(config, root, mode, out, workspace);
     } catch (error) {

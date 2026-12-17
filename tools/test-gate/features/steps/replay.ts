@@ -644,13 +644,9 @@ When('the runner snapshots the selector and then the worktree copy is replaced',
   this.state['timed'] = await runner.run(['specs/green.feature:4'], 600_000);
 });
 
-When('the gate replays the mutation report', function () {
-  return repository(this).run(['replay']);
-});
-
-When('the gate replays every mutant of the mutation report', async function () {
+When('the gate replays the mutation report', async function () {
   const started = performance.now();
-  await repository(this).run(['replay', '--all']);
+  await repository(this).run(['replay']);
   this.state['replayMs'] = performance.now() - started;
 });
 
