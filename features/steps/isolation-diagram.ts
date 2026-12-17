@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { join, relative } from 'node:path';
+import { join, posix, relative } from 'node:path';
 import type { ProfileTemplate } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import {
@@ -79,7 +79,7 @@ Then(
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
     assert.deepEqual(images, [SETUP, OVERVIEW, ...EXPLANATIONS, PLAYBOOK]);
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
-    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\)/);
+    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\?raw=true\)/);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\?raw=true\)/);
     // Each explanation is shown under its question, as a heading of the README.
     for (const path of EXPLANATIONS) {
@@ -95,74 +95,162 @@ Then(
   },
 );
 
-// The legibility of the catalogue (journal §270). The README links it, never embeds it. A link to the file opens GitHub's
-// file view, which draws an SVG at 600 px wide at most (measured on 17 December 2026: 602 px at viewports of 1280, 1440
-// and 1920); a link with `?raw=true` opens the file itself, served as image/svg+xml, which a browser draws at the width
-// the image declares. One unit of the image is then one pixel, and its smallest text must be at least the floor of the
-// README, 11.17 px (journal §204: 17 units at 920 px in an image of 1400).
-const CATALOGUE_LINK = `${CATALOGUE}?raw=true`;
-const FLOOR_PX = 11.17;
+// The legibility of the views a document links (journal §270). A link to a view opens GitHub's file view, which draws
+// an SVG at 600 px wide at most (measured in Chrome on 17 December 2026: 602 px at viewports of 1280, 1440 and 1920);
+// a link with ?raw=true opens the file itself, served as image/svg+xml, which a browser draws at the width the image
+// declares. One unit of the image is then one pixel, and its smallest text must reach the floor of the README: its
+// smallest text of 17 units in an image of 1400, drawn at the width of the column of the README (journal §204). §204
+// took that column for 920 px. It was measured in Chrome on 17 December 2026 (journal §270): 838 px at viewports of
+// 1440 and 1920, 823 px at 1280. The floor takes 838 px, the higher of the two floors: 17 × 838 / 1400 = 10.18 px.
+// A view the README embeds is drawn at the column and is not held here: journal §270 and docs/technical-reference.md
+// say what it lacks.
+const VIEWS_DIR = 'docs/diagrams/';
+const RAW = '?raw=true';
+const README_FLOOR = { units: 17, image: 1400, column: 838 };
+const FLOOR_PX = Number(((README_FLOOR.units * README_FLOOR.column) / README_FLOOR.image).toFixed(2));
 
-/** What keeps the catalogue from reading at the floor, from the README that links it and the image it links. */
-function legibilityDefects(readme: string, svg: string): string[] {
-  const links = [...readme.matchAll(/(?<!!)\[[^\]\n]+\]\((docs\/diagrams\/architecture\.svg[^)\n]*)\)/g)].map(
-    (m) => m[1]!,
-  );
-  const defects: string[] = [];
-  if (links.length === 0) defects.push('the README does not link the catalogue');
-  for (const link of new Set(links))
-    if (link !== CATALOGUE_LINK)
-      defects.push(`the README links the catalogue as ${link}, not ${CATALOGUE_LINK}`);
+/**
+ * The documents of the tree a reader opens, by path: every Markdown file but those of the dependencies, of a build and
+ * of a hidden directory, and the journal, which is sealed once on main (docs/engineering.md): what a section linked at
+ * its date stays as it was, and two sealed sections link the catalogue without ?raw=true.
+ */
+function documentsOf(root: string, dir = ''): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    const path = dir === '' ? entry.name : `${dir}/${entry.name}`;
+    if (path === 'docs/design/journal' || path === 'docs/design/journal.md') continue;
+    if (entry.isDirectory()) {
+      if (!entry.name.startsWith('.') && entry.name !== 'node_modules' && entry.name !== 'dist')
+        found.push(...documentsOf(root, path));
+    } else if (entry.isFile() && entry.name.endsWith('.md')) found.push(path);
+  }
+  return found.sort();
+}
+
+/** The links of a Markdown text, never its images: inline, by reference, and in an anchor of HTML. */
+function linksOf(text: string): string[] {
+  return [
+    ...[...text.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)[^)\n]*\)/g)].map((m) => m[1]!),
+    ...[...text.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*(\S+)/gm)].map((m) => m[1]!),
+    ...[...text.matchAll(/<a\s[^>]*href="([^"]+)"/gi)].map((m) => m[1]!),
+  ];
+}
+
+/** The view of the tree a link of a document opens, by its path, or undefined when it opens no view. */
+function viewOf(document: string, link: string): string | undefined {
+  const target = link.split(/[?#]/)[0]!;
+  // A link with a scheme names a view by the path of the repository it ends with; another, from its document.
+  const remote = /^[a-z]+:/i.test(target);
+  const tail = remote ? /\/docs\/diagrams\/(.+)$/.exec(target)?.[1] : undefined;
+  const local = remote
+    ? tail && `${VIEWS_DIR}${tail}`
+    : posix.normalize(posix.join(posix.dirname(document), target));
+  return local !== undefined && local.startsWith(VIEWS_DIR) && local.endsWith('.svg') ? local : undefined;
+}
+
+/** The size its smallest text is drawn at, in pixels, when a browser draws a view at the width it declares. */
+function smallestPx(svg: string): number {
   const root = /<svg [^>]*>/.exec(svg)?.[0] ?? '';
   const declared = Number(/ width="([\d.]+)"/.exec(root)?.[1]);
   const units = Number(/ viewBox="0 0 ([\d.]+) [\d.]+"/.exec(root)?.[1]);
   const smallest = Math.min(
     ...[...svg.matchAll(/<text [^>]*font-size="([\d.]+)"/g)].map((m) => Number(m[1])),
   );
-  const px = (smallest * declared) / units;
-  if (!(px >= FLOOR_PX))
-    defects.push(
-      `the smallest text of the catalogue is ${px.toFixed(2)} px wide open, ${FLOOR_PX} px at least`,
-    );
+  return (smallest * declared) / units;
+}
+
+/** What keeps a view a document links from opening at a size that reads at the floor, from the documents and the views. */
+function legibilityDefects(
+  documents: ReadonlyMap<string, string>,
+  views: ReadonlyMap<string, string>,
+): string[] {
+  const defects: string[] = [];
+  const linked = new Set<string>();
+  for (const [document, text] of documents)
+    // A link a document gives twice is one defect.
+    for (const link of new Set(linksOf(text))) {
+      const view = viewOf(document, link);
+      if (view === undefined) continue;
+      linked.add(view);
+      if (!link.endsWith(`.svg${RAW}`))
+        defects.push(
+          `${document} links ${link}, which opens GitHub's file view, not the view at its size with ${RAW}`,
+        );
+    }
+  if (!linksOf(documents.get('README.md') ?? '').some((l) => viewOf('README.md', l) === CATALOGUE))
+    defects.push('the README does not link the catalogue');
+  for (const view of [...linked].sort()) {
+    const svg = views.get(view);
+    if (svg === undefined) {
+      defects.push(`${view} is linked and is no view of the tree`);
+      continue;
+    }
+    const px = smallestPx(svg);
+    if (!(px >= FLOOR_PX))
+      defects.push(`the smallest text of ${view} is ${px.toFixed(2)} px wide open, ${FLOOR_PX} px at least`);
+  }
   return defects;
 }
 
-Given('a copy of the README and of the committed catalogue', function (this: ArchitectWorld) {
-  this.state['legibility'] = {
-    readme: readFileSync(join(ROOT, 'README.md'), 'utf8'),
-    svg: readFileSync(join(ROOT, CATALOGUE), 'utf8'),
+interface Legibility {
+  documents: Map<string, string>;
+  views: Map<string, string>;
+}
+
+Given('a copy of the documents of the tree and of the committed views', function (this: ArchitectWorld) {
+  const documents = new Map(documentsOf(ROOT).map((d) => [d, readFileSync(join(ROOT, d), 'utf8')] as const));
+  const views = new Map<string, string>();
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true }))
+      if (entry.isDirectory()) walk(`${dir}${entry.name}/`);
+      else if (entry.name.endsWith('.svg'))
+        views.set(`${dir}${entry.name}`, readFileSync(join(ROOT, dir, entry.name), 'utf8'));
   };
+  walk(VIEWS_DIR);
+  this.state['legibility'] = { documents, views } satisfies Legibility;
 });
 
 When(
-  'the copy of the catalogue is changed with {string} replaced by {string}',
-  function (from: string, to: string) {
-    const copy = stored<{ readme: string; svg: string }>(this, 'legibility');
-    assert.ok(copy.svg.includes(from), `the catalogue does not say ${from}`);
-    copy.svg = copy.svg.replace(from, to);
+  'the copy of the view {string} is changed with {string} replaced by {string}',
+  function (view: string, from: string, to: string) {
+    const copy = stored<Legibility>(this, 'legibility');
+    const svg = copy.views.get(view);
+    assert.ok(svg !== undefined && svg.includes(from), `the view ${view} does not say ${from}`);
+    copy.views.set(view, svg.replace(from, to));
   },
 );
 
 When(
-  'the copy of the README is changed with {string} replaced by {string}',
-  function (from: string, to: string) {
-    const copy = stored<{ readme: string; svg: string }>(this, 'legibility');
-    assert.ok(copy.readme.includes(from), `the README does not say ${from}`);
-    copy.readme = copy.readme.replaceAll(from, to);
+  'the copy of the document {string} is changed with {string} replaced by {string}',
+  function (document: string, from: string, to: string) {
+    const copy = stored<Legibility>(this, 'legibility');
+    const text = copy.documents.get(document);
+    assert.ok(text !== undefined && text.includes(from), `the document ${document} does not say ${from}`);
+    copy.documents.set(document, text.replaceAll(from, to));
   },
 );
+
+Then('the copy holds the documents that link a view, among them {string}', function (document: string) {
+  const { documents } = stored<Legibility>(this, 'legibility');
+  assert.ok(documents.has(document), `no document ${document}`);
+  assert.ok(
+    linksOf(documents.get(document)!).some((l) => viewOf(document, l) !== undefined),
+    `${document} links no view`,
+  );
+});
 
 Then(
-  'the README opens the catalogue at its size, where its smallest text reads at 11.17 px at least',
+  'every view a document links opens at its size, where its smallest text reads at the floor of the README, 10.18 px',
   function () {
-    const { readme, svg } = stored<{ readme: string; svg: string }>(this, 'legibility');
-    assert.deepEqual(legibilityDefects(readme, svg), []);
+    const { documents, views } = stored<Legibility>(this, 'legibility');
+    assert.equal(FLOOR_PX, 10.18);
+    assert.deepEqual(legibilityDefects(documents, views), []);
   },
 );
 
-Then('the legibility of the catalogue is refused, because {string}', function (reason: string) {
-  const { readme, svg } = stored<{ readme: string; svg: string }>(this, 'legibility');
-  assert.deepEqual(legibilityDefects(readme, svg), [reason]);
+Then('the legibility of the views is refused, because {string}', function (reason: string) {
+  const { documents, views } = stored<Legibility>(this, 'legibility');
+  assert.deepEqual(legibilityDefects(documents, views), [reason]);
 });
 
 function listOf(template: ProfileTemplate, list: ListName): string[] {
