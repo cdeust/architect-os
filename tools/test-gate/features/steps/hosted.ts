@@ -43,8 +43,13 @@ const announced = (world: GateWorld) => JSON.stringify(lanesOf(world));
 const verified = (lanes: number, verdicts: number) =>
   `plan re-dérivé : ${lanes} producteur(s) vérifié(s), ${verdicts} verdict(s) rejoué(s)\n`;
 
-async function plan(world: GateWorld, repo: GateRepository, env: NodeJS.ProcessEnv = {}): Promise<number[]> {
-  writeHostedPolicy(repo, MAX_LANES);
+async function plan(
+  world: GateWorld,
+  repo: GateRepository,
+  env: NodeJS.ProcessEnv = {},
+  capacity = 7,
+): Promise<number[]> {
+  writeHostedPolicy(repo, MAX_LANES, capacity);
   const lanes = await plannedLanes(repo, env);
   world.state['hosted lanes'] = lanes;
   return lanes;
@@ -290,11 +295,17 @@ When('the hosted mutation chains complete independently in {string} mode', async
   }
 });
 
-async function chains(world: GateWorld, mode: string, env: NodeJS.ProcessEnv): Promise<void> {
+async function chains(
+  world: GateWorld,
+  mode: string,
+  env: NodeJS.ProcessEnv,
+  capacity = 7,
+  expected = MAX_LANES,
+): Promise<void> {
   const repo = repository(world);
   const command = (checkout: GateRepository, ...args: string[]) => hostedUnder(env, checkout, ...args);
-  const lanes = await plan(world, repo, env);
-  assert.equal(lanes.length, MAX_LANES);
+  const lanes = await plan(world, repo, env, capacity);
+  assert.equal(lanes.length, expected);
   const disjoint = new Set<string>();
   let split = 0;
   for (const lane of lanes) {
@@ -402,6 +413,36 @@ Then(
     );
     assert.deepEqual(entries.map(({ file, id }) => JSON.stringify([file, id])).sort(), mutants.sort());
     assert.ok(entries.some(({ file }) => file === 'src/kept.mjs'));
+  },
+);
+
+Then(
+  'the registry of the aggregate of its lanes is that of one lane holding the whole pass, byte for byte',
+  async function () {
+    const repo = repository(this);
+    // The registry the comparison computes from an aggregate, beside the committed one it compares it with.
+    const registry = () => {
+      repo.run(['debt', 'compare']);
+      assert.equal(repo.exitCode, 1, repo.output);
+      assert.match(repo.output, /registre de dette différent du rapport complet/);
+      return repo.read('reports/mutation-debt.computed.json');
+    };
+    const lanes = registry();
+    // The judge of another run downloads the receipts of its own lanes only.
+    repo.remove('reports/mutation-shards');
+    repo.remove('reports/replay-shards');
+    const previous = process.env;
+    process.env = { ...previous, ...FULL_PASS };
+    try {
+      // A lane of a hundred covered mutants holds the pass: its throughput opens one lane, the fewest it admits.
+      await chains(this, 'full pass', process.env, 100, 1);
+    } finally {
+      process.env = previous;
+    }
+    const whole = await hostedUnder(FULL_PASS, repo, 'collect', announced(this));
+    assert.equal(whole.status, 0, whole.output);
+    assert.equal(registry(), lanes);
+    assert.ok(JSON.parse(lanes).survivors.some(({ file }: { file: string }) => file === 'src/kept.mjs'));
   },
 );
 

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { ROOT, Then, stored } from './helpers.js';
+import { freeJobs } from '../../tools/test-gate/src/domain/full-pass.js';
+import { FULL_THROUGHPUT, parseThroughput } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
 import { GATE_LANE_CALL, assertGateLane, workflow } from './workflows.js';
 
 // The full mutation pass as a campaign of the gate's lots (docs/design/journal/268.md): a plan job under the scope
@@ -15,14 +17,14 @@ const ANNOUNCED = '${{ needs.mutation-full-plan.outputs.lanes }}';
 const HOSTED = (command: string) =>
   'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts ' + command;
 
-/** How many lanes the matrix runs at once: the number the full lane policy gives as its bound. */
-function boundOfPolicy(): number {
-  const policy = JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/hosted-lanes-full.json'), 'utf8')) as {
-    provenance: { bound: string };
-  };
-  const [, bound] = /max-parallel (\d+)/.exec(policy.provenance.bound) ?? [];
-  assert.ok(bound !== undefined, 'the bound of the full lane policy names no max-parallel');
-  return Number(bound);
+/**
+ * How many lanes the matrix runs at once: the free jobs of the throughput of the full pass, by which its planner counts
+ * the lanes and estimates their wall clock (tools/test-gate/src/domain/full-pass.ts, `freeJobs`).
+ */
+function freeJobsOfThroughput(): number {
+  const throughput = parseThroughput(readFileSync(join(ROOT, FULL_THROUGHPUT), 'utf8'));
+  assert.ok(!('failure' in throughput), 'the throughput of the full pass does not load');
+  return freeJobs(throughput);
 }
 
 export function assertFullPassCampaign(text: string): void {
@@ -109,8 +111,8 @@ export function assertFullPassCampaign(text: string): void {
   assert.equal(strategy['fail-fast'], false, 'a failed lane cancels the others');
   assert.equal(
     strategy['max-parallel'],
-    boundOfPolicy(),
-    'the lanes at once are not the bound the full lane policy names',
+    freeJobsOfThroughput(),
+    'the lanes at once are not the free jobs of the throughput of the full pass',
   );
   assert.deepEqual(
     strategy['matrix'],
@@ -152,7 +154,10 @@ export function assertFullPassCampaign(text: string): void {
   const again = runs.indexOf(HOSTED('lanes'));
   const fetch = runs.indexOf('sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh');
   const collect = judge.steps.findIndex(({ id }) => id === 'replay');
-  assert.ok(again > 0 && fetch > again && collect > fetch, 'the judge plans, downloads, then collects');
+  // Each step of the order is its own assertion, so that each broken copy below is refused for its own fault.
+  assert.ok(again > 0, 'the judge does not derive the plan again');
+  assert.ok(fetch > again, 'the judge does not download after it derives the plan again');
+  assert.ok(collect > fetch, 'the judge does not collect after it downloads');
   assert.equal(
     judge.steps[fetch]?.env?.['GH_TOKEN'],
     '${{ github.token }}',
@@ -241,9 +246,34 @@ const BREAKS: Record<string, (doc: Doc) => void> = {
     const collect = doc.jobs[JUDGE]!['steps'].find((step: { id?: string }) => step.id === 'replay');
     delete collect.env.AOS_ANNOUNCED_LANES;
   },
+  'a judge that downloads before it plans': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    const [fetch] = steps.splice(steps.findIndex(fetchStep), 1);
+    steps.splice(steps.findIndex(laneStep), 0, fetch);
+  },
+  'a judge that downloads nothing': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    steps.splice(steps.findIndex(fetchStep), 1);
+  },
+  'a judge that collects before it downloads': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    const [collect] = steps.splice(steps.findIndex(collectStep), 1);
+    steps.splice(steps.findIndex(fetchStep), 0, collect);
+  },
   'a judge that mutates': (doc) =>
     doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'sh tools/runtime/gate-job.sh -- npx stryker run' }),
+  'a judge that replays with the gate': (doc) =>
+    doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'node --import tsx tools/test-gate/src/main.ts replay' }),
+  'a judge that takes the inventory of a lane': (doc) =>
+    doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: HOSTED('inventory 1') }),
+  'a judge that verifies a lane': (doc) =>
+    doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: HOSTED('verify 1') }),
+  'a judge that replays a lane': (doc) => doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: HOSTED('replay 1') }),
 };
+
+const laneStep = (step: { run?: string }) => step.run === HOSTED('lanes');
+const fetchStep = (step: { env?: Record<string, string> }) => step.env?.['GH_TOKEN'] !== undefined;
+const collectStep = (step: { id?: string }) => step.id === 'replay';
 
 Then(
   'a copy of mutation-full.yml with {string} is refused by the rules of the full pass, saying {string}',

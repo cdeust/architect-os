@@ -229,7 +229,8 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And a later plan without a lane policy is refused and leaves no announced plan
 
   # The full pass (docs/design/journal/268.md) is a campaign of the same lots under the scope `full`: every production
-  # file of the commit, whole, under the lane policy of the full pass; no scope, or `diff`, keeps the plan of a change.
+  # file of the commit, whole, in the fewest lanes its throughput admits within the hour (journal 272); no scope, or
+  # `diff`, keeps the plan of a change.
   Scenario: the full scope plans every production file of the commit whole, and no scope keeps the plan of a change
     Given a gate repository
     And the gate repository file "zz/probe.mjs" reads:
@@ -244,7 +245,7 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       """
     And the gate configuration declares the replay
     And the hosted lane policy of the gate repository opens a lane per mutant, at most 1
-    And the full lane policy of the gate repository opens a lane per mutant, at most 3
+    And the full throughput of the gate repository admits lanes of at most 7 covered mutants, on 3 free jobs
     And the gate repository file "src/kept.mjs" reads:
       """
       export function keep(value) {
@@ -265,7 +266,8 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     Then the plan of the full scope mutates "src/kept.mjs, src/nested.mjs" whole with the canary "zz/probe.mjs", in 3 lanes
     And the plan of the gate of a change mutates "src/nested.mjs" alone with the canary "zz/probe.mjs", in 1 lanes
     And the scope "diff" plans the same lanes and manifests as no scope, byte for byte
-    And a later plan of the full scope without its lane policy is refused and leaves no announced plan
+    And a later plan of the full scope without its throughput is refused and leaves no announced plan
+    And a later plan of the full scope whose lanes cannot end within the hour is refused by name for every command
 
   Scenario: a scope other than none, diff or full is refused before any plan, and the full scope refuses a changed checkout
     Given a gate repository
@@ -320,30 +322,43 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And the gate repository replaces "mod/one" with a directory link to a disposable sibling
     Then the hosted plan of the full scope is refused with "GATE_SOURCE_LINK : mod/one" and announces nothing
 
-  Scenario: the lane policy of the full pass committed with the gate loads
-    Given the committed hosted lane policy of the full pass
-    Then the hosted lane policy is accepted
-    And it names the run that measured the full pass, keeps the measurements of the policy of the gate and opens more lanes
+  Scenario: the throughput of the full pass committed with the gate loads
+    Given the committed throughput of the full pass, as written
+    Then the throughput of the full pass is accepted
+    And it names the runs it was measured on, and its Stryker workers per runner are the concurrency of stryker.config.mjs
 
-  Scenario Outline: a lane policy of the full pass with <fault> is refused
-    Given the committed hosted lane policy of the full pass
+  Scenario Outline: a throughput of the full pass with <fault> is refused
+    Given the committed throughput of the full pass, as written
     When its field "<field>" is set to '<value>'
-    Then the hosted lane policy is refused with a reason holding "<field>"
+    Then the throughput of the full pass is refused with a reason holding "<field>"
 
     Examples:
-      | fault                         | field             | value                 |
-      | a unit that is not the gate's | unit              | "seconds"             |
-      | no description                | description       | ""                    |
-      | a load-time cost of zero      | loadTimeMutantMs  | 0                     |
-      | a lane worth nothing          | laneTargetMs      | 0                     |
-      | no lane at all                | maxLanes          | 0                     |
-      | more lanes than a matrix has  | maxLanes          | 257                   |
-      | half a lane                   | maxLanes          | 2.5                   |
-      | no measured run               | provenance.runs   | []                    |
-      | a run that is no run address  | provenance.runs   | ["49535327061"]       |
-      | no measurement                | provenance.dryRun | ""                    |
-      | no load-time measurement      | provenance.loadTime | ""                  |
-      | no rule                       | provenance.rule   | ""                    |
-      | no reason for the bound       | provenance.bound  | ""                    |
-      | an unknown key                | extra             | 1                     |
-      | an unknown provenance         | provenance.extra  | "x"                   |
+      | fault                                   | field               | value             |
+      | a unit that is not the gate's           | unit                | "seconds"         |
+      | no description                          | description         | ""                |
+      | no worker                               | workersPerRunner    | 0                 |
+      | half a worker                           | workersPerRunner    | 1.5               |
+      | a dry run of no time                    | dryRunMs            | 0                 |
+      | a mutant of negative time               | mutantMs            | -1                |
+      | a term missing                          | judgeMs             | null              |
+      | no job left to the pass                 | reservedForGates    | 20                |
+      | more lanes than a matrix holds          | concurrentJobs      | 265               |
+      | the hour as data                        | hourMs              | 3600000           |
+      | a lower bound that is no term           | lowerBounds         | ["hourMs"]        |
+      | no measured run                         | provenance.runs     | []                |
+      | a run that is no run address            | provenance.runs     | ["50019634828"]   |
+      | a term without its measurement          | provenance.dryRunMs | ""                |
+      | a term whose measurement is not written | provenance.mutantMs | null              |
+      | an unknown key                          | extra               | 1                 |
+      | an unknown provenance                   | provenance.extra    | "x"               |
+
+  Scenario Outline: a throughput of the full pass at the edge of its schema, <edge>, is accepted
+    Given the committed throughput of the full pass, as written
+    When its field "<field>" is set to '<value>'
+    Then the throughput of the full pass is accepted
+
+    Examples:
+      | edge                                  | field            | value |
+      | one job left to the pass              | reservedForGates | 19    |
+      | as many free jobs as a matrix holds   | concurrentJobs   | 264   |
+      | no lower bound                        | lowerBounds      | []    |

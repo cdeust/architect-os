@@ -21,11 +21,8 @@ import { readGateReceipt } from '@architect-os/sandbox/gate-receipt';
 import { runEntry } from '../../packages/sandbox/features/fresh-entry.js';
 import { repository, type GateWorld } from '../../tools/test-gate/features/steps/repository.js';
 import { publishCheckedGate, runLocked } from '../../tools/test-gate/src/infrastructure/locked-command.js';
-import {
-  HOSTED_COSTS,
-  HOSTED_LANES,
-  HOSTED_LANES_FULL,
-} from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
+import { fixtureThroughput } from '../../tools/test-gate/features/steps/hosted-plan.js';
+import { FULL_THROUGHPUT, HOSTED_COSTS } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
 import { GateConfigSchema } from '../../tools/test-gate/src/infrastructure/config.js';
 import { Workspace } from '../../tools/test-gate/src/infrastructure/workspace.js';
 import {
@@ -380,8 +377,8 @@ Then('both public Gate entries propagate the native lease status and arguments',
 function inventoryThroughEntry(world: GateWorld, scope: string | undefined): Record<string, unknown> {
   const repo = repository(world);
   repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
-  // The full pass reads its own lane policy; the fixture's is the policy of the gate of a change, valid here.
-  repo.write(HOSTED_LANES_FULL, repo.read(HOSTED_LANES));
+  // The full pass reads its own throughput, that of the fixture: a lane of seven covered mutants within the hour.
+  repo.write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(3, 7)));
   // One admitted runtime root per repository; each run gets its own copy of the environment it admitted.
   const admitted = (world.state['hosted entry environment'] ??=
     repo.admittedEnvironment()) as NodeJS.ProcessEnv;

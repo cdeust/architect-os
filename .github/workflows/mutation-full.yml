@@ -1,12 +1,14 @@
-# The full mutation pass (docs/design/platform-v3-srt.md §7, « Lots hébergés » ; docs/design/journal/268.md), off the
-# path of a change: gate.yml mutates the changed lines only. This pass mutates every production file of gate.json, whole,
-# and the canary, and sees what a changed test stopped killing. It is a campaign of the gate's lots under the scope
-# `full` (AOS_MUTATION_SCOPE): the plan job derives the lanes from the commit, the matrix runs each lane in
-# gate-lane.yml (its native Stryker, then the replay of each of its verdicts on another runner), and the judge
-# `mutation-full` derives the plan again, requires the receipts of all its lanes, forms one aggregated report and
+# The full mutation pass (docs/design/platform-v3-srt.md §7, « Lots hébergés » ; docs/design/journal/268.md and
+# 272.md), off the path of a change: gate.yml mutates the changed lines only. This pass mutates every production file
+# of gate.json, whole, and the canary, and sees what a changed test stopped killing. It is a campaign of the gate's
+# lots under the scope `full` (AOS_MUTATION_SCOPE): the plan job derives the lanes from the commit, the matrix runs
+# each lane in gate-lane.yml (its native Stryker, then the replay of each of its verdicts on another runner), and the
+# judge `mutation-full` derives the plan again, requires the receipts of all its lanes, forms one aggregated report and
 # compares its survivors with tools/test-gate/mutation-debt.json. Red: a lane or the plan failed, the replay contradicts
-# a verdict or the canary (rule 7), or the survivors differ from the registry. The reports carry the replay record of the
-# judge and the registry this pass computed. No secret, no cache.
+# a verdict or the canary (rule 7), or the survivors differ from the registry. The plan, and every command after it,
+# refuses by name a pass its measured throughput (tools/test-gate/full-pass-throughput.json) estimates at an hour or
+# more from dispatch to verdict: no lane starts, and the run is red without a survivor to hold (journal 272). The
+# reports carry the replay record of the judge and the registry this pass computed. No secret, no cache.
 name: mutation-full
 
 on:
@@ -16,9 +18,7 @@ on:
 
 # One full pass at a time, whatever started it: a second pass beside the first would double the lanes that
 # max-parallel below bounds, which leaves eight of the account's twenty jobs to the gates of pull requests
-# (hosted-lanes-full.json, `bound`). A pass is long: its mutation alone is estimated at 99.3 hours of lanes, so at
-# least 8.3 hours at twelve lanes at once, a lower bound, and the replay of each lane is not measured yet
-# (hosted-lanes-full.json, `rule`; journal §268). The group is literal: a full pass is one campaign of the repository,
+# (full-pass-throughput.json, `reservedForGates`). The group is literal: a full pass is one campaign of the repository,
 # whatever its branch. It begins with no `gate-`, the prefix of the groups of the gate. A run queued while another runs
 # waits: cancel-in-progress false never cancels the running pass, and `queue: max` keeps up to 100 waiting runs in the
 # group, none cancelled by a later one. The default queue keeps one and cancels it for the next, which would drop a
@@ -33,9 +33,10 @@ permissions:
   contents: read
 
 jobs:
-  # The lanes follow the work: this job derives the plan of the full scope from the commit, under
-  # tools/test-gate/hosted-lanes-full.json, and gives the lanes to the matrix below. Its output only decides what
-  # starts: the judge derives the plan again from its own checkout and judges on that one.
+  # The lanes follow the work: this job derives the plan of the full scope from the commit, the fewest lanes that
+  # tools/test-gate/full-pass-throughput.json estimates to end within the hour, and gives them to the matrix below, or
+  # refuses the pass by name. Its output only decides what starts: the judge derives the plan again from its own
+  # checkout and judges on that one.
   mutation-full-plan:
     name: mutation-full-plan
     runs-on: ubuntu-24.04
@@ -89,7 +90,8 @@ jobs:
         run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs announce
 
   # At most twelve lanes at a time, each one job at a time (its mutation, then its replay): the pass never takes all the
-  # simultaneous jobs of the account, and the gates of pull requests keep runners (hosted-lanes-full.json, `bound`).
+  # simultaneous jobs of the account, and the gates of pull requests keep runners. Twelve is concurrentJobs less
+  # reservedForGates of full-pass-throughput.json, the most lanes its planner opens (descriptive/workflows.feature).
   mutation-full-lane:
     name: mutation-full-lane-${{ matrix.lane }}
     needs: mutation-full-plan

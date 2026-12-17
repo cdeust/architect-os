@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { canaryViolations } from '../domain/canary.js';
+import { admitFullPass } from '../domain/full-pass.js';
 import { fullScopeOf, inPerimeter, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayEntry } from '../domain/replay.js';
 import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
@@ -8,16 +9,19 @@ import { jobOf, parseGateConfig, ReplayRecordSchema } from './config.js';
 import { changedFiles, CONFIG_PATH, fullMutationScope, mutationScope, type Output } from './gate.js';
 import { GitRepository } from './git.js';
 import {
+  FULL_THROUGHPUT,
   HOSTED_COSTS,
   HOSTED_LANES,
-  HOSTED_LANES_FULL,
   parseLanePolicy,
   parseMutationCosts,
+  parseThroughput,
+  planFullSlices,
   planHostedSlices,
   type HostedSlice,
 } from './hosted-lots.js';
 import { jsonText, parseJson } from './json.js';
 import { mutationLots } from './mutation-inventory.js';
+import type { Lot } from './mutation-lot-proof.js';
 import { requireNativeMutationReport } from './mutation-report.js';
 import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { verifyMutationCatalog } from './mutation-catalog.js';
@@ -55,6 +59,29 @@ const Receipt = z.strictObject({
  * cucumber-js) never receive the scope: it is an input of these commands, not of the suite (`CucumberRunner`,
  * `with-tree-lock.py candidate`).
  */
+/** The lanes of a change, from the measured costs of its mutants and the lane policy of the gate. */
+function changeSlices(lots: readonly Lot[], canary: string, read: (path: string) => string, root: string) {
+  const timing = parseMutationCosts(read(HOSTED_COSTS));
+  if ('failure' in timing) throw new Error(HOSTED_COSTS + ' : ' + timing.failure);
+  const policy = parseLanePolicy(read(HOSTED_LANES));
+  if ('failure' in policy) throw new Error(HOSTED_LANES + ' : ' + policy.failure);
+  return planHostedSlices(lots, canary, read, timing, policy, root);
+}
+
+/**
+ * The lanes of the full pass, from its measured throughput, only when their plan is estimated to end within the hour
+ * (domain/full-pass.ts): otherwise every command refuses it by name, the plan announces no lane, and no lane, replay
+ * or judge has anything to run.
+ */
+function fullSlices(lots: readonly Lot[], canary: string, read: (path: string) => string, root: string) {
+  const throughput = parseThroughput(read(FULL_THROUGHPUT));
+  if ('failure' in throughput) throw new Error(FULL_THROUGHPUT + ' : ' + throughput.failure);
+  const { slices, loads } = planFullSlices(lots, canary, throughput, root);
+  const admitted = admitFullPass(throughput, loads);
+  if ('failure' in admitted) throw new Error(admitted.failure);
+  return slices;
+}
+
 export async function runHostedGate(
   args: readonly string[],
   root: string,
@@ -114,14 +141,11 @@ export async function runHostedGate(
     if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
       throw new Error('registre de dette illisible');
     const full = await mutationLots(root, perimeter, canary.file, (file) => workspace.readSource(file));
-    const timing = parseMutationCosts(read(HOSTED_COSTS));
-    if ('failure' in timing) throw new Error(HOSTED_COSTS + ' : ' + timing.failure);
-    const lanePolicy = fullPass ? HOSTED_LANES_FULL : HOSTED_LANES;
-    const policy = parseLanePolicy(read(lanePolicy));
-    if ('failure' in policy) throw new Error(lanePolicy + ' : ' + policy.failure);
     const limit = parseReplayLimit(read(REPLAY_LIMIT), replay.limitMs);
     if ('failure' in limit) throw new Error(REPLAY_LIMIT + ' : ' + limit.failure);
-    const slices = planHostedSlices(full, canary.file, read, timing, policy, root);
+    const slices = fullPass
+      ? fullSlices(full, canary.file, read, root)
+      : changeSlices(full, canary.file, read, root);
     const planned = slices.map((_, index) => String(index + 1));
     const lanes = `[${planned.join(',')}]`;
     if (LANE_COMMANDS.includes(command) && lane > slices.length)

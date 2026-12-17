@@ -139,6 +139,9 @@ Feature: Hosted mutation slices retain exhaustive producer and replay proof
       """
       porte de test : registre de dette différent du rapport complet
       """
+    # The shards recombine to the pass one lane would run: the registry their aggregate gives is that of one lane
+    # holding every mutant, the comparison of tools/test-gate/mutation-debt.json reads it (journal 272).
+    And the registry of the aggregate of its lanes is that of one lane holding the whole pass, byte for byte
 
   Scenario: the hosted replay independently confirms a RuntimeError with one named scenario
     Given a gate repository

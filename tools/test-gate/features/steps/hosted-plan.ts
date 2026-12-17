@@ -4,12 +4,13 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HOUR_MS } from '../../src/domain/full-pass.js';
 import { lanesForFiles, lanesWorth, type LanePolicy } from '../../src/domain/hosted-lanes.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import {
   HOSTED_COSTS,
+  FULL_THROUGHPUT,
   HOSTED_LANES,
-  HOSTED_LANES_FULL,
   parseLanePolicy,
   parseMutationCosts,
   planHostedSlices,
@@ -81,11 +82,53 @@ export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutant
   };
 }
 
-/** The lane policies of the gate of a change and of the full pass: the same fixture policy. */
-export function writeHostedPolicy(repo: GateRepository, maxLanes: number): void {
+/**
+ * A throughput of a fixture on `free` free jobs: every term is a millisecond but a covered mutant's, so that a lane
+ * of `capacity` covered mutants ends within the hour and one more does not. A lane of `c` such mutants (c at least
+ * one) is estimated at `c × (mutantMs + 1) + 9` ms (domain/full-pass.ts).
+ */
+export function fixtureThroughput(free: number, capacity: number) {
+  const terms = [
+    'planPickupMs',
+    'lanePickupMs',
+    'replayPickupMs',
+    'judgePickupMs',
+    'planMs',
+    'laneSetupMs',
+    'dryRunMs',
+    'replaySetupMs',
+    'replayMutantMs',
+    'judgeMs',
+  ];
+  return {
+    description: 'fixture',
+    unit: 'milliseconds',
+    concurrentJobs: free + 1,
+    reservedForGates: 1,
+    workersPerRunner: 1,
+    ...Object.fromEntries(terms.map((term) => [term, 1])),
+    mutantMs: Math.ceil((HOUR_MS - 9) / (capacity + 1)) - 1,
+    lowerBounds: [],
+    provenance: {
+      runs: ['https://github.com/fixture/repository/actions/runs/1'],
+      ...Object.fromEntries(
+        [...terms, 'concurrentJobs', 'reservedForGates', 'workersPerRunner', 'mutantMs'].map((term) => [
+          term,
+          'fixture',
+        ]),
+      ),
+    },
+  };
+}
+
+/**
+ * The lane policy of the gate of a change, and the throughput of the full pass: at most `maxLanes` lanes, each of
+ * the full pass holding at most `capacity` covered mutants (seven: the canary's and a fixture's two files in three).
+ */
+export function writeHostedPolicy(repo: GateRepository, maxLanes: number, capacity = 7): void {
   repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
   repo.write(HOSTED_LANES, JSON.stringify(fixturePolicy(maxLanes)));
-  repo.write(HOSTED_LANES_FULL, JSON.stringify(fixturePolicy(maxLanes)));
+  repo.write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(maxLanes, capacity)));
 }
 
 /** The lanes the checkout plans, as its `lanes` command announces them under `env`. */

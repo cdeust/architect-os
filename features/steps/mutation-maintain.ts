@@ -505,6 +505,17 @@ Then('only the same finished job and uploaded reports yield one held mutation in
     await reject({ [key]: undefined });
   }
   for (const result of ['cancelled', 'skipped', 'unknown']) await reject({ AOS_MUTATION_RESULT: result });
+  // A pass its plan refuses (journal 272): no lane runs, the judge stops at its admission and skips every later step,
+  // so its job fails with no replay, comparison or observation. That is no survivor to hold.
+  await reject({
+    AOS_MUTATION_REPLAY: 'skipped',
+    AOS_MUTATION_COMPARE: 'skipped',
+    AOS_MUTATION_EXPORT: 'skipped',
+    AOS_MUTATION_UPLOAD: 'skipped',
+    AOS_MUTATION_OBSERVATION: '',
+    AOS_MUTATION_ARTIFACT: '',
+    AOS_MUTATION_ARCHIVE: '',
+  });
   for (const [key, value] of Object.entries({
     version: 2,
     workflow: 'watch.yml',
