@@ -20,6 +20,8 @@ on:
 # a newly queued run cancels the pending one, never the running one when cancel-in-progress is false (docs.github.com,
 # "Control the concurrency of workflows and jobs"). The group is literal: a full pass is one campaign of the
 # repository, whatever its branch. It begins with no `gate-`, the prefix of the groups of the gate.
+# Known limit: a scheduled pass that waits behind a dispatched one is cancelled by a further dispatch queued meanwhile,
+# and Maintain reads scheduled passes only; a group per event would keep it but break the bound (journal §268).
 concurrency:
   group: mutation-full
   cancel-in-progress: false
