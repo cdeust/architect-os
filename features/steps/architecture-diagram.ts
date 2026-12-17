@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import {
   ARCHITECTURE_DIR,
+  ARCHITECTURE_IMAGE,
   ArchitectureRefused,
   COMMIT_HASH,
   EXPLAIN_DIR,
@@ -177,13 +178,127 @@ Then('the committed view {string} is refused, because {string}', function (path:
   assert.equal(reason, STALE);
 });
 
+/** The text of an element of an image, as a reader reads it: the five escapes of XML undone. */
+const unescaped = (text: string) =>
+  text
+    .replaceAll('&apos;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+
+/** The texts of a role in a piece of an image, in their order: their words and their ink. */
+function textsIn(svg: string, role: string): { words: string; ink: string }[] {
+  return [
+    ...svg.matchAll(new RegExp(`<text [^>]*data-type-role="${role}"[^>]*fill="([^"]+)">([^<]*)</text>`, 'g')),
+  ].map((m) => ({ words: unescaped(m[2]!), ink: m[1]! }));
+}
+
+function catalogueOf(world: ArchitectWorld): string {
+  return views(copy(world)).get(ARCHITECTURE_IMAGE)!;
+}
+
+// The chapters are read from the catalogue the files give, never from frame.json: a chapter the generator dropped or
+// renamed is seen. Each chapter is its number in its ring, then its name, both in the role of a section title; the
+// kind of a card is not drawn (the ring of the ledger alone has the accent ink) and is read from frame.json.
 Then('the cards of the catalogue are, in order', function (table: { hashes(): Record<string, string>[] }) {
-  const cards = (copy(this).frame['anchors'] as Json[]).map((a) => ({
-    number: String(a['number']),
-    name: String(a['name']),
-    kind: String(a['kind']),
+  const titles = textsIn(catalogueOf(this), 'section-title').map((t) => t.words);
+  const kinds = (copy(this).frame['anchors'] as Json[]).map((a) => String(a['kind']));
+  const cards = kinds.map((kind, i) => ({
+    number: titles[2 * i] ?? '',
+    name: titles[2 * i + 1] ?? '',
+    kind,
   }));
+  assert.equal(titles.length, 2 * kinds.length, titles.join(' | '));
   assert.deepEqual(cards, table.hashes());
+});
+
+/** What the catalogue draws for one brick: its group, the sheet of its place, the word of its mark, its title. */
+interface DrawnBrick {
+  groups: number;
+  status: string;
+  sheet: { fill: string; dash: string };
+  word: { words: string; ink: string } | undefined;
+  title: string;
+}
+
+function drawnBrick(svg: string, id: string): DrawnBrick {
+  const groups = svg.split(`<g id="brick-${id}" `).length - 1;
+  const group = new RegExp(`<g id="brick-${id}" [^>]*>[\\s\\S]*?</g>`).exec(svg)?.[0] ?? '';
+  const status = /data-status="([^"]+)"/.exec(group)?.[1] ?? '';
+  // The sheet is the first path with a fill of its own (the one before it is its shadow) or the dashed outline.
+  const sheet =
+    /<path d="[^"]+" fill="([^"]+)" stroke="[^"]+"(?: stroke-width="[^"]+")?(?: stroke-dasharray="([^"]+)")?\/>/.exec(
+      group,
+    );
+  // The title is the lines of the brick's name before the first line of its text; the ledger repeats it in its sheet.
+  const head = group.split('data-type-role="brick-text"')[0] ?? '';
+  return {
+    groups,
+    status,
+    sheet: { fill: sheet?.[1] ?? '', dash: sheet?.[2] ?? '' },
+    word: textsIn(group, 'badge')[0],
+    title: textsIn(head, 'brick-name')
+      .map((t) => t.words)
+      .join(' '),
+  };
+}
+
+/** The look of each mark, said in the feature in literal colours: never read from the kit the generator draws with. */
+type Looks = Map<string, { mark: string; sheet: string; dash: string; ink: string }>;
+
+function looksOf(table: { hashes(): Record<string, string>[] }): Looks {
+  return new Map(
+    table
+      .hashes()
+      .map((row) => [
+        row['status']!,
+        { mark: row['mark']!, sheet: row['sheet']!, dash: row['dash']!, ink: row['ink']! },
+      ]),
+  );
+}
+
+Then(
+  'the catalogue the copy gives draws one sheet for every brick file, in the look of its status',
+  function (table: { hashes(): Record<string, string>[] }) {
+    const svg = catalogueOf(this);
+    const looks = looksOf(table);
+    const all = [...copy(this).bricks].map(
+      ([name, value]) => [name.replace(/\.json$/, ''), value as Json] as const,
+    );
+    assert.ok(all.some(([, b]) => b['status'] === 'ready'));
+    assert.equal(svg.split('<g id="brick-').length - 1, all.length, 'one group per brick file');
+    for (const [id, b] of all) {
+      const status = b['status'] as string;
+      const look = looks.get(status);
+      assert.ok(look, `no look for ${status}`);
+      // The word of the mark, computed here from the brick file: its status, or gap and its ids.
+      const word = status === 'gap' ? `gap ${(b['gap'] as string[]).join(' ')}` : status;
+      assert.deepEqual(
+        drawnBrick(svg, id),
+        {
+          groups: 1,
+          status: look.mark,
+          sheet: { fill: look.sheet, dash: look.dash },
+          word: { words: word, ink: look.ink },
+          title: String(b['title']),
+        },
+        id,
+      );
+    }
+  },
+);
+
+Then('the copy holds a brick of each status of the table above', function () {
+  const statuses = new Set([...copy(this).bricks.values()].map((b) => (b as Json)['status']));
+  assert.deepEqual([...statuses].sort(), ['gap', 'n/a', 'next', 'ready']);
+});
+
+Then('the catalogue the copy gives lays its sheets on the desk {string}', function (desk: string) {
+  assert.match(
+    catalogueOf(this),
+    new RegExp(`<rect x="0" y="0" width="\\d+" height="\\d+" fill="${desk}"/>`),
+  );
 });
 
 // Contrast. The relative luminance and the ratio are those of WCAG 2.2 (https://www.w3.org/TR/WCAG22/#dfn-relative-
@@ -510,12 +625,7 @@ function squareOf(
   const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?</g>`).exec(svg);
   if (!group) return undefined;
   const box = /<rect [^>]*fill="([^"]+)" stroke="([^"]+)"(?: stroke-dasharray="([^"]+)")?\/>/.exec(group[0]);
-  const title = (/<title>([^<]*)<\/title>/.exec(group[0])?.[1] ?? '')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&quot;', '"')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&');
+  const title = unescaped(/<title>([^<]*)<\/title>/.exec(group[0])?.[1] ?? '');
   return { fill: box?.[1] ?? '', stroke: box?.[2] ?? '', dash: box?.[3] ?? '', title };
 }
 
