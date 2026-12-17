@@ -16,6 +16,7 @@ Feature: Hosted mutation slices retain exhaustive producer and replay proof
     And the gate head is committed
     Then hosted admission preserves unrelated receipts and rejects invalid lane arguments
     And the actual hosted entrypoint passes its arguments into Gate
+    And the actual hosted entrypoint plans the full pass when its job holds AOS_MUTATION_SCOPE=full
 
   Scenario: invalid configuration or debt cannot produce a hosted manifest
     Given a gate repository

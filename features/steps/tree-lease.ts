@@ -21,7 +21,11 @@ import { readGateReceipt } from '@architect-os/sandbox/gate-receipt';
 import { runEntry } from '../../packages/sandbox/features/fresh-entry.js';
 import { repository } from '../../tools/test-gate/features/steps/repository.js';
 import { publishCheckedGate, runLocked } from '../../tools/test-gate/src/infrastructure/locked-command.js';
-import { HOSTED_COSTS } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
+import {
+  HOSTED_COSTS,
+  HOSTED_LANES,
+  HOSTED_LANES_FULL,
+} from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
 import { GateConfigSchema } from '../../tools/test-gate/src/infrastructure/config.js';
 import { Workspace } from '../../tools/test-gate/src/infrastructure/workspace.js';
 import {
@@ -368,10 +372,25 @@ Then('both public Gate entries propagate the native lease status and arguments',
   }
 });
 
-Then('the actual hosted entrypoint passes its arguments into Gate', function () {
-  const repo = repository(this);
+/**
+ * The manifest of lane 1 that the real entry `hosted.ts` writes when its process holds `scope` (none: the variable is
+ * absent from the job). The entry hands its own environment to the gate (`locked-command.ts`), through the lease of
+ * the checkout: this is the only path by which the scope of a job reaches `runHostedGate`.
+ */
+function inventoryThroughEntry(
+  world: { state: Record<string, unknown> },
+  scope: string | undefined,
+): Record<string, unknown> {
+  const repo = repository(world);
   repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
-  const env = repo.admittedEnvironment();
+  // The full pass reads its own lane policy; the fixture's is the policy of the gate of a change, valid here.
+  repo.write(HOSTED_LANES_FULL, repo.read(HOSTED_LANES));
+  // One admitted runtime root per repository; each run gets its own copy of the environment it admitted.
+  const admitted = (world.state['hosted entry environment'] ??=
+    repo.admittedEnvironment()) as NodeJS.ProcessEnv;
+  const env = { ...admitted };
+  delete env.AOS_MUTATION_SCOPE;
+  if (scope !== undefined) env.AOS_MUTATION_SCOPE = scope;
   const command = childProcess.spawnSync(
     process.execPath,
     ['--import', import.meta.resolve('tsx'), join(ROOT, 'tools/test-gate/src/hosted.ts'), 'inventory', '1'],
@@ -379,5 +398,21 @@ Then('the actual hosted entrypoint passes its arguments into Gate', function () 
   );
   assert.equal(command.status, 0, command.stderr + command.stdout);
   const manifest = join(env.ARCHITECT_OS_RUN_DIR!, 'reports/mutation-inventory.json');
-  assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).lane, 1);
+  return JSON.parse(readFileSync(manifest, 'utf8')) as Record<string, unknown>;
+}
+
+Then('the actual hosted entrypoint passes its arguments into Gate', function () {
+  const manifest = inventoryThroughEntry(this, undefined);
+  assert.equal(manifest['lane'], 1);
+  // No scope in the job: the gate of a change, whose manifest names no scope.
+  assert.equal(Object.hasOwn(manifest, 'scope'), false, 'a job without a scope planned another scope');
 });
+
+Then(
+  'the actual hosted entrypoint plans the full pass when its job holds AOS_MUTATION_SCOPE=full',
+  function () {
+    const manifest = inventoryThroughEntry(this, 'full');
+    assert.equal(manifest['lane'], 1);
+    assert.equal(manifest['scope'], 'full', 'the scope of the job did not reach the gate through the entry');
+  },
+);
