@@ -321,6 +321,21 @@ Then(
       const judged = await hostedUnder(FULL_PASS, repo, 'refused');
       assert.deepEqual(judged, { status: 1, output: `porte de test hébergée : ${reason}\n` });
       assert.equal(repo.exists(OBSERVATION), false);
+      // A record outside its schema is refused by name before anything is claimed: a bound that is not a term name.
+      const written = repo.read(REFUSAL);
+      for (const bounds of [['JudgeMs'], ['judgeMs!'], ['judge Ms'], ['']]) {
+        repo.write(REFUSAL, JSON.stringify({ ...record, lowerBounds: bounds }));
+        const broken = await hostedUnder(FULL_PASS, repo, 'refused');
+        assert.equal(broken.status, 1, JSON.stringify(bounds));
+        assert.ok(broken.output.startsWith(`porte de test hébergée : ${REFUSAL} : `), broken.output);
+        assert.ok(!broken.output.includes(reason), broken.output);
+      }
+      repo.write(REFUSAL, JSON.stringify({ ...record, lowerBounds: ['j'] }));
+      assert.deepEqual(await hostedUnder(FULL_PASS, repo, 'refused'), {
+        status: 1,
+        output: `porte de test hébergée : ${reason}\n`,
+      });
+      repo.write(REFUSAL, written);
       // An admitted plan leaves no record, and its judge finds nothing to refuse.
       repo.write(FULL_THROUGHPUT, throughput);
       await plannedLanes(repo, FULL_PASS);

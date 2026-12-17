@@ -793,6 +793,7 @@ Then(
     ]);
     for (const [name, text] of [
       ['mutation-full-refusal.json', standing.record.replace('"lanes":12', '"lanes":11')],
+      ['mutation-full-refusal.json', standing.record.replace('"hourMs":3600000', '"hourMs":3600001')],
       ['mutation-full-refusal.json', standing.record.replace('79248637', '79260001')],
       [
         'mutation-full-refusal.json',
@@ -860,6 +861,7 @@ Then(
     assert.deepEqual(exported(files2, hash(bounded.body), bounded.head), [
       'mutation_observation=' + bounded.wire,
     ]);
+    const boundedClaim = JSON.parse(bounded.wire) as Record<string, unknown>;
     const onBounds = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: bounded.wire });
     assert.equal(onBounds.code, 0, onBounds.lines.join(''));
     assert.deepEqual(onBounds.names, ['mutation-full-refused.intent.md']);
@@ -869,6 +871,24 @@ Then(
       ),
       onBounds.text,
     );
+
+    // At the hour exactly the estimate refuses on its own; under it, the bounds are named, each one.
+    for (const [changes, said] of [
+      [{ estimateMs: 3_600_000 }, 'against a target under 60 minutes.'],
+      [
+        { lowerBounds: ['judgeMs', 'j'] },
+        'against a target under 60 minutes, on the lower bounds judgeMs, j.',
+      ],
+    ] as const) {
+      const base = 'estimateMs' in changes ? claim : boundedClaim;
+      const edge = await consume({
+        ...inputs,
+        AOS_MUTATION_OBSERVATION: JSON.stringify({ ...base, ...changes }),
+      });
+      assert.equal(edge.code, 0, edge.lines.join(''));
+      assert.deepEqual(edge.names, ['mutation-full-refused.intent.md']);
+      assert.ok(edge.text.includes(said), edge.text);
+    }
 
     // The scheduled pass a week later, nothing changed: the refusal is recorded and dated, green, no second intent.
     const unchanged = await judgedRefusal(box, refused, 7);
@@ -905,14 +925,16 @@ Then(
       await reject({ [key]: value });
       await reject({ [key]: undefined });
     }
-    const boundedClaim = JSON.parse(bounded.wire) as Record<string, unknown>;
     for (const [base, key, value] of [
       [claim, 'lanes', 0],
       [claim, 'estimateMs', 0],
       [claim, 'hourMs', 3_600_001],
       [claim, 'lowerBounds', ['judgeMs']],
       [boundedClaim, 'lowerBounds', []],
+      [boundedClaim, 'estimateMs', 3_600_000],
       [claim, 'lowerBounds', ['JudgeMs']],
+      [boundedClaim, 'lowerBounds', ['judgeMs!']],
+      [boundedClaim, 'lowerBounds', ['']],
       [claim, 'throughput', 'a'],
       [claim, 'standing', 'yes'],
       [claim, 'kind', 'refused'],

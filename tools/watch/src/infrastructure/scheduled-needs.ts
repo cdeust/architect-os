@@ -82,7 +82,7 @@ const fullClaim = z.discriminatedUnion('kind', [
       lanes: z.number().int().positive(),
       estimateMs: z.number().int().positive(),
       hourMs: z.literal(3_600_000),
-      lowerBounds: z.array(z.string().regex(/^[a-z][A-Za-z]*$/)).max(32),
+      lowerBounds: z.array(z.string().regex(/^[a-z][A-Za-z]*$/)),
       throughput: digest,
       standing: z.boolean(),
     })

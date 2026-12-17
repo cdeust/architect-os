@@ -127,6 +127,9 @@ Then('the full pass is refused with {string}', function (reason: string) {
   const refused = verdict(this);
   assert.ok('failure' in refused, JSON.stringify(refused));
   assert.equal(refused.failure, reason);
+  // The refusal carries the lower bounds it names, none when the estimate reached the hour.
+  const named = reason.split(' sur des bornes basses : ')[1];
+  assert.deepEqual(refused.lowerBounds, named === undefined ? [] : named.split(', '));
 });
 
 Then('the full pass is admitted, estimated at {int} ms', function (estimateMs: number) {
