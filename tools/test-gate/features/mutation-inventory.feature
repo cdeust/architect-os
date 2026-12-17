@@ -343,6 +343,7 @@ Feature: The inventory projects native mutants onto changed production lines
       | outside ignored          | pass                                           |
       | wrong source             | source du rapport                              |
       | stale inventory          | périmètre                                      |
+      | absent inventory         | inventaire absent ou différent du périmètre courant |
       | different file list      | fichiers du rapport différents des lots prévus |
       | substituted file list    | fichiers du rapport différents des lots prévus |
       | duplicated file list     | fichiers du rapport différents des lots prévus |

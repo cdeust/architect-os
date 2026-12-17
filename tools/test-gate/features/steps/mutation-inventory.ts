@@ -370,6 +370,7 @@ When('the gate receives a mutation lot report with {string}', function (variant:
     first.statusReason = 'a different reason';
   }
   if (variant === 'stale inventory') repo.write('reports/mutation-inventory.json', '{}');
+  if (variant === 'absent inventory') repo.remove('reports/mutation-inventory.json');
   let claimedSource = source;
   if (variant === 'wrong source') claimedSource += '\n';
   if (variant === 'lone surrogate in source') claimedSource = source.replace('�', '\ud800');
