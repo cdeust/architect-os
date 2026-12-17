@@ -64,14 +64,21 @@ export interface PaperLook {
   stroke: string;
   wash: string;
   dash: string | undefined;
+  /** The ink of the word of the mark. */
+  word: string;
 }
 
-/** The look of each mark: filled when ready, amber for a gap, a dashed outline when next, grey for n/a. */
+/**
+ * The look of each mark: filled when ready, amber for a gap, a dashed outline when next, grey for n/a. The word of a
+ * mark is in its colour, but for n/a: its grey reads at 3.29:1 on the grey of its sheet and 3.70:1 on the desk, under
+ * the 4.5:1 WCAG asks of text; the word is in the quiet ink (5.52:1 on the grey, 6.21:1 on the desk), the square keeps
+ * the grey (journal §270).
+ */
 export const PAPER_LOOK: Record<Status, PaperLook> = {
-  ready: { stroke: PAPER.ready, wash: PAPER.readyWash, dash: undefined },
-  next: { stroke: PAPER.next, wash: PAPER.sheet, dash: '3 2.5' },
-  gap: { stroke: PAPER.gap, wash: PAPER.gapWash, dash: undefined },
-  'n/a': { stroke: PAPER.na, wash: PAPER.naWash, dash: undefined },
+  ready: { stroke: PAPER.ready, wash: PAPER.readyWash, dash: undefined, word: PAPER.ready },
+  next: { stroke: PAPER.next, wash: PAPER.sheet, dash: '3 2.5', word: PAPER.next },
+  gap: { stroke: PAPER.gap, wash: PAPER.gapWash, dash: undefined, word: PAPER.gap },
+  'n/a': { stroke: PAPER.na, wash: PAPER.naWash, dash: undefined, word: PAPER.quiet },
 };
 
 /**
@@ -81,7 +88,8 @@ export const PAPER_LOOK: Record<Status, PaperLook> = {
  * font's `head`, `hhea`, `cmap` (format 4) and `hmtx` tables, in thousandths of an em, characters 32 to 126:
  * - serif: Georgia.ttf (SHA-256 4f54eb299fccea7f…) and Times New Roman.ttf (f3b4ffff71c2a0c7…), and their Bold
  *   (1cfa9abd55be746c…, 50f5b1f27b7d3462…); Liberation Serif, the font Linux puts for Times New Roman, has its metrics.
- * - sans: Arial.ttf and Arial Bold.ttf, the table of svg-kit.ts; Liberation Sans has its metrics.
+ * - sans: Arial.ttf (525979822591a344…) and Arial Bold.ttf (d72db21f9242aedd…), read on 9 December 2026 for the
+ *   views of §204; Liberation Sans has its metrics.
  * - mono: Menlo.ttc (f2d400484a6aace6…, every glyph 1233/2048), Courier New.ttf (c886ca3172d8ce91…, 600), the
  *   metrics of DejaVu Sans Mono (Menlo's) and of Liberation Mono (Courier New's); Consolas draws 550. One advance.
  * A font outside these stacks that a renderer substitutes can draw wider than the measure, and no scenario can say it.
@@ -117,6 +125,14 @@ const EXTRA: Record<string, { serif: [number, number]; sans: [number, number] }>
   '§': { serif: [500, 563], sans: [556, 556] },
 };
 
+/**
+ * The characters past 126 that the monospace stack alone draws, each at its one advance: `▲`, the badge of a brick that
+ * holds more than its practice (the catalogue). Read on 17 December 2026 through the `cmap` and `hmtx` tables of the
+ * same files: Menlo.ttc maps U+25B2 to glyph 2414 at 1233/2048, Courier New.ttf and Courier New Bold.ttf to glyph 376
+ * at 600; Georgia.ttf has no glyph for it, so no serif or sans text may hold it.
+ */
+const MONO_ONLY = new Set(['▲']);
+
 export const FAMILY = {
   serif: 'Georgia, Times New Roman, serif',
   sans: 'Arial, Liberation Sans, sans-serif',
@@ -148,7 +164,7 @@ export function measure(content: string, role: PaperRole): number | undefined {
   for (const ch of content) {
     const code = ch.codePointAt(0)!;
     if (family === 'mono') {
-      if ((code < 32 || code > 126) && !(ch in EXTRA)) return undefined;
+      if ((code < 32 || code > 126) && !(ch in EXTRA) && !MONO_ONLY.has(ch)) return undefined;
       total += MONO_ADVANCE;
       continue;
     }

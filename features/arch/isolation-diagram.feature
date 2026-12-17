@@ -209,18 +209,6 @@ Feature: the image of the profiles is produced from the profile files, the image
     Given the text of the committed file "README.md"
     Then the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it
 
-  Scenario: Text in the image of the architecture uses its declared family and one size per role
-    At the README width of 920 px the 1400-unit image uses Arial throughout.
-    Diagram and section titles use 32 and 25 units, brick names 20, and body lines,
-    badges and legends 17 (11.17 px at that width, the floor of the README).
-    Then the architecture diagram validator rejects each inserted fragment
-      | <g font-family="serif"/>                                                         |
-      | <text data-type-role="brick-text" font-size="10.5">Body</text>                   |
-      | <text data-type-role="brick-text" font-size="32">Body</text>                     |
-      | <text data-type-role="brick-text" font-size="17">next</text>                     |
-      | <text font-size="17">No role</text>                                              |
-      | <text data-type-role="legend" font-size="17" transform="scale(0.5)">Small</text> |
-
   Scenario: The typography check names the rule a drifted diagram breaks
     The check runs on its own, before the loop checks, so a diagram that drifted
     fails on its real attributes: a second family, a sixth size, a style that
@@ -230,13 +218,14 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <g font-family="serif"/>                                                                                                               | belongs on the SVG root |
       | <text data-type-role="legend" font-size="11">a</text><text data-type-role="legend" font-size="12">b</text>                            | sizes drawn             |
       | <g style="font-size:30px"/>                                                                                                            | style attribute         |
-      | <style>text{font-family:serif}</style>                                                                                                 | style sheet             |
-      | <text data-type-role="brick-text" font-size="17">next</text>                                                                          | badge role              |
+      | <style>text{font-family:serif}</style>                                                                                                 | 2 style sheets          |
+      | <text data-type-role="brick-text" font-size="15">next</text>                                                                          | badge role              |
 
   Scenario Outline: each README view holds the declared typography: <overview>, <defect>
-    The README shows the setup overview, the generated overview and the explanations; the gate holds them
-    to the same scale, declared in the comment that opens each file, and each dashed
-    note of the setup overview to the next badge it carries.
+    The README shows the setup overview, the generated overview and the explanations, and links to the catalogue;
+    the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of the
+    setup overview to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
+    fragment at the scale of its Arial past would be refused for its size before the rule it names.
     Then the architecture diagram validator refuses the overview "<overview>" broken with '<fragment>', because "<reason>"
 
     Examples:
@@ -263,6 +252,14 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | an animation outside the group of motion | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | outside the group of class motion |
       | docs/diagrams/overview.svg          | a timing attribute on a drawn element | <rect x="0" y="0" width="1" height="1" fill="#000000" dur="1s"/> | dur |
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/architecture.svg      | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/architecture.svg      | a sixth size             | <text data-type-role="brick-text" font-size="10.5">Body</text> | 6 sizes drawn, at most 5 |
+      | docs/diagrams/architecture.svg      | the size of another role | <text data-type-role="brick-text" font-size="40">Body</text> | brick-text requires 15 |
+      | docs/diagrams/architecture.svg      | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | status 'next' must use the badge role |
+      | docs/diagrams/architecture.svg      | a text with no role      | <text font-size="15">No role</text>                         | missing or unknown type role |
+      | docs/diagrams/architecture.svg      | a text resized by a transform | <text data-type-role="legend" font-size="12" transform="scale(0.5)">Small</text> | a transform resizes or distorts text |
+      | docs/diagrams/architecture.svg      | a role of a keyed family in the root's | <text data-type-role="badge" font-size="12" font-weight="600">ready</text> | badge requires the family Menlo |
+      | docs/diagrams/architecture.svg      | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | does not say ready |
       | docs/diagrams/setup-overview.svg    | a status in capitals outside a badge | <text data-type-role="brick-text" font-size="15">Next</text> | status 'next' must use the badge role |
       | docs/diagrams/setup-overview.svg    | a status held behind a title in a text | <text data-type-role="brick-text" font-size="15"><title>x</title>next</text> | title inside text |
       | docs/diagrams/setup-overview.svg    | a dashed path without its next badge | <g><path d="M24 400H64" stroke="#000000" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
@@ -371,6 +368,11 @@ Feature: the image of the profiles is produced from the profile files, the image
     The setup overview moves a dot along its track in the one group of motion (journal §265), so it holds the style
     sheet that hides that group; the same sheet written with another rule is refused.
     Then the architecture diagram validator refuses the overview "docs/diagrams/setup-overview.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
+
+  Scenario: the one style sheet of the catalogue is the one that hides the motion
+    The catalogue has no motion, but it opens with the head of every paper view (journal §270), whose one style sheet
+    hides the motion; the same sheet written with another rule is refused.
+    Then the architecture diagram validator refuses the overview "docs/diagrams/architecture.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
 
   Scenario Outline: the scale of the paper look names its families once and draws each: <defect>
     The comment that opens the overview declares the family of the root and at most two more, each by a key that a

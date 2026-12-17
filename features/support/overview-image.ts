@@ -76,7 +76,7 @@ function markBlock(brick: Brick, x: number, y: number, anchor: 'start' | 'middle
     `<!-- mark ${brick.id} -->`,
     `<g id="mark-${brick.id}" role="group" aria-label="${describe(brick)}" data-status="${brick.status === 'n/a' ? 'na' : brick.status}">`,
     `<title>${describe(brick)}</title>`,
-    say(x, y, 'badge', badgeLabel(brick), { fill: look.stroke, ...(anchor === 'middle' ? { anchor } : {}) }),
+    say(x, y, 'badge', badgeLabel(brick), { fill: look.word, ...(anchor === 'middle' ? { anchor } : {}) }),
     '</g>',
   ];
 }

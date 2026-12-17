@@ -328,7 +328,7 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
         `<circle cx="${MARK_X}" cy="${my - 4}" r="10.5" fill="${PAPER.desk}" stroke="${stationInk}" stroke-width="1.3"/>`,
         say(MARK_X, my, 'label', String(anchor?.number ?? ''), { fill: stationInk, anchor: 'middle' }),
         square(MARK_X + 15, my - 11, brick.status),
-        say(MARK_X + 35, my, 'badge', label, { fill: look.stroke }),
+        say(MARK_X + 35, my, 'badge', label, { fill: look.word }),
         '</g>',
       );
     });

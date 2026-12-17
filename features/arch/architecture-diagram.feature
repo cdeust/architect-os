@@ -18,7 +18,9 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   The second rule shows what the function refuses, each by its name: a broken file, a mark without its proof, a
   roadmap row that no brick draws, two bricks in one slot, a slot past the capacity of its card, a component held twice
   or that is no component, a practice outside the closed list or without its pages, a page cited in a sentence, a
-  command that is no script, a text past its room, and a count or a commit, which change with every pull request.
+  command that is no script, a text past its room or with a character the measure of its font does not hold (the
+  catalogue is drawn in the paper look since journal §270, each family measured at the widest font of its stack), and a
+  count or a commit, which change with every pull request.
   Every component of the tree has its group, through the bricks that hold it: that stays
   features/repository/diagram-components.feature, which reads the catalogue.
 
@@ -148,11 +150,20 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a beyond slot past the capacity of the ledger          | bricks/fx-ship-core.json: beyond.slot 99 is past the capacity of more (6 slots)                              |
         | the shapes of a credential unreadable                  | .github/claude-review/credential-shapes.json cannot be read                                                  |
         | a package.json unreadable                              | package.json cannot be read                                                                                  |
-        | a frame title past its room                            | frame.json: the title does not fit its room (2698 units, 1352 at most)                                       |
+        | a frame title past its room                            | frame.json: the title does not fit its room (3589 units, 1472 at most)                                       |
         | components that do not fit beside the badges           | bricks/fx-ship-core.json: the components do not fit beside the badges                                        |
         | a beyond past its room in the ledger                   | bricks/fx-ship-core.json: in the ledger, the text does not fit its 4 lines                                   |
         | a legend past its line                                 | frame.json: the legend does not fit its line                                                                 |
         | the figure of the playbook typed back into the frame   | frame.json: the frame has an unknown key "plays"                                                             |
+        | a brick title with a character its font has no measure for | bricks/fx-ship-core.json: the title holds a character the measure of its font does not hold |
+        | a brick text with a character its font has no measure for | bricks/fx-ship-core.json: the text holds a character the measure of its font does not hold |
+        | a practice with a character its font has no measure for | bricks/fx-serve-one.json: the practice holds a character the measure of its font does not hold |
+        | a beyond with a character its font has no measure for  | bricks/fx-ship-core.json: in the ledger, the text holds a character the measure of its font does not hold |
+        | a subtitle with a character its font has no measure for | frame.json: the subtitle holds a character the measure of its font does not hold |
+        | a legend with a character its font has no measure for  | frame.json: legend.next holds a character the measure of its font does not hold |
+        | a card name with a character its font has no measure for | frame.json: the name of ask holds a character the measure of its font does not hold |
+        | a subtitle past its two lines                          | frame.json: the subtitle does not fit its two lines |
+        | the practices of a card past their line                | frame.json: the practices of ask does not fit its room (1368 units, 1366 at most) |
 
   Rule: two pull requests that change two different bricks, or two steps, merge, and the merge is what the files give
 

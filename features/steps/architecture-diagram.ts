@@ -32,7 +32,7 @@ import {
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from '../support/architecture-files.js';
 import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
 import { PAPER_LOOK } from '../support/paper-kit.js';
-import { LOOK, type Status } from '../support/svg-kit.js';
+import type { Status } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -599,7 +599,9 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a component that is no component of the tree': (c) =>
     void (brick(c, 'fx-ship-core')['components'] = ['plugins/fx']),
   'a text past its room': (c) => void (brick(c, 'fx-ship-core')['text'] = LONG.repeat(3).trim()),
-  'a title past its two lines': (c) => void (brick(c, 'fx-ship-core')['title'] = LONG.trim()),
+  // Three lines at the paper scale (journal §270), one past the two a title has.
+  'a title past its two lines': (c) =>
+    void (brick(c, 'fx-ship-core')['title'] = (LONG + LONG.slice(0, 46)).trim()),
   'a count that changes with every pull request': (c) =>
     void (brick(c, 'fx-ship-core')['text'] = 'The gate counts 436 scenarios.'),
   'a commit': (c) => void (brick(c, 'fx-ship-core')['text'] = 'The gate as it was at 0297dcc7.'),
@@ -836,8 +838,31 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     brick(c, 'fx-ship-core')['components'] = ['tools/fx-ship', ...wide];
   },
   'a beyond past its room in the ledger': (c) =>
-    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(6).trim()),
-  'a legend past its line': (c) => void ((c.frame['legend'] as Json)['ready'] = LONG.trim()),
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(3).trim()),
+  // One unit past the line at the paper scale (journal §270): the four marks and their words reach 1537, 1536 at most.
+  'a legend past its line': (c) =>
+    void ((c.frame['legend'] as Json)['ready'] = (LONG + LONG.slice(0, 45)).trim()),
+  // A character past the measure of its font (paper-kit.ts) is refused by name, never drawn at a guessed width.
+  'a brick title with a character its font has no measure for': (c) =>
+    void (brick(c, 'fx-ship-core')['title'] = 'The core of sh\u00efp'),
+  'a brick text with a character its font has no measure for': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'A caf\u00e9 on the way.'),
+  'a practice with a character its font has no measure for': (c) =>
+    void ((brick(c, 'fx-serve-one')['practice'] as Json)['reason'] = 'ours, a caf\u00e9'),
+  'a beyond with a character its font has no measure for': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = 'a caf\u00e9'),
+  'a subtitle with a character its font has no measure for': (c) =>
+    void (c.frame['subtitle'] = 'A caf\u00e9 of the scenarios.'),
+  'a legend with a character its font has no measure for': (c) =>
+    void ((c.frame['legend'] as Json)['next'] = 'a caf\u00e9'),
+  'a card name with a character its font has no measure for': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['name'] = '\u00c0sk'),
+  'a subtitle past its two lines': (c) => void (c.frame['subtitle'] = LONG.repeat(4).trim()),
+  // 189 characters of the monospace label, 1368 units: two past the room of a line of facts.
+  'the practices of a card past their line': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
+      { name: 'none', reason: `${LONG.repeat(2)}end` },
+    ]),
 };
 
 When('the explanation {string} has two free rows at its end', function (id: string) {
