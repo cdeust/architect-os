@@ -98,6 +98,14 @@ Feature: the overview of architect-os fits one page, and every mark on it comes 
       Given the files of the synthetic model of the views
       Then the overview the copy gives draws the square of "fx-approve-next" in the look of "next"
 
+    Scenario: a core brick turned n/a says its word in an ink that reads at 4.5:1 on each ground
+      The square of n/a keeps the grey of its mark; its word is in the quiet ink of the kit (PAPER_LOOK.word), since
+      the grey reads at 3.70:1 on the desk (journal §270).
+      Given the files of the synthetic model of the views
+      When the brick "fx-ship-core" is marked n/a in the copy
+      Then the overview the copy gives marks the brick "fx-ship-core" "n/a"
+      And every text of the view "docs/diagrams/overview.svg" the copy gives reads at 4.5:1 on each ground it lays
+
     Scenario: a brick turned n/a draws no square
       Given the files of the synthetic model of the views
       When the brick "fx-ask-gap" is marked n/a in the copy

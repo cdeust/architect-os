@@ -240,7 +240,7 @@ export function explanationImage(e: Explanation, model: Model, reasons: string[]
     const where = step.paths.map((p) => p.replace(/\/$/, '').split('/').pop()!).join(' · ');
     fit(where, 'label', TEXT_ROOM, `the paths of the step ${step.id}`);
     out.push(
-      say(TEXT_X, textY + Math.max(said.length - 1, 0) * 21 + 25, 'label', where, { fill: PAPER.faint }),
+      say(TEXT_X, textY + Math.max(said.length - 1, 0) * 21 + 25, 'label', where, { fill: PAPER.quiet }),
     );
     // The rail between this number and the next lights when the step does.
     lit(`M${RAIL_X} ${y0 + 14}L${RAIL_X} ${y0 + rowH - 30}`, rowH - 44, PAPER.accent);

@@ -13,9 +13,9 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   of docs/technical-reference.md; `npm run diagram:architecture` writes them. The guarantee is the equality: the first
   rule requires each whole file to equal what the function produces from the files of the tree, and refuses a
   difference with the command that regenerates it. overview-diagram.feature and explanation-diagrams.feature hold the
-  two other views the same way.
+  two other views the same way. The second rule holds every text of every paper view to the contrast WCAG asks.
 
-  The second rule shows what the function refuses, each by its name: a broken file, a mark without its proof, a
+  The third rule shows what the function refuses, each by its name: a broken file, a mark without its proof, a
   roadmap row that no brick draws, two bricks in one slot, a slot past the capacity of its card, a component held twice
   or that is no component, a practice outside the closed list or without its pages, a page cited in a sentence, a
   command that is no script, a text past its room or with a character the measure of its font does not hold (the
@@ -24,7 +24,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   Every component of the tree has its group, through the bricks that hold it: that stays
   features/repository/diagram-components.feature, which reads the catalogue.
 
-  The third rule is why the views are generated: before §204 every pull request edited one hand-drawn image, and two
+  The fourth rule is why the views are generated: before §204 every pull request edited one hand-drawn image, and two
   open pull requests conflicted on it at each merge. Each brick is now placed from its own file alone, as one block of
   each view between lines no brick changes; a mark of a station, a square of the overview and a mark on a step of an explanation are
   blocks of their own too. Two pull requests that change two different bricks, or two steps, merge, and the merge is
@@ -97,6 +97,37 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
+
+  Rule: every text of a paper view reads at 4.5:1 on each ground it lays
+    WCAG 2.2 asks 4.5:1 of text at level AA (criterion 1.4.3). Each ink a text of a view is drawn in must be a colour of
+    features/support/paper-kit.ts, and must read at 4.5:1 on each ground of the kit the view lays (the desk, the
+    sheets and the washes), wherever the text sits. The ratio is computed from the colours of the kit by the formula of
+    WCAG. Not shown: a text laid on a mark (a square, a dot), which no view draws, nor a ground the view does not lay.
+
+    Scenario Outline: every text of the committed view <view> reads at 4.5:1 on each ground it lays
+      Then every text of the committed file "<view>" reads at 4.5:1 on each ground it lays
+
+      Examples:
+        | view                                   |
+        | docs/diagrams/architecture.svg         |
+        | docs/diagrams/overview.svg             |
+        | docs/diagrams/explain/e2e-feature.svg  |
+        | docs/diagrams/explain/credentials.svg  |
+        | docs/diagrams/explain/pr-to-main.svg   |
+        | docs/diagrams/explain/refused-pass.svg |
+        | docs/diagrams/playbook.svg             |
+        | docs/diagrams/setup-overview.svg       |
+
+    Scenario Outline: a view whose text does not read is refused: <defect>
+      Given the files of the synthetic model of the views
+      When the committed view "docs/diagrams/overview.svg" has '<drawn>' replaced by '<edited>'
+      Then the contrast of the committed view "docs/diagrams/overview.svg" of the copy is refused, including "<reason>"
+
+      Examples:
+        | defect                                   | drawn                                | edited                               | reason                                               |
+        | a text in the grey of the mark n/a       | fill="#61554e">A SYNTHETIC MODEL     | fill="#84786f">A SYNTHETIC MODEL     | a text in na reads at 3.70:1 on desk, 4.5:1 at least |
+        | a text in a colour the kit does not hold | fill="#61554e">A SYNTHETIC MODEL     | fill="#999999">A SYNTHETIC MODEL     | a text in #999999, a colour the kit does not hold    |
+        | a text without its fill                  | " fill="#61554e">A SYNTHETIC MODEL   | ">A SYNTHETIC MODEL                  | a text has no fill of its own                        |
 
   Rule: a broken copy of the frame or of a brick is refused, by its name
 

@@ -33,7 +33,7 @@ label = 12 mono
 <path d="M170 588V516" fill="none" stroke="#c2bdb6"/>
 <path d="M188 354H492Q502 354 502 364V496Q502 522 476 522H172Q162 522 162 512V380Q162 354 188 354Z" fill="#e2ddd6"/>
 <path d="M186 348H490Q500 348 500 358V490Q500 516 474 516H170Q160 516 160 506V374Q160 348 186 348Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<text x="184" y="388" data-type-role="brick-name" font-size="17" font-weight="600" fill="#84786f">01</text>
+<text x="184" y="388" data-type-role="brick-name" font-size="17" font-weight="600" fill="#61554e">01</text>
 <rect x="418" y="374" width="12" height="14" rx="3" fill="#0a693c"/>
 <text x="436" y="386" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="184" y="426" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Get a trusted copy</text>
@@ -46,7 +46,7 @@ label = 12 mono
 <path d="M690 508V436" fill="none" stroke="#c2bdb6"/>
 <path d="M692 274H994Q1022 274 1022 302V432Q1022 442 1012 442H706Q682 442 682 418V284Q682 274 692 274Z" fill="#e2ddd6"/>
 <path d="M690 268H992Q1020 268 1020 296V426Q1020 436 1010 436H704Q680 436 680 412V278Q680 268 690 268Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<text x="704" y="308" data-type-role="brick-name" font-size="17" font-weight="600" fill="#84786f">02</text>
+<text x="704" y="308" data-type-role="brick-name" font-size="17" font-weight="600" fill="#61554e">02</text>
 <rect x="938" y="294" width="12" height="14" rx="3" fill="#0a693c"/>
 <text x="956" y="306" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="704" y="346" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Install the workstation</text>
@@ -59,7 +59,7 @@ label = 12 mono
 <path d="M1210 428V356" fill="none" stroke="#c2bdb6"/>
 <path d="M1228 194H1530Q1542 194 1542 206V332Q1542 362 1512 362H1212Q1202 362 1202 352V220Q1202 194 1228 194Z" fill="#e2ddd6"/>
 <path d="M1226 188H1528Q1540 188 1540 200V326Q1540 356 1510 356H1210Q1200 356 1200 346V214Q1200 188 1226 188Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<text x="1224" y="228" data-type-role="brick-name" font-size="17" font-weight="600" fill="#84786f">03</text>
+<text x="1224" y="228" data-type-role="brick-name" font-size="17" font-weight="600" fill="#61554e">03</text>
 <rect x="1458" y="214" width="12" height="14" rx="3" fill="#0a693c"/>
 <text x="1476" y="226" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1224" y="266" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Preview a sample Plan</text>

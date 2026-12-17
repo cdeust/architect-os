@@ -44,6 +44,15 @@ Feature: each explanation answers one question about how architect-os works, dra
       When the committed view "docs/diagrams/explain/merge.svg" has "The review runs." replaced by "The review never runs."
       Then the committed view "docs/diagrams/explain/merge.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
 
+  Rule: the mark of a brick on a step says its word in an ink that reads
+
+    Scenario: a brick of a step turned n/a says its word in an ink that reads at 4.5:1 on each ground
+      The square of n/a keeps the grey of its mark; its word is in the quiet ink of the kit (PAPER_LOOK.word), since
+      the grey reads at 3.70:1 on the desk (journal §270).
+      Given the files of the synthetic model of the views
+      When the brick "fx-ask-gap" is marked n/a in the copy
+      Then every text of the view "docs/diagrams/explain/walk.svg" the copy gives reads at 4.5:1 on each ground it lays
+
   Rule: a broken copy of an explanation is refused, by its name
 
     Scenario Outline: a broken explanation is refused: <defect>

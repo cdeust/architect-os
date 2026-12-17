@@ -79,7 +79,7 @@ label = 12 mono
 <text x="112" y="398" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; request</text>
 <text x="112" y="419" data-type-role="brick-text" font-size="15" fill="#261d17">Pin Spec by revision or digest. Name target and worktree for policies. Private intent</text>
 <text x="112" y="440" data-type-role="brick-text" font-size="15" fill="#261d17">needs acceptance before Define.</text>
-<text x="112" y="465" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">deliver.mjs · feature-request.ts</text>
+<text x="112" y="465" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.mjs · feature-request.ts</text>
 <circle cx="1045.6" cy="395" r="4" fill="#cf6e39"/>
 <path d="M1052.6 395C1077.4 377.1 1127 377.1 1151.8 395" fill="none" stroke="#cf6e39" stroke-width="2" stroke-linecap="round" marker-end="url(#p)"/>
 </g>
@@ -92,7 +92,7 @@ label = 12 mono
 <text x="112" y="512" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; plan-start</text>
 <text x="112" y="533" data-type-role="brick-text" font-size="15" fill="#261d17">The host verifies each paged Spec write. Define, Plan and both reviews share the</text>
 <text x="112" y="554" data-type-role="brick-text" font-size="15" fill="#261d17">target policy over MCP stdio.</text>
-<text x="112" y="579" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">plan-spec.ts · prd-gen.ts · drive-spec.ts</text>
+<text x="112" y="579" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">plan-spec.ts · prd-gen.ts · drive-spec.ts</text>
 <circle cx="1160.8" cy="509" r="4" fill="#4b4038"/>
 <path d="M1167.8 509C1192.6 491.1 1242.2 491.1 1267 509" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -104,7 +104,7 @@ label = 12 mono
 <text x="78" y="627" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">3</text>
 <text x="112" y="626" data-type-role="brick-text" font-size="15" fill="#261d17">One read-only session per model request uses only the host&apos;s auth proxy. The host</text>
 <text x="112" y="647" data-type-role="brick-text" font-size="15" fill="#261d17">revokes its token at session end.</text>
-<text x="112" y="672" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">auth-proxy.ts</text>
+<text x="112" y="672" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">auth-proxy.ts</text>
 <circle cx="1276" cy="623" r="4" fill="#4b4038"/>
 <path d="M1283 623C1336.6 593 1443.8 593 1497.4 623" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -117,7 +117,7 @@ label = 12 mono
 <text x="112" y="740" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; plan-resume</text>
 <text x="112" y="761" data-type-role="brick-text" font-size="15" fill="#261d17">The operator answers Spec. On resume, a changed target or skill revision requires</text>
 <text x="112" y="782" data-type-role="brick-text" font-size="15" fill="#261d17">a new request.</text>
-<text x="112" y="807" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">plan-spec.ts</text>
+<text x="112" y="807" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">plan-spec.ts</text>
 <circle cx="1160.8" cy="737" r="4" fill="#4b4038"/>
 <path d="M1153.8 737C1129 719.1 1079.4 719.1 1054.6 737" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-dasharray="5 4" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -130,7 +130,7 @@ label = 12 mono
 <text x="112" y="854" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; plan-summary</text>
 <text x="112" y="875" data-type-role="brick-text" font-size="15" fill="#261d17">plan summary renders Markdown from typed records, showing the destination</text>
 <text x="112" y="896" data-type-role="brick-text" font-size="15" fill="#261d17">commit and policy digests when present.</text>
-<text x="112" y="921" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">summary.ts</text>
+<text x="112" y="921" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">summary.ts</text>
 <circle cx="1160.8" cy="851" r="4" fill="#4b4038"/>
 <path d="M1153.8 851C1129 833.1 1079.4 833.1 1054.6 851" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-dasharray="5 4" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -143,7 +143,7 @@ label = 12 mono
 <text x="112" y="968" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; plan-approve</text>
 <text x="112" y="989" data-type-role="brick-text" font-size="15" fill="#261d17">The operator types approve in a terminal; the decision binds the hashes of the</text>
 <text x="112" y="1010" data-type-role="brick-text" font-size="15" fill="#261d17">document and of its manifest, and the host records it.</text>
-<text x="112" y="1035" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">decision.ts</text>
+<text x="112" y="1035" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">decision.ts</text>
 <circle cx="1045.6" cy="965" r="4" fill="#cf6e39"/>
 <path d="M1052.6 965C1077.4 947.1 1127 947.1 1151.8 965" fill="none" stroke="#cf6e39" stroke-width="2" stroke-linecap="round" marker-end="url(#p)"/>
 </g>
@@ -155,7 +155,7 @@ label = 12 mono
 <text x="78" y="1083" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">7</text>
 <text x="112" y="1082" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; plan-materialize</text>
 <text x="112" y="1103" data-type-role="brick-text" font-size="15" fill="#261d17">plan materialize writes the Step folder the approval covers; it starts nothing.</text>
-<text x="112" y="1128" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">main.ts · prepare.ts</text>
+<text x="112" y="1128" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">main.ts · prepare.ts</text>
 <rect x="1090.8" y="1066" width="140" height="26" rx="9" fill="#f8f7f2" stroke="#61554e" stroke-width="1.3"/>
 <text x="1160.8" y="1083" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#4b4038">plan-materialize</text>
 </g>
@@ -168,7 +168,7 @@ label = 12 mono
 <text x="112" y="1196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; admit</text>
 <text x="112" y="1217" data-type-role="brick-text" font-size="15" fill="#261d17">admit checks proof before preview. A separate choice binds three summaries and</text>
 <text x="112" y="1238" data-type-role="brick-text" font-size="15" fill="#261d17">their audience.</text>
-<text x="112" y="1263" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">step-admission-issuer.ts · admission.ts · main.ts</text>
+<text x="112" y="1263" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">step-admission-issuer.ts · admission.ts · main.ts</text>
 <rect x="1130.3" y="1180" width="61" height="26" rx="9" fill="#f8f7f2" stroke="#61554e" stroke-width="1.3"/>
 <text x="1160.8" y="1197" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#4b4038">admit</text>
 </g>
@@ -181,7 +181,7 @@ label = 12 mono
 <text x="112" y="1310" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; run-step</text>
 <text x="112" y="1331" data-type-role="brick-text" font-size="15" fill="#261d17">step checks receipt and selected summaries before launch. Scouts read past errors;</text>
 <text x="112" y="1352" data-type-role="brick-text" font-size="15" fill="#261d17">the host checks citations.</text>
-<text x="112" y="1377" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">step-tool.ts · reviewer.json</text>
+<text x="112" y="1377" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">step-tool.ts · reviewer.json</text>
 <circle cx="1160.8" cy="1307" r="4" fill="#4b4038"/>
 <path d="M1167.8 1307C1192.6 1289.1 1242.2 1289.1 1267 1307" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -193,7 +193,7 @@ label = 12 mono
 <text x="78" y="1425" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">10</text>
 <text x="112" y="1424" data-type-role="brick-text" font-size="15" fill="#261d17">The builder writes the worktree, not Git metadata. The replay used the SRT profile.</text>
 <text x="112" y="1445" data-type-role="brick-text" font-size="15" fill="#261d17">An SBX VM is the other option.</text>
-<text x="112" y="1470" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">builder.json · sbx-step.ts</text>
+<text x="112" y="1470" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">builder.json · sbx-step.ts</text>
 <circle cx="1160.8" cy="1421" r="4" fill="#4b4038"/>
 <path d="M1167.8 1421C1192.6 1403.1 1242.2 1403.1 1267 1421" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -205,7 +205,7 @@ label = 12 mono
 <text x="78" y="1539" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">11</text>
 <text x="112" y="1538" data-type-role="brick-text" font-size="15" fill="#261d17">Checks run under the checker profile without a model or network. If configured,</text>
 <text x="112" y="1559" data-type-role="brick-text" font-size="15" fill="#261d17">fresh inputs follow.</text>
-<text x="112" y="1584" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">checker.json · step-tool.ts</text>
+<text x="112" y="1584" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">checker.json · step-tool.ts</text>
 <circle cx="1160.8" cy="1535" r="4" fill="#4b4038"/>
 <path d="M1167.8 1535C1192.6 1517.1 1242.2 1517.1 1267 1535" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -217,7 +217,7 @@ label = 12 mono
 <text x="78" y="1653" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">12</text>
 <text x="112" y="1652" data-type-role="brick-text" font-size="15" fill="#261d17">Read-only reviews return typed verdicts; the host replays each scenario a review</text>
 <text x="112" y="1673" data-type-role="brick-text" font-size="15" fill="#261d17">cites.</text>
-<text x="112" y="1698" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">review-verdict.ts · step-tool.ts</text>
+<text x="112" y="1698" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">review-verdict.ts · step-tool.ts</text>
 <circle cx="1160.8" cy="1649" r="4" fill="#4b4038"/>
 <path d="M1167.8 1649C1192.6 1631.1 1242.2 1631.1 1267 1649" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -229,7 +229,7 @@ label = 12 mono
 <text x="78" y="1767" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">13</text>
 <text x="112" y="1766" data-type-role="brick-text" font-size="15" fill="#261d17">Pass + consent for summaries. The host privately binds criteria to the commit.</text>
 <text x="112" y="1787" data-type-role="brick-text" font-size="15" fill="#261d17">Refusals go to E4, not Deliver.</text>
-<text x="112" y="1812" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">pass-commit.ts · step-tool.ts</text>
+<text x="112" y="1812" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">pass-commit.ts · step-tool.ts</text>
 <rect x="1137.8" y="1750" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#61554e" stroke-width="1.3"/>
 </g>
 <!-- row 13 -->
@@ -241,7 +241,7 @@ label = 12 mono
 <text x="112" y="1880" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; deliver</text>
 <text x="112" y="1901" data-type-role="brick-text" font-size="15" fill="#261d17">Deliver rechecks shared bytes and audience. Only CI needs a trial branch. A failed</text>
 <text x="112" y="1922" data-type-role="brick-text" font-size="15" fill="#261d17">gate or CI stops publication.</text>
-<text x="112" y="1947" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">deliver.ts</text>
+<text x="112" y="1947" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.ts</text>
 <rect x="1123.3" y="1864" width="75" height="26" rx="9" fill="#f8f7f2" stroke="#61554e" stroke-width="1.3"/>
 <text x="1160.8" y="1881" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#4b4038">deliver</text>
 </g>
@@ -253,7 +253,7 @@ label = 12 mono
 <text x="78" y="1995" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">15</text>
 <text x="112" y="1994" data-type-role="brick-text" font-size="15" fill="#261d17">The host pushes the work branch, never the destination. The PR names recorded</text>
 <text x="112" y="2015" data-type-role="brick-text" font-size="15" fill="#261d17">tickets and files changed in the pass.</text>
-<text x="112" y="2040" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">deliver.ts</text>
+<text x="112" y="2040" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.ts</text>
 <circle cx="1160.8" cy="1991" r="4" fill="#4b4038"/>
 <path d="M1167.8 1991C1221.4 1961 1328.6 1961 1382.2 1991" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -265,7 +265,7 @@ label = 12 mono
 <text x="78" y="2109" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">16</text>
 <text x="112" y="2108" data-type-role="brick-text" font-size="15" fill="#261d17">A. On GitHub the operator reads the pull request. Deliver does not merge it. E3</text>
 <text x="112" y="2129" data-type-role="brick-text" font-size="15" fill="#261d17">follows the review and merge.</text>
-<text x="112" y="2154" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">deliver.ts</text>
+<text x="112" y="2154" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.ts</text>
 <circle cx="1391.2" cy="2105" r="4" fill="#4b4038"/>
 <path d="M1384.2 2105C1301.8 2075 1137 2075 1054.6 2105" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-dasharray="5 4" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -277,7 +277,7 @@ label = 12 mono
 <text x="78" y="2223" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">17</text>
 <text x="112" y="2222" data-type-role="brick-text" font-size="15" fill="#261d17">B. Local replay (§244): a bare Git repo received the branch, a test forge the PR</text>
 <text x="112" y="2243" data-type-role="brick-text" font-size="15" fill="#261d17">body. No GitHub PR, target gate or CI.</text>
-<text x="112" y="2268" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#84786f">deliver.ts · third-party-delivery.feature · 244.md</text>
+<text x="112" y="2268" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.ts · third-party-delivery.feature · 244.md</text>
 <rect x="1368.2" y="2206" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#006894" stroke-width="1.3"/>
 </g>
 <!-- marks 0 0 -->

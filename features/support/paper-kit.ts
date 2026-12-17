@@ -21,7 +21,6 @@ export const PAPER = {
   title: '#261d17',
   text: '#4b4038',
   quiet: '#61554e',
-  faint: '#84786f',
   hair: '#dad5ce',
   rule: '#c2bdb6',
   shadow: '#e2ddd6',
