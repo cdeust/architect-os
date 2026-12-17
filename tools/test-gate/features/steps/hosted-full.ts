@@ -353,7 +353,7 @@ When(
 
 Then(
   'the judge is red and holds the dated claim of the refusal, {word} for the operator',
-  function (standing: string) {
+  async function (standing: string) {
     const repo = repository(this);
     const judged = this.state['judged refusal'] as {
       status: number;
@@ -389,6 +389,25 @@ Then(
       }) + '\n',
     );
     assert.equal(Math.ceil(record.estimateMs / 60_000), 211);
+    // A shallow checkout does not hold the history that tells a new refusal from a held one: the judge refuses to say.
+    const head = fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim();
+    repo.write('.git/shallow', head + '\n');
+    try {
+      repo.write('reports/github-output', '');
+      let text = '';
+      const env = scheduledJudge(repo, repo.path('reports/github-output'));
+      const out = { write: (chunk: string) => (text += chunk) };
+      assert.equal(await runHostedGate(['refused'], repo.dir, out, repo.workspace(), env, judged.now), 1);
+      assert.equal(
+        text,
+        'porte de test hébergée : historique tronqué : le dernier changement de ' +
+          'tools/test-gate/full-pass-throughput.json, tools/test-gate/src/domain/full-pass.ts est illisible\n',
+      );
+      assert.equal(repo.exists(OBSERVATION), false);
+      assert.equal(repo.read('reports/github-output'), '');
+    } finally {
+      repo.remove('.git/shallow');
+    }
   },
 );
 

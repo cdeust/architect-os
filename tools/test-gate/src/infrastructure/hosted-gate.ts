@@ -155,7 +155,7 @@ function refusedCommand(
         estimateMinutes: Math.ceil(refusal.estimateMs / 60_000),
         hourMinutes: HOUR_MS / 60_000,
         throughput: refusal.throughput,
-        standing: changed !== null && changed > now.getTime() / 1000 - WEEK_S,
+        standing: changed > now.getTime() / 1000 - WEEK_S,
       }) + '\n';
     workspace.append(output, 'mutation_observation_sha256=' + sha256(body) + '\n');
     workspace.replace(OBSERVATION, body);

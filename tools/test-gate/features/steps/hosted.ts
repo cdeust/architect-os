@@ -713,13 +713,14 @@ Then('hosted admission preserves unrelated receipts and rejects invalid lane arg
     ['collect'],
     ['collect', '[1]', 'extra'],
     ['lanes', '1'],
+    ['refused', '1'],
     ['unknown', '1'],
   ]) {
     const bad = await invoke(...args);
     assert.equal(bad.status, 1, JSON.stringify(args));
     assert.equal(
       bad.output,
-      'porte de test hébergée : usage : hosted-gate lanes | inventory|verify|replay <lot> | collect <plan annoncé>\n',
+      'porte de test hébergée : usage : hosted-gate lanes | inventory|verify|replay <lot> | collect <plan annoncé> | refused\n',
       JSON.stringify(args),
     );
   }
