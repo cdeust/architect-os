@@ -4,7 +4,7 @@ import { canaryViolations } from '../domain/canary.js';
 import { admitFullPass, HOUR_MS, type Refusal } from '../domain/full-pass.js';
 import { fullScopeOf, inPerimeter, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayEntry } from '../domain/replay.js';
-import { limitAlarm, projectedRunMs, runLimitMs, type ReplayLimit } from '../domain/replay-limit.js';
+import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
 import { jobOf, parseGateConfig, ReplayRecordSchema } from './config.js';
 import { changedFiles, CONFIG_PATH, fullMutationScope, mutationScope, type Output } from './gate.js';
 import { GitRepository } from './git.js';
@@ -70,23 +70,21 @@ function changeSlices(lots: readonly Lot[], canary: string, read: (path: string)
 
 /**
  * The lanes of the full pass, from its measured throughput, only when their plan is estimated to end within the hour
- * (domain/full-pass.ts); otherwise the refusal by its estimate, with the digest of the throughput that decided it. The
- * replay of the whole suite is projected from tools/test-gate/replay-limit.json on the scenarios of the checkout.
+ * (domain/full-pass.ts); otherwise the refusal by its estimate, with the digest of the throughput that decided it. A
+ * run of the whole suite is estimated on the scenarios of the mutation profile of the checkout.
  */
 async function fullSlices(
   lots: readonly Lot[],
   canary: string,
   read: (path: string) => string,
   root: string,
-  limit: ReplayLimit,
 ): Promise<{ readonly slices: HostedSlice[] } | (Refusal & { readonly throughput: string })> {
   const text = read(FULL_THROUGHPUT);
   const throughput = parseThroughput(text);
   if ('failure' in throughput) throw new Error(FULL_THROUGHPUT + ' : ' + throughput.failure);
   const scenarios = (await mutationCatalog(root)).size;
-  const suite = { scenarios, replaySuiteMs: projectedRunMs(limit, scenarios) };
-  const { slices, loads } = planFullSlices(lots, canary, throughput, suite, root);
-  const admitted = admitFullPass(throughput, suite, loads);
+  const { slices, loads } = planFullSlices(lots, canary, throughput, scenarios, root);
+  const admitted = admitFullPass(throughput, scenarios, loads);
   return 'failure' in admitted ? { ...admitted, throughput: sha256(text) } : { slices };
 }
 
@@ -237,7 +235,7 @@ export async function runHostedGate(
     const limit = parseReplayLimit(read(REPLAY_LIMIT), replay.limitMs);
     if ('failure' in limit) throw new Error(REPLAY_LIMIT + ' : ' + limit.failure);
     const plan = fullPass
-      ? await fullSlices(full, canary.file, read, root, limit)
+      ? await fullSlices(full, canary.file, read, root)
       : { slices: changeSlices(full, canary.file, read, root) };
     if ('failure' in plan) {
       // Only the plan names the refusal and leaves it for the judge; every other command refuses the pass by name.

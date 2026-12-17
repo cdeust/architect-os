@@ -92,20 +92,19 @@ export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutant
 export function fixtureThroughput(free: number, capacity: number) {
   const terms = [
     'planPickupMs',
-    'lanePickupMs',
-    'replayPickupMs',
     'judgePickupMs',
     'planMs',
     'laneSetupMs',
-    'dryRunMs',
-    'dryRunScenarios',
+    'suiteScenarios',
     'staticMs',
     'replaySetupMs',
     'replayVerdictMs',
-    'replayStaticKilledMs',
+    'replayTimeoutMs',
+    'replayStaticMs',
     'judgeMs',
   ];
-  const never = { count: 0, observed: 1 };
+  const spreads = ['lanePickup', 'replayPickup', 'suiteRun'];
+  const shares = ['staticWholeSuite', 'staticShare', 'replayTimeout', 'replayStaticWholeSuite'];
   return {
     description: 'fixture',
     unit: 'milliseconds',
@@ -114,22 +113,22 @@ export function fixtureThroughput(free: number, capacity: number) {
     workersPerRunner: 1,
     replayProcesses: 1,
     ...Object.fromEntries(terms.map((term) => [term, 1])),
+    ...Object.fromEntries(spreads.map((term) => [term, { meanMs: 1, sdMs: 0 }])),
+    ...Object.fromEntries(shares.map((term) => [term, { count: 0, observed: 1 }])),
     coveredMs: Math.ceil(HOUR_MS / (capacity + 1)),
-    staticWholeSuite: never,
-    replayStaticWholeSuite: never,
     lowerBounds: [],
     provenance: {
       runs: ['https://github.com/fixture/repository/actions/runs/1'],
       ...Object.fromEntries(
         [
           ...terms,
+          ...spreads,
+          ...shares,
           'concurrentJobs',
           'reservedForGates',
           'workersPerRunner',
           'replayProcesses',
           'coveredMs',
-          'staticWholeSuite',
-          'replayStaticWholeSuite',
         ].map((term) => [term, 'fixture']),
       ),
     },

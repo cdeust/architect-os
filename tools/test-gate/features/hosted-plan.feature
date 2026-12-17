@@ -383,35 +383,43 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     Then the throughput of the full pass is refused with a reason holding "<field>"
 
     Examples:
-      | fault                                   | field               | value             |
-      | a unit that is not the gate's           | unit                | "seconds"         |
-      | no description                          | description         | ""                |
-      | no worker                               | workersPerRunner    | 0                 |
-      | half a worker                           | workersPerRunner    | 1.5               |
-      | a dry run of no time                    | dryRunMs            | 0                 |
-      | a dry run measured on no scenario       | dryRunScenarios     | 0                 |
-      | a covered mutant of negative time       | coveredMs           | -1                |
-      | no replay process                       | replayProcesses     | 0                 |
-      | a share above what was observed         | staticWholeSuite    | {"count":2,"observed":1} |
-      | a share of nothing observed             | replayStaticWholeSuite | {"count":0,"observed":0} |
-      | a share of half a mutant                | staticWholeSuite    | {"count":0.5,"observed":32} |
-      | a share with an unknown key             | replayStaticWholeSuite | {"count":1,"observed":2,"of":"x"} |
-      | the replay of the suite as data         | replaySuiteMs       | 1346904           |
-      | a term missing                          | judgeMs             | null              |
-      | no job left to the pass                 | reservedForGates    | 20                |
-      | more lanes than a matrix holds          | concurrentJobs      | 265               |
-      | the hour as data                        | hourMs              | 3600000           |
-      | a lower bound that is no term           | lowerBounds         | ["hourMs"]        |
-      | no measured run                         | provenance.runs     | []                |
-      | a run that is no run address            | provenance.runs     | ["50019634828"]   |
-      | a term without its measurement          | provenance.dryRunMs | ""                |
-      | a term whose measurement is not written | provenance.coveredMs | null             |
-      | an unknown key                          | extra               | 1                 |
-      | an unknown provenance                   | provenance.extra    | "x"               |
+      | fault                                    | field                  | value                             |
+      | a unit that is not the gate's            | unit                   | "seconds"                         |
+      | no description                           | description            | ""                                |
+      | no worker                                | workersPerRunner       | 0                                 |
+      | half a worker                            | workersPerRunner       | 1.5                               |
+      | a run of the whole suite of no time      | suiteRun               | {"meanMs":0,"sdMs":1}             |
+      | a run of the suite of negative deviation | suiteRun               | {"meanMs":1,"sdMs":-1}            |
+      | a run of the suite without its deviation | suiteRun               | {"meanMs":1}                      |
+      | a run of the suite as one number         | suiteRun               | 893061                            |
+      | a wait with an unknown key               | lanePickup             | {"meanMs":1,"sdMs":1,"p90":1}     |
+      | a wait of half a millisecond             | replayPickup           | {"meanMs":1.5,"sdMs":1}           |
+      | a run measured on no scenario            | suiteScenarios         | 0                                 |
+      | a covered mutant of negative time        | coveredMs              | -1                                |
+      | no replay process                        | replayProcesses        | 0                                 |
+      | a share above what was observed          | staticWholeSuite       | {"count":2,"observed":1}          |
+      | a share of nothing observed              | replayStaticWholeSuite | {"count":0,"observed":0}          |
+      | a share of half a mutant                 | staticShare            | {"count":0.5,"observed":32}       |
+      | a share with an unknown key              | replayTimeout          | {"count":1,"observed":2,"of":"x"} |
+      | the dry run as a term of its own         | dryRunMs               | 1208178                           |
+      | the replay of the suite as data          | replaySuiteMs          | 1346904                           |
+      | a term missing                           | judgeMs                | null                              |
+      | no job left to the pass                  | reservedForGates       | 20                                |
+      | more lanes than a matrix holds           | concurrentJobs         | 265                               |
+      | the hour as data                         | hourMs                 | 3600000                           |
+      | the deviations of an estimate as data    | dispersion             | 3                                 |
+      | a lower bound that is no term            | lowerBounds            | ["hourMs"]                        |
+      | no measured run                          | provenance.runs        | []                                |
+      | a run that is no run address             | provenance.runs        | ["50019634828"]                   |
+      | a term without its measurement           | provenance.suiteRun    | ""                                |
+      | a term whose measurement is not written  | provenance.coveredMs   | null                              |
+      | an unknown key                           | extra                  | 1                                 |
+      | an unknown provenance                    | provenance.extra       | "x"                               |
 
   Scenario: the lanes of the full pass weigh each mutant by the cost of its class
-    A static mutant replays the suite natively, a covered one runs its own scenarios, an ignored one is only replayed:
-    each class weighs what the estimate charges it, net of what every lane pays whatever it holds.
+    A static mutant runs the suite natively until a scenario fails, a covered one runs its own scenarios, an ignored
+    one is only replayed: each class weighs what it adds to the mean of a lane, not what every lane pays whatever it
+    holds.
 
     Then the lanes of the full pass are balanced on what each class of mutant costs, not on how many mutants they hold
 
@@ -426,9 +434,10 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     Then the throughput of the full pass is accepted
 
     Examples:
-      | edge                                  | field            | value |
-      | one job left to the pass              | reservedForGates | 19    |
-      | as many free jobs as a matrix holds   | concurrentJobs   | 264   |
-      | no lower bound                        | lowerBounds      | []    |
-      | no static mutant observed to survive  | staticWholeSuite | {"count":0,"observed":1} |
+      | edge                                    | field                  | value                      |
+      | one job left to the pass                | reservedForGates       | 19                         |
+      | as many free jobs as a matrix holds     | concurrentJobs         | 264                        |
+      | no lower bound                          | lowerBounds            | []                         |
+      | no static mutant observed to survive    | staticWholeSuite       | {"count":0,"observed":1}   |
       | every static mutant replaying the suite | replayStaticWholeSuite | {"count":32,"observed":32} |
+      | a wait that never varies                | lanePickup             | {"meanMs":1,"sdMs":0}      |

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { laneCount, laneJobs, type ShardLoad, type Suite, type Throughput } from '../domain/full-pass.js';
+import { laneCount, mutantWeights, type ShardLoad, type Throughput } from '../domain/full-pass.js';
 import { lanesForFiles, type LanePolicy } from '../domain/hosted-lanes.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { parseJson } from './json.js';
@@ -68,12 +68,13 @@ export function parseLanePolicy(text: string): LanePolicy | ReadFailure {
 
 /**
  * Schema of tools/test-gate/full-pass-throughput.json: every term a positive integer with the measurement it comes
- * from, every share a count of the static mutants observed, at least one job left to the pass, and a lower bound named
- * only among the terms.
+ * from, a spread a mean with its deviation, every share a count of the mutants observed, at least one job left to the
+ * pass, and a lower bound named only among the terms.
  */
 export function parseThroughput(text: string): Throughput | ReadFailure {
   const said = z.string().min(1);
   const term = z.number().int().positive();
+  const spread = z.strictObject({ meanMs: term, sdMs: z.number().int().nonnegative() });
   const share = z
     .strictObject({ count: z.number().int().nonnegative(), observed: term })
     .refine(({ count, observed }) => count <= observed, 'une part compte au plus ce qui a été observé');
@@ -83,19 +84,22 @@ export function parseThroughput(text: string): Throughput | ReadFailure {
     workersPerRunner: term,
     replayProcesses: term,
     planPickupMs: term,
-    lanePickupMs: term,
-    replayPickupMs: term,
+    lanePickup: spread,
+    replayPickup: spread,
     judgePickupMs: term,
     planMs: term,
     laneSetupMs: term,
-    dryRunMs: term,
-    dryRunScenarios: term,
+    suiteRun: spread,
+    suiteScenarios: term,
     coveredMs: term,
     staticMs: term,
     staticWholeSuite: share,
+    staticShare: share,
     replaySetupMs: term,
     replayVerdictMs: term,
-    replayStaticKilledMs: term,
+    replayTimeoutMs: term,
+    replayTimeout: share,
+    replayStaticMs: term,
     replayStaticWholeSuite: share,
     judgeMs: term,
   };
@@ -272,15 +276,16 @@ export function planHostedSlices(
 }
 
 /**
- * The slices of the full pass and what each holds (domain/full-pass.ts). A mutant weighs what the estimate of the pass
- * charges its class, natively on the workers of a runner and in replay on its processes, so that the lanes are
- * balanced on the cost by which their plan is admitted; their count is `laneCount`. The caller admits the plan.
+ * The slices of the full pass and what each holds (domain/full-pass.ts). A mutant weighs what its class adds to the
+ * mean of a lane, natively on the workers of a runner and in replay on its processes (`mutantWeights`), so that the
+ * lanes are balanced on the cost by which their plan is admitted; their count is `laneCount`. The caller admits the
+ * plan.
  */
 export function planFullSlices(
   lots: readonly Lot[],
   canary: string,
   throughput: Throughput,
-  suite: Suite,
+  scenarios: number,
   root = process.cwd(),
 ): { readonly slices: HostedSlice[]; readonly loads: ShardLoad[] } {
   const kinds = new Map<Mutant, keyof ShardLoad>();
@@ -289,17 +294,7 @@ export function planFullSlices(
     for (const mutant of lot.mutants)
       kinds.set(mutant, mutant.ignored !== null ? 'ignored' : atLoad(mutant) ? 'statics' : 'covered');
   }
-  // One mutant of each class alone in a lane, less what the lane pays whatever it holds.
-  const empty = laneJobs(throughput, suite, { covered: 0, statics: 0, ignored: 0 });
-  const weightOf = (load: ShardLoad) => {
-    const { mutation, replay } = laneJobs(throughput, suite, load);
-    return mutation - empty.mutation + replay - empty.replay;
-  };
-  const weight = {
-    covered: weightOf({ covered: 1, statics: 0, ignored: 0 }),
-    statics: weightOf({ covered: 0, statics: 1, ignored: 0 }),
-    ignored: weightOf({ covered: 0, statics: 0, ignored: 1 }),
-  };
+  const weight = mutantWeights(throughput, scenarios);
   const loadOf = (held: readonly Lot[]) => {
     const load = { covered: 0, statics: 0, ignored: 0 };
     for (const { mutants } of held)
@@ -312,7 +307,7 @@ export function planFullSlices(
     () => (mutant) => weight[kinds.get(mutant) as keyof ShardLoad],
   );
   const groups = production.reduce((sum, { own }) => sum + own.length, 0);
-  const count = laneCount(throughput, suite, loadOf(lots), groups, (n) =>
+  const count = laneCount(throughput, scenarios, loadOf(lots), groups, (n) =>
     fill(proof, production, n, root).map(({ lots: held }) => loadOf(held)),
   );
   const slices = fill(proof, production, count, root);

@@ -691,25 +691,24 @@ Then(
       lot('src/static.mjs', [at(1, 'StringLiteral')]),
       lot('zz/probe.mjs', [at(1, 'StringLiteral')]),
     ];
-    // Every term a millisecond but these: a lane costs five minutes before any mutant, a covered mutant a little over
-    // three, a static one fifteen, the replay of a lane five before any verdict, and of the suite about six (an ignored
-    // mutant replays it twice). One lane would take the hour, two are admitted.
+    // Every term a millisecond but these: a lane costs five minutes before its dry run, a run of the whole suite a
+    // little under six (the dry run, and the replay of an ignored mutant), a covered mutant a little over three, a
+    // static one fifteen, the replay of a lane five before any verdict. One lane would take the hour, two are admitted.
     const throughput = parseThroughput(
       JSON.stringify({
         ...fixtureThroughput(3, 1),
         laneSetupMs: 300_000,
+        suiteRun: { meanMs: 350_000, sdMs: 0 },
         coveredMs: 200_000,
         staticMs: 900_000,
         replaySetupMs: 300_000,
       }),
     );
     assert.ok(!('failure' in throughput), JSON.stringify(throughput));
-    const { slices, loads } = planFullSlices(lots, 'zz/probe.mjs', throughput, {
-      scenarios: 1,
-      replaySuiteMs: 350_000,
-    });
-    // By weight, heaviest first, each to the lightest lane: the static (15 minutes), the ignored mutant (12), then the
-    // spans of covered mutants (10 each). Counted by mutants, or weighed with what every lane pays, the lanes differ.
+    const { slices, loads } = planFullSlices(lots, 'zz/probe.mjs', throughput, 1);
+    // By weight, heaviest first, each to the lightest lane: the static (15 minutes), the spans of covered mutants (10
+    // each), then the ignored mutant (a little under 6). Counted by mutants, or weighed with what every lane pays, the
+    // lanes differ.
     // Each lane also holds the canary, its static mutant included.
     assert.deepEqual(loads, [
       { covered: 6, statics: 1, ignored: 1 },
@@ -718,7 +717,7 @@ Then(
     assert.deepEqual(
       slices.map(({ lots: held }) => held.map(({ file, mutants }) => `${file} ${mutants.length}`)),
       [
-        ['zz/probe.mjs 1', 'src/ignored.mjs 1', 'src/covered.mjs 6'],
+        ['zz/probe.mjs 1', 'src/covered.mjs 6', 'src/ignored.mjs 1'],
         ['zz/probe.mjs 1', 'src/static.mjs 1', 'src/covered.mjs 3'],
       ],
     );
