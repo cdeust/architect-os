@@ -5,11 +5,13 @@
 import {
   codeSpan,
   glossary,
+  host,
   inWords,
   opening,
+  pageText,
   textItem,
-  unmarked,
   type DefineHandoff,
+  type PageLine,
   type PlanForm,
   type PlanSectionKey,
 } from '@architect-os/contracts';
@@ -19,14 +21,14 @@ type Criterion = DefineHandoff['acceptance'][number];
 type Tickets = NonNullable<DefineHandoff['tickets']>;
 
 /** What each part of a document shows; `undefined` when the producer gave nothing for it. */
-export type SectionContent = Partial<Record<PlanSectionKey, string[] | undefined>>;
+export type SectionContent = Partial<Record<PlanSectionKey, readonly PageLine[] | undefined>>;
 
-export function requirementItems(requirements: readonly Requirement[]): string[] {
+export function requirementItems(requirements: readonly Requirement[]): PageLine[] {
   return requirements.flatMap(({ id, text }) => textItem(codeSpan(id), text));
 }
 
 /** Each criterion under its label and the requirements it proves. */
-export function criterionItems(criteria: readonly Criterion[]): string[] {
+export function criterionItems(criteria: readonly Criterion[]): PageLine[] {
   return criteria.flatMap(({ id, text, requirement_ids }) =>
     textItem(codeSpan(id) + ' (proves ' + inWords(requirement_ids) + ')', text),
   );
@@ -57,21 +59,24 @@ export function ticketTable(tickets: Tickets | undefined): string[] | undefined 
   );
 }
 
+/** The table of the work items, as lines of the host; `undefined` without work items. */
+export function hostTable(tickets: Tickets | undefined): PageLine[] | undefined {
+  const table = ticketTable(tickets);
+  return table && host(table);
+}
+
 /** What an absent part shows: the same words for every part but the independent review, which says what it lacks. */
 const ABSENT: Partial<Record<PlanSectionKey, string>> = {
   independent_review: 'None: no review of this plan is recorded.',
 };
 
 /** One part: its title, the sentence that says what it holds, then its content or the words of an absent part. */
-function section(form: PlanForm, key: PlanSectionKey, content: SectionContent, count?: number): string[] {
+function section(form: PlanForm, key: PlanSectionKey, content: SectionContent, count?: number): PageLine[] {
   // The form lists every key once (its schema): each part has its words.
   const { title, lead } = form.sections.find((entry) => entry.key === key)!;
   return [
-    '## ' + title + (count === undefined ? '' : ' (' + count + ')'),
-    '',
-    lead,
-    '',
-    ...(content[key] ?? [ABSENT[key] ?? 'None stated in the plan.']),
+    ...host(['## ' + title + (count === undefined ? '' : ' (' + count + ')'), '', lead, '']),
+    ...(content[key] ?? host([ABSENT[key] ?? 'None stated in the plan.'])),
   ];
 }
 
@@ -143,20 +148,22 @@ export function renderDocument(
   counts: Partial<Record<PlanSectionKey, number>> = {},
 ): string {
   const parts = keys.map((key) => section(form, key, content, counts[key]));
-  const lines = [
-    '# ' + head.words.heading + ': ' + codeSpan(head.name),
-    '',
-    head.words.preface,
-    '',
-    provenance(head.drafted, head.reviews),
-    '',
-    ...(head.operator === undefined ? [] : [head.operator, '']),
-    '- ' + head.words.fingerprint + ' (SHA-256): ' + codeSpan(head.fingerprint),
-    '- ' + form.run + ': ' + codeSpan(head.run_id),
-    '',
-    ...parts.flatMap((part, index) => (index ? ['', ...part] : part)),
+  const lines: PageLine[] = [
+    ...host([
+      '# ' + head.words.heading + ': ' + codeSpan(head.name),
+      '',
+      head.words.preface,
+      '',
+      provenance(head.drafted, head.reviews),
+      '',
+      ...(head.operator === undefined ? [] : [head.operator, '']),
+      '- ' + head.words.fingerprint + ' (SHA-256): ' + codeSpan(head.fingerprint),
+      '- ' + form.run + ': ' + codeSpan(head.run_id),
+      '',
+    ]),
+    ...parts.flatMap((part, index) => (index ? [...host(['']), ...part] : part)),
   ];
-  return unmarked([...lines, ...glossary(form.glossary.title, form.glossary.terms, lines)]) + '\n';
+  return pageText([...lines, ...glossary(form.glossary.title, form.glossary.terms, lines)]);
 }
 
 /** What `spec.md` is laid out from: the Define as Spec handed it off, and the digest of its source. */
@@ -189,7 +196,7 @@ export function renderSpecification(form: PlanForm, source: SpecificationSource)
     {
       requirements: requirementItems(handoff.requirements),
       acceptance: criterionItems(handoff.acceptance),
-      tickets: ticketTable(handoff.tickets),
+      tickets: hostTable(handoff.tickets),
     },
     { acceptance: handoff.acceptance.length },
   );

@@ -11,9 +11,11 @@ import {
   duration,
   glossary,
   inWords,
+  host,
+  pageText,
   textBlock,
   textItem,
-  unmarked,
+  type PageLine,
   type PlanForm,
   type ReportSectionKey,
 } from '@architect-os/contracts';
@@ -41,10 +43,10 @@ type Review = StepRecord['reviews'][number];
 type Session = StepRecord['sessions'][number];
 
 /** One part: its title, the sentence that says what it holds, then its lines. */
-function part(form: PlanForm, key: ReportSectionKey, lines: readonly string[]): string[] {
+function part(form: PlanForm, key: ReportSectionKey, lines: readonly PageLine[]): PageLine[] {
   // The form lists every key once (its schema): each part has its words.
   const { title, lead } = form.report.sections.find((entry) => entry.key === key)!;
-  return ['## ' + title, '', lead, '', ...lines];
+  return [...host(['## ' + title, '', lead, '']), ...lines];
 }
 
 /** A model session in words: its model, its provider, its effort and how long it ran. */
@@ -131,7 +133,7 @@ function statuses<Status extends string>(
 }
 
 /** What each work item's criteria came to: met by every review, not met by one, or judged by none. */
-function ticketRows(source: ReportSource): string[] {
+function ticketRows(source: ReportSource): PageLine[] {
   const tickets = source.record.tickets;
   if (tickets === undefined) return [];
   const state = (ids: readonly string[]) => {
@@ -139,7 +141,7 @@ function ticketRows(source: ReportSource): string[] {
     if (given.length === 0) return 'not judged';
     return given.every(({ status }) => status === 'met') ? 'met' : 'not all met';
   };
-  return [
+  return host([
     '',
     'The work items of the plan, and what their acceptance criteria came to:',
     '',
@@ -148,12 +150,17 @@ function ticketRows(source: ReportSource): string[] {
     ...tickets.map(
       (ticket) =>
         '| ' +
-        [codeSpan(ticket.id), String(ticket.story_points), inWords(ticket.acceptance_ids), state(ticket.acceptance_ids)]
+        [
+          codeSpan(ticket.id),
+          String(ticket.story_points),
+          inWords(ticket.acceptance_ids),
+          state(ticket.acceptance_ids),
+        ]
           .map((cell) => cell.replaceAll('|', '\\|'))
           .join(' | ') +
         ' |',
     ),
-  ];
+  ]);
 }
 
 /** The words of a departure's status. */
@@ -164,58 +171,59 @@ const DEPARTURE: Record<'verified' | 'refuted' | 'not_checked', string> = {
 };
 
 /** Each declared departure, in the build's words, then what each review decided of it, in its own. */
-function departures(source: ReportSource): string[] {
+function departures(source: ReportSource): PageLine[] {
   const { claims } = source.record;
-  if (claims === undefined) return ['The build declared no departure from the plan.'];
+  if (claims === undefined) return host(['The build declared no departure from the plan.']);
   if (!claims.valid)
-    return ['The build declared departures in a form the host refused: none was given to the reviews.'];
+    return host(['The build declared departures in a form the host refused: none was given to the reviews.']);
   return source.claims.flatMap((claim) => [
-    '',
-    '- The departure ' + codeSpan(claim.id) + ' leaves this item of the brief:',
-    '',
+    ...host(['', '- The departure ' + codeSpan(claim.id) + ' leaves this item of the brief:', '']),
     ...textBlock(claim.brief_item, '  '),
-    '',
-    '  and does this instead:',
-    '',
+    ...host(['', '  and does this instead:', '']),
     ...textBlock(claim.instead, '  '),
-    '',
-    '  It cites:',
-    '',
+    ...host(['', '  It cites:', '']),
     ...textBlock(
-      claim.evidence.map((cited) => ('command' in cited ? cited.command : cited.file + ':' + cited.line)).join('\n'),
+      claim.evidence
+        .map((cited) => ('command' in cited ? cited.command : cited.file + ':' + cited.line))
+        .join('\n'),
       '  ',
     ),
     ...source.record.reviews.flatMap(({ name }) => {
       const judged = received(source, name)?.claims.find(({ id }) => id === claim.id);
       return judged
-        ? ['', '  The review ' + codeSpan(name) + ' ' + DEPARTURE[judged.status] + ':', '', ...textBlock(judged.reason, '  ')]
+        ? [
+            ...host(['', '  The review ' + codeSpan(name) + ' ' + DEPARTURE[judged.status] + ':', '']),
+            ...textBlock(judged.reason, '  '),
+          ]
         : [];
     }),
   ]);
 }
 
-function built(source: ReportSource): string[] {
+function built(source: ReportSource): PageLine[] {
   const { record } = source;
   const build = record.sessions.find(({ role }) => role === 'build')!;
   const documents = 'plan.md' in record.inputs && 'spec.md' in record.inputs;
   return [
-    'The change was written by ' +
-      session(build) +
-      (succeeded(build) ? '; the session completed.' : '; the session did not complete.'),
-    '',
-    documents
-      ? 'The plan the operator approved is ' +
-        codeSpan('plan.md') +
-        ', next to this page, and its specification ' +
-        codeSpan('spec.md') +
-        '; the build was given ' +
-        codeSpan('brief.md') +
-        ', laid out from the same plan.'
-      : 'The build was given ' + codeSpan('brief.md') + ', next to this page; the step holds no approved plan document.',
+    ...host([
+      'The change was written by ' +
+        session(build) +
+        (succeeded(build) ? '; the session completed.' : '; the session did not complete.'),
+      '',
+      documents
+        ? 'The plan the operator approved is ' +
+          codeSpan('plan.md') +
+          ', next to this page, and its specification ' +
+          codeSpan('spec.md') +
+          '; the build was given ' +
+          codeSpan('brief.md') +
+          ', laid out from the same plan.'
+        : 'The build was given ' +
+          codeSpan('brief.md') +
+          ', next to this page; the step holds no approved plan document.',
+    ]),
     ...ticketRows(source),
-    '',
-    'The departures from the plan the build declared:',
-    '',
+    ...host(['', 'The departures from the plan the build declared:', '']),
     ...departures(source),
   ];
 }
@@ -227,43 +235,39 @@ const CRITERION: Record<'met' | 'unmet' | 'not_established', string> = {
   not_established: 'could not establish it',
 };
 
-function acceptance(source: ReportSource): string[] {
+function acceptance(source: ReportSource): PageLine[] {
   const ids = source.step.acceptance;
-  if (ids === undefined) return ['None: the step carries no acceptance criteria.'];
+  if (ids === undefined) return host(['None: the step carries no acceptance criteria.']);
   return ids.flatMap((id, index) => {
     const judged = source.record.reviews.flatMap(({ name }) => {
       const criterion = received(source, name)?.criteria.find((entry) => entry.id === id);
       if (criterion === undefined) return [];
       return [
-        '- The review ' + codeSpan(name) + ' ' + CRITERION[criterion.status] + '.',
+        ...host(['- The review ' + codeSpan(name) + ' ' + CRITERION[criterion.status] + '.']),
         ...(criterion.evidence.length
           ? [
-              '',
-              '  It cites these lines of the change:',
-              '',
+              ...host(['', '  It cites these lines of the change:', '']),
               ...textBlock(
-                criterion.evidence.map(({ file, line, quote }) => file + ':' + line + ': ' + quote).join('\n'),
+                criterion.evidence
+                  .map(({ file, line, quote }) => file + ':' + line + ': ' + quote)
+                  .join('\n'),
                 '  ',
               ),
             ]
           : []),
-        '',
-        '  Its reason:',
-        '',
+        ...host(['', '  Its reason:', '']),
         ...textBlock(criterion.reason, '  '),
-        '',
+        ...host(['']),
       ];
     });
     return [
-      ...(index ? [''] : []),
-      '### ' + codeSpan(id),
-      '',
-      ...(judged.length ? judged.slice(0, -1) : ['No review judged it.']),
+      ...host([...(index ? [''] : []), '### ' + codeSpan(id), '']),
+      ...(judged.length ? judged.slice(0, -1) : host(['No review judged it.'])),
     ];
   });
 }
 
-function checks(source: ReportSource): string[] {
+function checks(source: ReportSource): PageLine[] {
   const { record, step } = source;
   const build = record.sessions.find(({ role }) => role === 'build')!;
   const lines = step.checks.length
@@ -280,12 +284,20 @@ function checks(source: ReportSource): string[] {
                 ? 'was stopped at its time limit, after ' + duration(played.durationSeconds)
                 : 'failed after ' + duration(played.durationSeconds);
         return (
-          '- ' + codeSpan(name) + ': runs ' + commandLine(command) + ', for at most ' + duration(limitSeconds) + ': ' + result + '.'
+          '- ' +
+          codeSpan(name) +
+          ': runs ' +
+          commandLine(command) +
+          ', for at most ' +
+          duration(limitSeconds) +
+          ': ' +
+          result +
+          '.'
         );
       })
     : ['None: the plan sets no check.'];
   const fresh = record.freshInputs;
-  return [
+  return host([
     ...lines,
     ...(fresh === undefined
       ? []
@@ -300,7 +312,7 @@ function checks(source: ReportSource): string[] {
               '- ' + codeSpan(id) + ': ' + codeSpan(outcome) + ', in ' + duration(durationSeconds) + '.',
           ),
         ]),
-  ];
+  ]);
 }
 
 /** The words of a finding's level: what it means for the step. */
@@ -311,32 +323,26 @@ const LEVEL: Record<ReviewVerdict['findings'][number]['level'], string> = {
   proposal: 'a proposal, which never blocks',
 };
 
-function findings(verdict: ReviewVerdict): string[] {
-  if (verdict.findings.length === 0) return ['No finding.'];
+function findings(verdict: ReviewVerdict): PageLine[] {
+  if (verdict.findings.length === 0) return host(['No finding.']);
   return [
-    'Its findings (' + verdict.findings.length + '):',
+    ...host(['Its findings (' + verdict.findings.length + '):']),
     ...verdict.findings.flatMap(({ level, file, line, quote, reason, scenario }) => [
-      '',
-      '- ' + LEVEL[level] + ', at this line:',
-      '',
+      ...host(['', '- ' + LEVEL[level] + ', at this line:', '']),
       ...textBlock(file + ':' + line + (quote === '' ? '' : '\n' + quote), '  '),
-      '',
-      '  Its reason:',
-      '',
+      ...host(['', '  Its reason:', '']),
       ...textBlock(reason, '  '),
       ...(scenario === undefined
         ? []
         : [
-            '',
-            '  The scenario it says fails, which the host replayed and saw fail:',
-            '',
+            ...host(['', '  The scenario it says fails, which the host replayed and saw fail:', '']),
             ...textBlock(scenario.file + ':' + scenario.line + '\n' + scenario.step, '  '),
           ]),
     ]),
   ];
 }
 
-function review(source: ReportSource, { name, dimension, verdict }: Review): string[] {
+function review(source: ReportSource, { name, dimension, verdict }: Review): PageLine[] {
   const ran = source.record.sessions.find((entry) => entry.role === 'review' && entry.name === name)!;
   const kept = source.verdicts[name]!;
   const head =
@@ -348,33 +354,36 @@ function review(source: ReportSource, { name, dimension, verdict }: Review): str
     codeSpan(verdict) +
     '.';
   if ('invalid' in kept)
-    return [head, '', 'The host refused this verdict, for this reason:', '', ...textBlock(kept.invalid)];
+    return [
+      ...host([head, '', 'The host refused this verdict, for this reason:', '']),
+      ...textBlock(kept.invalid),
+    ];
   return [
-    head,
-    '',
+    ...host([head, '']),
     ...findings(kept),
-    '',
+    ...host(['']),
     ...(kept.not_checked.length
       ? [
-          'What it says it did not check:',
-          ...kept.not_checked.flatMap((text, index) => ['', ...textItem('Item ' + (index + 1) + ':', text)]),
+          ...host(['What it says it did not check:']),
+          ...kept.not_checked.flatMap((text, index) => [
+            ...host(['']),
+            ...textItem('Item ' + (index + 1) + ':', text),
+          ]),
         ]
-      : ['It names nothing it did not check.']),
+      : host(['It names nothing it did not check.'])),
   ];
 }
 
-function reviews(source: ReportSource): string[] {
+function reviews(source: ReportSource): PageLine[] {
   const { record, step } = source;
   if (record.reviews.length === 0)
-    return [
+    return host([
       step.reviews.length === 0
         ? 'None: the plan sets no review.'
         : 'No review ran: the reviews run once the build completed and every check passed.',
-    ];
+    ]);
   return record.reviews.flatMap((entry, index) => [
-    ...(index ? [''] : []),
-    '### ' + codeSpan(entry.name),
-    '',
+    ...host([...(index ? [''] : []), '### ' + codeSpan(entry.name), '']),
     ...review(source, entry),
   ]);
 }
@@ -387,20 +396,31 @@ function open(form: PlanForm, source: ReportSource): string[] {
     ...(step.acceptance ?? []).flatMap((id) =>
       statuses(source, (verdict) => verdict.criteria, id)
         .filter(({ status }) => status !== 'met')
-        .map(({ review, status }) => codeSpan(id) + ': the review ' + codeSpan(review) + ' ' + CRITERION[status] + '.'),
+        .map(
+          ({ review, status }) =>
+            codeSpan(id) + ': the review ' + codeSpan(review) + ' ' + CRITERION[status] + '.',
+        ),
     ),
     ...source.claims.flatMap(({ id }) =>
       statuses(source, (verdict) => verdict.claims, id)
         .filter(({ status }) => status !== 'verified')
         .map(
           ({ review, status }) =>
-            'The departure ' + codeSpan(id) + ': the review ' + codeSpan(review) + ' ' + DEPARTURE[status] + '.',
+            'The departure ' +
+            codeSpan(id) +
+            ': the review ' +
+            codeSpan(review) +
+            ' ' +
+            DEPARTURE[status] +
+            '.',
         ),
     ),
     ...record.reviews.flatMap(({ name }) => {
       const given = received(source, name);
       if (given === undefined)
-        return ['The verdict of the review ' + codeSpan(name) + ' was refused: nothing it judged is counted.'];
+        return [
+          'The verdict of the review ' + codeSpan(name) + ' was refused: nothing it judged is counted.',
+        ];
       const count = given.not_checked.length;
       return count
         ? [
@@ -446,28 +466,38 @@ function receipts(source: ReportSource): string[] {
 /** `report.md`: the whole page, its glossary last, as the host commits it beside the record. */
 export function renderReport(form: PlanForm, source: ReportSource): string {
   const { report } = form;
-  const parts: Record<ReportSectionKey, string[]> = {
-    outcome: outcome(source),
+  const parts: Record<ReportSectionKey, readonly PageLine[]> = {
+    outcome: host(outcome(source)),
     built: built(source),
     acceptance: acceptance(source),
     checks: checks(source),
     reviews: reviews(source),
-    open: open(form, source),
-    receipts: receipts(source),
+    open: host(open(form, source)),
+    receipts: host(receipts(source)),
   };
-  const lines = [
-    '# ' + report.heading + ': ' + codeSpan(source.record.step),
-    '',
-    report.preface,
-    '',
-    report.quoted,
-    '',
-    '- ' +
-      report.fingerprint +
-      ' (SHA-256): ' +
-      (source.record.admission_sha256 === undefined ? 'none recorded' : codeSpan(source.record.admission_sha256)),
-    '',
-    ...report.sections.flatMap(({ key }, index) => [...(index ? [''] : []), ...part(form, key, parts[key])]),
+  const lines: PageLine[] = [
+    ...host([
+      '# ' + report.heading + ': ' + codeSpan(source.record.step),
+      '',
+      report.preface,
+      '',
+      report.quoted,
+      '',
+      '- ' +
+        report.fingerprint +
+        ' (SHA-256): ' +
+        (source.record.admission_sha256 === undefined
+          ? 'none recorded'
+          : codeSpan(source.record.admission_sha256)),
+      '',
+    ]),
+    ...report.sections.flatMap(({ key }, index) => [
+      ...host(index ? [''] : []),
+      ...part(form, key, parts[key]),
+    ]),
   ];
-  return unmarked([...lines, ...glossary(form.glossary.title, [...form.glossary.terms, ...report.terms], lines)]) + '\n';
+  return pageText([
+    ...lines,
+    ...glossary(form.glossary.title, [...form.glossary.terms, ...report.terms], lines),
+  ]);
 }
