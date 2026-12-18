@@ -9,6 +9,7 @@ import {
   type DebtRegistry,
 } from '../domain/debt.js';
 import { isProduction } from '../domain/layout.js';
+import { coversWhole, fullPerimeter, mutationFiles, type MutationReport } from '../domain/mutation.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { z } from 'zod';
 import { parseReplayRecord, type GateConfig } from './config.js';
@@ -103,7 +104,24 @@ function computeDebt(config: GateConfig, workspace: Workspace) {
 
 const observationPath = 'reports/mutation-observation.json';
 
-/** Compare the committed registry with the native report without changing the checkout. */
+/**
+ * Whether `report` is the aggregate of the full pass of HEAD (docs/design/journal/268.md): its native scope, which the
+ * judge of the hosted lots writes, is every production file of the commit and the canary, each mutated whole. A report
+ * of the gate of a change, of a part of the lots, or of the legacy single Stryker run is not one.
+ */
+function isFullPass(config: GateConfig, git: GitRepository, report: MutationReport): boolean {
+  const scope = report.gateNativeScope;
+  const canary = config.canary === undefined ? [] : [config.canary.file];
+  return (
+    scope !== undefined &&
+    coversWhole(scope, mutationFiles(fullPerimeter(config, git.filesAt('HEAD')), canary))
+  );
+}
+
+/**
+ * Compare the committed registry with the aggregated native report of the full pass, without changing the checkout.
+ * A report that is not the full pass of HEAD is refused: its survivors say nothing of the files it did not mutate.
+ */
 export function compareDebt(
   config: GateConfig,
   workspace: Workspace,
@@ -117,13 +135,19 @@ export function compareDebt(
   const text = git.show('HEAD', config.debt);
   workspace.write(committed, text);
   const result = computeDebt({ ...config, debt: computed }, workspace);
-  const different = !('failure' in result) && workspace.read(computed) !== text;
+  const full = !('failure' in result) && isFullPass(config, git, result.report);
+  const different = full && workspace.read(computed) !== text;
   const verdict =
     'failure' in result
       ? result
-      : different
-        ? { failure: 'registre de dette différent du rapport complet' }
-        : { summary: result.summary };
+      : !full
+        ? {
+            failure:
+              'rapport de mutation hors du périmètre complet : sa portée native ne couvre pas en entier chaque fichier de production du commit et le canari',
+          }
+        : different
+          ? { failure: 'registre de dette différent du rapport complet' }
+          : { summary: result.summary };
   // Only the scheduled producer requests the side channel. Never replace the comparison's
   // result with a diagnostic about optional evidence. Discard a previous receipt before
   // qualifying the new one; no fingerprint is written if invalidation fails.
@@ -138,9 +162,11 @@ export function compareDebt(
   return verdict;
 }
 
-// An observation is possible only on the already red branch. Record the very bytes compared,
-// never a reparsed log or the PR Gate's projected report. The later consumer still needs the
-// terminal job result and the artifact uploaded after this step.
+// An observation is possible only on the already red branch of a full pass. Record the very
+// bytes compared, the aggregate the judge of the lots formed, never a reparsed log or a report
+// of the gate of a change. Its replay record is the one the judge wrote from every lot's
+// receipt. The later consumer still needs the terminal job result and the artifact uploaded
+// after this step.
 function observeFullComparison(
   config: GateConfig,
   workspace: Workspace,
@@ -165,18 +191,15 @@ function observeFullComparison(
   )
     return;
   const { report, source, survivors } = comparison;
-  const { canary, replay, production } = config;
+  const { canary, replay } = config;
   if (
     !canary ||
     !replay ||
     !Object.keys(canary.functions).length ||
-    report.gateNativeScope ||
     isProduction(config, canary.file) ||
     canaryViolations(canary, report).length
   )
     return;
-  const full = [...production.include, canary.file, ...production.exclude.map((glob) => '!' + glob)];
-  if (JSON.stringify(report.mutate) !== JSON.stringify(full)) return;
   const prior = parseDebtRegistry(registry);
   if (
     'failure' in prior ||

@@ -9,6 +9,7 @@ import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import {
   HOSTED_COSTS,
   HOSTED_LANES,
+  HOSTED_LANES_FULL,
   parseLanePolicy,
   parseMutationCosts,
   planHostedSlices,
@@ -39,17 +40,28 @@ const ANNOUNCED = 'reports/mutation-lanes.json';
 const MANIFEST = 'reports/mutation-inventory.json';
 const CANARY = 'zz/canary.mjs';
 
-/** One hosted command in a checkout, as `tools/test-gate/src/hosted.ts` would run it under its lease. */
-export async function hosted(checkout: Checkout, ...args: string[]) {
+/**
+ * One hosted command in a checkout, as `tools/test-gate/src/hosted.ts` would run it under its lease, with `env` as the
+ * environment of the job (none by default: the gate of a change, whatever the environment of the test run).
+ */
+export async function hostedUnder(env: NodeJS.ProcessEnv, checkout: Checkout, ...args: string[]) {
   let output = '';
   const status = await runHostedGate(
     args,
     checkout.dir,
     { write: (text) => (output += text) },
     checkout.workspace(),
+    env,
   );
   return { status, output };
 }
+
+export async function hosted(checkout: Checkout, ...args: string[]) {
+  return hostedUnder({}, checkout, ...args);
+}
+
+/** The environment of every job of a full pass (docs/design/journal/268.md). */
+export const FULL_PASS: NodeJS.ProcessEnv = { AOS_MUTATION_SCOPE: 'full' };
 
 /** A lane policy of a fixture: every plain mutant costs 1 and is worth a lane, up to `maxLanes`. */
 export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutantMs = 1) {
@@ -69,14 +81,16 @@ export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutant
   };
 }
 
+/** The lane policies of the gate of a change and of the full pass: the same fixture policy. */
 export function writeHostedPolicy(repo: GateRepository, maxLanes: number): void {
   repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
   repo.write(HOSTED_LANES, JSON.stringify(fixturePolicy(maxLanes)));
+  repo.write(HOSTED_LANES_FULL, JSON.stringify(fixturePolicy(maxLanes)));
 }
 
-/** The lanes the checkout plans, as its `lanes` command announces them. */
-export async function plannedLanes(checkout: Checkout): Promise<number[]> {
-  const planned = await hosted(checkout, 'lanes');
+/** The lanes the checkout plans, as its `lanes` command announces them under `env`. */
+export async function plannedLanes(checkout: Checkout, env: NodeJS.ProcessEnv = {}): Promise<number[]> {
+  const planned = await hostedUnder(env, checkout, 'lanes');
   assert.equal(planned.status, 0, planned.output);
   const text = readFileSync(checkout.workspace().path(ANNOUNCED), 'utf8');
   const lanes = JSON.parse(text) as number[];

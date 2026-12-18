@@ -1,52 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1048 342" width="1048" height="342" role="img" aria-labelledby="t d" font-family="Arial">
-  <!--
-  Typography (SVG units)
-  family = Arial
-  diagram-title = 32
-  section-title = 25
-  brick-name = 20
-  brick-text = 17
-  badge = 17
-  legend = 17
-  -->
-  <title id="t">From install to first Plan</title>
-  <desc id="d">Three host stages: get a trusted copy and the pinned Node runtime; run the installer; prepare a sample Plan preview. No Step starts and no model account, API key or database is needed.</desc>
-  <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
-  </defs>
-  <rect x="0.5" y="0.5" width="1047" height="341" rx="10" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="24" y="43" data-type-role="diagram-title" font-size="32" fill="#1f2328" font-weight="600">From install to first Plan</text>
-  <text x="24" y="72" data-type-role="legend" font-size="17" fill="#57606a">Architect OS · workstation setup</text>
-  <line x1="24" y1="90" x2="1024" y2="90" stroke="#d0d7de"/>
-  <g role="group" aria-label="Get a trusted copy">
-    <rect x="24" y="111" width="316" height="142" rx="8" fill="#f6f8fa" stroke="#8c959f"/>
-    <rect x="264" y="122" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-    <text x="296" y="140" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-    <text x="38" y="144" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600">01</text>
-    <text x="38" y="177" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Get a trusted copy</text>
-    <text x="38" y="202" data-type-role="brick-text" font-size="17" fill="#57606a">Use a checkout or release archive.</text>
-    <text x="38" y="224" data-type-role="brick-text" font-size="17" fill="#57606a">Use the exact Node version.</text>
-  </g>
-  <path d="M340 182 H364" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <g role="group" aria-label="Install the workstation">
-    <rect x="366" y="111" width="316" height="142" rx="8" fill="#f6f8fa" stroke="#8c959f"/>
-    <rect x="606" y="122" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-    <text x="638" y="140" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-    <text x="380" y="144" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600">02</text>
-    <text x="380" y="177" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Install the workstation</text>
-    <text x="380" y="202" data-type-role="brick-text" font-size="17" fill="#57606a">Create a private runtime.</text>
-    <text x="380" y="224" data-type-role="brick-text" font-size="17" fill="#57606a">Install and check the build.</text>
-  </g>
-  <path d="M682 182 H706" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)"/>
-  <g role="group" aria-label="Preview a sample Plan">
-    <rect x="708" y="111" width="316" height="142" rx="8" fill="#f6f8fa" stroke="#8c959f"/>
-    <rect x="948" y="122" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
-    <text x="980" y="140" data-type-role="badge" font-size="17" font-weight="600" fill="#1a7f37" text-anchor="middle">ready</text>
-    <text x="722" y="144" data-type-role="section-title" font-size="25" fill="#1f2328" font-weight="600">03</text>
-    <text x="722" y="177" data-type-role="brick-name" font-size="20" fill="#1f2328" font-weight="600">Preview a sample Plan</text>
-    <text x="722" y="202" data-type-role="brick-text" font-size="17" fill="#57606a">Read the brief and fingerprint.</text>
-    <text x="722" y="224" data-type-role="brick-text" font-size="17" fill="#57606a">No Step starts.</text>
-  </g>
-  <rect x="24" y="287" width="64" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37"/><text x="56.0" y="305" data-type-role="badge" font-size="17" fill="#1a7f37" font-weight="600" text-anchor="middle">ready</text>
-  <text x="99" y="306" data-type-role="legend" font-size="17" fill="#57606a">Local preview works without a model account, API key or database.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<!--
+Typography (SVG units)
+family = Arial, Liberation Sans, sans-serif
+family serif = Georgia, Times New Roman, serif
+family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace
+diagram-title = 40 serif
+section-title = 24 serif
+brick-name = 17
+brick-text = 15
+badge = 12 mono
+legend = 12
+label = 12 mono
+-->
+<title id="t">From install to first Plan</title>
+<desc id="d">Three host stages, each ready on main, on one rising track: 1, get a trusted copy (a checkout or a release archive) and the exact Node version; 2, run the workstation installer, which creates a private runtime and installs and checks the build; 3, prepare a sample Plan preview and read its brief and fingerprint. No Step starts, and the local preview needs no model account, API key or database. The track ends at a first Plan.</desc>
+<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
+<rect x="0" y="0" width="1600" height="700" fill="#f1eee7"/>
+<text x="64" y="70" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">ARCHITECT-OS · WORKSTATION SETUP</text>
+<text x="64" y="124" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="40" font-weight="600" fill="#261d17">From install to first Plan</text>
+<path d="M64 146H180" fill="none" stroke="#cf6e39" stroke-width="2"/>
+<circle cx="186" cy="146" r="3" fill="#cf6e39"/>
+<text x="64" y="180" data-type-role="brick-text" font-size="15" fill="#4b4038">Three stages, each ready on main. The local preview needs no model account, API key or database.</text>
+<path d="M170 610C410 610 430 530 690 530C950 530 970 450 1210 450L1410 420" fill="none" stroke="#c2bdb6" stroke-width="2.2" stroke-linecap="round"/>
+<g class="motion">
+<g>
+<animateMotion dur="9s" repeatCount="indefinite" path="M170 610C410 610 430 530 690 530C950 530 970 450 1210 450L1410 420" keyPoints="0;1;1" keyTimes="0;0.8;1" calcMode="linear"/>
+<circle cx="0" cy="0" r="7" fill="#cf6e39"/>
+<circle cx="0" cy="0" r="2.6" fill="#f8f7f2"/>
+</g>
+</g>
+<g role="group" aria-label="Get a trusted copy">
+<path d="M170 588V516" fill="none" stroke="#c2bdb6"/>
+<path d="M188 354H492Q502 354 502 364V496Q502 522 476 522H172Q162 522 162 512V380Q162 354 188 354Z" fill="#e2ddd6"/>
+<path d="M186 348H490Q500 348 500 358V490Q500 516 474 516H170Q160 516 160 506V374Q160 348 186 348Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<text x="184" y="388" data-type-role="brick-name" font-size="17" font-weight="600" fill="#61554e">01</text>
+<rect x="418" y="374" width="12" height="14" rx="3" fill="#0a693c"/>
+<text x="436" y="386" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="184" y="426" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Get a trusted copy</text>
+<text x="184" y="456" data-type-role="brick-text" font-size="15" fill="#4b4038">Use a checkout or release archive.</text>
+<text x="184" y="477" data-type-role="brick-text" font-size="15" fill="#4b4038">Use the exact Node version.</text>
+<circle cx="170" cy="610" r="18" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
+<text x="170" y="616" data-type-role="brick-name" font-size="17" font-weight="600" text-anchor="middle" fill="#61554e">1</text>
+</g>
+<g role="group" aria-label="Install the workstation">
+<path d="M690 508V436" fill="none" stroke="#c2bdb6"/>
+<path d="M692 274H994Q1022 274 1022 302V432Q1022 442 1012 442H706Q682 442 682 418V284Q682 274 692 274Z" fill="#e2ddd6"/>
+<path d="M690 268H992Q1020 268 1020 296V426Q1020 436 1010 436H704Q680 436 680 412V278Q680 268 690 268Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<text x="704" y="308" data-type-role="brick-name" font-size="17" font-weight="600" fill="#61554e">02</text>
+<rect x="938" y="294" width="12" height="14" rx="3" fill="#0a693c"/>
+<text x="956" y="306" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="704" y="346" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Install the workstation</text>
+<text x="704" y="376" data-type-role="brick-text" font-size="15" fill="#4b4038">Create a private runtime.</text>
+<text x="704" y="397" data-type-role="brick-text" font-size="15" fill="#4b4038">Install and check the build.</text>
+<circle cx="690" cy="530" r="18" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
+<text x="690" y="536" data-type-role="brick-name" font-size="17" font-weight="600" text-anchor="middle" fill="#61554e">2</text>
+</g>
+<g role="group" aria-label="Preview a sample Plan">
+<path d="M1210 428V356" fill="none" stroke="#c2bdb6"/>
+<path d="M1228 194H1530Q1542 194 1542 206V332Q1542 362 1512 362H1212Q1202 362 1202 352V220Q1202 194 1228 194Z" fill="#e2ddd6"/>
+<path d="M1226 188H1528Q1540 188 1540 200V326Q1540 356 1510 356H1210Q1200 356 1200 346V214Q1200 188 1226 188Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<text x="1224" y="228" data-type-role="brick-name" font-size="17" font-weight="600" fill="#61554e">03</text>
+<rect x="1458" y="214" width="12" height="14" rx="3" fill="#0a693c"/>
+<text x="1476" y="226" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1224" y="266" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Preview a sample Plan</text>
+<text x="1224" y="296" data-type-role="brick-text" font-size="15" fill="#4b4038">Read the brief and fingerprint.</text>
+<text x="1224" y="317" data-type-role="brick-text" font-size="15" fill="#4b4038">No Step starts.</text>
+<circle cx="1210" cy="450" r="18" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
+<text x="1210" y="456" data-type-role="brick-name" font-size="17" font-weight="600" text-anchor="middle" fill="#61554e">3</text>
+</g>
+<g role="group" aria-label="A first Plan">
+<circle cx="1410" cy="420" r="9" fill="#f8f7f2" stroke="#cf6e39" stroke-width="2.4"/>
+<circle cx="1410" cy="420" r="3.5" fill="#cf6e39"/>
+<text x="1410" y="454" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#a53e00">a first Plan</text>
+</g>
+<rect x="64" y="652" width="12" height="14" rx="3" fill="#0a693c"/>
+<text x="84" y="664" data-type-role="legend" font-size="12" fill="#61554e">ready, on main with its scenarios</text>
 </svg>

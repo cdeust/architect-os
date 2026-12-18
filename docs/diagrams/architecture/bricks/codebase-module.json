@@ -1,0 +1,12 @@
+{
+  "anchor": "platform",
+  "slot": 11,
+  "title": "Codebase as a sandboxed module",
+  "status": "next",
+  "text": "Built for the files of a Plan (§276). Left: the tree read only and the state under the runtime once a release carries the flags, its brief passed to Spec as data, then review and scouts.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
+  "roadmap": ["Codebase as a sandboxed module"]
+}

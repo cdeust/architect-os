@@ -107,8 +107,10 @@ Then('the replay commands keep their explicit argument contracts', function () {
   assert.deepEqual(parseArguments(['replay-collect']), { name: 'replay-collect' });
   assert.ok('failure' in parseArguments(['replay-collect', '--all']));
   assert.ok('failure' in parseArguments(['replay', '--unknown']));
-  assert.deepEqual(parseArguments(['replay', '--shard', '1']), { name: 'replay', all: false, shard: 1 });
-  assert.deepEqual(parseArguments(['replay', '--all']), { name: 'replay', all: true });
+  assert.deepEqual(parseArguments(['replay']), { name: 'replay' });
+  assert.deepEqual(parseArguments(['replay', '--shard', '1']), { name: 'replay', shard: 1 });
+  // The weekly replay of every mutant is the full pass in lots (docs/design/journal/268.md): no `--all` mode is left.
+  assert.ok('failure' in parseArguments(['replay', '--all']));
 });
 
 Then('Gate file operations preserve the checkout report decoy in an admitted run', function () {

@@ -11,21 +11,24 @@ import {
   loadSources,
   type Sources,
 } from '../support/architecture-image.js';
-import { readModel } from '../support/architecture-files.js';
+import { type PracticeName, readModel } from '../support/architecture-files.js';
 import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
+import { PAPER, PAPER_LOOK, TYPE } from '../support/paper-kit.js';
 import {
+  COVERAGE_WASH,
+  COVERAGE_WORD,
   PLAYBOOK_IMAGE,
+  type Playbook,
+  countWords,
   coverageOf,
   loadPlaybook,
-  otherWords,
   playbookHonesty,
+  playbookImage,
   playbookView,
   readPlaybook,
-  readyWords,
   routeDefects,
   writePlaybookImage,
 } from '../support/playbook-image.js';
-import { LOOK } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -47,20 +50,14 @@ interface PlaybookCopy {
 const STALE = `the file is not what docs/diagrams/architecture/ gives; regenerate with: ${REGENERATE}`;
 const TOKEN = ['gh', 'p_', 'A'.repeat(24)].join('');
 
-/** The colour of the frame of each coverage, from the marks of a brick: green, amber, grey (svg-kit.ts). */
-const FRAME: Record<string, string> = {
-  covered: LOOK.ready.stroke,
-  partial: LOOK.gap.stroke,
-  'not applicable': LOOK['n/a'].stroke,
-};
-
-/** The frame colour each block of a view is drawn in, against the coverage it declares. */
-function framed(svg: string): string[] {
+/** The wash each block of a view is drawn in (its sheet, after its shadow), against the coverage it declares. */
+function washed(svg: string): string[] {
   const wrong: string[] = [];
   for (const m of svg.matchAll(
-    /<g id="practice-([^"]+)"[^>]*data-coverage="([^"]+)">\n<title>[^\n]*\n<rect [^>]*stroke="([^"]+)"/g,
+    /<g id="practice-([^"]+)"[^>]*data-coverage="([^"]+)">\n<title>[^\n]*\n<path [^\n]*\n<path [^>]*fill="([^"]+)"/g,
   ))
-    if (FRAME[m[2]!] !== m[3]) wrong.push(`${m[1]} is ${m[2]} and framed ${m[3]}`);
+    if (COVERAGE_WASH[m[2] as keyof typeof COVERAGE_WASH] !== m[3])
+      wrong.push(`${m[1]} is ${m[2]} and washed ${m[3]}`);
   return wrong;
 }
 
@@ -204,18 +201,18 @@ Then('the playbook view draws outside its graph {string}', function (names: stri
   const c = copyOf(this);
   const playbook = readPlaybook(c.playbook, []);
   assert.deepEqual(
-    playbook.practices.filter((p) => p.row === undefined).map((p) => p.name),
+    playbook.practices.filter((p) => p.slot === undefined).map((p) => p.name),
     names.split(', '),
   );
-  for (const p of playbook.practices.filter((q) => q.row === undefined))
+  for (const p of playbook.practices.filter((q) => q.slot === undefined))
     assert.ok(!playbook.edges.some((e) => e.from === p.id || e.to === p.id), `${p.name} has an edge`);
 });
 
 // The rule of coverage, on bricks given by their marks alone.
 
 Then(
-  'bricks marked {string} give the coverage {string}, the words {string} and {string}, and the gaps {string}',
-  function (marks: string, coverage: string, ready: string, others: string, gaps: string) {
+  'bricks marked {string} give the coverage {string}, the count {string}, and the gaps {string}',
+  function (marks: string, coverage: string, count: string, gaps: string) {
     const bricks = marks.split(', ').map((m) => {
       const [status, ...ids] = m.split(' ');
       return { status: status as 'ready' | 'next' | 'gap' | 'n/a', gap: ids };
@@ -223,8 +220,7 @@ Then(
     const c = coverageOf(bricks);
     assert.ok(c);
     assert.equal(c.coverage, coverage);
-    assert.equal(readyWords(c), ready === '-' ? '' : ready);
-    assert.equal(otherWords(c), others === '-' ? '' : others);
+    assert.equal(countWords(c), count === '-' ? '' : count);
     assert.equal(c.gaps.join(' '), gaps === '-' ? '' : gaps);
   },
 );
@@ -236,7 +232,145 @@ Then('no bricks give no coverage at all', function () {
 // A brick changed in the copy.
 
 When('the brick {string} is turned {string} in the playbook copy', function (id: string, mark: string) {
-  const c = copyOf(this);
+  turn(copyOf(this), id, mark);
+});
+
+/** A copy whose brick files and roadmap a branch can change without touching the copy it starts from. */
+function branchOf(c: PlaybookCopy): PlaybookCopy {
+  return {
+    sources: {
+      ...c.sources,
+      bricks: new Map([...c.sources.bricks].map(([name, value]) => [name, structuredClone(value)])),
+      roadmap: c.sources.roadmap.map((row) => ({ ...row })),
+    },
+    playbook: structuredClone(c.playbook),
+    svg: c.svg,
+  };
+}
+
+interface PlaybookMerge {
+  ours: string;
+  theirs: string;
+  /** The exit status of `git merge-file`: 0 merged, the number of conflicts otherwise. */
+  status: number | null;
+  merged: string;
+  /** The view the merged files give. */
+  both: string;
+}
+
+// As in features/steps/architecture-diagram.ts: git merges the views each branch regenerated, from the view of the base.
+function mergeBranches(
+  world: ArchitectWorld,
+  first: (c: PlaybookCopy) => void,
+  second: (c: PlaybookCopy) => void,
+): void {
+  const base = copyOf(world);
+  const ours = branchOf(base);
+  first(ours);
+  const theirs = branchOf(base);
+  second(theirs);
+  const both = branchOf(base);
+  first(both);
+  second(both);
+  const dir = mkdtempSync(join(tmpdir(), 'aos-playbook-merge-'));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const [b, o, t] = [made(base), made(ours), made(theirs)];
+  writeFileSync(join(dir, 'base.svg'), b);
+  writeFileSync(join(dir, 'ours.svg'), o);
+  writeFileSync(join(dir, 'theirs.svg'), t);
+  const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  assert.ifError(run.error);
+  world.state['playbookMerge'] = {
+    ours: o,
+    theirs: t,
+    status: run.status,
+    merged: run.stdout,
+    both: made(both),
+  } satisfies PlaybookMerge;
+}
+
+When(
+  'one branch turns the brick {string} {string} and another the brick {string} {string}, each regenerating the playbook view',
+  function (first: string, firstMark: string, second: string, secondMark: string) {
+    mergeBranches(
+      this,
+      (c) => turn(c, first, firstMark),
+      (c) => turn(c, second, secondMark),
+    );
+  },
+);
+
+When(
+  'one branch adds the ready brick {string} and another the ready brick {string}, both titled {string} and citing {string}, each regenerating the playbook view',
+  function (first: string, second: string, title: string, practiceName: string) {
+    // Each branch takes its own free slot of the station of the model's Feedback loop brick, so the merged files are a
+    // model the loader accepts: only the title is shared.
+    const anchor = 'check';
+    const taken = [...copyOf(this).sources.bricks.values()]
+      .map((v) => v as Json)
+      .filter((v) => v['anchor'] === anchor)
+      .map((v) => v['slot'] as number);
+    const next = Math.max(...taken) + 1;
+    mergeBranches(
+      this,
+      (c) => add(c, { id: first, anchor, slot: next, title, practiceName }),
+      (c) => add(c, { id: second, anchor, slot: next + 1, title, practiceName }),
+    );
+  },
+);
+
+/** As a pull request that adds a ready brick does: a file of its own, in a slot of its station. */
+function add(
+  c: PlaybookCopy,
+  b: { id: string; anchor: string; slot: number; title: string; practiceName: string },
+): void {
+  const file = {
+    anchor: b.anchor,
+    slot: b.slot,
+    title: b.title,
+    status: 'ready',
+    text: 'A ready brick.',
+    practice: { name: b.practiceName, pages: 'p. 31-33' },
+    evidence: [MODEL_EVIDENCE],
+  };
+  c.sources = { ...c.sources, bricks: new Map([...c.sources.bricks, [`${b.id}.json`, file]]) };
+}
+
+// What makes the conflict needed: each branch draws the block alike, so only a line that names each brick tells them
+// apart; without it git would merge one drawing into a block the merged files do not give.
+Then(
+  'the two branches draw the block of {string} alike, with {string}',
+  function (id: string, words: string) {
+    const { ours, theirs } = stored<PlaybookMerge>(this, 'playbookMerge');
+    const drawn = (svg: string) =>
+      blocks(svg)
+        .get(id)!
+        .split('\n')
+        .filter((line) => !line.startsWith('<title>') && !line.startsWith('<g id="practice-'));
+    assert.deepEqual(drawn(ours), drawn(theirs));
+    assert.ok(
+      drawn(ours).some((line) => line.includes(`>${words}<`)),
+      `the block of ${id} does not say "${words}"`,
+    );
+  },
+);
+
+Then('git does not merge the playbook view', function () {
+  const { status } = stored<PlaybookMerge>(this, 'playbookMerge');
+  assert.ok(status !== null && status > 0, 'git merged the playbook view');
+});
+
+Then('git merges the playbook view into what the merged files give', function () {
+  const { status, merged, both } = stored<PlaybookMerge>(this, 'playbookMerge');
+  assert.equal(status, 0, 'git does not merge the playbook view');
+  assert.equal(merged, both);
+});
+
+/** As a pull request that builds the brick, finds a gap in it or finds it does not apply does to its file. */
+function turn(c: PlaybookCopy, id: string, mark: string): void {
   const b = brick(c, id);
   const others = [...c.sources.bricks].filter(([name]) => name !== `${id}.json`).map(([, v]) => v as Json);
   const held = (key: 'gap' | 'roadmap', value: string) =>
@@ -251,8 +385,9 @@ When('the brick {string} is turned {string} in the playbook copy', function (id:
   const [status, ...gaps] = mark.split(' ');
   b['status'] = status;
   if (status === 'ready') b['evidence'] = [MODEL_EVIDENCE];
+  else if (status === 'n/a') b['reason'] = 'nothing of the model applies.';
   else b['gap'] = gaps;
-});
+}
 
 Then(
   'the playbook view of the copy differs from the committed one in the block of {string} alone',
@@ -272,9 +407,10 @@ Then(
   function (id: string, coverage: string, words: string) {
     const block = blocks(made(copyOf(this))).get(id)!;
     assert.ok(block.includes(`data-coverage="${coverage}"`), block);
+    const wash = COVERAGE_WASH[coverage as keyof typeof COVERAGE_WASH];
     assert.ok(
-      block.includes(`stroke="${FRAME[coverage]}"`),
-      `the block is not framed ${FRAME[coverage]}:\n${block}`,
+      block.includes(`fill="${wash}" stroke="${PAPER.hair}"`),
+      `the block is not washed ${wash}:\n${block}`,
     );
     assert.ok(block.includes(`>${words}</text>`), `the block does not say "${words}":\n${block}`);
   },
@@ -287,9 +423,21 @@ When('the block of {string} in the committed playbook view is drawn covered', fu
   const block = blocks(c.svg).get(id)!;
   const covered = block
     .replace(/data-coverage="[^"]*"/, 'data-coverage="covered"')
-    .replace(/(data-type-role="badge"[^>]*>)partial</, '$1covered<')
-    .replace(`stroke="${LOOK.gap.stroke}"`, `stroke="${LOOK.ready.stroke}"`);
+    .replace(/(data-type-role="badge"[^>]*>)PARTIAL</, `$1${COVERAGE_WORD.covered}<`)
+    .replace(`fill="${COVERAGE_WASH.partial}"`, `fill="${COVERAGE_WASH.covered}"`);
   c.svg = c.svg.replace(block, covered);
+});
+
+When('the first square of {string} in the committed playbook view is drawn next', function (id: string) {
+  const c = copyOf(this);
+  const block = blocks(c.svg).get(id)!;
+  c.svg = c.svg.replace(
+    block,
+    block.replace(
+      /(<rect [^>]*width="12" height="14" rx="3") fill="[^"]+" stroke="[^"]+"/,
+      `$1 fill="none" stroke="${PAPER_LOOK.next.stroke}"`,
+    ),
+  );
 });
 
 When('the block of {string} in the committed playbook view is removed', function (id: string) {
@@ -303,6 +451,19 @@ When('the gaps of {string} in the committed playbook view say {string}', functio
   c.svg = c.svg.replace(block, block.replace(/(data-type-role="badge"[^>]*>)gap [^<]*</, `$1${gaps}<`));
 });
 
+When(
+  'the label of {string} in the committed playbook view says {string} for {string}',
+  function (id: string, said: string, named: string) {
+    const c = copyOf(this);
+    const block = blocks(c.svg).get(id)!;
+    assert.ok(block.includes(named), `the block of ${id} does not name "${named}"`);
+    c.svg = c.svg.replace(
+      block,
+      block.replace(/<title>[^<]*<\/title>/, (title) => title.replace(named, said)),
+    );
+  },
+);
+
 function honesty(c: PlaybookCopy): string[] {
   return playbookHonesty(c.svg, readPlaybook(c.playbook, []), readModel(c.sources).bricks);
 }
@@ -311,10 +472,10 @@ Then('the reading of the committed playbook view against the bricks finds nothin
   assert.deepEqual(honesty(copyOf(this)), []);
 });
 
-Then('every block of the committed playbook view is framed in the colour of its coverage', function () {
+Then('every block of the committed playbook view is washed in the colour of its coverage', function () {
   const svg = copyOf(this).svg;
   assert.equal([...svg.matchAll(/<g id="practice-/g)].length, 14);
-  assert.deepEqual(framed(svg), []);
+  assert.deepEqual(washed(svg), []);
 });
 
 Then(
@@ -366,13 +527,17 @@ const BREAKS: Record<string, (c: PlaybookCopy) => void> = {
     json['practices'] = (json['practices'] as Json[]).filter((p) => p['id'] !== 'auto-mode');
   },
   'two practices in one place': (c) => {
-    practice(c, 'skills')['row'] = 2;
+    practice(c, 'skills')['slot'] = 2;
   },
   'an edge that joins a practice drawn outside the graph': (c) => {
     (playbookJson(c)['edges'] as Json[]).push({ from: 'auto-mode', to: 'evals', kind: 'helps' });
   },
   'a figure page that is not a page': (c) => {
     (playbookJson(c)['figure'] as Json)['page'] = 'page nine';
+  },
+  // 44 characters and 160 digits: 204 in labels, 1477 units for the 1472 of the line; 159 digits fit.
+  'a figure page past the room of the kicker': (c) => {
+    (playbookJson(c)['figure'] as Json)['page'] = `p. ${'9'.repeat(160)}`;
   },
   'a brick that cites a page outside its practice': (c) => {
     brick(c, 'fx-approve-next')['practice'] = { name: 'Auto mode', pages: 'p. 22' };
@@ -420,102 +585,139 @@ const BREAKS: Record<string, (c: PlaybookCopy) => void> = {
       if (p['name'] === 'Capture intent') p['pages'] = pages;
     }
   },
-  // The routes of the arrows: a graph of one entry point, the other practices required after it, and arrows that
-  // only help, laid so that the room of the routes runs out.
-  'an arrow drawn across a block, its row taken': (c) =>
-    BREAKS['an edge with no row free across its columns']!(c),
-  'an edge with no row free across its columns': (c) =>
+  // The routes of the arrows: a graph laid again from the ids of its practices, so that the room of the routes runs out.
+  'an arrow drawn across a block, its slot taken': (c) =>
+    BREAKS['an edge with no slot free across its ranks']!(c),
+  'an edge with no slot free across its ranks': (c) =>
     layGraph(c, (ids) => {
-      // Column 1 holds every row of the graph: an arrow from column 0 to column 2 finds no row to run along.
-      const [a, b, ...middle] = ids;
-      const d = middle.pop()!;
-      const col1 = [b!, ...middle];
+      // Rank 1 holds every slot: an arrow from rank 0 to rank 2 finds no slot to run down.
+      const [a, ...rest] = ids;
+      const rank1 = rest.slice(0, 6);
+      const d = rest[rest.length - 1]!;
+      const entries = rest.slice(6, rest.length - 1);
       return {
-        rows: Object.fromEntries([[a!, 0], ...col1.map((id, i) => [id, i]), [d, 0]]),
-        requires: [...col1.map((id) => [a!, id]), [b!, d]],
+        slots: Object.fromEntries([
+          [a!, 0],
+          ...entries.map((id, i) => [id, i + 1]),
+          ...rank1.map((id, i) => [id, i]),
+          [d, 0],
+        ]),
+        requires: [...rank1.map((id) => [a!, id]), [rank1[0]!, d]],
         helps: [[a!, d]],
       };
     }),
-  'more edges along one row than its lanes hold': (c) =>
+  'more edges down one slot than its lanes hold': (c) =>
     layGraph(c, (ids) => {
-      // Columns 0 and 2 hold rows 0 to 3, column 1 rows 0 to 2: the arrows from 0 to 2 all run along row 3.
-      const col0 = ids.slice(0, 4);
-      const col1 = ids.slice(4, 7);
-      const col2 = ids.slice(7, 11);
-      const col3 = ids[11]!;
+      // Ranks 0 and 2 hold slots 0 to 3, rank 1 slots 0 to 2: the arrows from rank 0 to rank 2 all run down slot 3.
+      const rank0 = ids.slice(0, 4);
+      const rank1 = ids.slice(4, 7);
+      const rank2 = ids.slice(7, 11);
+      const rank3 = ids[11]!;
       const helps: string[][] = [];
-      for (const s of col0.slice(0, 3)) for (const t of col2.slice(0, 3)) helps.push([s, t]);
+      for (const s of rank0.slice(0, 3)) for (const t of rank2.slice(0, 3)) helps.push([s, t]);
       return {
-        rows: Object.fromEntries([
-          ...col0.map((id, i) => [id, i]),
-          ...col1.map((id, i) => [id, i]),
-          ...col2.map((id, i) => [id, i]),
-          [col3, 0],
+        slots: Object.fromEntries([
+          ...rank0.map((id, i) => [id, i]),
+          ...rank1.map((id, i) => [id, i]),
+          ...rank2.map((id, i) => [id, i]),
+          [rank3, 0],
         ]),
         requires: [
-          ...col0.map((id, i) => [id, col1[Math.min(i, 2)]!]),
-          ...col2.map((id, i) => [col1[i % 3]!, id]),
-          [col2[0]!, col3],
+          ...rank0.map((id, i) => [id, rank1[Math.min(i, 2)]!]),
+          ...rank2.map((id, i) => [rank1[i % 3]!, id]),
+          [rank2[0]!, rank3],
         ],
         helps,
       };
     }),
-  'more turns in one gutter than its lanes hold': (c) =>
+  'more turns in one band than its lanes hold': (c) =>
     layGraph(c, (ids) => {
-      // Six practices in each of two columns, and an arrow from each of the first to each of the second.
-      const col0 = ids.slice(0, 6);
-      const col1 = ids.slice(6, 12);
-      const requires = col1.map((id, i) => [col0[i]!, id]);
+      // Six practices in each of two ranks, and an arrow from each of the first to each of the second.
+      const rank0 = ids.slice(0, 6);
+      const rank1 = ids.slice(6, 12);
+      const requires = rank1.map((id, i) => [rank0[i]!, id]);
       const helps: string[][] = [];
-      for (const s of col0) for (const t of col1) if (col0.indexOf(s) !== col1.indexOf(t)) helps.push([s, t]);
+      for (const s of rank0)
+        for (const t of rank1) if (rank0.indexOf(s) !== rank1.indexOf(t)) helps.push([s, t]);
       return {
-        rows: Object.fromEntries([...col0.map((id, i) => [id, i]), ...col1.map((id, i) => [id, i])]),
+        slots: Object.fromEntries([...rank0.map((id, i) => [id, i]), ...rank1.map((id, i) => [id, i])]),
         requires,
         helps,
       };
     }),
-  'gaps past the room of their pill': (c) => {
-    const ids = ['Z-21', 'Z-22', 'Z-23', 'Z-24', 'Z-25'];
+  'gaps past the room of their block': (c) => {
+    const ids = ['Z-21', 'Z-22', 'Z-23', 'Z-24', 'Z-25', 'Z-26', 'Z-27', 'Z-28', 'Z-29', 'Z-30'];
     brick(c, 'fx-build-gap')['gap'] = ['Z-11', ...ids];
     c.sources = {
       ...c.sources,
       roadmap: [...c.sources.roadmap, ...ids.map((id) => ({ mark: 'gap' as const, id, label: id }))],
     };
   },
-  'a graph deeper than its columns': (c) => {
-    // Every practice of the graph required before the next, in the order of the file: one column each.
-    const json = playbookJson(c);
-    const drawn = (json['practices'] as Json[]).filter((p) => p['row'] !== undefined);
-    drawn.forEach((p, i) => {
-      p['entry'] = i === 0;
-      p['row'] = 0;
-    });
-    json['edges'] = drawn.slice(1).map((p, i) => ({ from: drawn[i]!['id'], to: p['id'], kind: 'requires' }));
+  'more bricks of a practice than its block has squares for': (c) => {
+    // Thirteen ready bricks more for Capture intent, in the free slots of two cards of four rows: fourteen in all.
+    const frame = structuredClone(c.sources.frame) as Json;
+    const bricks = new Map(c.sources.bricks);
+    c.sources = { ...c.sources, frame, bricks };
+    const free: [string, number][] = [];
+    for (const anchor of ['ship', 'learn']) {
+      (frame['anchors'] as Json[]).find((a) => a['id'] === anchor)!['rows'] = 4;
+      const taken = new Set(
+        [...bricks.values()].filter((v) => (v as Json)['anchor'] === anchor).map((v) => (v as Json)['slot']),
+      );
+      for (let slot = 0; slot < 12; slot += 1) if (!taken.has(slot)) free.push([anchor, slot]);
+    }
+    free.slice(0, 13).forEach(([anchor, slot], i) =>
+      bricks.set(`fx-intent-${i}.json`, {
+        anchor,
+        slot,
+        title: `Intent brick ${i}`,
+        status: 'ready',
+        text: 'A ready brick.',
+        practice: { name: 'Capture intent', pages: 'p. 11-13' },
+        evidence: [MODEL_EVIDENCE],
+      }),
+    );
+  },
+  'a practice past the last slot': (c) => {
+    practice(c, 'hooks')['slot'] = 6;
   },
   'more practices outside the graph than its band holds': (c) => {
     const json = playbookJson(c);
     for (const p of json['practices'] as Json[]) {
-      delete p['row'];
+      delete p['slot'];
       p['entry'] = false;
     }
     json['edges'] = [];
+  },
+  'a subtitle past its two lines': (c) => {
+    playbookJson(c)['subtitle'] = 'Coverage comes from the bricks, not from a single run. '.repeat(6).trim();
+  },
+  'a footnote past its three lines': (c) => {
+    playbookJson(c)['beyond'] = 'bricks cite no practice of the playbook, and the catalogue draws them, '
+      .repeat(8)
+      .trim();
+  },
+  'a band title past its room': (c) => {
+    playbookJson(c)['outside'] = 'In the playbook, drawn in no dependency graph of its figures, '
+      .repeat(3)
+      .trim();
   },
   'a band title that holds the shape of a GitHub token': (c) => {
     playbookJson(c)['outside'] = `In the playbook ${TOKEN}`;
   },
 };
 
-/** The drawn practices of the copy laid out again: their rows, and its edges, from the ids of the graph in file order. */
+/** The drawn practices of the copy laid out again: their slots, and its edges, from the ids of the graph in file order. */
 function layGraph(
   c: PlaybookCopy,
-  lay: (ids: string[]) => { rows: Record<string, number>; requires: string[][]; helps: string[][] },
+  lay: (ids: string[]) => { slots: Record<string, number>; requires: string[][]; helps: string[][] },
 ): void {
   const json = playbookJson(c);
-  const drawn = (json['practices'] as Json[]).filter((p) => p['row'] !== undefined);
-  const { rows, requires, helps } = lay(drawn.map((p) => p['id'] as string));
+  const drawn = (json['practices'] as Json[]).filter((p) => p['slot'] !== undefined);
+  const { slots, requires, helps } = lay(drawn.map((p) => p['id'] as string));
   const required = new Set(requires.map(([, to]) => to));
   for (const p of drawn) {
-    p['row'] = rows[p['id'] as string];
+    p['slot'] = slots[p['id'] as string];
     p['entry'] = !required.has(p['id'] as string);
   }
   json['edges'] = [
@@ -611,6 +813,50 @@ Then(
       ),
       [],
     );
+    // Two arrows down one column, over part of their length.
+    assert.deepEqual(
+      routeDefects(
+        [
+          {
+            name: 'a -> b',
+            points: [
+              [10, 0],
+              [10, 80],
+            ],
+          },
+          {
+            name: 'c -> d',
+            points: [
+              [10, 40],
+              [10, 160],
+            ],
+          },
+        ],
+        [block],
+      ),
+      [overlap],
+    );
+  },
+);
+
+Then(
+  'a practice renamed {string} is refused when drawn, because {string}',
+  function (name: string, reason: string) {
+    // The schema closes the names, so a copy of playbook.json cannot reach the drawing with this one: the drawing is
+    // given the playbook and the bricks as read, with Skills renamed in both, to show the refusal that guards a change of
+    // the closed list.
+    const c = copyOf(this);
+    const playbook = readPlaybook(c.playbook, []);
+    const renamed: Playbook = {
+      ...playbook,
+      practices: playbook.practices.map((p) => (p.id === 'skills' ? { ...p, name } : p)),
+    };
+    const bricks = readModel(c.sources).bricks.map((b) =>
+      b.practice.name === 'Skills' ? { ...b, practice: { ...b.practice, name: name as PracticeName } } : b,
+    );
+    const reasons: string[] = [];
+    playbookImage(renamed, bricks, reasons);
+    assert.ok(reasons.includes(reason), reasons.join('\n'));
   },
 );
 
@@ -645,7 +891,7 @@ Then('the typography check refuses the playbook view with a status word outside 
     specimen,
     readFileSync(join(ROOT, PLAYBOOK_IMAGE), 'utf8').replace(
       '</svg>',
-      '<text data-type-role="brick-text" font-size="17">n/a</text></svg>',
+      `<text data-type-role="brick-text" font-size="${TYPE['brick-text'].size}">n/a</text></svg>`,
     ),
   );
   const run = spawnSync('python3', ['-B', 'features/scripts/architecture_typography.py', specimen], {
@@ -669,7 +915,7 @@ Then('the footnote of the committed playbook view counts the bricks that cite no
   const svg = readFileSync(join(ROOT, PLAYBOOK_IMAGE), 'utf8');
   const none = readModel(loadSources(ROOT)).bricks.filter((b) => b.practice.name === 'none').length;
   assert.ok(
-    svg.includes(`>Beyond the playbook: ${none} bricks cite no practice`),
+    svg.includes('>Beyond the playbook</text>') && svg.includes(`>${none} bricks cite no practice`),
     'the footnote does not count them',
   );
   assert.ok(!svg.includes('id="practice-none"'), 'none is drawn as a practice');

@@ -25,8 +25,15 @@ const modelPresetSchema = () =>
       .strictObject({
         drafter: planningRoleSchema(),
         reviewer: planningRoleSchema(),
+        // The second judge of an architecture claim of the Define: Spec stops a reviewed run that would judge one twice
+        // without it (`architecture_panel_route_required`), and the host cannot know at the request whether the Define
+        // will hold such a claim, so every preset names it (journal, §279). Three models, as `specPlanningConfig` holds.
+        panel_reviewer: planningRoleSchema(),
       })
-      .refine(({ drafter, reviewer }) => drafter.model !== reviewer.model),
+      .refine(
+        ({ drafter, reviewer, panel_reviewer }) =>
+          new Set([drafter.model, reviewer.model, panel_reviewer.model]).size === 3,
+      ),
     execution: z.strictObject({
       build: executionRoleSchema(),
       build_fast: executionRoleSchema(),

@@ -404,10 +404,13 @@ Given(
     if (profile === 'builder' || profile === 'reviewer' || profile === 'checker') {
       useSrt(this, () => home);
       repo = join(repoOf(this).root, 'repo');
-    } else if (profile === 'module' || profile === 'worker') {
+    } else if (profile === 'module' || profile === 'worker' || profile === 'codebase') {
+      // `${graph}` of the codebase profile: the private folder its launcher makes outside the repository it reads.
+      const graph = realpathSync(mkdtempSync(join(tmpdir(), 'aos-graph-')));
+      this.cleanups.push(() => rmSync(graph, { recursive: true, force: true }));
       repo = usePlatform(this, {
         ...home,
-        variables: { callbackPort: '9', brokerPort: '9', taskToken: 'escape-test' },
+        variables: { callbackPort: '9', brokerPort: '9', taskToken: 'escape-test', graph },
       });
       execFileSync('git', ['init', '-q', repo], { stdio: 'ignore' });
     } else assert.fail(`no profile named "${profile}"`);
@@ -475,6 +478,7 @@ const OWN_FOLDERS: Record<string, string> = {
   config: '${config}',
   disposable: '${worktree}',
   worktree: '${worktree}',
+  graph: '${graph}',
 };
 
 /** Writes a file in the folder given as argv[1] (substituted by the adapter), reads it back, prints what it read. */

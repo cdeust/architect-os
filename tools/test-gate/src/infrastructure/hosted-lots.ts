@@ -10,6 +10,8 @@ import type { Lot } from './mutation-lot-proof.js';
 export const HOSTED_COSTS = 'tools/test-gate/hosted-mutation-cost.json';
 /** What a lane is worth and how many may open (domain/hosted-lanes.ts), with the runs the numbers come from. */
 export const HOSTED_LANES = 'tools/test-gate/hosted-lanes.json';
+/** The same schema for the full pass (docs/design/journal/268.md): its own bound on the lanes, its own measurement. */
+export const HOSTED_LANES_FULL = 'tools/test-gate/hosted-lanes-full.json';
 
 export interface MutationCosts {
   readonly fallback: number;
@@ -40,7 +42,7 @@ export function parseMutationCosts(text: string): MutationCosts | ReadFailure {
   );
 }
 
-/** Schema of tools/test-gate/hosted-lanes.json. GitHub Actions limits a job matrix to 256 jobs. */
+/** Schema of tools/test-gate/hosted-lanes.json and hosted-lanes-full.json. A matrix holds at most 256 jobs. */
 export function parseLanePolicy(text: string): LanePolicy | ReadFailure {
   const said = z.string().min(1);
   const duration = z.number().int().positive();

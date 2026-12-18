@@ -71,6 +71,7 @@ const PLATFORM_VARS: ProfileVariables = {
   callbackPort: '8080',
   brokerPort: '8084',
   taskToken: 'task-token',
+  graph: '/t/aos/graph',
 };
 
 When('I resolve the profile with the variables of a platform process', function () {
@@ -107,6 +108,12 @@ Then('the profile denies writing to exactly:', function (table: DataTable) {
 
 Then('the profile denies reading exactly:', function (table: DataTable) {
   assert.deepEqual(template(this).srt.filesystem.denyRead, column(table));
+});
+
+Then('the profile denies reading exactly what the committed {word} profile denies', function (other: string) {
+  const denied = loadTemplate(PROFILES, other).srt.filesystem.denyRead;
+  assert.ok(denied.length > 0);
+  assert.deepEqual(template(this).srt.filesystem.denyRead, denied);
 });
 
 Then('the profile allows reading exactly:', function (table: DataTable) {

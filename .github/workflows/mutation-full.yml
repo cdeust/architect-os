@@ -1,8 +1,12 @@
-# The full mutation run (docs/design/platform-v3-srt.md §7), off the path of a change: gate.yml mutates the changed lines
-# only, in minutes. This run mutates all the production code and the canary on one worker and sees what a changed test
-# stopped killing. Red: the replay contradicts a verdict of Stryker or the canary (rule 7), or the survivors differ
-# from tools/test-gate/mutation-debt.json. The reports carry the replay record and the registry this run computed.
-# No secret, no cache.
+# The full mutation pass (docs/design/platform-v3-srt.md §7, « Lots hébergés » ; docs/design/journal/268.md), off the
+# path of a change: gate.yml mutates the changed lines only. This pass mutates every production file of gate.json, whole,
+# and the canary, and sees what a changed test stopped killing. It is a campaign of the gate's lots under the scope
+# `full` (AOS_MUTATION_SCOPE): the plan job derives the lanes from the commit, the matrix runs each lane in
+# gate-lane.yml (its native Stryker, then the replay of each of its verdicts on another runner), and the judge
+# `mutation-full` derives the plan again, requires the receipts of all its lanes, forms one aggregated report and
+# compares its survivors with tools/test-gate/mutation-debt.json. Red: a lane or the plan failed, the replay contradicts
+# a verdict or the canary (rule 7), or the survivors differ from the registry. The reports carry the replay record of the
+# judge and the registry this pass computed. No secret, no cache.
 name: mutation-full
 
 on:
@@ -10,16 +14,111 @@ on:
     - cron: '0 3 * * 1'
   workflow_dispatch:
 
+# One full pass at a time, whatever started it: a second pass beside the first would double the lanes that
+# max-parallel below bounds, which leaves eight of the account's twenty jobs to the gates of pull requests
+# (hosted-lanes-full.json, `bound`). A pass is long: its mutation alone is estimated at 99.3 hours of lanes, so at
+# least 8.3 hours at twelve lanes at once, a lower bound, and the replay of each lane is not measured yet
+# (hosted-lanes-full.json, `rule`; journal §268). The group is literal: a full pass is one campaign of the repository,
+# whatever its branch. It begins with no `gate-`, the prefix of the groups of the gate. A run queued while another runs
+# waits: cancel-in-progress false never cancels the running pass, and `queue: max` keeps up to 100 waiting runs in the
+# group, none cancelled by a later one. The default queue keeps one and cancels it for the next, which would drop a
+# scheduled pass waiting behind a dispatched one, the pass Maintain reads (docs.github.com, "Control the concurrency of
+# workflows and jobs" and "Actions limits", 100 workflow runs per concurrency group; journal §268).
+concurrency:
+  group: mutation-full
+  cancel-in-progress: false
+  queue: max
+
 permissions:
   contents: read
 
 jobs:
+  # The lanes follow the work: this job derives the plan of the full scope from the commit, under
+  # tools/test-gate/hosted-lanes-full.json, and gives the lanes to the matrix below. Its output only decides what
+  # starts: the judge derives the plan again from its own checkout and judges on that one.
+  mutation-full-plan:
+    name: mutation-full-plan
+    runs-on: ubuntu-24.04
+    env:
+      AOS_GATE_JOB: mutation-full-plan
+      AOS_MUTATION_SCOPE: full
+    timeout-minutes: 30
+    outputs:
+      lanes: ${{ steps.plan.outputs.lanes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Point the destination of the gate at the first parent of the commit this event judges
+        # Every hosted command judges the commit against its first parent (tools/test-gate/src/domain/destination.ts),
+        # as the lanes of gate-lane.yml do: the destination is that first parent, never a fetch of the live branch.
+        env:
+          AOS_GATE_DESTINATION: refs/remotes/origin/main
+        run: git update-ref "$AOS_GATE_DESTINATION" HEAD^1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Admit the Gate job
+        id: runtime
+        run: ./aos -- node tools/runtime/gate-job.mjs capture
+
+      - name: Install (lockfile, scripts disabled)
+        env:
+          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+        run: sh tools/runtime/gate-job.sh -- npm ci --ignore-scripts
+
+      - name: Plan the lanes of the full pass
+        env:
+          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+        run: sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts lanes
+
+      - name: Announce the lanes to the matrix
+        id: plan
+        env:
+          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+        run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs announce
+
+  # At most twelve lanes at a time, each one job at a time (its mutation, then its replay): the pass never takes all the
+  # simultaneous jobs of the account, and the gates of pull requests keep runners (hosted-lanes-full.json, `bound`).
+  mutation-full-lane:
+    name: mutation-full-lane-${{ matrix.lane }}
+    needs: mutation-full-plan
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        lane: ${{ fromJSON(needs.mutation-full-plan.outputs.lanes) }}
+    uses: ./.github/workflows/gate-lane.yml
+    with:
+      lane: ${{ matrix.lane }}
+      scope: full
+
   mutation-full:
     name: mutation-full
     runs-on: ubuntu-24.04
+    needs: [mutation-full-plan, mutation-full-lane]
+    # A failed plan or lane makes this job red, never skipped: Maintain reads its result.
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
     env:
       AOS_GATE_JOB: mutation-full
-    timeout-minutes: 360
+      AOS_MUTATION_SCOPE: full
+    timeout-minutes: 120
     outputs:
       run: ${{ github.run_id }}
       attempt: ${{ github.run_attempt }}
@@ -31,32 +130,34 @@ jobs:
       artifact: ${{ steps.archive.outputs.artifact-id }}
       archive: ${{ steps.archive.outputs.artifact-digest }}
     steps:
+      - name: Require all producers
+        id: admission
+        env:
+          PLAN_RESULT: ${{ needs.mutation-full-plan.result }}
+          LANES_RESULT: ${{ needs.mutation-full-lane.result }}
+        # A plan job that failed or was cancelled leaves the lanes skipped: every result but success is red here.
+        run: test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success
+
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Point the destination of the gate at the first parent of the commit this event judges
+        # The same destination as the plan job and the lanes: the first parent of the commit of the run.
+        env:
+          AOS_GATE_DESTINATION: refs/remotes/origin/main
+        run: git update-ref "$AOS_GATE_DESTINATION" HEAD^1
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-
-      - name: Host dependencies
-        run: |
-          "$GITHUB_WORKSPACE/aos" -- sh "$GITHUB_WORKSPACE/tools/runtime/install-host-packages.sh" gate
-          bwrap --version
-
-      - name: Host requirement - allow unprivileged user namespaces with capabilities (E-07, R-13)
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      - name: PostgreSQL 17 (PGDG) with pgvector
-        run: |
-          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
-          /usr/lib/postgresql/17/bin/postgres --version
 
       - name: Admit the Gate job
         id: runtime
@@ -67,40 +168,31 @@ jobs:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
         run: sh tools/runtime/gate-job.sh -- npm ci --ignore-scripts
 
-      - name: Plan - all the production files of gate.json, and its canary
+      - name: Derive the plan of the full pass again from this checkout
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-        run: |
-          sh tools/runtime/gate-job.sh -- /usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec bash -e -o pipefail <<'ADMITTED'
-          mkdir -p "$ARCHITECT_OS_RUN_DIR/reports"
-          node -e '
-            const { readFileSync, writeFileSync } = require("node:fs");
-            const config = JSON.parse(readFileSync("tools/test-gate/gate.json", "utf8"));
-            const { include, exclude } = config.production;
-            const mutate = [...include, config.canary.file, ...exclude.map((glob) => `!${glob}`)];
-            writeFileSync(process.env.ARCHITECT_OS_RUN_DIR + "/reports/gate-plan.json", JSON.stringify({ mutate }));
-          '
-          ADMITTED
+        run: sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts lanes
 
-      - name: Stryker
+      - name: Fetch reports from the effective producer jobs
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-        # stryker.config.mjs loads its pattern helper from the build: build first, as gate-lane.yml does.
-        run: |
-          sh tools/runtime/gate-job.sh -- /usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec bash -e -o pipefail <<'ADMITTED'
-          /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- tsc -b
-          /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npx stryker run
-          ADMITTED
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh
 
-      - name: Replay every verdict (rule 7)
+      # The judge of rule 7: every lane's native report against its manifest and its canary, every verdict against
+      # its independent replay; one aggregated report of the whole inventory and the replay record of all lanes.
+      - name: Verify and collect the independent replay of every verdict (rule 7)
         id: replay
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
-        run: sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/main.ts replay --all
+          # What the plan job announced, compared with the plan of this job and never read as one. Through env only.
+          AOS_ANNOUNCED_LANES: ${{ needs.mutation-full-plan.outputs.lanes }}
+        run: sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts collect "$AOS_ANNOUNCED_LANES"
 
+      # Reads the aggregate the collect step formed, whether that step was green or red, never one it did not run.
       - name: Survivors against the registry
         id: compare
-        if: success() || failure()
+        if: (success() || failure()) && (steps.replay.outcome == 'success' || steps.replay.outcome == 'failure')
         env:
           AOS_FULL_REPLAY: ${{ steps.replay.outcome }}
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}

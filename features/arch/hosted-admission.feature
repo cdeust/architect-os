@@ -78,6 +78,14 @@ Feature: Hosted runtime admission
       | a run whose producers are jobs of the entry itself       |
       | a run whose producers are under another calling job      |
       | a run whose Cucumber producers alone are jobs of the entry itself |
+      | the full pass the run followed, under the scope full     |
+      | the gate of a change, under the scope diff               |
+      | a run of the full pass read under no scope               |
+      | a run of the gate of a change read under the scope full  |
+      | a run of the full pass whose lanes are under the calling job of the gate |
+      | a run of the full pass with a lane outside the plan      |
+      | an empty scope                                           |
+      | a scope in capitals                                      |
       | no plan                                                  |
       | an empty plan                                            |
       | a plan that skips a lane                                 |

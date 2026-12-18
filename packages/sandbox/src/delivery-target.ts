@@ -8,8 +8,10 @@ import { parseLauncherDeliveryTarget } from './launcher-delivery-target.js';
 
 export {
   parseHostDeliveryTarget as parseDeliveryTarget,
+  requiredStepChecks,
   type DeliveryTarget,
   type HostDeliveryTarget,
+  type RequiredCheck,
 } from './launcher-delivery-target.js';
 
 /**

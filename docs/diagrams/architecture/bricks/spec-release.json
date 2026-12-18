@@ -1,12 +1,12 @@
 {
   "anchor": "intent-spec",
   "slot": 8,
-  "title": "A Spec release and a gated self-run",
+  "title": "A Spec release, sandboxed and gated",
   "status": "next",
-  "text": "Both the live demo (§162) and local replay (§244) pinned source builds. Still due: a published Spec release and live delivery on architect-os with gate and hosted CI.",
+  "text": "Both the live demo (§162) and local replay (§244) pinned source builds. Still due: a published Spec release, run under its own profile with no network and pinned whole, and live delivery on architect-os with gate and hosted CI.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
   },
-  "roadmap": ["A Spec release and a gated self-run"]
+  "roadmap": ["A Spec release and a gated self-run", "Spec under the sandbox, pinned whole"]
 }

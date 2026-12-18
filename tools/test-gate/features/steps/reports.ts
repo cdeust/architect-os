@@ -7,7 +7,7 @@ import {
   parseMutationReport,
   requireNativeMutationReport,
 } from '../../src/infrastructure/mutation-report.js';
-import { FIXTURES, Given, Then, repository, type GateRepository } from './repository.js';
+import { FIXTURES, Given, Then, names, repository, type GateRepository } from './repository.js';
 
 const CUCUMBER = 'reports/cucumber.ndjson';
 const MUTATION = 'reports/mutation/mutation.json';
@@ -157,6 +157,23 @@ Given('the gate cucumber report reads:', function (text: string) {
 Given('the gate mutation report is the fixture {string}', function (name: string) {
   repository(this).write(MUTATION, readFileSync(join(FIXTURES, 'mutation', `${name}.json`), 'utf8'));
 });
+
+/**
+ * The fixture as the judge of the hosted lots writes its aggregate: with a native scope, here `<file> whole` or
+ * `<file> in part`, comma-separated, empty for none (docs/design/journal/268.md: `debt compare` reads that scope).
+ */
+Given(
+  'the gate mutation report is the fixture {string} with the native scope {string}',
+  function (name: string, scope: string) {
+    const report = JSON.parse(readFileSync(join(FIXTURES, 'mutation', `${name}.json`), 'utf8'));
+    report.gateNativeScope = names(scope).map((entry) => {
+      const [, file, extent] = /^(.+) (whole|in part)$/.exec(entry) ?? [];
+      assert.ok(file !== undefined, entry);
+      return { file, whole: extent === 'whole', lines: extent === 'whole' ? [] : [1] };
+    });
+    repository(this).write(MUTATION, JSON.stringify(report));
+  },
+);
 
 Given('the gate mutation report reads:', function (text: string) {
   repository(this).write(MUTATION, text);
