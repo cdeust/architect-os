@@ -15,7 +15,7 @@ import { InMemoryLog } from '../../src/infrastructure/in-memory-log.js';
 import { InMemoryProgress } from '../../src/infrastructure/in-memory-progress.js';
 import { InMemoryRepository } from '../../src/infrastructure/in-memory-repository.js';
 import { parseStepRecord } from '../../src/infrastructure/step-record.js';
-import { DEFAULT_ADMISSION_DIGEST, stepRecord } from './record-fixture.js';
+import { DEFAULT_ADMISSION_DIGEST, STEP_REPORT, STEP_REPORT_PATH, stepRecord } from './record-fixture.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
 
 const DEFAULT_TARGET_SHA = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -152,6 +152,7 @@ Given(
       `${hex(commit)} ${RECORD}`,
       Buffer.from(`${JSON.stringify(recordFor(hex(parent)), null, 2)}\n`),
     );
+    repository.files.set(`${hex(commit)} ${STEP_REPORT_PATH}`, Buffer.from(STEP_REPORT));
     const forge = new InMemoryForge(journal, 'cdeust/architect-os', repository.remotes);
     // The operator's account: the one the forge answers for, and the author of what it opens.
     forge.acting = 'cdeust';
@@ -235,17 +236,6 @@ Given('the delivery target declares no gate, and no append-only file', function 
 Given('the delivery target requires the step outcome {string}', function (outcome: string) {
   assert.ok(outcome === 'passed' || outcome === 'any', outcome);
   scene(this).target.requires.step.outcome = outcome;
-});
-
-Given('the record of the step names tickets {string}', function (ids: string) {
-  const { repository, commit, parent } = scene(this);
-  const tickets = ids.split(', ').map((id) => ({
-    id,
-    story_points: 1,
-    depends_on: [],
-    acceptance_ids: ['AC-1'],
-  }));
-  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify({ ...recordFor(parent), tickets })));
 });
 
 Given('the record of the step has outcome {string}', function (outcome: string) {
@@ -547,6 +537,33 @@ Given(
   },
 );
 
+/** What a scenario puts in the commit as the report of the step, and the record beside it (journal, §287). */
+const REPORTS: Readonly<Record<string, (s: Scene) => void>> = {
+  nothing: (s) => s.repository.files.delete(`${s.commit} ${STEP_REPORT_PATH}`),
+  'the report, beside a record that binds none': (s) => {
+    const record: Record<string, unknown> = { ...recordFor(s.parent) };
+    delete record['report_sha256'];
+    s.repository.files.set(`${s.commit} ${RECORD}`, Buffer.from(JSON.stringify(record)));
+  },
+  'the report with its last byte changed': (s) =>
+    s.repository.files.set(`${s.commit} ${STEP_REPORT_PATH}`, Buffer.from(STEP_REPORT.slice(0, -1) + ' ')),
+  'bytes that are not UTF-8, at the digest the record binds': (s) => {
+    const bytes = Buffer.from([0x23, 0xff, 0x0a]);
+    const record = { ...recordFor(s.parent), report_sha256: createHash('sha256').update(bytes).digest('hex') };
+    s.repository.files.set(`${s.commit} ${STEP_REPORT_PATH}`, bytes);
+    s.repository.files.set(`${s.commit} ${RECORD}`, Buffer.from(JSON.stringify(record)));
+  },
+};
+
+Given('the delivery commit holds as the report of the step {}', function (report: string) {
+  REPORTS[report]!(scene(this));
+});
+
+Then('the delivery pull request body opens with the report of the step, then its delivery part', function () {
+  const body = scene(this).forge.requests[0]?.body;
+  assert.ok(body?.startsWith(STEP_REPORT + '\n## Delivery\n\n'), String(body));
+});
+
 Given('the forge of the delivery sequence refuses every new pull request', function () {
   scene(this).forge.refusing = 'refused';
 });
@@ -569,16 +586,12 @@ Given('the delivery commit adds {int} paths with spaces', function (count: numbe
     repository.files.set(`${commit} src/a${' '.repeat(24)}${i}`, Buffer.from(''));
 });
 
-Given('the record of the step has {int} checks', function (count: number) {
+Given('the report of the step is {int} characters long', function (length: number) {
   const { repository, commit, parent } = scene(this);
-  const checks = Array.from({ length: count }, (_, i) => ({
-    // Names of 32 characters, the longest the schema takes: about 70 characters a row of the body.
-    name: `check-${String(i).padStart(26, '0')}`,
-    passed: true,
-    stopped: false,
-    durationSeconds: 1,
-  }));
-  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify({ ...recordFor(parent), checks })));
+  const report = '# Report\n\n' + 'x'.repeat(length - 11) + '\n';
+  const record = { ...recordFor(parent), report_sha256: createHash('sha256').update(report).digest('hex') };
+  repository.files.set(`${commit} ${STEP_REPORT_PATH}`, Buffer.from(report));
+  repository.files.set(`${commit} ${RECORD}`, Buffer.from(JSON.stringify(record)));
 });
 
 Given(
@@ -601,6 +614,7 @@ Given(
       `${hex(commit)} ${RECORD}`,
       Buffer.from(`${JSON.stringify(recordFor(hex(parent)), null, 2)}\n`),
     );
+    repository.files.set(`${hex(commit)} ${STEP_REPORT_PATH}`, Buffer.from(STEP_REPORT));
     admissions.add(DEFAULT_ADMISSION_DIGEST, {
       step: 'step',
       worktree: { commit: hex(parent), tree: DEFAULT_TREE },
@@ -658,15 +672,14 @@ Then(
       );
       assert.equal(
         request.body,
-        pullRequestBody(recordFor(scene(this).parent), {
+        pullRequestBody(STEP_REPORT, recordFor(scene(this).parent), {
           repository: 'cdeust/architect-os',
           hash: commit,
           name: 'step',
           requires: scene(this).target.requires,
           appendOnly: scene(this).target.appendOnly,
           targetDigests: { admittedSha256: DEFAULT_TARGET_SHA, appliedSha256: scene(this).targetSha256 },
-          checkCommands: undefined,
-          stepFiles: [RECORD],
+          stepFiles: [RECORD, STEP_REPORT_PATH],
         }),
       );
     }
@@ -787,23 +800,10 @@ Then(
   },
 );
 
-Given(
-  'the commit holds a verified step.json with check command {string} for {string} and extra step files {string}',
-  function (command: string, checkName: string, extraFiles: string) {
-    const s = scene(this);
-    const stepJson = JSON.stringify({ checks: [{ name: checkName, command: command.split(' ') }] });
-    const stepJsonSha = createHash('sha256').update(stepJson).digest('hex');
-    const updated = {
-      ...recordFor(s.parent),
-      inputs: { ...recordFor(s.parent).inputs, 'step.json': stepJsonSha },
-    };
-    s.repository.files.set(`${s.commit} ${RECORD}`, Buffer.from(JSON.stringify(updated)));
-    s.repository.files.set(`${s.commit} steps/step/step.json`, Buffer.from(stepJson));
-    for (const file of extraFiles.split(', ')) {
-      s.repository.files.set(`${s.commit} ${file}`, Buffer.from('content\n'));
-    }
-  },
-);
+Given('the commit holds the extra step files {string}', function (files: string) {
+  const s = scene(this);
+  for (const file of files.split(', ')) s.repository.files.set(`${s.commit} ${file}`, Buffer.from('content\n'));
+});
 
 Then('the listed pass paths decode exactly to:', function (expected: string) {
   const body = scene(this).forge.requests[0]?.body;

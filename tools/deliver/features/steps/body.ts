@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   bodyFits,
+  committedReport,
   inert,
   pullRequestBody,
   pullRequestTitle,
-  stepCheckCommands,
   type Delivered,
   type StepRecordView,
 } from '../../src/domain/pull-request.js';
 import type { Target } from '../../src/domain/target.js';
-import { stepRecord } from './record-fixture.js';
+import { STEP_REPORT, stepRecord } from './record-fixture.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
 
 // The title and the body of the pull request (body.feature): pure, over the domain view of the record, so that a
@@ -22,7 +22,6 @@ interface Scene {
   requires?: Target['requires'];
   appendOnly?: readonly string[];
   targetDigests?: Delivered['targetDigests'];
-  checkCommands?: Delivered['checkCommands'];
   stepFiles?: readonly string[];
   body?: string;
 }
@@ -43,6 +42,7 @@ const DEFAULT_TARGET_DIGESTS: Delivered['targetDigests'] = {
 const DEFAULT_STEP_FILES: readonly string[] = [
   'steps/step/brief.md',
   'steps/step/record.json',
+  'steps/step/report.md',
   'steps/step/step.json',
 ];
 
@@ -79,41 +79,13 @@ Given(
   },
 );
 
-Given('the record of a step refused by one of its two reviews, with two checks', function () {
-  const record = stepRecord();
-  this.state['pullBody'] = {
-    record: {
-      ...record,
-      outcome: 'refused',
-      checks: [
-        { name: 'types-deliver', passed: true, stopped: false, durationSeconds: 3 },
-        { name: 'format', passed: false, stopped: true, durationSeconds: 12 },
-      ],
-      reviews: [
-        {
-          name: 'correctness',
-          verdict: 'request_changes',
-          findings: 2,
-          criteria: [
-            { id: 'AC-1', status: 'unmet' },
-            { id: 'AC-2', status: 'not_established' },
-          ],
-        },
-        { name: 'security', verdict: 'accept', findings: 0 },
-      ],
-    },
-  } satisfies Scene;
-});
-
-Given('the record of a step with no review, no check, no input and no file of the launcher', function () {
+Given('the record of a refused step with no session, no file of the launcher and no step file', function () {
   this.state['pullBody'] = {
     record: {
       ...stepRecord(),
-      admission_sha256: undefined,
+      outcome: 'refused',
       sessions: [],
-      reviews: [],
       checks: [],
-      inputs: {},
       launcher: {},
     },
     stepFiles: [],
@@ -126,27 +98,17 @@ Given('the record of a step whose every value is {string}', function (value: str
     record: {
       step: hostile,
       tree: { commit: hostile, tree: hostile, clean: false },
-      inputs: { [hostile]: hostile },
       admission_sha256: hostile,
+      report_sha256: hostile,
       launcher: { [hostile]: hostile },
       sessions: [
         { role: hostile, name: hostile, model: hostile, effort: hostile, durationSeconds: 1, costUsd: 0.1 },
       ],
       checks: [{ name: hostile, passed: false, stopped: false, durationSeconds: 1 }],
-      freshInputs: {
-        runnerChanged: false,
-        received: true,
-        reasons: [hostile],
-        inputs: [{ id: hostile, outcome: hostile, durationSeconds: 1 }],
-      },
-      reviews: [
-        { name: hostile, verdict: hostile, findings: 1, criteria: [{ id: hostile, status: hostile }] },
-      ],
       outcome: hostile,
     },
     appendOnly: [hostile],
     targetDigests: { admittedSha256: `${hostile}-1`, appliedSha256: `${hostile}-2` },
-    checkCommands: { [hostile]: [hostile] },
     stepFiles: [hostile],
   } satisfies Scene;
 });
@@ -180,17 +142,6 @@ Given('the record has sessions:', function (table: { hashes(): Record<string, st
   };
 });
 
-Given('the commit has a verified step.json with check commands {string}', function (commands: string) {
-  scene(this).checkCommands = JSON.parse(commands) as Record<string, readonly string[]>;
-});
-
-Given('the record has invented inputs {string}', function (raw: string) {
-  scene(this).record = {
-    ...scene(this).record,
-    freshInputs: JSON.parse(raw) as StepRecordView['freshInputs'],
-  };
-});
-
 Given('the commit has files under the step folder {string}', function (files: string) {
   scene(this).stepFiles = files === '' ? [] : files.split(', ');
 });
@@ -204,14 +155,13 @@ When(
   'the body of its pull request is rendered for the step {string} of {string}',
   function (name: string, repository: string) {
     const state = scene(this);
-    state.body = pullRequestBody(state.record, {
+    state.body = pullRequestBody(STEP_REPORT, state.record, {
       repository,
       hash: HASH,
       name: given(name),
       requires: state.requires ?? REQUIRED,
       appendOnly: state.appendOnly ?? [],
       targetDigests: state.targetDigests ?? DEFAULT_TARGET_DIGESTS,
-      checkCommands: state.checkCommands,
       stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
     });
   },
@@ -229,7 +179,7 @@ Then('the body of the pull request mentions no one, names no issue and closes no
   // The addresses of the record and brief are percent-encoded: a space or a `#` cannot follow a keyword in them.
   const text = body.replace(/\]\(https:\/\/\S+\)/g, ']');
   assert.doesNotMatch(text, /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/i);
-  assert.equal(body.match(/:\/\//g)?.length, 2);
+  assert.equal(body.match(/:\/\//g)?.length, 3);
   for (const line of body.split('\n')) assert.equal((line.match(/`/g)?.length ?? 0) % 2, 0, line);
 });
 
@@ -247,7 +197,7 @@ Then('every row of the tables of the body has as many cells as its header', func
 });
 
 Then('the address of the record in the body is {string}', function (address: string) {
-  const found = /\]\((\S+)\) of this commit/.exec(scene(this).body as string)?.[1];
+  const found = /at the SHA-256 that \[[^\]]+\]\((\S+)\) binds/.exec(scene(this).body as string)?.[1];
   assert.equal(found, address);
 });
 
@@ -267,48 +217,6 @@ Then(
   },
 );
 
-Given(
-  'the record of a step whose build declared the departures {string}, judged by {string} as {string} and by {string} as {string}',
-  function (ids: string, first: string, firstStatuses: string, second: string, secondStatuses: string) {
-    this.state['pullBody'] = {
-      record: withClaims(ids, [
-        [first, firstStatuses],
-        [second, secondStatuses],
-      ]),
-    } satisfies Scene;
-  },
-);
-
-Given(
-  'the record of a step whose build declared the departures {string}, judged by {string} as {string}',
-  function (ids: string, review: string, statuses: string) {
-    this.state['pullBody'] = { record: withClaims(ids, [[review, statuses]]) } satisfies Scene;
-  },
-);
-
-Given('the record of a step whose declared departures the host refused', function () {
-  this.state['pullBody'] = {
-    record: { ...stepRecord(), claims: { valid: false, given: [] } },
-  } satisfies Scene;
-});
-
-/** The record whose build declared `ids` (each line hashed 4…, 5…), and each review with its statuses, in order. */
-function withClaims(ids: string, reviews: readonly (readonly [string, string])[]): StepRecordView {
-  const declared = ids === '' ? [] : ids.split(', ');
-  const base = stepRecord();
-  return {
-    ...base,
-    claims: { valid: true, given: declared.map((id, i) => ({ id, sha256: String(4 + i).repeat(64) })) },
-    reviews: reviews.map(([name, statuses], i) => ({
-      ...(i === 0 ? base.reviews[0] : { verdict: 'accept', findings: 0 }),
-      name,
-      ...(statuses === ''
-        ? {}
-        : { claims: statuses.split(', ').map((status, j) => ({ id: declared[j] as string, status })) }),
-    })) as StepRecordView['reviews'],
-  };
-}
-
 Then('the body of the pull request holds:', function (expected: string) {
   const body = scene(this).body as string;
   assert.ok(body.includes(`${expected}\n`), body);
@@ -323,36 +231,21 @@ Then('a body of {int} characters fits the forge: {word}', function (length: numb
   assert.equal(bodyFits('x'.repeat(length)), fits === 'yes');
 });
 
+/** The bytes a scenario names: a text as UTF-8, or `<absent>`, or `<invalid-utf8>`, two bytes that are not UTF-8. */
+const bytesOf = (raw: string): Uint8Array | undefined =>
+  raw === '<absent>' ? undefined : raw === '<invalid-utf8>' ? Buffer.from([0x23, 0xff]) : Buffer.from(raw, 'utf8');
+
 Then(
-  'extracting check commands from {string} with {word} digest gives {string}',
-  function (raw: string, digestMode: string, expected: string) {
-    let bytes: Uint8Array | undefined;
-    if (raw === '<absent>') {
-      bytes = undefined;
-    } else if (raw === '<invalid-utf8>') {
-      bytes = Buffer.concat([
-        Buffer.from('{"checks":[{"name":"a","command":["'),
-        Buffer.from([0xff]),
-        Buffer.from('"]}]}'),
-      ]);
-    } else {
-      bytes = Buffer.from(raw, 'utf8');
-    }
-    let digest: string | undefined;
-    if (digestMode === 'absent') {
-      digest = undefined;
-    } else if (digestMode === 'wrong') {
-      digest = '0'.repeat(64);
-    } else if (digestMode === 'matching') {
-      digest = bytes === undefined ? '0'.repeat(64) : createHash('sha256').update(bytes).digest('hex');
-    } else {
-      throw new Error(`unknown digest mode: ${digestMode}`);
-    }
-    const actual = stepCheckCommands(bytes, digest);
-    if (expected === 'undefined') {
-      assert.equal(actual, undefined);
-    } else {
-      assert.deepEqual(actual, JSON.parse(expected));
-    }
+  'the committed report {string} at the digest {word} gives {string}',
+  function (raw: string, digest: string, expected: string) {
+    const bytes = bytesOf(given(raw));
+    const digests: Readonly<Record<string, string | undefined>> = {
+      absent: undefined,
+      wrong: '0'.repeat(64),
+      matching: bytes === undefined ? '0'.repeat(64) : createHash('sha256').update(bytes).digest('hex'),
+    };
+    assert.ok(digest in digests, digest);
+    const read = committedReport(bytes, digests[digest]);
+    assert.equal('report' in read ? read.report : read.reason, given(expected));
   },
 );

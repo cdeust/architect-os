@@ -18,6 +18,8 @@ export type Reason =
   | "la destination n'accepte qu'une pull request"
   | "enregistrement d'étape absent"
   | "enregistrement d'étape refusé"
+  | "rapport d'étape absent"
+  | "rapport d'étape refusé"
   | "l'enregistrement ne nomme pas de reçu d'admission"
   | "reçu d'admission absent ou refusé"
   | "le reçu d'admission n'est pas celui de cet enregistrement"

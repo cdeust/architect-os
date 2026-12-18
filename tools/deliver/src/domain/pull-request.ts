@@ -1,9 +1,11 @@
-// The title and the body of the pull request a delivery opens (docs/design/exigences-spec.md, §4, « Le corps »): rendered
-// by the host from the typed Step record, verified commands, closed Git listings and the delivery requirements.
-// Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
+// The title and the body of the pull request a delivery opens (docs/design/exigences-spec.md, §4, « Le corps »): the
+// report the Step laid out after its last review, `steps/<name>/report.md`, at the SHA-256 its record binds (journal,
+// §287), then what the delivery alone knows, rendered by the host from the typed Step record, closed Git listings and
+// the delivery requirements. Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
 import { createHash } from 'node:crypto';
-import { unseenCharacters } from '@architect-os/contracts';
+import { REPORT_DOCUMENT, unseenCharacters } from '@architect-os/contracts';
+import type { Reason } from './ports.js';
 import type { Target } from './target.js';
 
 /** A recorded model session in `record.json` (`packages/sandbox/src/step-record.ts`). */
@@ -16,36 +18,17 @@ export interface StepSessionView {
   costUsd: number | null;
 }
 
-/** Invented inputs recorded in `record.json` (`packages/sandbox/src/step-record.ts`), when the step had them. */
-export interface StepFreshInputsView {
-  runnerChanged: boolean;
-  received: boolean;
-  reasons: readonly string[];
-  inputs: readonly { id: string; outcome: string; durationSeconds: number }[];
-}
-
 /** What the body takes of a Step record (packages/sandbox/src/step-record.ts, `StepRecord`). */
 export interface StepRecordView {
   step: string;
   tree: { commit: string; tree: string; clean: boolean };
-  inputs: Readonly<Record<string, string>>;
-  /** Ticket identifiers as recorded by Step, never inferred from the brief or from file contents. */
-  tickets?: readonly { readonly id: string }[];
-  /** The departures the build declared: refused as a block (`valid` false), or each with the SHA-256 of its line. */
-  claims?: { valid: boolean; given: readonly { id: string; sha256: string }[] } | undefined;
   /** The SHA-256 digest of the Step admission receipt that authorized this run. */
   admission_sha256?: string | undefined;
+  /** The SHA-256 of the report the Step laid out after its last review (journal, §287); absent from older records. */
+  report_sha256?: string | undefined;
   launcher: Readonly<Record<string, string>>;
   sessions: readonly StepSessionView[];
   checks: readonly { name: string; passed: boolean; stopped: boolean; durationSeconds: number }[];
-  freshInputs?: StepFreshInputsView | undefined;
-  reviews: readonly {
-    name: string;
-    verdict: string;
-    findings: number;
-    criteria?: readonly { id: string; status: string }[] | undefined;
-    claims?: readonly { id: string; status: string }[] | undefined;
-  }[];
   outcome: string;
 }
 
@@ -66,8 +49,6 @@ export interface Delivered {
   requires: Target['requires'];
   appendOnly: readonly string[];
   targetDigests: { readonly admittedSha256: string; readonly appliedSha256: string };
-  /** Check commands from `steps/<name>/step.json`, accepted only when its SHA-256 matches `record.inputs['step.json']`. */
-  checkCommands?: Readonly<Record<string, readonly string[]>> | undefined;
   /** Paths the commit holds under `steps/<name>/`, sorted. */
   stepFiles: readonly string[];
   /** Sorted paths outside this Step's dossier, from the admitted parent to this exact pass commit. */
@@ -131,83 +112,6 @@ function digests(title: string, files: Readonly<Record<string, string>>): string
   return ['', `### ${title}`, '', ...(rows.length === 0 ? ['None.'] : table(['File', 'SHA-256'], rows))];
 }
 
-function reviews(record: StepRecordView): string[] {
-  if (record.reviews.length === 0) return ['', '### Reviews', '', 'No review is recorded.'];
-  const lines = [
-    '',
-    '### Reviews',
-    '',
-    ...table(
-      ['Review', 'Verdict', 'Findings'],
-      record.reviews.map((review) => [code(review.name), code(review.verdict), String(review.findings)]),
-    ),
-  ];
-  for (const review of record.reviews) {
-    lines.push(...statuses(`Acceptance criteria of ${code(review.name)}`, 'Criterion', review.criteria));
-    lines.push(...statuses(`Declared departures judged by ${code(review.name)}`, 'Departure', review.claims));
-  }
-  return lines;
-}
-
-/** A table of the status a review gave each item, under its title; nothing when it gave none. */
-function statuses(
-  title: string,
-  item: string,
-  given: readonly { id: string; status: string }[] | undefined,
-): string[] {
-  const rows = (given ?? []).map(({ id, status }) => [code(id), code(status)]);
-  if (rows.length === 0) return [];
-  return ['', `#### ${title}`, '', ...table([item, 'Status'], rows)];
-}
-
-/** The departures the build declared, as the host gave them to the reviews. */
-function departures(record: StepRecordView): string[] {
-  const head = ['', '### Declared departures', ''];
-  if (record.claims?.valid === false) {
-    return [...head, 'The declared departures were refused by the host: none was given to the reviews.'];
-  }
-  const rows = (record.claims?.given ?? []).map(({ id, sha256 }) => [code(id), code(sha256)]);
-  if (rows.length === 0) return [...head, 'No departure is declared.'];
-  return [...head, ...table(['Departure', 'SHA-256 of its line'], rows)];
-}
-
-/**
- * Extracts check commands from `steps/<name>/step.json` of the commit, accepted only when its SHA-256 matches
- * `record.inputs['step.json']`. Undefined when absent, mismatched, or malformed.
- */
-export function stepCheckCommands(
-  bytes: Uint8Array | undefined,
-  expectedSha256: string | undefined,
-): Readonly<Record<string, readonly string[]>> | undefined {
-  if (bytes === undefined || createHash('sha256').update(bytes).digest('hex') !== expectedSha256) {
-    return undefined;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    // Invalid UTF-8 or malformed JSON leaves `parsed` undefined.
-  }
-  if (typeof parsed !== 'object' || parsed === null) return undefined;
-  const list = (parsed as Record<string, unknown>)['checks'];
-  if (list === undefined) return {};
-  if (!Array.isArray(list)) return undefined;
-  const commands: Record<string, readonly string[]> = {};
-  for (const entry of list) {
-    if (entry === null) return undefined;
-    const item = entry as Record<string, unknown>;
-    if (
-      typeof item['name'] !== 'string' ||
-      !Array.isArray(item['command']) ||
-      !item['command'].every((arg) => typeof arg === 'string')
-    ) {
-      return undefined;
-    }
-    commands[item['name']] = item['command'];
-  }
-  return commands;
-}
-
 function sessions(record: StepRecordView): string[] {
   const head = ['', '### Sessions', ''];
   if (record.sessions.length === 0) return [...head, 'No session is recorded.'];
@@ -225,58 +129,6 @@ function sessions(record: StepRecordView): string[] {
   ]);
   rows.push(['Total', '', '', String(totalSeconds), totalCost]);
   return [...head, ...table(['Role', 'Model', 'Effort', 'Seconds', 'Cost (USD)'], rows)];
-}
-
-function checks(record: StepRecordView, delivered: Delivered): string[] {
-  const head = ['', '### Checks', ''];
-  if (record.checks.length === 0) return [...head, 'No check is recorded.'];
-  const rows = record.checks.map((check) => {
-    const command = delivered.checkCommands?.[check.name];
-    return [
-      code(check.name),
-      command === undefined ? 'unavailable' : code(command.join(' ')),
-      code(String(check.passed)),
-      code(String(check.stopped)),
-      String(check.durationSeconds),
-    ];
-  });
-  const lines = [...head, ...table(['Check', 'Command', 'Passed', 'Stopped', 'Seconds'], rows)];
-  if (delivered.checkCommands === undefined) {
-    lines.push(
-      '',
-      `Check commands omitted: ${code(`steps/${delivered.name}/step.json`)} is absent or its digest does not match the record.`,
-    );
-  }
-  return lines;
-}
-
-function freshInputs(record: StepRecordView): string[] {
-  if (record.freshInputs === undefined) return [];
-  const { inputs, reasons } = record.freshInputs;
-  const lines = ['', '### Invented inputs', ''];
-  if (inputs.length === 0) {
-    lines.push('No invented input ran.');
-  } else {
-    lines.push(
-      ...table(
-        ['Input', 'Outcome', 'Seconds'],
-        inputs.map((input) => [code(input.id), code(input.outcome), String(input.durationSeconds)]),
-      ),
-    );
-  }
-  if (reasons.length > 0) {
-    lines.push('', `Reasons: ${reasons.map(code).join(', ')}.`);
-  }
-  return lines;
-}
-
-function admission(record: StepRecordView): string[] {
-  return [
-    '',
-    '### Admission',
-    '',
-    `Admission receipt SHA-256: ${record.admission_sha256 === undefined ? 'none recorded' : code(record.admission_sha256)}.`,
-  ];
 }
 
 /**
@@ -385,31 +237,44 @@ function blobAddress(delivered: Delivered, file: string): string {
 }
 
 /**
- * The body for a stranger: what opened the pull request, what was asked, the sessions and costs, departures, reviews,
- * checks with their verified commands, invented inputs when present, inputs and launcher digests, the tree the step saw,
- * the admission digest, what the delivery required (including any post-admission change), what this does not establish,
- * the tickets as recorded and the paths of this pass, with `steps/<name>/` listed separately. Every value is inert; the fixed text holds no keyword
- * that closes an issue.
+ * The report of the step as the commit holds it, at the SHA-256 its record binds (journal, §287): strict UTF-8, or the
+ * reason it is refused. The delivery never lays it out again and never reads a digest in it: the host that ran the step
+ * laid it out from the texts of its reviews, which stay on its machine; the record, which the commit holds, binds it.
  */
-export function pullRequestBody(record: StepRecordView, delivered: Delivered): string {
+export function committedReport(
+  bytes: Uint8Array | undefined,
+  expectedSha256: string | undefined,
+): { report: string } | { reason: Reason } {
+  if (bytes === undefined || expectedSha256 === undefined) return { reason: "rapport d'étape absent" };
+  if (createHash('sha256').update(bytes).digest('hex') !== expectedSha256) return { reason: "rapport d'étape refusé" };
+  try {
+    return { report: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) };
+  } catch {
+    return { reason: "rapport d'étape refusé" };
+  }
+}
+
+/**
+ * The body for a stranger: the report of the step as it stands (journal, §287), then what the delivery alone knows:
+ * what opened the pull request, what was asked, the paths of this pass, the sessions and costs, the launcher digests,
+ * the tree the step saw, what the delivery required (including any post-admission change), what this does not
+ * establish and the files under `steps/<name>/`. Every value of that part is inert; its fixed text holds no keyword that
+ * closes an issue.
+ */
+export function pullRequestBody(report: string, record: StepRecordView, delivered: Delivered): string {
   return [
+    report,
+    '## Delivery',
+    '',
     `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `No model wrote this text: the host rendered it from typed fields of [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) of this commit${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
+    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, byte for byte, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
     '',
     '### What was asked',
     '',
     `Brief of this step: [${code(`steps/${delivered.name}/brief.md`)}](${blobAddress(delivered, 'brief.md')}).`,
-    ...(record.tickets
-      ? ['', 'Tickets recorded by this step: ' + record.tickets.map(({ id }) => code(id)).join(', ') + '.']
-      : []),
     ...passFiles(delivered),
     ...sessions(record),
-    ...departures(record),
-    ...reviews(record),
-    ...checks(record, delivered),
-    ...freshInputs(record),
-    ...digests('Inputs', record.inputs),
     ...digests('Launcher', record.launcher),
     '',
     '### Tree the step saw',
@@ -418,7 +283,6 @@ export function pullRequestBody(record: StepRecordView, delivered: Delivered): s
       ['Commit', 'Tree', 'Clean'],
       [[code(record.tree.commit), code(record.tree.tree), code(String(record.tree.clean))]],
     ),
-    ...admission(record),
     ...requirements(delivered),
     ...notEstablished(delivered.requires),
     ...addedStepFiles(delivered),
