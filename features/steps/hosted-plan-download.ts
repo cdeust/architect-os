@@ -385,32 +385,40 @@ Then(
   },
 );
 
+/**
+ * `report-files.mjs announce` in an admitted hosted run under `dir`: each call writes `text` as the plan of the lanes
+ * (none when null) and runs the announce with a fresh output.
+ */
+function announcer(dir: string, admit: (root: string) => NodeJS.ProcessEnv) {
+  const root = join(dir, 'runtime');
+  mkdirSync(root);
+  writeFileSync(
+    join(root, '.architect-os-runtime-root'),
+    'architect-os-runtime-root/v2\nenvironment=hosted-runner\n',
+  );
+  const admitted = admit(root);
+  const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
+  mkdirSync(reports, { recursive: true });
+  const output = join(dir, 'output');
+  const announce = (text: string | null) => {
+    rmSync(output, { force: true });
+    rmSync(join(reports, 'mutation-lanes.json'), { force: true });
+    if (text !== null) writeFileSync(join(reports, 'mutation-lanes.json'), text);
+    return spawnSync(process.execPath, [join(ROOT, 'tools/test-gate/report-files.mjs'), 'announce'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...admitted, PATH: process.env['PATH'], GITHUB_OUTPUT: output },
+    });
+  };
+  return { announce, output, refusal: join(reports, 'mutation-full-refusal.json') };
+}
+
 Then(
   'the plan job announces the lanes {string} to its matrix and refuses {string}, and behind a refused full pass announces no lane and refuses {string}',
   function (lanes: string, refused: string, behindRefusal: string) {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-plan-announce-')));
     try {
-      const root = join(dir, 'runtime');
-      mkdirSync(root);
-      writeFileSync(
-        join(root, '.architect-os-runtime-root'),
-        'architect-os-runtime-root/v2\nenvironment=hosted-runner\n',
-      );
-      const admitted = this.admitFixture(root);
-      const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
-      mkdirSync(reports, { recursive: true });
-      const output = join(dir, 'output');
-      const refusal = join(reports, 'mutation-full-refusal.json');
-      const announce = (text: string | null) => {
-        rmSync(output, { force: true });
-        rmSync(join(reports, 'mutation-lanes.json'), { force: true });
-        if (text !== null) writeFileSync(join(reports, 'mutation-lanes.json'), text);
-        return spawnSync(process.execPath, [join(ROOT, 'tools/test-gate/report-files.mjs'), 'announce'], {
-          cwd: dir,
-          encoding: 'utf8',
-          env: { ...admitted, PATH: process.env['PATH'], GITHUB_OUTPUT: output },
-        });
-      };
+      const { announce, output, refusal } = announcer(dir, (root) => this.admitFixture(root));
       const accepted = announce(lanes + '\n');
       assert.equal(accepted.status, 0, accepted.stderr);
       assert.equal(readFileSync(output, 'utf8'), 'lanes=' + lanes + '\nrefused=no\n');

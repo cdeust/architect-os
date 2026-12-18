@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
+import type { Inventory } from '../../src/infrastructure/hosted-job.js';
 import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
 import { Given, Then, When, repository, type GateRepository, type GateWorld } from './repository.js';
 
@@ -24,17 +25,18 @@ function counted(repo: GateRepository, state: Campaign) {
   return async (...args: string[]) => {
     const command = args[0] as string;
     let output = '';
+    const inventory: Inventory = async (root, perimeter, canary, read) => {
+      state.calls[command] = (state.calls[command] ?? 0) + 1;
+      if (command === 'replay') assert.ok(perimeter.files.length < FILES || state.lanes.length === 1);
+      return mutationLots(root, perimeter, canary, read);
+    };
     const status = await runHostedGate(args, {
       root: repo.dir,
       out: { write: (text) => (output += text) },
       workspace: repo.workspace(),
       env: {},
       now: new Date(),
-      inventory: async (root, perimeter, canary, read) => {
-        state.calls[command] = (state.calls[command] ?? 0) + 1;
-        if (command === 'replay') assert.ok(perimeter.files.length < FILES || state.lanes.length === 1);
-        return mutationLots(root, perimeter, canary, read);
-      },
+      inventory,
     });
     return { status, output };
   };

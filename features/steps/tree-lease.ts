@@ -21,7 +21,7 @@ import { readGateReceipt } from '@architect-os/sandbox/gate-receipt';
 import { runEntry } from '../../packages/sandbox/features/fresh-entry.js';
 import { repository, type GateWorld } from '../../tools/test-gate/features/steps/repository.js';
 import { publishCheckedGate, runLocked } from '../../tools/test-gate/src/infrastructure/locked-command.js';
-import { fixtureThroughput } from '../../tools/test-gate/features/steps/hosted-plan.js';
+import { fixtureThroughput } from '../../tools/test-gate/features/steps/full-throughput-fixture.js';
 import { FULL_THROUGHPUT, HOSTED_COSTS } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
 import { GateConfigSchema } from '../../tools/test-gate/src/infrastructure/config.js';
 import { Workspace } from '../../tools/test-gate/src/infrastructure/workspace.js';

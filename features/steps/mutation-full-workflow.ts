@@ -28,8 +28,13 @@ function freeJobsOfThroughput(): number {
   return freeJobs(throughput);
 }
 
-export function assertFullPassCampaign(text: string): void {
-  const doc = workflow(text);
+/** A job of the campaign, as `workflow` reads it. */
+type Job = ReturnType<typeof workflow>['jobs'][string];
+
+const scoped = (job: Job, id: string) =>
+  assert.equal(job.env?.['AOS_MUTATION_SCOPE'], 'full', id + ' does not run under the scope full');
+
+function assertWeekly(text: string): void {
   // Weekly: a refused pass holds a new intent only when what decides it changed within the seven days before
   // (tools/test-gate/src/infrastructure/hosted-gate.ts, `refused`), so the period of the schedule is part of that rule.
   const triggers = (parse(text) as { on?: { schedule?: unknown } }).on;
@@ -38,7 +43,9 @@ export function assertFullPassCampaign(text: string): void {
     [{ cron: '0 3 * * 1' }],
     'the full pass is not scheduled once a week, the period its refusal is held by',
   );
-  assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
+}
+
+function assertOnePassAtATime(text: string): void {
   // One full pass at a time, the running one never cancelled, a waiting one never cancelled by a later one: a second
   // pass would double the jobs that max-parallel bounds, and the default queue of one would drop a scheduled pass that
   // waits behind a dispatched one. A literal group at workflow level, on no job. Each property is its own assertion,
@@ -72,11 +79,9 @@ export function assertFullPassCampaign(text: string): void {
   );
   for (const [id, job] of Object.entries(raw.jobs))
     assert.equal(job.concurrency, undefined, 'the job ' + id + ' declares a concurrency key');
-  const plan = doc.jobs[PLAN]!;
-  const lane = doc.jobs[LANE]!;
-  const judge = doc.jobs[JUDGE]!;
-  const scoped = (job: typeof plan, id: string) =>
-    assert.equal(job.env?.['AOS_MUTATION_SCOPE'], 'full', id + ' does not run under the scope full');
+}
+
+function assertPlanJob(plan: Job): void {
   // The plan job derives the lanes of the full scope and announces them; it decides only what starts.
   scoped(plan, PLAN);
   assert.deepEqual(
@@ -97,6 +102,9 @@ export function assertFullPassCampaign(text: string): void {
     },
     'the plan job does not announce the lanes right after deriving them',
   );
+}
+
+function assertLaneJob(lane: Job): void {
   // One lane of gate-lane.yml per announced lane, under the scope full, a bounded number at once, none cancelling
   // another: the judge needs the receipts of all of them. Its name is how the judge's download finds its producers.
   assert.equal(
@@ -139,6 +147,9 @@ export function assertFullPassCampaign(text: string): void {
     ['fail-fast', 'matrix', 'max-parallel'],
     'the strategy of the lanes holds another key',
   );
+}
+
+function assertJudgeAdmission(judge: Job): void {
   // The judge runs whatever the lanes did, unless the run is cancelled, and is red unless every producer is green.
   scoped(judge, JUDGE);
   assert.deepEqual(judge.needs, [PLAN, LANE], 'the judge does not wait for the plan and every lane');
@@ -166,6 +177,9 @@ export function assertFullPassCampaign(text: string): void {
     },
     'the judge does not first require every producer green',
   );
+}
+
+function assertJudgeOrder(judge: Job): void {
   const runs = judge.steps.map(({ run }) => run ?? '');
   const again = runs.indexOf(HOSTED('lanes'));
   const fetch = runs.indexOf('sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh');
@@ -213,6 +227,17 @@ export function assertFullPassCampaign(text: string): void {
     runs.every((run) => !/stryker|main\.ts replay|hosted\.ts (?:inventory|verify|replay)/.test(run)),
     'the judge runs a mutation or a replay of its own',
   );
+}
+
+export function assertFullPassCampaign(text: string): void {
+  const doc = workflow(text);
+  assertWeekly(text);
+  assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
+  assertOnePassAtATime(text);
+  assertPlanJob(doc.jobs[PLAN]!);
+  assertLaneJob(doc.jobs[LANE]!);
+  assertJudgeAdmission(doc.jobs[JUDGE]!);
+  assertJudgeOrder(doc.jobs[JUDGE]!);
 }
 
 Then('it runs the full pass as a campaign of the gate lanes under the scope full', function () {

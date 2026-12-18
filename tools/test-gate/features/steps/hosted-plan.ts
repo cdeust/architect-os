@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HOUR_MS } from '../../src/domain/full-pass.js';
+import { fixtureThroughput } from './full-throughput-fixture.js';
 import { lanesForFiles, lanesWorth, type LanePolicy } from '../../src/domain/hosted-lanes.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import {
@@ -29,7 +28,7 @@ import {
   type GateWorld,
 } from './repository.js';
 
-type Mutant = Lot['mutants'][number];
+export type Mutant = Lot['mutants'][number];
 /** What a hosted command needs of a checkout: where it is, and its report tree. */
 export interface Checkout {
   readonly dir: string;
@@ -39,7 +38,7 @@ export interface Checkout {
 const COMMITTED = (name: string) => fileURLToPath(new URL('../../' + name, import.meta.url));
 const ANNOUNCED = 'reports/mutation-lanes.json';
 const MANIFEST = 'reports/mutation-inventory.json';
-const CANARY = 'zz/canary.mjs';
+export const CANARY = 'zz/canary.mjs';
 
 /**
  * One hosted command in a checkout, as `tools/test-gate/src/hosted.ts` would run it under its lease, with `env` as the
@@ -85,59 +84,6 @@ export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutant
 }
 
 /**
- * A throughput of a fixture on `free` free jobs: every term is a millisecond but a covered mutant's, and no static
- * mutant runs or replays the whole suite, so that a lane of `capacity` covered mutants ends within the hour and one
- * more does not. A lane of `c` covered and `s` static mutants is estimated at `c × (coveredMs + 1) + s × 2 + n + 8` ms
- * for a suite of `n` scenarios (domain/full-pass.ts), and a fixture's suite holds far fewer than a covered mutant's
- * milliseconds.
- */
-export function fixtureThroughput(free: number, capacity: number) {
-  const terms = [
-    'planPickupMs',
-    'judgePickupMs',
-    'planMs',
-    'laneSetupMs',
-    'suiteScenarios',
-    'staticMs',
-    'replaySetupMs',
-    'replayVerdictMs',
-    'replayTimeoutMs',
-    'replayStaticMs',
-    'judgeMs',
-  ];
-  const spreads = ['lanePickup', 'replayPickup', 'suiteRun'];
-  const shares = ['staticWholeSuite', 'staticShare', 'replayTimeout', 'replayStaticWholeSuite'];
-  return {
-    description: 'fixture',
-    unit: 'milliseconds',
-    concurrentJobs: free + 1,
-    reservedForGates: 1,
-    workersPerRunner: 1,
-    replayProcesses: 1,
-    ...Object.fromEntries(terms.map((term) => [term, 1])),
-    ...Object.fromEntries(spreads.map((term) => [term, { meanMs: 1, sdMs: 0 }])),
-    ...Object.fromEntries(shares.map((term) => [term, { count: 0, observed: 1 }])),
-    coveredMs: Math.ceil(HOUR_MS / (capacity + 1)),
-    lowerBounds: [],
-    provenance: {
-      runs: ['https://github.com/fixture/repository/actions/runs/1'],
-      ...Object.fromEntries(
-        [
-          ...terms,
-          ...spreads,
-          ...shares,
-          'concurrentJobs',
-          'reservedForGates',
-          'workersPerRunner',
-          'replayProcesses',
-          'coveredMs',
-        ].map((term) => [term, 'fixture']),
-      ),
-    },
-  };
-}
-
-/**
  * The lane policy of the gate of a change, and the throughput of the full pass: at most `maxLanes` lanes, each of
  * the full pass holding at most `capacity` covered mutants (seven: the canary's and a fixture's two files in three).
  */
@@ -162,8 +108,8 @@ export async function plannedLanes(checkout: Checkout, env: NodeJS.ProcessEnv = 
   return lanes;
 }
 
-const point = (line: number, column: number) => ({ line, column });
-function mutant(
+export const point = (line: number, column: number) => ({ line, column });
+export function mutant(
   mutatorName: string,
   start: Mutant['start'],
   end: Mutant['end'],
@@ -171,10 +117,10 @@ function mutant(
 ): Mutant {
   return { start, end, mutatorName, replacement, ignored: null };
 }
-function lot(file: string, mutants: Mutant[], whole = true): Lot {
+export function lot(file: string, mutants: Mutant[], whole = true): Lot {
   return { file, mutants, sourceSha256: file, whole, lines: [], nativeMutants: mutants.length };
 }
-const canaryLot = () => lot(CANARY, [mutant('BlockStatement', point(1, 1), point(3, 2))]);
+export const canaryLot = () => lot(CANARY, [mutant('BlockStatement', point(1, 1), point(3, 2))]);
 const identity = (file: string, m: Mutant) =>
   JSON.stringify([file, m.start, m.end, m.mutatorName, m.replacement, m.ignored]);
 
@@ -232,7 +178,7 @@ interface Planned {
   slices: HostedSlice[];
 }
 const planned = (world: GateWorld) => world.state['hosted plan'] as Planned;
-const sourceOf = () => '\n'.repeat(2000);
+export const sourceOf = () => '\n'.repeat(2000);
 function slice(world: GateWorld, lots: Lot[], costs: MutationCosts, policy: LanePolicy): void {
   world.state['hosted plan'] = {
     lots,
@@ -400,137 +346,6 @@ Then(
     assert.equal(lanesForFiles(files, { loadTimeMutantMs: 1, laneTargetMs, maxLanes }), lanes);
   },
 );
-
-/** `count` files, each with one mutant that is its own body: none is taken to run at module load. */
-const separate = (count: number) =>
-  Array.from({ length: count }, (_, index) =>
-    lot(`src/separate-${String(index).padStart(2, '0')}.mjs`, [
-      mutant('ArrowFunction', point(1, 1), point(1, 9)),
-    ]),
-  );
-
-Then(
-  '{int} to {int} separate mutants worth {int} each, for a lane worth {int} and at most {int} lanes, open {string} lanes',
-  function (from: number, to: number, cost: number, laneTargetMs: number, maxLanes: number, list: string) {
-    const opened: number[] = [];
-    for (let count = from; count <= to; count++) {
-      const slices = planHostedSlices({
-        lots: [...separate(count), canaryLot()],
-        canary: CANARY,
-        read: sourceOf,
-        costs: { fallback: cost, files: {} },
-        policy: { loadTimeMutantMs: 1, laneTargetMs, maxLanes },
-        root: process.cwd(),
-      });
-      opened.push(slices.length);
-      assert.ok(slices.every(({ lots }) => lots.some(({ file }) => file !== CANARY)));
-    }
-    assert.deepEqual(opened, list.split(', ').map(Number));
-  },
-);
-
-const SOURCE =
-  'const loaded = "text";\nfunction body() {\n  return "inner";\n}\nconst arrow = () => "arrow";\n';
-const fingerprint = (fragment: string, { mutatorName, replacement }: Mutant) =>
-  createHash('sha256')
-    .update(JSON.stringify([fragment, mutatorName, replacement]))
-    .digest('hex')
-    .slice(0, 16);
-const loadedMutant = mutant('StringLiteral', point(1, 16), point(1, 22));
-const bodyMutant = mutant('BlockStatement', point(2, 17), point(4, 2));
-const innerMutant = mutant('StringLiteral', point(3, 10), point(3, 17));
-const arrowMutant = mutant('ArrowFunction', point(5, 15), point(5, 28));
-const arrowInner = mutant('StringLiteral', point(5, 21), point(5, 28));
-
-/**
- * The estimated cost of the lots is exactly `expected` (an even number): two lanes open when a lane is worth half of
- * it, and one when a lane is worth one more than that.
- */
-function assertEstimate(lots: Lot[], costs: MutationCosts, loadTimeMutantMs: number, expected: number): void {
-  const lanes = (laneTargetMs: number) =>
-    planHostedSlices({
-      lots: [...lots, canaryLot()],
-      canary: CANARY,
-      read: () => SOURCE,
-      costs,
-      policy: {
-        loadTimeMutantMs,
-        laneTargetMs,
-        maxLanes: 2,
-      },
-      root: process.cwd(),
-    }).length;
-  assert.equal(expected % 2, 0);
-  assert.equal(lanes(expected / 2), 2, 'the estimate is below ' + expected);
-  assert.equal(lanes(expected / 2 + 1), 1, 'the estimate is above ' + expected);
-}
-
-Then(
-  'one mutant measured at {int}, for a lane worth {int} and at most {int} lanes, opens a single lane that holds it',
-  function (cost: number, laneTargetMs: number, maxLanes: number) {
-    const file = 'src/heavy.mjs';
-    const costs = {
-      fallback: 1,
-      files: { [file]: { fallback: 1, samples: { [fingerprint('"text"', loadedMutant)]: cost } } },
-    };
-    const policy = { loadTimeMutantMs: 1, laneTargetMs, maxLanes };
-    assert.equal(lanesWorth(cost, policy), maxLanes);
-    const slices = planHostedSlices({
-      lots: [lot(file, [loadedMutant]), canaryLot()],
-      canary: CANARY,
-      read: () => SOURCE,
-      costs,
-      policy,
-      root: process.cwd(),
-    });
-    assert.equal(slices.length, 1);
-    assert.deepEqual(slices[0]?.lots.find((entry) => entry.file === file)?.mutants, [loadedMutant]);
-  },
-);
-
-Then('a mutant no function body encloses is estimated at the cost of a load-time mutant', function () {
-  const lots = [lot('src/a.mjs', [loadedMutant]), lot('src/b.mjs', [loadedMutant])];
-  assertEstimate(lots, { fallback: 1, files: { 'src/a.mjs': { fallback: 5, samples: {} } } }, 300, 600);
-});
-
-Then('a mutant inside a block body or an arrow body keeps the fallback of its file', function () {
-  const lots = [lot('src/a.mjs', [bodyMutant, innerMutant]), lot('src/b.mjs', [arrowMutant, arrowInner])];
-  // Two mutants at the fallback of their file, 50, and two at the global one, 7.
-  assertEstimate(lots, { fallback: 7, files: { 'src/a.mjs': { fallback: 50, samples: {} } } }, 1000, 114);
-});
-
-Then('a measured sample is taken before either estimate', function () {
-  const file = 'src/a.mjs';
-  const samples = {
-    [fingerprint('"text"', loadedMutant)]: 40,
-    [fingerprint('"inner"', innerMutant)]: 60,
-  };
-  // The body itself has no sample: the fallback of its file, 10.
-  assertEstimate(
-    [lot(file, [loadedMutant, bodyMutant, innerMutant])],
-    { fallback: 1, files: { [file]: { fallback: 10, samples } } },
-    1000,
-    110,
-  );
-});
-
-Then('an ignored mutant costs nothing wherever it is', function () {
-  const ignored = (m: Mutant, replacement: string): Mutant => ({
-    ...m,
-    replacement,
-    ignored: 'a native reason',
-  });
-  const samples = { [fingerprint('"inner"', ignored(innerMutant, 'ignored'))]: 999 };
-  assertEstimate(
-    [
-      lot('src/a.mjs', [loadedMutant, ignored(loadedMutant, 'ignored')]),
-      lot('src/b.mjs', [bodyMutant, ignored(innerMutant, 'ignored')]),
-    ],
-    { fallback: 10, files: { 'src/b.mjs': { fallback: 10, samples } } },
-    300,
-    310,
-  );
-});
 
 function setField(target: Record<string, unknown>, path: string, value: unknown): void {
   const names = path.split('.');
@@ -746,42 +561,3 @@ Then(
 Then('a later plan without a lane policy is refused and leaves no announced plan', async function () {
   await refusesPlan(repository(this), HOSTED_LANES, null, /hosted-lanes\.json absent/);
 });
-
-// Lots whose order or nesting decides which of their mutants runs when the module loads (hosted-lots.ts,
-// `loadsWithModule`): a body, a span of a function body, holds a mutant when it starts at or before it and ends at or
-// after it, whatever the order in which the lot gives them.
-const body = (start: Mutant['start'], end: Mutant['end']) => mutant('BlockStatement', start, end);
-const plain = (start: Mutant['start'], end: Mutant['end']) => mutant('StringLiteral', start, end);
-const ORDERED_LOTS: Record<string, Mutant[]> = {
-  'a mutant before a body, given after it': [body(point(2, 1), point(4, 2)), plain(point(1, 1), point(1, 5))],
-  'two bodies given the last first and a mutant inside the first': [
-    body(point(6, 1), point(8, 2)),
-    body(point(2, 1), point(4, 2)),
-    plain(point(3, 1), point(3, 5)),
-  ],
-  'a mutant inside an outer body after the body nested in it': [
-    body(point(1, 1), point(9, 2)),
-    body(point(2, 1), point(3, 2)),
-    plain(point(5, 1), point(5, 5)),
-  ],
-  'a body that starts where the one before it ends and a mutant inside it': [
-    mutant('ArrowFunction', point(1, 1), point(1, 10)),
-    mutant('ArrowFunction', point(1, 10), point(1, 20)),
-    plain(point(1, 12), point(1, 15)),
-  ],
-  'two bodies of one start given the smaller first and a mutant after the smaller': [
-    body(point(1, 1), point(3, 2)),
-    body(point(1, 1), point(9, 2)),
-    plain(point(5, 1), point(5, 5)),
-  ],
-  'a mutant after every body': [body(point(1, 1), point(3, 2)), plain(point(5, 1), point(5, 5))],
-};
-
-Then(
-  'the lot with {} is estimated at {int}, a load-time mutant at 1000 and any other at 10',
-  function (name: string, expected: number) {
-    const mutants = ORDERED_LOTS[name];
-    assert.ok(mutants, 'no lot named ' + name);
-    assertEstimate([lot('src/a.mjs', mutants)], { fallback: 10, files: {} }, 1000, expected);
-  },
-);

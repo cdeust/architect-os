@@ -377,17 +377,10 @@ Then('only the full mutation queue receives the full finding and its evidence', 
   const apply = (detector: Detector, withMutation: boolean) => {
     records.length = 0;
     files.clear();
-    applyScheduledWatch(
-      {
-        context,
-        workflow: detector.workflow,
-        jobs: new Map([[detector.job, 'failure']]),
-        advisoryReceipt: receipt,
-        mutation: withMutation ? mutation : undefined,
-      },
-      day,
-      { ...ports, tiers: { detectors: [detector] } },
-    );
+    const jobs = new Map([[detector.job, 'failure']]);
+    const snapshot = { context, workflow: detector.workflow, jobs, advisoryReceipt: receipt };
+    const scoped = { ...ports, tiers: { detectors: [detector] } };
+    applyScheduledWatch({ ...snapshot, mutation: withMutation ? mutation : undefined }, day, scoped);
   };
   apply(advisory, true);
   assert.equal(files.size, 1);

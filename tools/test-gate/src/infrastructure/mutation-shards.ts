@@ -48,6 +48,16 @@ export function projectNative(
   return { raw: { ...raw, files }, report };
 }
 
+/** A mutant of lane `lane` under an ID of that lane, its tests under the locations of their scenarios. */
+function laneMutant(m: RawMutant, lane: number, canonical: (ids: readonly string[] | undefined) => string[]) {
+  return {
+    ...m,
+    id: String(lane + 1) + '/' + m.id,
+    coveredBy: canonical(m.coveredBy),
+    killedBy: canonical(m.killedBy),
+  };
+}
+
 /** No IDs are shared by separate Stryker invocations. Namespace mutant IDs and canonicalize test IDs by location. */
 export async function combineNative(root: string, proofs: readonly NativeProof[], lots: readonly Lot[]) {
   const files = new Map<string, RawFile>();
@@ -68,12 +78,7 @@ export async function combineNative(root: string, proofs: readonly NativeProof[]
       // A file split among lanes, the canary that every lane mutates whole included, keeps one source in all of them.
       if (previous !== undefined && previous.source !== file.source)
         throw new Error('fichier de mutation répété entre lots : ' + name);
-      const own = file.mutants.map((m) => ({
-        ...m,
-        id: String(lane + 1) + '/' + m.id,
-        coveredBy: canonical(m.coveredBy),
-        killedBy: canonical(m.killedBy),
-      }));
+      const own = file.mutants.map((m) => laneMutant(m, lane, canonical));
       files.set(name, { ...file, mutants: [...(previous?.mutants ?? []), ...own] });
     }
   }

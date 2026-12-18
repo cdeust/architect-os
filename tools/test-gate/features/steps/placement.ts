@@ -4,7 +4,8 @@ import { planFullSlices, planHostedSlices, type HostedSlice } from '../../src/in
 import { lanesForFiles } from '../../src/domain/hosted-lanes.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { literalStrykerPattern } from '../../src/infrastructure/stryker-pattern.js';
-import { fixturePolicy, fixtureThroughput } from './hosted-plan.js';
+import { fixtureThroughput } from './full-throughput-fixture.js';
+import { fixturePolicy } from './hosted-plan.js';
 import { Then, When, type GateWorld } from './repository.js';
 
 // The placement of tools/test-gate/src/infrastructure/hosted-lots.ts, counted by the probe it takes: each comparison

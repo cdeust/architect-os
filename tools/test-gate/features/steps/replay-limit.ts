@@ -20,15 +20,8 @@ import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
 import { limitAlarm, projectedRunMs, runLimitMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
 import { CONFIG_PATH } from '../../src/infrastructure/config.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
-import { discardTimings, openTimingJournal, receiptOf } from '../../src/infrastructure/timing-journal.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
-import {
-  replayAll,
-  recordedRun,
-  type ReplayRun,
-  type Runner,
-  type Timed,
-} from '../../src/infrastructure/replay.js';
+import { replayAll, type ReplayRun, type Runner, type Timed } from '../../src/infrastructure/replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
 import { command } from './hosted.js';
 import { replayLimitFixture } from './replay-limit-fixture.js';
@@ -321,7 +314,7 @@ const pickleOf = (status: string) => ({
   pickleSteps: 1,
   attempts: [{ attempt: 0, willBeRetried: false, steps: [{ name: 'step « a step »', status }] }],
 });
-const passed: RunResult = { timedOut: false, run: { pickles: [pickleOf('PASSED')], runHooks: [] } };
+export const passed: RunResult = { timedOut: false, run: { pickles: [pickleOf('PASSED')], runHooks: [] } };
 const failed: RunResult = { timedOut: false, run: { pickles: [pickleOf('FAILED')], runHooks: [] } };
 type Script = { call: 'discover' | 'run'; tests: string[]; limit: number; answer: Timed }[];
 const stopped: RunResult = { timedOut: true, run: { failure: 'arrêté à sa limite' } };
@@ -465,58 +458,6 @@ Given('the gate repository holds the receipt of runs of an earlier replay and it
   repo.write('reports/mutation/replay-runs.json', '{"report":"stale","runs":[]}\n');
   repo.write('reports/mutation/replay-runs.ndjson', '{"header":{"report":"stale"},"lists":["runs"]}\n');
   assert.equal(repo.exists('reports/mutation/replay-runs.json'), true);
-});
-
-Then('a replay that throws after two runs leaves the receipt of those runs', async function () {
-  const repo = repository(this);
-  const file = 'src/thrown.mjs';
-  const source = 'export const original = true;\n';
-  repo.write(file, source);
-  const location = 'specs/thrown.feature:4';
-  const make = (id: string): ReplayCase => ({
-    file,
-    source,
-    mutated: 'export const original = false;\n',
-    tests: [location],
-    fallback: [],
-    problem: null,
-    mutant: { id, status: 'Survived' } as MutantRecord,
-    expectation: { survives: true },
-  });
-  let calls = 0;
-  const runner: Runner = {
-    async run() {
-      calls++;
-      if (calls === 3) throw new Error('the replay stops here');
-      return { result: passed, ms: 40 + calls };
-    },
-  };
-  const receipt = 'reports/mutation/thrown-runs.json';
-  const fresh = discardTimings(repo.workspace(), receipt);
-  const journal = openTimingJournal(repo.workspace(), fresh, { report: 'thrown' }, ['runs']);
-  await assert.rejects(
-    replayAll([make('a'), make('b'), make('c')], repo.workspace(), runner, 20_000, {
-      onRun: (ended) => journal.record('runs', recordedRun(ended)),
-    }),
-    /the replay stops here/,
-  );
-  const run = (id: string, elapsedMs: number) => ({
-    file,
-    id,
-    kind: 'mutant',
-    scenarios: 1,
-    limitMs: 20_000,
-    timedOut: false,
-    elapsedMs,
-  });
-  // Killed there, the replay leaves its journal and no receipt; the journal holds the two runs, as the receipt formed
-  // from it once the replay ends.
-  const runs = { report: 'thrown', runs: [run('a', 41), run('b', 42)] };
-  assert.equal(repo.exists(receipt), false);
-  assert.deepEqual(receiptOf(repo.read('reports/mutation/thrown-runs.ndjson')), runs);
-  journal.close();
-  assert.deepEqual(JSON.parse(repo.read(receipt)), runs);
-  assert.equal(repo.read(file), source);
 });
 
 Then('the local replay left the receipt of its report with no run', function () {

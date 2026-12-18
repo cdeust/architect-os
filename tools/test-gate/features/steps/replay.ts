@@ -1466,14 +1466,11 @@ Then('a replay without the host replacement port refuses before changing source'
   const repo = repository(this);
   const original = repo.read('src/math.mjs');
   let output = '';
+  const out = { write: (line: string) => void (output += line) };
   const code = await runUnprivileged(['node', 'gate', 'replay'], {
     root: repo.dir,
     env: {},
-    out: {
-      write: (line) => {
-        output += line;
-      },
-    },
+    out,
     workspace: new UnprivilegedWorkspace(repo.dir),
   });
   assert.equal(code, 1);

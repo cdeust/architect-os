@@ -192,12 +192,11 @@ export class GateRepository {
     env: NodeJS.ProcessEnv = { GITHUB_STEP_SUMMARY: this.path('summary.md') },
   ): Promise<void> {
     let output = '';
+    const out = { write: (text: string) => (output += text) };
     const verdict = runGate(['node', 'main.ts', ...args], {
       root: this.dir,
       env,
-      out: {
-        write: (text: string) => (output += text),
-      },
+      out,
       workspace: this.workspace(),
     });
     await assert.doesNotReject(verdict, 'Gate must return a verdict or a refusal diagnostic');

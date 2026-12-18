@@ -20,6 +20,19 @@ export interface ScheduledWatch {
 }
 export type MaintainPorts = Pick<MaintainRun, 'repository' | 'queue' | 'tiers' | 'parseForm' | 'record'>;
 
+/** The finding of the advisories of Watch, from the receipt of its run: confirmed, or recorded as unavailable. */
+function advisoryFinding(snapshot: ScheduledWatch, ports: MaintainPorts): 'confirmed' | undefined {
+  const finding = parseAdvisoryReceipt(snapshot.advisoryReceipt, snapshot.context);
+  switch (finding) {
+    case 'unavailable':
+      ports.record('finding advisories unavailable; no intent');
+      return undefined;
+    case 'confirmed':
+      return finding;
+  }
+  return undefined;
+}
+
 /**
  * Data-only boundary behind the host's watch maintain command. The caller owns a valid output folder and run date.
  * An unconfigured job, or another workflow with a homonymous job, cannot supply product evidence here.
@@ -51,15 +64,8 @@ export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports
       );
     }
     if (workflow === 'watch.yml' && detector.failure === 'queue' && detector.job === 'advisories') {
-      const finding = parseAdvisoryReceipt(snapshot.advisoryReceipt, { run, attempt });
-      switch (finding) {
-        case 'unavailable':
-          ports.record('finding advisories unavailable; no intent');
-          break;
-        case 'confirmed':
-          findings.set(detector.id, finding);
-          break;
-      }
+      const finding = advisoryFinding(snapshot, ports);
+      if (finding !== undefined) findings.set(detector.id, finding);
     }
   }
   maintain({ ...ports, tiers: { detectors }, results, findings, facts: { run, day, attempt, mutation } });

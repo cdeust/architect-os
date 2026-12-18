@@ -2,12 +2,27 @@ import assert from 'node:assert/strict';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
 import { noopLogger } from '@stryker-mutator/util';
 import { createHash } from 'node:crypto';
-import { cpSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONFIG_PATH } from '../../src/infrastructure/config.js';
-import { HOSTED_COSTS, HOSTED_LANES, planHostedSlices } from '../../src/infrastructure/hosted-lots.js';
+import { HOSTED_LANES } from '../../src/infrastructure/hosted-lots.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { requireNativeMutationReport } from '../../src/infrastructure/mutation-report.js';
+import {
+  assertInventoryAdmitted,
+  assertMalformedRefused,
+  assertOtherLaneRefused,
+  assertReplayDiscardsItsOwn,
+  earlierReceipts,
+  otherReceipt,
+} from './hosted-admission-checks.js';
+import {
+  assertDeepFileWhole,
+  assertLightestFirst,
+  assertMeasuredBalance,
+  assertPeersTogether,
+  assertSamplesFollowText,
+} from './hosted-planning-checks.js';
 import { fixtureIgnorer } from './mutation-inventory.js';
 import { projectNative } from '../../src/infrastructure/mutation-shards.js';
 import { mutationCatalog } from '../../src/infrastructure/mutation-catalog.js';
@@ -289,79 +304,89 @@ When('the hosted mutation chains complete independently in {string} mode', async
   const previous = process.env;
   if (scoped) process.env = { ...previous, ...FULL_PASS };
   try {
-    await chains(this, mode, scoped ? process.env : {});
+    await chains({ world: this, mode, env: scoped ? process.env : {} });
   } finally {
     process.env = previous;
   }
 });
 
-async function chains(
-  world: GateWorld,
-  mode: string,
-  env: NodeJS.ProcessEnv,
-  capacity = 7,
-  expected = MAX_LANES,
-): Promise<void> {
+/** A run of the hosted chains: its world, its mode and environment, and the lanes its plan opens. */
+interface Chains {
+  readonly world: GateWorld;
+  readonly mode: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly capacity?: number;
+  readonly expected?: number;
+}
+
+async function chains(run: Chains): Promise<void> {
+  const { world, env, capacity = 7, expected = MAX_LANES } = run;
   const repo = repository(world);
-  const command = (checkout: GateRepository, ...args: string[]) => hostedUnder(env, checkout, ...args);
   const lanes = await plan(world, repo, env, capacity);
   assert.equal(lanes.length, expected);
   const disjoint = new Set<string>();
   let split = 0;
   for (const lane of lanes) {
-    const inventory = await command(repo, 'inventory', String(lane));
-    assert.equal(inventory.status, 0, inventory.output);
-    const manifest = JSON.parse(repo.read(MANIFEST)) as { lots: Lot[]; patterns: string[] };
-    assert.equal(
-      inventory.output,
-      'lot ' +
-        lane +
-        ' : ' +
-        manifest.lots.length +
-        ' fichier(s), ' +
-        manifest.patterns.length +
-        ' plage(s)\n',
-    );
-    const nested = manifest.lots.find(({ file }) => file === 'src/nested.mjs');
-    if (nested !== undefined) {
-      split++;
-      for (const mutant of nested.mutants) {
-        const identity = JSON.stringify(mutant);
-        assert.ok(!disjoint.has(identity));
-        disjoint.add(identity);
-      }
-    }
-    await nativeFixture(repo, NATIVE, mode === 'debt retirement');
-    repo.write(aggregate, 'earlier aggregate');
-    repo.write('reports/mutation/replay.json', 'earlier replay');
-    const verified = await command(repo, 'verify', String(lane));
-    assert.equal(verified.status, 0, verified.output);
-    assert.equal(verified.output, 'lot natif ' + lane + ' vérifié\n');
-    assert.equal(repo.read(aggregate), 'earlier aggregate');
-    assert.equal(repo.read('reports/mutation/replay.json'), 'earlier replay');
-    const directory = 'reports/mutation-shards/' + lane;
-    repo.write(directory + '/mutation-inventory.json', repo.read(MANIFEST));
-    repo.write(directory + '/mutation/native.json', repo.read(NATIVE));
-    repo.write(directory + '/producer', 'first producer attempt for lane ' + lane);
-    repo.write('reports/replay/stale', 'leftover from a previous run');
-    const replayed = await command(repo, 'replay', String(lane));
-    assert.equal(replayed.status, 0, replayed.output);
-    assert.equal(repo.exists('reports/replay/stale'), false);
-    const output = 'reports/replay-shards/' + lane;
-    const { producer, manifest: planned, record } = JSON.parse(repo.read(output + '/replay.json'));
-    const timings = JSON.parse(repo.read(output + '/timings.json'));
-    assert.equal(timings.producer, producer);
-    assert.equal(timings.manifest, planned);
-    assert.equal(timings.report, record.report);
-    assert.deepEqual(
-      timings.mutants.map(({ elapsedMs, ...key }: { elapsedMs: number }) => {
-        assert.ok(Number.isSafeInteger(elapsedMs) && elapsedMs >= 0);
-        return key;
-      }),
-      record.mutants.map(({ divergence: _divergence, ...key }: { divergence: string | null }) => key),
-    );
+    if (await inventoryLane(repo, run, lane, disjoint)) split++;
+    await verifyLane(repo, run, lane);
+    await replayLane(repo, run, lane);
   }
-  if (mode === 'changed lines') assert.ok(split > 1);
+  if (run.mode === 'changed lines') assert.ok(split > 1);
+}
+
+/** `inventory <lane>`: its manifest, and whether it holds a part of the nested file, each mutant in one lane alone. */
+async function inventoryLane(repo: GateRepository, run: Chains, lane: number, disjoint: Set<string>) {
+  const inventory = await hostedUnder(run.env, repo, 'inventory', String(lane));
+  assert.equal(inventory.status, 0, inventory.output);
+  const manifest = JSON.parse(repo.read(MANIFEST)) as { lots: Lot[]; patterns: string[] };
+  assert.equal(
+    inventory.output,
+    'lot ' + lane + ' : ' + manifest.lots.length + ' fichier(s), ' + manifest.patterns.length + ' plage(s)\n',
+  );
+  const nested = manifest.lots.find(({ file }) => file === 'src/nested.mjs');
+  for (const mutant of nested?.mutants ?? []) {
+    const identity = JSON.stringify(mutant);
+    assert.ok(!disjoint.has(identity));
+    disjoint.add(identity);
+  }
+  return nested !== undefined;
+}
+
+/** `verify <lane>` on its native report, leaving the aggregate and the replay of an earlier run as they were. */
+async function verifyLane(repo: GateRepository, run: Chains, lane: number) {
+  await nativeFixture(repo, NATIVE, run.mode === 'debt retirement');
+  repo.write(aggregate, 'earlier aggregate');
+  repo.write('reports/mutation/replay.json', 'earlier replay');
+  const verified = await hostedUnder(run.env, repo, 'verify', String(lane));
+  assert.equal(verified.status, 0, verified.output);
+  assert.equal(verified.output, 'lot natif ' + lane + ' vérifié\n');
+  assert.equal(repo.read(aggregate), 'earlier aggregate');
+  assert.equal(repo.read('reports/mutation/replay.json'), 'earlier replay');
+}
+
+/** `replay <lane>` from the uploads of its producer: its receipt, and its timings, one per verdict, bound to it. */
+async function replayLane(repo: GateRepository, run: Chains, lane: number) {
+  const directory = 'reports/mutation-shards/' + lane;
+  repo.write(directory + '/mutation-inventory.json', repo.read(MANIFEST));
+  repo.write(directory + '/mutation/native.json', repo.read(NATIVE));
+  repo.write(directory + '/producer', 'first producer attempt for lane ' + lane);
+  repo.write('reports/replay/stale', 'leftover from a previous run');
+  const replayed = await hostedUnder(run.env, repo, 'replay', String(lane));
+  assert.equal(replayed.status, 0, replayed.output);
+  assert.equal(repo.exists('reports/replay/stale'), false);
+  const output = 'reports/replay-shards/' + lane;
+  const { producer, manifest: planned, record } = JSON.parse(repo.read(output + '/replay.json'));
+  const timings = JSON.parse(repo.read(output + '/timings.json'));
+  assert.equal(timings.producer, producer);
+  assert.equal(timings.manifest, planned);
+  assert.equal(timings.report, record.report);
+  assert.deepEqual(
+    timings.mutants.map(({ elapsedMs, ...key }: { elapsedMs: number }) => {
+      assert.ok(Number.isSafeInteger(elapsedMs) && elapsedMs >= 0);
+      return key;
+    }),
+    record.mutants.map(({ divergence: _divergence, ...key }: { divergence: string | null }) => key),
+  );
 }
 
 Then('the hosted verdict has all independently replayed mutations', async function () {
@@ -435,7 +460,7 @@ Then(
     process.env = { ...previous, ...FULL_PASS };
     try {
       // A lane of a hundred covered mutants holds the pass: its throughput opens one lane, the fewest it admits.
-      await chains(this, 'full pass', process.env, 100, 1);
+      await chains({ world: this, mode: 'full pass', env: process.env, capacity: 100, expected: 1 });
     } finally {
       process.env = previous;
     }
@@ -618,206 +643,25 @@ Then('the static mutant contradicts a limited coverage claim', async function ()
 });
 
 Then('hosted planning keeps peers together and preserves a deeply nested file', function () {
-  const point = (line: number, column: number) => ({ line, column });
-  const candidate = (line: number, end: number, replacement: string) => ({
-    start: point(line, 2),
-    end: point(end, 3),
-    mutatorName: 'fixture',
-    replacement,
-    ignored: null,
-  });
-  const peers = [candidate(2, 6, 'a'), candidate(2, 6, 'b')];
-  const inside = candidate(2, 5, 'c');
-  const innermost = candidate(4, 4, 'd');
-  const disjoint = candidate(1, 1, 'e');
-  const file = 'src/fixture.mjs';
-  const canary = 'zz/probe.mjs';
-  const lot = (file: string, mutants: Lot['mutants']): Lot => ({
-    file,
-    mutants,
-    sourceSha256: 'unused source digest in planning',
-    whole: true,
-    lines: [1, 2, 3, 4, 5, 6],
-    nativeMutants: mutants.length,
-  });
-  const input = [lot(file, [innermost, inside, disjoint, ...peers]), lot(canary, [innermost])];
-  const costs = { files: {}, fallback: 1 };
-  const read = () => '#!\n(() =>\n () =>\n  true\n )\n);\n';
-  // Five mutants worth one lane each: the plan opens as many lanes as it is allowed.
-  const atMost = (maxLanes: number) => ({ loadTimeMutantMs: 1, laneTargetMs: 1, maxLanes });
-  const plan = (count: number) =>
-    planHostedSlices({ lots: input, canary, read, costs, policy: atMost(count), root: process.cwd() });
-  assert.throws(
-    () =>
-      planHostedSlices({
-        lots: input.slice(0, 1),
-        canary,
-        read,
-        costs,
-        policy: atMost(3),
-        root: process.cwd(),
-      }),
-    /canari absent/,
-  );
-
-  const admitted = (operation: () => ReturnType<typeof plan>) => {
-    let result: ReturnType<typeof plan> | undefined;
-    assert.doesNotThrow(() => {
-      result = operation();
-    }, 'a valid hierarchy must produce its complete native slices');
-    assert.ok(result);
-    return result;
-  };
-  const slices = admitted(() => plan(3));
-  assert.equal(slices.length, 3);
-  assert.ok(slices.every((slice) => slice.lots.some(({ file }) => file === canary)));
-  assert.deepEqual(
-    slices.flatMap(({ patterns }) => patterns.filter((pattern) => pattern !== canary)).sort(),
-    [file + ':1:1-1:2', file + ':2:1-5:2', file + ':2:1-6:2', file + ':4:1-4:2'],
-  );
-  const planned = slices.map(({ lots }) => lots.find((lot) => lot.file === file));
-  assert.ok(planned.every((lot) => lot?.whole === false));
-  const spans = planned.map((lot) => new Set(lot?.mutants.map(({ replacement }) => replacement)));
-  assert.ok(spans.some((bucket) => bucket.has('a') && bucket.has('b')));
-  assert.equal(spans.filter((bucket) => ['a', 'c', 'd'].some((id) => bucket.has(id))).length, 3);
-
-  const fallback = admitted(() => plan(2));
-  // Nested deeper than the two lanes allowed, the file stays whole in one, and the other is not opened.
-  assert.equal(fallback.length, 1);
-  assert.equal(fallback.flatMap(({ lots }) => lots.filter((lot) => lot.file === file)).length, 1);
-  assert.deepEqual(fallback[0]?.patterns, [file, canary]);
-  assert.equal(fallback[0]?.lots[0], input[0]);
-
-  const sibling = 'src/unrelated.mjs';
-  const loaded = admitted(() =>
-    planHostedSlices({
-      lots: [...input, lot(sibling, [innermost])],
-      canary,
-      read,
-      costs,
-      policy: atMost(2),
-      root: process.cwd(),
-    }),
-  );
-  assert.equal(loaded.length, 2);
-  assert.ok(loaded.some(({ lots }) => lots.some((entry) => entry.file === file)));
-  assert.ok(loaded.some(({ lots }) => lots.some((entry) => entry.file === sibling)));
-  assert.ok(
-    !loaded.some(
-      ({ lots }) => lots.some((entry) => entry.file === file) && lots.some((entry) => entry.file === sibling),
-    ),
-  );
+  assertPeersTogether();
+  assertDeepFileWhole();
 });
 
 Then('hosted admission preserves unrelated receipts and rejects invalid lane arguments', async function () {
   const repo = repository(this);
   const invoke = (...args: string[]) => command(repo, ...args);
-  const selected = 'reports/replay-shards/1/replay.json';
-  const other = 'reports/replay-shards/2/replay.json';
-  repo.write(selected, 'receipt for lane 1');
-  repo.write(other, 'receipt for lane 2');
-  // The timings of an earlier replay of each lane: its receipt and its journal.
-  const timings = (lane: number) => [
-    `reports/replay-shards/${lane}/timings.json`,
-    `reports/replay-shards/${lane}/timings.ndjson`,
-  ];
-  for (const path of [...timings(1), ...timings(2)]) repo.write(path, 'earlier timings');
+  earlierReceipts(repo);
   assert.deepEqual(await plan(this, repo), [1]);
-  for (const args of [
-    [],
-    ['verify'],
-    ['replay', '0'],
-    ['inventory', '01'],
-    ['inventory', '-1'],
-    ['inventory', ' 1'],
-    ['inventory', '3junk'],
-    ['inventory', '1.0'],
-    ['inventory', '1e1'],
-    ['inventory', '1000'],
-    ['inventory', '1', 'extra'],
-    ['collect'],
-    ['collect', '[1]', 'extra'],
-    ['lanes', '1'],
-    ['refused', '1'],
-    ['unknown', '1'],
-  ]) {
-    const bad = await invoke(...args);
-    assert.equal(bad.status, 1, JSON.stringify(args));
-    assert.equal(
-      bad.output,
-      'porte de test hébergée : usage : hosted-gate lanes | inventory|verify|replay <lot> | collect <plan annoncé> | refused\n',
-      JSON.stringify(args),
-    );
-  }
-  assert.equal(repo.read(selected), 'receipt for lane 1');
-  // The highest number a matrix can hold is still read as a lane, and refused for the plan.
-  for (const outside of ['2', '256', '999']) {
-    const unplanned = await invoke('inventory', outside);
-    assert.equal(unplanned.status, 1, unplanned.output);
-    assert.equal(
-      unplanned.output,
-      'porte de test hébergée : lot ' + outside + ' hors du plan re-dérivé (1 lot(s))\n',
-    );
-  }
-  // The verification of a lane derives no plan: it reads the manifest the inventory of its job wrote, or refuses.
-  const unproduced = await invoke('verify', '1');
-  assert.equal(unproduced.status, 1, unproduced.output);
-  assert.equal(unproduced.output, 'porte de test hébergée : reports/mutation-inventory.json absent\n');
-  const cost = repo.read(HOSTED_COSTS);
-  writeFileSync(
-    repo.path(HOSTED_COSTS),
-    Buffer.concat([
-      Buffer.from('{"fallback":1,"files":{},"reference":"'),
-      Buffer.from([255]),
-      Buffer.from('"}'),
-    ]),
-  );
-  const invalidEncoding = await invoke('inventory', '1');
-  assert.equal(invalidEncoding.status, 1, invalidEncoding.output);
-  assert.match(invalidEncoding.output, /utf-8/i);
-  assert.equal(repo.exists(MANIFEST), false);
-  repo.write(HOSTED_COSTS, cost);
-  const valid = await invoke('inventory', '1');
-  assert.equal(valid.status, 0, valid.output);
-  assert.equal(JSON.parse(repo.read(MANIFEST)).lane, 1);
-  // The manifest of lane 1 is not the manifest of lane 2: the verification of lane 2 refuses it by its binding.
-  const otherLane = await invoke('verify', '2');
-  assert.equal(otherLane.status, 1, otherLane.output);
-  assert.equal(
-    otherLane.output,
-    'porte de test hébergée : inventaire différent du périmètre courant pour le lot 2\n',
-  );
-  assert.equal(repo.read(selected), 'receipt for lane 1');
-  assert.equal(repo.read(other), 'receipt for lane 2');
-  // Only the replay of a lane discards its timings: its inventory and its verification keep them.
-  assert.deepEqual(
-    timings(1).map((path) => repo.read(path)),
-    ['earlier timings', 'earlier timings'],
-  );
-  // The replay of a lane reads the manifest its producer uploaded, never the plan: none was downloaded.
-  const replayed = await invoke('replay', '1');
-  assert.equal(replayed.status, 1, replayed.output);
-  assert.equal(
-    replayed.output,
-    'porte de test hébergée : reports/mutation-shards/1/mutation-inventory.json absent\n',
-  );
-  assert.equal(repo.exists(selected), false);
-  assert.equal(repo.read(other), 'receipt for lane 2');
-  // Refused before it opens its journal, the replay of lane 1 leaves no timings of an earlier one, and those of lane 2.
-  assert.deepEqual(
-    timings(1).map((path) => repo.exists(path)),
-    [false, false],
-  );
-  assert.deepEqual(
-    timings(2).map((path) => repo.read(path)),
-    ['earlier timings', 'earlier timings'],
-  );
+  await assertMalformedRefused(repo, invoke);
+  await assertInventoryAdmitted(repo, invoke);
+  await assertOtherLaneRefused(repo, invoke);
+  await assertReplayDiscardsItsOwn(repo, invoke);
   // A new plan replaces the announced one, and touches neither a manifest nor a receipt.
   repo.write('reports/mutation-lanes.json', 'an earlier plan');
   const manifest = repo.read(MANIFEST);
   assert.deepEqual(await plannedLanes(repo), [1]);
   assert.equal(repo.read(MANIFEST), manifest);
-  assert.equal(repo.read(other), 'receipt for lane 2');
+  assert.equal(otherReceipt(repo), 'receipt for lane 2');
 });
 
 Then('hosted admission refuses broken configuration and debt at either revision', async function () {
@@ -855,143 +699,9 @@ Then('hosted admission refuses broken configuration and debt at either revision'
 });
 
 Then('hosted planning balances measured spans and contains only within the same source', function () {
-  const canary = 'zz/probe.mjs';
-  const mutant = {
-    start: { line: 2, column: 2 },
-    end: { line: 2, column: 8 },
-    // Each mutant spans a body of its own: none is taken to run when the module loads.
-    mutatorName: 'ArrowFunction',
-    replacement: 'next',
-    ignored: null,
-  };
-  const lot = (file: string, variants: Lot['mutants'] = [mutant]): Lot => ({
-    file,
-    mutants: variants,
-    sourceSha256: file,
-    whole: true,
-    lines: [2],
-    nativeMutants: variants.length,
-  });
-  const measured = 'src/measured.mjs';
-  const fileFallback = 'src/file-fallback.mjs';
-  const globalFallback = 'src/global-fallback.mjs';
-  const ignored = 'src/ignored.mjs';
-  const fingerprint = createHash('sha256')
-    .update(JSON.stringify(['target', mutant.mutatorName, mutant.replacement]))
-    .digest('hex')
-    .slice(0, 16);
-  const costs = {
-    fallback: 1,
-    files: {
-      [measured]: { fallback: 2, samples: { [fingerprint]: 80 } },
-      [fileFallback]: { fallback: 30, samples: {} },
-      [ignored]: { fallback: 100, samples: {} },
-    },
-  };
-  const read = () => 'preceding line\n target;\n';
-  const input = [
-    lot(fileFallback),
-    lot(globalFallback),
-    lot(measured),
-    lot(ignored, [{ ...mutant, ignored: 'a native reason' }]),
-    lot(canary),
-  ];
-  const atMost = (maxLanes: number) => ({ loadTimeMutantMs: 1000, laneTargetMs: 1, maxLanes });
-  const files = (count: number) =>
-    planHostedSlices({ lots: input, canary, read, costs, policy: atMost(count), root: process.cwd() }).map(
-      ({ lots }) => lots.map(({ file }) => file).filter((file) => file !== canary),
-    );
-  assert.deepEqual(files(2), [[measured], [fileFallback, globalFallback, ignored]]);
-  assert.deepEqual(files(1), [[measured, fileFallback, globalFallback, ignored]]);
-
-  const file = 'src/timing.mjs';
-  const first = { ...mutant, replacement: 'first' };
-  const later = {
-    ...mutant,
-    start: { line: 3, column: 2 },
-    end: { line: 3, column: 8 },
-    replacement: 'later',
-  };
-  const fingerprintOf = (fragment: string, replacement: string) =>
-    createHash('sha256')
-      .update(JSON.stringify([fragment, mutant.mutatorName, replacement]))
-      .digest('hex')
-      .slice(0, 16);
-  const reverse = {
-    fallback: 1,
-    files: { [file]: { fallback: 1, samples: { [fingerprintOf('latest', 'later')]: 80 } } },
-  };
-  const weightedRead = () => 'preceding line\n target;\n latest;\n';
-  const rearranged = planHostedSlices({
-    lots: [lot(file, [first, later]), lot(canary)],
-    canary,
-    read: weightedRead,
-    costs: reverse,
-    policy: atMost(1),
-    root: process.cwd(),
-  });
-  assert.deepEqual(
-    rearranged[0]?.lots.find((item) => item.file === file)?.mutants.map(({ replacement }) => replacement),
-    ['later', 'first'],
-  );
-
-  const outer = { ...first, end: { line: 3, column: 9 } };
-  const nesting = planHostedSlices({
-    lots: [lot(file, [outer, { ...later, end: outer.end }]), lot(measured), lot(canary)],
-    canary,
-    read: weightedRead,
-    costs: { ...costs, fallback: 2 },
-    policy: atMost(2),
-    root: process.cwd(),
-  });
-  assert.equal(nesting.filter(({ lots }) => lots.some((item) => item.file === file)).length, 2);
-  const withMeasured = nesting.find(({ lots }) => lots.some((item) => item.file === measured));
-  assert.equal(withMeasured?.lots.find((item) => item.file === file)?.mutants[0]?.replacement, 'later');
-
-  const mid = { ...costs.files[fileFallback], fallback: 7 };
-  const flipped = planHostedSlices({
-    lots: [lot(measured), lot(fileFallback), lot(globalFallback), lot(canary)],
-    canary,
-    read,
-    costs: {
-      fallback: 6,
-      files: { [measured]: { fallback: 8, samples: {} }, [fileFallback]: mid },
-    },
-    policy: atMost(2),
-    root: process.cwd(),
-  });
-  assert.deepEqual(
-    flipped[0]?.lots.map(({ file }) => file),
-    [canary, fileFallback, globalFallback],
-  );
-
-  const equal = planHostedSlices({
-    lots: [lot(measured), lot(fileFallback), lot(canary)],
-    canary,
-    read,
-    costs: { fallback: 1, files: {} },
-    policy: atMost(2),
-    root: process.cwd(),
-  });
-  assert.deepEqual(
-    equal.map(({ lots }) => lots.map(({ file }) => file)),
-    [
-      [canary, measured],
-      [canary, fileFallback],
-    ],
-  );
-
-  const empty = planHostedSlices({
-    lots: [lot(file, []), lot(canary)],
-    canary,
-    read,
-    costs,
-    policy: atMost(2),
-    root: process.cwd(),
-  });
-  assert.equal(empty.length, 1);
-  assert.deepEqual(empty[0]?.patterns, [file, canary]);
-  assert.equal(empty[0]?.lots[0]?.whole, true);
+  assertMeasuredBalance();
+  assertSamplesFollowText();
+  assertLightestFirst();
 });
 
 Then('each hosted producer must match its committed inventory and canary', async function () {

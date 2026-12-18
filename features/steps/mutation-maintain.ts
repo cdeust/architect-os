@@ -13,13 +13,11 @@ import {
 import { tmpdir } from 'node:os';
 import { mock } from 'node:test';
 import { join } from 'node:path';
-import { parse } from 'yaml';
 import { parseIntent } from '@architect-os/contracts';
 import { parseIntentForm } from '@architect-os/contracts/forms';
 import { CONFIG_PATH, parseGateConfig } from '../../tools/test-gate/src/infrastructure/config.js';
 import { runGate } from '../../tools/test-gate/src/infrastructure/gate.js';
-import { fixtureGit, repository } from '../../tools/test-gate/features/steps/repository.js';
-import { runHostedGate } from '../../tools/test-gate/src/infrastructure/hosted-gate.js';
+import { repository } from '../../tools/test-gate/features/steps/repository.js';
 import { compareDebt, generateDebt } from '../../tools/test-gate/src/infrastructure/debt.js';
 import type { Workspace } from '../../tools/test-gate/src/infrastructure/workspace.js';
 import type { GitRepository } from '../../tools/test-gate/src/infrastructure/git.js';
@@ -31,11 +29,11 @@ import { runScheduledWatch } from '../../tools/watch/src/main.js';
 import { witness as maintainWitness } from './maintain-schedule-contract.js';
 import { ROOT, Then } from './helpers.js';
 
-const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
-const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+export const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
+export const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const commit = 'a'.repeat(40);
 const file = 'tools/example/src/math.ts';
-const scope = {
+export const scope = {
   GITHUB_ACTIONS: 'true',
   GITHUB_REPOSITORY: 'cdeust/architect-os',
   GITHUB_RUN_ID: '500',
@@ -358,6 +356,51 @@ Then('the comparison binds its commit and identifiers without changing the ordin
   assert.equal(make('normal', { AOS_FULL_REPLAY: 'failure' }).wire, undefined);
 });
 
+const COMPARE = ['debt', 'compare'];
+const RECEIPT = 'reports/mutation-observation.json';
+const VERDICT = 'porte de test : registre de dette différent du rapport complet\n';
+const UNAVAILABLE = 'mutation-full : constat de comparaison indisponible pour Maintain\n';
+
+/** The arithmetic fixture committed in the gate repository, its full report and replay in place. */
+function comparedBox(world: Parameters<typeof repository>[0]) {
+  const box = repository(world);
+  const { config, registry, files, report, replay } = make();
+  box.write(CONFIG_PATH, read(CONFIG_PATH));
+  box.write(config.debt, registry);
+  for (const [file, row] of Object.entries(files)) box.write(file, row.source);
+  box.commit('arithmetic');
+  box.write(config.reports.mutation, report);
+  box.write(config.replay!.record, replay);
+  return box;
+}
+
+/**
+ * GitHub gives each step its own output. An unavailable channel is an ordinary filesystem error: a receipt the
+ * workspace cannot remove keeps the earlier one, and no output is written.
+ */
+async function assertBusyReceiptKept(box: ReturnType<typeof repository>, next: NodeJS.ProcessEnv) {
+  const prior = box.read(RECEIPT);
+  const workspace = box.workspace();
+  const remove = workspace.remove.bind(workspace);
+  workspace.remove = (name) => {
+    if (name === RECEIPT) throw new Error('test: receipt is busy');
+    remove(name);
+  };
+  const lines: string[] = [];
+  assert.equal(
+    await runGate(['node', 'main.ts', ...COMPARE], {
+      root: box.dir,
+      env: { ...next, GITHUB_OUTPUT: box.path('unavailable') },
+      out: { write: (line) => lines.push(line) },
+      workspace,
+    }),
+    1,
+  );
+  assert.deepEqual(lines, [VERDICT, UNAVAILABLE]);
+  assert.equal(box.read(RECEIPT), prior);
+  assert.equal(box.exists('unavailable'), false);
+}
+
 Then(
   'an unavailable comparison channel preserves the registry refusal and withholds the handoff',
   async function () {
@@ -367,45 +410,18 @@ Then(
       observationUnavailable: true,
     });
     assert.equal(unavailableOutput.wire, undefined);
-    const box = repository(this);
-    const { config, registry, files, report, replay } = make();
-    box.write(CONFIG_PATH, read(CONFIG_PATH));
-    box.write(config.debt, registry);
-    for (const [file, row] of Object.entries(files)) box.write(file, row.source);
-    box.commit('arithmetic');
-    box.write(config.reports.mutation, report);
-    box.write(config.replay!.record, replay);
-    const receipt = 'reports/mutation-observation.json';
+    const box = comparedBox(this);
+    const receipt = RECEIPT;
     const env = { ...scope, GITHUB_SHA: box.rev('HEAD'), GITHUB_OUTPUT: box.path('step-output') };
-    const verdict = 'porte de test : registre de dette différent du rapport complet\n';
-    const unavailable = 'mutation-full : constat de comparaison indisponible pour Maintain\n';
-    const command = ['debt', 'compare'];
+    const verdict = VERDICT;
+    const unavailable = UNAVAILABLE;
+    const command = COMPARE;
     await box.run(command, env);
     assert.equal(box.exitCode, 1);
     assert.equal(box.output, verdict);
     assert.ok(box.exists(receipt));
-    // GitHub gives each step its own output. An unavailable channel is an ordinary filesystem error.
     const next = { ...env, GITHUB_RUN_ATTEMPT: '5' };
-    const prior = box.read(receipt);
-    const workspace = box.workspace();
-    const remove = workspace.remove.bind(workspace);
-    workspace.remove = (name) => {
-      if (name === receipt) throw new Error('test: receipt is busy');
-      remove(name);
-    };
-    const lines: string[] = [];
-    assert.equal(
-      await runGate(['node', 'main.ts', ...command], {
-        root: box.dir,
-        env: { ...next, GITHUB_OUTPUT: box.path('unavailable') },
-        out: { write: (line) => lines.push(line) },
-        workspace,
-      }),
-      1,
-    );
-    assert.deepEqual(lines, [verdict, unavailable]);
-    assert.equal(box.read(receipt), prior);
-    assert.equal(box.exists('unavailable'), false);
+    await assertBusyReceiptKept(box, next);
     await box.run(command, { ...next, GITHUB_OUTPUT: box.path('reports') });
     assert.equal(box.exitCode, 1);
     assert.equal(box.output, verdict + unavailable);
@@ -420,7 +436,7 @@ Then(
   },
 );
 
-const source = {
+export const source = {
   ...scope,
   GITHUB_JOB: 'maintain',
   AOS_MUTATION_RUN: '500',
@@ -434,7 +450,7 @@ const source = {
   AOS_MUTATION_EXPORT: 'success',
   AOS_MUTATION_RESULT: 'failure',
 };
-const consume = async (env: NodeJS.ProcessEnv) => {
+export const consume = async (env: NodeJS.ProcessEnv) => {
   const run = mkdtempSync(join(tmpdir(), 'full-maintain-'));
   const box = join(run, 'state', 'watch-intents');
   try {
@@ -454,11 +470,45 @@ const consume = async (env: NodeJS.ProcessEnv) => {
     rmSync(run, { recursive: true, force: true });
   }
 };
-Then('only the same finished job and uploaded reports yield one held mutation intent', async () => {
-  const producer = make();
-  assert.ok(producer.wire);
-  const claims = JSON.parse(producer.wire);
-  const inputs = { ...source, AOS_MUTATION_OBSERVATION: producer.wire };
+/** Each input of Maintain changed alone: none of these is the finished job and its uploaded reports. */
+const OTHER_SOURCES = {
+  GITHUB_REPOSITORY: 'owner/elsewhere',
+  GITHUB_WORKFLOW_REF: 'cdeust/architect-os/.github/workflows/watch.yml@refs/heads/main',
+  GITHUB_JOB: 'other',
+  GITHUB_SHA: 'b'.repeat(40),
+  GITHUB_EVENT_NAME: 'workflow_dispatch',
+  AOS_MUTATION_RUN: '501',
+  AOS_MUTATION_ATTEMPT: '3',
+  AOS_MUTATION_ARTIFACT: '0',
+  AOS_MUTATION_ARCHIVE: '3'.repeat(63),
+  AOS_MUTATION_REPLAY: 'failure',
+  AOS_MUTATION_COMPARE: 'success',
+  AOS_MUTATION_UPLOAD: 'failure',
+  AOS_MUTATION_EXPORT: 'failure',
+  AOS_MUTATION_RESULT: 'success',
+  AOS_MUTATION_OBSERVATION: '{}',
+};
+
+/** Each field of a comparison claim changed alone: none of these binds to its producer. */
+const OTHER_CLAIMS = {
+  version: 2,
+  workflow: 'watch.yml',
+  job: 'advisories',
+  run: '501',
+  attempt: '3',
+  commit: 'c'.repeat(40),
+  kind: 'NoCoverage',
+  observedUtcDay: '2026-02-29',
+  report: 'a',
+  registry: 'b',
+  replay: 'c',
+  fingerprint: 'd',
+  added: 0,
+  extra: true,
+};
+
+/** Maintain holds the one intent of the comparison, its evidence the claim's, unplannable until the operator moves it. */
+async function assertComparisonHeld(inputs: NodeJS.ProcessEnv, claims: Record<string, string>) {
   const held = await consume(inputs);
   assert.equal(held.code, 0, held.lines.join(' '));
   assert.deepEqual(held.names, ['mutation-full.intent.md']);
@@ -483,6 +533,14 @@ Then('only the same finished job and uploaded reports yield one held mutation in
   const form = parseIntentForm(JSON.parse(read('tools/plan/intent-form.json')));
   assert.throws(() => parseIntent(form, held.text), /INTENT_FIELD_VALUE_NOT_ACCEPTED: Status/);
   assert.ok(parseIntent(form, held.text.replace('Status: draft', 'Status: ready')));
+}
+
+Then('only the same finished job and uploaded reports yield one held mutation intent', async () => {
+  const producer = make();
+  assert.ok(producer.wire);
+  const claims = JSON.parse(producer.wire);
+  const inputs = { ...source, AOS_MUTATION_OBSERVATION: producer.wire };
+  await assertComparisonHeld(inputs, claims);
   const reject = async (changes: NodeJS.ProcessEnv) => {
     const checked = await consume({ ...inputs, ...changes });
     // Refused by name and red, never a silent green: no claim it can bind, no date, no intent.
@@ -495,23 +553,7 @@ Then('only the same finished job and uploaded reports yield one held mutation in
     assert.deepEqual(checked.names, [], JSON.stringify(changes));
     assert.ok(!checked.lines.some((s) => s.startsWith('queue ')), JSON.stringify(changes));
   };
-  for (const [key, value] of Object.entries({
-    GITHUB_REPOSITORY: 'owner/elsewhere',
-    GITHUB_WORKFLOW_REF: 'cdeust/architect-os/.github/workflows/watch.yml@refs/heads/main',
-    GITHUB_JOB: 'other',
-    GITHUB_SHA: 'b'.repeat(40),
-    GITHUB_EVENT_NAME: 'workflow_dispatch',
-    AOS_MUTATION_RUN: '501',
-    AOS_MUTATION_ATTEMPT: '3',
-    AOS_MUTATION_ARTIFACT: '0',
-    AOS_MUTATION_ARCHIVE: '3'.repeat(63),
-    AOS_MUTATION_REPLAY: 'failure',
-    AOS_MUTATION_COMPARE: 'success',
-    AOS_MUTATION_UPLOAD: 'failure',
-    AOS_MUTATION_EXPORT: 'failure',
-    AOS_MUTATION_RESULT: 'success',
-    AOS_MUTATION_OBSERVATION: '{}',
-  })) {
+  for (const [key, value] of Object.entries(OTHER_SOURCES)) {
     await reject({ [key]: value });
     await reject({ [key]: undefined });
   }
@@ -523,22 +565,7 @@ Then('only the same finished job and uploaded reports yield one held mutation in
     AOS_MUTATION_COMPARE: 'skipped',
   });
   await reject({ AOS_MUTATION_REFUSED: 'failure' });
-  for (const [key, value] of Object.entries({
-    version: 2,
-    workflow: 'watch.yml',
-    job: 'advisories',
-    run: '501',
-    attempt: '3',
-    commit: 'c'.repeat(40),
-    kind: 'NoCoverage',
-    observedUtcDay: '2026-02-29',
-    report: 'a',
-    registry: 'b',
-    replay: 'c',
-    fingerprint: 'd',
-    added: 0,
-    extra: true,
-  }))
+  for (const [key, value] of Object.entries(OTHER_CLAIMS))
     await reject({ AOS_MUTATION_OBSERVATION: JSON.stringify({ ...claims, [key]: value }) });
   await reject({ AOS_MUTATION_OBSERVATION: ' '.repeat(1025) + producer.wire });
 });
@@ -677,400 +704,4 @@ Then('only the unchanged files in the scheduled report export retain their obser
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-});
-
-/** The steps of a judge whose plan its estimate refused: the refusal named, no replay, no comparison. */
-const refusedSteps = {
-  AOS_MUTATION_REFUSED: 'failure',
-  AOS_MUTATION_REPLAY: 'skipped',
-  AOS_MUTATION_COMPARE: 'skipped',
-};
-const THROUGHPUT = 'tools/test-gate/full-pass-throughput.json';
-const RECORD = 'reports/mutation-full-refusal.json';
-const DAY_S = 24 * 60 * 60;
-
-/**
- * The claim of a pass refused by its estimate, as the real `hosted-gate refused` writes it in a scheduled judge of a
- * checkout holding the committed throughput, `days` after the commit that changed it, from the record `lanes` left.
- */
-async function judgedRefusal(
-  box: ReturnType<typeof repository>,
-  refusal: { lanes: number; estimateMs: number; lowerBounds: string[] },
-  days: number,
-) {
-  const throughput = read(THROUGHPUT);
-  const minutes = Math.ceil(refusal.estimateMs / 60_000);
-  const reason =
-    `passage complet refusé : ${refusal.lanes} lot(s), ${minutes} min estimées` +
-    (refusal.lowerBounds.length === 0
-      ? ', au moins 60'
-      : ' sur des bornes basses : ' + refusal.lowerBounds.join(', '));
-  const record =
-    JSON.stringify({
-      reason,
-      lanes: refusal.lanes,
-      estimateMs: refusal.estimateMs,
-      hourMs: 3_600_000,
-      lowerBounds: refusal.lowerBounds,
-      throughput: hash(throughput),
-    }) + '\n';
-  box.write(RECORD, record);
-  const head = fixtureGit(box.dir, ['rev-parse', 'HEAD']).trim();
-  const changed = Number(fixtureGit(box.dir, ['log', '-1', '--format=%ct', 'HEAD', '--', THROUGHPUT]).trim());
-  box.write('reports/judge-output', '');
-  const lines: string[] = [];
-  const status = await runHostedGate(['refused'], {
-    root: box.dir,
-    out: { write: (line) => lines.push(line) },
-    workspace: box.workspace(),
-    env: { ...scope, GITHUB_SHA: head, GITHUB_OUTPUT: box.path('reports/judge-output') },
-    now: new Date((changed + days * DAY_S) * 1000),
-  });
-  assert.equal(status, 1, lines.join(''));
-  assert.deepEqual(lines, ['porte de test hébergée : ' + reason + '\n']);
-  const body = box.read('reports/mutation-observation.json');
-  assert.equal(box.read('reports/judge-output'), 'mutation_observation_sha256=' + hash(body) + '\n');
-  return { head, record, body, wire: body.slice(0, -1), throughput: hash(throughput) };
-}
-
-/** `report-files.mjs publish` in a scheduled judge of `sha` whose reports hold `files`: what it exports to Maintain. */
-function exported(files: Record<string, string>, digest: string, sha: string): string[] {
-  const scratch = mkdtempSync(join(tmpdir(), 'full-refusal-'));
-  const output = join(scratch, 'out');
-  try {
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(scratch, name), text);
-    writeFileSync(output, '');
-    const proc: SpawnSyncReturns<string> = spawnSync(
-      join(ROOT, 'aos'),
-      [
-        '--',
-        'bash',
-        '-ec',
-        'folder="$ARCHITECT_OS_RUN_DIR/reports"; mkdir -p "$folder"; cp "$EXAMPLE"/mutation-* "$folder/"; node tools/test-gate/report-files.mjs publish',
-      ],
-      {
-        cwd: ROOT,
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          ...scope,
-          GITHUB_SHA: sha,
-          EXAMPLE: scratch,
-          GITHUB_OUTPUT: output,
-          AOS_FULL_COMPARISON: digest,
-        },
-      },
-    );
-    assert.equal(proc.status, 0, proc.stderr);
-    return readFileSync(output, 'utf8').trimEnd().split('\n').slice(1);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
-
-Then(
-  'a pass refused by its estimate holds one intent while what decides it is new, and records the refusal after',
-  async function () {
-    const box = repository(this);
-    box.write(THROUGHPUT, read(THROUGHPUT));
-    box.commit('the committed throughput');
-    const refused = { lanes: 12, estimateMs: 79_248_637, lowerBounds: [] };
-    const standing = await judgedRefusal(box, refused, 0);
-    const claim = JSON.parse(standing.wire) as Record<string, unknown>;
-    assert.equal(claim['standing'], true);
-    const day = claim['observedUtcDay'] as string;
-    const inputs = { ...source, ...refusedSteps, GITHUB_SHA: standing.head };
-
-    // The scheduled judge exports the claim only while the record of the plan and the committed throughput match it.
-    const files = {
-      'mutation-observation.json': standing.body,
-      'mutation-full-refusal.json': standing.record,
-    };
-    assert.deepEqual(exported(files, hash(standing.body), standing.head), [
-      'mutation_observation=' + standing.wire,
-    ]);
-    for (const [name, text] of [
-      ['mutation-full-refusal.json', standing.record.replace('"lanes":12', '"lanes":11')],
-      ['mutation-full-refusal.json', standing.record.replace('"hourMs":3600000', '"hourMs":3600001')],
-      ['mutation-full-refusal.json', standing.record.replace('79248637', '79260001')],
-      [
-        'mutation-full-refusal.json',
-        standing.record.replace('"lowerBounds":[]', '"lowerBounds":["judgeMs"]'),
-      ],
-      ['mutation-full-refusal.json', standing.record.replace(standing.throughput, hash('other'))],
-      ['mutation-observation.json', standing.body.replace(standing.throughput, hash('other'))],
-    ] as const) {
-      const changed = { ...files, [name]: text };
-      assert.deepEqual(
-        exported(changed, hash(changed['mutation-observation.json']), standing.head),
-        [],
-        name,
-      );
-    }
-    const { ['mutation-full-refusal.json']: _record, ...unrecorded } = files;
-    assert.deepEqual(exported(unrecorded, hash(standing.body), standing.head), []);
-
-    // Maintain holds the one intent of the refusal, which names the estimate, the target and the levers, green.
-    const held = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: standing.wire });
-    assert.equal(held.code, 0, held.lines.join(''));
-    assert.deepEqual(held.names, ['mutation-full-refused.intent.md']);
-    assert.deepEqual(held.lines, [
-      `record mutation-full failure record ${day} run 500 attempt 4\n`,
-      'finding mutation-full not confirmed; no intent\n',
-      `record mutation-full-refused failure queue-eligible ${day} run 500 attempt 4\n`,
-      "queue mutation-full-refused held for the operator's triage: mutation-full-refused.intent.md\n",
-    ]);
-    assert.ok(held.text.startsWith('# Intent: Bring the full mutation pass under the hour\n'), held.text);
-    assert.ok(
-      held.text.includes(
-        [
-          `Detected by mutation-full.yml, job mutation-full, run 500, attempt 4, on ${day}.`,
-          'Commit: ' +
-            standing.head +
-            '. Refused by its estimate: 12 lanes, 1321 minutes estimated, against a target under 60 minutes.',
-          'Report archive 115 (SHA-256): ' + source.AOS_MUTATION_ARCHIVE,
-          'Throughput SHA-256: ' + standing.throughput,
-        ].join('\n\n'),
-      ),
-      held.text,
-    );
-    for (const lever of [
-      'docs/design/journal/272.md',
-      'a run of the whole suite at least three times faster',
-      'Stryker workers per runner (journal 273)',
-      'the replay of a lane in parallel processes',
-      'more simultaneous jobs for the pass',
-      'the judge measured instead of its lower bound',
-    ])
-      assert.ok(held.text.includes(lever), lever);
-    const form = parseIntentForm(JSON.parse(read('tools/plan/intent-form.json')));
-    assert.throws(() => parseIntent(form, held.text), /INTENT_FIELD_VALUE_NOT_ACCEPTED: Status/);
-    assert.ok(parseIntent(form, held.text.replace('Status: draft', 'Status: ready')));
-
-    // A plan under the hour refused on a lower bound is the same outcome, the bound named in its intent.
-    const bounded = await judgedRefusal(
-      box,
-      { lanes: 1, estimateMs: 1_851_398, lowerBounds: ['judgeMs'] },
-      0,
-    );
-    const files2 = {
-      'mutation-observation.json': bounded.body,
-      'mutation-full-refusal.json': bounded.record,
-    };
-    assert.deepEqual(exported(files2, hash(bounded.body), bounded.head), [
-      'mutation_observation=' + bounded.wire,
-    ]);
-    const boundedClaim = JSON.parse(bounded.wire) as Record<string, unknown>;
-    const onBounds = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: bounded.wire });
-    assert.equal(onBounds.code, 0, onBounds.lines.join(''));
-    assert.deepEqual(onBounds.names, ['mutation-full-refused.intent.md']);
-    assert.ok(
-      onBounds.text.includes(
-        'Refused by its estimate: 1 lanes, 31 minutes estimated, against a target under 60 minutes, on the lower bounds judgeMs.',
-      ),
-      onBounds.text,
-    );
-
-    // At the hour exactly the estimate refuses on its own; under it, the bounds are named, each one.
-    for (const [changes, said] of [
-      [{ estimateMs: 3_600_000 }, 'against a target under 60 minutes.'],
-      [
-        { lowerBounds: ['judgeMs', 'j'] },
-        'against a target under 60 minutes, on the lower bounds judgeMs, j.',
-      ],
-    ] as const) {
-      const base = 'estimateMs' in changes ? claim : boundedClaim;
-      const edge = await consume({
-        ...inputs,
-        AOS_MUTATION_OBSERVATION: JSON.stringify({ ...base, ...changes }),
-      });
-      assert.equal(edge.code, 0, edge.lines.join(''));
-      assert.deepEqual(edge.names, ['mutation-full-refused.intent.md']);
-      assert.ok(edge.text.includes(said), edge.text);
-    }
-
-    // The scheduled pass a week later, nothing changed: the refusal is recorded and dated, green, no second intent.
-    const unchanged = await judgedRefusal(box, refused, 7);
-    assert.equal((JSON.parse(unchanged.wire) as { standing: boolean }).standing, false);
-    const later = (JSON.parse(unchanged.wire) as { observedUtcDay: string }).observedUtcDay;
-    const again = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: unchanged.wire });
-    assert.equal(again.code, 0, again.lines.join(''));
-    assert.deepEqual(again.names, []);
-    assert.deepEqual(again.lines, [
-      `record mutation-full failure record ${later} run 500 attempt 4\n`,
-      'finding mutation-full not confirmed; no intent\n',
-      `record mutation-full-refused failure record ${later} run 500 attempt 4\n`,
-      'finding mutation-full-refused held already, unchanged since the run that held it; no intent\n',
-    ]);
-
-    // A refusal joined to any other step of its judge, or outside its schema, is no claim: red, by name, no intent.
-    const reject = async (changes: NodeJS.ProcessEnv) => {
-      const checked = await consume({ ...inputs, AOS_MUTATION_OBSERVATION: standing.wire, ...changes });
-      assert.equal(checked.code, 2, JSON.stringify(changes));
-      assert.equal(
-        checked.lines.at(-1),
-        'architect-os watch: MAINTAIN_DATE_UNAVAILABLE\n',
-        JSON.stringify(changes),
-      );
-      assert.deepEqual(checked.names, [], JSON.stringify(changes));
-    };
-    for (const [key, value] of Object.entries({
-      AOS_MUTATION_REFUSED: 'success',
-      AOS_MUTATION_REPLAY: 'success',
-      AOS_MUTATION_COMPARE: 'failure',
-      AOS_MUTATION_EXPORT: 'failure',
-      AOS_MUTATION_UPLOAD: 'failure',
-    })) {
-      await reject({ [key]: value });
-      await reject({ [key]: undefined });
-    }
-    for (const [base, key, value] of [
-      [claim, 'lanes', 0],
-      [claim, 'estimateMs', 0],
-      [claim, 'hourMs', 3_600_001],
-      [claim, 'lowerBounds', ['judgeMs']],
-      [boundedClaim, 'lowerBounds', []],
-      [boundedClaim, 'estimateMs', 3_600_000],
-      [boundedClaim, 'lowerBounds', ['JudgeMs']],
-      [boundedClaim, 'lowerBounds', ['judgeMs!']],
-      [boundedClaim, 'lowerBounds', ['']],
-      [claim, 'throughput', 'a'],
-      [claim, 'standing', 'yes'],
-      [claim, 'kind', 'refused'],
-      [claim, 'added', 1],
-    ] as const)
-      await reject({ AOS_MUTATION_OBSERVATION: JSON.stringify({ ...base, [key]: value }) });
-  },
-);
-
-Then('the full mutation consumer depends only on the failed producer and verifies its export', () => {
-  const wf = parse(read('.github/workflows/mutation-full.yml'));
-  assert.deepEqual(wf.permissions, { contents: 'read' });
-  // The plan and the lanes of the campaign (docs/design/journal/268.md), then the judge Maintain reads, then Maintain.
-  assert.deepEqual(Object.keys(wf.jobs), [
-    'mutation-full-plan',
-    'mutation-full-lane',
-    'mutation-full',
-    'maintain',
-  ]);
-  const producer = wf.jobs['mutation-full'],
-    hold = wf.jobs.maintain;
-  assert.deepEqual(producer.outputs, {
-    run: '${{ github.run_id }}',
-    attempt: '${{ github.run_attempt }}',
-    refused: '${{ steps.refused.outcome }}',
-    replay: '${{ steps.replay.outcome }}',
-    compare: '${{ steps.compare.outcome }}',
-    export: '${{ steps.exports.outcome }}',
-    upload: '${{ steps.archive.outcome }}',
-    observation: '${{ steps.exports.outputs.mutation_observation }}',
-    artifact: '${{ steps.archive.outputs.artifact-id }}',
-    archive: '${{ steps.archive.outputs.artifact-digest }}',
-  });
-  assert.equal(producer['continue-on-error'], undefined);
-  assert.deepEqual(
-    producer.steps.slice(-4).map((s: any) => s.id),
-    ['replay', 'compare', 'exports', 'archive'],
-  );
-  const [replay, compare, exp, archive] = producer.steps.slice(-4);
-  // The outcome Maintain reads as `replay` is the judge of rule 7 over the receipts of every lane.
-  assert.equal(
-    replay.run,
-    'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts collect "$AOS_ANNOUNCED_LANES"',
-  );
-  assert.equal(
-    compare.run,
-    'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/main.ts debt compare',
-  );
-  // The registry is compared with an aggregate only the collect step of this job formed, green or red.
-  assert.equal(
-    compare.if,
-    "(success() || failure()) && (steps.replay.outcome == 'success' || steps.replay.outcome == 'failure')",
-  );
-  assert.equal(compare.env.AOS_FULL_REPLAY, '${{ steps.replay.outcome }}');
-  // The claim the judge exports is the comparison's, or the refusal's when its estimate refused the pass.
-  assert.equal(
-    exp.env.AOS_FULL_COMPARISON,
-    '${{ steps.compare.outputs.mutation_observation_sha256 || steps.refused.outputs.mutation_observation_sha256 }}',
-  );
-  const refused = producer.steps.find((step: any) => step.id === 'refused');
-  assert.equal(
-    refused.run,
-    'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts refused',
-  );
-  assert.equal(refused.if, undefined);
-  assert.equal(exp.run, 'sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish');
-  assert.equal(archive.with.overwrite, undefined);
-  const attempts =
-    /^\$\{\{ github\.run_attempt == '1' && '([^']+)' \|\| format\('([^']+)', github\.run_attempt\) \}\}$/.exec(
-      archive.with.name,
-    );
-  assert.ok(attempts, 'a retried upload must not collide with the first artifact');
-  const names = [1, 2, 3].map((n) => (n === 1 ? attempts[1] : attempts[2]!.replace('{0}', String(n))));
-  assert.deepEqual(names, ['mutation-full-reports', 'mutation-full-reports-2', 'mutation-full-reports-3']);
-  assert.equal(archive.with.path, '${{ steps.exports.outputs.reports }}/');
-  assert.equal(
-    hold.if,
-    "${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'cdeust/architect-os' && needs.mutation-full.result == 'failure' }}",
-  );
-  assert.deepEqual(hold.needs, ['mutation-full']);
-  assert.equal(hold.permissions, undefined);
-  assert.equal(hold['continue-on-error'], undefined);
-  for (const job of [producer, hold])
-    for (const step of job.steps) assert.equal(step['continue-on-error'], undefined);
-  const [consumer, verify, publish] = hold.steps.slice(-3);
-  assert.ok(consumer.run.includes('node --import tsx tools/watch/src/hosted.ts'));
-  assert.equal(consumer.env.AOS_MUTATION_RESULT, '${{ needs.mutation-full.result }}');
-  for (const name of Object.keys(producer.outputs))
-    assert.equal(
-      consumer.env['AOS_MUTATION_' + name.toUpperCase()],
-      '${{ needs.mutation-full.outputs.' + name + ' }}',
-    );
-  // The hold keeps the one draft Maintain wrote, under its own name, and refuses any other or a second one.
-  const script: string | undefined = /tools\/watch\/src\/hosted\.ts\n([\s\S]*)\nADMITTED\n?$/.exec(
-    consumer.run,
-  )?.[1];
-  assert.ok(script, consumer.run);
-  for (const [drafts, status, held] of [
-    [[], 0, []],
-    [['mutation-full.intent.md'], 0, ['mutation-full.intent.md']],
-    [['mutation-full-refused.intent.md'], 0, ['mutation-full-refused.intent.md']],
-    [['advisories.intent.md'], 2, []],
-    [['mutation-full.intent.md', 'mutation-full-refused.intent.md'], 2, []],
-  ] as const) {
-    const run = mkdtempSync(join(tmpdir(), 'full-hold-'));
-    try {
-      mkdirSync(join(run, 'state', 'watch-intents'), { recursive: true });
-      mkdirSync(join(run, 'reports'));
-      for (const name of drafts) writeFileSync(join(run, 'state', 'watch-intents', name), name);
-      writeFileSync(join(run, 'output'), '');
-      const proc: SpawnSyncReturns<string> = spawnSync('/bin/bash', ['-e', '-o', 'pipefail', '-c', script], {
-        env: {
-          PATH: process.env['PATH'] ?? '',
-          ARCHITECT_OS_RUN_DIR: run,
-          GITHUB_OUTPUT: join(run, 'output'),
-        },
-        encoding: 'utf8',
-      });
-      assert.equal(proc.status, status, drafts.join(' ') + proc.stderr);
-      assert.deepEqual(readdirSync(join(run, 'reports')), [...held], drafts.join(' '));
-      for (const name of held) assert.equal(readFileSync(join(run, 'reports', name), 'utf8'), name);
-      assert.equal(
-        readFileSync(join(run, 'output'), 'utf8'),
-        held.length ? 'held=yes\n' : '',
-        drafts.join(' '),
-      );
-    } finally {
-      rmSync(run, { recursive: true, force: true });
-    }
-  }
-  assert.equal(verify.if, "${{ success() && steps.hold.outputs.held == 'yes' }}");
-  assert.equal(verify.run, exp.run);
-  assert.equal(publish.if, "${{ success() && steps.exports.outcome == 'success' }}");
-  assert.equal(publish.uses, archive.uses);
-  assert.deepEqual(publish.with, {
-    name: 'watch-intent-${{ github.run_id }}-${{ github.run_attempt }}',
-    path: '${{ steps.exports.outputs.reports }}/*.intent.md',
-    'if-no-files-found': 'error',
-  });
 });
