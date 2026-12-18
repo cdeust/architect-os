@@ -48,6 +48,9 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/repository: two scenarios, each run in a child process (features/steps/repository.ts). The format check
 //   (`prettier --check .`) fails on the copy by design: the instrumented sources are unformatted. The typecheck
 //   (`tsc -b`) is not shown to fail on the copy; it kills no mutant because it executes no production line in process.
+// - features/repository/launcher-target: `plan feature-request` from its entry in a child process, on the committed
+//   target of this checkout, which only a git checkout holds; the copy has none, and the child executes no production
+//   line in process (journal §286).
 // - features/arch/guard: dependency-cruiser in a child process on zz-fixture-* files it writes into the tree; no
 //   production line in process. Workers that collide on those files made it fail: the configuration runs one worker
 //   (stryker.config.mjs), and the collision is what happened when it ran several and would happen again if raised.
