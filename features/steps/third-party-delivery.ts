@@ -1339,7 +1339,8 @@ When(
     assert.equal(Object.hasOwn(policy.step.reviews[0], 'dimension'), false);
     assert.deepEqual(policy.step.checks, [acceptance]);
     const prepared = JSON.parse(readFileSync(normal.request, 'utf8'));
-    for (const role of ['drafter', 'reviewer', 'panel_reviewer']) assert.equal(prepared[role].billing, 'api-key', role);
+    for (const role of ['drafter', 'reviewer', 'panel_reviewer'])
+      assert.equal(prepared[role].billing, 'api-key', role);
     assert.throws(
       () =>
         preflightStepPolicy(

@@ -1,5 +1,5 @@
 import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
-import type { SubscriptionModelDispatcher } from '../domain/dispatcher.js';
+import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 
 /** One recorded answer: the text, the model that served it, the session it was answered in. */
 export interface RecordedAnswer {
@@ -16,7 +16,7 @@ export interface RecordedAnswer {
 export function recordedAnswers(
   answers: readonly RecordedAnswer[],
   billing: SpecBilling,
-): SubscriptionModelDispatcher & {
+): ClaudeModelDispatcher & {
   readonly requests: SpecInvocation[];
 } {
   const requests: SpecInvocation[] = [];

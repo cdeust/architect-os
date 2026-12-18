@@ -3,12 +3,12 @@ import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
 import { driveSpec } from './application/drive-spec.js';
-import type { SubscriptionModelDispatcher } from './domain/dispatcher.js';
+import type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 import { openPlanningJournal } from './infrastructure/planning-journal.js';
 import { confirmIntent, type IntentTerminal } from './infrastructure/intent-decision.js';
 import { withPlanningSpec } from './infrastructure/prd-gen.js';
 
-export type { SubscriptionModelDispatcher } from './domain/dispatcher.js';
+export type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 
 /** The private folder of a planning session under the admitted runtime root: its journal, `define.json` and `reviewed-plan.json`. */
 export const planningDirectory = (session: string) =>
@@ -19,7 +19,7 @@ export async function runSpecPlanning(
   specRoot: string,
   session: string,
   request: unknown,
-  model: SubscriptionModelDispatcher,
+  model: ClaudeModelDispatcher,
   resume: boolean,
   operatorAnswer?: unknown,
   terminal: IntentTerminal = process,

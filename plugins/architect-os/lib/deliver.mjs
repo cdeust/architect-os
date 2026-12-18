@@ -155,7 +155,7 @@ function handleRequest(flags, booleans) {
 
   const prdContext = flags.get('prd-context') ?? 'feature';
   const requestSize = flags.get('request-size');
-  const account = (flags.get('account') ?? 'operator-subscription').trim();
+  const account = (flags.get('account') ?? 'operator').trim();
   if (!account) throw new Error('Account must be non-empty.');
   const quota = requirePositiveInt(flags.get('quota'), '--quota', 24);
   const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', 600);

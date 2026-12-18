@@ -18,7 +18,7 @@ import {
   type SpecReceipt,
   type SpecRoute,
 } from '@architect-os/contracts';
-import type { SubscriptionModelDispatcher } from '../domain/dispatcher.js';
+import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
 
 type Tool = 'start_pipeline' | 'submit_action_result' | 'get_pipeline_state';
@@ -37,7 +37,7 @@ export class SpecPolicyBudgetRefusal extends Error {
 
 // The host drives Spec through the dispatcher's two calls; the billing it pays by is checked before Spec starts
 // (`runPlanSpec`), so the driver does not carry it.
-export interface SpecHost extends Omit<SubscriptionModelDispatcher, 'billing'> {
+export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
   checkStartup(): Promise<void>;
   verifyIntent?(): Promise<AcceptedIntent>;
   readPolicy?(

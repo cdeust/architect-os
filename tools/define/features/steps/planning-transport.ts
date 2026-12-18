@@ -19,7 +19,7 @@ import { specPlanningConfig, specHostJournal } from '@architect-os/contracts';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
-import { runSpecPlanning, type SubscriptionModelDispatcher } from '../../src/planning.js';
+import { runSpecPlanning, type ClaudeModelDispatcher } from '../../src/planning.js';
 
 function plugin() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'spec-transport-')));
@@ -219,7 +219,7 @@ Then(
     const prior = process.env;
     const p = plugin();
     const calls: string[] = [];
-    const model: SubscriptionModelDispatcher = {
+    const model: ClaudeModelDispatcher = {
       billing: 'subscription',
       async authorize(account) {
         assert.deepEqual(account, p.config.drafter);
@@ -425,7 +425,7 @@ async function withStartupFixture(
   const p = plugin();
   const session = 'startup-check';
   const dispatches: string[] = [];
-  const model: SubscriptionModelDispatcher = {
+  const model: ClaudeModelDispatcher = {
     billing: 'subscription',
     async authorize() {
       dispatches.push('authorize');

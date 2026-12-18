@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
 import type { StepSession } from '@architect-os/sandbox/step-tool';
-import type { SubscriptionModelDispatcher } from '../../src/domain/dispatcher.js';
+import type { ClaudeModelDispatcher } from '../../src/domain/dispatcher.js';
 import { claudeSessions } from '../../src/infrastructure/claude-sessions.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 
 type World = IWorld & { state: Record<string, unknown> };
 interface Fixture {
-  readonly make: (limitSeconds: number) => SubscriptionModelDispatcher;
-  dispatcher: SubscriptionModelDispatcher;
+  readonly make: (limitSeconds: number) => ClaudeModelDispatcher;
+  dispatcher: ClaudeModelDispatcher;
   readonly calls: unknown[];
   reply?: unknown;
   refusal?: unknown;
@@ -69,7 +69,14 @@ Given(
 
 Given(
   'the {string} dispatcher of a host billed {string} whose session answers {string} by {string} in session {string}',
-  function (this: World, adapter: string, billing: SpecBilling, text: string, model: string, session_id: string) {
+  function (
+    this: World,
+    adapter: string,
+    billing: SpecBilling,
+    text: string,
+    model: string,
+    session_id: string,
+  ) {
     if (adapter === 'Claude') return claude(this, ['session.jsonl'], 0, false, undefined, billing);
     assert.equal(adapter, 'memory');
     const make = () => recordedAnswers([{ text, model, session_id }], billing);

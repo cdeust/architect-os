@@ -1,7 +1,7 @@
 import { measureSession } from '@architect-os/sandbox/measure';
 import { SESSION_ARGUMENTS, type StepSession } from '@architect-os/sandbox/step-tool';
 import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
-import type { SubscriptionModelDispatcher } from '../domain/dispatcher.js';
+import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 
 /**
  * What a `claude -p --verbose --output-format stream-json` stream names: the models of the API's answers
@@ -36,7 +36,7 @@ function observed(stream: string) {
  */
 export const claudeSessions =
   (session: StepSession, billing: SpecBilling) =>
-  (limitSeconds: number): SubscriptionModelDispatcher => ({
+  (limitSeconds: number): ClaudeModelDispatcher => ({
     billing,
     authorize: async (account: SpecAccount) =>
       account.route.provider === 'anthropic' && account.billing === billing,

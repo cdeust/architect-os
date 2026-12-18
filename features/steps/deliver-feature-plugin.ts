@@ -134,7 +134,7 @@ if (scriptName === 'plan') {
       build: {...models.execution.build, limitSeconds: buildLimit},
       reviews: [{name:'acceptance', ...models.execution.review, limitSeconds: reviewLimit}],
     }, scout_questions: {}}));
-    process.stdout.write(JSON.stringify({status:'prepared', request, policy}) + '\\n');
+    process.stdout.write(JSON.stringify({status:'prepared', request, policy, billing}) + '\\n');
     process.exit(0);
   }
   if (subArgs[0] === 'summary') {
@@ -811,6 +811,8 @@ Then(
       status: 'prepared',
       request: ws.requestOut,
       policy: ws.policyOut,
+      // The host's Claude mode is unset in these scenarios: the subscription pays.
+      billing: 'subscription',
     });
     assert.equal(result.stderr, '');
     const lines = readFileSync(ws.logFile, 'utf8')
@@ -834,7 +836,7 @@ Then(
       ws.policyOut,
       '',
     ]);
-    const authority = { account: 'operator-subscription', quota: 24 };
+    const authority = { account: 'operator', quota: 24 };
     assert.deepEqual(JSON.parse(call.args.at(-1)), {
       input: {
         bundle_sha256: ws.bundleSha256,
