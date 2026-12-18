@@ -63,6 +63,44 @@ Feature: the repository of a pass, one contract for its two adapters
       | in memory |
       | git       |
 
+  Scenario Outline: a file whose mode alone changes is a changed path (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "a.txt" of the pass repository is an executable that holds "first\n"
+    When I take the snapshot of the pass repository
+    Then the snapshot of the pass repository is not clean
+    And the paths changed from the first commit to the snapshot are "a.txt"
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: an executable added, then removed, leaves the tree of the first commit (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "f.sh" of the pass repository is an executable that holds "run\n"
+    When I take the snapshot of the pass repository
+    And the file "f.sh" of the pass repository is removed
+    And I take the snapshot of the pass repository
+    Then the snapshot of the pass repository is clean
+    And the paths changed from the first commit to the snapshot are ""
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: the same files and modes make the same tree, whatever order they were given in (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "e.txt" of the pass repository is a link to "a.txt"
+    And the file "f.sh" of the pass repository is an executable that holds "run\n"
+    When I take the snapshot of the pass repository
+    Then a second pass repository "<adapter>" given "f.sh" before "e.txt" takes the snapshot of the same tree
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
   Scenario Outline: an unchanged tree brings no blob to its commit (<adapter>)
     Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
     When I take the snapshot of the pass repository

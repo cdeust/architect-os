@@ -15,7 +15,7 @@ import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 // The documents of journal §282, laid out by the host from a committed Plan fixture and compared with their committed
 // reference renders: what the client reads on GitHub, byte for byte.
 
-interface World {
+export interface World {
   state: Record<string, unknown>;
 }
 
@@ -29,7 +29,7 @@ interface Laid {
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
-function laid(world: World): Laid {
+export function laid(world: World): Laid {
   const item = world.state['readable'] as Laid | undefined;
   assert.ok(item, 'a Plan fixture is required');
   return item;

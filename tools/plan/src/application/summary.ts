@@ -22,12 +22,12 @@ const sha256 = (document: string) => createHash('sha256').update(document).diges
  * the page (journal, §191): a list of strings is one command line, an object is a nested list. A field the policy file
  * left out, which the host filled (`defaults`), says so: the page never gives the host's choice to the operator.
  */
-function settingLines(value: object, indent: string, defaults: readonly string[] = [], at = ''): string[] {
+export function settingLines(value: object, indent: string, defaults?: readonly string[], at = ''): string[] {
   const list = Array.isArray(value);
   return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {
     const path = at + key;
     const name = list ? 'item ' + (Number(key) + 1) : codeSpan(key);
-    const label = indent + '- ' + name + (defaults.includes(path) ? ' (host default)' : '') + ':';
+    const label = indent + '- ' + name + (defaults?.includes(path) ? ' (host default)' : '') + ':';
     if (Array.isArray(child) && child.length > 0 && child.every((entry) => typeof entry === 'string'))
       return [label + ' ' + commandLine(child)];
     if (child instanceof Object) {

@@ -66,7 +66,7 @@ export class InMemoryPassRepository implements PassRepository {
   /** L'arbre d'un contenu : le même contenu a toujours la même empreinte, `given` pour le premier qui l'enregistre. */
   private treeOf(files: Files, given?: string): string {
     const modes = new Map([...this.modes].filter(([path]) => files.has(path)));
-    const content = key(files) + (modes.size ? JSON.stringify([...modes].sort()) : '');
+    const content = key(files) + JSON.stringify([...modes].sort());
     const known = this.byContent.get(content);
     if (known !== undefined) return known;
     const tree = given ?? createHash('sha1').update(content).digest('hex');

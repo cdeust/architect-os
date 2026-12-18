@@ -213,6 +213,17 @@ Feature: The Step admission receipt binds the approved work and its launcher
   Scenario: A receipt is admitted with the plan.md its approval binds, and one sealed with the retired selection of operator summaries is refused
     Then a V1 or V2 receipt is admitted with its own folder, and one that still carries the retired selection of summaries is refused
 
+  Scenario Outline: A "<approval>" approval <verdict> a folder that holds "<folder>"
+    Then a "<approval>" approval <verdict> a folder that holds "<folder>"
+
+    Examples:
+      | approval  | verdict  | folder            |
+      | version 1 | binds    | no plan.md        |
+      | version 1 | refuses  | the plan.md shown |
+      | version 2 | binds    | the plan.md shown |
+      | version 2 | refuses  | another plan.md   |
+      | version 2 | refuses  | no plan.md        |
+
   Scenario: Parsing a sealed Step admission receipt returns the valid receipt
     Then parseSealedStepAdmission accepts a valid sealed Step receipt
 

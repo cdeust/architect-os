@@ -360,12 +360,18 @@ Then(
     const text = risk(name);
     for (const [reader, { read, path }] of Object.entries(WRITTEN)) {
       let refusal: string | undefined;
+      let kind: string | undefined;
       try {
         read(text);
       } catch (error) {
         refusal = unseenTextRefusal(error);
+        // The refusal is the issue the refinement adds, of zod's custom kind, as every reader of the issues reads it.
+        kind = (error as { issues: { code: string; message: string }[] }).issues.find(
+          ({ message }) => message === 'TEXT_UNSEEN_CHARACTER',
+        )?.code;
       }
       assert.equal(refusal, `TEXT_UNSEEN_CHARACTER: ${codePoint} at ${path}`, reader);
+      assert.equal(kind, 'custom', reader);
     }
   },
 );

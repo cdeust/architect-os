@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
@@ -73,7 +73,11 @@ function gitDriver(directory: string): Driver {
       writeFileSync(join(directory, path), text);
     },
     link: (path, target) => symlinkSync(target, join(directory, path)),
-    executable: (path, text) => writeFileSync(join(directory, path), text, { mode: 0o755 }),
+    executable(path, text) {
+      writeFileSync(join(directory, path), text);
+      // The mode of `writeFileSync` applies to a new file only: an existing one is made executable here.
+      chmodSync(join(directory, path), 0o755);
+    },
     remove: (path) => rmSync(join(directory, path)),
     detach: () => void fixtureGit(directory, 'checkout', '-q', '--detach'),
     snapshot: () => writeTreeFingerprint(directory),
@@ -142,16 +146,31 @@ function inMemoryDriver(files: readonly string[]): Driver {
   };
 }
 
+/** A pass repository of an adapter, on `step/demo`, whose first commit holds two files. */
+function driverOf(world: SandboxWorld, adapter: string, files: readonly [string, string]): Driver {
+  assert.ok(adapter === 'in memory' || adapter === 'git', `no adapter ${adapter}`);
+  return adapter === 'git'
+    ? gitDriver(throwawayRepository(world, 'step/demo', files))
+    : inMemoryDriver(files);
+}
+
 Given(
   'a pass repository {string} on the branch {string} whose first commit holds {string} and {string}',
   function (adapter: string, branch: string, one: string, two: string) {
-    assert.ok(adapter === 'in memory' || adapter === 'git', `no adapter ${adapter}`);
     assert.equal(branch, 'step/demo', 'the in-memory driver starts on step/demo');
-    const driver =
-      adapter === 'git'
-        ? gitDriver(throwawayRepository(this, branch, [one, two]))
-        : inMemoryDriver([one, two]);
+    const driver = driverOf(this, adapter, [one, two]);
     this.state['passContract'] = { driver, first: driver.repository.head().commit } satisfies Contract;
+  },
+);
+
+Then(
+  'a second pass repository {string} given {string} before {string} takes the snapshot of the same tree',
+  function (adapter: string, executable: string, link: string) {
+    // The same first commit, the same link and executable as the scenario's, given in the other order.
+    const second = driverOf(this, adapter, ['a.txt', 'b.txt']);
+    second.executable(executable, 'run\n');
+    second.link(link, 'a.txt');
+    assert.equal(second.snapshot().tree, contract(this).snapshot?.tree);
   },
 );
 
