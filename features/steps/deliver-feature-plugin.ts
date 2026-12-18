@@ -122,6 +122,7 @@ if (scriptName === 'plan') {
     fs.writeFileSync(request, JSON.stringify({
       ...input, drafter: {...input.drafter, route: models.planning.drafter},
       reviewer: {...input.reviewer, route: models.planning.reviewer},
+      panel_reviewer: {...input.reviewer, route: models.planning.panel_reviewer},
     }));
     fs.writeFileSync(policy, JSON.stringify({step: {
       build: {...models.execution.build, limitSeconds: buildLimit},
@@ -598,6 +599,7 @@ When('architect-os-deliver runs {string} with a non-Anthropic model preset', fun
       planning: {
         drafter: { provider: 'openai', model: 'gpt-6.2-astra' },
         reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+        panel_reviewer: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
       },
       execution: {
         build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' },
