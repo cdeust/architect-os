@@ -15,8 +15,8 @@
 import { join, relative } from 'node:path';
 import ts from 'typescript';
 
-/** The root of the repository, above `tools/plan/features/steps`. */
-export const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
+/** The root of the repository, above `features/steps`. */
+export const ROOT = join(import.meta.dirname, '..', '..');
 
 /** The types that keep a value out of the words of the host. */
 const BRANDS = new Set(['Said', 'Quoted', 'PageLine']);
