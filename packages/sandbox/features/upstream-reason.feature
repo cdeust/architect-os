@@ -56,6 +56,7 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | 15 characters from its middle | {"error":{"message":"model: J1hGf6DsA3eU0iO is unknown"}} | {"error_message":"\\"model: J1hGf6DsA3eU0iO is unknown\\""} |
       | it whole, in lower case | {"error":{"message":"model: kq7mz2vxp9lwr4tyb8ncj1hgf6dsa3eu0ioopklmnnbbvvccxxzzqqwweerrttyy"}} | {"error_message_withheld":"credential"} |
       | it whole, in upper case | {"error":{"message":"model: KQ7MZ2VXP9LWR4TYB8NCJ1HGF6DSA3EU0IOOPKLMNNBBVVCCXXZZQQWWEERRTTYY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters, its i written as a dotless i | {"error":{"message":"model: J1hGf6DsA3eU0\\u0131Oo"}} | {"error_message_withheld":"credential"} |
       | 16 characters cut by a zero-width character | {"error":{"message":"model: Kq7mZ2vX\\u200bp9LwR4tY"}} | {"error_message_withheld":"credential"} |
       | 16 characters as the request id of the body | {"error":{"message":"m"},"request_id":"Kq7mZ2vXp9LwR4tY"} | {"error_message":"\\"m\\""} |
       | a credit refusal of the API | {"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}} | {"error_message":"\\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\\""} |

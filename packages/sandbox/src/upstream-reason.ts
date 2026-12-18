@@ -70,7 +70,8 @@ export interface RequestSecrets {
   readonly carriedBy: (text: string) => boolean;
 }
 
-const folded = (text: string) => visibleText(text).toLowerCase();
+/** A text as a credential is compared in it: as `visibleText` reads it, in upper case (`ı` is `I`, as `i` is). */
+const folded = (text: string) => visibleText(text).toUpperCase();
 
 /**
  * The credentials `secrets` as `RequestSecrets`. Their runs of `FRAGMENT` characters are cut once, at the first text
