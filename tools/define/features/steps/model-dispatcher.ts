@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
-import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
+import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
 import type { StepSession } from '@architect-os/sandbox/step-tool';
-import type { SubscriptionModelDispatcher } from '../../src/domain/dispatcher.js';
+import type { ClaudeModelDispatcher } from '../../src/domain/dispatcher.js';
 import { claudeSessions } from '../../src/infrastructure/claude-sessions.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 
 type World = IWorld & { state: Record<string, unknown> };
 interface Fixture {
-  readonly make: (limitSeconds: number) => SubscriptionModelDispatcher;
-  dispatcher: SubscriptionModelDispatcher;
+  readonly make: (limitSeconds: number) => ClaudeModelDispatcher;
+  dispatcher: ClaudeModelDispatcher;
   readonly calls: unknown[];
   reply?: unknown;
   refusal?: unknown;
 }
 const fixture = (world: World) => world.state['dispatcher'] as Fixture;
-const account = (provider: string, model: string) =>
-  ({ route: { provider, model }, account: 'owner', billing: 'subscription', quota: 2 }) as SpecAccount;
+const account = (provider: string, model: string, billing = 'subscription') =>
+  ({ route: { provider, model }, account: 'owner', billing, quota: 2 }) as SpecAccount;
 const request = (model: string, effort?: string) =>
   ({
     invocation_id: 'turn',
@@ -34,7 +34,14 @@ const request = (model: string, effort?: string) =>
  * The Claude adapter over a session that writes the committed streams of packages/sandbox/fixtures, in order, with the
  * given exit, as the Claude row of the Builder port contract does (packages/sandbox/features/steps/builder.ts).
  */
-function claude(world: World, files: readonly string[], exitCode: number, stopped: boolean, given?: string) {
+function claude(
+  world: World,
+  files: readonly string[],
+  exitCode: number,
+  stopped: boolean,
+  given?: string,
+  billing: SpecBilling = 'subscription',
+) {
   const calls: unknown[] = [];
   const stream =
     given ??
@@ -46,7 +53,7 @@ function claude(world: World, files: readonly string[], exitCode: number, stoppe
     onOutput(Buffer.from(stream));
     return { exitCode, stopped };
   };
-  const make = claudeSessions(session);
+  const make = claudeSessions(session, billing);
   world.state['dispatcher'] = { make, dispatcher: make(600), calls } satisfies Fixture;
 }
 
@@ -55,8 +62,60 @@ Given(
   function (this: World, adapter: string, text: string, model: string, session_id: string) {
     if (adapter === 'Claude') return claude(this, ['session.jsonl'], 0, false);
     assert.equal(adapter, 'memory');
-    const make = () => recordedAnswers([{ text, model, session_id }]);
+    const make = () => recordedAnswers([{ text, model, session_id }], 'subscription');
     this.state['dispatcher'] = { make, dispatcher: make(), calls: [] } satisfies Fixture;
+  },
+);
+
+Given(
+  'the {string} dispatcher of a host billed {string} whose session answers {string} by {string} in session {string}',
+  function (
+    this: World,
+    adapter: string,
+    billing: SpecBilling,
+    text: string,
+    model: string,
+    session_id: string,
+  ) {
+    if (adapter === 'Claude') return claude(this, ['session.jsonl'], 0, false, undefined, billing);
+    assert.equal(adapter, 'memory');
+    const make = () => recordedAnswers([{ text, model, session_id }], billing);
+    this.state['dispatcher'] = { make, dispatcher: make(), calls: [] } satisfies Fixture;
+  },
+);
+
+When(
+  'it answers a request for {string} on an account billed {string}',
+  async function (this: World, model: string, billing: string) {
+    await answer(this, request(model), account('anthropic', model, billing));
+  },
+);
+
+Then('the reply is billed {string}', function (this: World, billing: string) {
+  const f = fixture(this);
+  assert.equal(f.refusal, undefined);
+  assert.equal((f.reply as { billing: string }).billing, billing);
+});
+
+Then(
+  'it authorizes an account billed {string} and not one billed {string}',
+  async function (this: World, allowed: string, refused: string) {
+    const { dispatcher } = fixture(this);
+    assert.equal(await dispatcher.authorize(account('anthropic', 'claude-opus-5-5', allowed)), true);
+    assert.equal(await dispatcher.authorize(account('anthropic', 'claude-opus-5-5', refused)), false);
+  },
+);
+
+Then(
+  'it refuses a request on an account billed {string} with {string} before any session',
+  async function (this: World, billing: string, code: string) {
+    const f = fixture(this);
+    const before = f.calls.length;
+    await assert.rejects(
+      f.dispatcher.invoke(request('claude-opus-5-5'), account('anthropic', 'claude-opus-5-5', billing)),
+      { message: code },
+    );
+    assert.equal(f.calls.length, before, 'a session started');
   },
 );
 

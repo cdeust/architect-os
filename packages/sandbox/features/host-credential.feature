@@ -320,6 +320,24 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | unknown | {"ARCHITECT_OS_CLAUDE_AUTH":"magic"} | ^unknown ARCHITECT_OS_CLAUDE_AUTH: magic \(expected oauth or api-key\)$ |
         | empty   | {"ARCHITECT_OS_CLAUDE_AUTH":""}      | ^unknown ARCHITECT_OS_CLAUDE_AUTH:  \(expected oauth or api-key\)$      |
 
+    Scenario Outline: the billing a planning request names follows the same mode, so a request paid by API key says so: <case>
+      Then the billing of the host with env '<env>' is "<billing>"
+
+      Examples:
+        | case     | env                                                                   | billing      |
+        | unset    | {}                                                                    | subscription |
+        | oauth    | {"ARCHITECT_OS_CLAUDE_AUTH":"oauth"}                                  | subscription |
+        | api-key  | {"ARCHITECT_OS_CLAUDE_AUTH":"api-key"}                                | api-key      |
+        | key env  | {"ARCHITECT_OS_CLAUDE_AUTH":"oauth","ANTHROPIC_API_KEY":"fake-key"}   | subscription |
+
+    Scenario Outline: the billing of the host refuses the values the credential refuses: <case>
+      Then the billing of the host with env '<env>' is refused with "<reason>"
+
+      Examples:
+        | case    | env                                  | reason                                                                  |
+        | unknown | {"ARCHITECT_OS_CLAUDE_AUTH":"magic"} | ^unknown ARCHITECT_OS_CLAUDE_AUTH: magic \(expected oauth or api-key\)$ |
+        | empty   | {"ARCHITECT_OS_CLAUDE_AUTH":""}      | ^unknown ARCHITECT_OS_CLAUDE_AUTH:  \(expected oauth or api-key\)$      |
+
   Rule: the key goes upstream in x-api-key, and nowhere else: not the usage log, not a stream, not the sandbox
 
     Scenario: a session in api-key mode, through the real auth proxy: the key refused once is read again, and no key leaves the host proxy but upstream

@@ -659,6 +659,11 @@ label = 12 mono
 <rect x="820" y="668" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 </g>
 <!-- place reflect 10 -->
+<!-- chip planning-cost-exact -->
+<g id="chip-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next">
+<title>The exact cost of a planning · next</title>
+<rect x="836" y="668" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+</g>
 <!-- place reflect 11 -->
 <!-- gaps foundation -->
 <g id="gaps-foundation" role="group" aria-label="No forge token in a subprocess · gap C-6" data-status="gap">

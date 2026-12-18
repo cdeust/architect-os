@@ -1,0 +1,12 @@
+{
+  "anchor": "reflect",
+  "slot": 10,
+  "title": "The exact cost of a planning",
+  "status": "next",
+  "text": "Since \u00a7283 a planning shows its cost as a range; the cache-write duration and the session of each answer are not recorded.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
+  "roadmap": ["The exact cost of a planning"]
+}
