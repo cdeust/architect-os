@@ -364,13 +364,19 @@ Given('the worktree of the passes holds the uncommitted file {string}', function
 });
 
 /** Play one pass of `npm run step`, its build session doing `build` in the worktree and answering a stream. */
-async function play(world: SandboxWorld, name: string, build: (worktree: string) => void): Promise<void> {
+async function play(
+  world: SandboxWorld,
+  name: string,
+  build: (worktree: string) => void,
+  documents: Readonly<Record<string, string>> = {},
+): Promise<void> {
   const p = passes(world);
   const folder = join(p.parent, 'folders', name);
   mkdirSync(folder, { recursive: true });
   const brief = `Build the pass ${name}.\n`;
   writeFileSync(join(folder, 'step.json'), STEP_JSON);
   writeFileSync(join(folder, 'brief.md'), brief);
+  for (const [file, text] of Object.entries(documents)) writeFileSync(join(folder, file), text);
   const outputs = {
     retained: join(p.parent, 'out', name, 'retained'),
     streams: join(p.parent, 'out', name, 'streams'),
@@ -437,6 +443,35 @@ const write = (worktree: string, path: string, content = `${path}\n`) => {
 When('the pass {string} is played, its build writing {string}', async function (name: string, path: string) {
   await play(this, name, (worktree) => write(worktree, path));
 });
+
+/** The two documents of a Plan (journal, §282), as `plan materialize` leaves them beside the bundle. */
+const PLAN_DOCUMENTS = {
+  'spec.md': '# Specification: p1\n\n- **FR-1**: Keep a Set in insertion order.\n',
+  'plan.md': '# Plan: p1\n\n- Plan fingerprint (SHA-256): `' + 'a'.repeat(64) + '`\n',
+};
+
+When(
+  'the pass {string}, from a Plan, is played, its build writing {string}',
+  async function (name: string, path: string) {
+    await play(this, name, (worktree) => write(worktree, path), PLAN_DOCUMENTS);
+  },
+);
+
+Then(
+  'the commit of {string} holds its spec.md and plan.md as the folder gave them, and its record hashes them',
+  function (name: string) {
+    const p = passes(this);
+    const [commit] = passCommits(p) as [string];
+    assert.equal(nameOf(p, commit), name);
+    const record = JSON.parse(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/record.json`])) as {
+      inputs: Record<string, string>;
+    };
+    for (const [file, text] of Object.entries(PLAN_DOCUMENTS)) {
+      assert.equal(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/${file}`]), text);
+      assert.equal(record.inputs[file], sha256(text));
+    }
+  },
+);
 
 When(
   'the pass {string} is played, its build writing {string} with {string} and {string}',
