@@ -1,0 +1,40 @@
+import { z } from 'zod';
+import { specRoute } from './spec-pipeline.js';
+
+/** A price in USD per million tokens. */
+const price = () => z.number().finite().nonnegative();
+
+/**
+ * The price of one model, each column as the public price page writes it, never derived from a multiplier: a cache
+ * read is 0.025 times the input on Claude Fable 5.2 and 0.05 times on Claude Opus 5.5 and Claude Sonnet 5.5.
+ */
+const modelPriceSchema = () =>
+  z.strictObject({
+    input: price(),
+    cache_write_5m: price(),
+    cache_write_1h: price(),
+    cache_read: price(),
+    output: price(),
+  });
+
+/**
+ * The public API price of the models a planning names, with the page it was read from and the day it was read: what
+ * the host estimates a planning would cost at that price, never an invoice (docs/design/journal/283.md). A model whose
+ * price depends on the length of its prompt (Claude Haiku 5.5) is left out, and an answer of it is shown unpriced.
+ */
+const apiPricingSchema = () =>
+  z.strictObject({
+    version: z.literal(1),
+    source: z.url({ protocol: /^https$/ }),
+    read_on: z.iso.date(),
+    unit: z.literal('USD per million tokens'),
+    models: z
+      .record(specRoute.shape.model, modelPriceSchema())
+      .refine((models) => Object.keys(models).length > 0, 'no model is priced'),
+  });
+
+export type ApiPricing = z.infer<ReturnType<typeof apiPricingSchema>>;
+
+export function parseApiPricing(raw: unknown): ApiPricing {
+  return apiPricingSchema().parse(raw);
+}

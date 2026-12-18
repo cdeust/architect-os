@@ -17,6 +17,8 @@ import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
+import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
+import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { planningDirectory } from '../../src/planning.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
 import { runPlanSpec } from '../../src/plan-spec.js';
@@ -30,6 +32,24 @@ interface Ran {
   turns: number;
 }
 const SESSION = 'stand-in';
+
+/** The last line of the standard error of a run Spec started: the estimated cost of its answers (journal 283). */
+const COST =
+  /architect-os plan:spec: estimated cost (?<figure>[^\n]*) USD at the public API price \(https:\/\/platform\.claude\.com\/docs\/en\/about-claude\/pricing, read on 2026-12-18\), not an invoice; billed as subscription; (?<answers>\d+) answers; unpriced: (?<unpriced>[^\n;]*); unreadable lines: (?<unreadable>\d+)\n$/;
+
+/** The standard error before the cost line, which a run Spec started must end with. */
+function costOff(stderr: string): string {
+  const line = COST.exec(stderr);
+  assert.ok(line, `no cost line ends: ${stderr}`);
+  return stderr.slice(0, line.index);
+}
+
+/** Lines of the proxy's usage journal: one before the run, two the run's answers append (one of an unpriced model). */
+const BEFORE = '{"status":200,"model":"claude-opus-5-5","input_tokens":1000000,"output_tokens":0}';
+const DURING = [
+  '{"status":200,"model":"claude-fable-5-2","input_tokens":4,"output_tokens":256,"cache_read_input_tokens":1874,"cache_creation_input_tokens":464}',
+  '{"status":200,"model":"claude-haiku-5-5","input_tokens":10,"output_tokens":10}',
+];
 
 /** The plugin root of the operator, holding the stand-in bundle of the planning transport scenarios, and a request. */
 function pluginRoot(world: World) {
@@ -66,7 +86,15 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const out: string[] = [];
   const err: string[] = [];
   const limits: number[] = [];
-  const answers = recordedAnswers([], 'subscription');
+  const recorded = recordedAnswers([], 'subscription');
+  const usage = recordedUsage([BEFORE]);
+  // The answers of a run append to the usage journal while it runs: the stand-in asks for an account first.
+  const answers = Object.assign(Object.create(recorded) as typeof recorded, {
+    async authorize(...args: Parameters<typeof recorded.authorize>) {
+      if (world.state['usage during run']) for (const line of DURING) usage.append(line);
+      return recorded.authorize(...args);
+    },
+  });
   const prior = process.env;
   try {
     process.env = { ...prior, ...ctx.env, ...env };
@@ -81,13 +109,15 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
         limits.push(limitSeconds);
         return answers;
       },
+      usage,
+      loadPricing(),
     );
     world.state['plan:spec'] = {
       code,
       stdout: out.join(''),
       stderr: err.join(''),
       limits,
-      turns: answers.requests.length,
+      turns: recorded.requests.length,
     } satisfies Ran;
   } finally {
     process.env = prior;
@@ -106,7 +136,7 @@ Then(
   'plan:spec exits with 1 and prints the {string} outcome {string}',
   function (this: World, status: string, reason: string) {
     const r = ran(this);
-    assert.equal(r.stderr, '');
+    assert.equal(costOff(r.stderr), '');
     assert.equal(r.code, 1);
     const outcome = JSON.parse(r.stdout);
     assert.equal(r.stdout, JSON.stringify(outcome) + '\n');
@@ -212,7 +242,10 @@ Then(
     const r = ran(this);
     assert.equal(r.code, code);
     assert.equal(r.stdout, '');
-    assert.equal(r.stderr, `architect-os plan:spec: ${message}\n`);
+    // Refused before Spec starts, a run has no answer to price; refused by Spec, it ends with the cost of its answers.
+    const before =
+      message.startsWith('usage:') || ['SPEC_REQUEST_INVALID', 'SPEC_BILLING_MISMATCH'].includes(message);
+    assert.equal(before ? r.stderr : costOff(r.stderr), `architect-os plan:spec: ${message}\n`);
     assert.equal(r.turns, 0);
     const ctx = this.state['runtime fixture'] as { root: string };
     assert.equal(existsSync(join(ctx.root, 'state', 'spec-planning', SESSION, '.host.json')), false);
@@ -255,7 +288,7 @@ Then(
   'plan:spec exits with 0 and prints the reviewed outcome with the paths of define.json and reviewed-plan.json',
   function (this: World) {
     const r = ran(this);
-    assert.equal(r.stderr, '');
+    assert.equal(costOff(r.stderr), '');
     assert.equal(r.code, 0);
     const ctx = this.state['runtime fixture'] as { root: string };
     const directory = join(ctx.root, 'state', 'spec-planning', SESSION);
@@ -354,9 +387,12 @@ async function intentRun(world: World, variant: string) {
         stderr,
       },
       () => answers,
+      recordedUsage(),
+      loadPricing(),
     );
     assert.equal(answers.requests.length, 0);
-    return { text, output, code };
+    // A run Spec started ends with the cost of its answers, none here; one refused before has no cost line.
+    return { text: COST.test(text) ? costOff(text) : text, output, code };
   };
   const prior = process.env;
   try {
@@ -413,5 +449,26 @@ Then(
   'the planning host refuses intent case {string} before start with {string}',
   async function (this: World, variant: string, reason: string) {
     assert.ok((await intentRun(this, variant)).endsWith('architect-os plan:spec: ' + reason + '\n'));
+  },
+);
+
+Given('the answers of the run append to the usage journal while it runs', function (this: World) {
+  this.state['usage during run'] = true;
+});
+
+Then(
+  'the standard error ends with the cost {string} of {int} answers, unpriced {string}',
+  function (this: World, figure: string, answers: number, unpriced: string) {
+    const line = COST.exec(ran(this).stderr);
+    assert.ok(line?.groups, ran(this).stderr);
+    assert.deepEqual(
+      {
+        figure: line.groups['figure'],
+        answers: Number(line.groups['answers']),
+        unpriced: line.groups['unpriced'],
+      },
+      { figure, answers, unpriced },
+    );
+    assert.equal(line.groups['unreadable'], '0');
   },
 );

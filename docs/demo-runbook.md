@@ -122,7 +122,7 @@ exits 1. The test is red before any model writes a line.
 > change. Keep the code as small as the existing toVal function.
 
 Expected:
-`{"status":"prepared",…,"models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-5","plan_panel_reviewer":"claude-sonnet-5-5","build":"claude-sonnet-5-5","review":"claude-opus-5-5"}}`.
+`{"status":"prepared",…,"billing":"api-key","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-5","plan_panel_reviewer":"claude-sonnet-5-5","build":"claude-sonnet-5-5","review":"claude-opus-5-5"}}`.
 
 The request writes the policy with the `test` check of the target: use `policy.gen.json` as `$P/policy.json`, unedited
 (`cp "$P/policy.gen.json" "$P/policy.json"`). A target that names a check without its command is refused here, before any
@@ -132,7 +132,12 @@ model (`FEATURE_TARGET_CHECK_UNDECLARED: test`).
 (`FEATURE_REQUEST_SIZE_REQUIRED`); a standard PRD of eleven sections failed its own review in the rehearsal (failures
 below).
 
-What the client sees: the five models of the run, named before any session starts.
+`billing` is how the host pays the planning turns, read from `ARCHITECT_OS_CLAUDE_AUTH` (`api-key` here, `subscription`
+under `oauth` or unset); the request writes it for every account ([journal §283](design/journal/283.md)). Run
+`plan-start` and `plan-resume` under the same mode: a request prepared under another mode is refused before Spec starts
+(`SPEC_BILLING_MISMATCH`).
+
+What the client sees: the five models of the run and who pays them, named before any session starts.
 
 ### 4. Spec: clarifications, Define, Plan, independent review (real models)
 
@@ -166,6 +171,18 @@ The rehearsal answered these intents. The wording of the questions changed from 
 | How to recognise a Map                                                         | `instanceof Map` in the current realm                        |
 | Change the TypeScript declarations?                                            | no, runtime only                                             |
 | Size criterion, or engines without a global `Map` (the fourth question varied) | one branch inside `toVal`, no byte limit; or guard the check |
+
+Every `plan-start` and `plan-resume`, whatever its outcome once Spec has started, ends its standard error with the cost
+of the answers that command was given. Replayed over the 79 answers of the four rehearsal runs below, the estimate
+reads:
+
+```text
+architect-os plan:spec: estimated cost 12.9373 to 16.3076 USD at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice; billed as subscription; 79 answers; unpriced: none; unreadable lines: 0
+```
+
+The figure is a range because the proxy's record does not say whether a cache write was for five minutes or for an
+hour. Add the lines of the start and of each resume for the planning's total. Another session using the same runtime
+root at the same time would add its answers to the figure.
 
 Copy both files to `$P` (`cp … "$P/define.json"`, `cp … "$P/reviewed-plan.json"`). Every later command reads the
 copies.
@@ -251,6 +268,8 @@ independent review found, and what it cost.
 Costs below are list-price estimates. They multiply the tokens that the host proxy records per call in
 `$D/r/state/usage.jsonl` by the public per-million-token rates: Fable 5.2 at $8 input, $40 output, $10 cache write and
 $0.20 cache read; Opus 5.5 at $4, $20, $5 and $0.20; Sonnet 5.5 at $2, $10, $2.50 and $0.10. They are not an invoice.
+They price every cache write at the 5-minute rate (the replay above gives $12.94 for the four runs, the table's
+rounded rows $12.92); at the 1-hour rate they would cost $16.31. Since §283 `plan:spec` prints this estimate itself, from `tools/define/pricing.json`.
 
 | Run | Launcher           | Size     | Clarifications | Outcome                                               | Wall time   | Model calls                | Estimated cost |
 | --- | ------------------ | -------- | -------------- | ----------------------------------------------------- | ----------- | -------------------------- | -------------- |
@@ -278,6 +297,8 @@ Planned for the meeting, from a reviewed tiny run: about 5 min and $1.40 of plan
 | `PLAN_APPROVAL_TERMINAL_REQUIRED`                                                           | `plan-approve` run without a terminal (a script, an assistant, a pipe)                                                                           | The operator runs it in their own terminal                                                                                                         |
 | `PLAN_NOT_APPROVED`                                                                         | `plan-materialize` or `admit` before the approval, or a source changed after it                                                                  | Approve the Plan as shown; a changed source needs a new approval                                                                                   |
 | `PLAN_APPROVAL_EXISTS` or `PLAN_APPROVAL_MISMATCH`                                          | An approval of the same Plan exists, or the renderer changed since                                                                               | Remove that one file from `~/.config/architect-os/step-admission` by hand, then approve again                                                      |
+| `SPEC_BILLING_MISMATCH`                                                                     | `plan-start` or `plan-resume` runs under another `ARCHITECT_OS_CLAUDE_AUTH` than `request` did                                                   | Export the same mode as for `request`, or prepare the request again under this mode                                                                |
+| `FEATURE_CLAUDE_AUTH_INVALID`                                                               | `ARCHITECT_OS_CLAUDE_AUTH` is neither `oauth` nor `api-key`                                                                                      | Set it to `oauth` or `api-key`, or unset it for the subscription                                                                                   |
 | `FEATURE_TARGET_CHECKS_REQUIRED`                                                            | `target.json` requires no check (`"checks": "none"`): nothing would judge the change before delivery                                             | Declare the acceptance check in the target by its command and limit, then request again                                                            |
 | `FEATURE_TARGET_CHECK_UNDECLARED: <names>`                                                  | `target.json` requires a check by its name alone, without its command                                                                            | Declare the check in the target by its command and limit, then request again                                                                       |
 | `ADMIT_TARGET_CHECKS_MISSING` or `ADMIT_TARGET_CHECK_CHANGED`                               | `policy.json` lacks a check `target.json` requires, or plays another command or limit under its name                                             | Use the policy the request wrote, unedited: the policy is part of the approval                                                                     |

@@ -33,6 +33,13 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
     And the dispatcher was made for the operator's 600 seconds and was asked no model turn
 
+  Scenario: A run ends with the cost of the answers it was given, at the public API price, never an invoice
+    Given a bound run for the runtime entry check
+    And the answers of the run append to the usage journal while it runs
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
+    And the standard error ends with the cost "0.0153 to 0.0181" of 2 answers, unpriced "claude-haiku-5-5 x1"
+
   Scenario: A resume of a reviewed run prints the outcome and the paths of its two files without the producer
     Given a bound run for the runtime entry check
     And a planning session whose host journal holds a run the producer passed
