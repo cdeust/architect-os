@@ -567,12 +567,12 @@ When(
 Then(
   'plan:spec refuses with {string} alone, and writes nothing under the runtime',
   function (this: World, code: string) {
+    const ctx = this.state['runtime fixture'] as { root: string };
+    assert.equal(existsSync(join(ctx.root, 'state', 'spec-planning')), false);
     const r = ran(this);
     assert.equal(r.code, 2);
     assert.equal(r.stdout, '');
     assert.equal(r.stderr, `architect-os plan:spec: ${code}\n`);
-    const ctx = this.state['runtime fixture'] as { root: string };
-    assert.equal(existsSync(join(ctx.root, 'state', 'spec-planning')), false);
   },
 );
 

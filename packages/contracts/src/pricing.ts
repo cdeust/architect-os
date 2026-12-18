@@ -52,7 +52,7 @@ export const usageModelId = /^[a-z0-9][a-z0-9.-]{0,63}$/;
  */
 const modelCounts = () =>
   z
-    .custom<object>((raw) => typeof raw === 'object' && raw !== null && !Object.hasOwn(raw, '__proto__'))
+    .custom<object>((raw) => !Object.hasOwn(Object(raw), '__proto__'))
     .pipe(z.record(z.string().regex(usageModelId), z.number().int().positive()));
 
 /** A count of answers or lines. */

@@ -8,12 +8,13 @@ const { journalCostLedger } = await import('./infrastructure/journal-cost-ledger
 const { journalUsageMeter } = await import('./infrastructure/journal-usage-meter.js');
 const { loadPricing } = await import('./infrastructure/pricing.js');
 
+const sessions = codeToolSession(toolDependencies(process));
 // The billing of every session is the host's, from the Claude mode its proxy holds the credential of (journal 283).
+// It is read when the dispatcher is made, the one thing that can throw there: an unknown mode is refused by name
+// (SPEC_CLAUDE_AUTH_INVALID).
 process.exitCode = await runPlanSpec(
   process,
-  // Read when the dispatcher is made, so that an unknown mode is refused by name (SPEC_CLAUDE_AUTH_INVALID).
-  (limitSeconds) =>
-    claudeSessions(codeToolSession(toolDependencies(process)), hostBilling(process.env))(limitSeconds),
+  (limitSeconds) => claudeSessions(sessions, hostBilling(process.env))(limitSeconds),
   // The cost of the answers is read from the journal the proxy of `spec.json` appends to (journal 283).
   journalUsageMeter(usageJournal('spec.json', process.env.ARCHITECT_OS_RUNTIME_ROOT)),
   loadPricing(),

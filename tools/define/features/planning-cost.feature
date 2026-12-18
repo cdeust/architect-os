@@ -69,6 +69,9 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | a count that is no count of tokens is read as none          | {"model":"claude-opus-5-5","input_tokens":-5,"output_tokens":"9","cache_read_input_tokens":1000000}                                                                | 0.2       | 0.2       | 1       |                       | 0          |
         | a model named after a key of every object is not priced     | {"model":"constructor","input_tokens":10}                                                                                                                          | 0         | 0         | 1       | constructor x1        | 0          |
         | a model that is no model id reaches no terminal, as unknown | {"model":"\u001b[2J\u001b]0;pwn\u0007\\nSPEC_OK fake","input_tokens":1} ++ {"model":"__proto__","input_tokens":1} ++ {"model":"Claude-Opus","input_tokens":1} | 0 | 0 | 3 | unknown x3 | 0 |
+        | a model id followed by a line break or an escape is unknown | {"model":"claude-opus-5-5\\nSPEC_OK fake","input_tokens":1} ++ {"model":"claude-opus-5-5\u001b[2J","input_tokens":1} | 0 | 0 | 2 | unknown x2 | 0 |
+        | a model id of 64 characters is kept, one of 65 is unknown | {"model":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","input_tokens":1} ++ {"model":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","input_tokens":1} | 0 | 0 | 2 | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa x1, unknown x1 | 0 |
+        | a model id may start with a digit and hold dots | {"model":"5.5-claude","input_tokens":1} | 0 | 0 | 1 | 5.5-claude x1 | 0 |
         | a count beyond any number is read as none                   | {"model":"claude-opus-5-5","input_tokens":1e999,"output_tokens":1000000} | 20 | 20 | 1 | | 0 |
         | a line of JSON that is no object is counted unreadable      | 5 ++ "text" ++ true | 0 | 0 | 3 | | 3 |
 
@@ -153,3 +156,4 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | a key unknown     | {"low":1,"high":1,"answers":1,"unpriced":{},"unreadable":0,"paid":true}    |
         | a count of zero   | {"low":1,"high":1,"answers":1,"unpriced":{"claude-haiku-5-5":0},"unreadable":0} |
         | a part of answer  | {"low":1,"high":1,"answers":1.5,"unpriced":{},"unreadable":0}              |
+        | a model that is no id, kept by no record | {"low":0,"high":0,"answers":1,"unpriced":{"__proto__":1},"unreadable":0} |

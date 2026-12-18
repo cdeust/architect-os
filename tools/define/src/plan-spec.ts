@@ -43,6 +43,12 @@ export async function runPlanSpec(
   const [mode, name, root, requestFile, answerFile, ...extra] = proc.argv.slice(2);
   if ((mode !== 'start' && mode !== 'resume') || !name || !root || !requestFile || extra.length > 0)
     return refuse(USAGE, 2);
+  // Nothing is written for a run the host refuses: not its journal, not its cost (journal 283).
+  try {
+    admittedSession(name);
+  } catch (error) {
+    return refuse((error as Error).message, 2);
+  }
   let request: ReturnType<typeof specPlanningConfig.parse>;
   let answer: ReturnType<typeof specHostAnswer.parse> | undefined;
   try {
@@ -52,12 +58,6 @@ export async function runPlanSpec(
     answer = answerFile === undefined ? undefined : specHostAnswer.parse(read(answerFile));
   } catch {
     return refuse('SPEC_REQUEST_INVALID', 2);
-  }
-  // Nothing is written for a run the host refuses: not its journal, not its cost (journal 283).
-  try {
-    admittedSession(name);
-  } catch (error) {
-    return refuse((error as Error).message, 2);
   }
   let host: ClaudeModelDispatcher;
   try {
