@@ -4,6 +4,7 @@ import {
   refusalText,
   refusalsOf,
   refusalsSentence,
+  requestSecrets,
   upstreamReason,
 } from '../../src/upstream-reason.js';
 import { Then, When, stored, withComposedCredentials } from './helpers.js';
@@ -14,7 +15,11 @@ const expanded = withComposedCredentials;
 When(
   'I read the reason of the error body {string} with the request-id header {string} and the credential sent {string}',
   function (body: string, header: string, secret: string) {
-    this.state['reason'] = upstreamReason(expanded(body), header === '-' ? undefined : header, [secret]);
+    this.state['reason'] = upstreamReason(
+      expanded(body),
+      header === '-' ? undefined : header,
+      requestSecrets([secret]),
+    );
   },
 );
 
@@ -23,7 +28,7 @@ Then('the reason is:', function (json: string) {
 });
 
 const typeOf = (body: string) =>
-  errorTypeOf((JSON.parse(expanded(body)) as { error: { type: unknown } }).error.type, []);
+  errorTypeOf((JSON.parse(expanded(body)) as { error: { type: unknown } }).error.type, requestSecrets([]));
 
 Then('the error type of {string} is {string}', function (body: string, type: string) {
   assert.equal(typeOf(body), type);
@@ -36,7 +41,7 @@ Then('the error type of {string} is absent', function (body: string) {
 Then(
   'the error type of a type of {int} times {string} is {int} times {string} then {string}, quoted',
   function (times: number, text: string, kept: number, same: string, cut: string) {
-    assert.equal(errorTypeOf(text.repeat(times), []), `"${same.repeat(kept)}${cut}"`);
+    assert.equal(errorTypeOf(text.repeat(times), requestSecrets([])), `"${same.repeat(kept)}${cut}"`);
   },
 );
 
@@ -66,7 +71,7 @@ When(
     this.state['reason'] = upstreamReason(
       JSON.stringify({ error: { message: text.repeat(times) } }),
       undefined,
-      [],
+      requestSecrets([]),
     );
   },
 );
@@ -98,10 +103,36 @@ When(
   'I read the reason of an error whose message is {int} times {string} then the credential sent {string}',
   function (times: number, text: string, secret: string) {
     const body = JSON.stringify({ error: { message: `${text.repeat(times)}${secret}` } });
-    this.state['reason'] = upstreamReason(body, undefined, [secret]);
+    this.state['reason'] = upstreamReason(body, undefined, requestSecrets([secret]));
   },
 );
 
 Then('the reason withholds the message for the credential', function () {
   assert.deepEqual(stored(this, 'reason'), { error_message_withheld: 'credential' });
 });
+
+When(
+  'I read the reason of an error whose message is {int} times {string} then a credential sent of {int} times {string}',
+  function (times: number, text: string, length: number, part: string) {
+    const secret = part.repeat(length);
+    const body = JSON.stringify({ error: { message: `${text.repeat(times)}${secret}` } });
+    this.state['reason'] = upstreamReason(body, undefined, requestSecrets([secret]));
+  },
+);
+
+const typeSent = (body: string, secret: string) =>
+  errorTypeOf((JSON.parse(body) as { error: { type: unknown } }).error.type, requestSecrets([secret]));
+
+Then(
+  'the error type of {string} with the credential sent {string} is absent',
+  function (body: string, secret: string) {
+    assert.equal(typeSent(body, secret), undefined);
+  },
+);
+
+Then(
+  'the error type of {string} with the credential sent {string} is {string}',
+  function (body: string, secret: string, type: string) {
+    assert.equal(typeSent(body, secret), type);
+  },
+);

@@ -859,8 +859,15 @@ function post(port: string, sessionToken: string, model: string): Promise<number
   });
 }
 
-/** The model the session asks for: its own session token, when a scenario has it so. */
-function sessionDependencies(world: SandboxWorld, asTokenModel = false): CodeToolDependencies {
+/** The part of a session token a scenario names: `all` of it, or `the first half`, the 32 first of its 64 characters. */
+function partOf(part: string, token: string): string {
+  if (part === 'all') return token;
+  assert.equal(part, 'the first half');
+  return token.slice(0, token.length / 2);
+}
+
+/** The model the session asks for: a part of its own session token, when a scenario names one (`partOf`). */
+function sessionDependencies(world: SandboxWorld, tokenPart?: string): CodeToolDependencies {
   const host = stored<Host>(world, 'host');
   const file = fileOf(world);
   const deps = processDependencies(
@@ -883,7 +890,11 @@ function sessionDependencies(world: SandboxWorld, asTokenModel = false): CodeToo
         start: () => Promise.reject(new Error('the session of this scenario runs in its terminal')),
         runInTerminal: async () => {
           const token = variables['sessionToken']!;
-          host.status = await post(variables['authProxyPort']!, token, asTokenModel ? token : 'claude-test');
+          host.status = await post(
+            variables['authProxyPort']!,
+            token,
+            tokenPart === undefined ? 'claude-test' : partOf(tokenPart, token),
+          );
           return { code: 0, signal: null };
         },
       };
@@ -1117,17 +1128,18 @@ Given(
 );
 
 When(
-  'the code tool runs one session of code.json over the real auth proxy, which posts one request naming its session token as the model',
-  async function () {
-    stored<Host>(this, 'host').exit = await runCodeTool(sessionDependencies(this, true));
+  'the code tool runs one session of code.json over the real auth proxy, which posts one request naming {string} of its session token as the model',
+  async function (part: string) {
+    stored<Host>(this, 'host').exit = await runCodeTool(sessionDependencies(this, part));
   },
 );
 
 Then(
-  'the session token is neither in the usage log nor on the stdout or the stderr of the code tool',
-  function () {
+  '{string} of the session token is neither in the usage log nor on the stdout or the stderr of the code tool',
+  function (part: string) {
     const host = stored<Host>(this, 'host');
-    const token = host.variables!['sessionToken']!;
+    const token = partOf(part, host.variables!['sessionToken']!);
+    assert.ok(token.length >= 32, 'the part names at least 32 characters of the token');
     const log = readFileSync(join(host.runtimeRoot, 'state', 'usage.jsonl'), 'utf8');
     assert.ok(log !== '' && !log.includes(token), 'the usage log holds the session token');
     assert.ok(

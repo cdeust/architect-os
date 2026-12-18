@@ -1,15 +1,16 @@
-import { findCredential } from './credential-shapes.js';
+import { findCredential, visibleText } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 
 /**
  * Why the upstream refused an answer, as the host keeps it and tells it to the operator (docs/design/journal/284.md).
  * The error body of the API is documented as `{"type":"error","error":{"type":…,"message":…},"request_id":…}`, and
  * the answer carries a `request-id` header. The upstream is the API over TLS, a faithful one: it already holds the
- * credential it receives, and its messages may reflect parts of the request as they are (the model asked for, the value
- * of an `anthropic-beta` header). So the message is bounded, then quoted by `quoted` (control, bidirectional and
- * zero-width characters written as `\uXXXX`), and withheld whole when it carries, as it is, a credential of the
- * request (the one the relay sent, the key its caller presented) or a credential shape; a type or a request id that
- * carries one is not kept. A credential changed on its way (cut, encoded, a part of it) is not recognised. The
+ * credential it receives, and its messages reflect parts of the request as they are (the model asked for, the value
+ * of an `anthropic-beta` header). What it reflects, the session wrote: a session may send a part of its own token, in
+ * any case, as its model. So the message is bounded, then quoted by `quoted` (control, bidirectional and zero-width
+ * characters written as `\uXXXX`), and withheld whole when it carries a credential of the request (the one the relay
+ * sent, the key its caller presented; `RequestSecrets`) or a credential shape; a type or a request id that carries one
+ * is not kept. A credential the session cut into pieces shorter than `FRAGMENT`, or encoded, is not recognised. The
  * request itself, its body and its headers, is never kept.
  */
 export interface UpstreamReason {
@@ -29,10 +30,17 @@ export const MESSAGE_BOUND = 300;
 /** The bytes of an error body the relay reads for its reason; past them it reads none (an error of the API is small). */
 export const ERROR_BODY_BOUND = 65536;
 /**
- * The code units read past those a bounded text can keep, for a credential that starts within them: more than the
- * longest credential of a request (an API key or an OAuth token, about 108; a session token, 64) and any shape.
+ * The code units read past those a bounded text can keep, for a credential that starts within them: far more than a
+ * credential shape needs to be recognised (its prefix and 20 characters). A credential of the request that is longer
+ * reaches as far as its own length (`RequestSecrets.reach`): nothing bounds an OAuth token, or a key of the operator.
  */
 const CREDENTIAL_REACH = 1024;
+/**
+ * The consecutive characters of a credential of the request, in any case, that withhold a text holding them: a random
+ * credential shares none of its runs of 16 with a message of the API, and a session cannot cut one in longer pieces
+ * without them being recognised.
+ */
+const FRAGMENT = 16;
 /** The `error_type` of a refusal of the relay itself, by its request policy: no answer of the upstream. */
 export const POLICY_REFUSAL = 'refused_by_policy';
 /** The withheld name of a message that carries a credential of the request. */
@@ -49,16 +57,61 @@ const REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SHAPE_NAME = /^[a-z][a-z-]{0,63}$/;
 
 /**
+ * The credentials of a request, as a record of its answer looks for them: the one the relay sent upstream, and the key
+ * its caller presented (a session or task token).
+ */
+export interface RequestSecrets {
+  /** The code units read past a bounded text: `CREDENTIAL_REACH`, or the length of the longest credential if more. */
+  readonly reach: number;
+  /**
+   * Whether `text`, read as `visibleText` reads it and in any case, holds `FRAGMENT` consecutive characters of one of
+   * the credentials, or the whole of one that is shorter.
+   */
+  readonly carriedBy: (text: string) => boolean;
+}
+
+const folded = (text: string) => visibleText(text).toLowerCase();
+
+/**
+ * The credentials `secrets` as `RequestSecrets`. Their runs of `FRAGMENT` characters are cut once, at the first text
+ * looked at, never for an answer that names no error; a text is then read once per length of run, in a set.
+ */
+export function requestSecrets(secrets: readonly string[]): RequestSecrets {
+  let runs: { readonly grams: ReadonlySet<string>; readonly sizes: ReadonlySet<number> } | undefined;
+  const cut = () => {
+    const grams = new Set<string>();
+    const sizes = new Set<number>();
+    for (const secret of secrets.map(folded)) {
+      const size = Math.min(FRAGMENT, secret.length);
+      sizes.add(size);
+      for (let at = 0; at + size <= secret.length; at += 1) grams.add(secret.slice(at, at + size));
+    }
+    return { grams, sizes };
+  };
+  return {
+    reach: Math.max(CREDENTIAL_REACH, ...secrets.map((secret) => secret.length)),
+    carriedBy: (text) => {
+      runs ??= cut();
+      const seen = folded(text);
+      for (const size of runs.sizes)
+        for (let at = 0; at + size <= seen.length; at += 1)
+          if (runs.grams.has(seen.slice(at, at + size))) return true;
+      return false;
+    },
+  };
+}
+
+/**
  * What a record keeps of a text of the upstream: its first `bound` code points (never cut inside a surrogate pair),
  * `…` after a cut, quoted; or the name of the credential it carries. Only its first code units are read: those that
- * can hold `bound` code points and one more, and `CREDENTIAL_REACH` past them, for a credential that starts within.
+ * can hold `bound` code points and one more, and `reach` past them, for a credential that starts within.
  */
 function kept(
   text: string,
   bound: number,
-  secrets: readonly string[],
+  secrets: RequestSecrets,
 ): { readonly quote: string } | { readonly withheld: string } {
-  const read = text.slice(0, 2 * (bound + 1) + CREDENTIAL_REACH);
+  const read = text.slice(0, 2 * (bound + 1) + secrets.reach);
   const withheld = credentialIn(read, secrets);
   if (withheld !== undefined) return { withheld };
   const points = Array.from(read);
@@ -80,18 +133,18 @@ function isBoundedQuote(text: unknown, bound: number): boolean {
 }
 
 /**
- * What `text` carries of a credential: `credential` when it holds one of `secrets` (the credentials of the request), else
- * the name of the credential shape it holds (`credential-shapes.json`), else undefined.
+ * What `text` carries of a credential: `credential` when it carries one of `secrets` (the credentials of the request),
+ * else the name of the credential shape it holds (`credential-shapes.json`), else undefined.
  */
-function credentialIn(text: string, secrets: readonly string[]): string | undefined {
-  return secrets.some((secret) => text.includes(secret)) ? CREDENTIAL : findCredential(text);
+function credentialIn(text: string, secrets: RequestSecrets): string | undefined {
+  return secrets.carriedBy(text) ? CREDENTIAL : findCredential(text);
 }
 
 /**
  * The `error.type` a record keeps: an identifier as it is, any other text bounded and quoted; none when it carries one
  * of `secrets` (the credentials of the request) or a credential shape.
  */
-export function errorTypeOf(value: unknown, secrets: readonly string[]): string | undefined {
+export function errorTypeOf(value: unknown, secrets: RequestSecrets): string | undefined {
   if (typeof value !== 'string') return undefined;
   const type = kept(value, TYPE_BOUND, secrets);
   if ('withheld' in type) return undefined;
@@ -116,7 +169,7 @@ function bodyOf(body: string): { error?: { message?: unknown }; request_id?: unk
 export function upstreamReason(
   body: string | null,
   header: string | readonly string[] | undefined,
-  secrets: readonly string[],
+  secrets: RequestSecrets,
 ): UpstreamReason {
   const json = body === null ? {} : bodyOf(body);
   const message = json.error?.message;

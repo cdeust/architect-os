@@ -430,6 +430,19 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     And the usage log does not contain "session-token-for-tests"
     And the usage log does not contain "host-credential"
 
+  # expected because: « la session envoie elle-même `model` égal à la moitié de son jeton, et l'amont fidèle le reflète » (relecture de ada34f5b) : 16 caractères consécutifs d'un identifiant de la requête, en toute casse, retiennent le message
+  Scenario Outline: a faithful upstream that names the model asked for gives back a part of the session token the session sent: <case>
+    Given the upstream answers the next request with 404, the request-id "req_model" and the body '{"type":"error","error":{"type":"not_found_error","message":"model: <model received>"}}'
+    When I POST through the proxy "/v1/messages" with the body '{"model":"<part>"}'
+    Then the proxy response status is 404
+    And the proxy counts 1 refused answer, the last read '404 not_found_error message withheld: it carries a credential of the request request-id req_model'
+    And the usage log does not contain "<part>"
+
+    Examples:
+      | case                                  | part              |
+      | its first 16 characters               | session-token-fo  |
+      | its last 16 characters, in upper case | -TOKEN-FOR-TESTS  |
+
   Scenario: a refusal of the proxy itself, by its policy, is no answer of the upstream: it is not counted
     When I POST through the proxy "/v1/messages" with the body '{"model":"m","temperature":1}'
     Then the proxy response status is 403
@@ -450,13 +463,14 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     And the proxy response body is the 65536 bytes the upstream sent
     And the last refused answer the proxy counts reads 400 invalid_request_error, then 300 times "a" and "…" quoted, then request-id req_edge
 
-  Scenario: a held 401 whose body is over 65536 bytes is answered 502 by name, and nothing of it is read
+  # expected because: « Un 401 retenu hors borne doit rester un 401, avec un corps nommé, et pas devenir un 502 : un client lit un 502 comme passager et rejoue » (relecture de ada34f5b)
+  Scenario: a held 401 whose body is over 65536 bytes stays a 401, named, and nothing of it is read
     Given the upstream answers the next request with 401, the request-id "req_held" and an error body of 70000 bytes
     When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
-    Then the proxy response status is 502
+    Then the proxy response status is 401
     And the proxy response body is exactly:
       """
-      {"type":"error","error":{"type":"api_error","message":"upstream error body over 65536 bytes"}}
+      {"type":"error","error":{"type":"authentication_error","message":"upstream error body over 65536 bytes"}}
       """
     And the proxy counts 1 refused answer, the last read '401 no error type message not read: the error body is over 65536 bytes request-id req_held'
 

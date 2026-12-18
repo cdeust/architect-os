@@ -32,6 +32,36 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     When I read the reason of an error whose message is 1612 times "a" then the credential sent "host-credential"
     Then the reason keeps the message 300 times "a" and "…", quoted
 
+  # expected because: « Dérive la portée des secrets réels » (relecture de ada34f5b) : un identifiant plus long que 1024 unités, reflété près du début, était gardé et 288 de ses caractères cités ; la fenêtre porte toujours l'identifiant le plus long de la requête
+  Scenario: a credential longer than 1027 code units is looked for as far as its own length reaches
+    When I read the reason of an error whose message is 12 times "a" then a credential sent of 125 times "host-credential-"
+    Then the reason withholds the message for the credential
+    When I read the reason of an error whose message is 1611 times "a" then a credential sent of 125 times "host-credential-"
+    Then the reason withholds the message for the credential
+
+  # expected because: « retiens le message dès qu'il contient une suite d'au moins 16 caractères consécutifs d'un secret, sans tenir compte de la casse » (relecture de ada34f5b) : une session peut envoyer elle-même une partie de son jeton, et l'amont fidèle la reflète
+  Scenario Outline: 16 consecutive characters of a credential of the request, in any case, withhold the message; 15 do not: <case>
+    When I read the reason of the error body '<body>' with the request-id header "-" and the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
+    Then the reason is:
+      """
+      <reason>
+      """
+
+    Examples:
+      | case | body | reason |
+      | its first 16 characters | {"error":{"message":"model: Kq7mZ2vXp9LwR4tY"}} | {"error_message_withheld":"credential"} |
+      | its first 15 characters | {"error":{"message":"model: Kq7mZ2vXp9LwR4t"}} | {"error_message":"\\"model: Kq7mZ2vXp9LwR4t\\""} |
+      | its last 40 characters | {"error":{"message":"model: f6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"}} | {"error_message_withheld":"credential"} |
+      | 16 characters from its middle | {"error":{"message":"model: J1hGf6DsA3eU0iOo is unknown"}} | {"error_message_withheld":"credential"} |
+      | 15 characters from its middle | {"error":{"message":"model: J1hGf6DsA3eU0iO is unknown"}} | {"error_message":"\\"model: J1hGf6DsA3eU0iO is unknown\\""} |
+      | it whole, in lower case | {"error":{"message":"model: kq7mz2vxp9lwr4tyb8ncj1hgf6dsa3eu0ioopklmnnbbvvccxxzzqqwweerrttyy"}} | {"error_message_withheld":"credential"} |
+      | it whole, in upper case | {"error":{"message":"model: KQ7MZ2VXP9LWR4TYB8NCJ1HGF6DSA3EU0IOOPKLMNNBBVVCCXXZZQQWWEERRTTYY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters cut by a zero-width character | {"error":{"message":"model: Kq7mZ2vX\\u200bp9LwR4tY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters as the request id of the body | {"error":{"message":"m"},"request_id":"Kq7mZ2vXp9LwR4tY"} | {"error_message":"\\"m\\""} |
+      | a credit refusal of the API | {"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}} | {"error_message":"\\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\\""} |
+      | a model the API does not know | {"error":{"type":"not_found_error","message":"model: claude-opus-5-5"}} | {"error_message":"\\"model: claude-opus-5-5\\""} |
+      | groups of 8 split by spaces, a limit (journal 284) | {"error":{"message":"model: Kq7mZ2vX p9LwR4tY b8NcJ1hG"}} | {"error_message":"\\"model: Kq7mZ2vX p9LwR4tY b8NcJ1hG\\""} |
+
   Scenario: a message exactly at the bound is kept whole; one code point over is cut, then marked
     When I read the reason of an error whose message is 300 times "a"
     Then the reason keeps the message 300 times "a" and "", quoted
@@ -63,6 +93,8 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     And the error type of a type of 65 times "x" is 64 times "x" then "…", quoted
     And the error type of '{"error":{"type":7}}' is absent
     And the error type of '{"error":{"type":"key <github token>"}}' is absent
+    And the error type of '{"error":{"type":"Kq7mZ2vXp9LwR4tY"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is absent
+    And the error type of '{"error":{"type":"Kq7mZ2vXp9LwR4t"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is '"Kq7mZ2vXp9LwR4t"'
 
   # expected because: « une copie cassée à chaque nouvelle frontière » (journal 284) : une ligne forgée du journal d'usage n'atteint jamais le terminal brute
   Scenario Outline: what the operator reads of a line of the usage journal: <case>

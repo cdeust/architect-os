@@ -18,7 +18,9 @@ import {
   POLICY_REFUSAL,
   errorTypeOf,
   refusalLine,
+  requestSecrets,
   upstreamReason,
+  type RequestSecrets,
 } from './upstream-reason.js';
 
 /**
@@ -259,7 +261,7 @@ const modelOf = (model: unknown): { model?: string } => (typeof model === 'strin
 export function usageOf(
   contentType: string,
   body: string,
-  secrets: readonly string[],
+  secrets: RequestSecrets,
 ): Omit<UsageRecord, 'at' | 'status'> {
   const pick = (u: Record<string, unknown> | undefined) => {
     const out: Record<string, number> = {};
@@ -363,8 +365,8 @@ function relay(
         });
         up.on('end', () => {
           // A faithful upstream reflects parts of the request as they are: the credential the relay sent, and the key
-          // the caller presented to it. No field that carries one of them is kept.
-          const secrets = [token, presented];
+          // the caller presented to it, or a part of it its caller sent itself. No field that carries one is kept.
+          const secrets = requestSecrets([token, presented]);
           const record: UsageRecord = {
             at: new Date().toISOString(),
             status,
@@ -378,9 +380,10 @@ function relay(
           relay.log(record);
           if (status >= 400) relay.onRefusal?.(record);
           if (!held) return void res.end();
+          // A 401 not read stays a 401, named: a 502 would read as passing, and be retried.
           const refusal = () =>
             over()
-              ? fail(res, 502, 'api_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
+              ? fail(res, 401, 'authentication_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
               : void head().end(answer);
           relay.credential(token).then((renewed) => {
             if (renewed.accessToken === token) return refusal();

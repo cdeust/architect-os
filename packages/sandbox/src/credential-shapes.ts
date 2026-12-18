@@ -69,14 +69,19 @@ export function readCredentialShapes(path = credentialShapesFile()): CredentialS
 export const CREDENTIAL_SHAPES: readonly CredentialShape[] = readCredentialShapes();
 
 /**
- * Le nom de la première forme que `text` porte tel qu'il se lit, ou `undefined`. Comme la garde : les caractères de
- * format retirés (un caractère de largeur nulle ne coupe pas une clé), les formes de compatibilité repliées (NFKC).
+ * `text` tel qu'il se lit, comme le lit la garde : les caractères de format retirés (un caractère de largeur nulle ne
+ * coupe pas une clé), les formes de compatibilité repliées (NFKC).
  */
+export function visibleText(text: string): string {
+  return text.replace(/\p{Cf}/gu, '').normalize('NFKC');
+}
+
+/** Le nom de la première forme que `text` porte tel qu'il se lit (`visibleText`), ou `undefined`. */
 export function findCredential(
   text: string,
   shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
 ): string | undefined {
-  const visible = text.replace(/\p{Cf}/gu, '').normalize('NFKC');
+  const visible = visibleText(text);
   return shapes.find(({ pattern }) => pattern.test(visible))?.name;
 }
 

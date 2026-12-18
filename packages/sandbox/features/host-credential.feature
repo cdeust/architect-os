@@ -360,14 +360,19 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       And the usage log holds the statuses '[400]' and neither "fake-leak-k1" nor "fake-leak-k2"
       And neither "fake-leak-k1" nor "fake-leak-k2" is on the stdout or the stderr of the code tool
 
-    # expected because: un amont fidèle reflète des parties de la requête telles quelles : le jeton de la session, envoyé comme modèle, ne revient ni au journal ni à l'opérateur (relecture de la #303)
-    Scenario: a session whose upstream names the model it asked for, its own session token, gets the reason withheld and the token kept nowhere
+    # expected because: un amont fidèle reflète des parties de la requête telles quelles : le jeton de la session, ou la moitié que la session envoie elle-même comme modèle, ne revient ni au journal ni à l'opérateur (relecture de la #303, relecture de ada34f5b)
+    Scenario Outline: a session whose upstream names the model it asked for, <part> of its own session token, gets the reason withheld and that part kept nowhere
       Given a fake Anthropic upstream that answers 404 naming the model it received, with its request-id
       And a host process in api-key mode whose operator file runs a command that prints "fake-leak-k1" at its first run and "fake-leak-k2" afterwards
-      When the code tool runs one session of code.json over the real auth proxy, which posts one request naming its session token as the model
+      When the code tool runs one session of code.json over the real auth proxy, which posts one request naming "<part>" of its session token as the model
       Then the session exits with 0, and the proxy answered its request with 404
       And the code tool stderr is the line 'architect-os auth proxy: 1 answer of this session refused; the last: 404 not_found_error message withheld: it carries a credential of the request request-id req_model'
-      And the session token is neither in the usage log nor on the stdout or the stderr of the code tool
+      And "<part>" of the session token is neither in the usage log nor on the stdout or the stderr of the code tool
+
+      Examples:
+        | part           |
+        | all            |
+        | the first half |
 
     Scenario: a key command whose output is refused stops the session before any proxy, and what it printed reaches no stream
       Given a host process in api-key mode whose operator file runs '["/usr/bin/printf","%s\\n%s\\n","fake-leak-a","fake-leak-b"]'
