@@ -109,7 +109,13 @@ Then(
   },
 );
 
-Then('the check of the words of the host refuses the source {string}', function (fixture: string) {
-  const path = join(ROOT, 'tools/plan/features/fixtures/host-words', fixture);
-  assert.notDeepEqual(hostWordsEscapes([path], []), []);
+/** A source of the fixtures of the check of the words of the host. */
+const fixture = (name: string) => join(ROOT, 'tools/plan/features/fixtures/host-words', name);
+
+Then('the check of the words of the host refuses the source {string}', function (name: string) {
+  assert.notDeepEqual(hostWordsEscapes([fixture(name)], []), []);
+});
+
+Then('the check of the words of the host finds nothing in the sources {string}', function (names: string) {
+  assert.deepEqual(hostWordsEscapes(names.split(', ').map(fixture), []), []);
 });

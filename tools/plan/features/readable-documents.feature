@@ -310,9 +310,31 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     typed `any` or `unknown`, or a list or a union that holds one, where one is expected; in a source that
     lays out a page, no conversion to `any` or `never`; no `say`, by any name or namespace, used otherwise than as the
     tag of a template; no `worded`. It reads types, so it sees what a pattern over the text missed (an alias, a namespace, `any` from JSON).
-    It does not see a way that crosses no type at all, such as a value the host prints without a page.
+
+    This check is a guard of maintenance, not the boundary: it keeps an honest change from writing a free text among the
+    words of the host. TypeScript does not hold a brand against code that goes around it on purpose, and a list of ways
+    around it always misses one more. It does not see a generic function that converts in its body, a type predicate
+    or an assertion function that says a text is `Said`, an overload that declares `Said` and returns any text, a
+    value converted to `never` in a module that lays out no page and used in one that does, or a way that crosses no
+    type at all, such as a value the host prints without a page. The boundary is where the text leaves the host:
+    Deliver makes inert every word that ends an issue in the whole title and body it sends to GitHub
+    (`tools/deliver/features/body.feature`), whatever wrote them.
 
     Then the check of the words of the host finds nothing in the production sources, but in "packages/contracts/src/forms.ts, packages/contracts/src/markdown.ts, packages/contracts/src/said.ts"
+
+  Scenario Outline: a source that goes around the types of the words of the host on purpose is not seen: <way>
+    The limits of the guard, written down: each source compiles and goes around the types, and the check finds
+    nothing in it. The boundary at the exit of Deliver holds what these let through.
+
+    Then the check of the words of the host finds nothing in the sources "<sources>"
+
+    Examples:
+      | way                                                         | sources                                          |
+      | a generic function that converts in its body                | unseen-generic-cast.ts                           |
+      | a type predicate that says a text is Said                   | unseen-predicate.ts                              |
+      | an assertion function that says a text is Said              | unseen-assertion.ts                              |
+      | an overload that declares Said and returns any text         | unseen-overload.ts                               |
+      | a value converted to never in a module that lays out no page | unseen-never-source.ts, unseen-never-page.ts     |
 
   Scenario Outline: a source that goes around the types of the words of the host is refused: <way>
     Then the check of the words of the host refuses the source "<source>"

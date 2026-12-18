@@ -64,8 +64,8 @@ Feature: the report of a step, once its last review is over (journal, §287)
       And the lines of the host are those of the report of the source "passed", in the same order
 
     Scenario Outline: a value the step gives the host stands in a code span, never in its words: "<argument>"
-      Deliver makes inert each word that ends an issue in a value, and only there (`eachValue`): a value the host
-      took from the step must stand in a code span, the words of its form outside any.
+      A value the host took from the step stands in a code span, the words of its form outside any: what the step
+      gave is read as a value. Deliver makes inert every word that ends an issue in the whole body, whatever wrote it.
 
       Given the report source "passed", whose check "types" runs with the argument "<argument>"
       When the host lays out its report
@@ -79,8 +79,8 @@ Feature: the report of a step, once its last review is over (journal, §287)
         | RESOLVED: #8        |
 
     Scenario Outline: the bytes of the page tell each line a session wrote from the lines of the host: <case>
-      Deliver holds only the bytes of the page, and makes inert the words that end an issue in the lines a session
-      wrote alone (`quotedLine`): the host writes no line of its own four spaces in.
+      A reader that holds only the bytes of the page tells the lines a session wrote (`quotedLine`): the host writes no
+      line of its own four spaces in.
 
       Given the report source "<source>"<texts>
       When the host lays out its report

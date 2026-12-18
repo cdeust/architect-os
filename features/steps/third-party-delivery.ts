@@ -38,7 +38,7 @@ import { runFeatureRequest } from '../../tools/plan/src/feature-request.js';
 import { FileStepStore } from '../../packages/sandbox/src/step-store-file.js';
 import { passCommitArtifactSchema } from '../../packages/sandbox/src/step-store.js';
 import { stepRecordSchema } from '../../packages/sandbox/src/step-record.js';
-import { shownReport } from '../../tools/deliver/src/domain/pull-request.js';
+import { inertWords } from '../../tools/deliver/src/domain/closing-words.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
 import { runDeliver } from '../../tools/deliver/src/main.js';
 import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
@@ -987,7 +987,7 @@ function assertReportIsTheBody(s: E2EState, body: string): void {
   const report = at('report.md');
   const record = stepRecordSchema().parse(JSON.parse(at('record.json')));
   assert.equal(sha256Text(report), record.report_sha256);
-  assert.ok(body.startsWith(shownReport(report) + '\n## Delivery\n\n'), body);
+  assert.ok(body.startsWith(inertWords(report) + '\n## Delivery\n\n'), body);
   assert.ok(report.startsWith('# Report: `delivery`\n'), report);
   // The cited line is a code block under the list item of its review: two spaces of the item, four of the block.
   assert.ok(report.includes('\n      feature.js:1: export const delivered = true;\n'), report);

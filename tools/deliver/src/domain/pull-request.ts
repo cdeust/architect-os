@@ -4,8 +4,8 @@
 // the delivery requirements. Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
 import { createHash } from 'node:crypto';
-import { eachValue, REPORT_DOCUMENT, unseenCharacters } from '@architect-os/contracts';
-import { inertWords } from './closing-words.js';
+import { REPORT_DOCUMENT, unseenCharacters } from '@architect-os/contracts';
+import { inertAddress, inertWords } from './closing-words.js';
 import type { Reason } from './ports.js';
 import type { Target } from './target.js';
 
@@ -54,13 +54,6 @@ export interface Delivered {
   stepFiles: readonly string[];
   /** Sorted paths outside this Step's dossier, from the admitted parent to this exact pass commit. */
   changedFiles?: readonly string[];
-}
-
-// The patterns are built inside functions: a literal at module level is evaluated once, when the file loads, and the
-// mutation run would replay the whole suite for each of its mutants.
-function keywords(): RegExp {
-  // The words by which a pull request closes an issue (GitHub, « Linking a pull request to an issue »).
-  return /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/gi;
 }
 
 /** The most characters GitHub takes in the body of a pull request. */
@@ -198,9 +191,7 @@ function notEstablished(requires: Target['requires']): string[] {
 
 /** Preserve the exact path under decodeURIComponent, including spaces, literal percent signs and newlines. */
 function passPath(file: string): string {
-  const encoded = file.split('/').map(encodeURIComponent).join('/');
-  // Encode the first ASCII letter of closing words before inert() would insert a zero-width space.
-  return code(encoded.replace(keywords(), (word) => `%${word.charCodeAt(0).toString(16)}${word.slice(1)}`));
+  return code(inertAddress(file.split('/').map(encodeURIComponent).join('/')));
 }
 
 function passFiles(delivered: Delivered): string[] {
@@ -235,7 +226,7 @@ function blobAddress(delivered: Delivered, file: string): string {
       /[!'()*]/g,
       (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
     );
-  return `https://github.com/${segments.map(encode).join('/')}`;
+  return `https://github.com/${inertAddress(segments.map(encode).join('/'))}`;
 }
 
 /**
@@ -258,36 +249,23 @@ export function committedReport(
 }
 
 /**
- * The report as the body shows it (journal, §287): in each value the report holds, a zero-width space after the first
- * letter of each word by which GitHub ends an issue at merge, and nothing else changed. GitHub's documentation
- * (« Linking a pull request to an issue ») reads those words in the description of a pull request and says nothing of a
- * code block or a code span, where the report puts what the sessions wrote and every value the host took from the
- * step (a command, a path, a name): without this, a check that runs `npm test -- 'fixes #12'` could end that issue. The
- * literal words of the host's form are copied as they are (`eachValue`). The committed page keeps its values as they
- * were given, every character readable: the space is put in the body only, which GitHub reads.
- */
-export function shownReport(report: string): string {
-  return report
-    .split('\n')
-    .map((line) => eachValue(line, inertWords))
-    .join('\n');
-}
-
-/**
- * The body for a stranger: the report of the step as it stands (journal, §287), each keyword made inert (`shownReport`), then what the delivery alone knows:
+ * The body for a stranger: the report of the step as it stands (journal, §287), then what the delivery alone knows:
  * what opened the pull request, what was asked, the paths of this pass, the sessions and costs, the launcher digests,
  * the tree the step saw, what the delivery required (including any post-admission change), what this does not
- * establish and the files under `steps/<name>/`. Every value of that part is inert; its fixed text holds no keyword that
- * closes an issue.
+ * establish and the files under `steps/<name>/`. Every value of that part is inert. Then the whole body, the report and
+ * the words of the host included, has each word by which GitHub ends an issue at merge made inert (`inertWords`): GitHub
+ * reads those words in the description of a pull request and says nothing of a code block or a code span, and this is
+ * the one place where no such word can pass, whatever wrote it, a model, a check or the host. The addresses of its links
+ * have theirs encoded first (`inertAddress`), so the space never breaks one. The committed report keeps its text.
  */
 export function pullRequestBody(report: string, record: StepRecordView, delivered: Delivered): string {
-  return [
-    shownReport(report),
+  const body = [
+    report,
     '## Delivery',
     '',
     `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: in each value the report holds, quoted in a block or in a code span, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one; the words of the host's form are as the report holds them. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
+    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
     '',
     '### What was asked',
     '',
@@ -307,4 +285,5 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
     ...addedStepFiles(delivered),
     '',
   ].join('\n');
+  return inertWords(body);
 }

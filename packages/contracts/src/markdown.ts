@@ -82,16 +82,6 @@ export function hostWords(lines: readonly PageLine[]): string {
 const codeSpans = () => /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 
 /**
- * A line of a page read from its bytes, `value` applied to each value it holds (journal, §287): the whole line when a
- * session wrote it (`quotedLine`), each code span of a line of the host, where the host puts every value it writes
- * (`codeSpan`, `commandLine`, `inWords`). The words of the host outside a span, the literal text of its form, are left
- * as they are.
- */
-export function eachValue(line: string, value: (text: string) => string): string {
-  return quotedLine(line) ? value(line) : line.replace(codeSpans(), value);
-}
-
-/**
  * A code span that no backtick in the text can close: its fence is longer than the longest run in the text. An empty
  * value, which no span can hold, is said in words, outside any span.
  */

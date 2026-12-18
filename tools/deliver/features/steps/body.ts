@@ -24,6 +24,8 @@ interface Scene {
   appendOnly?: readonly string[];
   targetDigests?: Delivered['targetDigests'];
   stepFiles?: readonly string[];
+  /** The files the pass changed outside its folder, when the scenario says it. */
+  changedFiles?: readonly string[];
   report?: string;
   body?: string;
   /** The line of the host a scenario put a value of the step in. */
@@ -56,7 +58,7 @@ const scene = (world: DeliverWorld): Scene => world.state['pullBody'] as Scene;
  * Characters a cell of a table cannot show, by name: `{zw}` the zero-width space, `{lf}` a line break, `{rlo}` the
  * right-to-left override, `{wj}` the word joiner, `{bom}` the zero-width no-break space, `{vs}` and `{vs17}` the variation selectors U+FE0F and U+E0100, `{filler}`
  * the Hangul filler, `{braille}` the blank Braille pattern, `{fffd}` the replacement
- * character.
+ * character, `{acute}` the combining acute accent U+0301, which a cell would show on the character before it.
  */
 const NAMED: readonly (readonly [string, string])[] = [
   ['{zw}', '\u200b'],
@@ -69,6 +71,7 @@ const NAMED: readonly (readonly [string, string])[] = [
   ['{filler}', '\u3164'],
   ['{braille}', '\u2800'],
   ['{fffd}', '\ufffd'],
+  ['{acute}', '\u0301'],
 ];
 const shown = (text: string): string =>
   NAMED.reduce((out, [name, char]) => (name === '{lf}' ? out : out.replaceAll(char, name)), text);
@@ -115,6 +118,10 @@ Given('the record of a step whose every value is {string}', function (value: str
     targetDigests: { admittedSha256: `${hostile}-1`, appliedSha256: `${hostile}-2` },
     stepFiles: [hostile],
   } satisfies Scene;
+});
+
+Given('the pass changed the files {string} outside its folder', function (files: string) {
+  scene(this).changedFiles = files.split(', ').map(given);
 });
 
 Given('the delivery of that step required {string}', function (requires: string) {
@@ -167,19 +174,20 @@ When(
       appendOnly: state.appendOnly ?? [],
       targetDigests: state.targetDigests ?? DEFAULT_TARGET_DIGESTS,
       stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
+      ...(state.changedFiles === undefined ? {} : { changedFiles: state.changedFiles }),
     });
   },
 );
 
 Given('the report of the step quotes {string} in a block', function (quoted: string) {
-  scene(this).report = STEP_REPORT + '\n    ' + quoted + '\n';
+  scene(this).report = STEP_REPORT + '\n    ' + given(quoted) + '\n';
 });
 
 Then(
   'the body opens with the report, its quoted line now {string}, then its delivery part',
   function (shown: string) {
     const body = scene(this).body as string;
-    const report = STEP_REPORT + '\n    ' + shown.replaceAll('{zw}', '\u200b') + '\n';
+    const report = STEP_REPORT + '\n    ' + given(shown) + '\n';
     assert.ok(body.startsWith(report + '\n## Delivery\n\n'), body);
   },
 );
@@ -212,18 +220,22 @@ for (const [point, line] of Object.entries(VALUE_LINES))
   Given(
     `the report of the step holds a line of the host with the ${point} {string}`,
     function (value: string) {
-      scene(this).value = line(value);
-      scene(this).report = STEP_REPORT + '\n' + line(value) + '\n';
+      scene(this).value = line(given(value));
+      scene(this).report = STEP_REPORT + '\n' + line(given(value)) + '\n';
     },
   );
 
 /** The words by which GitHub ends an issue (« Linking a pull request to an issue »), written apart from the code. */
 const KEYWORDS = ['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve', 'resolves', 'resolved'];
 
-/** Whether a word reads as one of them once folded: compatibility form in lower case, then without its marks. */
+/**
+ * Whether a word reads as one of them once folded: compatibility form in lower case, then without its marks; or one of
+ * the words that form holds, when a character of it decomposes to a space and an accent (`´`, U+00B4).
+ */
 const endsIssue = (word: string) => {
   const lower = word.normalize('NFKC').toLowerCase().normalize('NFKC');
-  return [lower, lower.normalize('NFKD').replace(/\p{M}/gu, '')].some((form) => KEYWORDS.includes(form));
+  const bare = lower.normalize('NFKD').replace(/\p{M}/gu, '');
+  return [lower, bare, ...bare.split(/[^\p{L}\p{N}_]+/u)].some((form) => KEYWORDS.includes(form));
 };
 
 /** A closing word as an ASCII `\b` bounds it, which a letter outside ASCII ends. */
@@ -242,12 +254,17 @@ const runs = (text: string): { word: boolean; text: string }[] =>
     return cut;
   }, []);
 
-/** A text, each closing word of it, in either reading, with a zero-width space after its first character. */
+/** A word, a zero-width space after its first character whose compatibility form holds a letter or a digit. */
+const afterLetter = (run: string) => {
+  const characters = [...run];
+  const at = characters.findIndex((character) => /[\p{L}\p{N}]/u.test(character.normalize('NFKC'))) + 1;
+  return characters.slice(0, at).join('') + '\u200b' + characters.slice(at).join('');
+};
+
+/** A text, each closing word of it, in either reading, with a zero-width space after its first letter. */
 const spaced = (text: string) =>
   runs(text.replace(ASCII_WORD, (word) => word[0] + '\u200b' + word.slice(1)))
-    .map(({ word, text: run }) =>
-      word && endsIssue(run) ? [...run][0] + '\u200b' + [...run].slice(1).join('') : run,
-    )
+    .map(({ word, text: run }) => (word && endsIssue(run) ? afterLetter(run) : run))
     .join('');
 
 /** The closing words of a text in either reading: as an ASCII `\b` bounds them, and each word that folds to one. */
@@ -269,7 +286,7 @@ Then(
 Then(
   'the title of the template {string} for the name {string} ends no issue',
   function (template: string, name: string) {
-    assert.deepEqual(closingWords(pullRequestTitle(template, name)), []);
+    assert.deepEqual(closingWords(pullRequestTitle(template, given(name))), []);
   },
 );
 

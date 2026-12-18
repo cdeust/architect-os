@@ -1,5 +1,7 @@
-// The check of the words of the host (journal, §287), by the type checker of TypeScript and never by the text of a
-// source: a value enters a line of the host only in a code span or a quoted block, and the types `Said`, `Quoted` and
+// The check of the words of the host (journal, §287), a guard of maintenance and not a boundary: it keeps an honest
+// change from writing a free text among the words of the host. The boundary is the exit of Deliver, which makes inert
+// every word that ends an issue in all it sends to GitHub; the ways around this check the scenarios name stay open.
+// It reads by the type checker of TypeScript and never by the text of a source: a value enters a line of the host only in a code span or a quoted block, and the types `Said`, `Quoted` and
 // `PageLine` keep it so as long as nothing goes around them. The language leaves ways around them; outside the three
 // files of the contracts that make those types, this check refuses each:
 // - a conversion (`as`, `<T>`) to a type that carries one of them, or one that stands where one is expected;
