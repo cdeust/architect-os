@@ -16,3 +16,8 @@ export * from './forms.js';
 export * from './intent.js';
 export * from './spec-pipeline.js';
 export { ticketsSchema } from './tickets.js';
+export {
+  BEHAVIOR_CONTRACT_MAX_BYTES,
+  readModernizationBehaviorContract,
+  type ModernizationBehaviorContract,
+} from './modernization-behavior-contract.js';
