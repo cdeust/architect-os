@@ -37,7 +37,6 @@ import {
   stepAdmissionAuthority,
 } from '../../src/step-admission.js';
 import { admittedFixture } from './admission-fixture.js';
-import { admittedPublicationFixture } from './step-admission.js';
 import { factsJsonSchema } from '../../src/scout-facts.js';
 import { stepRecordSchema } from '../../src/step-record.js';
 import { stepsFolder } from '../../src/steps-folder.js';
@@ -122,7 +121,6 @@ interface Step {
   /** How many times the Step read the skills of the target. */
   skillReads?: number;
   acceptedAdmission?: string;
-  extracts?: string;
   folder: string;
   outputs: { retained: string; streams: string };
   calls: Call[];
@@ -149,6 +147,8 @@ interface Step {
   repository: InMemoryPassRepository;
   date: Date;
   publication?: Error;
+  /** A file of the published folder that the worktree keeps with other bytes than those the host published. */
+  altered?: string;
   /** The files of the launcher that the step cannot read. */
   missing: Set<string>;
   /** The files of the launcher that a scenario replaces, by path. */
@@ -258,14 +258,6 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     stderr: '',
   } satisfies Step;
 }
-
-Given('the operator selects the three fixture extracts for this step', function () {
-  const directory = realpathSync.native(
-    mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'aos-step-excerpts-')),
-  );
-  this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-  step(this).extracts = directory;
-});
 
 Given('a step folder', function () {
   newStepFolder(this, 'demo');
@@ -686,16 +678,18 @@ const start = (s: Step, args: string): Promise<void> => {
           .update(JSON.stringify(evidence.payload))
           .digest('hex');
       }
+      // A receipt sealed for the same manifest but another document than the folder's plan.md (journal, §282).
+      if (s.refusedAdmission === 'another plan document') {
+        evidence.payload.approval = { ...evidence.payload.approval, document_sha256: 'b'.repeat(64) };
+        evidence.approved_sha256 = createHash('sha256')
+          .update(JSON.stringify(evidence.payload))
+          .digest('hex');
+      }
       if (s.refusedAdmission === 'failed specimen') {
         evidence.payload.specimens[0]!.results[0]!.observed = { verdict: 'refuse', findings: [] };
         evidence.approved_sha256 = createHash('sha256')
           .update(JSON.stringify(evidence.payload))
           .digest('hex');
-      }
-      if (s.extracts) {
-        const admitted = admittedPublicationFixture(s.extracts, subject, evidence);
-        s.acceptedAdmission = admitted.digest;
-        return { digest: admitted.digest, publication: admitted.publication };
       }
       s.acceptedAdmission = requireStepAdmission(evidence, subject);
       return s.acceptedAdmission;
@@ -742,6 +736,7 @@ const start = (s: Step, args: string): Promise<void> => {
         s.published.set(name, { ...files });
         for (const [file, text] of Object.entries(files))
           s.repository.files.set(`steps/${name}/${file}`, text);
+        if (s.altered !== undefined) s.repository.files.set(`steps/${name}/${s.altered}`, 'other bytes\n');
       },
     },
     repository: s.repository,
@@ -981,7 +976,8 @@ function stepFile(s: Step, name: string): string {
 Then('the approved Step intake still matches the Plan manifest byte for byte', function () {
   const { folder } = step(this);
   const { files_sha256: expected } = stored<{ files_sha256: Record<string, string> }>(this, 'planManifest');
-  assert.deepEqual(readdirSync(folder).sort(), Object.keys(expected).sort());
+  // plan.md stands beside the bundle the manifest binds: it shows the digest of the manifest (journal, §282).
+  assert.deepEqual(readdirSync(folder).sort(), [...Object.keys(expected), 'plan.md'].sort());
   for (const [file, digest] of Object.entries(expected)) {
     assert.equal(
       createHash('sha256')
@@ -1384,12 +1380,18 @@ Given('the step uses the materialized Plan folder', function () {
   s.folder = stored<string>(this, 'planFolder');
 });
 
-Then('the Step record binds the two approved input files', function () {
+Then('the Step record binds the approved bundle and the plan.md beside it', function () {
   const expected = stored<{ step: string; files_sha256: Record<string, string> }>(this, 'planManifest');
   const archive = step(this).published.get(expected.step);
   assert.ok(archive);
   const record = stepRecordSchema().parse(JSON.parse(archive['record.json']!));
-  assert.deepEqual(record.inputs, expected.files_sha256);
+  // The bundle the manifest binds, and the plan.md beside it that the approval binds (journal, §282).
+  const document = readFileSync(join(step(this).folder, 'plan.md'), 'utf8');
+  assert.deepEqual(record.inputs, {
+    ...expected.files_sha256,
+    'plan.md': createHash('sha256').update(document).digest('hex'),
+  });
+  assert.equal(archive['plan.md'], document);
   assert.equal(record.admission_sha256, step(this).acceptedAdmission);
 });
 
@@ -1505,23 +1507,19 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       launcher: launcherFiles(deps.readLauncher, step),
     };
     const witness = admittedFixture(subject);
-    // A selection refused at intake must not have materialized any launcher or
-    // installed a target. Use the same private reader and subject as the control.
-    const directory = mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'host-extracts-'));
-    this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const { sealed, publication, digest } = admittedPublicationFixture(directory, subject, witness);
-    writeFileSync(receipt, JSON.stringify(sealed), { mode: 0o600 });
-    const sharing = stepDependencies(proc);
-    try {
-      assert.deepEqual(sharing.admit(subject), { digest, publication });
-    } finally {
-      sharing.dispose!();
-    }
-    writeFileSync(join(directory, 'plan.public.md'), 'A later revision.\n');
+    // A receipt sealed with the operator's selection retired in journal §282 is not admitted: no launcher is
+    // materialized and no target is installed. Same private reader and subject as the control below.
+    const retiredPayload = { ...witness.payload, publication: { version: 1 } };
+    const retired = {
+      ...witness,
+      payload: retiredPayload,
+      approved_sha256: createHash('sha256').update(JSON.stringify(retiredPayload)).digest('hex'),
+    };
+    writeFileSync(receipt, JSON.stringify(retired), { mode: 0o600 });
     const withdrawn = stepDependencies(proc);
     const before = new Set(readdirSync(tmpdir()));
     try {
-      assert.throws(() => withdrawn.admit(subject), { message: 'DOCUMENT_CHANGED' });
+      assert.throws(() => withdrawn.admit(subject), /publication/);
       assert.deepEqual(new Set(readdirSync(tmpdir())), before);
       assert.throws(() => withdrawn.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
     } finally {

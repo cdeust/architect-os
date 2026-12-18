@@ -114,4 +114,8 @@ Feature: the departures a build declares, extracted and validated by the host
       | a line separator              | a\u2028b          | "brief_item":"a\u2028b"               |
       | a paragraph separator         | a\u2029b          | "brief_item":"a\u2029b"               |
       | a backtick                    | a`b               | "brief_item":"a\u0060b"               |
+      | a variation selector, U+FE0F  | a\ufe0fb          | "brief_item":"a\ufe0fb"               |
+      | a variation selector, U+E0100 | a\udb40\udd00b    | "brief_item":"a\udb40\udd00b"         |
+      | a Hangul filler               | a\u3164b          | "brief_item":"a\u3164b"               |
+      | a blank Braille pattern       | a\u2800b          | "brief_item":"a\u2800b"               |
       | a letter outside ASCII stays  | caf\u00e9         | "brief_item":"café"                   |

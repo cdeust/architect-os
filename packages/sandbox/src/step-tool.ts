@@ -87,7 +87,7 @@ import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
 import { outputTail, passed, renderChecks, type CheckOutcome, type CheckReport } from './step-checks.js';
-import { parseStepFile, type StepFile } from './step-file.js';
+import { DEFAULT_SESSION_PROVIDER, parseStepFile, type StepFile } from './step-file.js';
 import {
   observedTokens,
   buildRecord,
@@ -106,13 +106,11 @@ import {
   type StepRecorder,
   type StepStore,
 } from './step-store.js';
+import { PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
 import { findCredential } from './credential-shapes.js';
-import { verifyDocumentBlobs } from './publication.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
 import {
-  admittedExtracts,
-  type Consent,
   freezeStepLauncher,
   parseStepAdmissionPayload,
   readStepAdmission,
@@ -174,7 +172,7 @@ export interface StepDependencies {
   readonly fingerprint: (writeObjects?: boolean) => TreeFingerprint;
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
-  readonly admit: (subject: StepAdmissionSubject) => string | { digest: string; publication: Consent };
+  readonly admit: (subject: StepAdmissionSubject) => string;
   /**
    * La politique de revue du dépôt, lue dans le commit de la destination de la cible admise et jamais dans le worktree
    * (`review-policy.ts`) ; lève un `ReviewPolicyRefusal` nommé quand elle ne se lit pas. Appelée après `admit`.
@@ -218,7 +216,7 @@ function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & {
 /** Règle de routes commune au pré-vol, à l’admission et à l’entrée Step. */
 export function requireStepReviewProvider(step: StepFile): void {
   if (
-    (step.build.provider ?? 'anthropic') === 'anthropic' &&
+    (step.build.provider ?? DEFAULT_SESSION_PROVIDER) === 'anthropic' &&
     step.reviews.some(
       (r) => r.name === 'correctness' || r.name === 'justesse' || r.dimension === 'correctness',
     )
@@ -228,13 +226,15 @@ export function requireStepReviewProvider(step: StepFile): void {
 
 /**
  * Le dossier d'une étape tel que Step le lit avant toute session : `step.json` validé, le refus
- * `STEP_CORRECTNESS_PROVIDER`, un brief et une question par éclaireur, non vides. Lève une erreur dont le message dit le
- * refus. L'émetteur du reçu d'admission l'applique tel quel : il n'atteste pas un dossier que Step refuserait.
+ * `STEP_CORRECTNESS_PROVIDER`, un brief et une question par éclaireur, non vides, et les deux documents qu'un Plan y
+ * met pour une personne (`spec.md`, `plan.md`, journal §282), lus s'ils sont là : le reçu dit s'ils doivent l'être.
+ * `inputs` est le dossier entier, celui que l'hôte hache, admet et publie. Lève une erreur dont le message dit le refus.
+ * L'émetteur du reçu d'admission l'applique tel quel : il n'atteste pas un dossier que Step refuserait.
  */
 export function readStepFolder(
   readFile: StepDependencies['readFile'],
   folder: string,
-): { step: StepFile; raw: string; brief: string; questions: string[] } {
+): { step: StepFile; raw: string; brief: string; questions: string[]; inputs: Record<string, string> } {
   const raw = readFile(join(folder, 'step.json'));
   if (raw === undefined) throw new Refusal(`step.json introuvable dans ${folder}`);
   let step: StepFile;
@@ -255,21 +255,25 @@ export function readStepFolder(
     if (question === undefined || question.trim() === '') throw new Refusal(`${file} absent ou vide`);
     return question;
   });
+  const documents = [SPEC_DOCUMENT, PLAN_DOCUMENT].flatMap((file): [string, string][] => {
+    const text = readFile(join(folder, file));
+    return text === undefined ? [] : [[file, text]];
+  });
+  const inputs: Record<string, string> = {
+    'brief.md': brief,
+    'step.json': raw,
+    ...Object.fromEntries(
+      step.scouts.map(({ name }, index) => [`scout.${name}.md`, questions[index] as string]),
+    ),
+    ...Object.fromEntries(documents),
+  };
   // Un texte de l'étape qui porte une forme de secret est refusé avant toute session : aucune ne sera payée pour une
   // étape que le port refuserait de garder (docs/design/orchestration-fable-5-2.md, §15, A).
-  const texts: [string, string][] = [
-    ['step.json', raw],
-    ['brief.md', brief],
-    ...step.scouts.map(({ name }, index): [string, string] => [
-      `scout.${name}.md`,
-      questions[index] as string,
-    ]),
-  ];
-  for (const [file, text] of texts) {
+  for (const [file, text] of Object.entries(inputs)) {
     const shape = findCredential(text);
     if (shape !== undefined) throw new Refusal(`STEP_INPUT_CREDENTIAL: ${file} contient la forme ${shape}`);
   }
-  return { step, raw, brief, questions };
+  return { step, raw, brief, questions, inputs };
 }
 
 type PlayedSession = Awaited<ReturnType<StepSession>> & { measure: SessionMeasure };
@@ -966,7 +970,7 @@ function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<strin
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
 export async function runStep(deps: StepDependencies): Promise<number> {
   try {
-    const { folder, step, raw, brief, questions } = readStep(deps);
+    const { folder, step, raw, brief, questions, inputs } = readStep(deps);
     // Avant le nom de l'étape et avant toute session : une étape se lance de la racine de son worktree, ou se refuse.
     const worktree = deps.root();
     // `resolve` : le dossier `/x/demo/.` est le dossier `demo`.
@@ -986,25 +990,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const launcher = launcherFiles(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
-    const inputs = {
-      'brief.md': brief,
-      'step.json': raw,
-      ...Object.fromEntries(
-        step.scouts.map(({ name: scout }, index) => [`scout.${scout}.md`, questions[index] as string]),
-      ),
-    };
     // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
     // pourra pas changer la façon dont elles sont jouées.
     const frozen = frozenRunnerFiles(deps, step);
-    let publication: Consent | undefined;
     let admission_sha256: string;
     try {
-      const admitted = deps.admit({ name, worktree, tree, inputs, step, launcher });
-      if (typeof admitted === 'string') admission_sha256 = admitted;
-      else {
-        admission_sha256 = admitted.digest;
-        publication = admitted.publication;
-      }
+      admission_sha256 = deps.admit({ name, worktree, tree, inputs, step, launcher });
     } catch (error) {
       // Un reçu de spécimen est refusé par son nom ; tout autre refus de l'admission reste STEP_ADMISSION_REQUIRED.
       const kind = error instanceof Error && error.message === 'STEP_ADMISSION_SPECIMEN_KIND';
@@ -1050,7 +1041,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       maxBytes: definition.authProxy.policy.maxBodyBytes,
       onOutput: (chunk) => deps.appendFile(stream, chunk),
     });
-    if (build.provider !== (step.build.provider ?? 'anthropic')) throw Error('BUILDER_PROVIDER');
+    if (build.provider !== (step.build.provider ?? DEFAULT_SESSION_PROVIDER)) throw Error('BUILDER_PROVIDER');
     const { report, structuredOutput: _structured, ...metrics } = build.measure;
     retain(
       deps,
@@ -1259,12 +1250,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
-    const documents = record.outcome === 'passed' ? publication : undefined;
-    const published = {
-      ...inputs,
-      'record.json': recordText,
-      ...(documents && admittedExtracts(documents, process.getuid!())),
-    };
+    const published = { ...inputs, 'record.json': recordText };
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
     const commit = commitPass(deps.repository, {
@@ -1272,22 +1258,17 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       branch,
       start: tree,
       end: deps.fingerprint(true),
-      published: Object.keys(published),
+      published,
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
       beforeAdvance(commit) {
-        // Un seul objet Git pour les trois résumés consentis et la preuve R2. Une preuve n'autorise
-        // ni une relance après succès (§163), ni une livraison à la place du journal de Deliver.
+        // La preuve R2 : le commit dont l'arbre garde le dossier publié octet pour octet, `record.json` compris, ce que
+        // `commitPass` a relu dans l'objet Git avant cet appel, quelle que soit l'issue de la passe. Elle n'autorise ni
+        // une relance après succès (§163), ni une livraison à la place du journal de Deliver.
         const keepProof =
           record.outcome === 'refused' || record.reviews.some(({ criteria }) => criteria !== undefined);
-        if (!documents && !keepProof) return;
-        const blobs = deps.repository.blobs(tree.commit, commit);
-        if (documents) verifyDocumentBlobs(name, documents, blobs);
-        if (keepProof) {
-          const saved = blobs.find((blob) => blob.path === `steps/${name}/record.json`);
-          if (!saved || !Buffer.from(recordText).equals(saved.read())) throw new Error();
-          outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
-        }
+        if (!keepProof) return;
+        outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
       },
     });
     const summary = {
@@ -1584,13 +1565,11 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
       const digest = requireStepAdmission(receipt, subject);
       // `requireStepAdmission` vient d'accepter ce reçu par le schéma même de cette lecture.
       const payload = parseStepAdmissionPayload((receipt as { payload: unknown }).payload);
-      const publication = payload.publication;
-      if (publication) admittedExtracts(publication, process.getuid!());
       // Commit host state only once every input of this admission holds.
       snapshot = freezeStepLauncher(subject.launcher, root());
       target = payload.target;
       policy = payload.manifest.policy_skills;
-      return publication ? { digest, publication } : digest;
+      return digest;
     },
     reviewPolicy: () => {
       const admitted = target;

@@ -35,8 +35,6 @@ function parseFlags(argv) {
     if ((name === 'bundle-sha256' || name === 'spec-revision') && flags.has(name)) {
       return { ok: false, error: 'SPEC_PIN_CONFLICT' };
     }
-    if ((name === 'share-documents' || name === 'share-condition') && flags.has(name))
-      return { ok: false, error: 'ADMIT_PUBLICATION_ARGUMENT' };
     flags.set(name, next);
     i += 1;
   }
@@ -262,8 +260,6 @@ function handleAdmit(flags) {
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const targetFile = requireAbsolutePath(flags.get('target'), 'Delivery target path');
   const explicitSpecimens = flags.get('specimens-out');
-  const sharing = flags.has('share-documents') || flags.has('share-condition');
-  if (sharing && explicitSpecimens !== undefined) return fail('ADMIT_PUBLICATION_ARGUMENT');
 
   const sources = [defineFile, planFile, policyFile];
   const step = [stepFolder, worktree, targetFile];
@@ -284,18 +280,6 @@ function handleAdmit(flags) {
       return proof.status;
     }
     args = [...sources, path, ...step];
-  }
-  if (sharing) {
-    const condition = flags.get('share-condition');
-    if (!condition) return fail('ADMIT_PUBLICATION_ARGUMENT');
-    const directory = requireAbsolutePath(flags.get('share-documents'), 'Public extracts folder');
-    return runAos(
-      launcher,
-      launcher.launcherDir,
-      'admit',
-      [...args, '--share-documents', condition, directory],
-      { inherit: true },
-    ).status;
   }
   const issued = runAos(launcher, launcher.launcherDir, 'admit', args);
   process.stdout.write(issued.stdout);
@@ -508,7 +492,9 @@ export function main(argv) {
   }
   const parsed = parseFlags(rest);
   if (!parsed.ok) return fail(parsed.error, 2);
-  if (subcommand !== 'admit' && (parsed.flags.has('share-documents') || parsed.flags.has('share-condition')))
+  // The operator's summaries were retired (journal §282): an old command line that still selects them is refused by
+  // name, never read, on every subcommand.
+  if (parsed.flags.has('share-documents') || parsed.flags.has('share-condition'))
     return fail('ADMIT_PUBLICATION_ARGUMENT');
   if (subcommand !== 'request' && (parsed.flags.has('spec-revision') || parsed.flags.has('bundle-sha256'))) {
     return fail('SPEC_PIN_REQUEST_ONLY');

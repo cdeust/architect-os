@@ -1363,14 +1363,6 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | in-memory | none                |
         | gh        | none                |
 
-    Scenario: A publication requires the named repository's exact ID and visibility
-      Given a delivery forge of the gh adapter
-      Then the gh adapter distinguishes the approved internal repository from changed or malformed metadata
-
-    Scenario: A selection withdrawn between the search and the creation blocks the POST
-      Given a delivery forge of the gh adapter
-      Then the gh adapter asks for the final publication decision only when creating a pull request and respects the answer
-
     Scenario: gh canonicalName throws a repository error when the program cannot run
       Given a delivery forge over the program "/no-such-gh-binary"
       When I ask the gh forge for the canonical name

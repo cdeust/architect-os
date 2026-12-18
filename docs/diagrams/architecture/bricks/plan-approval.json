@@ -3,13 +3,18 @@
   "slot": 0,
   "title": "The Plan, approved by its hashes",
   "status": "ready",
-  "text": "The host renders the Plan from typed records; the operator types approve, binding the hashes of the document and the manifest, and the host records it in its authority.",
+  "text": "The host lays out the Plan in plain words from typed records, without a model; the operator types approve, binding the hashes of the document and the manifest, and the host commits plan.md and spec.md with the Step.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
   },
   "components": ["tools/plan"],
-  "evidence": ["tools/plan/features/human-plan.feature", "packages/contracts/features/plan-approval.feature"],
+  "evidence": [
+    "tools/plan/features/human-plan.feature",
+    "packages/contracts/features/plan-approval.feature",
+    "tools/plan/features/readable-documents.feature",
+    "packages/sandbox/features/pass-commit.feature"
+  ],
   "beyond": {
     "slot": 0,
     "playbook": {

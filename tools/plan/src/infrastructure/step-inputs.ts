@@ -1,5 +1,5 @@
 import { parsePlanPolicy } from '@architect-os/contracts';
-import { isStepName, parseStepPolicy } from '@architect-os/sandbox';
+import { DEFAULT_SESSION_PROVIDER, isStepName, parseStepPolicy } from '@architect-os/sandbox';
 import type { StepInputs } from '../application/prepare.js';
 
 export { isStepName };
@@ -14,8 +14,27 @@ export function readStepInputs(text: string): StepInputs {
   ) {
     throw new Error('PLAN_SCOUT_QUESTIONS_INVALID');
   }
+  const written = policy.step as object;
+  // The provider of the build and of each review, when the file names none, is the host's (`DEFAULT_SESSION_PROVIDER`):
+  // shown with its value and marked as the host's, like each setting the parse filled.
+  const sessions: readonly (readonly [string, { readonly provider?: string }])[] = [
+    ['build', step.build],
+    ...step.reviews.map((review, index) => [`reviews.${index}`, review] as const),
+  ];
   return {
     step,
+    shown: { ...step, build: withProvider(step.build), reviews: step.reviews.map(withProvider) },
+    defaults: [
+      ...Object.keys(step).filter((key) => !Object.hasOwn(written, key)),
+      ...sessions.filter(([, session]) => session.provider === undefined).map(([at]) => `${at}.provider`),
+    ],
     questions: Object.fromEntries(step.scouts.map(({ name }) => [`scout.${name}.md`, questions[name]!])),
   };
+}
+
+/** A session as the page shows it: with the provider its file names, or the host's when it names none. */
+function withProvider<Session extends { readonly provider?: string }>(
+  session: Session,
+): Session & { provider: string } {
+  return { ...session, provider: session.provider ?? DEFAULT_SESSION_PROVIDER };
 }

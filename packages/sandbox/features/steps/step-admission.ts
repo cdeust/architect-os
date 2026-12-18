@@ -8,22 +8,15 @@ import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
 import {
   digestFiles,
-  admittedExtracts,
-  selectedDocuments,
-  consentSchema,
-  type Consent,
   freezeStepLauncher,
   parseSealedStepAdmission,
   parseStepAdmissionPayload,
-  publicationDigest,
-  publicationMatches,
   readStepAdmission,
   requireStepAdmission,
   sameFileDigests,
   stepAdmissionAuthority,
   type StepAdmissionSubject,
 } from '../../src/step-admission.js';
-import { readExtracts, verifyDocumentBlobs, documentNames } from '../../src/publication.js';
 import { secondSpelling } from '../second-spelling.js';
 import { admittedFixture } from './admission-fixture.js';
 
@@ -181,265 +174,66 @@ Then("the Step authority is located in the operating-system user's configuration
 });
 
 // Synthetic authorities only. A newly issued Plan is always V2; existing V1 receipts still parse.
-function publicationFixture(
-  directory: string,
-  {
-    receipt,
-    original,
-  }: { receipt: ReturnType<typeof admittedFixture>; original: StepAdmissionSubject } = approval(),
-  work = 'aos/step-a',
-) {
-  const legacy = parseStepAdmissionPayload(receipt.payload);
-  const payload = parseStepAdmissionPayload({
-    ...legacy,
-    approval: { ...legacy.approval, version: 2, document_sha256: sha('fixture Plan document') },
-  });
-  const { target } = payload;
-  const files = { 'intent.md': '# Aide\n', 'spec.md': '# Spécification\n', 'plan.md': '# Plan\n' };
-  // Test the filename contract before consuming it as a schema; file tables are sealed in lexical order.
-  assert.deepEqual(documentNames(), ['intent.md', 'spec.md', 'plan.md']);
-  assert.doesNotThrow(() => {
-    const table = digestFiles(files);
-    assert.ok(table);
-    assert.deepEqual(Object.keys(table), ['intent.md', 'plan.md', 'spec.md']);
-  });
-  assert.ok(selectedDocuments());
-  const documents = selectedDocuments().parse({
-    version: 1,
-    directory,
-    audience: {
-      target_sha256: target.sha256,
-      repository: target.repository,
-      id: 12,
-      visibility: 'private',
-      base: target.destination,
-      work,
-      trial: null,
-    },
-    digests: {
-      'intent.md': sha(files['intent.md']),
-      'spec.md': sha(files['spec.md']),
-      'plan.md': sha(files['plan.md']),
-    },
-  });
-  const consent: Consent = {
-    ...documents,
-    consent_sha256: sha(JSON.stringify({ subject: payload, documents })),
-  };
-  const envelope = (subject: typeof payload) => ({
-    version: 1,
-    payload: subject,
-    approved_sha256: sha(JSON.stringify(subject)),
-  });
-  return { original, legacy, payload, documents, consent, files, envelope };
-}
-
-// One fixture for admission in isolation and Step's real proof callback.
-export function admittedPublicationFixture(
-  directory: string,
-  original: StepAdmissionSubject,
-  receipt: ReturnType<typeof admittedFixture>,
-) {
-  const { files, consent, payload, envelope } = publicationFixture(
-    directory,
-    { original, receipt },
-    'step/' + original.name,
-  );
-  for (const [name, text] of Object.entries(files))
-    fs.writeFileSync(join(directory, name.replace('.md', '.public.md')), text, { mode: 0o600, flag: 'wx' });
-  const sealed = envelope({ ...payload, publication: consent });
-  return {
-    digest: requireStepAdmission(sealed, original),
-    publication: consent,
-    sealed,
-  };
-}
-
 Then(
-  'existing V1 and V2 admissions are private and separate consent refers to exactly one subject',
+  'a V1 or V2 receipt is admitted with its own folder, and one that still carries the retired selection of summaries is refused',
   function () {
-    const { original, legacy, payload, documents, consent, envelope } =
-      publicationFixture('/fixture/extracts');
-
-    for (const subject of [legacy, payload]) {
-      assert.doesNotThrow(() => assert.equal(publicationMatches(subject), true));
-      const receipt = envelope(subject);
-      assert.equal(requireStepAdmission(receipt, original), receipt.approved_sha256);
-      assert.equal(parseSealedStepAdmission(receipt)?.payload.publication, undefined);
+    const { original, receipt } = approval();
+    const legacy = parseStepAdmissionPayload(receipt.payload);
+    // A V2 approval binds the bytes of plan.md, which the folder holds beside the bundle (journal, §282).
+    const withDocument = { ...original, inputs: { ...original.inputs, 'plan.md': '# Plan: fixture\n' } };
+    const current = parseStepAdmissionPayload(admittedFixture(withDocument).payload);
+    assert.equal(current.approval.version, 2);
+    assert.equal(current.approval.approval_sha256, legacy.approval.approval_sha256);
+    const envelope = (subject: object) => ({
+      version: 1,
+      payload: subject,
+      approved_sha256: sha(JSON.stringify(subject)),
+    });
+    for (const [subject, folder] of [
+      [legacy, original],
+      [current, withDocument],
+    ] as const) {
+      const sealed = envelope(subject);
+      assert.equal(requireStepAdmission(sealed, folder), sealed.approved_sha256);
+      assert.deepEqual(parseSealedStepAdmission(sealed), sealed);
     }
-    const signed = { ...payload, publication: consent };
-    assert.doesNotThrow(() => assert.deepEqual(consentSchema().parse(consent), consent));
-    assert.equal(consentSchema().safeParse(documents).success, false);
-    assert.deepEqual(parseSealedStepAdmission(envelope(signed)), envelope(signed));
-    for (const modified of [' ' + consent.consent_sha256, consent.consent_sha256 + ' ']) {
-      assert.throws(() =>
-        parseStepAdmissionPayload({ ...signed, publication: { ...consent, consent_sha256: modified } }),
-      );
-    }
-    assert.equal(publicationDigest(signed, documents), consent.consent_sha256);
-    assert.equal(requireStepAdmission(envelope(signed), original), envelope(signed).approved_sha256);
-    const refuse = (subject: typeof payload) => {
-      assert.equal(publicationMatches(subject), false);
-      assert.equal(parseSealedStepAdmission(envelope(subject)), undefined);
+    // The document is the one approved, or the receipt is not the folder's: absent, another, or one a V1 never bound.
+    const anotherDocument = {
+      ...withDocument,
+      inputs: { ...withDocument.inputs, 'plan.md': '# Plan: other\n' },
+    };
+    for (const [subject, folder] of [
+      [current, original],
+      [current, anotherDocument],
+      [legacy, withDocument],
+    ] as const)
       assert.throws(
-        () => requireStepAdmission(envelope(subject), original),
+        () => requireStepAdmission(envelope(subject), folder),
         /STEP_ADMISSION_EVIDENCE_MISMATCH/,
       );
-    };
-    // A correct outer checksum cannot grant a stale or unrelated inner decision.
-    for (const field of ['intent.md', 'spec.md', 'plan.md'] as const) {
-      refuse({
-        ...signed,
-        publication: { ...consent, digests: { ...consent.digests, [field]: sha('edited') } },
-      });
-    }
-    refuse({
-      ...signed,
-      publication: { ...consent, audience: { ...consent.audience, visibility: 'public' } },
-    });
-    refuse({ ...signed, worktree: { ...signed.worktree, commit: '9'.repeat(40) } });
-    const independent = (subject: typeof payload, selection: typeof documents = documents) => {
-      refuse({
-        ...subject,
-        publication: { ...selection, consent_sha256: publicationDigest(subject, selection) },
-      });
-    };
-    independent(legacy);
-    for (const id of [-1, 0, 1.5, '1', Number.MAX_SAFE_INTEGER + 1])
-      assert.equal(
-        selectedDocuments().safeParse({ ...documents, audience: { ...documents.audience, id } }).success,
-        false,
-      );
-    for (const trial of [null, 'sentinel/step-a'])
-      assert.deepEqual(
-        selectedDocuments().parse({ ...documents, audience: { ...documents.audience, trial } }).audience
-          .trial,
-        trial,
-      );
-    for (const visibility of ['private', 'internal', 'public']) {
-      assert.ok(
-        selectedDocuments().safeParse({ ...documents, audience: { ...documents.audience, visibility } })
-          .success,
-      );
-    }
-    for (const field of ['repository', 'work', 'base', 'target_sha256'] as const) {
-      const value = documents.audience[field];
-      for (const invalid of [' ' + value, value + ' ']) {
-        const audience = { ...documents.audience, [field]: invalid };
-        assert.equal(selectedDocuments().safeParse({ ...documents, audience }).success, false);
-      }
-    }
-    independent({
-      ...payload,
-      relaunch: {
-        pass: 2,
-        after: 'step-a',
-        previous_admission_sha256: sha('parent'),
-        record_sha256: sha('record'),
+    // The shape a receipt sealed before journal §282 gave the operator's selection, its own seal recomputed: the
+    // strict schema of the payload has no such key, so neither Step, Deliver nor the issuer of a next pass reads it.
+    const retired = envelope({
+      ...current,
+      publication: {
+        version: 1,
+        directory: '/fixture/extracts',
+        audience: {
+          target_sha256: current.target.sha256,
+          repository: current.target.repository,
+          id: 12,
+          visibility: 'private',
+          base: current.target.destination,
+          work: 'aos/step-a',
+          trial: null,
+        },
+        digests: { 'intent.md': sha('i'), 'spec.md': sha('s'), 'plan.md': sha('p') },
+        consent_sha256: sha('consent'),
       },
     });
-    for (const change of [
-      { target_sha256: sha('updated') },
-      { repository: 'sample/new' },
-      { base: 'release' },
-    ]) {
-      independent(payload, { ...documents, audience: { ...documents.audience, ...change } });
-    }
-  },
-);
-
-Then(
-  'the selected public texts match the three frozen digests before Step and before Git advances',
-  function () {
-    const directory = fs.realpathSync.native(
-      fs.mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'aos-excerpts-')),
-    );
-    try {
-      const owner = process.getuid!();
-      const { consent, files } = publicationFixture(directory);
-      const read = () => readExtracts(directory, owner);
-      assert.throws(() => readExtracts(tmpdir(), owner), /DOCUMENT_DIRECTORY/);
-      const file = (name: string) => join(directory, name.replace('.md', '.public.md'));
-      const save = (name: string, text: string) => fs.writeFileSync(file(name), text, { mode: 0o600 });
-      fs.writeFileSync(join(directory, 'intent.md'), 'The unselected original.\n', { mode: 0o600 });
-      assert.throws(read);
-      for (const [name, text] of Object.entries(files)) save(name, text);
-      assert.deepEqual(read(), files);
-      assert.deepEqual(digestFiles(files), consent.digests);
-      assert.deepEqual(admittedExtracts(consent, process.getuid?.()), files);
-      assert.throws(() => readExtracts(join(directory, 'absent'), undefined), /DOCUMENT_DIRECTORY/);
-      assert.throws(() => readExtracts('relative', owner), /DOCUMENT_DIRECTORY/);
-      assert.throws(() => readExtracts(file('spec.md'), owner), /DOCUMENT_DIRECTORY/);
-      assert.throws(() => readExtracts(directory + '/', owner), /DOCUMENT_DIRECTORY/);
-      const identity = Object.getOwnPropertyDescriptor(process, 'getuid')!;
-      try {
-        Object.defineProperty(process, 'getuid', { value: undefined, configurable: true });
-        assert.throws(() => admittedExtracts(consent, process.getuid?.()), /DOCUMENT_DIRECTORY/);
-      } finally {
-        Object.defineProperty(process, 'getuid', identity);
-      }
-      fs.chmodSync(file('plan.md'), 0o640);
-      assert.throws(read, /DOCUMENT_FILE/);
-      fs.chmodSync(file('plan.md'), 0o600);
-      assert.throws(() => readExtracts(directory, owner + 1), /DOCUMENT_DIRECTORY/);
-      fs.chmodSync(directory, 0o750);
-      assert.throws(read, /DOCUMENT_DIRECTORY/);
-      fs.chmodSync(directory, 0o700);
-      fs.mkdirSync(join(directory, '.git'));
-      assert.throws(read, /DOCUMENT_DIRECTORY/);
-      fs.rmdirSync(join(directory, '.git'));
-      for (const [name, bytes] of Object.entries(files)) {
-        save(name, bytes + '\n');
-        assert.throws(() => admittedExtracts(consent, process.getuid?.()), /DOCUMENT_CHANGED/);
-        save(name, bytes);
-      }
-      for (const text of [
-        '\n',
-        'no newline',
-        'a'.repeat(4096) + '\n',
-        'é'.repeat(2048) + '\n',
-        'paragraph\r\n',
-        'a\tb\n',
-        'a\u2028b\n',
-        'a\u200bb\n',
-        '\ufeff# Title\n',
-      ]) {
-        save('spec.md', text);
-        assert.throws(read, /DOCUMENT_TEXT/);
-      }
-      const exact = 'a'.repeat(4095) + '\n';
-      save('spec.md', exact);
-      assert.equal(read()['spec.md'], exact);
-      const blobs = Object.entries(files).map(([name, text]) => ({
-        path: 'steps/step-a/' + name,
-        size: Buffer.byteLength(text),
-        read: () => Buffer.from(text),
-      }));
-      const check = (items: typeof blobs) => verifyDocumentBlobs('step-a', consent, items);
-      const extra = { path: 'main.ts', size: 4, read: () => assert.fail('unrelated file read') };
-      check([...blobs, extra]);
-      for (const chosen of blobs) {
-        const others = blobs.filter((b) => b !== chosen);
-        assert.throws(() => check(others), /DOCUMENT_MISMATCH/);
-        assert.throws(() => check([...blobs, chosen]), /DOCUMENT_MISMATCH/);
-        assert.throws(
-          () => check([...others, { ...chosen, size: 4097, read: () => assert.fail('overlong read') }]),
-          /DOCUMENT_MISMATCH/,
-        );
-        assert.throws(
-          () => check([...others, { ...chosen, read: () => Buffer.from('other\n') }]),
-          /DOCUMENT_MISMATCH/,
-        );
-      }
-      const first = blobs[0]!;
-      verifyDocumentBlobs(
-        'step-a',
-        { ...consent, digests: { ...consent.digests, 'intent.md': sha(exact) } },
-        [{ ...first, size: 4096, read: () => Buffer.from(exact) }, ...blobs.slice(1)],
-      );
-    } finally {
-      fs.rmSync(directory, { recursive: true, force: true });
-    }
+    assert.equal(parseSealedStepAdmission(retired), undefined);
+    assert.throws(() => parseStepAdmissionPayload(retired.payload), /publication/);
+    assert.throws(() => requireStepAdmission(retired, withDocument), /publication/);
   },
 );
 

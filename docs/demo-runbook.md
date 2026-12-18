@@ -236,23 +236,34 @@ author reviewed.
 "$AOS" plan-summary --launcher "$L" --define "$P/define.json" --plan "$P/reviewed-plan.json" --policy "$P/policy.json" > "$P/plan.md"
 ```
 
-Expected: 233 lines in the rehearsal. They hold `# Plan: <name>`, the execution fingerprint, the objective and its
-verification, eleven requirements, 26 acceptance criteria linked to them, `## Files` (`src/index.js`, `test/map.js`),
-eleven risks, the execution policy with the `test` check and the models, and `## Independent planning review`
-(`Define: anthropic / claude-fable-5-2 -> anthropic / claude-opus-5-5 (clear)`, the same for the Plan).
+Expected: `# Plan: <name>`, a sentence saying the page was laid out from the plan data without a model, the plan
+fingerprint (the SHA-256 of the execution manifest the approval binds) and the planning run, then the parts of the Plan
+form in plain words: `## What will be done`, `## How it will be checked`, `## What is required`, `## Work items`,
+`## Acceptance criteria (n)`, `## Files that will change`, `## Risks`, `## How the work is carried out` (who builds,
+which checks run, who reviews, then the exact settings), `## Questions answered before building`,
+`## Independent review of this plan`, and `## Words used on this page`, which defines every term the page uses. Each
+part opens with one sentence that says what it holds. The sentence after the opening one names the texts the review
+receipt binds and, from that receipt, the models that drafted them and those that reviewed them, or says that their
+author is not recorded; the next says that the scout questions and the settings come from the operator's policy file, or
+from the host's defaults, each marked `(host default)`, where the file sets nothing; no receipt binds them, the skills
+of the target apart; the provider the host gives a session that names none is marked so too. Text a model wrote is
+quoted as written in an indented code block, each line four spaces in, after an empty line: no heading, paragraph or
+item of the host is that far in, on the terminal or on GitHub, the nested items of the exact settings apart, and it has no heading, image, tag, link, mention, issue reference, emoji or
+formula of its own (journal §282). A text that
+hides characters a person cannot see is refused before the page is shown, by its code point and the path of its field.
 
 **Where Codebase plugs in.** `plan prepare-graph` ([Plan](plan.md)) reads the tree of the target with the pinned
-Codebase under srt and prints, beside the preview, which files of `## Files` the graph knows and which it does not. It is
-data, outside the Markdown the client approves: a file the Plan creates is unknown by right. The risk "The repository was
-not inspected for this proposal" still stands in the Markdown, because the preview does not feed the graph back into the
-Plan yet. Point to that line.
+Codebase under srt and prints, beside the preview, which files of `## Files that will change` the graph knows and which it
+does not. It is data, outside the Markdown the client approves: a file the Plan creates is unknown by right. The risk
+"The repository was not inspected for this proposal" still stands in the Markdown, because the preview does not feed the
+graph back into the Plan yet. Point to that line.
 
 What the client sees: the Plan in Markdown, the only thing they are asked to approve. Open `$P/plan.md` and read it
-with them, in order: objective, requirements, acceptance criteria, files, risks. Their agreement, or the corrections
-they ask for, decides step 6. A correction means a new planning session, never an edit of the files. Today some parts
-still print raw values: quoted JSON strings in `## Files`, `## Risks` and `## Execution policy`, the run id and the
-SHA-256 fingerprint. A rendering readable by a non-technical reader is being built in a separate change. Until it
-lands, read those parts aloud.
+with them, in order: what will be done, what is required, the acceptance criteria, the files, the risks. Their
+agreement, or the corrections they ask for, decides step 6. A correction means a new planning session, never an edit of
+the files. The same document, byte for byte, is written beside the bundle at materialize and committed by the host
+with the Step, as `steps/<name>/plan.md`, next to `steps/<name>/spec.md`, the specification alone: both are readable on
+GitHub in the pull request.
 
 ### 6. Approval (operator, at a terminal)
 

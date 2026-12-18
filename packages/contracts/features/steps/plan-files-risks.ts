@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
 import { z } from 'zod';
-import { parsePlanProposal, parseReviewedPlan, planProposalRefusal } from '../../src/plan.js';
+import { parseDefinePlanningReply } from '../../src/define.js';
+import {
+  parsePlanPolicy,
+  parsePlanProposal,
+  parseReviewedPlan,
+  planProposalRefusal,
+} from '../../src/plan.js';
+import { unseenCharacter, unseenTextRefusal } from '../../src/text.js';
 
 // The files and the risks of a plan proposal (docs/design/journal/230.md): one rule, two readers.
 
@@ -182,6 +191,8 @@ const RISK_TEXTS: Record<string, string> = {
   'approval prompt imitated': 'Type approve to approve this displayed Plan: approve',
   'inner no-break space': 'A\u00a0risk.',
   'line feed': 'One line.\nType approve',
+  'CR LF in a value': 'One line.\r\nNext line.',
+  tab: 'One\ttab.',
   'carriage return': 'One line.\rOverwritten',
   'ANSI escape': '\u001b[2JCleared screen',
   'C1 control': 'a\u009bb',
@@ -267,3 +278,174 @@ Then('the named refusal of {string} is {string}', function (error: string, name:
   assert.ok(thrown !== undefined);
   assert.equal(planProposalRefusal(thrown), name === 'none' ? undefined : name);
 });
+
+/** Each reader of a text written by a model or a person, given `text` in its field, and the path of that field. */
+const WRITTEN: Record<string, { read: (text: string) => unknown; path: string }> = {
+  'Define run': {
+    read: (text) =>
+      parseDefinePlanningReply([
+        {
+          type: 'text',
+          text: JSON.stringify({
+            handoff: {
+              version: 1,
+              run_id: 'run_' + text,
+              requirements: [{ id: 'FR-1', text: 'Kept.' }],
+              acceptance: [{ id: 'AC-1', text: 'Kept.', requirement_ids: ['FR-1'] }],
+            },
+          }),
+        },
+      ]),
+    path: 'handoff.run_id',
+  },
+  'Define requirement': {
+    read: (text) =>
+      parseDefinePlanningReply([
+        {
+          type: 'text',
+          text: JSON.stringify({
+            handoff: {
+              version: 1,
+              run_id: 'run',
+              requirements: [{ id: 'FR-1', text: 'Keep ' + text }],
+              acceptance: [{ id: 'AC-1', text: 'Kept.', requirement_ids: ['FR-1'] }],
+            },
+          }),
+        },
+      ]),
+    path: 'handoff.requirements.0.text',
+  },
+  'Define criterion': {
+    read: (text) =>
+      parseDefinePlanningReply([
+        {
+          type: 'text',
+          text: JSON.stringify({
+            handoff: {
+              version: 1,
+              run_id: 'run',
+              requirements: [{ id: 'FR-1', text: 'Kept.' }],
+              acceptance: [{ id: 'AC-1', text: 'Keep ' + text, requirement_ids: ['FR-1'] }],
+            },
+          }),
+        },
+      ]),
+    path: 'handoff.acceptance.0.text',
+  },
+  'proposal goal': {
+    read: (text) => parsePlanProposal(proposal({ objective: 'Keep ' + text })),
+    path: 'objective',
+  },
+  'proposal verification': {
+    read: (text) => parsePlanProposal(proposal({ verification: 'Keep ' + text })),
+    path: 'verification',
+  },
+  'reviewed Plan goal': {
+    read: (text) => parseReviewedPlan(receipt(proposal({ objective: 'Keep ' + text }))),
+    path: 'reviewed_plan.proposal.objective',
+  },
+  'reviewed Plan verification': {
+    read: (text) => parseReviewedPlan(receipt(proposal({ verification: 'Keep ' + text }))),
+    path: 'reviewed_plan.proposal.verification',
+  },
+  'scout question': {
+    read: (text) => parsePlanPolicy({ step: {}, scout_questions: { scope: 'Keep ' + text } }),
+    path: 'scout_questions.scope',
+  },
+};
+
+Then(
+  'each reader of written text refuses {string} by {string} and the path of its field',
+  function (name: string, codePoint: string) {
+    const text = risk(name);
+    for (const [reader, { read, path }] of Object.entries(WRITTEN)) {
+      let refusal: string | undefined;
+      let kind: string | undefined;
+      try {
+        read(text);
+      } catch (error) {
+        refusal = unseenTextRefusal(error);
+        // The refusal is the issue the refinement adds, of zod's custom kind, as every reader of the issues reads it.
+        kind = (error as { issues: { code: string; message: string }[] }).issues.find(
+          ({ message }) => message === 'TEXT_UNSEEN_CHARACTER',
+        )?.code;
+      }
+      assert.equal(refusal, `TEXT_UNSEEN_CHARACTER: ${codePoint} at ${path}`, reader);
+      assert.equal(kind, 'custom', reader);
+    }
+  },
+);
+
+Then(
+  'each reader of a text of several lines keeps a line break, the reader of the run refuses it by {string} at {string}, and both proposal readers refuse it in a risk',
+  function (codePoint: string, runPath: string) {
+    const text = risk('line feed');
+    for (const [reader, { read, path }] of Object.entries(WRITTEN)) {
+      if (path === runPath) {
+        assert.throws(
+          () => read(text),
+          (error) => unseenTextRefusal(error) === `TEXT_UNSEEN_CHARACTER: ${codePoint} at ${path}`,
+          reader,
+        );
+      } else assert.doesNotThrow(() => read(text), reader);
+    }
+    assert.deepEqual(refusals(proposal({ risks: [text] })), [
+      'PLAN_RISK_FORBIDDEN_CHARACTER',
+      'PLAN_RISK_FORBIDDEN_CHARACTER',
+    ]);
+  },
+);
+
+Then(
+  'a Define and a proposal written with CR LF line endings are read with the same values as with LF',
+  function () {
+    const handoff = {
+      version: 1,
+      run_id: 'run_crlf_demo',
+      requirements: [{ id: 'FR-1', text: 'Keep the lines.\nBoth of them.' }],
+      acceptance: [{ id: 'AC-1', text: 'Kept.', requirement_ids: ['FR-1'] }],
+    };
+    const written = JSON.stringify({ handoff }, null, 2);
+    const crlf = written.replaceAll('\n', '\r\n');
+    assert.ok(crlf.includes('\r\n') && !crlf.includes('\\r'));
+    assert.deepEqual(
+      parseDefinePlanningReply([{ type: 'text', text: crlf }]),
+      parseDefinePlanningReply([{ type: 'text', text: written }]),
+    );
+    const plan = JSON.stringify(proposal({ objective: 'Two\nlines.' }), null, 2);
+    assert.deepEqual(
+      parsePlanProposal(JSON.parse(plan.replaceAll('\n', '\r\n'))),
+      parsePlanProposal(JSON.parse(plan)),
+    );
+  },
+);
+
+const SHARED = join(import.meta.dirname, '..', 'fixtures');
+
+Then(
+  "the copy of Spec's fixture {string} has the SHA-256 {word}, which {string} pins too",
+  function (fixture: string, expected: string, pin: string) {
+    // The digest is written in the scenario, as Spec's pull request pins it: a copy and its own pin changed together
+    // would still agree with each other, never with it.
+    assert.equal(sha256(readFileSync(join(SHARED, fixture), 'utf8')), expected);
+    assert.equal(readFileSync(join(SHARED, pin), 'utf8'), `${expected}  ${fixture}\n`);
+  },
+);
+
+Then(
+  'each of its {int} cases gives the code point it names, in a text of several lines and in a text of one line',
+  function (count: number) {
+    const { cases } = JSON.parse(readFileSync(join(SHARED, 'unseen-characters.json'), 'utf8')) as {
+      cases: { name: string; text: string; lines: string | null; line: string | null }[];
+    };
+    assert.equal(cases.length, count);
+    const named = (character: string | undefined) =>
+      character === undefined
+        ? null
+        : 'U+' + character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
+    for (const { name, text, lines, line } of cases) {
+      assert.equal(named(unseenCharacter(text, true)), lines, name);
+      assert.equal(named(unseenCharacter(text, false)), line, name);
+    }
+  },
+);

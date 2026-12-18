@@ -441,6 +441,8 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | a{rlo}b                  | a{fffd}b                         |
         | clo{zw}ses #1            | clo{fffd}ses #{zw}1              |
         | x{wj}y{bom}z             | x{fffd}y{fffd}z                  |
+        | a{vs}b{vs17}c            | a{fffd}b{fffd}c                  |
+        | a{filler}b{braille}c     | a{fffd}b{fffd}c                  |
 
     Scenario Outline: the addresses of the record and brief keep each value in its segment: <case>
       Given the record of a step that passed, with one check and one review that accepted its criterion

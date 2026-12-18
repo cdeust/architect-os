@@ -370,7 +370,8 @@ const corrected = [
   '',
   '## Proposed outcome',
   '',
-  'Download the receipt.',
+  // A variation selector, which no one sees, is echoed as its code (journal, §282).
+  'Download the receipt\ufe0f.',
   '',
   '## Affected users and systems',
   '',
@@ -462,7 +463,7 @@ async function intentRun(world: World, variant: string) {
     assert.equal(
       first.text,
       'Define input (not Plan approval):\n\n' +
-        corrected.replace('\t', '\\u{9}') +
+        corrected.replace('\t', '\\u{9}').replace('\ufe0f', '\\u{fe0f}') +
         '\n\nSource SHA-256: ' +
         source_sha256 +
         '\nDefine SHA-256: ' +

@@ -60,14 +60,13 @@ Feature: a review gives a status for each acceptance criterion of the Step, and 
       Examples:
         | refusal                  | condition                                                                 | result                                 |
         | PASS_PROOF_WRITE_REFUSED | the retained folder of the step already holds the file "pass.commit.json" | was not overwritten                    |
-        | PASS_PROOF_WRITE_REFUSED | the final tree stores a second newline in "record.json"                   | was not created                        |
+        | PASS_PUBLISHED_MISMATCH: \"steps/demo/record.json\" n'a pas les octets publiés | the final tree stores a second newline in "record.json" | was not created |
         | PASS_BRANCH_MOVED        | the step repository refuses the atomic advance of its branch              | names only an unpublished local commit |
 
     Scenario: with a check, the reviews receive the criteria first, then the checks played by the host
       Given a step folder
       And the step folder holds a step.json with a build, a review, the check "types" and the acceptance "AC-001"
       And the build session writes the fixture "session.jsonl"
-      And the operator selects the three fixture extracts for this step
       And the pass repository observes reads of the commit before branch advance
       And the check 1 prints "ok"
       And the review session gives the structured verdict:
@@ -78,7 +77,7 @@ Feature: a review gives a status for each acceptance criterion of the Step, and 
       Then the step exits with 1
       And the published files are exactly "brief.md record.json step.json"
       And the host keeps the exact completion proof of the pass "demo"
-      And the step verified blobs from the commit 1 times
+      And the step verified blobs from the commit 0 times
       And the session 2 got exactly the brief:
         """
         Build the thing.

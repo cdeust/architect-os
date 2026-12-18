@@ -1185,80 +1185,45 @@ When('the operator names an occupied specimens output', function () {
   );
 });
 
-Then(
-  'the sharing adapter forwards only the selection to admit auto and leaves the decision to the terminal',
-  function () {
-    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-    const common = [
-      '--launcher',
-      ws.launcher,
-      '--define',
-      ws.defineFile,
-      '--plan',
-      ws.planFile,
-      '--policy',
-      ws.policyFile,
-      '--step-folder',
-      ws.stepFolder,
-      '--worktree',
-      ws.worktree,
-      '--target',
-      ws.target,
-    ];
-    const request = '457:private:aos/delivery:-';
-    const selected = ['--share-documents', ws.staging, '--share-condition', request];
-    const launch = mock.method(childProcess, 'spawnSync', () => ({ status: 2 }));
-    try {
-      syncBuiltinESMExports();
-      for (const flags of [
-        ['admit', ...common, ...selected, '--specimens-out', join(ws.staging, 'proof.json')],
-        ['run-step', ...common, '--share-documents', ws.staging],
-        ['run-step', ...common, '--share-condition', request],
-        ['admit', ...common, '--share-documents', ws.staging],
-        ['admit', ...common, ...selected, '--share-documents', ws.staging],
-        ['admit', ...common, ...selected, '--share-condition', request],
-      ]) {
-        assert.deepEqual(runDeliverBin(flags, ws.runtimeRoot), {
+Then('every subcommand refuses a selection of operator summaries by name and launches nothing', function () {
+  const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  const common = [
+    '--launcher',
+    ws.launcher,
+    '--define',
+    ws.defineFile,
+    '--plan',
+    ws.planFile,
+    '--policy',
+    ws.policyFile,
+    '--step-folder',
+    ws.stepFolder,
+    '--worktree',
+    ws.worktree,
+    '--target',
+    ws.target,
+  ];
+  const request = '457:private:aos/delivery:-';
+  const launch = mock.method(childProcess, 'spawnSync', () => ({ status: 2 }));
+  try {
+    syncBuiltinESMExports();
+    for (const subcommand of ['admit', 'run-step', 'plan-summary', 'deliver'])
+      for (const selection of [
+        ['--share-documents', ws.staging],
+        ['--share-condition', request],
+        ['--share-documents', ws.staging, '--share-condition', request],
+      ])
+        assert.deepEqual(runDeliverBin([subcommand, ...common, ...selection], ws.runtimeRoot), {
           status: 2,
           stdout: '',
           stderr: 'architect-os-deliver: ADMIT_PUBLICATION_ARGUMENT\n',
         });
-      }
-      for (const withDirectory of [[], ['--share-documents', 'relative']]) {
-        assert.deepEqual(
-          runDeliverBin(['admit', ...common, '--share-condition', request, ...withDirectory], ws.runtimeRoot),
-          {
-            status: 2,
-            stdout: '',
-            stderr: 'architect-os-deliver: Public extracts folder must be absolute.\n',
-          },
-        );
-      }
-      assert.equal(launch.mock.callCount(), 0);
-      assert.equal(runDeliverBin(['admit', ...common, ...selected], ws.runtimeRoot).status, 2);
-      assert.equal(launch.mock.callCount(), 1);
-      const call = launch.mock.calls[0]!.arguments;
-      assert.equal((call[2] as SpawnSyncOptions).stdio, 'inherit');
-      assert.deepEqual((call[1] as string[]).slice(6), [
-        'admit',
-        '--',
-        'auto',
-        ws.defineFile,
-        ws.planFile,
-        ws.policyFile,
-        ws.stepFolder,
-        ws.worktree,
-        ws.target,
-        '--share-documents',
-        request,
-        ws.staging,
-      ]);
-    } finally {
-      launch.mock.restore();
-      syncBuiltinESMExports();
-    }
-  },
-);
+    assert.equal(launch.mock.callCount(), 0);
+  } finally {
+    launch.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
 
 function admitWithSpecimens(ws: DeliverWorkspace, specimens: string): DeliverRunResult {
   return runDeliverBin(

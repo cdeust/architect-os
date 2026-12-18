@@ -222,17 +222,17 @@ label = 12 mono
 </g>
 <!-- place intent-spec 6 -->
 <!-- brick intent-committed -->
-<g id="brick-intent-committed" role="group" aria-label="Shared intent, spec and plan files · gap C-2" data-status="gap">
-<title>Shared intent, spec and plan files · gap C-2</title>
-<desc>Separate consent for intent.md, spec.md and plan.md under steps/&lt;name&gt;/. Local fixture only, not the §244 run or a live publication.</desc>
+<g id="brick-intent-committed" role="group" aria-label="The intent file, committed by name · gap C-2" data-status="gap">
+<title>The intent file, committed by name · gap C-2</title>
+<desc>spec.md and plan.md are laid out by the host from the contract and committed with the Step (§282). Open: intent.md, which no approved Plan binds yet.</desc>
 <path d="M86 946H526Q536 946 536 956V1106Q536 1132 510 1132H76Q66 1132 66 1122V966Q66 946 86 946Z" fill="#e2ddd6"/>
 <path d="M84 940H524Q534 940 534 950V1100Q534 1126 508 1126H74Q64 1126 64 1116V960Q64 940 84 940Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="88" y="961" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="106" y="972" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
-<text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Shared intent, spec and plan files</text>
-<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">Separate consent for intent.md, spec.md and plan.md under</text>
-<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">steps/&lt;name&gt;/. Local fixture only, not the §244 run or a live</text>
-<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">publication.</text>
+<text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The intent file, committed by name</text>
+<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">spec.md and plan.md are laid out by the host from the contract</text>
+<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">and committed with the Step (§282). Open: intent.md, which no</text>
+<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">approved Plan binds yet.</text>
 <text x="88" y="1108" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 7 -->
@@ -308,7 +308,7 @@ label = 12 mono
 <!-- brick plan-approval -->
 <g id="brick-plan-approval" role="group" aria-label="The Plan, approved by its hashes · ready" data-status="ready" data-components="tools/plan">
 <title>The Plan, approved by its hashes · ready</title>
-<desc>The host renders the Plan from typed records; the operator types approve, binding the hashes of the document and the manifest, and the host records it in its authority.</desc>
+<desc>The host lays out the Plan in plain words from typed records, without a model; the operator types approve, binding the hashes of the document and the manifest, and the host commits plan.md and spec.md with the Step.</desc>
 <path d="M90 1598H526Q536 1598 536 1608V1760Q536 1784 512 1784H76Q66 1784 66 1774V1622Q66 1598 90 1598Z" fill="#e2ddd6"/>
 <path d="M88 1592H524Q534 1592 534 1602V1754Q534 1778 510 1778H74Q64 1778 64 1768V1616Q64 1592 88 1592Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="88" y="1613" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
@@ -316,9 +316,10 @@ label = 12 mono
 <text x="159" y="1624" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="510" y="1624" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/plan</text>
 <text x="88" y="1654" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The Plan, approved by its hashes</text>
-<text x="88" y="1680" data-type-role="brick-text" font-size="15" fill="#4b4038">The host renders the Plan from typed records; the operator</text>
-<text x="88" y="1700" data-type-role="brick-text" font-size="15" fill="#4b4038">types approve, binding the hashes of the document and the</text>
-<text x="88" y="1720" data-type-role="brick-text" font-size="15" fill="#4b4038">manifest, and the host records it in its authority.</text>
+<text x="88" y="1680" data-type-role="brick-text" font-size="15" fill="#4b4038">The host lays out the Plan in plain words from typed records,</text>
+<text x="88" y="1700" data-type-role="brick-text" font-size="15" fill="#4b4038">without a model; the operator types approve, binding the</text>
+<text x="88" y="1720" data-type-role="brick-text" font-size="15" fill="#4b4038">hashes of the document and the manifest, and the host</text>
+<text x="88" y="1740" data-type-role="brick-text" font-size="15" fill="#4b4038">commits plan.md and spec.md with the Step.</text>
 <text x="88" y="1760" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 <path d="M90 9594H526Q536 9594 536 9604V9756Q536 9780 512 9780H76Q66 9780 66 9770V9618Q66 9594 90 9594Z" fill="#e2ddd6"/>
 <path d="M88 9588H524Q534 9588 534 9598V9750Q534 9774 510 9774H74Q64 9774 64 9764V9612Q64 9588 88 9588Z" fill="#eddccf" stroke="#dad5ce"/>

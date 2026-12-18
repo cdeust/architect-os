@@ -51,7 +51,7 @@ interface Rules {
   start?: TreeFingerprint;
   branch?: string;
   end?: TreeFingerprint;
-  published: string[];
+  published: Record<string, string>;
   record: string;
   commit?: string;
   error?: unknown;
@@ -68,7 +68,7 @@ Given('a pass repository in memory on the branch {string}', function (branch: st
     branch,
     files: { 'a.txt': 'first\n', '.gitignore': '*.log\n' },
   });
-  this.state['passRules'] = { repository, published: [], record: '' } satisfies Rules;
+  this.state['passRules'] = { repository, published: {}, record: '' } satisfies Rules;
 });
 
 Given(
@@ -122,6 +122,20 @@ Given('the in-memory pass repository has {string} changed', function (path: stri
   rules(this).repository.files.set(path, 'changed\n');
 });
 
+Given(
+  'the in-memory pass repository keeps {string} as a link with the bytes it published',
+  function (path: string) {
+    rules(this).repository.modes.set(path, '120000');
+  },
+);
+
+Given(
+  'the in-memory pass repository keeps {string} as an executable with the bytes it published',
+  function (path: string) {
+    rules(this).repository.modes.set(path, '100755');
+  },
+);
+
 Given('the in-memory pass repository has lost {string}', function (path: string) {
   rules(this).repository.files.delete(path);
 });
@@ -168,11 +182,13 @@ Given(
     const files: Record<string, string> = {
       'brief.md': 'Build.\n',
       'step.json': '{}\n',
+      'spec.md': '# Specification: p1\n',
+      'plan.md': '# Plan: p1\n',
       'record.json': r.record,
     };
     for (const [file, content] of Object.entries(files))
       r.repository.files.set(`steps/${name}/${file}`, content);
-    r.published = Object.keys(files);
+    r.published = files;
   },
 );
 
@@ -185,7 +201,7 @@ Given(
       tree,
       files: { 'a.txt': 'first\n' },
     });
-    this.state['passRules'] = { repository, published: [], record: '' } satisfies Rules;
+    this.state['passRules'] = { repository, published: {}, record: '' } satisfies Rules;
   },
 );
 
@@ -364,13 +380,19 @@ Given('the worktree of the passes holds the uncommitted file {string}', function
 });
 
 /** Play one pass of `npm run step`, its build session doing `build` in the worktree and answering a stream. */
-async function play(world: SandboxWorld, name: string, build: (worktree: string) => void): Promise<void> {
+async function play(
+  world: SandboxWorld,
+  name: string,
+  build: (worktree: string) => void,
+  documents: Readonly<Record<string, string>> = {},
+): Promise<void> {
   const p = passes(world);
   const folder = join(p.parent, 'folders', name);
   mkdirSync(folder, { recursive: true });
   const brief = `Build the pass ${name}.\n`;
   writeFileSync(join(folder, 'step.json'), STEP_JSON);
   writeFileSync(join(folder, 'brief.md'), brief);
+  for (const [file, text] of Object.entries(documents)) writeFileSync(join(folder, file), text);
   const outputs = {
     retained: join(p.parent, 'out', name, 'retained'),
     streams: join(p.parent, 'out', name, 'streams'),
@@ -437,6 +459,35 @@ const write = (worktree: string, path: string, content = `${path}\n`) => {
 When('the pass {string} is played, its build writing {string}', async function (name: string, path: string) {
   await play(this, name, (worktree) => write(worktree, path));
 });
+
+/** The two documents of a Plan (journal, §282), as `plan materialize` leaves them beside the bundle. */
+const PLAN_DOCUMENTS = {
+  'spec.md': '# Specification: p1\n\n- **FR-1**: Keep a Set in insertion order.\n',
+  'plan.md': '# Plan: p1\n\n- Plan fingerprint (SHA-256): `' + 'a'.repeat(64) + '`\n',
+};
+
+When(
+  'the pass {string}, from a Plan, is played, its build writing {string}',
+  async function (name: string, path: string) {
+    await play(this, name, (worktree) => write(worktree, path), PLAN_DOCUMENTS);
+  },
+);
+
+Then(
+  'the commit of {string} holds its spec.md and plan.md as the folder gave them, and its record hashes them',
+  function (name: string) {
+    const p = passes(this);
+    const [commit] = passCommits(p) as [string];
+    assert.equal(nameOf(p, commit), name);
+    const record = JSON.parse(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/record.json`])) as {
+      inputs: Record<string, string>;
+    };
+    for (const [file, text] of Object.entries(PLAN_DOCUMENTS)) {
+      assert.equal(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/${file}`]), text);
+      assert.equal(record.inputs[file], sha256(text));
+    }
+  },
+);
 
 When(
   'the pass {string} is played, its build writing {string} with {string} and {string}',
@@ -843,7 +894,7 @@ const fakePass = (): PassToCommit => ({
   branch: 'step/demo',
   start: { commit: C, tree: C, clean: true },
   end: { commit: C, tree: C, clean: false },
-  published: ['record.json'],
+  published: { 'record.json': '{}\n' },
   record: '{}\n',
   seconds: 1_763_458_200,
 });
@@ -942,6 +993,19 @@ Then('the pass commit is refused with {string}', function (code: string) {
   const { error } = fake(this);
   assert.ok(error instanceof PassRefusal);
   assert.equal(error.code, code);
+});
+
+Then('the pass commit is refused with the line: {}', function (line: string) {
+  const { error } = fake(this);
+  assert.ok(error instanceof PassRefusal);
+  assert.equal(error.message, line);
+});
+
+Given('the fake git of the pass commit gives the published record the mode {word}', function (mode: string) {
+  // The entry git writes for `steps/demo/record.json`: its blob still holds the published bytes, only its mode differs.
+  answers(this, `diff-tree -r -z --raw --no-abbrev --no-renames --ignore-submodules=all ${C} ${C}`, {
+    text: `:000000 ${mode} ${'0'.repeat(40)} ${C} A\0steps/demo/record.json\0`,
+  });
 });
 
 Then(
@@ -1171,7 +1235,7 @@ Given(
       branch: 'step/demo',
       files: { 'a.txt': 'first\n', [path]: `${consoleKey()}\n` },
     });
-    this.state['passRules'] = { repository, published: [], record: '' } satisfies Rules;
+    this.state['passRules'] = { repository, published: {}, record: '' } satisfies Rules;
   },
 );
 
