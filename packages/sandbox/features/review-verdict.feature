@@ -55,6 +55,25 @@ Feature: the review verdict contract
       | an extra key in a claim      |
       | a claim evidence quote on two lines |
       | eleven proofs for a claim    |
+      | a finding reason with a right-to-left override |
+      | a finding reason with a zero-width space       |
+      | a criterion reason with a byte order mark      |
+      | a claim reason with a line separator           |
+      | a thing not checked with a tag character       |
+      | a criterion reason with a tab                  |
+
+  Scenario Outline: a verdict whose own words <case> parses: a person reads them as written
+    When I parse a valid verdict whose finding reason is "<reason>"
+    Then the parsed finding reason is "<reason>"
+
+    Examples:
+      | case                                   | reason                         |
+      | run on several lines                   | first line\nsecond line        |
+      | hold an emoji and an accent            | café 👍                         |
+
+  Scenario: a quote of the repository is not refused for a character a person cannot see: the review quotes the change
+    When I parse a valid verdict whose finding quote holds a zero-width space
+    Then the parsed verdict keeps that quote as written
 
   Scenario Outline: blocks: <case>
     Given a verdict "<verdict>" with finding levels "<levels>"

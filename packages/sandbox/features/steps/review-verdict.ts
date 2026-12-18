@@ -84,6 +84,14 @@ const DEFECTS: Record<string, (v: Record<string, any>) => unknown> = {
   'a missing claim reason': (v) => delete v['claims'][0]['reason'],
   'an extra key in a claim': (v) => (v['claims'][0]['note'] = 'x'),
   'a claim evidence quote on two lines': (v) => (v['claims'][0]['evidence'][0]['quote'] = 'x\ny'),
+  // The verdict's own words are quoted in the report of the step (journal, §287): a character a person cannot see is
+  // refused by the class of the contract, the line feed apart.
+  'a finding reason with a right-to-left override': (v) => (v['findings'][0]['reason'] = 'a\u202eb'),
+  'a finding reason with a zero-width space': (v) => (v['findings'][0]['reason'] = 'a\u200bb'),
+  'a criterion reason with a byte order mark': (v) => (v['criteria'][0]['reason'] = '\ufeffmet'),
+  'a claim reason with a line separator': (v) => (v['claims'][0]['reason'] = 'a\u2028b'),
+  'a thing not checked with a tag character': (v) => (v['not_checked'] = ['a\u{e0041}b']),
+  'a criterion reason with a tab': (v) => (v['criteria'][0]['reason'] = 'a\tb'),
   'eleven proofs for a claim': (v) =>
     (v['claims'][0]['evidence'] = Array.from({ length: 11 }, () => v['claims'][0]['evidence'][0])),
   'eleven proofs for a criterion': (v) =>
@@ -378,3 +386,26 @@ Then(
     );
   },
 );
+
+When('I parse a valid verdict whose finding reason is {string}', function (reason: string) {
+  const verdict = valid();
+  verdict['findings'][0]['reason'] = reason.replaceAll('\\n', '\n');
+  this.state['parsed'] = ReviewVerdictSchema.parse(verdict);
+});
+
+Then('the parsed finding reason is {string}', function (reason: string) {
+  assert.equal(
+    (this.state['parsed'] as ReviewVerdict).findings[0]!.reason,
+    reason.replaceAll('\\n', '\n'),
+  );
+});
+
+When('I parse a valid verdict whose finding quote holds a zero-width space', function () {
+  const verdict = valid();
+  verdict['findings'][0]['quote'] = 'const a\u200b = 1;';
+  this.state['parsed'] = ReviewVerdictSchema.parse(verdict);
+});
+
+Then('the parsed verdict keeps that quote as written', function () {
+  assert.equal((this.state['parsed'] as ReviewVerdict).findings[0]!.quote, 'const a\u200b = 1;');
+});

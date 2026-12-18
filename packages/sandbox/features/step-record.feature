@@ -586,6 +586,9 @@ Feature: the step leaves its brief and its record in the worktree
         | launcher.[Code.json]         | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"    |
         | launcher.[a b]               | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"    |
         | launcher.[code.json]         | "short"                                                               |
+        | report_sha256                | "short"                                                               |
+        | report_sha256                | "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"    |
+        | report_sha256                | null                                                                  |
         | sessions.0.role              | "judge"                                                               |
         | sessions.1.name              | "Correctness"                                                         |
         | sessions.0.model             | ""                                                                    |
@@ -688,6 +691,7 @@ Feature: the step leaves its brief and its record in the worktree
 
       Examples:
         | field                      | value                                |
+        | report_sha256              | "abababababababababababababababababababababababababababababababab" |
         | sessions.0.effort          | "low"                                |
         | sessions.0.effort          | "high"                               |
         | sessions.0.effort          | "xhigh"                              |
