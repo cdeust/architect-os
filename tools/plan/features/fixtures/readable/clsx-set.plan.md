@@ -1,42 +1,36 @@
 # Plan: `clsx-set`
 
-The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.
 
 The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
 
 The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.
 
-- Plan fingerprint (SHA-256): `dfd4a314fa89d7af589125581858e378be29e687104e440b44cb0e92cdc3021f`
+- Plan fingerprint (SHA-256): `7bbb681cfbaee46906db2ef4fd6ae88541cf5104c8b3d813eddaafd4d18da581`
 - Planning run: `run_clsx_set01`
 
 ## What will be done
 
 The goal of the change, in the words of the plan.
 
-```text
-Let clsx take a Set of class names, as it already takes an array, without changing the result for any other input.
-```
+    Let clsx take a Set of class names, as it already takes an array, without changing the result for any other input.
 
 ## How it will be checked
 
 How the team will know that the change works.
 
-```text
-The existing tests still pass, new tests cover a Set with truthy and falsy entries, and the size check stays within 40 bytes.
-```
+    The existing tests still pass, new tests cover a Set with truthy and falsy entries, and the size check stays within 40 bytes.
 
 ## What is required
 
 Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.
 
 - `FR-1`
-  ```text
-  clsx accepts a Set of class names and joins its truthy string entries in insertion order.
-  ```
+
+      clsx accepts a Set of class names and joins its truthy string entries in insertion order.
 - `NFR-1`
-  ```text
-  The minified size of clsx grows by at most 40 bytes.
-  ```
+
+      The minified size of clsx grows by at most 40 bytes.
 
 ## Work items
 
@@ -52,17 +46,14 @@ How the work is split: each item, its size, the items it waits for and the accep
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
 - `AC-1` (proves `FR-1`)
-  ```text
-  clsx(new Set(['a', 'b'])) returns 'a b'.
-  ```
+
+      clsx(new Set(['a', 'b'])) returns 'a b'.
 - `AC-2` (proves `FR-1`)
-  ```text
-  clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
-  ```
+
+      clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
 - `AC-3` (proves `NFR-1`)
-  ```text
-  The size check of the repository passes with a growth of at most 40 bytes.
-  ```
+
+      The size check of the repository passes with a growth of at most 40 bytes.
 
 ## Files that will change
 
@@ -76,18 +67,14 @@ The files the plan expects to change. The plan names each file but not its role:
 
 What could go wrong, in the words of the plan.
 
-- ```text
-  A Set inside an array could be read twice if the array branch also iterates it.
-  ```
-- ```text
-  Older browsers without Set iteration would throw; clsx targets ES2015 and later.
-  ```
+- `A Set inside an array could be read twice if the array branch also iterates it.`
+- `Older browsers without Set iteration would throw; clsx targets ES2015 and later.`
 
 ## How the work is carried out
 
 Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.
 
-The change is written by the model `claude-sonnet-5-5`, with `medium` effort, for at most 20 minutes.
+The change is written by the model `claude-sonnet-5-5` of `anthropic`, with `medium` effort, for at most 20 minutes.
 
 Scouts before the build: none.
 
@@ -98,7 +85,7 @@ Checks after the build, each of which must pass:
 
 Reviews after the checks:
 
-- `conformance`: the model `claude-opus-5-5`, with `high` effort, for at most 15 minutes.
+- `conformance`: the model `claude-opus-5-5` of `anthropic`, with `high` effort, for at most 15 minutes.
 
 At most 2 sessions of the same kind run at the same time.
 
@@ -108,6 +95,7 @@ The exact settings:
   - `model`: `claude-sonnet-5-5`
   - `effort`: `medium`
   - `limitSeconds`: 1200
+  - `provider` (host default): `anthropic`
 - `scouts` (host default): none
 - `checks`:
   - item 1:
@@ -124,6 +112,7 @@ The exact settings:
     - `effort`: `high`
     - `limitSeconds`: 900
     - `name`: `conformance`
+    - `provider` (host default): `anthropic`
 - `parallel` (host default): 2
 
 ## Questions answered before building

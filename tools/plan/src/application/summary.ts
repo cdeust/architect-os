@@ -22,15 +22,16 @@ const sha256 = (document: string) => createHash('sha256').update(document).diges
  * the page (journal, §191): a list of strings is one command line, an object is a nested list. A field the policy file
  * left out, which the host filled (`defaults`), says so: the page never gives the host's choice to the operator.
  */
-function settingLines(value: object, indent: string, defaults: readonly string[] = []): string[] {
+function settingLines(value: object, indent: string, defaults: readonly string[] = [], at = ''): string[] {
   const list = Array.isArray(value);
   return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {
+    const path = at + key;
     const name = list ? 'item ' + (Number(key) + 1) : codeSpan(key);
-    const label = indent + '- ' + name + (defaults.includes(key) ? ' (host default)' : '') + ':';
+    const label = indent + '- ' + name + (defaults.includes(path) ? ' (host default)' : '') + ':';
     if (Array.isArray(child) && child.length > 0 && child.every((entry) => typeof entry === 'string'))
       return [label + ' ' + commandLine(child)];
     if (child instanceof Object) {
-      const nested = settingLines(child, indent + '  ');
+      const nested = settingLines(child, indent + '  ', defaults, path + '.');
       return nested.length ? [label, ...nested] : [label + ' none'];
     }
     return [label + ' ' + (typeof child === 'string' ? codeSpan(child) : String(child))];
@@ -128,7 +129,8 @@ function planContent(prepared: PreparedPlan): SectionContent {
     // preparePlan proves the exact coverage and uniqueness of the same handoff.
     acceptance: criterionItems(data.acceptance_ids.map((id) => criteria.get(id)!)),
     files: data.files?.length ? data.files.map((path) => '- ' + codeSpan(path)) : undefined,
-    risks: data.risks?.length ? data.risks.flatMap((risk) => textItem('', risk)) : undefined,
+    // A risk is one line (`planRiskRefusal`): a code span shows it as written.
+    risks: data.risks?.length ? data.risks.map((risk) => '- ' + codeSpan(risk)) : undefined,
     policy: policyContent(prepared),
     scout_questions:
       Object.keys(questions).length > 0

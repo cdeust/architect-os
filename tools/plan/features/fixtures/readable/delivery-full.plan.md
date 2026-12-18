@@ -1,42 +1,36 @@
 # Plan: `delivery`
 
-The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.
 
 The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the model `anthropic claude-fable-5-2` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
 
 The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.
 
-- Plan fingerprint (SHA-256): `638cab40630d51ea6d6c10d30a18f5a57456ca7aa230c892f3ee2381b5cc2e04`
+- Plan fingerprint (SHA-256): `f517f2dd77cf10d9de7ecce56168a1f0900526d07eff4984c579a1bedbbb0f7b`
 - Planning run: `run_human_demo`
 
 ## What will be done
 
 The goal of the change, in the words of the plan.
 
-```text
-Deliver human-readable plan validation.
-```
+    Deliver human-readable plan validation.
 
 ## How it will be checked
 
 How the team will know that the change works.
 
-```text
-Verify Markdown summary and sealed approval flow.
-```
+    Verify Markdown summary and sealed approval flow.
 
 ## What is required
 
 Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.
 
 - `FR-001`
-  ```text
-  Render readable plan summaries.
-  ```
+
+      Render readable plan summaries.
 - `NFR-002`
-  ```text
-  Seal explicit operator approval.
-  ```
+
+      Seal explicit operator approval.
 
 ## Work items
 
@@ -53,13 +47,11 @@ How the work is split: each item, its size, the items it waits for and the accep
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
 - `AC-001` (proves `FR-001`)
-  ```text
-  Show a scannable Markdown summary without raw JSON.
-  ```
+
+      Show a scannable Markdown summary without raw JSON.
 - `AC-002` (proves `NFR-002`)
-  ```text
-  Write a sealed decision file only after explicit confirmation.
-  ```
+
+      Write a sealed decision file only after explicit confirmation.
 
 ## Files that will change
 
@@ -77,7 +69,7 @@ None stated in the plan.
 
 Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.
 
-The change is written by the model `claude-sonnet-5-5`, with `medium` effort, for at most 1 minute.
+The change is written by the model `claude-sonnet-5-5` of `anthropic`, with `medium` effort, for at most 1 minute.
 
 Scouts before the build: none.
 
@@ -88,8 +80,8 @@ Checks after the build, each of which must pass:
 
 Reviews after the checks:
 
-- `correctness`: the model `claude-opus-5-5`, with `medium` effort, for at most 2 minutes.
-- `security`: the model `claude-opus-5-5`, with `high` effort, for at most 2 minutes.
+- `correctness`: the model `claude-opus-5-5` of `anthropic`, with `medium` effort, for at most 2 minutes.
+- `security`: the model `claude-opus-5-5` of `anthropic`, with `high` effort, for at most 2 minutes.
 
 At most 2 sessions of the same kind run at the same time.
 
@@ -99,6 +91,7 @@ The exact settings:
   - `model`: `claude-sonnet-5-5`
   - `effort`: `medium`
   - `limitSeconds`: 60
+  - `provider` (host default): `anthropic`
 - `scouts` (host default): none
 - `checks`:
   - item 1:
@@ -115,11 +108,13 @@ The exact settings:
     - `effort`: `medium`
     - `limitSeconds`: 120
     - `name`: `correctness`
+    - `provider` (host default): `anthropic`
   - item 2:
     - `model`: `claude-opus-5-5`
     - `effort`: `high`
     - `limitSeconds`: 120
     - `name`: `security`
+    - `provider` (host default): `anthropic`
 - `parallel` (host default): 2
 
 ## Questions answered before building

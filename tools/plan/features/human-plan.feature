@@ -220,10 +220,10 @@ Feature: Human-readable Plan summary and interactive approval
       | requires the scout questions | ADMIT_PLAN_SECTION_REQUIRED |
       | cannot be read               | ADMIT_PLAN_FORM_INVALID     |
 
-  Scenario Outline: the Plan shows each file and each risk a <source> names, each file in a code span and each risk quoted in its own block
+  Scenario Outline: the Plan shows each file and each risk a <source> names, each file and each risk in a code span
     Given a delivery Plan fixture whose "<source>" names files and risks
     When I run plan summary once
-    Then the summary shows the named files and risks, each file in a code span and each risk quoted in its own block
+    Then the summary shows the named files and risks, each file and each risk in a code span
 
     Examples:
       | source            |
@@ -242,8 +242,8 @@ Feature: Human-readable Plan summary and interactive approval
 
     Examples:
       | fixture                                                                              | brief                                                            | approval                                                         | document                                                         |
-      | a minimal delivery Plan fixture                                                      | da805ad99ce2e89e0f09ee047206a19b451dc2bddc2015425193c19e12342ff1 | 2cb25bda56ac1c25b0cca90776ef7714216ffe3e160442ffe171f1246446764c | d19f3e0fa1033fc64cf8d7f52746013ba18d986b43b64dfba6233627870c2621 |
-      | a delivery Plan fixture with tickets, checks, reviews, and independent planning review | 85fc515e901f3d92810b573858b20e9698fc9392da86ae5f7df94744ab6c1826 | 638cab40630d51ea6d6c10d30a18f5a57456ca7aa230c892f3ee2381b5cc2e04 | 97b3f2cff0d1f572dbe1b684901c53bc8e47a5edb844dab1a9514056cdfde01b |
+      | a minimal delivery Plan fixture                                                      | da805ad99ce2e89e0f09ee047206a19b451dc2bddc2015425193c19e12342ff1 | e67ba7c4d8a15dae9d73ed0f10e588e5b002b022f8a1d9425127a5b4fdf01af8 | ac38c5c8cfc6a8e3ac553b9a385dbe9c48199bd493619e32299c0e18b83bd0a1 |
+      | a delivery Plan fixture with tickets, checks, reviews, and independent planning review | 85fc515e901f3d92810b573858b20e9698fc9392da86ae5f7df94744ab6c1826 | f517f2dd77cf10d9de7ecce56168a1f0900526d07eff4984c579a1bedbbb0f7b | 74ae2b73bb83f88d5a2a9699ac4d74d46c9d41aa01d47a3a5f7ca04ee2920db4 |
 
   Scenario Outline: an approval of a Plan is refused once a file or a risk it names changes
     Given a delivery Plan fixture whose "reviewed plan" names files and risks
@@ -296,4 +296,4 @@ Feature: Human-readable Plan summary and interactive approval
 
   Scenario: text the reader refuses is shown inert all the same if it reaches the renderer
     Given a minimal delivery Plan fixture
-    Then a file and a risk holding an ANSI escape, a bidirectional override, a line break, a line separator, variation selectors, a filler, blank Braille and private use show each invisible character as a code, the risk quoted in its own block
+    Then a file and a risk holding an ANSI escape, a bidirectional override, a line break, a line separator, variation selectors, a filler, blank Braille and private use show each invisible character as a code, the risk in a code span like the file

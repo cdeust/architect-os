@@ -29,19 +29,21 @@ Feature: The specification and the plan a person reads, laid out by the host fro
       | the Markdown without its fingerprint  |
       | the Markdown of another contract      |
 
-  Scenario Outline: text a model wrote is quoted as written, in a block no line of it can close: <case>
+  Scenario Outline: text a model wrote is quoted as written, in an indented code block: <case>
     Given the Plan fixture "clsx-set"
     When its first requirement reads "<text>"
     And the host lays out its documents
-    Then spec.md quotes the requirement line for line in a block fenced by <fence> backticks, and holds no heading, link or tag of its own
+    Then spec.md quotes the requirement line for line in an indented code block, and holds no heading, link or tag of its own
 
     Examples:
-      | case                                   | text                                         | fence |
-      | Markdown of every kind                 | # Fake heading \| [a link](http://e.test) <b> | 3     |
-      | a run of two backticks                 | a ``span`` inside                            | 3     |
-      | a run of three backticks               | a ```fence``` inside                         | 4     |
-      | a line of tildes and a longer fence    | a line\n~~~\n`````text                       | 6     |
-      | a blank line and leading spaces        | first\n\n    indented                        | 3     |
+      | case                                   | text                                         |
+      | Markdown of every kind                 | # Fake heading \| [a link](http://e.test) <b> |
+      | a run of two backticks                 | a ``span`` inside                            |
+      | a run of three backticks               | a ```fence``` inside                         |
+      | a line of tildes and a fence           | a line\n~~~\n`````text                       |
+      | a blank line and leading spaces        | first\n\n    indented                        |
+      | a blank line first and last            | \n\nfirst\n\n                                |
+      | a line of spaces only                  | first\n   \nlast                             |
 
   Scenario: the glossary defines the words the page says, never a word only a quoted text or a value says
     Given the Plan fixture "clsx-set"
@@ -52,7 +54,7 @@ Feature: The specification and the plan a person reads, laid out by the host fro
 
   Scenario: text a model wrote reaches GitHub as the same text: no link, image, emoji, mention, issue reference or formula
     GitHub reads links, mentions, references to the issues of any repository, emoji and formulas in the text of a
-    page, and none of them in a fenced code block or a code span. The renders are GitHub's own, captured with gh api
+    page, and none of them in an indented code block or a code span. The renders are GitHub's own, captured with gh api
     markdown in mode gfm, once alone and once in the context of a repository, and committed beside the Markdown they
     were given: a change of the layout changes the Markdown, which then no longer matches the renders.
 
@@ -62,6 +64,19 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     Then its "plan.md" is the reference render "hostile.plan.md"
     And the GitHub renders "hostile.plan.gfm.html" and "hostile.plan.context.html" hold no link, image, emoji, mention, issue reference or formula
     And each of them quotes the lines of "hostile.txt" as written, in the goal, the requirement and the command
+
+  Scenario: a goal that forges the end of its block, a review and a note to the operator stays in its block on the terminal
+    On the terminal of plan approve, a fence would only be a line of backticks: a goal that writes a longer one, then
+    a heading of the host, could pass for the end of its block and for a review of the plan. A text a model wrote is
+    shown in an indented code block of CommonMark: each of its lines four spaces in, after an empty line.
+    Given the Plan fixture "clsx-set"
+    When its goal forges the end of its block, an independent review of the plan and a note to the operator
+    And plan summary prints its plan.md
+    Then every line of its goal is printed four spaces in, after an empty line, and every other line is the one printed for the same Plan whose goal is one sentence
+
+  Scenario: no text a model writes moves a line of the host, and no line of the host is a code block
+    Given the Plan fixture "clsx-set"
+    Then for the lines of "hostile.txt", the edge cases and 200 generated texts in the goal, the check, a requirement, a criterion and a risk, every line of plan.md and spec.md a model wrote is four spaces in, after an empty line, and every other line is the host's
 
   Scenario Outline: the page says who drafted the texts the receipt binds and who reviewed them, from the receipt alone: <case>
     Given the Plan fixture "<fixture>"
@@ -89,9 +104,41 @@ Feature: The specification and the plan a person reads, laid out by the host fro
         - `model`: `claude-sonnet-5-5`
         - `effort`: `medium`
         - `limitSeconds`: 1200
+        - `provider` (host default): `anthropic`
       - `scouts` (host default): none
       - `checks` (host default): none
       - `reviews` (host default): none
+      - `parallel` (host default): 2
+      """
+
+  Scenario: a provider the policy file names is the file's, and one it leaves out is the host's
+    Step gives a build or a review that names no provider the host's, `anthropic` (`DEFAULT_SESSION_PROVIDER`): the
+    page shows it, marked as the host's, and a provider the file names unmarked.
+    Given the Plan fixture "clsx-set"
+    When its policy names the provider of the build and of its first review, and not of its second
+    And the host lays out its documents
+    Then the exact settings of plan.md are:
+      """
+      - `build`:
+        - `model`: `claude-sonnet-5-5`
+        - `effort`: `medium`
+        - `limitSeconds`: 1200
+        - `provider`: `anthropic`
+      - `scouts` (host default): none
+      - `checks` (host default): none
+      - `reviews`:
+        - item 1:
+          - `model`: `claude-opus-5-5`
+          - `effort`: `high`
+          - `limitSeconds`: 900
+          - `name`: `conformance`
+          - `provider`: `anthropic`
+        - item 2:
+          - `model`: `claude-opus-5-5`
+          - `effort`: `high`
+          - `limitSeconds`: 900
+          - `name`: `security`
+          - `provider` (host default): `anthropic`
       - `parallel` (host default): 2
       """
 

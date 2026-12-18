@@ -1,6 +1,6 @@
 # Specification: `clsx-set`
 
-The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.
+The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes is shown as written, in an indented code block, and an invisible character shows as a code.
 
 The requirements, criteria and work items on this page were drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
 
@@ -12,13 +12,11 @@ The requirements, criteria and work items on this page were drafted by the model
 Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.
 
 - `FR-1`
-  ```text
-  clsx accepts a Set of class names and joins its truthy string entries in insertion order.
-  ```
+
+      clsx accepts a Set of class names and joins its truthy string entries in insertion order.
 - `NFR-1`
-  ```text
-  The minified size of clsx grows by at most 40 bytes.
-  ```
+
+      The minified size of clsx grows by at most 40 bytes.
 
 ## Work items
 
@@ -34,17 +32,14 @@ How the work is split: each item, its size, the items it waits for and the accep
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
 - `AC-1` (proves `FR-1`)
-  ```text
-  clsx(new Set(['a', 'b'])) returns 'a b'.
-  ```
+
+      clsx(new Set(['a', 'b'])) returns 'a b'.
 - `AC-2` (proves `FR-1`)
-  ```text
-  clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
-  ```
+
+      clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
 - `AC-3` (proves `NFR-1`)
-  ```text
-  The size check of the repository passes with a growth of at most 40 bytes.
-  ```
+
+      The size check of the repository passes with a growth of at most 40 bytes.
 
 ## Words used on this page
 

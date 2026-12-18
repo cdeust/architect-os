@@ -1,42 +1,36 @@
 # Plan: `delivery`
 
-The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.
 
 Who drafted the requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page is not recorded, and no review of them is recorded.
 
 The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.
 
-- Plan fingerprint (SHA-256): `2cb25bda56ac1c25b0cca90776ef7714216ffe3e160442ffe171f1246446764c`
+- Plan fingerprint (SHA-256): `e67ba7c4d8a15dae9d73ed0f10e588e5b002b022f8a1d9425127a5b4fdf01af8`
 - Planning run: `run_human_demo`
 
 ## What will be done
 
 The goal of the change, in the words of the plan.
 
-```text
-Deliver human-readable plan validation.
-```
+    Deliver human-readable plan validation.
 
 ## How it will be checked
 
 How the team will know that the change works.
 
-```text
-Verify Markdown summary and sealed approval flow.
-```
+    Verify Markdown summary and sealed approval flow.
 
 ## What is required
 
 Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.
 
 - `FR-001`
-  ```text
-  Render readable plan summaries.
-  ```
+
+      Render readable plan summaries.
 - `NFR-002`
-  ```text
-  Seal explicit operator approval.
-  ```
+
+      Seal explicit operator approval.
 
 ## Work items
 
@@ -49,13 +43,11 @@ None stated in the plan.
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
 - `AC-001` (proves `FR-001`)
-  ```text
-  Show a scannable Markdown summary without raw JSON.
-  ```
+
+      Show a scannable Markdown summary without raw JSON.
 - `AC-002` (proves `NFR-002`)
-  ```text
-  Write a sealed decision file only after explicit confirmation.
-  ```
+
+      Write a sealed decision file only after explicit confirmation.
 
 ## Files that will change
 
@@ -73,7 +65,7 @@ None stated in the plan.
 
 Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.
 
-The change is written by the model `claude-sonnet-5-5`, with `medium` effort, for at most 1 minute.
+The change is written by the model `claude-sonnet-5-5` of `anthropic`, with `medium` effort, for at most 1 minute.
 
 Scouts before the build: none.
 
@@ -89,6 +81,7 @@ The exact settings:
   - `model`: `claude-sonnet-5-5`
   - `effort`: `medium`
   - `limitSeconds`: 60
+  - `provider` (host default): `anthropic`
 - `scouts` (host default): none
 - `checks` (host default): none
 - `reviews` (host default): none

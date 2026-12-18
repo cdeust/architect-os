@@ -87,7 +87,7 @@ import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
 import { outputTail, passed, renderChecks, type CheckOutcome, type CheckReport } from './step-checks.js';
-import { parseStepFile, type StepFile } from './step-file.js';
+import { DEFAULT_SESSION_PROVIDER, parseStepFile, type StepFile } from './step-file.js';
 import {
   observedTokens,
   buildRecord,
@@ -216,7 +216,7 @@ function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & {
 /** Règle de routes commune au pré-vol, à l’admission et à l’entrée Step. */
 export function requireStepReviewProvider(step: StepFile): void {
   if (
-    (step.build.provider ?? 'anthropic') === 'anthropic' &&
+    (step.build.provider ?? DEFAULT_SESSION_PROVIDER) === 'anthropic' &&
     step.reviews.some(
       (r) => r.name === 'correctness' || r.name === 'justesse' || r.dimension === 'correctness',
     )
@@ -1041,7 +1041,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       maxBytes: definition.authProxy.policy.maxBodyBytes,
       onOutput: (chunk) => deps.appendFile(stream, chunk),
     });
-    if (build.provider !== (step.build.provider ?? 'anthropic')) throw Error('BUILDER_PROVIDER');
+    if (build.provider !== (step.build.provider ?? DEFAULT_SESSION_PROVIDER)) throw Error('BUILDER_PROVIDER');
     const { report, structuredOutput: _structured, ...metrics } = build.measure;
     retain(
       deps,

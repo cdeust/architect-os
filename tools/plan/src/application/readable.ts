@@ -1,9 +1,9 @@
 // The documents a person reads and validates without technical knowledge (journal, §282): `spec.md`, the
 // specification alone, and `plan.md`, the Plan the operator approves (`summary.ts`). Both are laid out by the host from
 // the validated contract, in the words of the Plan form (`tools/plan/plan-form.json`), and nothing in them is written
-// by a model: the text a model wrote is quoted as written, in a fenced code block (`markdown.ts`).
+// by a model: the text a model wrote is quoted as written, in an indented code block (`markdown.ts`).
 import type { DefineHandoff, PlanForm, PlanSectionKey } from '@architect-os/contracts';
-import { codeSpan, textItem, withoutQuotes } from './markdown.js';
+import { codeSpan, hostWords, textItem, unmarked } from './markdown.js';
 
 type Requirement = DefineHandoff['requirements'][number];
 type Criterion = DefineHandoff['acceptance'][number];
@@ -158,7 +158,7 @@ export function renderDocument(
   counts: Partial<Record<PlanSectionKey, number>> = {},
 ): string {
   const parts = keys.map((key) => section(form, key, content, counts[key]));
-  const page = [
+  const lines = [
     '# ' + head.words.heading + ': ' + codeSpan(head.name),
     '',
     head.words.preface,
@@ -169,11 +169,11 @@ export function renderDocument(
     '- ' + head.words.fingerprint + ' (SHA-256): ' + codeSpan(head.fingerprint),
     '- ' + form.run + ': ' + codeSpan(head.run_id),
     '',
-    ...parts.flatMap((lines, index) => (index ? ['', ...lines] : lines)),
-  ].join('\n');
+    ...parts.flatMap((part, index) => (index ? ['', ...part] : part)),
+  ];
   // The glossary defines the words the page itself says, and no other: a word only a quoted text says is the data's,
   // and a term the page never says would only puzzle.
-  const said = words(withoutQuotes(page));
+  const said = words(hostWords(lines));
   const terms = form.glossary.terms.filter(({ term }) => says(said, term));
   const glossary = terms.length
     ? [
@@ -183,7 +183,7 @@ export function renderDocument(
         ...terms.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
       ]
     : [];
-  return [page, ...glossary].join('\n') + '\n';
+  return unmarked([...lines, ...glossary]) + '\n';
 }
 
 /** What `spec.md` is laid out from: the Define as Spec handed it off, and the digest of its source. */

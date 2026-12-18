@@ -1,5 +1,5 @@
 import { parsePlanPolicy } from '@architect-os/contracts';
-import { isStepName, parseStepPolicy } from '@architect-os/sandbox';
+import { DEFAULT_SESSION_PROVIDER, isStepName, parseStepPolicy } from '@architect-os/sandbox';
 import type { StepInputs } from '../application/prepare.js';
 
 export { isStepName };
@@ -15,9 +15,23 @@ export function readStepInputs(text: string): StepInputs {
     throw new Error('PLAN_SCOUT_QUESTIONS_INVALID');
   }
   const written = policy.step as object;
+  // The provider of the build and of each review, when the file names none, is the host's (`DEFAULT_SESSION_PROVIDER`):
+  // shown with its value and marked as the host's, like each setting the parse filled.
+  const build =
+    step.build.provider === undefined ? { ...step.build, provider: DEFAULT_SESSION_PROVIDER } : step.build;
+  const reviews = step.reviews.map((review) =>
+    review.provider === undefined ? { ...review, provider: DEFAULT_SESSION_PROVIDER } : review,
+  );
   return {
     step,
-    defaults: Object.keys(step).filter((key) => !Object.hasOwn(written, key)),
+    shown: { ...step, build, reviews },
+    defaults: [
+      ...Object.keys(step).filter((key) => !Object.hasOwn(written, key)),
+      ...(step.build.provider === undefined ? ['build.provider'] : []),
+      ...step.reviews.flatMap((review, index) =>
+        review.provider === undefined ? [`reviews.${index}.provider`] : [],
+      ),
+    ],
     questions: Object.fromEntries(step.scouts.map(({ name }) => [`scout.${name}.md`, questions[name]!])),
   };
 }

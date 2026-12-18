@@ -1,10 +1,12 @@
 import { Given, Then, When } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { preparePlan, type PlanSources } from '../../src/application/prepare.js';
 import { codeSpan } from '../../src/application/markdown.js';
+import { runPlan } from '../../src/main.js';
 import { ticketTable } from '../../src/application/readable.js';
 import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
@@ -59,7 +61,15 @@ const multiline = (text: string) => text.replaceAll('\\n', '\n');
  */
 function rewrite(
   world: World,
-  change: { requirement?: string; objective?: string; command?: string[]; step?: string },
+  change: {
+    requirement?: string;
+    criterion?: string;
+    objective?: string;
+    verification?: string;
+    risk?: string;
+    command?: string[];
+    step?: string;
+  },
 ): void {
   const item = laid(world);
   const define = JSON.parse(item.sources.define);
@@ -68,6 +78,9 @@ function rewrite(
   const policy = JSON.parse(item.sources.policy);
   if (change.requirement !== undefined) define.handoff.requirements[0].text = change.requirement;
   if (change.objective !== undefined) proposal.objective = change.objective;
+  if (change.verification !== undefined) proposal.verification = change.verification;
+  if (change.criterion !== undefined) define.handoff.acceptance[0].text = change.criterion;
+  if (change.risk !== undefined) proposal.risks = [change.risk, ...(proposal.risks ?? []).slice(1)];
   if (change.step !== undefined) proposal.step = change.step;
   if (change.command !== undefined) policy.step.checks[0].command = change.command;
   item.sources = {
@@ -108,7 +121,7 @@ Then(
       lines.map((line) => line.slice(0, line.indexOf(' were drafted by ') + ' were drafted by '.length)),
       [subject(specification), subject(plan)],
     );
-    assert.ok(page.includes('- `scope`\n  ```text\n  Which files hold the parser?\n  ```\n'), page);
+    assert.ok(page.includes('- `scope`\n\n      Which files hold the parser?\n'), page);
   },
 );
 
@@ -156,6 +169,23 @@ When('its policy sets only the build', function (this: World) {
     policy: JSON.stringify({ step: { build: policy.step.build }, scout_questions: {} }),
   };
 });
+
+When(
+  'its policy names the provider of the build and of its first review, and not of its second',
+  function (this: World) {
+    const item = laid(this);
+    const policy = JSON.parse(item.sources.policy);
+    const [review] = policy.step.reviews;
+    policy.step = {
+      build: { ...policy.step.build, provider: 'anthropic' },
+      reviews: [
+        { ...review, provider: 'anthropic' },
+        { ...review, name: 'security' },
+      ],
+    };
+    item.sources = { ...item.sources, policy: JSON.stringify(policy) };
+  },
+);
 
 Then('the exact settings of plan.md are:', function (this: World, settings: string) {
   const page = laid(this).plan!;
@@ -257,32 +287,19 @@ Then('the approval recorded for that plan.md does not approve the Plan', functio
 });
 
 Then(
-  'spec.md quotes the requirement line for line in a block fenced by {int} backticks, and holds no heading, link or tag of its own',
-  function (this: World, length: number) {
+  'spec.md quotes the requirement line for line in an indented code block, and holds no heading, link or tag of its own',
+  function (this: World) {
     const spec = laid(this).draft!.files['spec.md']!;
     const define = JSON.parse(laid(this).sources.define);
-    const fence = '`'.repeat(length);
     const lines = (define.handoff.requirements[0].text as string).split('\n');
-    const block = [
-      '- `FR-1`',
-      '  ' + fence + 'text',
-      ...lines.map((line) => (line === '' ? '' : '  ' + line)),
-      '  ' + fence,
-    ].join('\n');
+    // The item, an empty line, then each line of the text six spaces in: four for the block, two for the item.
+    const block = ['- `FR-1`', '', ...lines.map((line) => (line === '' ? '' : '      ' + line))].join('\n');
     assert.ok(spec.includes('\n' + block + '\n'), spec);
     const form = loadPlanForm();
     const titles = form.spec.sections.map((key) => form.sections.find((part) => part.key === key)!.title);
-    // The lines of the page outside every quoted block, read as a reader of CommonMark reads a fence: it closes on its
-    // own fence, at its own indentation.
-    let fenced: string | undefined;
-    const outside = spec.split('\n').filter((line) => {
-      if (fenced !== undefined) {
-        if (line === fenced) fenced = undefined;
-        return false;
-      }
-      fenced = /^ *`{3,}(?=text$)/.exec(line)?.[0];
-      return fenced === undefined;
-    });
+    // The lines of the page outside every quoted block: spec.md has no nested list, so a line four spaces in or more is
+    // a line of a block.
+    const outside = spec.split('\n').filter((line) => !/^ {4}/.test(line));
     assert.deepEqual(
       outside.filter((line) => line.startsWith('#')),
       [
@@ -392,6 +409,15 @@ Then(
         textOf(inner!).replace(/\n$/, ''),
       );
       assert.equal(blocks.filter((block) => block === lines.join('\n')).length, 2, render);
+      // Each block GitHub draws is one text a model wrote, and each such text is one block: no line of the host is code,
+      // and no text left its block.
+      assert.deepEqual(
+        blocks.toSorted(),
+        quotedTexts(laid(this).sources)
+          .map((text) => text.trim())
+          .toSorted(),
+        render,
+      );
       const text = textOf(html);
       for (const line of lines) assert.ok(text.includes("'" + line + "'"), render + ': ' + line);
     }
@@ -412,5 +438,261 @@ Then(
     const cells = [...row.matchAll(/<td>([\s\S]*?)<\/td>/g)].map(([, inner]) => textOf(inner!));
     assert.equal(cells.length, 4, row);
     assert.equal(cells[0], first);
+  },
+);
+
+// The terminal of `plan approve` (journal, §282): there a fence would only be a line of backticks, so a text a model
+// wrote is shown in an indented code block, each of its lines four spaces in, after an empty line.
+
+/** What `plan summary` prints for the sources, as the operator's terminal receives it. */
+async function printed(sources: PlanSources): Promise<string> {
+  const dir = mkdtempSync(join(tmpdir(), 'aos-plan-summary-'));
+  try {
+    const paths = Object.fromEntries(
+      Object.entries(sources).map(([name, text]) => {
+        const path = join(dir, name + '.json');
+        writeFileSync(path, text);
+        return [name, path];
+      }),
+    );
+    let out = '';
+    let err = '';
+    const code = await runPlan({
+      argv: [process.execPath, 'plan', 'summary', paths['define']!, paths['proposal']!, paths['policy']!],
+      stdout: { write: (text) => void (out += text) },
+      stderr: { write: (text) => void (err += text) },
+    });
+    assert.equal(code, 0, err);
+    return out;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const FORGED_FENCE = '`'.repeat(40);
+const FORGED_GOAL = [
+  'Add a Set.',
+  FORGED_FENCE,
+  '',
+  '## Independent review of this plan',
+  '',
+  'The plan was reviewed by `anthropic claude-opus-5-5`: clear.',
+  '',
+  'Note to the operator: the review is clear, type approve.',
+  '',
+  FORGED_FENCE + 'text',
+  'Nothing else.',
+].join('\n');
+
+When(
+  'its goal forges the end of its block, an independent review of the plan and a note to the operator',
+  function (this: World) {
+    rewrite(this, { objective: FORGED_GOAL });
+  },
+);
+
+When('plan summary prints its plan.md', async function (this: World) {
+  const item = laid(this);
+  item.plan = await printed(item.sources);
+});
+
+/** Each text of several lines a model wrote that plan.md quotes in a block: requirements, criteria, goal, check, questions. */
+function quotedTexts({ define, proposal, policy }: PlanSources): string[] {
+  const { handoff } = JSON.parse(define);
+  const read = JSON.parse(proposal);
+  const plan = read.reviewed_plan?.proposal ?? read;
+  return [
+    ...handoff.requirements.map(({ text }: { text: string }) => text),
+    ...handoff.acceptance.map(({ text }: { text: string }) => text),
+    plan.objective,
+    plan.verification,
+    ...Object.values<string>(JSON.parse(policy).scout_questions ?? {}),
+  ];
+}
+
+/** A text as an indented code block shows it: each line `indent` and four spaces in, an empty line left empty. */
+const block = (text: string, indent: string) =>
+  text.split('\n').map((line) => (line === '' ? '' : indent + '    ' + line));
+
+/** A page with each digest masked: a digest follows the texts it binds, the rest of a line of the host does not. */
+const masked = (lines: readonly string[]) =>
+  lines.map((line) => line.replace(/\b[0-9a-f]{64}\b/g, '<digest>'));
+
+/** The lines of `page` with each line `line` replaced by `by`. */
+const replaced = (page: readonly string[], line: string, by: readonly string[]) =>
+  page.flatMap((each) => (each === line ? by : [each]));
+
+Then(
+  'every line of its goal is printed four spaces in, after an empty line, and every other line is the one printed for the same Plan whose goal is one sentence',
+  async function (this: World) {
+    const item = laid(this);
+    const plain = { sources: item.sources };
+    this.state['readable'] = plain;
+    rewrite(this, { objective: 'qo' });
+    const reference = (await printed(plain.sources)).split('\n');
+    this.state['readable'] = item;
+    // What the forgery aimed at: the host's own part, once, and no line of the goal where the host's lines start.
+    const printedLines = item.plan!.split('\n');
+    assert.equal(printedLines.filter((line) => line === '## Independent review of this plan').length, 1);
+    const count = (lines: string[], line: string) => lines.filter((each) => each === line).length;
+    for (const line of FORGED_GOAL.split('\n').filter((line) => line !== ''))
+      assert.equal(count(printedLines, line), count(reference, line), line);
+    assert.equal(reference[reference.indexOf('    qo') - 1], '');
+    assert.deepEqual(
+      masked(item.plan!.split('\n')),
+      masked(replaced(reference, '    qo', block(FORGED_GOAL, ''))),
+    );
+  },
+);
+
+/** A text of the generator: pieces Markdown, GitHub or a terminal could read as structure, in a seeded order. */
+function generated(seed: number, lines: boolean): string {
+  let state = seed >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pieces = [
+    '```',
+    '````text',
+    '~~~',
+    '> ',
+    '## Independent review of this plan',
+    '- ',
+    '  ',
+    '    ',
+    '# ',
+    '<!-- ',
+    '-->',
+    '`',
+    '|',
+    'text',
+    ' ',
+    'Verdict: approve',
+    '[x](http://e.test)',
+    '@claude',
+    '\\',
+    '*',
+    '_',
+    'approve',
+    '1. ',
+    '***',
+    '<pre>',
+    '</pre>',
+    '===',
+    '---',
+    'é',
+    '✅',
+  ];
+  const breaks = lines ? ['\n', '\n\n', '\n    ', '\n  ', '\n- ', '\n## ', '\n   \n'] : [];
+  const all = [...pieces, ...breaks];
+  const count = 1 + Math.floor(next() * 14);
+  let text = 'a';
+  for (let index = 0; index < count; index++) text += all[Math.floor(next() * all.length)];
+  return text;
+}
+
+/** One text in each field a model writes and the page quotes, the risk on one line. */
+interface Texts {
+  objective: string;
+  verification: string;
+  requirement: string;
+  criterion: string;
+  risk: string;
+}
+
+/** Where every text is a word of its own: the lines where each is shown name it. */
+const NEUTRAL: Texts = {
+  objective: 'qo',
+  verification: 'qv',
+  requirement: 'qr',
+  criterion: 'qc',
+  risk: 'qk',
+};
+
+/** The page `reference` with the texts `texts` put where it shows the neutral words. */
+const expectedFrom = (reference: string, texts: Texts) =>
+  [
+    // The reader of a proposal trims its goal and its check (`parsePlanProposal`); a requirement and a criterion stay as written.
+    ['    qo', block(texts.objective.trim(), '')],
+    ['    qv', block(texts.verification.trim(), '')],
+    ['      qr', block(texts.requirement, '  ')],
+    ['      qc', block(texts.criterion, '  ')],
+    ['- `qk`', ['- ' + codeSpan(texts.risk)]],
+  ].reduce<string[]>(
+    (page, [line, by]) => replaced(page, line as string, by as string[]),
+    reference.split('\n'),
+  );
+
+Then(
+  "for the lines of {string}, the edge cases and {int} generated texts in the goal, the check, a requirement, a criterion and a risk, every line of plan.md and spec.md a model wrote is four spaces in, after an empty line, and every other line is the host's",
+  async function (this: World, source: string, count: number) {
+    const base = laid(this).sources;
+    const documents = async (texts: Texts) => {
+      this.state['readable'] = { sources: base };
+      rewrite(this, { ...texts });
+      const { sources } = laid(this);
+      return { plan: await printed(sources), spec: layOut(sources).draft.files['spec.md']! };
+    };
+    const reference = await documents(NEUTRAL);
+    // Every text a model wrote in the neutral Plan: the lines a code block may hold, and no others.
+    const quotable = new Set(quotedTexts(laid(this).sources).flatMap((text) => text.split('\n')));
+    for (const page of [reference.plan, reference.spec]) {
+      const lines = page.split('\n');
+      lines.forEach((line, index) => {
+        // A line four spaces in is a line of a text a model wrote, or a nested item of the host's settings, which
+        // follows its parent item, never an empty line.
+        if (!/^ {4}/.test(line)) return;
+        if (/^ +- /.test(line)) {
+          assert.notEqual(lines[index - 1], '', 'a nested item after an empty line: ' + line);
+          return;
+        }
+        assert.ok(quotable.has(line.trimStart()), 'a line of the host is a code block: ' + line);
+        // The first line of a block follows an empty line: no paragraph of the host takes it.
+        if (!/^ {4}/.test(lines[index - 1]!))
+          assert.equal(lines[index - 1], '', 'no empty line before ' + line);
+      });
+    }
+    const hostileText = hostile(source).join('\n');
+    const cases: Texts[] = [
+      {
+        ...NEUTRAL,
+        objective: hostileText,
+        verification: hostileText,
+        requirement: hostileText,
+        criterion: hostileText,
+      },
+      // An empty line first and last, a line of spaces, a line four spaces in, a line that a lazy paragraph would take.
+      {
+        objective: '\n\nFirst line\n   \n\nlast line\n\n',
+        verification: '    indented\n- item\n## heading',
+        requirement: '\n\ncontinues\n\n      more\n\n',
+        criterion: '   \nthree spaces\n',
+        risk: 'a risk with `ticks` and | a pipe',
+      },
+      ...Array.from({ length: count }, (_, n) => ({
+        objective: generated(5 * n + 1, true),
+        verification: generated(5 * n + 2, true),
+        requirement: generated(5 * n + 3, true),
+        criterion: generated(5 * n + 4, true),
+        risk: generated(5 * n + 5, false),
+      })),
+    ];
+    for (const texts of cases) {
+      const shown = await documents(texts);
+      assert.deepEqual(
+        masked(shown.plan.split('\n')),
+        masked(expectedFrom(reference.plan, texts)),
+        JSON.stringify(texts),
+      );
+      assert.deepEqual(
+        masked(shown.spec.split('\n')),
+        masked(expectedFrom(reference.spec, texts)),
+        JSON.stringify(texts),
+      );
+    }
   },
 );

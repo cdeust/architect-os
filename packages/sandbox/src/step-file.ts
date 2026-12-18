@@ -107,6 +107,9 @@ const freshInputsSchema = () =>
     runnerFiles: z.array(worktreePathSchema()).min(1).max(16),
   });
 
+/** Le fournisseur d'une session de construction ou de revue que la politique ne nomme pas. */
+export const DEFAULT_SESSION_PROVIDER = 'anthropic';
+
 /**
  * `step.json`, le fichier descriptif d'une étape : la session de construction, les éclaireurs et les revues (au plus 8
  * de chaque, chacun avec son nom, son modèle, son effort et sa limite) et le nombre de sessions d'une même sorte qui

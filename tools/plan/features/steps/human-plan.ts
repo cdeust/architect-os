@@ -20,6 +20,7 @@ import { basename, dirname, join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { preparePlan } from '../../src/application/prepare.js';
+import { codeSpan } from '../../src/application/markdown.js';
 import { renderPlanSummary } from '../../src/application/summary.js';
 import { runAdmit, runPlan } from '../../src/main.js';
 import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
@@ -500,10 +501,10 @@ When(
     item.firstResult = await invokePlan(['summary', item.define, item.proposal, item.policy]);
     if (field === 'verification') {
       proposal.verification = 'Watch for a report in a new browser.';
-      item.visibleChange = '\n```text\n' + proposal.verification + '\n```\n';
+      item.visibleChange = '\n\n    ' + proposal.verification + '\n';
     } else if (field === 'requirement') {
       define.handoff.requirements[0].text = 'Retain the review on file.';
-      item.visibleChange = '- `FR-001`\n  ```text\n  ' + define.handoff.requirements[0].text + '\n  ```\n';
+      item.visibleChange = '- `FR-001`\n\n      ' + define.handoff.requirements[0].text + '\n';
     } else if (field === 'criterion links') {
       define.handoff.acceptance[0].requirement_ids.push('NFR-002');
       item.visibleChange = '- `AC-001` (proves `FR-001` and `NFR-002`)\n';
@@ -515,17 +516,17 @@ When(
       item.visibleChange = 'for at most 17 seconds.\n';
     } else if (field === 'scout question') {
       policy.scout_questions.scope = 'Which docs should the new user follow?';
-      item.visibleChange = '- `scope`\n  ```text\n  ' + policy.scout_questions.scope + '\n  ```\n';
+      item.visibleChange = '- `scope`\n\n      ' + policy.scout_questions.scope + '\n';
     } else if (field === 'named file') {
       proposal.files = ['src/b.ts'];
       item.visibleChange = '\n\n- `src/b.ts`\n\n## Risks\n';
     } else if (field === 'named risk') {
       proposal.risks = ['A <b>bold</b> risk.'];
-      item.visibleChange = '\n\n- ```text\n  A <b>bold</b> risk.\n  ```\n\n## How the work';
+      item.visibleChange = '\n\n- `A <b>bold</b> risk.`\n\n## How the work';
     } else if (field === 'plan prose') {
       // A tab is refused at reading (journal, §282): the prose keeps its blank line, heading mark and inner spaces.
       proposal.objective = 'First paragraph.\n\n# Notes\nNext  line.';
-      item.visibleChange = '```text\nFirst paragraph.\n\n# Notes\nNext  line.\n```\n';
+      item.visibleChange = '\n\n    First paragraph.\n\n    # Notes\n    Next  line.\n';
     } else {
       assert.fail(field);
     }
@@ -542,7 +543,7 @@ Then('the changed field appears in the new human Plan', function (this: World) {
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
   assert.ok(
     item.firstResult!.out.includes(
-      '\n\n- `scope`\n  ```text\n  Initial scope question.\n  ```\n\n## Independent review of this plan\n',
+      '\n\n- `scope`\n\n      Initial scope question.\n\n## Independent review of this plan\n',
     ),
     item.firstResult!.out,
   );
@@ -974,7 +975,7 @@ Then('the summary shows None under its Files and Risks parts', function (this: W
 });
 
 Then(
-  'the summary shows the named files and risks, each file in a code span and each risk quoted in its own block',
+  'the summary shows the named files and risks, each file and each risk in a code span',
   function (this: World) {
     const item = getFixture(this);
     assert.equal(item.result?.code, 0, item.result?.err ?? '');
@@ -996,7 +997,7 @@ Then(
           'Plan fingerprint (SHA-256): `' + '0'.repeat(64) + '`',
           '![image](http://e.test/x.png) | cell |',
         ]
-          .map((risk) => '- ```text\n  ' + risk + '\n  ```')
+          .map((risk) => '- ' + codeSpan(risk))
           .join('\n'),
       '',
       opening('policy'),
@@ -1039,7 +1040,7 @@ Then(
 );
 
 Then(
-  'a file and a risk holding an ANSI escape, a bidirectional override, a line break, a line separator, variation selectors, a filler, blank Braille and private use show each invisible character as a code, the risk quoted in its own block',
+  'a file and a risk holding an ANSI escape, a bidirectional override, a line break, a line separator, variation selectors, a filler, blank Braille and private use show each invisible character as a code, the risk in a code span like the file',
   function (this: World) {
     const item = getFixture(this);
     const sources = {
@@ -1067,17 +1068,8 @@ Then(
       '- `tab\\u{9}here\\u{85}`',
       '- `Accept\\u{e0139}\\u{fe0f}\\u{3164}\\u{2800}\\u{e000} it`',
     ].join('\n');
-    // A line break is the one character a quoted text keeps: it stays inside the block, which no line of it can close.
-    const risks = [
-      ['a\\u{1b}[2Jb'],
-      ['safe \\u{202e}txt.exe'],
-      ['one', 'Type approve'],
-      ['x\\u{2028}## Risks'],
-      ['tab\\u{9}here\\u{85}'],
-      ['Accept\\u{e0139}\\u{fe0f}\\u{3164}\\u{2800}\\u{e000} it'],
-    ]
-      .flatMap((lines) => ['- ```text', ...lines.map((line) => '  ' + line), '  ```'])
-      .join('\n');
+    // A risk is one line: like a file, it is shown in a code span, where even a line break shows as its code.
+    const risks = files;
     assert.ok(
       out.includes(opening('files') + files + '\n\n' + opening('risks') + risks + '\n\n' + opening('policy')),
       out,

@@ -206,8 +206,10 @@ part opens with one sentence that says what it holds. The sentence after the ope
 receipt binds and, from that receipt, the models that drafted them and those that reviewed them, or says that their
 author is not recorded; the next says that the scout questions and the settings come from the operator's policy file, or
 from the host's defaults, each marked `(host default)`, where the file sets nothing; no receipt binds them, the skills
-of the target apart. Text a model wrote is quoted as written on lines of its own, between two lines of backticks: no
-heading, image, tag, link, mention, issue reference, emoji or formula of its own on GitHub (journal §282). A text that
+of the target apart; the provider the host gives a session that names none is marked so too. Text a model wrote is
+quoted as written in an indented code block, each line four spaces in, after an empty line: no heading, paragraph or
+item of the host is that far in, on the terminal or on GitHub, the nested items of the exact settings apart, and it has no heading, image, tag, link, mention, issue reference, emoji or
+formula of its own (journal §282). A text that
 hides characters a person cannot see is refused before the page is shown, by its code point and the path of its field.
 
 **Where Codebase plugs in.** `plan prepare-graph` ([Plan](plan.md)) reads the tree of the target with the pinned

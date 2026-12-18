@@ -2,13 +2,13 @@
   "version": 1,
   "plan": {
     "heading": "Plan",
-    "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.",
+    "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.",
     "operator": "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.",
     "fingerprint": "Plan fingerprint"
   },
   "spec": {
     "heading": "Specification",
-    "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.",
+    "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes is shown as written, in an indented code block, and an invisible character shows as a code.",
     "fingerprint": "Specification fingerprint",
     "sections": ["requirements", "acceptance", "tickets"]
   },

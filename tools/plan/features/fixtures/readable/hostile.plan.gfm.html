@@ -1,14 +1,14 @@
 <h1>Plan: <code class="notranslate">clsx-set</code></h1>
-<p>The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.</p>
+<p>The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.</p>
 <p>Who drafted the requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page is not recorded, and no review of them is recorded.</p>
 <p>The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.</p>
 <ul>
-<li>Plan fingerprint (SHA-256): <code class="notranslate">494d2c1db3ce92fbb2a23f0a47ab39788892db69802c706c35446da77f11a3a1</code></li>
+<li>Plan fingerprint (SHA-256): <code class="notranslate">4fb7df3d4bad74efc5497d6cdd93121d1972b5da2ac0e4a376b019bf589ae58b</code></li>
 <li>Planning run: <code class="notranslate">run_clsx_set01</code></li>
 </ul>
 <h2>What will be done</h2>
 <p>The goal of the change, in the words of the plan.</p>
-<pre lang="text" class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
 $$\color{white}{hidden}$$
 A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
 See https://e.test/x and http://e.test/y today.
@@ -30,13 +30,14 @@ A burst of backticks ``````````` then ``` and ~~~ inside.
 </code></pre>
 <h2>How it will be checked</h2>
 <p>How the team will know that the change works.</p>
-<pre lang="text" class="notranslate"><code class="notranslate">The existing tests still pass, new tests cover a Set with truthy and falsy entries, and the size check stays within 40 bytes.
+<pre class="notranslate"><code class="notranslate">The existing tests still pass, new tests cover a Set with truthy and falsy entries, and the size check stays within 40 bytes.
 </code></pre>
 <h2>What is required</h2>
 <p>Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.</p>
 <ul>
-<li><code class="notranslate">FR-1</code>
-<pre lang="text" class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+<li>
+<p><code class="notranslate">FR-1</code></p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
 $$\color{white}{hidden}$$
 A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
 See https://e.test/x and http://e.test/y today.
@@ -57,8 +58,9 @@ A burst of backticks ``````````` then ``` and ~~~ inside.
 # Fake heading | a | cell |
 </code></pre>
 </li>
-<li><code class="notranslate">NFR-1</code>
-<pre lang="text" class="notranslate"><code class="notranslate">The minified size of clsx grows by at most 40 bytes.
+<li>
+<p><code class="notranslate">NFR-1</code></p>
+<pre class="notranslate"><code class="notranslate">The minified size of clsx grows by at most 40 bytes.
 </code></pre>
 </li>
 </ul>
@@ -91,16 +93,19 @@ A burst of backticks ``````````` then ``` and ~~~ inside.
 <h2>Acceptance criteria (3)</h2>
 <p>The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.</p>
 <ul>
-<li><code class="notranslate">AC-1</code> (proves <code class="notranslate">FR-1</code>)
-<pre lang="text" class="notranslate"><code class="notranslate">clsx(new Set(['a', 'b'])) returns 'a b'.
+<li>
+<p><code class="notranslate">AC-1</code> (proves <code class="notranslate">FR-1</code>)</p>
+<pre class="notranslate"><code class="notranslate">clsx(new Set(['a', 'b'])) returns 'a b'.
 </code></pre>
 </li>
-<li><code class="notranslate">AC-2</code> (proves <code class="notranslate">FR-1</code>)
-<pre lang="text" class="notranslate"><code class="notranslate">clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
+<li>
+<p><code class="notranslate">AC-2</code> (proves <code class="notranslate">FR-1</code>)</p>
+<pre class="notranslate"><code class="notranslate">clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
 </code></pre>
 </li>
-<li><code class="notranslate">AC-3</code> (proves <code class="notranslate">NFR-1</code>)
-<pre lang="text" class="notranslate"><code class="notranslate">The size check of the repository passes with a growth of at most 40 bytes.
+<li>
+<p><code class="notranslate">AC-3</code> (proves <code class="notranslate">NFR-1</code>)</p>
+<pre class="notranslate"><code class="notranslate">The size check of the repository passes with a growth of at most 40 bytes.
 </code></pre>
 </li>
 </ul>
@@ -114,18 +119,12 @@ A burst of backticks ``````````` then ``` and ~~~ inside.
 <h2>Risks</h2>
 <p>What could go wrong, in the words of the plan.</p>
 <ul>
-<li>
-<pre lang="text" class="notranslate"><code class="notranslate">A Set inside an array could be read twice if the array branch also iterates it.
-</code></pre>
-</li>
-<li>
-<pre lang="text" class="notranslate"><code class="notranslate">Older browsers without Set iteration would throw; clsx targets ES2015 and later.
-</code></pre>
-</li>
+<li><code class="notranslate">A Set inside an array could be read twice if the array branch also iterates it.</code></li>
+<li><code class="notranslate">Older browsers without Set iteration would throw; clsx targets ES2015 and later.</code></li>
 </ul>
 <h2>How the work is carried out</h2>
 <p>Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.</p>
-<p>The change is written by the model <code class="notranslate">claude-sonnet-5-5</code>, with <code class="notranslate">medium</code> effort, for at most 20 minutes.</p>
+<p>The change is written by the model <code class="notranslate">claude-sonnet-5-5</code> of <code class="notranslate">anthropic</code>, with <code class="notranslate">medium</code> effort, for at most 20 minutes.</p>
 <p>Scouts before the build: none.</p>
 <p>Checks after the build, each of which must pass:</p>
 <ul>
@@ -134,7 +133,7 @@ A burst of backticks ``````````` then ``` and ~~~ inside.
 </ul>
 <p>Reviews after the checks:</p>
 <ul>
-<li><code class="notranslate">conformance</code>: the model <code class="notranslate">claude-opus-5-5</code>, with <code class="notranslate">high</code> effort, for at most 15 minutes.</li>
+<li><code class="notranslate">conformance</code>: the model <code class="notranslate">claude-opus-5-5</code> of <code class="notranslate">anthropic</code>, with <code class="notranslate">high</code> effort, for at most 15 minutes.</li>
 </ul>
 <p>At most 2 sessions of the same kind run at the same time.</p>
 <p>The exact settings:</p>
@@ -144,6 +143,7 @@ A burst of backticks ``````````` then ``` and ~~~ inside.
 <li><code class="notranslate">model</code>: <code class="notranslate">claude-sonnet-5-5</code></li>
 <li><code class="notranslate">effort</code>: <code class="notranslate">medium</code></li>
 <li><code class="notranslate">limitSeconds</code>: 1200</li>
+<li><code class="notranslate">provider</code> (host default): <code class="notranslate">anthropic</code></li>
 </ul>
 </li>
 <li><code class="notranslate">scouts</code> (host default): none</li>
@@ -173,6 +173,7 @@ A burst of backticks ``````````` then ``` and ~~~ inside.
 <li><code class="notranslate">effort</code>: <code class="notranslate">high</code></li>
 <li><code class="notranslate">limitSeconds</code>: 900</li>
 <li><code class="notranslate">name</code>: <code class="notranslate">conformance</code></li>
+<li><code class="notranslate">provider</code> (host default): <code class="notranslate">anthropic</code></li>
 </ul>
 </li>
 </ul>

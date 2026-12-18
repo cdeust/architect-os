@@ -191,7 +191,7 @@ Feature: The files and the risks a plan proposal names, read as written and refu
     Spec's twin pull request (#488) wrote 65 cases in ASCII and pinned them by their SHA-256; this repository holds the
     same bytes. Each case gives the first code point of the class in a text of several lines and in a text of one
     line, or none: both repositories play them against their own rule (journal, §282).
-    Then the copy of Spec's fixture "unseen-characters.json" has the SHA-256 that "unseen-characters.sha256" pins
+    Then the copy of Spec's fixture "unseen-characters.json" has the SHA-256 4eb980fa08f5a8649c1217129701c81f863a9a4d9964255cafbe620ec9af827c, which "unseen-characters.sha256" pins too
     And each of its 65 cases gives the code point it names, in a text of several lines and in a text of one line
 
   Scenario: a line break stays in a text of several lines, and is refused in a risk and in the name of a run

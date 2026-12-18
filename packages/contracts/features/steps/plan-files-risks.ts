@@ -417,11 +417,12 @@ Then(
 const SHARED = join(import.meta.dirname, '..', 'fixtures');
 
 Then(
-  "the copy of Spec's fixture {string} has the SHA-256 that {string} pins",
-  function (fixture: string, pin: string) {
-    const [digest, name] = readFileSync(join(SHARED, pin), 'utf8').trim().split(/ +/);
-    assert.equal(name, fixture);
-    assert.equal(sha256(readFileSync(join(SHARED, fixture), 'utf8')), digest);
+  "the copy of Spec's fixture {string} has the SHA-256 {word}, which {string} pins too",
+  function (fixture: string, expected: string, pin: string) {
+    // The digest is written in the scenario, as Spec's pull request pins it: a copy and its own pin changed together
+    // would still agree with each other, never with it.
+    assert.equal(sha256(readFileSync(join(SHARED, fixture), 'utf8')), expected);
+    assert.equal(readFileSync(join(SHARED, pin), 'utf8'), `${expected}  ${fixture}\n`);
   },
 );
 
