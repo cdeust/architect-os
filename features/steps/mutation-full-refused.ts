@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { fixtureGit, repository } from '../../tools/test-gate/features/steps/repository.js';
 import { runHostedGate } from '../../tools/test-gate/src/infrastructure/hosted-gate.js';
 import { FULL_THROUGHPUT } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
@@ -52,6 +52,7 @@ interface Step {
 }
 interface Job {
   readonly if?: string;
+  readonly needs?: string | readonly string[];
   readonly env?: Record<string, string>;
   readonly outputs?: Record<string, string>;
   readonly steps?: readonly Step[];
@@ -161,9 +162,13 @@ interface Pass {
 }
 
 /** The scheduled pass of main, `seconds` after the commit that last changed what decides its estimate. */
-async function play(world: Parameters<typeof repository>[0], seconds: number): Promise<Pass> {
+async function play(
+  world: Parameters<typeof repository>[0],
+  seconds: number,
+  text = readFileSync(join(ROOT, WORKFLOW), 'utf8'),
+): Promise<Pass> {
   const repo = repository(world);
-  const jobs = (parse(readFileSync(join(ROOT, WORKFLOW), 'utf8')) as { jobs: Record<string, Job> }).jobs;
+  const jobs = (parse(text) as { jobs: Record<string, Job> }).jobs;
   assert.deepEqual(Object.keys(jobs), [
     'mutation-full-plan',
     'mutation-full-lane',
@@ -192,7 +197,11 @@ async function play(world: Parameters<typeof repository>[0], seconds: number): P
     repo.exists('reports/' + name) ? { [name]: repo.read('reports/' + name) } : {};
 
   for (const [name, job] of Object.entries(jobs)) {
-    const runs = JOB_IF[job.if ?? '${{ !cancelled() }}'];
+    // A job without `if:` runs on GitHub's implicit `success()`: every job it needs succeeded.
+    const runs =
+      job.if === undefined
+        ? (done: Needs) => [job.needs ?? []].flat().every((need) => done[need]?.result === 'success')
+        : JOB_IF[job.if];
     assert.ok(runs !== undefined, 'a condition of a job this scenario does not know: ' + job.if);
     if (!runs(needs)) {
       pass.jobs[name] = 'skipped';
@@ -212,6 +221,12 @@ async function play(world: Parameters<typeof repository>[0], seconds: number): P
         played.outcomes[key] = 'skipped';
         continue;
       }
+      // The download of the lanes: a refused pass has none, and its judge stops on the refusal before it.
+      assert.notEqual(
+        key,
+        'Fetch reports from the effective producer jobs',
+        'the judge of a refused pass fetches lanes',
+      );
       const env: NodeJS.ProcessEnv = { ...github(name), ...job.env };
       for (const [variable, text] of Object.entries(step.env ?? {}))
         env[variable] = value(text, played, needs);
@@ -340,14 +355,28 @@ const job = (pass: Pass, name: string) => {
 Then(
   'each time its plan announces no lane, no lane starts, and its judge is red on the one step that names {string}',
   function (REASON: string) {
-    for (const pass of stored<Pass[]>(this, 'refused passes')) {
+    judgedRed(stored<Pass[]>(this, 'refused passes'), REASON);
+  },
+);
+
+function judgedRed(passes: readonly Pass[], REASON: string): void {
+  {
+    for (const pass of passes) {
       const plan = job(pass, 'mutation-full-plan');
-      assert.equal(plan.result, 'success');
-      assert.deepEqual(plan.outputs['plan'], { lanes: '[]', refused: 'yes' });
-      assert.deepEqual(plan.lines, [`${REASON} -> reports/mutation-full-refusal.json\n`]);
-      assert.equal(pass.jobs['mutation-full-lane'], 'skipped');
+      assert.equal(plan.result, 'success', 'the plan job is red');
+      assert.deepEqual(
+        plan.outputs['plan'],
+        { lanes: '[]', refused: 'yes' },
+        'the plan does not announce its refusal',
+      );
+      assert.deepEqual(
+        plan.lines,
+        [`${REASON} -> reports/mutation-full-refusal.json\n`],
+        'the plan does not state it',
+      );
+      assert.equal(pass.jobs['mutation-full-lane'], 'skipped', 'lanes start behind a refused plan');
       const judge = job(pass, 'mutation-full');
-      assert.equal(judge.result, 'failure');
+      assert.equal(judge.result, 'failure', 'the judge of a refused pass is green');
       assert.deepEqual(
         Object.entries(judge.outcomes).filter(([, outcome]) => outcome !== 'success'),
         [
@@ -356,22 +385,30 @@ Then(
           ['replay', 'skipped'],
           ['compare', 'skipped'],
         ],
+        'the judge is not red on the one step that names the refusal',
       );
-      assert.deepEqual(judge.lines, [
-        `${REASON} -> reports/mutation-full-refusal.json\n`,
-        `porte de test hébergée : ${REASON}\n`,
-      ]);
-      assert.equal(job(pass, 'maintain').result, 'success');
+      assert.deepEqual(
+        judge.lines,
+        [`${REASON} -> reports/mutation-full-refusal.json\n`, `porte de test hébergée : ${REASON}\n`],
+        'the judge does not name the refusal',
+      );
+      assert.equal(job(pass, 'maintain').result, 'success', 'Maintain is red');
     }
-  },
-);
+  }
+}
 
 Then(
   'Maintain holds the one intent of the refusal the first time, {string}, and records it as held already the second',
   function (said: string) {
-    const [first, later] = stored<Pass[]>(this, 'refused passes') as [Pass, Pass];
-    assert.equal(first.claim['kind'], 'refused-by-estimate');
-    assert.equal(first.claim['standing'], true);
+    heldOnce(stored<Pass[]>(this, 'refused passes'), said);
+  },
+);
+
+function heldOnce(passes: readonly Pass[], said: string): void {
+  {
+    const [first, later] = passes as [Pass, Pass];
+    assert.equal(first.claim['kind'], 'refused-by-estimate', 'the judge exports no claim of the refusal');
+    assert.equal(first.claim['standing'], true, 'the refusal is not standing the first time');
     const bounds = first.claim['lowerBounds'] as string[];
     assert.equal(
       said,
@@ -380,7 +417,11 @@ Then(
         (bounds.length === 0 ? '.' : `, on the lower bounds ${bounds.join(', ')}.`),
     );
     assert.equal(bounds.length === 0, (first.claim['estimateMs'] as number) >= 3_600_000);
-    assert.deepEqual(Object.keys(first.intents), ['mutation-full-refused.intent.md']);
+    assert.deepEqual(
+      Object.keys(first.intents),
+      ['mutation-full-refused.intent.md'],
+      'Maintain holds no intent',
+    );
     assert.deepEqual(job(first, 'maintain').outputs['hold'], { held: 'yes' });
     assert.equal(job(first, 'maintain').outcomes['exports'], 'success');
     const text = first.intents['mutation-full-refused.intent.md'] as string;
@@ -399,13 +440,75 @@ Then(
       later.watch.at(-1),
       'finding mutation-full-refused held already, unchanged since the run that held it; no intent\n',
     );
+  }
+}
+
+// The five copies of the refused path that each break one link of it, committed so that CI plays them (journal 272):
+// each is played as the file is, and the play or one of its checks refuses it, by the first line of what it says.
+type Doc = { jobs: Record<string, Job & { outputs: Record<string, string>; steps: Step[] }> };
+const step = (doc: Doc, job: string, id: string) => {
+  const found = doc.jobs[job]!.steps.find((candidate) => candidate.id === id);
+  assert.ok(found !== undefined, `${job} has no step ${id}`);
+  return found as Step & { env: Record<string, string>; run: string };
+};
+const REFUSED_BREAKS: Record<string, (doc: Doc) => void> = {
+  'an export without the output of refused': (doc) =>
+    (step(doc, 'mutation-full', 'exports').env['AOS_FULL_COMPARISON'] =
+      '${{ steps.compare.outputs.mutation_observation_sha256 }}'),
+  'a plan that hides its refusal': (doc) => delete doc.jobs['mutation-full-plan']!.outputs['refused'],
+  'a judge without the step that names the refusal': (doc) => {
+    doc.jobs['mutation-full']!.steps = doc.jobs['mutation-full']!.steps.filter(({ id }) => id !== 'refused');
+  },
+  'an admission that takes skipped lanes': (doc) =>
+    (step(doc, 'mutation-full', 'admission').run =
+      'test "$PLAN_RESULT" = success && { test "$LANES_RESULT" = success || test "$LANES_RESULT" = skipped; }'),
+  'a Maintain without the result of refused': (doc) => {
+    const maintain = doc.jobs['maintain']!.steps.find((candidate) => candidate.env?.['AOS_MUTATION_REFUSED']);
+    assert.ok(maintain !== undefined, 'Maintain reads no result of refused');
+    delete (maintain.env as Record<string, string>)['AOS_MUTATION_REFUSED'];
+  },
+};
+
+When(
+  'the scheduled full pass of main is played twice from a copy of mutation-full.yml with {}',
+  async function (fault: string) {
+    const edit = REFUSED_BREAKS[fault];
+    assert.ok(edit !== undefined, 'no such fault: ' + fault);
+    const original = readFileSync(join(ROOT, WORKFLOW), 'utf8');
+    const doc = parse(original) as Doc;
+    edit(doc);
+    const broken = stringify(doc);
+    assert.notEqual(broken, stringify(parse(original)));
+    try {
+      const passes = [await play(this, 0, broken), await play(this, WEEK_S, broken)];
+      judgedRed(passes, 'passage complet refusé : 12 lot(s), 86 min estimées, au moins 60');
+      heldOnce(
+        passes,
+        'Refused by its estimate: 12 lanes, 86 minutes estimated, against a target under 60 minutes.',
+      );
+      admissionRefusesSkippedLanes(broken);
+      this.state['refusal of the copy'] = null;
+    } catch (error) {
+      this.state['refusal of the copy'] =
+        error instanceof Error ? error.message.split('\n')[0] : String(error);
+    }
   },
 );
+
+Then('the copy is refused, saying {string}', function (refusal: string) {
+  assert.equal(this.state['refusal of the copy'], refusal);
+});
 
 Then(
   'the line of the judge that requires its producers refuses lanes skipped behind a plan that did not refuse the pass',
   function () {
-    const jobs = (parse(readFileSync(join(ROOT, WORKFLOW), 'utf8')) as { jobs: Record<string, Job> }).jobs;
+    admissionRefusesSkippedLanes(readFileSync(join(ROOT, WORKFLOW), 'utf8'));
+  },
+);
+
+function admissionRefusesSkippedLanes(text: string): void {
+  {
+    const jobs = (parse(text) as { jobs: Record<string, Job> }).jobs;
     const line = jobs['mutation-full']?.steps?.find(({ id }) => id === 'admission')?.run as string;
     const ends = (PLAN_RESULT: string, LANES_RESULT: string, PLAN_REFUSED: string) =>
       spawnSync('sh', ['-c', line], {
@@ -420,6 +523,10 @@ Then(
       ['success', 'failure', 'yes'],
       ['success', 'cancelled', 'yes'],
     ] as const)
-      assert.notEqual(ends(plan, lanes, refused), 0, [plan, lanes, refused].join(' '));
-  },
-);
+      assert.notEqual(
+        ends(plan, lanes, refused),
+        0,
+        'the admission takes ' + [plan, lanes, refused].join(' '),
+      );
+  }
+}

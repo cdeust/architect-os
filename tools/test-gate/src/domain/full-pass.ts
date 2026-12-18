@@ -12,8 +12,12 @@
 export const HOUR_MS = 3_600_000;
 
 /**
- * The standard deviations a lane is estimated above its mean. A pass waits for the slowest of its lanes, and the
- * slowest of `n` independent lanes is expected within √(2 ln n) deviations of their mean: three covers ninety lanes.
+ * The standard deviations a lane is estimated above its mean. A pass waits for the slowest of its lanes; the slowest
+ * of `n` independent lanes is expected about √(2 ln n) deviations above their mean, under three up to ninety lanes.
+ * That is an expectation, not a bound: under the model's own law, independent Gaussian lanes with exact parameters,
+ * each lane passes its estimate with probability 0.135 %, so at least one of 43 lanes does in about 5.6 % of passes.
+ * This is neither an observed frequency nor the chance of passing the hour, and nothing stops a lane at the hour while
+ * it runs (docs/design/journal/272.md, « Ce qui n'est pas prouvé »).
  */
 export const DISPERSION = 3;
 
