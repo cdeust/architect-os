@@ -133,18 +133,19 @@ function cutAt(text: string, bound: number): { readonly cut: string; readonly ov
 }
 
 /**
- * What a record keeps of a text of the upstream: its first `bound` code points (`cutAt`), `…` after a cut, quoted; or
- * the name of the credential it carries. The decision is made on what comes out, the text as it is cut, and on nothing
- * else: a run of a credential that the cut splits leaves at most 15 of its characters in the quote.
+ * What a record keeps of a text of the upstream: its first `bound` code points (`cutAt`), `…` after a cut, quoted, and
+ * whether they are the whole text; or the name of the credential it carries, with no quote and nothing whole. The
+ * decision is made on what comes out, the text as it is cut, and on nothing else: a run of a credential that the cut
+ * splits leaves at most 15 of its characters in the quote.
  */
-function kept(
-  text: string,
-  bound: number,
-  secrets: RequestSecrets,
-): { readonly quote: string; readonly whole: boolean } | { readonly withheld: string } {
+type Kept =
+  | { readonly quote: string; readonly whole: boolean; readonly withheld?: undefined }
+  | { readonly withheld: string; readonly whole: false; readonly quote?: undefined };
+
+function kept(text: string, bound: number, secrets: RequestSecrets): Kept {
   const { cut, over } = cutAt(text, bound);
   const withheld = credentialIn(cut, secrets);
-  if (withheld !== undefined) return { withheld };
+  if (withheld !== undefined) return { withheld, whole: false };
   return { quote: quoted(over ? `${cut}…` : cut), whole: !over };
 }
 
@@ -184,7 +185,6 @@ function credentialIn(text: string, secrets: RequestSecrets): string | undefined
 function fieldOf(value: unknown, form: RegExp, bound: number, secrets: RequestSecrets): string | undefined {
   if (typeof value !== 'string') return undefined;
   const text = kept(value, bound, secrets);
-  if ('withheld' in text) return undefined;
   return form.test(value) && text.whole ? value : text.quote;
 }
 
@@ -233,7 +233,9 @@ export function upstreamReason(
   const text = typeof message === 'string' ? kept(message, MESSAGE_BOUND, secrets) : undefined;
   return {
     ...(text !== undefined &&
-      ('withheld' in text ? { error_message_withheld: text.withheld } : { error_message: text.quote })),
+      (text.withheld !== undefined
+        ? { error_message_withheld: text.withheld }
+        : { error_message: text.quote })),
     ...requestIdOf([header, json.request_id], secrets),
   };
 }

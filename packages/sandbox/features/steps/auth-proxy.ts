@@ -45,7 +45,7 @@ interface ProxyScenario {
   proxy: AuthProxy | undefined;
   dir: string;
   token: string;
-  response?: { status: number; text: string; headers?: IncomingHttpHeaders };
+  response?: { status: number; text: string; bytes?: Buffer; headers?: IncomingHttpHeaders };
   /** What the host credential was asked with, call by call: the token just refused, or null for none. */
   asked?: (string | null)[];
   /** Sends the body of a request whose headers went first, and keeps its answer. */
@@ -303,7 +303,8 @@ async function send(
     headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
   });
   const headersOut = Object.fromEntries(res.headers);
-  s.response = { status: res.status, text: await res.text(), headers: headersOut };
+  const bytes = Buffer.from(await res.arrayBuffer());
+  s.response = { status: res.status, text: new TextDecoder().decode(bytes), bytes, headers: headersOut };
 }
 
 When('I POST through the proxy {string} with the body {string}', async function (path: string, body: string) {

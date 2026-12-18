@@ -76,7 +76,7 @@ Given(
   },
 );
 
-Then('the proxy response body is the bytes the upstream sent, read as UTF-8', function () {
-  const { response } = stored<{ response?: { text: string } }>(this, 'proxy');
-  assert.equal(response?.text, stored<Buffer>(this, 'upstreamBytes').toString('utf8'));
+Then('the proxy response body is the bytes the upstream sent', function () {
+  const { response } = stored<{ response?: { bytes?: Buffer } }>(this, 'proxy');
+  assert.deepEqual(response?.bytes, stored<Buffer>(this, 'upstreamBytes'));
 });

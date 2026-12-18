@@ -496,7 +496,7 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     Given the upstream answers the next request with 401, the request-id "req_byte" and the body '{"type":"error","error":{"type":"authentication_error","message":"bad <byte> here"}}' whose "<byte>" is the byte 0xff, with its content-length
     When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
     Then the proxy response status is 401
-    And the proxy response body is the bytes the upstream sent, read as UTF-8
+    And the proxy response body is the bytes the upstream sent
 
   # expected because: « `modelOf` écrit le `model` de la réponse dans le journal d'usage, brut » (relecture de 6536b8f3) : un modèle qui reflète le jeton de la session n'atteint pas le journal
   Scenario: an answer whose model reflects the session token keeps no model, and the token is kept nowhere

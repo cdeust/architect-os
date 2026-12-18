@@ -256,12 +256,16 @@ function forwardHeaders(
   return out;
 }
 
-/** Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. */
+/**
+ * Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. Un corps non lu (`null`,
+ * `answer-body.ts`) se lit comme le texte `null`, qui ne nomme aucun usage : rien.
+ */
 export function usageOf(
   contentType: string,
-  body: string,
+  body: string | null,
   secrets: RequestSecrets,
 ): Omit<UsageRecord, 'at' | 'status'> {
+  const text = String(body);
   const pick = (u: Record<string, unknown> | undefined) => {
     const out: Record<string, number> = {};
     for (const key of [
@@ -276,7 +280,7 @@ export function usageOf(
   try {
     if (contentType.includes('text/event-stream')) {
       let record: Omit<UsageRecord, 'at' | 'status'> = {};
-      for (const line of body.split('\n')) {
+      for (const line of text.split('\n')) {
         if (!line.startsWith('data:')) continue;
         const event = JSON.parse(line.slice(5)) as {
           type?: string;
@@ -289,7 +293,7 @@ export function usageOf(
       }
       return record;
     }
-    const json = JSON.parse(body) as {
+    const json = JSON.parse(text) as {
       model?: unknown;
       usage?: Record<string, unknown>;
       error?: { type?: unknown };
@@ -358,25 +362,25 @@ function relay(
           if (!held) res.write(chunk);
         });
         up.on('end', () => {
-          // A faithful upstream reflects parts of the request as they are: the credential the relay sent, and the key
-          // the caller presented to it, or a part of it its caller sent itself. No field that carries one is kept.
+          // A faithful upstream reflects the credential sent, and the key presented or a part of it: none is kept.
           const secrets = requestSecrets([token, presented]);
+          const text = body.text();
           const record: UsageRecord = {
             at: new Date().toISOString(),
             status,
             ...grant,
             route: path.split('?')[0],
-            ...usageOf(String(up.headers['content-type']), body.bytes().toString('utf8'), secrets),
+            ...usageOf(String(up.headers['content-type']), text, secrets),
             ...(relay.onRefusal !== undefined &&
               status >= 400 &&
-              upstreamReason(body.text(), up.headers['request-id'], secrets)),
+              upstreamReason(text, up.headers['request-id'], secrets)),
           };
           relay.log(record);
           if (status >= 400) relay.onRefusal?.(record);
           if (!held) return void res.end();
           // A 401 not read stays a 401, named: a 502 would read as passing, and be retried.
           const refusal = () =>
-            body.text() === null
+            text === null
               ? fail(res, 401, 'authentication_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
               : void head().end(body.bytes());
           relay.credential(token).then((renewed) => {
