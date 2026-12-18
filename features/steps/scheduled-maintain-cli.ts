@@ -5,12 +5,15 @@ import { runWatch, watchDependencies } from '../../tools/watch/src/main.js';
 import { parseTiers } from '../../tools/watch/src/infrastructure/maintain-schema.js';
 import { parseMaintainForm } from '../../tools/watch/src/infrastructure/maintain-form.js';
 import type { ObservedSchedule } from '../../tools/watch/src/infrastructure/maintain-command.js';
-import { collectAdvisoryReceipt } from '../../tools/watch/src/application/advisory-observation.js';
+import {
+  collectAdvisoryReceipt,
+  type AuditSource,
+} from '../../tools/watch/src/application/advisory-observation.js';
 
 const read = (p: string): unknown => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const context = { run: '400', attempt: '2' };
 const fixed = ['maintain', context.run, context.attempt];
-const rows: readonly {
+type Row = {
   label: string;
   args?: readonly string[];
   host?: false;
@@ -26,7 +29,8 @@ const rows: readonly {
   expected: number;
   writes: number;
   provenance?: string;
-}[] = [
+};
+const rows: readonly Row[] = [
   { label: 'match', expected: 0, writes: 1 },
   { label: 'ordinary successful audit', audit: 'success', noReceipt: true, expected: 0, writes: 0 },
   { label: 'failed evaluator no receipt', noReceipt: true, expected: 0, writes: 0, provenance: 'advisories' },
@@ -65,175 +69,185 @@ const rows: readonly {
   { label: 'unknown job result inside valid snapshot', watch: 'unknown', expected: 2, writes: 0 },
 ];
 
+type Tiers = Extract<ReturnType<typeof parseTiers>, { ok: true }>['value'];
+type Ports = NonNullable<Parameters<typeof runWatch>[0]['maintainHost']>['ports'];
+
+const highReport = {
+  auditReportVersion: 2,
+  vulnerabilities: { sample: { severity: 'high' } },
+  metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 1, critical: 0, total: 1 } },
+};
+const highSource = (onObserve: () => void = () => {}): AuditSource => ({
+  observeOnce: async () => {
+    onObserve();
+    return { kind: 'exited', status: 1, report: highReport };
+  },
+});
+const intentForm = (): string => JSON.stringify(read('../../tools/plan/intent-form.json'));
+const committedTiers = (): Tiers => {
+  const tiers = parseTiers(read('../../tools/watch/maintain.json'));
+  assert.ok(tiers.ok);
+  return tiers.value;
+};
+
+function snapshotOf(r: Row, receipt: string): ObservedSchedule {
+  return {
+    workflow: r.workflow ?? 'watch.yml',
+    context: { ...context, run: r.snapshotRun ?? context.run },
+    observedUtcDay: '2026-12-10',
+    jobs: new Map([
+      ['watch', r.watch ?? 'success'],
+      ['advisories', r.audit ?? 'failure'],
+    ]),
+    advisory: r.noReceipt
+      ? undefined
+      : {
+          workflow: 'watch.yml',
+          job: r.sourceJob ?? 'advisories',
+          context: { run: r.sourceRun ?? context.run, attempt: r.sourceAttempt ?? context.attempt },
+          receipt,
+        },
+  };
+}
+
+function assertRowOutcome(
+  r: Row,
+  result: { code: number; files: Map<string, string>; out: string[]; err: string[]; observed: number },
+): void {
+  const { code, files, out, err, observed } = result;
+  assert.equal(code, r.expected, r.label);
+  assert.equal(files.size, r.writes, r.label);
+  assert.equal(observed, r.args || r.host === false ? 0 : 1, r.label);
+  assert.equal(out.filter((l) => l.startsWith('queue ')).length, r.writes, r.label);
+  if (r.provenance)
+    assert.ok(
+      out.some((l) => l === `record ${r.provenance} provenance unavailable; no intent\n`),
+      r.label,
+    );
+  if (r.provenance === 'watch.yml')
+    assert.deepEqual(err, ['architect-os watch: MAINTAIN_SNAPSHOT_UNAVAILABLE\n'], r.label);
+  if (r.provenance === 'advisories')
+    assert.ok(
+      out.some((l) => l.startsWith('record watch-sources success record ')),
+      r.label,
+    );
+  if (r.writes) assert.match(files.values().next().value!, /^Status: draft$/m);
+  assert.doesNotMatch([...out, ...err].join(''), /opaque nominal source error/);
+}
+
+async function runRow(r: Row, tiers: Tiers, form: string, receipt: string) {
+  const files: Map<string, string> = new Map(),
+    out: string[] = [],
+    err: string[] = [];
+  const deps = watchDependencies({
+    argv: ['node', 'watch', ...(r.args ?? fixed)],
+    cwd: () => '/virtual',
+    stdout: { write: (l) => out.push(l) },
+    stderr: { write: (l) => err.push(l) },
+  });
+  const snapshot = snapshotOf(r, receipt);
+  let observed = 0;
+  const ports: Ports = {
+    tiers,
+    parseForm: parseMaintainForm,
+    repository: {
+      exists: () => true,
+      read: () => form,
+      write: () => assert.fail('never write to source'),
+    },
+    queue: {
+      exists: () => false,
+      read: () => undefined,
+      write: (p: string, t: string) => {
+        assert.equal(p, 'advisories.intent.md');
+        assert.ok(!files.has(p));
+        files.set(p, t);
+      },
+    },
+  };
+  const host = {
+    snapshot: async (request: typeof context) => {
+      observed++;
+      assert.deepEqual(request, context);
+      if (r.observed === 'throw') throw Error('opaque nominal source error');
+      return r.observed === 'none' ? undefined : snapshot;
+    },
+    ports,
+  };
+  const code = await runWatch({
+    ...deps,
+    fetch: () => assert.fail('must never access the network'),
+    clock: () => new Date('2026-12-10T12:00:00Z'),
+    maintainHost: r.host === false ? undefined : host,
+  });
+  return { code, files, out, err, observed };
+}
+
 Then(
   'the real watch composition accepts only the supported producer and records unknown provenance without a draft',
   async () => {
-    const doc = read('../../tools/watch/maintain.json');
-    const tiers = parseTiers(doc);
-    assert.ok(tiers.ok);
-    const form = JSON.stringify(read('../../tools/plan/intent-form.json'));
+    const tiers = committedTiers();
+    const form = intentForm();
     let auditCount = 0;
     const receipt = await collectAdvisoryReceipt(
-      {
-        observeOnce: async () => {
-          auditCount++;
-          return {
-            kind: 'exited',
-            status: 1,
-            report: {
-              auditReportVersion: 2,
-              vulnerabilities: { sample: { severity: 'high' } },
-              metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 1, critical: 0, total: 1 } },
-            },
-          };
-        },
-      },
+      highSource(() => auditCount++),
       context,
     );
     assert.equal(auditCount, 1);
-    for (const r of rows) {
-      const files: Map<string, string> = new Map(),
-        out: string[] = [],
-        err: string[] = [];
-      const deps = watchDependencies({
-        argv: ['node', 'watch', ...(r.args ?? fixed)],
-        cwd: () => '/virtual',
-        stdout: { write: (l) => out.push(l) },
-        stderr: { write: (l) => err.push(l) },
-      });
-      const snapshot: ObservedSchedule = {
-        workflow: r.workflow ?? 'watch.yml',
-        context: { ...context, run: r.snapshotRun ?? context.run },
-        observedUtcDay: '2026-12-10',
-        jobs: new Map([
-          ['watch', r.watch ?? 'success'],
-          ['advisories', r.audit ?? 'failure'],
-        ]),
-        advisory: r.noReceipt
-          ? undefined
-          : {
-              workflow: 'watch.yml',
-              job: r.sourceJob ?? 'advisories',
-              context: { run: r.sourceRun ?? context.run, attempt: r.sourceAttempt ?? context.attempt },
-              receipt,
-            },
-      };
-      let observed = 0;
-      const host = {
-        snapshot: async (request: typeof context) => {
-          observed++;
-          assert.deepEqual(request, context);
-          if (r.observed === 'throw') throw Error('opaque nominal source error');
-          return r.observed === 'none' ? undefined : snapshot;
-        },
-        ports: {
-          tiers: tiers.value,
-          parseForm: parseMaintainForm,
-          repository: {
-            exists: () => true,
-            read: () => form,
-            write: () => assert.fail('never write to source'),
-          },
-          queue: {
-            exists: () => false,
-            read: () => undefined,
-            write: (p: string, t: string) => {
-              assert.equal(p, 'advisories.intent.md');
-              assert.ok(!files.has(p));
-              files.set(p, t);
-            },
-          },
-        },
-      };
-      const code = await runWatch({
-        ...deps,
-        fetch: () => assert.fail('must never access the network'),
-        clock: () => new Date('2026-12-10T12:00:00Z'),
-        maintainHost: r.host === false ? undefined : host,
-      });
-      assert.equal(code, r.expected, r.label);
-      assert.equal(files.size, r.writes, r.label);
-      assert.equal(observed, r.args || r.host === false ? 0 : 1, r.label);
-      assert.equal(out.filter((l) => l.startsWith('queue ')).length, r.writes, r.label);
-      if (r.provenance)
-        assert.ok(
-          out.some((l) => l === `record ${r.provenance} provenance unavailable; no intent\n`),
-          r.label,
-        );
-      if (r.provenance === 'watch.yml')
-        assert.deepEqual(err, ['architect-os watch: MAINTAIN_SNAPSHOT_UNAVAILABLE\n'], r.label);
-      if (r.provenance === 'advisories')
-        assert.ok(
-          out.some((l) => l.startsWith('record watch-sources success record ')),
-          r.label,
-        );
-      if (r.writes) assert.match(files.values().next().value!, /^Status: draft$/m);
-      assert.doesNotMatch([...out, ...err].join(''), /opaque nominal source error/);
-    }
+    for (const r of rows) assertRowOutcome(r, await runRow(r, tiers, form, receipt));
     assert.equal(auditCount, 1);
   },
 );
 
+async function observeFailure(day: string, attempt: string): Promise<ObservedSchedule> {
+  const context = { run: '400', attempt };
+  const receipt = await collectAdvisoryReceipt(highSource(), context);
+  return {
+    workflow: 'watch.yml',
+    context,
+    observedUtcDay: day,
+    jobs: new Map([
+      ['watch', 'success'],
+      ['advisories', 'failure'],
+    ]),
+    advisory: { workflow: 'watch.yml', job: 'advisories', context, receipt },
+  };
+}
+
+async function replayObservation(observed: ObservedSchedule, now: string, tiers: Tiers, form: string) {
+  const files: Map<string, string> = new Map(),
+    stdout: string[] = [],
+    stderr: string[] = [];
+  const d = watchDependencies({
+    argv: ['node', 'watch', 'maintain', observed.context.run, observed.context.attempt],
+    cwd: () => '/virtual',
+    stdout: { write: (l) => stdout.push(l) },
+    stderr: { write: (l) => stderr.push(l) },
+  });
+  const code = await runWatch({
+    ...d,
+    clock: () => new Date(now),
+    fetch: () => assert.fail('never network'),
+    maintainHost: {
+      snapshot: async () => observed,
+      ports: {
+        tiers,
+        parseForm: parseMaintainForm,
+        repository: { exists: () => true, read: () => form, write: () => assert.fail('read only') },
+        queue: { exists: () => false, read: () => undefined, write: (p, t) => files.set(p, t) },
+      },
+    },
+  });
+  return { code, files, stdout, stderr };
+}
+
 Then(
   'replaying the same observation across UTC midnight preserves its bytes and identifies its attempt',
   async () => {
-    const form = JSON.stringify(read('../../tools/plan/intent-form.json'));
-    const parsed = parseTiers(read('../../tools/watch/maintain.json'));
-    assert.ok(parsed.ok);
-    const observe = async (day: string, attempt: string): Promise<ObservedSchedule> => {
-      const context = { run: '400', attempt };
-      const receipt = await collectAdvisoryReceipt(
-        {
-          observeOnce: async () => ({
-            kind: 'exited',
-            status: 1,
-            report: {
-              auditReportVersion: 2,
-              vulnerabilities: { sample: { severity: 'high' } },
-              metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 1, critical: 0, total: 1 } },
-            },
-          }),
-        },
-        context,
-      );
-      return {
-        workflow: 'watch.yml',
-        context,
-        observedUtcDay: day,
-        jobs: new Map([
-          ['watch', 'success'],
-          ['advisories', 'failure'],
-        ]),
-        advisory: { workflow: 'watch.yml', job: 'advisories', context, receipt },
-      };
-    };
-    const replay = async (observed: ObservedSchedule, now: string) => {
-      const files: Map<string, string> = new Map(),
-        stdout: string[] = [],
-        stderr: string[] = [];
-      const d = watchDependencies({
-        argv: ['node', 'watch', 'maintain', observed.context.run, observed.context.attempt],
-        cwd: () => '/virtual',
-        stdout: { write: (l) => stdout.push(l) },
-        stderr: { write: (l) => stderr.push(l) },
-      });
-      const code = await runWatch({
-        ...d,
-        clock: () => new Date(now),
-        fetch: () => assert.fail('never network'),
-        maintainHost: {
-          snapshot: async () => observed,
-          ports: {
-            tiers: parsed.value,
-            parseForm: parseMaintainForm,
-            repository: { exists: () => true, read: () => form, write: () => assert.fail('read only') },
-            queue: { exists: () => false, read: () => undefined, write: (p, t) => files.set(p, t) },
-          },
-        },
-      });
-      return { code, files, stdout, stderr };
-    };
-    const first = await observe('2026-12-10', '6');
+    const form = intentForm();
+    const tiers = committedTiers();
+    const replay = (observed: ObservedSchedule, now: string) => replayObservation(observed, now, tiers, form);
+    const first = await observeFailure('2026-12-10', '6');
     const before = await replay(first, '2026-12-10T23:59:59Z'),
       after = await replay(first, '2026-12-11T00:00:01Z');
     assert.deepEqual(before, after);
@@ -241,10 +255,10 @@ Then(
     assert.equal(after.code, 0);
     assert.match(contents!, /run 400, attempt 6, on 2026-12-10/);
     assert.match(after.stdout.join(''), /2026-12-10 run 400 attempt 6/);
-    const next = await replay(await observe('2026-12-10', '7'), '2026-12-11T00:00:01Z');
+    const next = await replay(await observeFailure('2026-12-10', '7'), '2026-12-11T00:00:01Z');
     assert.notDeepEqual(next.files, after.files);
     assert.match(next.files.get('advisories.intent.md')!, /run 400, attempt 7, on 2026-12-10/);
-    const onNextDay = await replay(await observe('2026-12-11', '7'), '2026-12-10T10:00:00Z');
+    const onNextDay = await replay(await observeFailure('2026-12-11', '7'), '2026-12-10T10:00:00Z');
     assert.match(onNextDay.files.get('advisories.intent.md')!, /run 400, attempt 7, on 2026-12-11/);
     for (const observedUtcDay of ['', '2026-2-01', '2026-02-29', '2026-12-10\n', '2026-12-10T00:00:00Z']) {
       const result = await replay({ ...first, observedUtcDay }, '2026-12-10T10:00:00Z');
