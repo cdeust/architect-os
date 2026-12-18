@@ -305,16 +305,18 @@ Then(
         record['throughput'],
         createHash('sha256').update(repo.read(FULL_THROUGHPUT)).digest('hex'),
       );
-      // Every other command of a lane or of the judge refuses it by name, as before.
-      for (const args of [
-        ['inventory', '1'],
-        ['verify', '1'],
-        ['replay', '1'],
-        ['collect', '[1,2,3]'],
-      ]) {
+      // The inventory of a lane derives the plan and refuses it by name. The verification and the replay derive none,
+      // and the judge collects on the plan its `lanes` kept, which a refused plan does not keep: each refuses on the
+      // file it lacks.
+      for (const [args, refusal] of [
+        [['inventory', '1'], reason],
+        [['verify', '1'], 'reports/mutation-inventory.json absent'],
+        [['replay', '1'], 'reports/mutation-shards/1/mutation-inventory.json absent'],
+        [['collect', '[1,2,3]'], 'reports/mutation-plan.json absent'],
+      ] as const) {
         const refused = await hostedUnder(FULL_PASS, repo, ...args);
         assert.equal(refused.status, 1, args.join(' ') + ' : ' + refused.output);
-        assert.equal(refused.output, `porte de test hébergée : ${reason}\n`, args.join(' '));
+        assert.equal(refused.output, `porte de test hébergée : ${refusal}\n`, args.join(' '));
       }
       // The judge names the refusal and is red; outside the scheduled pass of main it holds no claim.
       repo.write(OBSERVATION, 'earlier');

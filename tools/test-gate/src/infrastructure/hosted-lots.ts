@@ -449,3 +449,41 @@ function fill(
       };
     });
 }
+
+/**
+ * The slice that `patterns` select among `lots`, formed as `fill` forms it: for a whole file's pattern its lot as it
+ * is, in order, then for each range the group of mutants of that exact span, its lot narrowed to them in the order of
+ * its first range. Each mutant is indexed by its range once. Null when a pattern names no lot or a range no mutant. A
+ * lane that receives its manifest from another job inventories its own files and forms its slice again by this.
+ */
+export function sliceOf(patterns: readonly string[], lots: readonly Lot[], root: string): HostedSlice | null {
+  const files = new Map<string, Lot>();
+  const spans = new Map<string, { readonly lot: Lot; readonly mutants: Mutant[] }>();
+  for (const lot of lots) {
+    const pattern = literalStrykerPattern(root, lot.file);
+    files.set(pattern, lot);
+    for (const mutant of lot.mutants) {
+      const key = range(pattern, mutant);
+      const group = spans.get(key) ?? { lot, mutants: [] };
+      group.mutants.push(mutant);
+      spans.set(key, group);
+    }
+  }
+  const whole: Lot[] = [];
+  const scoped = new Map<Lot, Mutant[]>();
+  for (const pattern of patterns) {
+    const lot = files.get(pattern);
+    const group = spans.get(pattern);
+    if (lot !== undefined) whole.push(lot);
+    else if (group === undefined) return null;
+    else {
+      const held = scoped.get(group.lot) ?? [];
+      held.push(...group.mutants);
+      scoped.set(group.lot, held);
+    }
+  }
+  return {
+    lots: [...whole, ...[...scoped].map(([lot, mutants]) => ({ ...lot, whole: false, mutants }))],
+    patterns: [...patterns],
+  };
+}

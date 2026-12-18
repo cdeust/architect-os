@@ -46,6 +46,9 @@ const CANARY = 'zz/canary.mjs';
  * environment of the job (none by default: the gate of a change, whatever the environment of the test run).
  */
 export async function hostedUnder(env: NodeJS.ProcessEnv, checkout: Checkout, ...args: string[]) {
+  // The judge is a job: it derives its plan with `lanes`, then collects on that plan (gate-run.yml, mutation-full.yml).
+  // A `lanes` that fails leaves no plan, and the collection that follows refuses before it reads one.
+  if (args[0] === 'collect') await hostedUnder(env, checkout, 'lanes');
   let output = '';
   const status = await runHostedGate(
     args,
@@ -636,13 +639,20 @@ Then('both checkouts write the same manifest for every lane, byte for byte', asy
 });
 
 async function refusesLane(checkout: Checkout, lane: number, planned: number): Promise<void> {
-  for (const name of ['inventory', 'verify', 'replay']) {
-    const outside = await hosted(checkout, name, String(lane));
-    assert.equal(outside.status, 1, outside.output);
-    assert.equal(
-      outside.output,
-      `porte de test hébergée : lot ${lane} hors du plan re-dérivé (${planned} lot(s))\n`,
-    );
+  // The inventory of a lane derives the plan and refuses a lane outside it by name.
+  const outside = await hosted(checkout, 'inventory', String(lane));
+  assert.equal(outside.status, 1, outside.output);
+  assert.equal(
+    outside.output,
+    `porte de test hébergée : lot ${lane} hors du plan re-dérivé (${planned} lot(s))\n`,
+  );
+  // The verification and the replay derive none: with no manifest of that lane, they have nothing to verify.
+  for (const [name, manifest] of [
+    ['verify', 'reports/mutation-inventory.json'],
+    ['replay', `reports/mutation-shards/${lane}/mutation-inventory.json`],
+  ]) {
+    const unproduced = await hosted(checkout, name as string, String(lane));
+    assert.deepEqual(unproduced, { status: 1, output: `porte de test hébergée : ${manifest} absent\n` });
   }
 }
 

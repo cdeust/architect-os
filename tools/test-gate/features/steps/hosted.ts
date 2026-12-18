@@ -727,16 +727,17 @@ Then('hosted admission preserves unrelated receipts and rejects invalid lane arg
   assert.equal(repo.read(selected), 'receipt for lane 1');
   // The highest number a matrix can hold is still read as a lane, and refused for the plan.
   for (const outside of ['2', '256', '999']) {
-    const unplanned = await invoke('verify', outside);
+    const unplanned = await invoke('inventory', outside);
     assert.equal(unplanned.status, 1, unplanned.output);
     assert.equal(
       unplanned.output,
       'porte de test hébergée : lot ' + outside + ' hors du plan re-dérivé (1 lot(s))\n',
     );
   }
+  // The verification of a lane derives no plan: it reads the manifest the inventory of its job wrote, or refuses.
   const unproduced = await invoke('verify', '1');
   assert.equal(unproduced.status, 1, unproduced.output);
-  assert.match(unproduced.output, /inventaire différent du périmètre courant pour le lot 1/);
+  assert.equal(unproduced.output, 'porte de test hébergée : reports/mutation-inventory.json absent\n');
   const cost = repo.read(HOSTED_COSTS);
   writeFileSync(
     repo.path(HOSTED_COSTS),
@@ -754,11 +755,22 @@ Then('hosted admission preserves unrelated receipts and rejects invalid lane arg
   const valid = await invoke('inventory', '1');
   assert.equal(valid.status, 0, valid.output);
   assert.equal(JSON.parse(repo.read(MANIFEST)).lane, 1);
+  // The manifest of lane 1 is not the manifest of lane 2: the verification of lane 2 refuses it by its binding.
+  const otherLane = await invoke('verify', '2');
+  assert.equal(otherLane.status, 1, otherLane.output);
+  assert.equal(
+    otherLane.output,
+    'porte de test hébergée : inventaire différent du périmètre courant pour le lot 2\n',
+  );
   assert.equal(repo.read(selected), 'receipt for lane 1');
   assert.equal(repo.read(other), 'receipt for lane 2');
+  // The replay of a lane reads the manifest its producer uploaded, never the plan: none was downloaded.
   const replayed = await invoke('replay', '1');
   assert.equal(replayed.status, 1, replayed.output);
-  assert.match(replayed.output, /inventaire différent du périmètre courant pour le lot 1/);
+  assert.equal(
+    replayed.output,
+    'porte de test hébergée : reports/mutation-shards/1/mutation-inventory.json absent\n',
+  );
   assert.equal(repo.exists(selected), false);
   assert.equal(repo.read(other), 'receipt for lane 2');
   // A new plan replaces the announced one, and touches neither a manifest nor a receipt.

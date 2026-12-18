@@ -17,6 +17,7 @@ import {
   parseThroughput,
   planFullSlices,
   planHostedSlices,
+  sliceOf,
   type HostedSlice,
 } from './hosted-lots.js';
 import { jsonText, parseJson } from './json.js';
@@ -31,6 +32,8 @@ import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import type { Workspace } from './workspace.js';
 
 const MANIFEST = 'mutation-inventory.json';
+/** The plan `lanes` derived, kept for `collect` in the same job: the judge derives its plan once (journal 272). */
+const PLAN = 'reports/mutation-plan.json';
 const NATIVE = 'mutation/native.json';
 const LANE_COMMANDS: readonly (string | undefined)[] = ['inventory', 'verify', 'replay'];
 const origin = (lane: number) => `reports/mutation-shards/${lane}`;
@@ -43,16 +46,23 @@ const Receipt = z.strictObject({
 });
 
 /**
- * `hosted-gate lanes`, `inventory|verify|replay <lot>`, `collect <plan annoncé>` or `refused`, run in `root`. Every command
- * derives the plan again from the checkout it runs in (the judged commit, its first parent, the descriptive files of
- * the tree, and the scope `AOS_MUTATION_SCOPE` of `env`, which every job of a campaign receives alike): a lane takes
- * its slice from it, and `collect`, the judge, requires the receipts of exactly its lanes. What the plan job announced
- * starts the lanes and is compared with the plan of the judge; it is never read as one.
+ * `hosted-gate lanes`, `inventory|verify|replay <lot>`, `collect <plan annoncé>` or `refused`, run in `root`. A job
+ * derives the whole plan at most once, from the checkout it runs in (the judged commit, its first parent, the
+ * descriptive files of the tree, and the scope `AOS_MUTATION_SCOPE` of `env`, which every job of a campaign receives
+ * alike), and trusts no plan of another job (journal 272):
+ * - `lanes`, in the plan job and in the judge, derives it, announces its lanes and keeps it in `mutation-plan.json`;
+ * - `inventory`, in the native job of a lane, derives it and writes the manifest of its lane;
+ * - `verify`, in that job, reads that manifest, bound to this checkout;
+ * - `replay`, in the replay job of a lane, inventories again the files of the manifest the producer uploaded, and only
+ *   those, forms the slice again from its patterns and requires the same manifest, byte for byte;
+ * - `collect`, the judge, reads the plan its own `lanes` kept, bound to this checkout, and requires the receipts of
+ *   exactly its lanes, each manifest equal to its own. What the plan job announced starts the lanes and is compared
+ *   with that plan; it is never read as one.
  *
  * The scope `diff` (or none) is the gate of a change: the perimeter of rule 5, the canary and the perimeter replayed.
  * The scope `full` is the full pass (docs/design/journal/268.md): every production file of the commit mutated whole,
- * in the lanes its measured throughput admits within the hour (or refused by that estimate), every verdict replayed, and the scope written in each manifest, so that a lot
- * of one scope is never taken for a lot of the other.
+ * in the lanes its measured throughput admits within the hour (or refused by that estimate), every verdict replayed,
+ * and the scope written in each manifest, so that a lot of one scope is never taken for a lot of the other.
  *
  * `env` is the environment of the job, which every caller gives: the entry `hosted.ts` its own, a scenario the one it
  * plays. Nothing here reads `process.env`, so a suite that runs this command inside a job of the full pass still plays
@@ -173,6 +183,8 @@ export async function runHostedGate(
   env: Readonly<NodeJS.ProcessEnv>,
   // The clock of the claim of a refused pass: its day, and whether what decided it changed within the week.
   now = new Date(),
+  // The inventory of a perimeter by the instrumenter, given by a scenario that counts what each command inventories.
+  inventory = mutationLots,
 ): Promise<number> {
   const [command, selected] = args;
   const lane = Number(selected);
@@ -192,6 +204,7 @@ export async function runHostedGate(
     if (planning) {
       workspace.remove(announcement);
       workspace.remove(REFUSAL);
+      workspace.remove(PLAN);
     }
     if (command === 'inventory') workspace.remove('reports/' + MANIFEST);
     if (command === 'replay') {
@@ -233,53 +246,87 @@ export async function runHostedGate(
       fullPass || file === canary.file || inPerimeter(perimeter, file, mutant);
     if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
       throw new Error('registre de dette illisible');
-    const full = await mutationLots(root, perimeter, canary.file, (file) => workspace.readSource(file));
+    const readSource = (file: string) => workspace.readSource(file);
     const limit = parseReplayLimit(read(REPLAY_LIMIT), replay.limitMs);
     if ('failure' in limit) throw new Error(REPLAY_LIMIT + ' : ' + limit.failure);
-    const plan = fullPass
-      ? await fullSlices(full, canary.file, read, root)
-      : { slices: changeSlices(full, canary.file, read, root) };
-    if ('failure' in plan) {
-      // Only the plan names the refusal and leaves it for the judge; every other command refuses the pass by name.
-      if (!planning) throw new Error(plan.failure);
-      const { failure, lanes: refused, estimateMs, lowerBounds, throughput } = plan;
-      workspace.write(
-        REFUSAL,
-        jsonText({ reason: failure, lanes: refused, estimateMs, hourMs: HOUR_MS, lowerBounds, throughput }),
-      );
-      workspace.write(announcement, '[]\n');
-      out.write(`${failure} -> ${REFUSAL}\n`);
+    // What every manifest and the persisted plan are bound to: the judged commit, its first parent and destination,
+    // and the scope. The manifest of the gate of a change keeps its bytes; that of the full pass names its scope.
+    const binding = { head, firstParent, destination, ...(fullPass ? { scope: 'full' } : {}) };
+    const manifestText = (number: number, { lots, patterns }: HostedSlice) =>
+      jsonText({ ...binding, lane: number, lots, patterns });
+    if (planning || command === 'inventory') {
+      // The one derivation of the whole plan in a job: the inventory of the perimeter, then its lanes.
+      const full = await inventory(root, perimeter, canary.file, readSource);
+      const plan = fullPass
+        ? await fullSlices(full, canary.file, read, root)
+        : { slices: changeSlices(full, canary.file, read, root) };
+      if ('failure' in plan) {
+        // Only the plan names the refusal and leaves it for the judge; every other command refuses the pass by name.
+        if (!planning) throw new Error(plan.failure);
+        const { failure, lanes: refused, estimateMs, lowerBounds, throughput } = plan;
+        workspace.write(
+          REFUSAL,
+          jsonText({ reason: failure, lanes: refused, estimateMs, hourMs: HOUR_MS, lowerBounds, throughput }),
+        );
+        workspace.write(announcement, '[]\n');
+        out.write(`${failure} -> ${REFUSAL}\n`);
+        return 0;
+      }
+      const { slices } = plan;
+      if (planning) {
+        // The plan, for the judge of this job alone: `collect` reads it, bound to this checkout, and derives none.
+        workspace.write(PLAN, jsonText({ ...binding, full, slices }));
+        workspace.write(announcement, `[${slices.map((_, index) => index + 1).join(',')}]\n`);
+        out.write(`plan hébergé : ${slices.length} lot(s) -> ${announcement}\n`);
+      } else {
+        const slice = slices[lane - 1];
+        if (slice === undefined)
+          throw new Error(`lot ${lane} hors du plan re-dérivé (${slices.length} lot(s))`);
+        workspace.write('reports/' + MANIFEST, manifestText(lane, slice));
+        out.write(`lot ${lane} : ${slice.lots.length} fichier(s), ${slice.patterns.length} plage(s)\n`);
+      }
       return 0;
     }
-    const { slices } = plan;
-    const planned = slices.map((_, index) => String(index + 1));
-    const lanes = `[${planned.join(',')}]`;
-    if (LANE_COMMANDS.includes(command) && lane > slices.length)
-      throw new Error(`lot ${lane} hors du plan re-dérivé (${slices.length} lot(s))`);
-    const manifest = (number: number) => {
-      // The admitted lane indexes the dense result of planHostedSlices. Read both fields before writing.
-      const { lots, patterns } = slices[number - 1] as HostedSlice;
-      return {
-        lots,
-        patterns,
-        // The manifest of the gate of a change keeps its bytes; that of the full pass names its scope.
-        text: jsonText({
-          head,
-          firstParent,
-          destination,
-          ...(fullPass ? { scope: 'full' } : {}),
-          lane: number,
-          lots,
-          patterns,
-        }),
-      };
-    };
-    const proved = (number: number, directory: string) => {
-      const { lots, patterns, text } = manifest(number);
-      if (!workspace.readBytes(directory + '/' + MANIFEST)?.equals(Buffer.from(text)))
+    // Loose: every field of a lot is kept, so that the manifest formed again from it is compared whole.
+    const Slice = z.object({
+      lots: z.array(z.looseObject({ file: z.string() })),
+      patterns: z.array(z.string()),
+    });
+    /** The slice a manifest gives, refused unless its own bytes are the manifest of lane `number` of this checkout. */
+    const bound = (text: string, number: number) => {
+      const given = parseJson(Slice, text);
+      if ('failure' in given || manifestText(number, given as unknown as HostedSlice) !== text)
         throw new Error('inventaire différent du périmètre courant pour le lot ' + number);
+      return given as unknown as HostedSlice;
+    };
+    /**
+     * The slice a manifest assigns to lane `number`, from another job: the files it names, and those alone, are
+     * inventoried again in this checkout, the slice is formed again from its patterns (`sliceOf`), and its manifest
+     * must be the given one, byte for byte: every identity and every digest of a source, the bindings included.
+     */
+    const assigned = async (text: string, number: number) => {
+      const given = bound(text, number);
+      const files = new Set(given.lots.map(({ file }) => file));
+      const own = (list: readonly string[]) => list.filter((file) => files.has(file));
+      const lots = await inventory(
+        root,
+        {
+          ...perimeter,
+          judged: own(perimeter.judged),
+          files: own(perimeter.files),
+          retired: own(perimeter.retired),
+        },
+        canary.file,
+        readSource,
+      );
+      const slice = sliceOf(given.patterns, lots, root);
+      if (slice === null || manifestText(number, slice) !== text)
+        throw new Error('inventaire différent du périmètre courant pour le lot ' + number);
+      return slice;
+    };
+    const proved = (number: number, directory: string, slice: HostedSlice, text: string) => {
       const native = read(directory + '/' + NATIVE);
-      const proof = projectNative(native, lots, patterns);
+      const proof = projectNative(native, slice.lots, slice.patterns);
       // The projection must carry its static marks before any of its verdicts, the canary's included, is read.
       const projected = requireNativeMutationReport(jsonText(proof.raw));
       if (canaryViolations(canary, projected).length !== 0)
@@ -292,20 +339,22 @@ export async function runHostedGate(
         manifestHash: sha256(text),
       };
     };
-    if (planning) {
-      workspace.write(announcement, lanes + '\n');
-      out.write(`plan hébergé : ${slices.length} lot(s) -> ${announcement}\n`);
-    } else if (command === 'inventory') {
-      const slice = manifest(lane);
-      workspace.write('reports/' + MANIFEST, slice.text);
-      out.write(`lot ${lane} : ${slice.lots.length} fichier(s), ${slice.patterns.length} plage(s)\n`);
-    } else if (command === 'verify') {
-      const { tests } = proved(lane, 'reports');
+    if (command === 'verify') {
+      // The manifest `inventory` wrote in this job, before Stryker: bound to this checkout, never derived again.
+      const text = read('reports/' + MANIFEST);
+      const { tests } = proved(lane, 'reports', bound(text, lane), text);
       await verifyMutationCatalog(root, tests);
       out.write(`lot natif ${lane} vérifié\n`);
     } else if (command === 'replay') {
       const directory = origin(lane);
-      const { cases, nativeHash, manifestHash, tests } = proved(lane, directory);
+      // The manifest the producer of this lane downloaded with its report: its slice alone is inventoried again here.
+      const text = read(directory + '/' + MANIFEST);
+      const { cases, nativeHash, manifestHash, tests } = proved(
+        lane,
+        directory,
+        await assigned(text, lane),
+        text,
+      );
       await verifyMutationCatalog(root, tests);
       const producer = sha256(read(directory + '/producer'));
       const work = workspace.path(replay.work);
@@ -345,8 +394,22 @@ export async function runHostedGate(
         `lot de rejeu ${lane} : ${entries.length} mutant(s), ${entries.filter(({ divergence }) => divergence !== null).length} divergence(s)\n`,
       );
     } else {
+      // The plan `lanes` persisted in this job from this checkout, before the downloads: bound to it, never derived again.
+      const persisted = parseJson(
+        z.object({
+          full: z.array(z.unknown()),
+          slices: z.array(z.object({ lots: z.array(z.unknown()), patterns: z.array(z.string()) })),
+        }),
+        read(PLAN),
+      );
+      if ('failure' in persisted) throw new Error(PLAN + ' : ' + persisted.failure);
+      const full = persisted.full as Lot[];
+      const slices = persisted.slices as HostedSlice[];
+      if (jsonText({ ...binding, full, slices }) !== read(PLAN))
+        throw new Error(PLAN + ' : plan persisté pour un autre commit, périmètre ou scope');
+      const planned = slices.map((_, index) => String(index + 1));
       // The announced plan is given by a job that runs the code it plans for: compared, never echoed nor read.
-      if (selected !== lanes)
+      if (selected !== `[${planned.join(',')}]`)
         throw new Error(`plan annoncé différent du plan re-dérivé (${slices.length} lot(s))`);
       for (const directory of ['reports/mutation-shards', 'reports/replay-shards']) {
         if (workspace.list(directory).some((name) => !planned.includes(name)))
@@ -357,7 +420,15 @@ export async function runHostedGate(
       const errors: string[] = [];
       for (let number = 1; number <= slices.length; number++) {
         const directory = origin(number);
-        const { proof, cases, nativeHash, manifestHash, tests } = proved(number, directory);
+        const text = manifestText(number, slices[number - 1] as HostedSlice);
+        if (!workspace.readBytes(directory + '/' + MANIFEST)?.equals(Buffer.from(text)))
+          throw new Error('inventaire différent du périmètre courant pour le lot ' + number);
+        const { proof, cases, nativeHash, manifestHash, tests } = proved(
+          number,
+          directory,
+          slices[number - 1] as HostedSlice,
+          text,
+        );
         producers.push(proof);
         const received = parseJson(Receipt, read(receipt(number)));
         if ('failure' in received) throw new Error(received.failure);
