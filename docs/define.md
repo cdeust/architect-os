@@ -16,13 +16,13 @@ The data feeds the [Plan command](plan.md). The operator supplies launcher polic
 
 ## Pin the Spec producer
 
-Architect OS ships one reviewed source reference in the delivery plugin, **not** a bundled server or a default. [Spec #463](https://github.com/cdeust/ai-architect-mcp-spec/pull/463) merged at [`7df94ea4`](https://github.com/cdeust/ai-architect-mcp-spec/tree/7df94ea4253baf047260dcd6299187a891b7b033) with the same server bytes as the [§241 replay](design/journal/241.md). The [v0.9.0 release](https://github.com/cdeust/ai-architect-mcp-spec/releases/tag/v0.9.0) predates the reviewed Plan. Neither a plugin version nor a moving branch identifies the tested bytes.
+Architect OS ships one reviewed source reference in the delivery plugin, **not** a bundled server or a default. [Spec #489](https://github.com/cdeust/ai-architect-mcp-spec/pull/489) merged at [`2ef5006e`](https://github.com/cdeust/ai-architect-mcp-spec/tree/2ef5006e3575d58d1e522b448583ac000561327d). From that commit, an intent already accepted (`accepted_intent_v1`) receives no clarification question from Spec, and Spec reads the request through markdown-it. The digest below is that of its bundled server, computed on the exact commit by the procedure that follows; no end-to-end replay at this commit has run yet ([journal §324](design/journal/324.md)). The [v0.9.0 release](https://github.com/cdeust/ai-architect-mcp-spec/releases/tag/v0.9.0) predates the reviewed Plan. Neither a plugin version nor a moving branch identifies the tested bytes.
 
 **Once, as the operator.** After [workstation setup](workstation.md), use a trusted installation directory outside the launcher and target checkouts, writable only by you. Run the following from that directory with Git, Bash, Node, npm and shasum installed. This explicit provisioning step fetches the exact commit, verifies its bundled server, then runs Spec's own staging script against its committed lockfile. It needs network access to GitHub and npm. Stop on any failure.
 
 ```sh
-SPEC_REVISION=7df94ea4253baf047260dcd6299187a891b7b033
-SPEC_SHA256=be72832de0f7f352b12d3b7e10e46ee9ba6294de0215d0856666bcbabe725035
+SPEC_REVISION=2ef5006e3575d58d1e522b448583ac000561327d
+SPEC_SHA256=9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c
 SPEC_ROOT="$(pwd -P)/spec-$SPEC_REVISION"
 (
   set -eu
