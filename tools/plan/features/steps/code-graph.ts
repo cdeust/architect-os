@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -78,6 +81,8 @@ class ScriptedCodebase {
     private readonly files: readonly string[],
     private readonly script: Script,
     private readonly refuse = false,
+    /** What the host cannot release after the reading: a sandbox whose stop fails, a graph folder it cannot remove. */
+    private readonly stuck: { stop?: boolean; graph?: boolean } = {},
   ) {}
 
   runner(variables: { readonly graph: string }): SandboxRunner {
@@ -116,6 +121,7 @@ class ScriptedCodebase {
       stop: async () => {
         this.stopped++;
         end({ code: null, signal: 'SIGTERM' });
+        if (this.stuck.stop) throw new Error('scripted stop failure');
         return exited;
       },
     };
@@ -138,7 +144,14 @@ class ScriptedCodebase {
     const call = message.params as { name: string; arguments: Record<string, unknown> };
     if (call.name === 'analyze_codebase') {
       this.analyzed.push(call.arguments);
-      writeFileSync(join(call.arguments['output_dir'] as string, 'graph-marker'), 'graph');
+      const output = call.arguments['output_dir'] as string;
+      writeFileSync(join(output, 'graph-marker'), 'graph');
+      if (this.stuck.graph) {
+        // A folder of the graph closed for writing: the host cannot remove what it holds.
+        mkdirSync(join(output, 'locked'));
+        writeFileSync(join(output, 'locked', 'held'), 'held');
+        chmodSync(join(output, 'locked'), 0o500);
+      }
       if (this.script === 'tool-error') return text({ error: 'analysis failed' }, true);
       if (this.script === 'no-text') return reply({ content: [] });
       return text({ index: { mode: 'full' } });
@@ -246,6 +259,7 @@ function arrange(
     pin?: 'none' | 'other';
     binary?: 'absent';
     parent?: 'absent';
+    stuck?: { stop?: boolean; graph?: boolean };
   } = {},
 ): Arranged {
   const repo = scratch(world, 'aos-cb-repo-');
@@ -258,7 +272,12 @@ function arrange(
     return { graph, repo, parent };
   }
   assert.equal(adapter, 'sandbox');
-  const server = new ScriptedCodebase(files, options.script ?? 'answers', options.refuse);
+  const server = new ScriptedCodebase(files, options.script ?? 'answers', options.refuse, options.stuck);
+  // A graph folder the scripted server closed is opened again, before the parent is removed (cleanups run in reverse).
+  world.cleanups.push(() => {
+    for (const name of readdirSync(parent))
+      if (existsSync(join(parent, name, 'locked'))) chmodSync(join(parent, name, 'locked'), 0o700);
+  });
   const { binary, pin } = pinnedBinary(world);
   // The repository and the parent of the graph folders are named through links: the adapter works on their real paths.
   const links = scratch(world, 'aos-cb-links-');
@@ -335,6 +354,45 @@ Given(/^the sandbox code graph whose (.+)$/, function (this: World, which: strin
   this.state['arranged'] = arrange(this, 'sandbox', ['a.js', 'b.js', 'c.js'], options);
 });
 
+const STUCK: Record<string, Parameters<typeof arrange>[3]> = {
+  'its sandbox does not stop': { stuck: { stop: true } },
+  'its graph folder cannot be removed': { stuck: { graph: true } },
+  'its sandbox does not stop and its graph folder cannot be removed': { stuck: { stop: true, graph: true } },
+  'the server ends before it answers and its sandbox does not stop': {
+    script: 'ends',
+    stuck: { stop: true },
+  },
+};
+
+Given(/^the sandbox code graph of a reading after which (.+)$/, function (this: World, which: string) {
+  const options = STUCK[which];
+  assert.ok(options !== undefined, `no case named "${which}"`);
+  this.state['arranged'] = arrange(this, 'sandbox', ['a.js', 'b.js'], options);
+});
+
+Then(
+  'the reading is {string} and names, beside it, what it left: {string}',
+  function (this: World, outcome: string, left: string) {
+    const read = readOf(this);
+    if (read.status === 'ok') assert.equal(`ok: ${read.graph.files.join(', ')}`, outcome);
+    else assert.equal(`failed: ${read.error.code}`, outcome);
+    const { parent, server } = this.state['arranged'] as Arranged;
+    const [folder] = readdirSync(parent);
+    const expected = left
+      .split('; ')
+      .map((part) =>
+        part === 'stop'
+          ? 'the sandbox did not stop: Error: scripted stop failure'
+          : `the graph folder ${join(realpathSync(parent), folder!)} was not removed: `,
+      );
+    assert.equal(read.leftover?.code, 'CODE_GRAPH_LEFTOVER');
+    const parts = read.leftover.message.split('; ');
+    assert.equal(parts.length, expected.length, read.leftover.message);
+    parts.forEach((part, i) => assert.ok(part.startsWith(expected[i]!), part));
+    assert.equal(server!.stopped, 1);
+  },
+);
+
 When('the host reads the code graph of that repository', async function (this: World) {
   const arranged = this.state['arranged'] as Arranged;
   this.state['read'] = await arranged.graph.files(arranged.repo);
@@ -407,6 +465,7 @@ Then('the graph folder is removed and the sandbox stopped', function (this: Worl
 Then('no graph folder is left', function (this: World) {
   const { parent, server } = this.state['arranged'] as Arranged;
   assert.deepEqual(readdirSync(parent), []);
+  assert.equal(readOf(this).leftover, undefined);
   // Every sandbox that started was stopped; one refused at its start has nothing to stop.
   assert.equal(server!.stopped, server!.started);
 });
@@ -598,6 +657,30 @@ When(
   },
 );
 
+When(
+  'I prepare that Plan with a sandbox code graph whose sandbox does not stop',
+  async function (this: World) {
+    const arranged = arrange(this, 'sandbox', ['src/index.js'], { stuck: { stop: true } });
+    this.state['arranged'] = arranged;
+    const sources = this.state['sources'] as string[];
+    this.state['printed'] = await plan(
+      ['prepare-graph', ...sources, arranged.repo, '/opt/codebase'],
+      async () => arranged.graph,
+    );
+  },
+);
+
+Then(
+  'plan prepare-graph exits 0, prints the preview, and says on its error output only {string}',
+  function (this: World, said: string) {
+    const printed = printedOf(this);
+    assert.equal(printed.code, 0, printed.err);
+    const part = (JSON.parse(printed.out) as { code_graph: Record<string, unknown> }).code_graph;
+    assert.deepEqual(part['known'], ['src/index.js']);
+    assert.equal(printed.err, `architect-os plan: ${said}\n`);
+  },
+);
+
 When('I prepare that Plan with a relative {word}', async function (this: World, which: string) {
   const sources = this.state['sources'] as string[];
   this.state['asked'] = [] as string[];
@@ -616,6 +699,7 @@ Then('the printed Plan is the one plan prepare prints', function (this: World) {
   assert.equal(prepared.code, 0, prepared.err);
   assert.equal(printed.code, 0, printed.err);
   assert.deepEqual((JSON.parse(printed.out) as { plan: unknown }).plan, JSON.parse(prepared.out));
+  assert.equal(printed.err, '');
   assert.deepEqual(this.state['asked'], ['/opt/codebase']);
 });
 

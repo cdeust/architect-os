@@ -24,12 +24,22 @@ export type CodeGraphErrorCode =
   /** The process answered outside the protocol, with an error, or with a shape the host does not accept. */
   | 'CODE_GRAPH_INVALID';
 
-export type CodeGraphResult =
+/**
+ * What the reading could not release after it: the sandbox did not stop, or its private graph folder could not be
+ * removed. It is added to the result and never replaces it: the files read stay true, the failure stays named.
+ */
+export interface CodeGraphLeftover {
+  readonly code: 'CODE_GRAPH_LEFTOVER';
+  readonly message: string;
+}
+
+export type CodeGraphResult = (
   | { readonly status: 'ok'; readonly graph: CodeGraphFiles }
   | {
       readonly status: 'failed';
       readonly error: { readonly code: CodeGraphErrorCode; readonly message: string };
-    };
+    }
+) & { readonly leftover?: CodeGraphLeftover };
 
 export interface CodeGraph {
   /** `repo`: the absolute path of the repository to read; it is never written. */

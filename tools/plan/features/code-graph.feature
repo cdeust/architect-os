@@ -70,6 +70,20 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | sandbox refuses to start                   | CODE_GRAPH_UNAVAILABLE | ISOLATION_UNAVAILABLE: scripted refusal           |
       | graph folder cannot be made                | CODE_GRAPH_UNAVAILABLE | no private graph folder:                          |
 
+  Scenario Outline: the sandbox adapter keeps its outcome and names what it left when <case>
+    The sandbox is stopped and the graph folder removed after every reading. When either cannot be done, the reading
+    keeps its outcome and carries, beside it, a leftover named CODE_GRAPH_LEFTOVER: nothing is thrown across the port.
+    Given the sandbox code graph of a reading after which <case>
+    When the host reads the code graph of that repository
+    Then the reading is "<outcome>" and names, beside it, what it left: "<left>"
+
+    Examples:
+      | case                                                            | outcome                            | left         |
+      | its sandbox does not stop                                       | ok: a.js, b.js                     | stop         |
+      | its graph folder cannot be removed                              | ok: a.js, b.js                     | graph        |
+      | its sandbox does not stop and its graph folder cannot be removed | ok: a.js, b.js                     | stop; graph  |
+      | the server ends before it answers and its sandbox does not stop | failed: CODE_GRAPH_UNAVAILABLE     | stop         |
+
   Scenario: the committed pin names one archive and one binary for each platform the launcher runs on
     When I read the committed Codebase pin for "darwin-arm64" and "linux-x64"
     Then each names version "0.15.0", its release archive and two SHA-256
@@ -119,6 +133,11 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
     Given the bundled first Plan example, which names no file
     When I prepare that Plan with the "in-memory" code graph of a repository holding "README.md"
     Then the code graph part names no known and no unknown file
+
+  Scenario: plan prepare-graph prints the preview and names, on its error output, what the reading left
+    Given a Plan proposal naming the files "src/index.js"
+    When I prepare that Plan with a sandbox code graph whose sandbox does not stop
+    Then plan prepare-graph exits 0, prints the preview, and says on its error output only "PLAN_CODE_GRAPH_LEFTOVER: the sandbox did not stop: Error: scripted stop failure"
 
   Scenario: plan prepare-graph prints nothing and names the failure when the graph cannot be read
     Given a Plan proposal naming the files "src/index.js"

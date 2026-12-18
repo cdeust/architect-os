@@ -143,6 +143,9 @@ export async function runPlan(
     const { approvalView, ...preview } = draft;
     const [repo, binary] = extra as [string, string];
     const read = await (await codeGraph(binary)).files(repo);
+    // What the reading left behind is said beside its outcome, never instead of it.
+    if (read.leftover !== undefined)
+      proc.stderr.write(`architect-os plan: PLAN_${read.leftover.code}: ${read.leftover.message}\n`);
     if (read.status === 'failed') return refuse(`PLAN_${read.error.code}: ${read.error.message}`);
     const code_graph = codeGraphPreview(repo, approvalView.data.files ?? [], read.graph);
     proc.stdout.write(`${JSON.stringify({ plan: { status: 'pending', ...preview }, code_graph })}\n`);

@@ -195,6 +195,22 @@ async function graphFiles(client: LineClient, graph: string): Promise<string[]> 
  * the version the server reports. The graph is written in a private folder the host makes outside the repository and
  * removes after the reading; the repository is read, never written (the profile does not allow it).
  */
+/**
+ * Stops the sandbox, if it started, and removes the private graph folder; neither failure throws. What could not be
+ * released is returned, named, for the result to carry beside what was read.
+ */
+async function release(sandbox: Sandbox | undefined, graph: string): Promise<string[]> {
+  const left: string[] = [];
+  if (sandbox !== undefined)
+    await sandbox.stop().catch((error: unknown) => left.push(`the sandbox did not stop: ${String(error)}`));
+  try {
+    rmSync(graph, { recursive: true });
+  } catch (error) {
+    left.push(`the graph folder ${graph} was not removed: ${String(error)}`);
+  }
+  return left;
+}
+
 export class SandboxCodeGraph implements CodeGraph {
   constructor(private readonly options: SandboxCodeGraphOptions) {}
 
@@ -216,19 +232,23 @@ export class SandboxCodeGraph implements CodeGraph {
       return codeGraphFailure('CODE_GRAPH_UNAVAILABLE', `no private graph folder: ${String(error)}`);
     }
     let sandbox: Sandbox | undefined;
+    let result: CodeGraphResult;
     try {
       sandbox = await this.options
         .runner({ graph })
         .start({ profile: CODEBASE_PROFILE, cwd: repo, command: [binary] });
       const files = await this.read(sandbox, realpathSync(repo), graph, pin.version);
-      return { status: 'ok', graph: { files, producer: { version: pin.version, binary_sha256: digest } } };
+      result = { status: 'ok', graph: { files, producer: { version: pin.version, binary_sha256: digest } } };
     } catch (error) {
-      if (error instanceof Refusal) return codeGraphFailure(error.code, error.message);
-      return codeGraphFailure('CODE_GRAPH_UNAVAILABLE', String(error));
-    } finally {
-      await sandbox?.stop();
-      rmSync(graph, { recursive: true });
+      result =
+        error instanceof Refusal
+          ? codeGraphFailure(error.code, error.message)
+          : codeGraphFailure('CODE_GRAPH_UNAVAILABLE', String(error));
     }
+    const left = await release(sandbox, graph);
+    return left.length === 0
+      ? result
+      : { ...result, leftover: { code: 'CODE_GRAPH_LEFTOVER', message: left.join('; ') } };
   }
 
   private async read(sandbox: Sandbox, repo: string, graph: string, version: string): Promise<string[]> {
