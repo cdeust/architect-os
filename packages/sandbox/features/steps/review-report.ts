@@ -2,13 +2,20 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { unseenCharacters, type PageLine, type PlanForm } from '@architect-os/contracts';
+import { quotedLine, unseenCharacters, type PageLine, type PlanForm } from '@architect-os/contracts';
 import type { GivenClaim } from '../../src/build-claims.js';
 import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { loadPlanForm, readPlanFormText } from '../../src/intent-source.js';
 import { PLAN_FORM_FILE } from '../../src/report-source.js';
 import { renderReport, reportLines, type KeptVerdict, type ReportSource } from '../../src/review-report.js';
-import { claimsRefusal, criteriaRefusal, findingLevels, findingsReplays } from '../../src/review-verdict.js';
+import type { CitedLine } from '../../src/cited-trees.js';
+import {
+  baseLines,
+  claimsRefusal,
+  criteriaRefusal,
+  findingLevels,
+  findingsReplays,
+} from '../../src/review-verdict.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { buildRecord, stepRecordSchema, type RecordParts } from '../../src/step-record.js';
 import { Given, PKG, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
@@ -55,6 +62,7 @@ interface WrittenSource {
   claims: GivenClaim[];
   verdicts: Record<string, KeptVerdict>;
   demands: DeliveryDemands;
+  based?: CitedLine[];
   record: Pick<RecordParts, 'sessions' | 'checks' | 'reviews' | 'outcome'> &
     Partial<Pick<RecordParts, 'tickets' | 'claims'>> & { inputs?: (keyof typeof INPUTS)[] };
 }
@@ -105,8 +113,15 @@ function record({ inputs, ...parts }: WrittenSource['record']) {
 function source(name: string, texts: Texts = NEUTRAL): ReportSource {
   const all = JSON.parse(readFileSync(join(FIXTURES, 'sources.json'), 'utf8')) as Record<string, unknown>;
   const raw = written(all[name], texts) as WrittenSource;
-  const { step, claims, verdicts, demands } = raw;
-  return { step: parseStepFile(step), claims, verdicts, demands, record: record(raw.record) };
+  const { step, claims, verdicts, demands, based } = raw;
+  return {
+    step: parseStepFile(step),
+    claims,
+    verdicts,
+    demands,
+    based: based ?? [],
+    record: record(raw.record),
+  };
 }
 
 /** The scene of a source whose sessions wrote `texts`. */
@@ -164,29 +179,41 @@ When('the host lays out its report', function () {
   state.report = renderReport(form(), state.source);
 });
 
+/**
+ * The commit the build started from: the line a review cites that the build moved (`src/gone.ts`, line 2), which the
+ * worktree holds on line 1 with another line in its place.
+ */
+const BASE = new Map([['src/gone.ts', 'export const kept = true;\nexport const removed = true;\n']]);
+
 /** The worktree the verdicts of a source cite: the quote on line 1, and the scenario a correctness finding names. */
 const worktree = (quote: string) =>
   new Map([
     ['src/a.ts', quote + '\n'],
+    ['src/gone.ts', 'export const removed = true;\nexport const kept = false;\n'],
     ['features/a.feature', 'Feature: kinds\n\n  Scenario: both kinds\n    Then the second kind is listed\n'],
   ]);
 
 Then('the host receives each verdict the page shows, against the worktree its lines cite', function () {
   const { source: shown, quote } = scene(this);
   const read = (path: string) => worktree(quote).get(path);
-  const context = { levels: findingLevels(), read, locate: (path: string) => path };
+  const base = (path: string) => BASE.get(path);
+  const context = { levels: findingLevels(), read, base, locate: (path: string) => path };
+  const based: CitedLine[] = [];
   for (const [name, kept] of Object.entries(shown.verdicts)) {
     if ('invalid' in kept) continue;
     const refused =
-      criteriaRefusal(kept, shown.step.acceptance ?? [], read) ??
+      criteriaRefusal(kept, shown.step.acceptance ?? [], { built: read, base }) ??
       claimsRefusal(
         kept,
         shown.claims.map(({ id }) => id),
-        read,
+        { built: read, base },
       );
     assert.equal(refused, undefined, name);
+    based.push(...baseLines(kept, { built: read, base }));
     assert.ok(!('refused' in findingsReplays(kept, context, 1)), name);
   }
+  // The lines the page says the host found before the build are those the host finds there, and no other.
+  assert.deepEqual(shown.based, based);
 });
 
 Then('the report is the reference render {string}', function (file: string) {
@@ -283,6 +310,14 @@ Then(
     assert.deepEqual(host(scene(this).lines!), host(reportLines(form(), source(name))));
   },
 );
+
+Then('the lines its bytes show as quoted are the lines a session wrote, its empty lines apart', function () {
+  const lines = scene(this).lines!;
+  assert.deepEqual(
+    lines.map(({ text }) => quotedLine(text)),
+    lines.map(({ quoted, text }) => quoted && text !== ''),
+  );
+});
 
 Then('the report holds the line {string}', function (line: string) {
   const report = scene(this).report!;

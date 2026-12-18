@@ -1,5 +1,5 @@
 {
-  "//": "The sources of the reference renders of report.md (review-report.feature, journal §287): the step file, the departures the build declared, the verdict each review gave, what the admitted target asks of the delivery, and the parts of the record. {{briefItem}}, {{instead}}, {{words}} and {{quote}} stand for what the sessions wrote, which a scenario gives.",
+  "//": "The sources of the reference renders of report.md (review-report.feature, journal §287): the step file, the departures the build declared, the verdict each review gave, what the admitted target asks of the delivery, the lines a review cites that the host found only at the commit the build started from (`based`), and the parts of the record. {{briefItem}}, {{instead}}, {{words}} and {{quote}} stand for what the sessions wrote, which a scenario gives.",
   "passed": {
     "step": {
       "build": {
@@ -382,6 +382,13 @@
               "line": 3,
               "step": "Then the second kind is listed"
             }
+          },
+          {
+            "level": "proposal",
+            "file": "src/gone.ts",
+            "line": 2,
+            "quote": "export const removed = true;",
+            "reason": "The removed export had no reader."
           }
         ],
         "not_checked": [],
@@ -394,6 +401,21 @@
                 "file": "src/a.ts",
                 "line": 1,
                 "quote": "{{quote}}"
+              },
+              {
+                "file": "src/gone.ts",
+                "line": 1,
+                "quote": "export const removed = true;"
+              },
+              {
+                "file": "src/gone.ts",
+                "line": 2,
+                "quote": "export const kept = false;"
+              },
+              {
+                "file": "src/gone.ts",
+                "line": 2,
+                "quote": "export const removed = true;"
               }
             ],
             "reason": "Listed."
@@ -542,7 +564,11 @@
         }
       ],
       "outcome": "refused"
-    }
+    },
+    "based": [
+      { "file": "src/gone.ts", "line": 2, "quote": "export const removed = true;" },
+      { "file": "src/gone.ts", "line": 2, "quote": "export const removed = true;" }
+    ]
   },
   "bare": {
     "step": {

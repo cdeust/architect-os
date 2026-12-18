@@ -37,6 +37,7 @@ import { measureSession, sessionCost, totalCost, type SessionMeasure } from './m
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
 import {
   blocks,
+  baseLines,
   claimsRefusal,
   criteriaRefusal,
   findingLevels,
@@ -124,6 +125,8 @@ import { resolveWorktree } from './worktree.js';
 import { readPlanFormText } from './intent-source.js';
 import type { KeptVerdict } from './review-report.js';
 import { reportedRecord, reportInputs, type ReportReaders } from './step-report.js';
+import { committedSourceReader } from './committed-source.js';
+import type { CitedLine } from './cited-trees.js';
 import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
@@ -145,6 +148,8 @@ export interface StepDependencies {
   readonly readFile: (path: string) => string | undefined;
   /** Le texte d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
   readonly readSource: (path: string) => string | undefined;
+  /** La lecture des fichiers d'un commit du worktree, comme `readSource` les donne (`committedSourceReader`). */
+  readonly readCommitted: (commit: string) => (path: string) => string | undefined;
   /**
    * Le chemin, relatif à la racine du worktree, du fichier que `path` désigne, tel que le système de fichiers le nomme
    * (liens suivis, casse du disque) ; `undefined` hors du worktree, absent, ou qui n'est pas un fichier.
@@ -438,13 +443,14 @@ interface ReviewOutcome extends PlayedSession {
 
 /**
  * Ce qui juge le verdict d'une revue : les critères de l'étape, les écarts déclarés par la construction, la lecture du
- * worktree, le nombre de rejeux qu'une revue peut demander, et le rejeu d'un scénario cité (`undefined` quand l'étape
- * ne nomme pas de lanceur).
+ * worktree et celle du commit de départ de la passe, le nombre de rejeux qu'une revue peut demander, et le rejeu d'un
+ * scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
  */
 interface VerdictContext {
   readonly acceptance: readonly string[];
   readonly claims: readonly string[];
   readonly read: (path: string) => string | undefined;
+  readonly base: (path: string) => string | undefined;
   readonly locate: (path: string) => string | undefined;
   readonly cap: number;
   readonly replay:
@@ -742,6 +748,8 @@ async function verdictOf(
   claims: { id: string; status: 'verified' | 'refuted' | 'not_checked' }[];
   levels?: Record<FindingLevel, number>;
   scenarios?: number;
+  /** The lines it cites that the host found only at the commit the build started from (`baseLines`). */
+  base: CitedLine[];
 }> {
   if (output === undefined) return invalid('la session n’a donné aucune sortie structurée');
   let verdict: ReturnType<typeof parseReviewVerdict>;
@@ -751,9 +759,9 @@ async function verdictOf(
     return invalid(issues(error as z.ZodError));
   }
   // Un verdict qui ne rend pas exactement les critères de l'étape ou les écarts déclarés, ou qui cite une preuve absente, est invalide.
+  const trees = { built: context.read, base: context.base };
   const refused =
-    criteriaRefusal(verdict, context.acceptance, context.read) ??
-    claimsRefusal(verdict, context.claims, context.read);
+    criteriaRefusal(verdict, context.acceptance, trees) ?? claimsRefusal(verdict, context.claims, trees);
   if (refused !== undefined) return invalid(refused);
   const planned = findingsReplays(verdict, context, context.cap);
   if ('refused' in planned) return invalid(planned.refused);
@@ -773,6 +781,7 @@ async function verdictOf(
       findingLevels().map((level) => [level, verdict.findings.filter((f) => f.level === level).length]),
     ) as Record<FindingLevel, number>,
     scenarios: planned.replays.length,
+    base: baseLines(verdict, trees),
   };
 }
 // Une déclaration, et non une fonction fléchée au niveau du module : un mutant statique rejoue toute la suite.
@@ -784,6 +793,7 @@ function invalid(why: string) {
     findings: 0,
     criteria: [],
     claims: [],
+    base: [],
   };
 }
 
@@ -1121,6 +1131,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       acceptance: step.acceptance ?? [],
       claims: given.map(({ id }) => id),
       read: deps.readSource,
+      // Le commit que l'empreinte de départ a pris, que l'admission lie : jamais un `HEAD` relu après les sessions.
+      base: deps.readCommitted(tree.commit),
       locate: deps.locateSource,
       // Sans lanceur, aucun rejeu n'est possible : chaque scénario cité est refusé comme non joué, sans plafond à vérifier.
       cap: step.replay?.maxPerReview ?? Number.POSITIVE_INFINITY,
@@ -1265,6 +1277,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       step,
       claims: given,
       verdicts: Object.fromEntries(outcomes.map(({ config, verdict }) => [config.name, verdict.file])),
+      based: outcomes.flatMap(({ verdict }) => verdict.base),
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
@@ -1546,6 +1559,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     folderArguments: proc.argv.slice(2),
     readFile: readStepFolderFile,
     readSource: sourceReader(cwd),
+    readCommitted: (commit) => committedSourceReader(root(), commit, SOURCE_MAX_BYTES),
     locateSource: sourceLocator(cwd),
     readRunnerFile: runnerFileReader(cwd),
     store,

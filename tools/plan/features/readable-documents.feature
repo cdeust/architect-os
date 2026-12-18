@@ -246,6 +246,21 @@ Feature: The specification and the plan a person reads, laid out by the host fro
         | ["x ``a ` b`` y"]    | "x  y"        |
         | ["a","b"]            | "a\\nb"       |
 
+    Scenario Outline: the line "<line>" is <whose>, read from the bytes of a page
+      A text a session wrote stands four spaces in at least, and the host writes none of its own lines there; an empty
+      line holds no word.
+
+      Then the line "<line>" is read as <whose>
+
+      Examples:
+        | line            | whose                    |
+        | {sp4}fixes #1   | a line a session wrote   |
+        | {sp4}{sp4}a     | a line a session wrote   |
+        | {sp3}fix        | a line of the host       |
+        | {sp2}Its reason: | a line of the host      |
+        | - `fix`: passed | a line of the host       |
+        |                 | a line of the host       |
+
     Scenario Outline: the values <values> are said "<words>"
       Then the values '<values>' are said "<words>"
 

@@ -1,0 +1,81 @@
+// Where the host finds a line a review cites (review-citation-trees.feature; journal, §287): in the worktree the build
+// left, or at the commit the build started from, read from the object store of a real repository.
+import assert from 'node:assert/strict';
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { committedSourceReader } from '../../src/committed-source.js';
+import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { fixtureGit, throwawayRepository } from './pass-repository.js';
+import { playedStep, startingCommit } from './step-tool.js';
+
+Given('the commit the build started from holds the file {string}:', function (path: string, text: string) {
+  startingCommit(this).files.set(path, text + '\n');
+});
+
+Then('the step read the cited lines at the commit of its fingerprint, and at no other', function () {
+  const { asked, fingerprint } = startingCommit(this);
+  assert.ok(asked.length > 0, 'the step never read the commit the build started from');
+  assert.deepEqual([...new Set(asked)], [fingerprint]);
+});
+
+Then('the published report holds the line {string}', function (line: string) {
+  const report = [...playedStep(this).published.values()][0]!['report.md']!;
+  assert.ok(report.split('\n').includes(line), report);
+});
+
+/** A throwaway repository, and the commit whose files the worktree then changes. */
+interface Committed {
+  readonly root: string;
+  readonly commit: string;
+}
+
+const committed = (world: SandboxWorld) => stored<Committed>(world, 'committedSource');
+
+/** A throwaway repository whose second commit holds `write`'s file at `path`, which the worktree then changes. */
+function commitFile(world: SandboxWorld, path: string, write: (file: string) => void): void {
+  const root = throwawayRepository(world, 'step/demo', ['a.txt']);
+  write(join(root, path));
+  fixtureGit(root, 'add', '-A');
+  fixtureGit(root, 'commit', '-q', '-m', 'second');
+  const commit = fixtureGit(root, 'rev-parse', 'HEAD');
+  rmSync(join(root, path));
+  writeFileSync(join(root, path), 'changed in the worktree\n');
+  world.state['committedSource'] = { root, commit } satisfies Committed;
+}
+
+Given(
+  'a repository whose commit holds {string} with the text {string}, which the worktree then changes',
+  function (path: string, text: string) {
+    commitFile(this, path, (file) => writeFileSync(file, text.replaceAll('\\n', '\n')));
+  },
+);
+
+Given(
+  'a repository whose commit holds {string} with the bytes {string}',
+  function (path: string, hex: string) {
+    commitFile(this, path, (file) => writeFileSync(file, Buffer.from(hex, 'hex')));
+  },
+);
+
+Given(
+  'a repository whose commit holds {string} as a link to {string}',
+  function (path: string, target: string) {
+    commitFile(this, path, (file) => symlinkSync(target, file));
+  },
+);
+
+When(
+  'the host reads {string} at that commit, with a bound of {int} bytes',
+  function (path: string, max: number) {
+    const { root, commit } = committed(this);
+    this.state['committedText'] = committedSourceReader(root, commit, max)(path);
+  },
+);
+
+Then('it reads the text {string}', function (text: string) {
+  assert.equal(this.state['committedText'], text.replaceAll('\\n', '\n'));
+});
+
+Then('it reads nothing', function () {
+  assert.equal(this.state['committedText'], undefined);
+});

@@ -14,6 +14,7 @@ import {
 import type { DeliveryDemands } from './delivery-target.js';
 import type { ReviewVerdict } from './review-verdict.js';
 import {
+  atBase,
   CRITERION,
   DEPARTURE,
   PLAN_FORM_FILE,
@@ -37,17 +38,31 @@ export function acceptance(source: ReportSource): PageLine[] {
   return [...criteriaText(source), ...ids.flatMap((id, index) => criterion(source, id, index))];
 }
 
-/** What one review decided of a criterion: its status, the lines it cites, its reason, in its own words. */
-function decided(name: string, given: ReviewVerdict['criteria'][number]): PageLine[] {
-  const cited = given.evidence.map(({ file, line, quote }) => file + ':' + line + ': ' + quote).join('\n');
+type Evidence = ReviewVerdict['criteria'][number]['evidence'];
+
+/** Lines a review cites, under the words that say where the host found them; nothing when there are none. */
+function citedLines(lead: string, evidence: Evidence): PageLine[] {
+  if (evidence.length === 0) return [];
+  const cited = evidence.map(({ file, line, quote }) => file + ':' + line + ': ' + quote).join('\n');
+  return [...host(['', '  ' + lead, '']), ...textBlock(cited, '  ')];
+}
+
+/**
+ * What one review decided of a criterion: its status, the lines it cites, its reason, in its own words. The lines the
+ * host found only at the commit the pass started from come apart, under words that say so.
+ */
+function decided(source: ReportSource, name: string, given: ReviewVerdict['criteria'][number]): PageLine[] {
+  const based = given.evidence.filter((cited) => atBase(source, cited));
   return [
     ...host(['- The review ' + codeSpan(name) + ' ' + CRITERION[given.status] + '.']),
-    ...(given.evidence.length
-      ? [
-          ...host(['', '  It cites these lines, each found as quoted by the host:', '']),
-          ...textBlock(cited, '  '),
-        ]
-      : []),
+    ...citedLines(
+      'It cites these lines, each found as quoted by the host:',
+      given.evidence.filter((cited) => !based.includes(cited)),
+    ),
+    ...citedLines(
+      'It cites these lines, each found as quoted by the host at the commit the build started from, and not in the worktree it left:',
+      based,
+    ),
     ...host(['', '  Its reason:', '']),
     ...textBlock(given.reason, '  '),
     ...host(['']),
@@ -58,7 +73,7 @@ function decided(name: string, given: ReviewVerdict['criteria'][number]): PageLi
 function criterion(source: ReportSource, id: string, index: number): PageLine[] {
   const judged = source.record.reviews.flatMap(({ name }) => {
     const given = received(source, name)?.criteria.find((entry) => entry.id === id);
-    return given === undefined ? [] : decided(name, given);
+    return given === undefined ? [] : decided(source, name, given);
   });
   return [
     ...host([...(index ? [''] : []), '### ' + codeSpan(id), '']),
@@ -122,12 +137,22 @@ const LEVEL: Record<ReviewVerdict['findings'][number]['level'], string> = {
   proposal: 'a proposal, which never blocks',
 };
 
-function findings(verdict: ReviewVerdict): PageLine[] {
+/** Where the host found the line a finding cites: in the worktree the build left, or only before the build. */
+const AT_LINE = {
+  built: ', at this line:',
+  base: ', at this line of the commit the build started from, not in the worktree it left:',
+};
+
+function findings(source: ReportSource, name: string, verdict: ReviewVerdict): PageLine[] {
   if (verdict.findings.length === 0) return host(['No finding.']);
   return [
     ...host(['Its findings (' + verdict.findings.length + '):']),
     ...verdict.findings.flatMap(({ level, file, line, quote, reason, scenario }) => [
-      ...host(['', '- ' + LEVEL[level] + ', at this line:', '']),
+      ...host([
+        '',
+        '- ' + LEVEL[level] + AT_LINE[atBase(source, { file, line, quote }) ? 'base' : 'built'],
+        '',
+      ]),
       ...textBlock(file + ':' + line + (quote === '' ? '' : '\n' + quote), '  '),
       ...host(['', '  Its reason:', '']),
       ...textBlock(reason, '  '),
@@ -157,7 +182,7 @@ function review(source: ReportSource, { name, dimension, verdict }: Review): Pag
     ];
   return [
     ...host([head, '']),
-    ...findings(kept),
+    ...findings(source, name, kept),
     ...host(['']),
     ...(kept.not_checked.length
       ? [

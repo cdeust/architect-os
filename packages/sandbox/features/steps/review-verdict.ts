@@ -16,6 +16,7 @@ import {
   ReviewVerdictSchema,
   type ReviewVerdict,
 } from '../../src/review-verdict.js';
+import { noTree } from '../../src/cited-trees.js';
 import { Given, PKG, Then, When, stored } from './helpers.js';
 
 const valid = (): Record<string, any> => ({
@@ -195,7 +196,10 @@ Then(
     const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
     const expected = ids === '' ? [] : ids.split(' ');
     assert.equal(
-      criteriaRefusal(parseReviewVerdict(valid()), expected, (path) => files.get(path)) ?? 'none',
+      criteriaRefusal(parseReviewVerdict(valid()), expected, {
+        built: (path) => files.get(path),
+        base: noTree,
+      }) ?? 'none',
       reason,
     );
   },
@@ -264,7 +268,10 @@ Then(
     const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
     const expected = ids === '' ? [] : ids.split(' ');
     assert.equal(
-      claimsRefusal(parseReviewVerdict(valid()), expected, (path) => files.get(path)) ?? 'none',
+      claimsRefusal(parseReviewVerdict(valid()), expected, {
+        built: (path) => files.get(path),
+        base: noTree,
+      }) ?? 'none',
       reason,
     );
   },
@@ -313,7 +320,7 @@ Then(
     });
     const planned = findingsReplays(
       verdict,
-      { levels: levels.split(',') as FindingLevel[], read: (path) => files.get(path), locate },
+      { levels: levels.split(',') as FindingLevel[], read: (path) => files.get(path), base: noTree, locate },
       Number(cap),
     );
     const said =
@@ -340,6 +347,7 @@ Then('the scenario file {string} is refused as unsafe before the worktree is rea
     {
       levels: ['correctness'],
       read: (path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'),
+      base: (path) => (touched.push(path), undefined),
       locate: (path) => (touched.push(path), path),
     },
     1,
@@ -373,7 +381,10 @@ Then(
     verdict['claims'][0]['status'] = status;
     verdict['claims'][0]['evidence'] = JSON.parse(evidence) as unknown;
     assert.equal(
-      claimsRefusal(parseReviewVerdict(verdict), ['CL-1'], (path) => files.get(path)) ?? 'none',
+      claimsRefusal(parseReviewVerdict(verdict), ['CL-1'], {
+        built: (path) => files.get(path),
+        base: noTree,
+      }) ?? 'none',
       reason,
     );
   },
@@ -387,7 +398,10 @@ Then(
     verdict['criteria'][0]['status'] = status;
     verdict['criteria'][0]['evidence'] = JSON.parse(evidence) as unknown;
     assert.equal(
-      criteriaRefusal(parseReviewVerdict(verdict), ['AC-001'], (path) => files.get(path)) ?? 'none',
+      criteriaRefusal(parseReviewVerdict(verdict), ['AC-001'], {
+        built: (path) => files.get(path),
+        base: noTree,
+      }) ?? 'none',
       reason,
     );
   },
@@ -409,14 +423,17 @@ Then(
   'a verdict whose criterion {string} is unmet citing {string} at line {int}, with a proposal at that line, read where no file is, is refused with: {string}',
   function (id: string, file: string, line: number, reason: string) {
     this.state['ghost'] = ghostVerdict(id, file, line);
-    assert.equal(criteriaRefusal(stored(this, 'ghost'), [id], () => undefined) ?? 'none', reason);
+    assert.equal(
+      criteriaRefusal(stored(this, 'ghost'), [id], { built: noTree, base: noTree }) ?? 'none',
+      reason,
+    );
   },
 );
 
 Then('its findings alone are refused with: {string}', function (reason: string) {
   const planned = findingsReplays(
     stored(this, 'ghost'),
-    { levels: findingLevels(), read: () => undefined, locate: (path) => path },
+    { levels: findingLevels(), read: noTree, base: noTree, locate: (path) => path },
     1,
   );
   assert.deepEqual(planned, { refused: reason });
@@ -434,10 +451,8 @@ Then(
       evidence: [{ file: 'src/a.ts', line: 12, quote: 'y = 2' }],
       reason: 'r',
     });
-    assert.equal(
-      claimsRefusal(parseReviewVerdict(verdict), ['CL-1', 'CL-2'], (path) => files.get(path)) ?? 'none',
-      reason,
-    );
+    const trees = { built: (path: string) => files.get(path), base: noTree };
+    assert.equal(claimsRefusal(parseReviewVerdict(verdict), ['CL-1', 'CL-2'], trees) ?? 'none', reason);
   },
 );
 

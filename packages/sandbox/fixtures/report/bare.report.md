@@ -28,7 +28,7 @@ The build declared no departure from the plan.
 
 ## Acceptance criteria and their proof
 
-For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left; judging that it proves the criterion is the review's.
+For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left, or, for a line the page says so of, at the commit the build started from; judging that it proves the criterion is the review's.
 
 None: the step carries no acceptance criteria.
 
@@ -51,7 +51,7 @@ What the reviews left undecided or did not check, then what this page never esta
 - No review judged the change.
 - The target description admitted for this step asks the delivery for no gate of the host, and for no continuous integration.
 - The delivery applies the description it reads when it runs, and its part of the pull request says what it required.
-- The host found each line a review cites, as quoted, in the worktree the build left; it did not judge that the line proves what the review says.
+- The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says.
 - The transcripts of the sessions and the files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published.
 
 ## Receipts this page is bound to
@@ -61,7 +61,7 @@ The SHA-256 of each file the host laid out this page from. The record of the ste
 - The admission receipt of the step, in the host authority of the operator: `4444444444444444444444444444444444444444444444444444444444444444`.
 - `brief.md`, next to this page: `752b014e4d90f9f6d33a625abd7211e5685d59a9402342053da44d37a569bb1b`.
 - `step.json`, next to this page: `ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356`.
-- `tools/plan/plan-form.json`, the words of this page, in the launcher: `1cbeb3275e6fc8261487d7effb77ff9a565e2987a6fb771b77fd7f5a4a1cb64c`.
+- `tools/plan/plan-form.json`, the words of this page, in the launcher: `59e451ef5753686fd306e0756259b7e60dca2dc585c8cb060f090518ad2c2a6c`.
 
 ## Words used on this page
 
@@ -71,7 +71,7 @@ The SHA-256 of each file the host laid out this page from. The record of the ste
 - **Review**: A model session, other than the one that built the change, that reads it and judges each acceptance criterion.
 - **Effort**: How much reasoning a model session may spend, from low to max.
 - **Host**: The Architect OS program that runs on the operator's machine, starts every session and commits the result. No model can change what it does.
-- **Verdict**: What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it does not find, as quoted, in the worktree the build left.
+- **Verdict**: What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it finds, as quoted, neither in the worktree the build left nor at the commit the build started from.
 - **Finding**: A problem a review reports, at a file and a line. A finding of the level proposal never blocks; any other blocks the step.
 - **Departure**: A point where the build says it did not follow the brief, and what it did instead. Each review verifies it, refutes it or says it did not check it.
 - **Receipt**: A file the host wrote at a moment of the work, named here by its SHA-256, so anyone holding it can check it is the one this page was laid out from.

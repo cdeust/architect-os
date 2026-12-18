@@ -12,6 +12,7 @@ import {
   host,
   hostWords,
   inWords,
+  quotedLine,
   textBlock,
 } from '@architect-os/contracts';
 import { settingLines } from '../../src/application/summary.js';
@@ -42,6 +43,11 @@ Then('a duration of {int} seconds is said {string}', function (seconds: number, 
 
 Then('the words of the host on the lines {string} are {string}', function (lines: string, words: string) {
   assert.equal(hostWords(host(JSON.parse(lines) as string[])), JSON.parse(words));
+});
+
+Then('the line {string} is read as {}', function (line: string, whose: string) {
+  const spaced = line.replace(/\{sp(\d)\}/g, (_mark, count: string) => ' '.repeat(Number(count)));
+  assert.equal(quotedLine(spaced), whose === 'a line a session wrote');
 });
 
 Then('the values {string} are said {string}', function (values: string, words: string) {

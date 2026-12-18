@@ -55,6 +55,13 @@ export function textBlock(text: string, indent = ''): PageLine[] {
     .map((line) => ({ quoted: true, text: line === '' ? '' : indent + '    ' + line }));
 }
 
+/**
+ * Whether a line of a page is a line of a quoted text, read back from the bytes of the page (journal, §287): `textBlock`
+ * writes each at four spaces or more, and the host writes none of its own lines there. An empty line of a quoted text
+ * reads as the host's: it holds no word.
+ */
+export const quotedLine = (line: string): boolean => line.startsWith('    ');
+
 /** A list item whose text a model wrote: its label on the item line, an empty line, and the text in a block under it. */
 export function textItem(label: string, text: string): PageLine[] {
   return [...host(['- ' + label, '']), ...textBlock(text, '  ')];

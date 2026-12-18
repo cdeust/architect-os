@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readableText } from '@architect-os/contracts';
+import { citedIn, noTree, type CitedLine, type CitedTrees, type SourceReader } from './cited-trees.js';
 import { rejection } from './scout-facts.js';
 
 /**
@@ -104,15 +105,18 @@ export const blocks = (verdict: ReviewVerdict): boolean =>
   verdict.criteria.some((criterion) => criterion.status !== 'met') ||
   verdict.claims.some((claim) => claim.status !== 'verified');
 
-/** Pourquoi l'hôte refuse l'une des preuves d'une entrée, ou `undefined` s'il les retrouve toutes. */
+/**
+ * Pourquoi l'hôte refuse l'une des preuves d'une entrée, ou `undefined` s'il les retrouve toutes, chacune dans le
+ * worktree que la construction a laissé ou au commit de départ de la passe (`citedIn`).
+ */
 function proofsRefusal(
   id: string,
   evidence: ReviewVerdict['criteria'][number]['evidence'],
-  read: (path: string) => string | undefined,
+  trees: CitedTrees,
 ): string | undefined {
   for (const proof of evidence) {
-    const reason = rejection(proof, read);
-    if (reason !== undefined) return `${id} : preuve refusée (${reason})`;
+    const found = citedIn(proof, trees);
+    if (typeof found === 'object') return `${id} : preuve refusée (${found.refused})`;
   }
   return undefined;
 }
@@ -123,7 +127,7 @@ type ReadCriteria = 'every' | 'met';
 function criteriaRead(
   verdict: ReviewVerdict,
   expected: readonly string[],
-  read: (path: string) => string | undefined,
+  trees: CitedTrees,
   scope: ReadCriteria,
 ): string | undefined {
   const named = verdict.criteria.map(({ id }) => id);
@@ -132,7 +136,7 @@ function criteriaRead(
   for (const { id, status, evidence } of verdict.criteria) {
     if (status === 'met' && evidence.length === 0) return `${id} satisfait sans preuve`;
     if (scope === 'met' && status !== 'met') continue;
-    const refused = proofsRefusal(id, evidence, read);
+    const refused = proofsRefusal(id, evidence, trees);
     if (refused !== undefined) return refused;
   }
   return undefined;
@@ -141,17 +145,17 @@ function criteriaRead(
 /**
  * Pourquoi l'hôte refuse les critères d'un verdict, ou `undefined` s'il les reçoit. Le verdict nomme exactement les
  * critères de l'étape, dans leur ordre ; un critère satisfait porte au moins une preuve, et chaque preuve citée, quel
- * que soit le statut, est une ligne que l'hôte retrouve telle quelle dans le worktree (`rejection`, la vérification des
- * citations d'éclaireurs) : le rapport de l'étape montre toute preuve citée comme une ligne que l'hôte a retrouvée
- * (journal, §287). Juger qu'une ligne satisfait le critère reste au relecteur ; l'hôte établit seulement que ce qu'il
- * cite existe.
+ * que soit le statut, est une ligne que l'hôte retrouve telle quelle dans le worktree que la construction a laissé ou,
+ * pour une ligne qu'elle a retirée, au commit de départ de la passe (`citedIn`) : le rapport de l'étape montre toute
+ * preuve citée comme une ligne que l'hôte a retrouvée, et où (journal, §287). Juger qu'une ligne satisfait le critère
+ * reste au relecteur ; l'hôte établit seulement que ce qu'il cite existe.
  */
 export function criteriaRefusal(
   verdict: ReviewVerdict,
   expected: readonly string[],
-  read: (path: string) => string | undefined,
+  trees: CitedTrees,
 ): string | undefined {
-  return criteriaRead(verdict, expected, read, 'every');
+  return criteriaRead(verdict, expected, trees, 'every');
 }
 
 /**
@@ -163,28 +167,29 @@ export function criteriaRefusal(
 export function recordedCriteriaRefusal(
   verdict: ReviewVerdict,
   expected: readonly string[],
-  read: (path: string) => string | undefined,
+  read: SourceReader,
 ): string | undefined {
-  return criteriaRead(verdict, expected, read, 'met');
+  // La preuve d'un rejeu ne garde aucun arbre de départ : seul le worktree du spécimen est relu.
+  return criteriaRead(verdict, expected, { built: read, base: noTree }, 'met');
 }
 
 /**
  * Pourquoi l'hôte refuse les revendications d'un verdict, ou `undefined` s'il les reçoit. Le verdict nomme exactement
  * les écarts que la construction a déclarés, dans leur ordre ; une revendication vérifiée ou réfutée porte au moins une
  * preuve, et chaque preuve citée, quel que soit le statut, est une ligne que l'hôte retrouve telle quelle dans le
- * worktree. Juger que la preuve tient reste au relecteur.
+ * worktree ou au commit de départ de la passe (`citedIn`). Juger que la preuve tient reste au relecteur.
  */
 export function claimsRefusal(
   verdict: ReviewVerdict,
   expected: readonly string[],
-  read: (path: string) => string | undefined,
+  trees: CitedTrees,
 ): string | undefined {
   const named = verdict.claims.map(({ id }) => id);
   if (JSON.stringify(named) !== JSON.stringify(expected))
     return `revendications du verdict ${JSON.stringify(named)}, attendues ${JSON.stringify(expected)}`;
   for (const { id, status, evidence } of verdict.claims) {
     if (status !== 'not_checked' && evidence.length === 0) return `${id} ${status} sans preuve`;
-    const refused = proofsRefusal(id, evidence, read);
+    const refused = proofsRefusal(id, evidence, trees);
     if (refused !== undefined) return refused;
   }
   return undefined;
@@ -246,7 +251,10 @@ export function scenarioRejection(
 export interface FindingsContext {
   /** Les niveaux que la grille de la revue admet ; tous, sans grille. */
   readonly levels: readonly FindingLevel[];
-  readonly read: (path: string) => string | undefined;
+  /** Le worktree que la construction a laissé : un scénario cité y est cherché, puisqu'il y est rejoué. */
+  readonly read: SourceReader;
+  /** Le commit de départ de la passe, où une ligne citée que la construction a retirée est retrouvée. */
+  readonly base: SourceReader;
   /** Le chemin d'un fichier, relatif à la racine du worktree, tel que le système de fichiers le nomme ; `undefined` s'il n'y est pas. */
   readonly locate: (path: string) => string | undefined;
 }
@@ -290,9 +298,9 @@ function scenarioReplay(
  * Refusés : un niveau que la grille n'admet pas (`REVIEW_LEVEL_OUT_OF_DIMENSION`), un constat de correction sans scénario
  * (`REVIEW_SCENARIO_REQUIRED`), un scénario que l'hôte ne retrouve pas ou ne sait pas nommer (`REVIEW_SCENARIO_NOT_FOUND`),
  * un chemin qui ne peut pas devenir un argument sûr (`REVIEW_SCENARIO_UNSAFE`), une ligne citée que l'hôte ne retrouve
- * pas telle quelle dans le worktree, quel que soit le niveau (`REVIEW_CITATION_NOT_FOUND`, journal §287 : le rapport la
- * montre comme une ligne retrouvée), et plus de `cap` scénarios à rejouer (`REVIEW_REPLAY_CAP`). Le cap est vérifié
- * avant tout rejeu.
+ * telle quelle ni dans le worktree ni au commit de départ de la passe, quel que soit le niveau
+ * (`REVIEW_CITATION_NOT_FOUND`, journal §287 : le rapport la montre comme une ligne retrouvée, et où), et plus de `cap`
+ * scénarios à rejouer (`REVIEW_REPLAY_CAP`). Le cap est vérifié avant tout rejeu.
  */
 export function findingsReplays(
   verdict: ReviewVerdict,
@@ -309,8 +317,8 @@ export function findingsReplays(
       return { refused: `${at} : REVIEW_SCENARIO_REQUIRED` };
     const replay = scenario === undefined ? undefined : scenarioReplay(index + 1, scenario, context);
     if (replay !== undefined && 'refused' in replay) return replay;
-    const cited = rejection(finding, context.read);
-    if (cited !== undefined) return { refused: `${at} : REVIEW_CITATION_NOT_FOUND (${cited})` };
+    const cited = citedIn(finding, { built: context.read, base: context.base });
+    if (typeof cited === 'object') return { refused: `${at} : REVIEW_CITATION_NOT_FOUND (${cited.refused})` };
     if (replay !== undefined) replays.push(replay);
   }
   if (replays.length > cap) return { refused: `REVIEW_REPLAY_CAP (${replays.length} > ${cap})` };
@@ -330,4 +338,15 @@ export function replayRefusal(
   if (outcome === undefined) return `${at} : REVIEW_SCENARIO_NOT_RUN (aucun lanceur)`;
   if (outcome.stopped || outcome.exitCode === null) return `${at} : REVIEW_SCENARIO_NOT_RUN`;
   return outcome.exitCode === 0 ? `${at} : REVIEW_SCENARIO_PASSED` : undefined;
+}
+
+/**
+ * Les lignes qu'un verdict reçu cite et que l'hôte n'a trouvées qu'au commit de départ de la passe : les preuves des
+ * critères et les lignes des constats, celles que le rapport montre (journal, §287). Le verdict a été reçu : chacune est
+ * dans l'un des deux arbres.
+ */
+export function baseLines(verdict: ReviewVerdict, trees: CitedTrees): CitedLine[] {
+  return [...verdict.criteria.flatMap(({ evidence }) => evidence), ...verdict.findings]
+    .map(({ file, line, quote }) => ({ file, line, quote }))
+    .filter((cited) => citedIn(cited, trees) === 'base');
 }

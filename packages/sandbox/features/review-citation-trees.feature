@@ -1,0 +1,114 @@
+Feature: the host finds each line a review cites in the worktree the build left, or at the commit the build started from
+
+  A review reads the change the build left, which may remove a line: a review that speaks of it quotes it as it
+  stood. The host looks each quoted line up in the worktree the build left, then at the commit the build started from,
+  which the admission binds, and the report says where it found it. A line in neither tree is refused by name, and the
+  verdict with it (journal, §287). A quote is one line: a quote of two lines is on no line of either tree.
+
+  Rule: Step judges each quoted line against both trees and says where it found it
+
+    Background:
+      Given a step folder
+      And the step folder holds a step.json with a build and "a review"
+      And the build session writes the fixture "session.jsonl"
+
+    Scenario: a finding that quotes a line the build removed is received, and the report says where the host found it
+      Given the commit the build started from holds the file "src/gone.ts":
+        """
+        export const removed = true;
+        """
+      And the review session gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/gone.ts","line":1,"quote":"export const removed = true;","reason":"The removed export had no reader."}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the step read the cited lines at the commit of its fingerprint, and at no other
+      And the published report holds the line "- a proposal, which never blocks, at this line of the commit the build started from, not in the worktree it left:"
+
+    Scenario: a finding that quotes two lines is refused, though both lines stand in both trees
+      Given the worktree of the step holds the file "src/two.ts":
+        """
+        export const one = 1;
+        export const two = 2;
+        """
+      And the commit the build started from holds the file "src/two.ts":
+        """
+        export const one = 1;
+        export const two = 2;
+        """
+      And the review session gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/two.ts","line":1,"quote":"export const one = 1;\nexport const two = 2;","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the step file "review.quality.verdict.json" is:
+        """
+        {
+          "invalid": "constat 1 : REVIEW_CITATION_NOT_FOUND (citation absente de la ligne)"
+        }
+        """
+
+    Scenario: a finding that quotes a file neither tree holds is refused by name
+      Given the commit the build started from holds the file "src/gone.ts":
+        """
+        export const removed = true;
+        """
+      And the review session gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/never.ts","line":1,"quote":"export const removed = true;","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the step file "review.quality.verdict.json" is:
+        """
+        {
+          "invalid": "constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)"
+        }
+        """
+
+    Scenario: a finding whose line the starting commit holds with another text is refused by the reason of the worktree
+      Given the commit the build started from holds the file "src/gone.ts":
+        """
+        export const removed = false;
+        """
+      And the review session gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/gone.ts","line":1,"quote":"export const removed = true;","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the step file "review.quality.verdict.json" is:
+        """
+        {
+          "invalid": "constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)"
+        }
+        """
+
+  Rule: the commit is read from the object store, by its listing, never by a path given to git
+
+    Scenario Outline: reading "<path>" at a commit the worktree then changed: <case>
+      Given a repository whose commit holds "c.txt" with the text "first\nsecond\n", which the worktree then changes
+      When the host reads "<path>" at that commit, with a bound of <bound> bytes
+      Then <outcome>
+
+      Examples:
+        | case                                  | path         | bound | outcome                             |
+        | the text the commit holds             | c.txt        | 100   | it reads the text "first\nsecond\n" |
+        | a file at its bound                   | c.txt        | 13    | it reads the text "first\nsecond\n" |
+        | a file past its bound                 | c.txt        | 12    | it reads nothing                    |
+        | a file the commit does not hold       | d.txt        | 100   | it reads nothing                    |
+        | a directory spelled as a path         | .            | 100   | it reads nothing                    |
+        | a pathspec that would match the file  | :(glob)c.*   | 100   | it reads nothing                    |
+        | a path of another spelling            | ./c.txt      | 100   | it reads nothing                    |
+
+    Scenario: a file the commit holds in bytes that are not UTF-8 holds no line to quote
+      Given a repository whose commit holds "c.txt" with the bytes "c328"
+      When the host reads "c.txt" at that commit, with a bound of 100 bytes
+      Then it reads nothing
+
+    Scenario: a link the commit holds is no file to quote, though its target is
+      Given a repository whose commit holds "l.txt" as a link to "a.txt"
+      When the host reads "l.txt" at that commit, with a bound of 100 bytes
+      Then it reads nothing

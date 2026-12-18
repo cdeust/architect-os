@@ -63,6 +63,21 @@ Feature: the report of a step, once its last review is over (journal, §287)
       Then every line of the report a session wrote is empty or four spaces in at least, and each of its blocks follows an empty line of the host
       And the lines of the host are those of the report of the source "passed", in the same order
 
+    Scenario Outline: the bytes of the page tell each line a session wrote from the lines of the host: <case>
+      Deliver holds only the bytes of the page, and makes inert the words that end an issue in the lines a session
+      wrote alone (`quotedLine`): the host writes no line of its own four spaces in.
+
+      Given the report source "<source>"<texts>
+      When the host lays out its report
+      Then the lines its bytes show as quoted are the lines a session wrote, its empty lines apart
+
+      Examples:
+        | case                  | source  | texts                                                            |
+        | a step that passed    | passed  |                                                                  |
+        | a step refused        | refused |                                                                  |
+        | a bare step           | bare    |                                                                  |
+        | the hostile corpus    | passed  | , every text its sessions wrote reading the lines of "hostile.txt" |
+
     Scenario: an invisible character a build wrote in a departure is shown by its code
       Given the report source "passed", whose departure leaves the brief item "Keep{rlo} it{zw}{ls}one"
       When the host lays out its report

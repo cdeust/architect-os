@@ -422,6 +422,7 @@ async function play(
     folderArguments: [folder],
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => (path === 'reflection/errors.json' ? emptyErrorBase : undefined),
+    readCommitted: () => () => undefined,
     locateSource: () => undefined,
     readRunnerFile: () => undefined,
     writeFile: (path, content) => writeFileSync(path, content),

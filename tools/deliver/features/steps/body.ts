@@ -181,6 +181,30 @@ Then(
   },
 );
 
+Given(
+  'the report of the step names the check {string} and quotes {string} in a block',
+  function (check: string, quoted: string) {
+    scene(this).report =
+      STEP_REPORT +
+      '\n- `' +
+      check +
+      '`: runs `npm run ' +
+      check +
+      '`, for at most 1 minute: passed.\n\n    ' +
+      quoted +
+      '\n';
+  },
+);
+
+Then(
+  'the body opens with the report, its host line {string} as written and its quoted line now {string}',
+  function (line: string, shown: string) {
+    const body = scene(this).body as string;
+    const report = STEP_REPORT + '\n' + line + '\n\n    ' + shown.replaceAll('{zw}', '\u200b') + '\n';
+    assert.ok(body.startsWith(report + '\n## Delivery\n\n'), body);
+  },
+);
+
 Then('no word of the body ends an issue', function () {
   assert.doesNotMatch(
     scene(this).body as string,
